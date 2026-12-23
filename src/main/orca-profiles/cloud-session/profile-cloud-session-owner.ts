@@ -1,7 +1,6 @@
 import type {
   OrcaCloudCapabilities,
   OrcaCloudOrgSummary,
-  OrcaCloudSessionPersistence,
   OrcaProfileCloudSummary,
   OrcaProfileListState
 } from '../../../shared/orca-profiles/orca-profiles'
@@ -178,16 +177,14 @@ export function signOutRevokedCloudSession(
 }
 
 /** Save rotated tokens unless signed out/replaced: retaining spent tokens can revoke the family.
- * Apply org metadata only if the link has not moved; persist tokens before the best-effort link.
- * The persistence result matters to callers: a memory-only rotation works until this process
- * exits unless a later read or shutdown flush manages to seal it. */
+ * Apply org metadata only if the link has not moved; persist tokens before the best-effort link. */
 export function commitCloudSessionRotation(
   profileId: string,
   userDataPath: string,
   ticket: CloudSessionTicket,
   spent: OrcaCloudSession,
   rotated: OrcaCloudSessionExchangeResponse
-): { session: OrcaCloudSession; persistence: OrcaCloudSessionPersistence } | null {
+): OrcaCloudSession | null {
   const owner = ownerOf(profileId, userDataPath)
   const current = readCloudSession(profileId, userDataPath)
   if (
@@ -218,7 +215,7 @@ export function commitCloudSessionRotation(
         }
       }
     : { ...current.session, ...tokens }
-  const persistence = saveOrcaCloudSession(profileId, userDataPath, next, { spentOnFailure: true })
+  saveOrcaCloudSession(profileId, userDataPath, next, { spentOnFailure: true })
   if (linkUnmoved) {
     if (hasPolicyReply) {
       owner.committed = ticket.sequence
@@ -229,7 +226,7 @@ export function commitCloudSessionRotation(
       // The tokens are saved; the link is retried by the next refresh or org change.
     }
   }
-  return { session: next, persistence }
+  return next
 }
 
 // Move the org link before requesting so in-flight refreshes cannot restore the old org.

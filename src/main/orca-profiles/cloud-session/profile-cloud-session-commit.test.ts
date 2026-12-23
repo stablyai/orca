@@ -1,12 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore, type SecretSealing } from '../../../shared/secure-storage/secret-store'
-import {
-  _resetRequireOsBackedCredentialProtectionForTests,
-  setRequireOsBackedCredentialProtectionResolver
-} from '../../../shared/secure-storage/credential-protection-requirement'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
@@ -78,17 +74,7 @@ import {
 } from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import {
-  getOrcaCloudSessionPath,
-  readStoredTeamPolicySession,
-  saveOrcaCloudSession
-} from './profile-cloud-session-store'
-import {
-  initializeActiveTeamProfile,
-  isTeamFeatureBlocked,
-  observeActiveTeamSession
-} from '../cloud-auth/active-team-capabilities'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import { ensureActiveOrcaProfile, readProfileIndex } from '../profile-index-store'
 import {
@@ -268,12 +254,11 @@ describe('commitExchangedCloudSession', () => {
     )
     expect(reply.capabilities.refreshedAtSource).toBe('fallback')
     commitCloudSessionCapabilities(profileId, userDataPath, ticket(), reply)
-    const committed = commitCloudSessionRotation(profileId, userDataPath, ticket(), session, {
+    const next = commitCloudSessionRotation(profileId, userDataPath, ticket(), session, {
       ...exchange,
       refreshToken: 'replacement',
       capabilities: reply.capabilities
     })
-    const next = committed?.session
     expect(next?.refreshToken).toBe('replacement')
     const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
     expect(cloud?.lastAgentCliLock?.mode).toBe('off')
@@ -331,14 +316,14 @@ describe('commitExchangedCloudSession', () => {
     expect(
       commitCloudSessionCapabilities(profileId, userDataPath, slow, { capabilities: caps('auto') })
     ).toBeNull()
-    const committed = commitCloudSessionRotation(
+    const next = commitCloudSessionRotation(
       profileId,
       userDataPath,
       rotation,
       sessionFromExchange(exchange),
       { ...exchange, refreshToken: 'new', capabilities: caps('auto') }
     )
-    expect(committed?.session).toMatchObject({ refreshToken: 'new', capabilities: off })
+    expect(next).toMatchObject({ refreshToken: 'new', capabilities: off })
     expect(ensureActiveOrcaProfile(userDataPath).profile.cloud?.lastAgentCliLock?.mode).toBe('off')
   })
 
@@ -502,159 +487,6 @@ describe('commitExchangedCloudSession', () => {
       status: 'found',
       persistence: 'memory-only'
     })
-  })
-
-  it('reports a refresh rotated under required-but-untrusted sealing as memory-only, then seals the held successor once trusted again', async () => {
-    signInAs({ ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 })
-    // The backend can still seal, but basic_text no longer qualifies under the requirement.
-    installSealing({ kind: 'none', reason: 'the keyring uses basic_text.' })
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    vi.stubGlobal('fetch', async () =>
-      Response.json({
-        accessToken: 'access-a-rotated',
-        refreshToken: 'a-rotated',
-        expiresAt: 4_000_000_000_000,
-        cloud: { cloudProfileId: 'cp-user-a', userId: 'user-a', email: 'user-a@example.test' },
-        capabilities: { flags: {}, refreshedAt: 1 }
-      })
-    )
-    let invalidations = 0
-    const unsubscribe = onOrcaCloudSessionInvalidated(() => {
-      invalidations += 1
-    })
-    try {
-      setRequireOsBackedCredentialProtectionResolver(() => true)
-      const result = await readFreshOrcaCloudSession(
-        { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
-        ensureActiveOrcaProfile(userDataPath),
-        userDataPath
-      )
-      // Success is reported with its durability: the successor is held in memory only, the
-      // spent file is gone (no replay), and listeners were told so auth status can say so.
-      expect(result).toMatchObject({
-        status: 'found',
-        persistence: 'memory-only',
-        session: { refreshToken: 'a-rotated' }
-      })
-      expect(invalidations).toBe(1)
-      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
-        status: 'found',
-        persistence: 'memory-only',
-        session: { refreshToken: 'a-rotated' }
-      })
-      expect(getCurrentOrcaProfileAuthStatus(userDataPath)).toMatchObject({
-        persistence: 'memory-only'
-      })
-      // Failed recovery retries above must not have cleared the warning.
-      expect(invalidations).toBe(1)
-
-      // While this process still holds the successor, restored trusted sealing persists it.
-      installSealing({ kind: 'os-keychain' })
-      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
-        status: 'found',
-        persistence: 'encrypted',
-        session: { refreshToken: 'a-rotated' }
-      })
-      // Recovery saved the successor, so listeners refresh and the warning clears.
-      expect(invalidations).toBe(2)
-    } finally {
-      unsubscribe()
-      _resetRequireOsBackedCredentialProtectionForTests()
-    }
-  })
-
-  it('retains the pending rotation when a retry only reaches memory-only, then persists it once sealing returns', async () => {
-    signInAs({ ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 })
-    installSealing({ kind: 'none', reason: 'the keyring uses basic_text.' })
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    vi.stubGlobal('fetch', async () =>
-      Response.json({
-        accessToken: 'access-a-rotated',
-        refreshToken: 'a-rotated',
-        expiresAt: 4_000_000_000_000,
-        cloud: { cloudProfileId: 'cp-user-a', userId: 'user-a', email: 'user-a@example.test' },
-        capabilities: { flags: {}, refreshedAt: 1 }
-      })
-    )
-    try {
-      setRequireOsBackedCredentialProtectionResolver(() => true)
-      await readFreshOrcaCloudSession(
-        { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
-        ensureActiveOrcaProfile(userDataPath),
-        userDataPath
-      )
-      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
-        status: 'found',
-        persistence: 'memory-only',
-        session: { refreshToken: 'a-rotated' }
-      })
-
-      // Requirement off while sealing is still unavailable: the retry can only reach
-      // memory-only, so the pending entry must survive for a later retry.
-      setRequireOsBackedCredentialProtectionResolver(() => false)
-      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
-        status: 'found',
-        persistence: 'memory-only',
-        session: { refreshToken: 'a-rotated' }
-      })
-
-      // Once sealing returns, a later read persists the held successor.
-      installSealing({ kind: 'os-keychain' })
-      expect(readCloudSession(profileId, userDataPath)).toMatchObject({
-        status: 'found',
-        persistence: 'encrypted',
-        session: { refreshToken: 'a-rotated' }
-      })
-    } finally {
-      _resetRequireOsBackedCredentialProtectionForTests()
-    }
-  })
-
-  it('keeps a Team Browser Use denial across restart after a refused rotation discards the session file', async () => {
-    signInAs({ ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 })
-    installSealing({ kind: 'none', reason: 'the keyring uses basic_text.' })
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    vi.stubGlobal('fetch', async () =>
-      Response.json({
-        accessToken: 'access-a-rotated',
-        refreshToken: 'a-rotated',
-        expiresAt: 4_000_000_000_000,
-        cloud: { cloudProfileId: 'cp-user-a', userId: 'user-a', email: 'user-a@example.test' },
-        capabilities: {
-          flags: { team_settings: true, 'desktop.browserUse': false },
-          teamPolicy: { orgIds: ['org-a'] },
-          refreshedAt: 1
-        }
-      })
-    )
-    const finish = (session: Awaited<ReturnType<typeof readStoredTeamPolicySession>>) =>
-      initializeActiveTeamProfile(
-        userDataPath,
-        ensureActiveOrcaProfile(userDataPath).profile
-      )(session)
-    try {
-      setRequireOsBackedCredentialProtectionResolver(() => true)
-      await readFreshOrcaCloudSession(
-        { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
-        ensureActiveOrcaProfile(userDataPath),
-        userDataPath
-      )
-      // The spent session file is gone, as on restart after a refused rotation.
-      expect(existsSync(getOrcaCloudSessionPath(profileId, userDataPath))).toBe(false)
-
-      const snapshot = await readStoredTeamPolicySession(profileId, userDataPath)
-      expect(snapshot).toMatchObject({
-        identity: { userId: 'user-a', cloudProfileId: 'cp-user-a' },
-        capabilities: { flags: { 'desktop.browserUse': false } }
-      })
-      expect(snapshot?.accessToken).toBe('')
-      expect(snapshot?.policyOnly).toBe(true)
-      finish(snapshot)
-      expect(isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)).toBe(true)
-    } finally {
-      observeActiveTeamSession(userDataPath, profileId, undefined)
-      _resetRequireOsBackedCredentialProtectionForTests()
-    }
   })
 
   it('drops an exchange the person cancelled, keeping the old account and revoking the new one', async () => {

@@ -1,4 +1,3 @@
-import { enforcedProtectionGap } from '../../shared/secure-storage/credential-protection-requirement'
 import { app, safeStorage } from 'electron'
 import { guardedSafeStorage, safeStorageWithheldReason } from './safe-storage-availability'
 import type {
@@ -44,13 +43,16 @@ export class ElectronSecretStore implements SecretStore {
   }
 
   describeProtectionGap(): string | null {
-    const { gap, unknownBackend } = assessSecretProtection()
-    return enforcedProtectionGap(gap, unknownBackend)
+    return assessSecretProtection().gap
   }
 
   mockKeychain(): boolean {
     // Chromium's own switch table: every form it accepts (-, --, =value) is the one its keychain reads.
     return app.commandLine.hasSwitch('use-mock-keychain')
+  }
+
+  unconfirmedBackend(): boolean {
+    return assessSecretProtection().unconfirmedBackend === true
   }
 
   describeSealing(): SecretSealing {
@@ -71,8 +73,8 @@ export type SecretProtectionAssessment = {
   level: SecretProtectionLevel
   /** Null when protected; otherwise a user-facing remediation message. */
   gap: string | null
-  /** The Linux backend couldn't be told: a gap only where protection is required. */
-  unknownBackend?: true
+  /** Linux couldn't name the keyring backend: usable as before, never counted as OS sealed. */
+  unconfirmedBackend?: true
 }
 
 export function assessSecretProtection(): SecretProtectionAssessment {
@@ -102,22 +104,17 @@ export function assessSecretProtection(): SecretProtectionAssessment {
     }
   }
   // basic_text uses a built-in password: report the gap without stranding credentials by disabling sealing.
-  const linuxBackend = process.platform === 'linux' ? readLinuxBackend() : 'not-linux'
-  if (linuxBackend === 'basic_text') {
-    return {
-      level: 'obfuscated',
-      gap: 'Secrets are obfuscated with a built-in key, not protected by the OS keyring. Install and unlock gnome-keyring or kwallet, then restart Orca, to seal them properly.'
-    }
-  }
-  // An unknown or failed Linux backend probe must never be mislabeled as OS-keychain protection.
-  if (process.platform === 'linux' && (linuxBackend === null || linuxBackend === 'unknown')) {
-    return {
-      level: 'unavailable',
-      unknownBackend: true,
-      gap: 'Orca could not determine which keyring backend this system uses, so secrets are not confirmed OS-keyring protected. Install and unlock gnome-keyring or kwallet, then restart Orca.'
-    }
-  }
-  return { level: 'os', gap: null }
+  const backend = process.platform === 'linux' ? readLinuxBackend() : 'not-linux'
+  return backend === 'basic_text'
+    ? {
+        level: 'obfuscated',
+        gap: 'Secrets are obfuscated with a built-in key, not protected by the OS keyring. Install and unlock gnome-keyring or kwallet, then restart Orca, to seal them properly.'
+      }
+    : {
+        level: 'os',
+        gap: null,
+        ...(backend === null || backend === 'unknown' ? { unconfirmedBackend: true as const } : {})
+      }
 }
 
 function describeDesktop(): string {

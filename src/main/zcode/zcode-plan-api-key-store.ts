@@ -4,7 +4,6 @@ import {
   hardenCredentialFile,
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
-import { resolveCredentialSaveSealing } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -135,11 +134,7 @@ export async function saveZcodePlanApiKey(key: string): Promise<void> {
     if (/[\r\n]/.test(trimmed)) {
       throw new Error('GLM Coding Plan API key must be a single line')
     }
-    const decision = resolveCredentialSaveSealing()
-    if (decision.refusal) {
-      throw new Error(decision.refusal)
-    }
-    if (decision.seal) {
+    if (getSecretStore().isEncryptionAvailable()) {
       await writeSecureFile(
         getZcodePlanApiKeyPath(),
         encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed))

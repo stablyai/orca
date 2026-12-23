@@ -773,8 +773,7 @@
 9 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.ts
 21 src/main/orca-profiles/cloud-session/profile-cloud-session-owner.ts
 6 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
-11 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts # +5 token-free policy snapshot preserve/remove stay ordered with the sync saves, sign-out and quit flush
-2 src/main/orca-profiles/cloud-session/profile-cloud-session-team-policy-snapshot.ts # sync snapshot preserve/remove ordered with the sync session saves and quit flush
+6 src/main/orca-profiles/cloud-session/profile-cloud-session-store.ts
 10 src/main/orca-profiles/orca-account-service.ts # +1 openConsole, +2 accountDeletionPreview/Start: click-time actions read the profile index once
 1 src/main/orca-profiles/profile-account-user-id.ts
 21 src/main/orca-profiles/profile-index-store.ts # writeRollingFileBackup replaces copyFileSync (main-sync-fs 12 -> 11)

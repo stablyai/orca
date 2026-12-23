@@ -1,7 +1,6 @@
-import { chmod, readFile, stat } from 'node:fs/promises'
+import { chmod, stat } from 'node:fs/promises'
 import {
   CredentialProtectionRefusedError,
-  isTrustedOsBackedSealing,
   resolveCredentialSaveSealing
 } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
@@ -63,45 +62,6 @@ export async function writeEncryptedCredential(
     `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
   )
   await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
-}
-
-/** Everything in `next` is already in `previous`, unchanged. */
-function onlyRemoves(next: unknown, previous: unknown): boolean {
-  if (typeof next !== 'object' || next === null) {
-    return next === previous
-  }
-  if (typeof previous !== 'object' || previous === null) {
-    return false
-  }
-  const saved = new Map(Object.entries(previous))
-  return Object.entries(next).every(
-    ([key, entry]) => saved.has(key) && onlyRemoves(entry, saved.get(key))
-  )
-}
-
-export async function rewriteCredentialAfterRemoval(
-  service: IntegrationCredentialService,
-  path: string,
-  value: string
-): Promise<void> {
-  const raw = await readFile(path)
-  const oldValue = await readStoredCredentialToken(service, raw)
-  if (oldValue === null || !onlyRemoves(JSON.parse(value), JSON.parse(oldValue))) {
-    throw new Error('A removal rewrite may only remove saved entries.')
-  }
-  // With a trusted keychain the remaining entries are sealed, whatever the file was before.
-  if (raw.toString('utf8') === oldValue && !isTrustedOsBackedSealing('electron-sync')) {
-    await writeCredentialFileAtomic(path, Buffer.from(value, 'utf8'))
-    return
-  }
-  const store = getSecretStore()
-  if (!store.isEncryptionAvailable('electron-sync')) {
-    throw new Error('Secret storage is unavailable; the credential was not removed.')
-  }
-  const sealed = store.encryptStringAsync
-    ? await withAsyncSecretSlot(() => store.encryptStringAsync!(value, 'electron-sync'))
-    : store.encryptString(value)
-  await writeCredentialFileAtomic(path, sealed)
 }
 
 export function writeCredentialFileAtomic(

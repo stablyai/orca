@@ -25,11 +25,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
-import {
-  recordSwitchWrites,
-  retainedOpencodeCookiePlaintext,
-  type SwitchWrites
-} from './settings-flush-rollback'
+import { recordSwitchWrites, type SwitchWrites } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 type ProfilePreferencesRuntime = Pick<
@@ -82,10 +78,6 @@ export class ProfilePreferences {
       : runtime.state.settings
   }
 
-  getRetainedOpencodeSessionCookiePlaintext(): string | undefined {
-    return retainedOpencodeCookiePlaintext(this[profilePreferencesContext].runtime)
-  }
-
   onSettingsChanged(
     listener: (
       updates: Partial<GlobalSettings>,
@@ -115,12 +107,12 @@ export class ProfilePreferences {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
-        retainedOpencodeSessionCookie: () => this.getRetainedOpencodeSessionCookiePlaintext(),
         scheduleSave: () => {
           recordSwitchWrites(switchWrites, updates)
           scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
-        notifySettingsChanged: (changed, origin) => notifySettingsChanged(this, changed, origin)
+        notifySettingsChanged: (changed, originWebContentsId) =>
+          notifySettingsChanged(this, changed, originWebContentsId)
       },
       updates,
       options
@@ -141,8 +133,9 @@ export class ProfilePreferences {
   }
 
   getFeatureTipsSeenIds(): string[] {
-    const { runtime } = this[profilePreferencesContext]
-    return normalizeFeatureTipIds(runtime.state.ui?.featureTipsSeenIds)
+    return normalizeFeatureTipIds(
+      this[profilePreferencesContext].runtime.state.ui?.featureTipsSeenIds
+    )
   }
 
   isStatusBarItemEnabled(item: StatusBarItem): boolean {
@@ -188,11 +181,13 @@ export class ProfilePreferences {
 
   getOnboarding(): PersistedState['onboarding'] {
     const defaults = getDefaultOnboardingState()
-    const onboarding = this[profilePreferencesContext].runtime.state.onboarding
     return {
       ...defaults,
-      ...onboarding,
-      checklist: { ...defaults.checklist, ...onboarding?.checklist }
+      ...this[profilePreferencesContext].runtime.state.onboarding,
+      checklist: {
+        ...defaults.checklist,
+        ...this[profilePreferencesContext].runtime.state.onboarding?.checklist
+      }
     }
   }
 
@@ -211,13 +206,14 @@ export class ProfilePreferences {
         ...updates.checklist
       }
     }
+    const ui = runtime.state.ui
     // Why: reopening onboarding restarts the settle wait, so launches before the replay must not count.
     if (
       updates.closedAt === null &&
-      runtime.state.ui?.onboardingSettled === false &&
-      runtime.state.ui.launchesSinceOnboardingClosed
+      ui?.onboardingSettled === false &&
+      ui.launchesSinceOnboardingClosed
     ) {
-      runtime.state.ui = { ...runtime.state.ui, launchesSinceOnboardingClosed: 0 }
+      runtime.state.ui = { ...ui, launchesSinceOnboardingClosed: 0 }
       scheduleSave(scheduling, ['onboarding', 'ui'])
     } else {
       scheduleSave(scheduling, ['onboarding'])

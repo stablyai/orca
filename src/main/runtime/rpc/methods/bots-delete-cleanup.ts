@@ -141,7 +141,7 @@ export async function deleteBotHandler(
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }
-  const { leftover, ...deleted } = await runtime.bots.delete(params)
+  const deleted = await runtime.bots.delete(params)
   const cleanup = googleSetupRuns()
     .forget(params.botId)
     .catch((error) => {
@@ -154,9 +154,5 @@ export async function deleteBotHandler(
   await dropUnreadBotRequests(runtime, params.botId, 'deleted')
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
   await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])
-  // Thrown last, so the rest of the delete still happens.
-  if (leftover) {
-    throw new Error(leftover)
-  }
   return deleted
 }

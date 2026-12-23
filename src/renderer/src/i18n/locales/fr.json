@@ -15304,7 +15304,6 @@
         },
         "orcaAccount": {
           "connected": "Connecté",
-          "memoryOnlySession": "Votre connexion Orca n'est conservée qu'en mémoire pour le moment, car elle n'a pas pu être enregistrée avec la protection du système d'exploitation. Avant de quitter Orca, vérifiez dans les paramètres du compte que cet avertissement a disparu (le déverrouillage du trousseau OS ne l'enregistre pas toujours à nouveau), sinon vous devrez vous reconnecter.",
           "reconnectRequired": "Votre session a expiré. Reconnectez-vous pour utiliser les fonctions cloud.",
           "unavailable": "La connexion Orca n'est pas disponible dans ce build.",
           "signedOut": "Connectez-vous pour utiliser Artifacts, Orca Relay et les autres fonctionnalités cloud.",

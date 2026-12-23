@@ -5,7 +5,6 @@ import { botToolCredentialsReader, type BotToolCredential } from '../bot-tool-cr
 import { botToolUrlOf } from '../bot-tools-path'
 import type { BotToolOAuthKey } from './bot-tool-oauth'
 import {
-  BotToolRefreshRefused,
   botToolAccessToken,
   botToolSignInState,
   endRefusedBotToolSignIn,
@@ -44,7 +43,7 @@ export type BotToolCredentialAnswer =
   /** A tool Orca signs in to with no sign-in a call can use: answer "sign in", never a 401. */
   | { kind: 'sign-in-needed' }
   /** Its key isn't set up here, or the app's token server didn't answer: try again later. */
-  | { kind: 'unavailable'; reason?: string }
+  | { kind: 'unavailable' }
   /** Its tools file names it and an entry is stored, but it doesn't open on this computer. */
   | { kind: 'unreadable' }
   /** Its tools file names it, but nothing is stored under its id on this computer. */
@@ -86,11 +85,9 @@ export function botToolCredentialSource(
         grant = request.rejected
           ? await refreshBotToolAccessToken(key, request.rejected, request.signal, signIn)
           : await botToolAccessToken(key, request.signal, signIn)
-      } catch (error) {
+      } catch {
         // The caller hung up, or a rotated token couldn't be stored: nothing to send now.
-        return error instanceof BotToolRefreshRefused
-          ? { kind: 'unavailable', reason: error.message }
-          : { kind: 'unavailable' }
+        return { kind: 'unavailable' }
       }
       if (!grant) {
         // A refresh the token server didn't answer leaves the sign-in standing.

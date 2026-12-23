@@ -30,19 +30,8 @@ export function _resetRequireOsBackedCredentialProtectionForTests(): void {
   slot()[SLOT] = null
 }
 
-/** With the requirement off, a backend nobody could name counts as protected, as it did before. */
-export function enforcedProtectionGap(
-  gap: string | null,
-  unknownBackend: boolean | undefined
-): string | null {
-  return unknownBackend && !isOsBackedCredentialProtectionRequired() ? null : gap
-}
-
 export const CREDENTIAL_PROTECTION_REFUSAL_PREFIX =
   'Cannot save credential: OS-backed protection is required'
-
-/** A rotated sign-in that couldn't be saved: the old one is spent, so only reconnecting helps. */
-export const REFRESHED_SIGN_IN_UNSAVED_MESSAGE = `${CREDENTIAL_PROTECTION_REFUSAL_PREFIX} to save the refreshed sign-in, but it became unavailable. Restore your system keychain, then reconnect.`
 
 /** A save refused because OS-backed protection is required but unavailable; message carries the prefix above. */
 export class CredentialProtectionRefusedError extends Error {
@@ -121,8 +110,7 @@ export function resolveCredentialSaveSealing(
   } catch {
     sealing = null
   }
-  const trustedOsSealed =
-    available && sealing?.kind === 'os-keychain' && store.mockKeychain?.() !== true
+  const trustedOsSealed = available && isOsKeyring(store, sealing)
   if (!required) {
     return {
       seal: available,
@@ -150,6 +138,9 @@ function untrustedSealingDetail(
   if (available && sealing?.kind === 'os-keychain' && store.mockKeychain?.() === true) {
     return 'the OS keychain is a test mock sealed with a fixed password'
   }
+  if (available && sealing?.kind === 'os-keychain' && store.unconfirmedBackend?.() === true) {
+    return 'Orca could not determine which keyring backend this system uses'
+  }
   if (sealing?.kind === 'none') {
     return sealing.reason
   }
@@ -165,6 +156,15 @@ function untrustedSealingDetail(
   return store.describeProtectionGap() ?? 'OS keychain encryption is unavailable on this system'
 }
 
+/** A real, named OS keychain: not a test mock, and not a backend nobody could name. */
+function isOsKeyring(store: SecretStore, sealing: SecretSealing | null | undefined): boolean {
+  return (
+    sealing?.kind === 'os-keychain' &&
+    store.mockKeychain?.() !== true &&
+    store.unconfirmedBackend?.() !== true
+  )
+}
+
 /** Explicit trusted OS-sealing right now: available, reports os-keychain, and is not a mock. Probe failures read as untrusted. */
 export function isTrustedOsBackedSealing(format?: SecretStoreFormat): boolean {
   if (!hasSecretStore()) {
@@ -172,31 +172,10 @@ export function isTrustedOsBackedSealing(format?: SecretStoreFormat): boolean {
   }
   const store = getSecretStore()
   try {
-    return (
-      store.isEncryptionAvailable(format) &&
-      store.describeSealing?.().kind === 'os-keychain' &&
-      store.mockKeychain?.() !== true
-    )
+    return store.isEncryptionAvailable(format) && isOsKeyring(store, store.describeSealing?.())
   } catch {
     return false
   }
-}
-
-/** Mock-keychain refusal for stores that seal outside the shared decision: only under the requirement. */
-export function isMockKeychainRefusal(store: SecretStore): boolean {
-  return isOsBackedCredentialProtectionRequired() && store.mockKeychain?.() === true
-}
-
-/** Sync sealing too weak to save under: unavailable, undescribed, none, or (when required) host-key/mock. */
-export function isWeakSyncSealing(store: SecretStore): boolean {
-  const sealing = store.describeSealing?.()
-  return (
-    !store.isEncryptionAvailable() ||
-    sealing?.kind === 'none' ||
-    !sealing ||
-    (isOsBackedCredentialProtectionRequired() &&
-      (sealing?.kind === 'host-key' || store.mockKeychain?.() === true))
-  )
 }
 
 /** Refuses a credential save before any file is touched when OS-backed protection is required but sealing is not trusted. */
@@ -205,11 +184,6 @@ export function assertCredentialSaveAllowed(format?: SecretStoreFormat): void {
   if (decision.refusal) {
     throw new CredentialProtectionRefusedError(decision.refusal)
   }
-}
-
-/** The refusal text for a save blocked because required OS-backed sealing is unavailable. */
-export function credentialProtectionRefusalMessage(detail: string): string {
-  return refusalMessage(detail)
 }
 
 function refusalMessage(detail: string): string {

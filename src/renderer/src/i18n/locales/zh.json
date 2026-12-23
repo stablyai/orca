@@ -14458,7 +14458,6 @@
         },
         "orcaAccount": {
           "connected": "已连接",
-          "memoryOnlySession": "你的 Orca 登录目前仅保存在内存中，因为无法在 OS 级保护下保存。退出 Orca 之前，请在帐户设置中确认此警告已消失（解锁 OS 钥匙串并不总是会重新保存），否则你需要再次登录。",
           "reconnectRequired": "会话已过期，请重新登录以使用云功能",
           "unavailable": "此构建不支持 Orca 登录",
           "signedOut": "登录以使用产物、Orca Relay 和其他云功能。",

@@ -15469,7 +15469,6 @@
         },
         "orcaAccount": {
           "connected": "Bağlı",
-          "memoryOnlySession": "Orca oturumunuz şu anda yalnızca bellekte tutuluyor çünkü OS destekli korumayla kaydedilemedi. Orca'dan çıkmadan önce bu uyarının Hesap ayarlarında kaybolduğunu doğrulayın (OS anahtar zincirini açmak her zaman yeniden kaydetmez), aksi takdirde tekrar oturum açmanız gerekir.",
           "reconnectRequired": "Oturumunuzun süresi doldu. Bulut özelliklerini kullanmak için tekrar oturum açın.",
           "unavailable": "Orca oturum açma bu sürümde kullanılamıyor.",
           "signedOut": "Artifacts, Orca Relay ve diğer bulut özelliklerini kullanmak için oturum açın.",

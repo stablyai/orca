@@ -297,7 +297,7 @@ export class TelegramHostService {
   async forgetBot(botId: string): Promise<void> {
     const active = [...this.botsCache.values()].filter((e) => e.botId === botId)
     await Promise.all(active.map((c) => this.detachBot(c.telegramBotId)))
-    const ids = await this.credentialStore.deleteBotsForBot(botId)
+    const ids = await this.credentialStore.deleteBotsForBot(botId).catch(() => [])
     await Promise.all(ids.map((id) => this.replies.discard(id, null)))
   }
 

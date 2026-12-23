@@ -63,20 +63,11 @@ export async function loadCredential(workspaceId: string): Promise<LinearCredent
   if (apiKey) {
     return { apiKey }
   }
-  let login = await readWorkspaceLogin(workspaceId)
+  const login = await readWorkspaceLogin(workspaceId)
   if (!login) {
     return null
   }
-  // A still-valid token is used as is; only an expired one waits, and hears why it can't be renewed.
-  if (login.expiresAt <= Date.now()) {
-    await refreshLinearLogin(workspaceId)
-    login = await readWorkspaceLogin(workspaceId)
-    if (!login) {
-      return null
-    }
-  } else {
-    refreshLinearLoginIfDue(workspaceId, login)
-  }
+  refreshLinearLoginIfDue(workspaceId, login)
   let current = login.accessToken
   const reauthorize = async (): Promise<string | null> => {
     // Another call may already have refreshed it; refresh only a token that is still the refused one.

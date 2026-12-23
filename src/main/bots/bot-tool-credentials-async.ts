@@ -151,21 +151,14 @@ export async function commitBotToolOAuthAsync(
     delete stored[id]
   } else {
     const record = BotToolOAuthRecordSchema.parse(next.record)
-    const sealingDecision = refuseUnsealedSecrets(
-      Boolean(record.tokens || record.client?.client_secret)
-    )
-    stored[id] = sealEntry(
-      folder,
-      id,
-      {
-        kind: 'oauth',
-        url: next.url,
-        grant: next.grant,
-        revision,
-        record
-      },
-      sealingDecision
-    )
+    refuseUnsealedSecrets(Boolean(record.tokens || record.client?.client_secret))
+    stored[id] = sealEntry(folder, id, {
+      kind: 'oauth',
+      url: next.url,
+      grant: next.grant,
+      revision,
+      record
+    })
   }
   if (!(await publishAsync(folder, text, file))) {
     return undefined

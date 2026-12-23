@@ -6,10 +6,6 @@ import {
   _resetSecretStoreForTests,
   setSecretStore
 } from '../../../shared/secure-storage/secret-store'
-import {
-  _resetRequireOsBackedCredentialProtectionForTests,
-  setRequireOsBackedCredentialProtectionResolver
-} from '../../../shared/secure-storage/credential-protection-requirement'
 import { readBotToolOAuth, useBotToolCredentialsRoot } from '../bot-tool-credentials'
 import {
   ORCA_CLIENT_METADATA_URL,
@@ -61,17 +57,12 @@ describe('signing in with Orca’s client ID metadata document', () => {
   let published: () => Promise<Response>
   let key: BotToolOAuthKey
 
-  let trusted = true
-
   beforeEach(async () => {
-    trusted = true
     useBotToolCredentialsRoot(tempDir('bot-tool-oauth-store-'))
     setSecretStore({
       isEncryptionAvailable: () => true,
       encryptString: (text) => Buffer.from(`sealed(${text})`, 'utf8'),
       decryptString: (cipher) => cipher.toString('utf8').replace(/^sealed\((.*)\)$/s, '$1'),
-      describeSealing: () =>
-        trusted ? { kind: 'os-keychain' } : { kind: 'none', reason: 'locked' },
       describeProtectionGap: () => null
     })
     published = async () => Response.json(orcaClientMetadata())
@@ -88,7 +79,6 @@ describe('signing in with Orca’s client ID metadata document', () => {
     app.server.close()
     setBotToolOAuthDeps({})
     useBotToolCredentialsRoot(null)
-    _resetRequireOsBackedCredentialProtectionForTests()
     _resetSecretStoreForTests()
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
@@ -108,21 +98,6 @@ describe('signing in with Orca’s client ID metadata document', () => {
   const stored = () => readBotToolOAuth(key.folder, key.credentialId)
   const revoked = (): string[] =>
     app.hitsTo('/revoke').map((hit) => form(hit.body).get('token') ?? '')
-
-  it('saves and refreshes a document sign-in only behind the protection check', async () => {
-    onlyDocument()
-    await signIn()
-    const before = stored()
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    trusted = false
-    const hits = app.hitsTo('/token').length
-    await expect(refreshBotToolAccessToken(key, 'access-1')).rejects.toThrow(
-      'OS-backed protection is required'
-    )
-    expect(app.hitsTo('/token')).toHaveLength(hits)
-    await expect(signIn()).rejects.toThrow()
-    expect(stored()).toEqual(before)
-  })
 
   it('signs in and refreshes as its client ID metadata document where the server can’t register it', async () => {
     delete app.metadata.registration_endpoint

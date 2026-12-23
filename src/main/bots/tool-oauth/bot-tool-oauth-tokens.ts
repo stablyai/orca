@@ -1,5 +1,3 @@
-import { REFRESHED_SIGN_IN_UNSAVED_MESSAGE } from '../../../shared/secure-storage/credential-protection-requirement'
-import { refuseUnsealedSecrets } from '../bot-tool-credential-envelope'
 // A sign-in's access token: refreshed silently (never a browser, never a registration), once per
 // credential at a time, and committed only over the revision it started from.
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
@@ -25,25 +23,6 @@ import { revokeTokens } from './bot-tool-oauth-revoke'
 import { issuerMetadata } from './bot-tool-oauth-discovery'
 
 const refreshes = new Map<string, Promise<void>>()
-
-/** A refresh refused for want of OS-backed protection; its message is Orca's own, fit to show. */
-export class BotToolRefreshRefused extends Error {}
-
-/** Refresh tokens the server rotated but Orca couldn't save over: never sent again. */
-const spent = new Set<string>()
-/** Refresh tokens held back before sending: the row says why while that still applies. */
-const held = new Set<string>()
-const spentId = (entry: BotToolOAuthEntry, refreshToken: string) => `${entry.url}\0${refreshToken}`
-
-/** Why a sign-in's tokens couldn't be saved now; null when they could. */
-function saveRefusal(): string | null {
-  try {
-    refuseUnsealedSecrets(true)
-    return null
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
 
 /**
  * Waits for `work` and settles as it does, or stops waiting when `signal` aborts; never cancels
@@ -96,13 +75,6 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   const refreshToken = record?.tokens?.refresh_token
   if (!entry || !record?.issuer || !record.client || !refreshToken) {
     return
-  }
-  const refusal = spent.has(spentId(entry, refreshToken))
-    ? REFRESHED_SIGN_IN_UNSAVED_MESSAGE
-    : saveRefusal()
-  if (refusal) {
-    held.add(spentId(entry, refreshToken))
-    throw new BotToolRefreshRefused(refusal)
   }
   const issuer = record.issuer
   const fetchFn = fetchFor(entry.url, AbortSignal.timeout(TOKEN_DEADLINE_MS))
@@ -161,33 +133,24 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
     return
   }
   let gone = false
-  let committed: BotToolOAuthEntry | null | undefined
-  try {
-    committed = await inTransaction(key, () =>
-      commitBotToolOAuth(key.folder, key.credentialId, (current) => {
-        // Revoked only when no sign-in on the same client (and issuer) stands: some servers end every
-        // grant a client has for a user on one revocation, which would end that sign-in too.
-        gone =
-          !current ||
-          current.url !== entry.url ||
-          (current.grant !== entry.grant &&
-            (!current.record.tokens || !sameClient(current.record, record)))
-        return current?.revision === entry.revision
-          ? {
-              url: current.url,
-              grant: current.grant,
-              record: { ...current.record, tokens, obtainedAt: now(), lost: undefined }
-            }
-          : undefined
-      })
-    )
-  } catch (error) {
-    if (!saveRefusal()) {
-      throw error
-    }
-    spent.add(spentId(entry, refreshToken))
-    throw new BotToolRefreshRefused(REFRESHED_SIGN_IN_UNSAVED_MESSAGE)
-  }
+  const committed = await inTransaction(key, () =>
+    commitBotToolOAuth(key.folder, key.credentialId, (current) => {
+      // Revoked only when no sign-in on the same client (and issuer) stands: some servers end every
+      // grant a client has for a user on one revocation, which would end that sign-in too.
+      gone =
+        !current ||
+        current.url !== entry.url ||
+        (current.grant !== entry.grant &&
+          (!current.record.tokens || !sameClient(current.record, record)))
+      return current?.revision === entry.revision
+        ? {
+            url: current.url,
+            grant: current.grant,
+            record: { ...current.record, tokens, obtainedAt: now(), lost: undefined }
+          }
+        : undefined
+    })
+  )
   if (!committed && gone) {
     // Removed or signed out while this ran: what it earned must not outlive that.
     void revokeTokens(entry.url, { ...record, tokens })
@@ -289,17 +252,6 @@ export function botToolSignInStatusOf(entry: BotToolOAuthEntry | null): BotToolS
   const { tokens, lost, problem } = entry.record
   const shown = problem ? { problem } : {}
   if (tokens) {
-    const refreshToken = tokens.refresh_token
-    const reason = !refreshToken
-      ? null
-      : spent.has(spentId(entry, refreshToken))
-        ? REFRESHED_SIGN_IN_UNSAVED_MESSAGE
-        : held.has(spentId(entry, refreshToken)) || expiring(entry.record)
-          ? saveRefusal()
-          : null
-    if (reason) {
-      return { state: 'lost', reason, ...shown }
-    }
     if (lost || (!tokens.refresh_token && expiring(entry.record, 0))) {
       return { state: 'lost', ...shown }
     }

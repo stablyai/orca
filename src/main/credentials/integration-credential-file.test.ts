@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,9 +23,9 @@ import { createOrcadSecretStore } from '../orcad/credentials/orcad-secret-store'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
-  rewriteCredentialAfterRemoval,
   writeEncryptedCredential
 } from './integration-credential-file'
+import { TelegramCredentialStore } from '../telegram/telegram-credential-store'
 import { createIntegrationTokenFileCache } from './integration-token-file-cache'
 
 describe('integration-credential-file async secret sealing', () => {
@@ -229,27 +229,29 @@ describe('integration-credential-file async secret sealing', () => {
     warnSpy.mockRestore()
   })
 
-  it('rewrites a removal only when it removes, and seals what is left on a trusted keychain', async () => {
-    const path = join(dir, 'bots.enc')
-    const saved = JSON.stringify({ version: 1, bots: { a: { token: 'one' }, b: { token: 'two' } } })
-    writeFileSync(path, saved)
+  it('never re-seals the other bots weakly when a removal is refused', async () => {
+    const store = new TelegramCredentialStore(join(dir, 'bots.enc'))
+    let trusted = true
     setSecretStore({
       isEncryptionAvailable: () => true,
-      describeSealing: () => ({ kind: 'os-keychain' }),
+      describeSealing: () =>
+        trusted ? { kind: 'os-keychain' } : { kind: 'none', reason: 'basic_text' },
       describeProtectionGap: () => null,
-      encryptString: (text) => Buffer.from(`sealed(${text})`),
-      decryptString: () => {
-        throw new Error('plaintext file')
-      }
+      encryptString: (text) => Buffer.from(`${trusted ? 'keyring' : 'weak'}(${text})`),
+      decryptString: (cipher) => cipher.toString().replace(/^\w+\((.*)\)$/s, '$1')
     })
-    const changed = JSON.stringify({ version: 1, bots: { a: { token: 'other' } } })
-    await expect(rewriteCredentialAfterRemoval('Telegram', path, changed)).rejects.toThrow(
-      'only remove'
-    )
-    expect(readFileSync(path, 'utf8')).toBe(saved)
-
-    const left = JSON.stringify({ version: 1, bots: { b: { token: 'two' } } })
-    await rewriteCredentialAfterRemoval('Telegram', path, left)
-    expect(readFileSync(path, 'utf8')).toBe(`sealed(${left})`)
+    for (const id of ['100001001', '100002002']) {
+      await store.saveBot({
+        telegramBotId: id,
+        botToken: `${id}:${'a'.repeat(35)}`,
+        botUsername: `bot_${id}`,
+        botId: id
+      })
+    }
+    const saved = readFileSync(join(dir, 'bots.enc'))
+    trusted = false
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await expect(store.deleteBot('100001001')).rejects.toThrow(CredentialProtectionRefusedError)
+    expect(readFileSync(join(dir, 'bots.enc')).equals(saved)).toBe(true)
   })
 })

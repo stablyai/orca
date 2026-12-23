@@ -31,7 +31,6 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
-import { guardRequireOsBackedCookieSave } from '../../persistence/applying-settings/settings-update-effects'
 
 export type SettingsSetHostEffects = {
   confirmDisablePasswordReauth?: () => Promise<boolean>
@@ -164,14 +163,6 @@ export async function handleSettingsSet(
   const pending = loadAgentHookEdit(store, sanitizedArgs, proof)
   const hooks = pending ? (await pending)?.prepareAgentHookEdit(store, sanitizedArgs) : undefined
   const initial = store.getSettings()
-  // Refuse here, before any durable mutation: a refusal thrown inside the mutation
-  // callback is treated as fatal and freezes later profile persistence.
-  guardRequireOsBackedCookieSave(
-    initial,
-    sanitizedArgs,
-    { ...sanitizedArgs },
-    store.getRetainedOpencodeSessionCookiePlaintext()
-  )
   const updateOptions = {
     deriveUpdates: hooks?.deriveUpdates,
     notifyListeners: true,
@@ -220,10 +211,7 @@ export async function handleSettingsSet(
   } else if (
     hooks ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
-    // A cookie save must report whether its exact value became durable — including a
-    // Retry whose memory value already matches, which is not proof of durability.
-    ('opencodeSessionCookie' in sanitizedArgs && Boolean(sanitizedArgs.opencodeSessionCookie))
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {
     result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
   } else {

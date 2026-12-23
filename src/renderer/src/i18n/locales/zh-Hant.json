@@ -15505,7 +15505,6 @@
         },
         "orcaAccount": {
           "connected": "已連線",
-          "memoryOnlySession": "你的 Orca 登入目前僅保存在記憶體中，因為無法在 OS 級保護下儲存。退出 Orca 之前，請在帳戶設定中確認此警告已消失（解鎖 OS 鑰匙圈並不總是會重新儲存），否則你需要再次登入。",
           "reconnectRequired": "你的工作階段已過期。重新登入即可使用雲端功能。",
           "unavailable": "Orca 登入在此版本中不可用。",
           "signedOut": "登入以使用成品、Orca Relay 與其他雲端功能。",

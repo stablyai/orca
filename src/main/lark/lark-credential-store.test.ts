@@ -1,7 +1,3 @@
-import {
-  setRequireOsBackedCredentialProtectionResolver,
-  _resetRequireOsBackedCredentialProtectionForTests
-} from '../../shared/secure-storage/credential-protection-requirement'
 import { createServer } from 'node:http'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -53,7 +49,6 @@ describe('LarkCredentialStore', () => {
   })
 
   afterEach(() => {
-    _resetRequireOsBackedCredentialProtectionForTests()
     Object.defineProperty(
       globalThis,
       SECRET_STORE_SLOT,
@@ -75,23 +70,6 @@ describe('LarkCredentialStore', () => {
     const filePath = join(dir, 'lark', 'apps.enc')
     return { store: new LarkCredentialStore(filePath), filePath }
   }
-
-  it('removes one app while leaving the other credential unchanged when protection is required', async () => {
-    const { store } = makeStore()
-    await store.saveApp({ appId: 'first', appSecret: 'first-secret', region: 'feishu', botId: 'a' })
-    const second = await store.saveApp({
-      appId: 'second',
-      appSecret: 'second-secret',
-      region: 'feishu',
-      botId: 'b'
-    })
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    await expect(store.deleteApp('first')).resolves.toBe(true)
-    expect(await store.listApps()).toEqual([second])
-    await expect(store.saveApp({ ...second, appSecret: 'changed' })).rejects.toThrow(
-      'OS-backed protection is required'
-    )
-  })
 
   it('encrypts credentials on disk and round-trips per-app reads and updates', async () => {
     const { store, filePath } = makeStore()

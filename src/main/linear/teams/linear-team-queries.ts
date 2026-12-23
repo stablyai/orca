@@ -10,7 +10,6 @@ import type {
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
-import { isCredentialProtectionRefusal } from '../../../shared/secure-storage/credential-protection-requirement'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -66,9 +65,6 @@ export async function listTeamsOrThrow(
       } catch (error) {
         if (isAuthError(error)) {
           await clearToken(entry.workspace.id)
-        }
-        if (workspaceId === 'all' && isCredentialProtectionRefusal(error)) {
-          return []
         }
         throw error
       } finally {

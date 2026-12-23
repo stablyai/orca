@@ -1,7 +1,9 @@
 import {
   _resetRequireOsBackedCredentialProtectionForTests,
+  resolveCredentialSaveSealing,
   setRequireOsBackedCredentialProtectionResolver
 } from '../../shared/secure-storage/credential-protection-requirement'
+import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const backendState = vi.hoisted(
@@ -27,11 +29,11 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { ElectronSecretStore, assessSecretProtection } from './electron-secret-store'
+import { ElectronSecretStore } from './electron-secret-store'
 
 const originalPlatform = process.platform
 
-describe('assessSecretProtection Linux backend determination', () => {
+describe('ElectronSecretStore Linux backend determination', () => {
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'linux' })
     backendState.available = true
@@ -41,47 +43,29 @@ describe('assessSecretProtection Linux backend determination', () => {
 
   afterEach(() => {
     _resetRequireOsBackedCredentialProtectionForTests()
+    _resetSecretStoreForTests()
     Object.defineProperty(process, 'platform', { value: originalPlatform })
   })
 
-  it('treats an unnamed backend as before while protection is optional', () => {
-    backendState.backend = 'unknown'
-    expect(new ElectronSecretStore().describeProtectionGap()).toBeNull()
-    expect(new ElectronSecretStore().describeSealing()).toEqual({ kind: 'os-keychain' })
-  })
+  it.each(['unknown', null])(
+    'reads as before but never counts an unnamed backend (%s) as OS sealed',
+    (backend) => {
+      backendState.backend = backend
+      const store = new ElectronSecretStore()
+      setSecretStore(store)
+      expect(store.describeSealing()).toEqual({ kind: 'os-keychain' })
+      expect(store.decryptString(Buffer.from('saved'))).toBe('saved')
+      expect(resolveCredentialSaveSealing()).toMatchObject({ seal: true, osSealed: false })
+      setRequireOsBackedCredentialProtectionResolver(() => true)
+      expect(resolveCredentialSaveSealing().refusal).toContain('could not determine')
+      expect(store.decryptString(Buffer.from('saved'))).toBe('saved')
+    }
+  )
 
-  it('never labels an unknown Linux backend as OS protected', () => {
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    const assessment = assessSecretProtection()
-    expect(assessment.level).toBe('unavailable')
-    expect(assessment.gap).toContain('could not determine')
-    expect(new ElectronSecretStore().describeSealing().kind).toBe('none')
-  })
-
-  it('never labels a failing Linux backend probe as OS protected', () => {
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    backendState.throwOnProbe = true
-    const assessment = assessSecretProtection()
-    expect(assessment.level).toBe('unavailable')
-    expect(new ElectronSecretStore().describeSealing().kind).toBe('none')
-  })
-
-  it('reports OS protection only for a known real keyring backend', () => {
+  it('trusts a named keyring backend', () => {
     backendState.backend = 'gnome_libsecret'
-    expect(assessSecretProtection()).toEqual({ level: 'os', gap: null })
-    expect(new ElectronSecretStore().describeSealing()).toEqual({ kind: 'os-keychain' })
-  })
-
-  it('never labels the literal unknown Linux backend as OS protected', () => {
+    setSecretStore(new ElectronSecretStore())
     setRequireOsBackedCredentialProtectionResolver(() => true)
-    backendState.backend = 'unknown'
-    expect(assessSecretProtection().level).toBe('unavailable')
-    expect(new ElectronSecretStore().describeSealing().kind).toBe('none')
-  })
-
-  it('keeps basic_text obfuscated, not OS protected', () => {
-    backendState.backend = 'basic_text'
-    expect(assessSecretProtection().level).toBe('obfuscated')
-    expect(new ElectronSecretStore().describeSealing().kind).toBe('none')
+    expect(resolveCredentialSaveSealing()).toMatchObject({ refusal: null, osSealed: true })
   })
 })

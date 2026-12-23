@@ -28,6 +28,8 @@ export type SecretStore = {
   describeProtectionGap(): string | null
   /** Absent on stores that cannot tell; callers treat that as unsealed. */
   describeSealing?(): SecretSealing
+  /** True when the keyring backend couldn't be named, so it can't count as OS-backed. */
+  unconfirmedBackend?(): boolean
   /** True when the OS keychain is a test mock that seals with a fixed password. */
   mockKeychain?(): boolean
   /** Optional real-async protection/seal/unseal adapter without synchronous fallback. */

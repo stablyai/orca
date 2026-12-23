@@ -17,7 +17,6 @@ import {
   wasRefreshTokenAmbiguouslyAttempted
 } from './profile-cloud-refresh-replay-guard'
 import { emitOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import type { OrcaCloudSessionPersistence } from '../../../shared/orca-profiles/orca-profiles'
 import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import {
   commitCloudSessionRotation,
@@ -29,11 +28,11 @@ import {
 const CLOUD_SESSION_REFRESH_SKEW_MS = 60_000
 
 export type FreshCloudSessionResult =
-  | { status: 'found'; session: OrcaCloudSession; persistence: OrcaCloudSessionPersistence }
+  | { status: 'found'; session: OrcaCloudSession }
   | { status: 'reconnect-required' }
 
 export type CloudSessionOperationResult<T> =
-  | { status: 'ok'; value: T; persistence: OrcaCloudSessionPersistence }
+  | { status: 'ok'; value: T }
   | { status: 'reconnect-required' }
 
 function shouldRefreshCloudSession(session: OrcaCloudSession, now = Date.now()): boolean {
@@ -68,12 +67,7 @@ function isRefreshTokenRejected(error: unknown): boolean {
   )
 }
 
-type RefreshedCloudSession = {
-  session: OrcaCloudSession
-  persistence: OrcaCloudSessionPersistence
-}
-
-const inflightCloudSessionRefreshes = new Map<string, Promise<RefreshedCloudSession>>()
+const inflightCloudSessionRefreshes = new Map<string, Promise<OrcaCloudSession>>()
 
 class StaleCloudSessionMutationError extends Error {
   constructor() {
@@ -111,11 +105,7 @@ function warnIfPossibleRefreshReplay(
 
 type CloudSessionRefreshAttempt =
   | { status: 'refreshed'; response: OrcaCloudSessionExchangeResponse }
-  | {
-      status: 'rotated-elsewhere'
-      session: OrcaCloudSession
-      persistence: OrcaCloudSessionPersistence
-    }
+  | { status: 'rotated-elsewhere'; session: OrcaCloudSession }
 
 function isRetryableCloudRefreshRejection(error: unknown): boolean {
   return error instanceof OrcaCloudRequestError && error.statusCode >= 500
@@ -152,11 +142,7 @@ async function attemptCloudSessionRefresh(
       // Reuse concurrent rotations instead of replaying the now-spent token.
       const current = readCloudSession(active.profile.id, userDataPath)
       if (current.status === 'found' && current.session.refreshToken !== session.refreshToken) {
-        return {
-          status: 'rotated-elsewhere',
-          session: current.session,
-          persistence: current.persistence
-        }
+        return { status: 'rotated-elsewhere', session: current.session }
       }
     }
   }
@@ -167,7 +153,7 @@ async function refreshStoredCloudSession(
   active: ActiveOrcaProfileState,
   userDataPath: string,
   session: OrcaCloudSession
-): Promise<RefreshedCloudSession> {
+): Promise<OrcaCloudSession> {
   // Single-flight rotating tokens: a duplicate POST can revoke the whole family.
   const key = orcaCloudSessionKey(active.profile.id, userDataPath)
   const inflight = inflightCloudSessionRefreshes.get(key)
@@ -177,7 +163,7 @@ async function refreshStoredCloudSession(
   const task = (async () => {
     const current = readCloudSession(active.profile.id, userDataPath)
     if (current.status === 'found' && current.session.refreshToken !== session.refreshToken) {
-      return { session: current.session, persistence: current.persistence }
+      return current.session
     }
     if (!active.profile.cloud) {
       throw new StaleCloudSessionMutationError()
@@ -189,7 +175,7 @@ async function refreshStoredCloudSession(
     const ticket = takeCloudSessionTicket(active.profile.id, userDataPath)
     const attempt = await attemptCloudSessionRefresh(key, config, active, userDataPath, session)
     if (attempt.status === 'rotated-elsewhere') {
-      return { session: attempt.session, persistence: attempt.persistence }
+      return attempt.session
     }
     const refreshed = attempt.response
     if (
@@ -207,15 +193,6 @@ async function refreshStoredCloudSession(
     )
     if (!saved) {
       throw new StaleCloudSessionMutationError()
-    }
-    if (saved.persistence === 'memory-only') {
-      // The server rotated, but the successor could not be sealed (e.g. the keychain stopped
-      // qualifying as trusted). It lives only in this process: tell the user via the rebroadcast
-      // auth status before exit discards it.
-      console.warn(
-        '[orca-cloud] orca_cloud_session_memory_only: refreshed session could not be saved under OS-backed protection; restore the OS keychain before exiting or sign-in will be required again'
-      )
-      emitOrcaCloudSessionInvalidated()
     }
     return saved
   })()
@@ -240,11 +217,13 @@ export async function readFreshOrcaCloudSession(
     return { status: 'reconnect-required' }
   }
   if (!shouldRefreshCloudSession(session.session)) {
-    return { status: 'found', session: session.session, persistence: session.persistence }
+    return { status: 'found', session: session.session }
   }
   try {
-    const refreshed = await refreshStoredCloudSession(config, active, userDataPath, session.session)
-    return { status: 'found', session: refreshed.session, persistence: refreshed.persistence }
+    return {
+      status: 'found',
+      session: await refreshStoredCloudSession(config, active, userDataPath, session.session)
+    }
   } catch (error) {
     if (isRefreshTokenRejected(error)) {
       warnIfPossibleRefreshReplay(active.profile.id, userDataPath, session.session)
@@ -262,8 +241,10 @@ export async function forceRefreshOrcaCloudSession(
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult> {
   try {
-    const refreshed = await refreshStoredCloudSession(config, active, userDataPath, session)
-    return { status: 'found', session: refreshed.session, persistence: refreshed.persistence }
+    return {
+      status: 'found',
+      session: await refreshStoredCloudSession(config, active, userDataPath, session)
+    }
   } catch (error) {
     if (isRefreshTokenRejected(error)) {
       warnIfPossibleRefreshReplay(active.profile.id, userDataPath, session)
@@ -285,11 +266,7 @@ export async function runWithFreshOrcaCloudSession<T>(
     return { status: 'reconnect-required' }
   }
   try {
-    return {
-      status: 'ok',
-      value: await operation(session.session),
-      persistence: session.persistence
-    }
+    return { status: 'ok', value: await operation(session.session) }
   } catch (error) {
     if (!isAccessTokenRejected(error)) {
       throw error
@@ -307,11 +284,7 @@ export async function runWithFreshOrcaCloudSession<T>(
       return { status: 'reconnect-required' }
     }
     // The auth server just accepted this session, so a second rejection is the operation's error.
-    return {
-      status: 'ok',
-      value: await operation(refreshed.session),
-      persistence: refreshed.persistence
-    }
+    return { status: 'ok', value: await operation(refreshed.session) }
   }
 }
 

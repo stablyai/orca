@@ -244,7 +244,7 @@ export function changeBotToolCredentials(
   if (added.size === 0 && removed.size === 0) {
     return []
   }
-  const sealingDecision = refuseUnsealedSecrets(
+  refuseUnsealedSecrets(
     [...added.values()].some((credential) => Object.keys(credential.headers).length > 0)
   )
   const path = botToolCredentialsPath(folder)
@@ -278,8 +278,7 @@ export function changeBotToolCredentials(
       id,
       credential.source
         ? { kind: 'source', url: credential.url, source: credential.source, headers }
-        : { kind: 'headers', url: credential.url, headers },
-      sealingDecision
+        : { kind: 'headers', url: credential.url, headers }
     )
   }
   if (added.size === 0 && ended.length === 0) {
@@ -339,11 +338,14 @@ export function commitBotToolOAuth(
     delete stored[id]
   } else {
     const record = BotToolOAuthRecordSchema.parse(next.record)
-    const sealingDecision = refuseUnsealedSecrets(
-      Boolean(record.tokens || record.client?.client_secret)
-    )
-    const oauth: Entry = { kind: 'oauth', url: next.url, grant: next.grant, revision, record }
-    stored[id] = sealEntry(folder, id, oauth, sealingDecision)
+    refuseUnsealedSecrets(Boolean(record.tokens || record.client?.client_secret))
+    stored[id] = sealEntry(folder, id, {
+      kind: 'oauth',
+      url: next.url,
+      grant: next.grant,
+      revision,
+      record
+    })
   }
   if (!publish(folder, text, file)) {
     return undefined

@@ -4,11 +4,6 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
-import {
-  isOsBackedCredentialProtectionRequired,
-  resolveCredentialSaveSealing,
-  type CredentialSaveSealingDecision
-} from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 
 const ENVELOPE_PATTERN = /^(?:sealed|plain):[A-Za-z0-9+/=]*$/
@@ -56,13 +51,8 @@ export type StoredFile = {
 
 const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
 
-function seal(value: string, captured?: CredentialSaveSealingDecision | null): string {
-  // One authoritative decision per save: approval captures it, sealing reuses it without re-probing.
-  const decision = captured ?? resolveCredentialSaveSealing()
-  if (decision.refusal && isOsBackedCredentialProtectionRequired()) {
-    throw new Error(decision.refusal)
-  }
-  if (decision.seal) {
+function seal(value: string): string {
+  if (canSeal()) {
     return `sealed:${getSecretStore().encryptString(value).toString('base64')}`
   }
   // No OS keyring: owner-only plaintext, which holds no saved secret (see refuseUnsealedSecrets).
@@ -83,37 +73,16 @@ function unseal(envelope: string): string {
 }
 
 /** Without an OS keyring a sealed value would sit in plaintext the bot's agent can read: refuse it. */
-export function refuseUnsealedSecrets(hasSecret: boolean): CredentialSaveSealingDecision | null {
-  if (!hasSecret) {
-    // Secretless metadata needs no refusal, but still seals wherever sealing exists: a decision
-    // is returned (never null) so seal() does not re-probe and refuse metadata-only records.
-    const decision = resolveCredentialSaveSealing()
-    return {
-      ...decision,
-      refusal: null,
-      seal: decision.seal || canSeal()
-    }
-  }
-  // One decision for approval: a changing probe must never downgrade to the plaintext path below.
-  const decision = resolveCredentialSaveSealing()
-  if (decision.refusal && isOsBackedCredentialProtectionRequired()) {
-    throw new Error(decision.refusal)
-  }
-  if (!decision.seal) {
+export function refuseUnsealedSecrets(hasSecret: boolean): void {
+  if (hasSecret && !canSeal()) {
     throw new Error(
       'Orca can’t lock saved tool values on this computer because it has no system keyring, so it won’t save them.'
     )
   }
-  return decision
 }
 
-export function sealEntry(
-  folder: string,
-  id: string,
-  entry: Entry,
-  decision?: CredentialSaveSealingDecision | null
-): Slot {
-  return { envelope: seal(JSON.stringify({ folder: resolve(folder), id, entry }), decision), entry }
+export function sealEntry(folder: string, id: string, entry: Entry): Slot {
+  return { envelope: seal(JSON.stringify({ folder: resolve(folder), id, entry })), entry }
 }
 
 const parseJson = (text: string): unknown => {

@@ -1,4 +1,3 @@
-import { removeBotChatCredentials } from '../bots/bot-chat-credential-removal'
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { join } from 'node:path'
@@ -140,8 +139,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       const salvage = hostSalvageStore()
       void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
+      void (
+        this.telegramHost
+          ? this.telegramHost.forgetBot(botId)
+          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
+      )?.catch(() => undefined)
+      void this.larkHost?.forgetBot(botId).catch(() => undefined)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
-      return removeBotChatCredentials(botId, this)
     }
   })
 

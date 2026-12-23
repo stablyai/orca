@@ -10348,7 +10348,6 @@
         },
         "orcaAccount": {
           "connected": "Conectado",
-          "memoryOnlySession": "O seu início de sessão no Orca está apenas guardado na memória neste momento porque não pôde ser guardado com proteção do sistema operativo. Antes de sair do Orca, confirme nas definições da conta que este aviso desapareceu (desbloquear o chaveiro do SO nem sempre volta a guardá-lo) ou terá de iniciar sessão novamente.",
           "reconnectRequired": "Sua sessão expirou. Entre novamente para usar os recursos na nuvem.",
           "unavailable": "O login do Orca não está disponível nesta versão.",
           "signedOut": "Entre para usar Artefatos, Orca Relay e outros recursos na nuvem.",

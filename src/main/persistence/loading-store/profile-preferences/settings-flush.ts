@@ -1,9 +1,6 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { CredentialProtectionRefusedError } from '../../../../shared/secure-storage/credential-protection-requirement'
 import type { ProfilePreferences, ProfilePreferencesContext } from './profile-preferences'
 import {
-  applyUpdateCapturingRefusal,
-  assertCookieReplacementDurable,
   createSettingsFlushRollback,
   shouldRollbackSettingsOnIndeterminate
 } from './settings-flush-rollback'
@@ -25,7 +22,6 @@ export async function flushProfileSettings(
 ): Promise<GlobalSettings> {
   const { runtime, switchWrites } = context
   let changed: [string, unknown][] = []
-  const refusalBox: { refusal?: CredentialProtectionRefusedError } = {}
   const enablingRail =
     updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
   const publishLiveChanges = (originWebContentsId?: number): void => {
@@ -45,10 +41,7 @@ export async function flushProfileSettings(
     if (options.deriveUpdates) {
       updates = { ...updates, ...options.deriveUpdates(previous) }
     }
-    const next = applyUpdateCapturingRefusal(() => owner.updateSettings(updates), refusalBox)
-    if (!next) {
-      return { value: undefined, persist: false }
-    }
+    const next = owner.updateSettings(updates)
     // Launches and startup can read settings while a durable save is still tentative.
     if (
       updates.agentHookAdmission?.version === 3 ||
@@ -87,11 +80,7 @@ export async function flushProfileSettings(
     }
   })
   context.committedHooks = undefined
-  if (refusalBox.refusal) {
-    throw refusalBox.refusal
-  }
   options.onCommitted?.()
   publishLiveChanges(options.originWebContentsId)
-  assertCookieReplacementDurable(runtime.protectedSecrets, updates.opencodeSessionCookie)
   return owner.getSettings()
 }

@@ -1,9 +1,5 @@
 import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
-import {
-  guardRequireOsBackedCookieSave,
-  normalizeBooleanSettings,
-  publishSettingsUpdate
-} from './settings-update-effects'
+import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -56,7 +52,6 @@ export type SettingsMutationOperations = {
   state: PersistedState
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   removeRetainedBlob: ProtectedSecretPersistence['removeRetainedBlob']
-  retainedOpencodeSessionCookie?: () => string | undefined
   scheduleSave: () => void
   notifySettingsChanged: (updates: Partial<GlobalSettings>, originWebContentsId?: number) => void
 }
@@ -88,13 +83,22 @@ export function updateSettings(
     // Every writer (settings, Ghostty import) mirrors the legacy switch an older Orca reads after rollback.
     sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
-  normalizeBooleanSettings(updates, sanitizedUpdates)
-  guardRequireOsBackedCookieSave(
-    operations.state.settings,
-    updates,
-    sanitizedUpdates,
-    operations.retainedOpencodeSessionCookie?.()
-  )
+  // Normalize at the store boundary so every writer rejects truthy non-booleans.
+  if ('keepScreenOn' in updates) {
+    sanitizedUpdates.keepScreenOn = updates.keepScreenOn === true
+  }
+  if ('minimizeToTrayOnClose' in updates) {
+    sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
+  }
+  if ('showMenuBarIcon' in updates) {
+    sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
+  }
+  if ('linuxTilingWindowMode' in updates) {
+    sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
+  }
+  if ('artifactSharingEnabled' in updates) {
+    sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
+  }
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
   }

@@ -1,7 +1,3 @@
-import {
-  setRequireOsBackedCredentialProtectionResolver,
-  _resetRequireOsBackedCredentialProtectionForTests
-} from '../../../shared/secure-storage/credential-protection-requirement'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,8 +24,6 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-import { writeToolsFile } from '../tool-relay/bot-tool-relay.test-fixtures'
-import { botToolCredentialSource } from './bot-tool-credential-source'
 import { FakeApp, form, registration } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
@@ -66,7 +60,6 @@ afterEach(async () => {
   app.server.close()
   setBotToolOAuthDeps({})
   useBotToolCredentialsRoot(null)
-  _resetRequireOsBackedCredentialProtectionForTests()
   _resetSecretStoreForTests()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -79,16 +72,6 @@ async function signIn(): Promise<void> {
 }
 
 const stored = () => readBotToolOAuth(key.folder, key.credentialId)
-
-async function askWithRejected(rejected: string) {
-  writeToolsFile(key.folder, { [key.credentialId]: app.url })
-  return botToolCredentialSource()({
-    host: 'local',
-    ...key,
-    rejected,
-    signal: new AbortController().signal
-  })
-}
 
 describe('Orca signing in to a bot’s app', () => {
   it('registers as Orca and signs in with PKCE, the exact resource and offline access', async () => {
@@ -289,70 +272,6 @@ describe('Orca signing in to a bot’s app', () => {
         new URLSearchParams({ state: denied.state, error: 'access_denied' })
       )
     ).rejects.toMatchObject({ code: 'denied' })
-  })
-
-  it('refuses before sending a refresh when credential protection is unavailable', async () => {
-    await signIn()
-    const before = stored()
-    const hits = app.hitsTo('/token').length
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    await expect(refreshBotToolAccessToken(key, 'access-1')).rejects.toThrow(
-      'OS-backed protection is required'
-    )
-    expect(app.hitsTo('/token')).toHaveLength(hits)
-    expect(stored()).toEqual(before)
-    await expect(askWithRejected('access-1')).resolves.toEqual({
-      kind: 'unavailable',
-      reason: expect.stringContaining('OS-backed protection is required')
-    })
-    expect(botToolSignInState(key)).toMatchObject({
-      state: 'lost',
-      reason: expect.stringContaining('OS-backed protection is required')
-    })
-    // The login is kept: it reads signed in again once protection is back.
-    setRequireOsBackedCredentialProtectionResolver(() => false)
-    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
-  })
-
-  it('requires reconnect when protection drops after a refresh was sent', async () => {
-    let trusted = true
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      describeSealing: () =>
-        trusted ? { kind: 'os-keychain' } : { kind: 'none', reason: 'locked' },
-      encryptString: (text) => Buffer.from(`sealed(${text})`),
-      decryptString: (cipher) => cipher.toString().replace(/^sealed\((.*)\)$/s, '$1'),
-      describeProtectionGap: () => null
-    })
-    await signIn()
-    const before = stored()
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    app.tokenAnswer = async () => {
-      trusted = false
-      return [
-        200,
-        {
-          access_token: 'new-access',
-          token_type: 'Bearer',
-          refresh_token: 'new-refresh',
-          expires_in: 3600
-        }
-      ]
-    }
-    await expect(askWithRejected('access-1')).resolves.toEqual({
-      kind: 'unavailable',
-      reason: expect.stringContaining('then reconnect')
-    })
-    expect(stored()).toEqual(before)
-    trusted = true
-    // The saved refresh token is spent: the row says so and it is never sent again.
-    const hits = app.hitsTo('/token').length
-    expect(botToolSignInState(key)).toMatchObject({
-      state: 'lost',
-      reason: expect.stringContaining('then reconnect')
-    })
-    await expect(askWithRejected('access-1')).resolves.toMatchObject({ kind: 'unavailable' })
-    expect(app.hitsTo('/token')).toHaveLength(hits)
   })
 
   it('shares one refresh between calls refused together and stores the rotated token first', async () => {

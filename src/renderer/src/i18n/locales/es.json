@@ -14701,7 +14701,6 @@
         "orcaAccount": {
           "keywordLogin": "acceso",
           "connected": "Conectado",
-          "memoryOnlySession": "Tu inicio de sesión en Orca solo se conserva en memoria ahora porque no se pudo guardar con protección del sistema operativo. Antes de salir de Orca, confirma en los ajustes de la cuenta que este aviso ha desaparecido (desbloquear el llavero del sistema no siempre vuelve a guardarlo) o tendrás que iniciar sesión de nuevo.",
           "keywordCloud": "nube",
           "account": "cuenta Orca",
           "signInAgain": "Iniciar sesión nuevamente",

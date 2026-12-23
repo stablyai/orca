@@ -1,4 +1,3 @@
-import { isCredentialProtectionRefusal } from '../../../shared/secure-storage/credential-protection-requirement'
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
 import { createLinearClient, loadLinearSdk, type LinearClient } from '../requests/linear-sdk'
 import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
@@ -62,7 +61,6 @@ export async function getClients(
     : state.workspaces.filter((workspace) => workspace.id === selectedId)
 
   const clients: LinearClientForWorkspace[] = []
-  let refused: unknown
   for (const workspace of selectedWorkspaces) {
     let credential: LinearCredential | null
     try {
@@ -70,11 +68,6 @@ export async function getClients(
     } catch (error) {
       // All-workspace reads skip recorded decrypt failures; explicit selections rethrow for immediate recovery.
       if (isAllSelection && error instanceof CredentialDecryptionError) {
-        continue
-      }
-      // One refused login doesn't fail the others; it is thrown below if none is left to read.
-      if (isAllSelection && isCredentialProtectionRefusal(error)) {
-        refused = error
         continue
       }
       throw error
@@ -87,9 +80,6 @@ export async function getClients(
       client: createLinearClient({ ...credential, ...(signal ? { signal } : {}) }),
       credential
     })
-  }
-  if (refused && clients.length === 0) {
-    throw refused
   }
   return clients
 }

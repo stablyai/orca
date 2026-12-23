@@ -1,15 +1,10 @@
 import {
   credentialFileExists,
   inCredentialFileOrder,
-  stageCredentialFile,
-  withCredentialCryptoDeadline
+  stageCredentialFile
 } from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import {
-  isMockKeychainRefusal,
-  isWeakSyncSealing
-} from '../../shared/secure-storage/credential-protection-requirement'
 import {
   getSecretStore,
   type AsyncSecretProtectionAdapter,
@@ -126,23 +121,27 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
 const PROTECTION_UNAVAILABLE_ERROR =
   'Protected secret storage is unavailable; Antigravity accounts were not changed.'
 
-/** Sync sealing able to decrypt an existing vault; the OS-backed write policy does not gate reads. */
-function canReadWithSyncSealing(secrets: SecretStore): boolean {
-  return secrets.isEncryptionAvailable() && (secrets.describeSealing?.().kind ?? 'none') !== 'none'
+async function withVaultCryptoDeadline<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('vault crypto timed out')), timeoutMs)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 async function ensureVaultProtection(
   secrets: SecretStore,
-  timeoutMs: number,
-  forWrite: boolean
+  timeoutMs: number
 ): Promise<AsyncSecretProtectionAdapter | null> {
-  // The mock exclusion precedes the async adapter too: a mock keychain must refuse writes either
-  // path, but a vault saved under a mock stays readable when the policy is later turned on.
-  if (forWrite && isMockKeychainRefusal(secrets)) {
-    throw new Error(PROTECTION_UNAVAILABLE_ERROR)
-  }
   if (process.platform === 'darwin' && secrets.asyncProtection) {
-    const available = await withCredentialCryptoDeadline(
+    const available = await withVaultCryptoDeadline(
       secrets.asyncProtection.isProtectedAsync(),
       timeoutMs
     ).catch(() => false)
@@ -158,7 +157,8 @@ async function ensureVaultProtection(
   // browser-password-vault-file.ts refuses on any gap. Kind `none` is the Electron `basic_text`
   // backend, whose built-in key leaves the file readable — and a store that cannot describe its
   // seal is treated as unsealed, per the SecretStore contract.
-  if (forWrite ? isWeakSyncSealing(secrets) : !canReadWithSyncSealing(secrets)) {
+  const sealing = secrets.describeSealing?.()
+  if (!secrets.isEncryptionAvailable() || sealing?.kind === 'none' || !sealing) {
     throw new Error(PROTECTION_UNAVAILABLE_ERROR)
   }
   return null
@@ -176,7 +176,7 @@ export function createEncryptedAntigravityAccountStore(
           return { accounts: [], selectedAccountId: null }
         }
         const secrets = getSecretStore()
-        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs, false)
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
         let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
           'file access'
         try {
@@ -197,7 +197,7 @@ export function createEncryptedAntigravityAccountStore(
           }
           stage = 'decryption'
           const decrypted = asyncProtection
-            ? await withCredentialCryptoDeadline(asyncProtection.unsealAsync(raw), cryptoTimeoutMs)
+            ? await withVaultCryptoDeadline(asyncProtection.unsealAsync(raw), cryptoTimeoutMs)
             : secrets.decryptString(raw)
           stage = 'JSON parsing'
           const value: unknown = JSON.parse(decrypted)
@@ -305,15 +305,12 @@ export function createEncryptedAntigravityAccountStore(
     async write(vault) {
       return inCredentialFileOrder(`${path}.mutation`, async () => {
         const secrets = getSecretStore()
-        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs, true)
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
         await mkdir(dirname(path), { recursive: true, mode: 0o700 })
         try {
           const serialized = JSON.stringify(vault)
           const encrypted = asyncProtection
-            ? await withCredentialCryptoDeadline(
-                asyncProtection.sealAsync(serialized),
-                cryptoTimeoutMs
-              )
+            ? await withVaultCryptoDeadline(asyncProtection.sealAsync(serialized), cryptoTimeoutMs)
             : secrets.encryptString(serialized)
           if (encrypted.length > MAX_VAULT_BYTES) {
             throw new Error('vault exceeds readable size')

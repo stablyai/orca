@@ -1,6 +1,5 @@
 import { readFileSync, rmSync } from 'node:fs'
 import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
-import { isOsBackedCredentialProtectionRequired } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { translateMain } from '../i18n/main-i18n'
@@ -70,14 +69,8 @@ export function browserPasswordVaultDeleted(): BrowserPasswordStoreFailure {
   )
 }
 
-/**
- * Null when sealing is real; otherwise the reason, with the protection gap verbatim for Settings.
- * The mock-keychain policy refusal applies to saves only (`forSave`): passwords saved under a
- * mock keychain with the requirement off stay readable when it is later turned on.
- */
-export function browserPasswordProtectionFailure(
-  forSave = false
-): BrowserPasswordStoreFailure | null {
+/** Null when sealing is real; otherwise the reason, with the protection gap verbatim for Settings. */
+export function browserPasswordProtectionFailure(): BrowserPasswordStoreFailure | null {
   if (!hasSecretStore()) {
     return browserPasswordsUnavailable(
       translateMain('browser.passwords.vault.storageNotReady', 'Secure storage is not ready.')
@@ -88,18 +81,7 @@ export function browserPasswordProtectionFailure(
     return browserPasswordsUnavailable(encryptionUnavailableMessage())
   }
   const gap = store.describeProtectionGap()
-  if (gap !== null) {
-    return browserPasswordsUnavailable(gap)
-  }
-  if (forSave && isOsBackedCredentialProtectionRequired() && store.mockKeychain?.() === true) {
-    return browserPasswordsUnavailable(
-      translateMain(
-        'browser.passwords.vault.mockKeychain',
-        'The OS keychain is a test mock sealed with a fixed password.'
-      )
-    )
-  }
-  return null
+  return gap === null ? null : browserPasswordsUnavailable(gap)
 }
 
 /** Whose value a ciphertext is. Sealed with it, so a value copied under another entry won't open. */
@@ -265,10 +247,6 @@ export function writeBrowserPasswordVault(
   filePath: string,
   state: BrowserPasswordVaultState
 ): BrowserPasswordStoreResult<true> {
-  const failure = browserPasswordProtectionFailure(true)
-  if (failure) {
-    return failure
-  }
   try {
     const persisted: PersistedVault = {
       version: 1,

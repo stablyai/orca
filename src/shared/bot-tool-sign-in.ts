@@ -10,13 +10,7 @@ export type BotToolSignInStatus =
    * The app refused the stored sign-in: "Sign in again". `unreadable`: what's saved for it doesn't
    * open on this computer (a reset keychain), so it may also be a key to enter again.
    */
-  | {
-      state: 'lost'
-      problem?: BotToolSignInProblem
-      unreadable?: true
-      /** Why a saved sign-in can't be renewed here, in Orca's own words. */
-      reason?: string
-    }
+  | { state: 'lost'; problem?: BotToolSignInProblem; unreadable?: true }
 
 /** What's saved for it doesn't open on this computer: sign in again, or enter its key again. */
 export function botToolSignInUnreadable(

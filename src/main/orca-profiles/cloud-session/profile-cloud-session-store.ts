@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import { resolveCredentialSaveSealing } from '../../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../../shared/secure-storage/secret-store'
-import { OrcaCloudSessionStorageRefusedError } from './profile-cloud-session-sealing'
+import {
+  OrcaCloudSessionStorageRefusedError,
+  sealedStorageRefusal
+} from './profile-cloud-session-sealing'
 import { isUnreadableError, writeSecureJsonFile } from '../../../shared/secure-storage/secure-file'
 import type {
   OrcaCloudCapabilities,
@@ -22,12 +24,6 @@ import {
 } from './profile-cloud-session-codec'
 import { observeActiveTeamSession } from '../cloud-auth/active-team-capabilities'
 import type { OrcaCloudWakeToken } from './profile-cloud-session-exchange'
-import { emitOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import {
-  preserveTeamPolicySnapshot,
-  readTeamPolicySnapshotSession,
-  removeTeamPolicySnapshot
-} from './profile-cloud-session-team-policy-snapshot'
 
 export type OrcaCloudSession = {
   accessToken: string
@@ -39,8 +35,6 @@ export type OrcaCloudSession = {
   identity?: OrcaCloudSessionIdentity
   /** The last refresh's wake token, kept so a launch can dial before the next refresh. */
   wakeToken?: OrcaCloudWakeToken
-  /** Token-free Team-policy snapshot stand-in: carries denials only, never authenticates. */
-  policyOnly?: boolean
 }
 
 export type OrcaCloudSessionIdentity = { userId: string; cloudProfileId: string }
@@ -95,21 +89,11 @@ function writeOrcaCloudSession(
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
   const secrets = getSecretStore()
   // Checked at write time: the store can change while a remote sign-in waits on the browser.
-  // The captured decision also selects the branch below; never re-probe between approval and write.
-  const decision = resolveCredentialSaveSealing()
-  const refusal =
-    decision.refusal ??
-    (requireSealed
-      ? decision.sealing?.kind === 'none'
-        ? decision.sealing.reason
-        : !decision.sealing || !decision.seal
-          ? 'this host cannot seal credentials.'
-          : null
-      : null)
+  const refusal = requireSealed ? sealedStorageRefusal(secrets) : null
   if (refusal) {
     throw new OrcaCloudSessionStorageRefusedError(refusal)
   }
-  if (decision.seal) {
+  if (secrets.isEncryptionAvailable()) {
     const encrypted: PersistedEncryptedSession = {
       version: 1,
       format: sealedSessionFormat(secrets),
@@ -153,13 +137,6 @@ export function saveOrcaCloudSession(
       options.requireSealed
     )
     unsavedRotations.delete(key)
-    if (persistence !== 'memory-only') {
-      removeTeamPolicySnapshot(profileId, userDataPath)
-    } else {
-      // A memory-only save supersedes the snapshot: preserve its current governing
-      // policy, or drop the obsolete snapshot when the session no longer governs.
-      preserveTeamPolicySnapshot(profileId, userDataPath, session)
-    }
     observeActiveTeamSession(userDataPath, profileId, session)
     return persistence
   } catch (error) {
@@ -168,7 +145,6 @@ export function saveOrcaCloudSession(
     }
     // Losing rotated tokens would replay spent disk tokens and risk revoking the family.
     unsavedRotations.set(key, { profileId, userDataPath, session })
-    preserveTeamPolicySnapshot(profileId, userDataPath, session)
     observeActiveTeamSession(userDataPath, profileId, session)
     try {
       rmSync(getOrcaCloudSessionPath(profileId, userDataPath), { force: true })
@@ -185,21 +161,8 @@ function retryUnsavedRotation(key: string): void {
     return
   }
   try {
-    const persistence = writeOrcaCloudSession(
-      unsaved.profileId,
-      unsaved.userDataPath,
-      unsaved.session
-    )
-    // Only a persisted successor clears the pending entry. A memory-only result (e.g.
-    // requirement off while sealing is unavailable and plaintext disabled) keeps the
-    // entry so a later read or quit flush retries once sealing returns.
-    if (persistence !== 'memory-only') {
-      unsavedRotations.delete(key)
-      removeTeamPolicySnapshot(unsaved.profileId, unsaved.userDataPath)
-      // Recovery persisted the held successor: refresh auth status so a stale
-      // memory-only warning clears. A failed retry keeps the pending entry and warning.
-      emitOrcaCloudSessionInvalidated()
-    }
+    writeOrcaCloudSession(unsaved.profileId, unsaved.userDataPath, unsaved.session)
+    unsavedRotations.delete(key)
   } catch {
     // Retry unsaved rotation on the next read or quit flush.
   }
@@ -273,20 +236,16 @@ export async function readStoredTeamPolicySession(
   try {
     const contents = await readFile(getOrcaCloudSessionPath(profileId, userDataPath), 'utf-8')
     const result = decodeStoredOrcaCloudSession(contents)
-    if (result.status === 'found') {
-      return result.session
-    }
+    return result.status === 'found' ? result.session : undefined
   } catch {
-    // Fall through to the policy snapshot a refused rotation left behind.
+    return undefined
   }
-  return await readTeamPolicySnapshotSession(profileId, userDataPath)
 }
 
 export function clearOrcaCloudSession(profileId: string, userDataPath: string): void {
   const key = orcaCloudSessionKey(profileId, userDataPath)
   unsavedRotations.delete(key)
   memorySessions.delete(key)
-  removeTeamPolicySnapshot(profileId, userDataPath)
   observeActiveTeamSession(userDataPath, profileId, undefined)
   rmSync(getOrcaCloudSessionPath(profileId, userDataPath), { force: true })
 }

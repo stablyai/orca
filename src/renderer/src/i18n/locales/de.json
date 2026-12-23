@@ -15463,7 +15463,6 @@
         },
         "orcaAccount": {
           "connected": "Verbunden",
-          "memoryOnlySession": "Deine Orca-Anmeldung wird derzeit nur im Speicher gehalten, weil sie nicht mit OS-gestütztem Schutz gespeichert werden konnte. Bestätige vor dem Beenden von Orca in den Kontoeinstellungen, dass diese Warnung verschwunden ist (das Entsperren der OS-Keychain speichert sie nicht immer erneut), sonst musst du dich erneut anmelden.",
           "reconnectRequired": "Die Sitzung ist abgelaufen. Erneut anmelden, um Cloud-Funktionen zu nutzen.",
           "unavailable": "Die Orca-Anmeldung ist in diesem Build nicht verfügbar.",
           "signedOut": "Anmelden, um Artefakte, Orca Relay und andere Cloud-Funktionen zu verwenden.",

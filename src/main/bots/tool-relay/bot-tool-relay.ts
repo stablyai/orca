@@ -291,7 +291,7 @@ export class BotToolRelay {
         return answer.kind === 'sign-in-needed'
           ? answers.answerSignInNeeded(req, res, body)
           : answer.kind === 'unavailable'
-            ? answers.answerUnavailable(req, res, body, answer.reason)
+            ? answers.answerUnavailable(req, res, body)
             : answers.answerToolGone(req, res, body, scope, answer.kind)
       }
       if (sessionId) {

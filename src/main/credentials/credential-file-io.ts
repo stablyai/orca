@@ -20,25 +20,6 @@ function credentialFileKey(path: string): string {
   return process.platform === 'win32' ? absolute.toLowerCase() : absolute
 }
 
-/** Bound a sealing operation so a hung keychain cannot stall a credential save forever. */
-export async function withCredentialCryptoDeadline<T>(
-  operation: Promise<T>,
-  timeoutMs: number
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('vault crypto timed out')), timeoutMs)
-        timer.unref?.()
-      })
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 /** Keep reads, replacements and deletes in invocation order, including failed operations. */
 export function inCredentialFileOrder<T>(path: string, run: () => Promise<T>): Promise<T> {
   const key = credentialFileKey(path)

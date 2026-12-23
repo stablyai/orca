@@ -1,8 +1,5 @@
 import {
-  CredentialProtectionRefusedError,
-  REFRESHED_SIGN_IN_UNSAVED_MESSAGE,
   assertCredentialSaveAllowed,
-  isCredentialProtectionRefusal,
   isOsBackedCredentialProtectionRequired
 } from '../../shared/secure-storage/credential-protection-requirement'
 // A person's own OAuth login kept on this host (Linear's, Google's) stays usable without Orca Cloud:
@@ -154,19 +151,12 @@ export function createHostOAuthRefresher<TLogin>(
       if (!tokens || !refreshToken) {
         return 'offline'
       }
-      try {
-        await config.save(id, current, {
-          accessToken: tokens.access_token,
-          refreshToken,
-          expiresAt: deps.now() + tokens.expires_in * 1000,
-          ...(tokens.scope ? { scope: tokens.scope } : {})
-        })
-      } catch (error) {
-        if (config.rotates && error instanceof Error && isCredentialProtectionRefusal(error)) {
-          throw new CredentialProtectionRefusedError(REFRESHED_SIGN_IN_UNSAVED_MESSAGE)
-        }
-        throw error
-      }
+      await config.save(id, current, {
+        accessToken: tokens.access_token,
+        refreshToken,
+        expiresAt: deps.now() + tokens.expires_in * 1000,
+        ...(tokens.scope ? { scope: tokens.scope } : {})
+      })
       return 'refreshed'
     }
     const refused = ErrorResponse.safeParse(body).data

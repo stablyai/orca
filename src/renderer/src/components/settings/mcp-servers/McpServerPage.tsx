@@ -71,9 +71,7 @@ function SignInRow({
                       'Saved sign-in or key can’t be opened on {{host}}',
                       { host: hostName }
                     )
-                  : server.signIn?.state === 'lost'
-                    ? (server.signIn.reason ?? null)
-                    : null
+                  : null
               }
               status={{
                 label: lost

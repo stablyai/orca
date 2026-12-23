@@ -1,7 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { app } from 'electron'
-import { isOsBackedCredentialProtectionRequired } from '../../../shared/secure-storage/credential-protection-requirement'
 import { guardedSafeStorage as safeStorage } from '../../host/safe-storage-availability'
 import {
   assessSecretProtection,
@@ -96,31 +94,12 @@ export class PluginSecretsStore {
     if (!safeStorage.isEncryptionAvailable()) {
       return { ok: false, error: 'OS-backed encryption is unavailable; secret not stored' }
     }
-    if (
-      isOsBackedCredentialProtectionRequired() &&
-      app?.commandLine?.hasSwitch?.('use-mock-keychain') === true
-    ) {
-      return {
-        ok: false,
-        error: 'OS-backed protection is required but the keychain is a test mock; secret not stored'
-      }
-    }
     // Why: Linux basic_text seals with a built-in key, which is plaintext to anyone reading the file.
-    const protectionLevel = pluginSecretsProtection().level
-    if (protectionLevel === 'obfuscated') {
+    if (pluginSecretsProtection().level === 'obfuscated') {
       return {
         ok: false,
         error:
           'OS keyring is unavailable (Linux basic_text backend); secret not stored. Install and unlock gnome-keyring or kwallet, then restart Orca.'
-      }
-    }
-    // An unconfirmed backend probe refuses only when the requirement demands trusted sealing;
-    // with the policy off, upstream stored through the available backend in this case.
-    if (protectionLevel === 'unavailable' && isOsBackedCredentialProtectionRequired()) {
-      return {
-        ok: false,
-        error:
-          'OS keyring backend could not be confirmed; secret not stored. Install and unlock gnome-keyring or kwallet, then restart Orca.'
       }
     }
     const file = this.read()

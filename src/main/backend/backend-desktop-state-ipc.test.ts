@@ -128,7 +128,6 @@ function makeFakeStore() {
   const uiListeners = new Set<(next: PersistedUIState) => void>()
   const fake = {
     getSettings: () => settings,
-    getRetainedOpencodeSessionCookiePlaintext: () => undefined,
     updateSettings: (
       updates: Partial<GlobalSettings>,
       opts?: { notifyListeners?: boolean; originWebContentsId?: number }

@@ -15,12 +15,7 @@ import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 type ActiveTeamProfile = {
   root: string
   profile: OrcaProfileSummary
-  session:
-    | Pick<
-        OrcaCloudSession,
-        'identity' | 'capabilities' | 'organizations' | 'policyOnly' | 'expiresAt'
-      >
-    | undefined
+  session: Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations'> | undefined
   sessionRevision: number
 }
 
@@ -31,23 +26,12 @@ const listeners = new Set<() => void>()
 function getActiveCloudSession(): ActiveTeamProfile['session'] {
   const cloud = active?.profile.cloud
   const session = active?.session
-  if (!cloud || !session || !sessionBelongsToProfile(session, cloud)) {
-    return undefined
-  }
-  // A policy-only snapshot governs only until its expiry, matching the on-disk
-  // snapshot read, so its denials cannot outlive expiry in-process until restart.
-  // Token sessions keep their refresh-owned lifetime.
-  if (session.policyOnly && session.expiresAt <= Date.now()) {
-    return undefined
-  }
-  return session
+  return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
 }
 
 /** The active profile's authenticated account, fenced by the session owner's clear. */
 export function getActiveOrcaSessionAccount(): string | null {
-  const session = getActiveCloudSession()
-  // A token-free policy snapshot carries denials, not an authenticated account.
-  return session && !session.policyOnly ? (active?.profile.cloud?.userId ?? null) : null
+  return getActiveCloudSession() ? (active?.profile.cloud?.userId ?? null) : null
 }
 
 /** The active profile's signed-in account, current on every index write; its session may still load. */
@@ -202,9 +186,7 @@ export function observeActiveTeamSession(
     ? {
         identity: session.identity,
         capabilities: session.capabilities,
-        organizations: session.organizations,
-        policyOnly: session.policyOnly,
-        expiresAt: session.expiresAt
+        organizations: session.organizations
       }
     : undefined
   active.sessionRevision++
@@ -241,13 +223,7 @@ export function getActiveManagedAuthGate(now = Date.now()): OrcaManagedAuthGateS
   return evaluateManagedAuthGate(
     loadState,
     {
-      // A policy-only snapshot must never satisfy requireSignIn as a connected session.
-      state:
-        cloud && session && !session.policyOnly
-          ? 'connected'
-          : cloud
-            ? 'reconnect-required'
-            : 'local',
+      state: cloud && session ? 'connected' : cloud ? 'reconnect-required' : 'local',
       cloud,
       organizations: session?.organizations,
       capabilities: session?.capabilities

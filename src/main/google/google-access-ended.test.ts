@@ -1,7 +1,3 @@
-import {
-  setRequireOsBackedCredentialProtectionResolver,
-  _resetRequireOsBackedCredentialProtectionForTests
-} from '../../shared/secure-storage/credential-protection-requirement'
 import { mkdtempSync, rmSync } from 'node:fs'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
@@ -46,18 +42,10 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  _resetRequireOsBackedCredentialProtectionForTests()
   rmSync(home.dir, { recursive: true, force: true })
 })
 
 describe('a Google account whose access ended', () => {
-  it('uses a refreshed access token in memory when saving is refused', async () => {
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    const result = await refresh(() => json(200, { access_token: 'new-access', expires_in: 3600 }))
-    expect(result.accessToken).toBe('new-access')
-    expect(await readGoogleAccount(EMAIL)).toEqual(OLD_RECORD)
-  })
-
   it('reads a record saved before Google errors were kept unchanged', async () => {
     expect(await readGoogleAccount(EMAIL)).toEqual(OLD_RECORD)
   })

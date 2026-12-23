@@ -8,20 +8,12 @@ import {
   captureAgentCliPolicy,
   checkTeamPolicyExpiry,
   getActiveAgentCliPolicy,
-  getActiveManagedAuthGate,
-  getActiveOrcaSessionAccount,
-  getActiveTeamCapabilities,
   initializeActiveTeamProfile,
   isActiveCloudFlagOn,
-  isActiveManagedAuthBlocked,
   isTeamFeatureBlocked,
   observeActiveTeamProfile,
   observeActiveTeamSession
 } from './active-team-capabilities'
-import {
-  resetManagedPolicyStateForTests,
-  setManagedPolicyStateForTests
-} from '../managed-policy/managed-policy-state'
 import * as refresh from './profile-cloud-capability-refresh'
 import { OrcaAccountService } from '../orca-account-service'
 import { scheduleTeamPolicyRefresh } from './team-policy-refresh'
@@ -182,104 +174,6 @@ it('refreshes personal account capabilities 15 s after start, then hourly', asyn
     expect(refreshAuth).toHaveBeenCalledTimes(2)
   } finally {
     stop()
-    vi.useRealTimers()
-  }
-})
-
-it('keeps Team denials from a policy-only snapshot without satisfying the managed sign-in gate', () => {
-  const cloud = {
-    userId: 'user_a',
-    cloudProfileId: 'cloud_a',
-    email: 'a@example.test',
-    linkedAt: 1,
-    activeOrgId: 'org_a'
-  }
-  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
-  const capabilities = {
-    flags: { team_settings: true, 'relay.use': false },
-    teamPolicy: { orgIds: ['org_a'] },
-    refreshedAt: Date.now()
-  }
-  const policyOnlySession = {
-    accessToken: '',
-    refreshToken: '',
-    policyOnly: true,
-    expiresAt: Date.now() + 60_000,
-    identity: cloud,
-    capabilities,
-    organizations: [{ orgId: 'org_a', name: 'Acme' }]
-  }
-  try {
-    initializeActiveTeamProfile('/orca-policy-only', profile)(policyOnlySession)
-    // Without a managed gate the snapshot's explicit denial still applies...
-    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
-    expect(getActiveOrcaSessionAccount()).toBeNull()
-
-    // ...but under requireSignIn it must not count as connected.
-    setManagedPolicyStateForTests({
-      status: 'active',
-      policy: {
-        requireSignIn: true,
-        allowedOrgIds: ['org_a'],
-        offlineGraceHours: 72,
-        source: 'dev-override'
-      }
-    })
-    expect(isActiveManagedAuthBlocked()).toBe(true)
-    expect(getActiveManagedAuthGate()?.reason).toBe('sign-in-required')
-
-    // A real token-bearing session for the allowed org satisfies the gate.
-    observeActiveTeamSession('/orca-policy-only', profile.id, {
-      ...policyOnlySession,
-      accessToken: 'access',
-      refreshToken: 'refresh',
-      policyOnly: undefined
-    })
-    expect(isActiveManagedAuthBlocked()).toBe(false)
-    expect(getActiveOrcaSessionAccount()).toBe('user_a')
-  } finally {
-    resetManagedPolicyStateForTests()
-    observeActiveTeamSession('/orca-policy-only', profile.id, undefined)
-  }
-})
-
-it('drops policy-only denials at snapshot expiry in-process, matching the restart read', () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
-  const cloud = {
-    userId: 'user_a',
-    cloudProfileId: 'cloud_a',
-    email: 'a@example.test',
-    linkedAt: 1,
-    activeOrgId: 'org_a'
-  }
-  const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
-  try {
-    initializeActiveTeamProfile(
-      '/orca-expire',
-      profile
-    )({
-      accessToken: '',
-      refreshToken: '',
-      policyOnly: true,
-      expiresAt: 70_000,
-      identity: cloud,
-      capabilities: {
-        flags: { team_settings: true, 'relay.use': false },
-        teamPolicy: { orgIds: ['org_a'] },
-        refreshedAt: 10_000
-      },
-      organizations: [{ orgId: 'org_a', name: 'Acme' }]
-    })
-    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
-    const start = captureAgentCliPolicy()
-
-    vi.setSystemTime(70_001)
-    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
-    expect(getActiveTeamCapabilities()).toBeUndefined()
-    checkTeamPolicyExpiry()
-    expect(captureAgentCliPolicy().policyGeneration).toBeGreaterThan(start.policyGeneration)
-  } finally {
-    observeActiveTeamSession('/orca-expire', profile.id, undefined)
     vi.useRealTimers()
   }
 })

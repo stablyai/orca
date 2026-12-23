@@ -1,6 +1,5 @@
 import {
   setRequireOsBackedCredentialProtectionResolver,
-  assertCredentialSaveAllowed,
   _resetRequireOsBackedCredentialProtectionForTests
 } from '../../shared/secure-storage/credential-protection-requirement'
 import { setSecretStore, _resetSecretStoreForTests } from '../../shared/secure-storage/secret-store'
@@ -23,12 +22,7 @@ afterEach(() => {
   setMainHttpClient(null)
 })
 
-function setup(options: {
-  rotates: boolean
-  endedErrors?: string[]
-  login?: Partial<Login>
-  beforeSave?: () => void
-}) {
+function setup(options: { rotates: boolean; endedErrors?: string[]; login?: Partial<Login> }) {
   const logins = new Map<string, Login>([
     ['a', { refreshToken: 'r1', expiresAt: NOW + 60_000, clientId: 'c1', ...options.login }]
   ])
@@ -45,7 +39,6 @@ function setup(options: {
     read: (id) => logins.get(id) ?? null,
     grantOf: (login) => login,
     save: (_id, _login, refreshed) => {
-      options.beforeSave?.()
       saved.push(refreshed)
     },
     ended: (id, _login, error) => {
@@ -73,30 +66,6 @@ function setup(options: {
 }
 
 describe('a login refreshed on this host', () => {
-  it('requires reconnect if protection drops after the rotating refresh', async () => {
-    let trusted = true
-    setSecretStore({
-      isEncryptionAvailable: () => true,
-      describeSealing: () =>
-        trusted ? { kind: 'os-keychain' } : { kind: 'none', reason: 'locked' },
-      encryptString: () => Buffer.alloc(0),
-      decryptString: () => '',
-      describeProtectionGap: () => null
-    })
-    setRequireOsBackedCredentialProtectionResolver(() => true)
-    const { refresher, deps, forms, saved, answer } = setup({
-      rotates: true,
-      beforeSave: () => assertCredentialSaveAllowed('electron-sync')
-    })
-    answer(() => {
-      trusted = false
-      return json(200, { access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 60 })
-    })
-    await expect(refresher.refresh('a', deps)).rejects.toThrow('then reconnect')
-    expect(forms).toHaveLength(1)
-    expect(saved).toHaveLength(0)
-  })
-
   it('does not send a rotating refresh when saving credentials is refused', async () => {
     setSecretStore({
       isEncryptionAvailable: () => false,

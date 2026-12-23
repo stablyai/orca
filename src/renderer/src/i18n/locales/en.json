@@ -732,8 +732,7 @@
         "saveFailed": "Could not save passwords: {{detail}}",
         "storageNotReady": "Secure storage is not ready.",
         "unreadable": "Saved passwords exist but could not be read.",
-        "unsealable": "Saved passwords exist but could not be decrypted on this device.",
-        "mockKeychain": "The OS keychain is a test mock sealed with a fixed password."
+        "unsealable": "Saved passwords exist but could not be decrypted on this device."
       }
     },
     "toolbar": {
@@ -15548,7 +15547,6 @@
         },
         "orcaAccount": {
           "connected": "Connected",
-          "memoryOnlySession": "Your Orca sign-in is only kept in memory right now because it could not be saved under OS-backed protection. Before quitting Orca, confirm in Account settings that this warning has cleared — unlocking your OS keychain does not always save it again — or you will need to sign in again.",
           "reconnectRequired": "Your session expired. Sign in again to use cloud features.",
           "unavailable": "Orca sign-in is unavailable in this build.",
           "signedOut": "Sign in to use Artifacts, Orca Relay and other cloud features.",
