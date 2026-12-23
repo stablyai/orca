@@ -3,8 +3,22 @@ import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-t
 import { DEFAULT_WORKSPACE_STATUSES } from '../../workspace/status/workspace-status-defaults'
 import { selectVisibleSidebarFolderWorkspaces } from './visible-folder-workspaces'
 
-const folder = (id: string, fields: Partial<FolderWorkspace>): FolderWorkspace =>
-  ({ id, projectGroupId: 'group', ...fields }) as FolderWorkspace
+const folder = (id: string, fields: Partial<FolderWorkspace>): FolderWorkspace => ({
+  id,
+  projectGroupId: 'group',
+  name: id,
+  folderPath: `/folders/${id}`,
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  createdAt: 0,
+  updatedAt: 0,
+  ...fields
+})
 
 const visibleIds = (hiddenWorkspaceStatusIds: string[]): string[] =>
   selectVisibleSidebarFolderWorkspaces({
