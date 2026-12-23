@@ -5,7 +5,7 @@ import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/dur
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   desktopAppResourcesPathEnv,
-  resolveDesktopBunAotRuntimePath
+  resolveReadyDesktopBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
@@ -62,7 +62,7 @@ export function spawnBackendChild(args: {
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
   // Desktop Bun AOT bundles only the production usage role; dev runtime role falls back to Electron utilityProcess.
-  const desktopAotRuntime = args.role === 'usage' ? resolveDesktopBunAotRuntimePath() : null
+  const desktopAotRuntime = args.role === 'usage' ? resolveReadyDesktopBunAotRuntimePath() : null
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'

@@ -7,7 +7,9 @@ export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
 const INSTALLED_PATH_SLOT = Symbol.for('orca.runtime.installedBunAotPath')
 
-type InstalledSlot = { [INSTALLED_PATH_SLOT]?: string | null }
+const HELPERS_HELD_SLOT = Symbol.for('orca.runtime.bunAotHelpersHeld')
+
+type InstalledSlot = { [INSTALLED_PATH_SLOT]?: string | null; [HELPERS_HELD_SLOT]?: boolean }
 
 function installedSlot(): InstalledSlot {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Symbol-keyed process-global slot matching app-environment.ts.
@@ -49,6 +51,15 @@ export function resolveDesktopBunAotRuntimePath(
     return null
   }
   return configured
+}
+
+export function setBunAotHelpersHeld(held: boolean): void {
+  installedSlot()[HELPERS_HELD_SLOT] = held
+}
+
+/** For short-lived helpers someone may be waiting on: null while macOS has yet to scan the binary. */
+export function resolveReadyDesktopBunAotRuntimePath(): string | null {
+  return installedSlot()[HELPERS_HELD_SLOT] ? null : resolveDesktopBunAotRuntimePath()
 }
 
 /**

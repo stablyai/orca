@@ -15,6 +15,7 @@ import {
   type SupportedBunAotPlatform,
   sanitizeBunAotTelemetryErrorCode
 } from './bun-aot-runtime-download'
+import { holdBunAotHelpersForFirstRunScan } from './bun-aot-first-run-scan'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 
 export type BunAotLifecycleAction =
@@ -295,6 +296,9 @@ export async function initializeInstalledBunAotRuntime(options: {
     appVersion: options.appVersion,
     resourcesPath: options.resourcesPath
   })
+  if (available) {
+    await holdBunAotHelpersForFirstRunScan(options.userDataPath, available.path)
+  }
   setInstalledBunAotRuntimePath(available ? available.path : null)
   setBunAotHealthEnrollment(available ? options.enrollment : undefined)
   if (options.trackBoot !== false) {
