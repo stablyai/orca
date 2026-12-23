@@ -210,7 +210,7 @@ assignment does not prove its agent stopped.
 
 | Situation                                                                 | Reference                            |
 | ------------------------------------------------------------------------- | ------------------------------------ |
-| Task DAGs, several Runs                                                   | `references/coordinator-loop.md`     |
+| Task DAGs, acceptance retries, several Runs                               | `references/coordinator-loop.md`     |
 | Another project or machine, child worktrees, SSH, WSL, a connected server | `references/placement-and-remote.md` |
 | Group messages                                                            | `references/messaging-and-gates.md`  |
 | A failed or unknown worker; retry, stop, reset                            | `references/recovery-and-cleanup.md` |
