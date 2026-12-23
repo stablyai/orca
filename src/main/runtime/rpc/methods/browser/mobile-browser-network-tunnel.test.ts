@@ -49,7 +49,8 @@ const ReadyReply = z.object({
   result: z.object({
     type: z.literal('ready'),
     tunnelGeneration: z.number(),
-    subscriptionId: z.string()
+    subscriptionId: z.string(),
+    networkKey: z.string().optional()
   })
 })
 
@@ -166,10 +167,14 @@ describe('network.mobileBrowserTunnel RPC', () => {
       streamId: 1,
       payload: new TextEncoder().encode('hello')
     })
+    // The echo may come back split over several Data frames.
     await vi.waitFor(() => {
-      const data = frameWith(phone, BrowserNetworkTunnelOpcode.Data)
-      expect(data && new TextDecoder().decode(data.payload)).toBe('hello')
+      const echoed = phone.frames
+        .filter((frame) => frame.opcode === BrowserNetworkTunnelOpcode.Data && frame.streamId === 1)
+        .map((frame) => frame.payload)
+      expect(Buffer.concat(echoed).toString()).toBe('hello')
     })
+    expect(phone.replies.map(readyResult).find(Boolean)).not.toHaveProperty('networkKey')
 
     phone.close()
     await phone.done
@@ -226,6 +231,39 @@ describe('network.mobileBrowserTunnel RPC', () => {
 
     phone.close()
     await phone.done
+  })
+
+  it('names an SSH network the same way after a reconnect, and differently per target', async () => {
+    const networkKeyFor = async (targetId: string, connectionGeneration: number) => {
+      const methods = createMobileBrowserTunnelMethods(undefined, async () => ({
+        key: 'ssh-route',
+        connect: () => {
+          throw new Error('not dialed')
+        },
+        isValid: () => true,
+        close: () => {}
+      }))
+      const executionHostKey = browserNetworkExecutionHostKey({
+        kind: 'ssh',
+        targetId,
+        providerEpoch: `epoch-${connectionGeneration}`,
+        connectionGeneration
+      })
+      const phone = connectPhone(
+        runtime({ status: 'resolved', executionHostKey }),
+        'mobile',
+        methods
+      )
+      await vi.waitFor(() => expect(phone.generation()).toBeGreaterThan(0))
+      phone.close()
+      await phone.done
+      return phone.replies.map(readyResult).find(Boolean)?.networkKey
+    }
+
+    const first = await networkKeyFor('target-a', 1)
+    expect(first).toEqual(expect.any(String))
+    expect(await networkKeyFor('target-a', 2)).toBe(first)
+    expect(await networkKeyFor('target-b', 1)).not.toBe(first)
   })
 
   it('ends the tunnel when the phone unsubscribes', async () => {

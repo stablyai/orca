@@ -6,6 +6,7 @@ import type {
 } from '../../../../browser/network/execution-routes/browser-network-execution-route-contract'
 import { resolveBrowserNetworkExecutionRoute } from '../../../../browser/network/execution-routes/browser-network-execution-route-dispatch'
 import { guardRemoteBrowserNetworkConnect } from '../../../../browser/network/execution-routes/browser-network-execution-route'
+import { browserNetworkExecutionHostStorageIdentity } from '../../../../browser/routing/identity/browser-execution-host-storage-identity'
 import type { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../../../../browser/network/tunnels/browser-network-tunnel-outbound-memory-budget'
 import { BrowserNetworkTunnelSession } from '../../../../browser/network/tunnels/browser-network-tunnel-session'
 import { randomUUID } from 'node:crypto'
@@ -18,6 +19,8 @@ import {
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { BROWSER_NETWORK_TUNNEL_OUTBOUND_MEMORY } from './browser-network-tunnel'
 
+// The phone already keeps each paired host apart, so the host part of a WSL identity can be a constant.
+const PHONE_STORAGE_AUTHORITY = 'phone-paired-host'
 const MAX_TUNNEL_GENERATION = 0xffff_ffff
 let lastTunnelGeneration = 0
 
@@ -144,7 +147,19 @@ export function createMobileBrowserTunnelMethods(
           if (signal?.aborted || !route.isValid()) {
             return
           }
-          emit({ type: 'ready', tunnelGeneration, subscriptionId })
+          emit({
+            type: 'ready',
+            tunnelGeneration,
+            subscriptionId,
+            ...(executionHost.kind === 'native'
+              ? {}
+              : {
+                  networkKey: browserNetworkExecutionHostStorageIdentity(
+                    executionHost,
+                    PHONE_STORAGE_AUTHORITY
+                  )
+                })
+          })
           await closed
         } finally {
           signal?.removeEventListener('abort', cleanup)

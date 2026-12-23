@@ -142,6 +142,13 @@ describe('proxiedBrowserStoreId', () => {
     expect(proxiedBrowserStoreId('host-a')).toBe(first)
     expect(proxiedBrowserStoreId('host-b')).not.toBe(first)
   })
+
+  it('keeps an SSH workspace out of the jar the host itself uses', () => {
+    const ssh = proxiedBrowserStoreId('host-a', 'ssh-a')
+    expect(ssh).not.toBe(proxiedBrowserStoreId('host-a'))
+    expect(ssh).not.toBe(proxiedBrowserStoreId('host-a', 'ssh-b'))
+    expect(proxiedBrowserStoreId('host-a', 'ssh-a')).toBe(ssh)
+  })
 })
 
 describe('a stream the tunnel closes while opening it', () => {

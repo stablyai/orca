@@ -15,6 +15,7 @@ export const MobileBrowserTunnelUnsubscribeParams = lazyZodSchema(() =>
 )
 
 export type MobileBrowserTunnelEvent =
-  // subscriptionId names this tunnel for the unsubscribe method.
-  | { type: 'ready'; tunnelGeneration: number; subscriptionId: string }
+  // subscriptionId names this tunnel for the unsubscribe method. networkKey names an SSH or WSL network, stable across
+  // reconnects, so the phone keeps its sign-ins apart; absent on the host's own network.
+  | { type: 'ready'; tunnelGeneration: number; subscriptionId: string; networkKey?: string }
   | { type: 'closed'; tunnelGeneration: number }

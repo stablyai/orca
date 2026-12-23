@@ -87,9 +87,11 @@ export function bridgeProxiedBrowserToTunnel(
   }
 }
 
-/** A stable UUID v4-shaped id per host, so each host keeps its own cookies and sign-ins on the phone. */
-export function proxiedBrowserStoreId(hostId: string): string {
-  return storeIdFromSeed(`orca-proxied-browser:${hostId}`)
+/** A stable UUID v4-shaped id per host and network, so each keeps its own cookies and sign-ins on the phone. An SSH or
+ *  WSL workspace has its own network, where the same address can be a different site; networkKey names it. */
+export function proxiedBrowserStoreId(hostId: string, networkKey?: string): string {
+  const host = `orca-proxied-browser:${hostId}`
+  return storeIdFromSeed(networkKey === undefined ? host : JSON.stringify([host, networkKey]))
 }
 
 // One jar for pages on the phone's own network, kept apart from every host's jar.

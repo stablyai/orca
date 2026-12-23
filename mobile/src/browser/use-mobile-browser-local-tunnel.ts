@@ -40,7 +40,10 @@ function tunnelEvent(
     return {
       type: 'ready',
       tunnelGeneration: result.tunnelGeneration,
-      subscriptionId: result.subscriptionId
+      subscriptionId: result.subscriptionId,
+      ...('networkKey' in result && typeof result.networkKey === 'string'
+        ? { networkKey: result.networkKey }
+        : {})
     }
   }
   return null
@@ -73,7 +76,7 @@ export function useCanRenderBrowserLocally(client: RpcClient | null): boolean {
 }
 
 // Each mounted pane gets its own proxy: proxy events carry only the key, so two bridges on one key would both answer
-// one connection. Cookies stay per host through the store id.
+// one connection. Cookies stay per host and network through the store id.
 let lastProxyInstance = 0
 
 // The host holds one tunnel per connection and frees it a moment after the phone lets go, so a pane that takes over
@@ -105,6 +108,20 @@ export function useMobileBrowserLocalTunnel(
     let disposed = false
     let retry: ReturnType<typeof setTimeout> | undefined
     let stopBridge = (): void => {}
+    // A web view's store is fixed when it is created, so the pane waits for the host to name the network.
+    let storeId: string | null = null
+    let proxyStarted = false
+    const readyOnceBothAnswered = (): void => {
+      const id = storeId
+      if (proxyStarted && id !== null) {
+        setState((current) =>
+          current.status === 'failed' ||
+          (current.status === 'ready' && current.proxyKey === proxyKey && current.storeId === id)
+            ? current
+            : { status: 'ready', proxyKey, storeId: id }
+        )
+      }
+    }
     const tunnel = new MobileBrowserTunnelClient({
       channel,
       subscribe: (onEvent) =>
@@ -120,6 +137,10 @@ export function useMobileBrowserLocalTunnel(
             setState({ status: 'failed', message: event.message })
           } else if (event) {
             onEvent(event)
+            if (event.type === 'ready' && !disposed) {
+              storeId = proxiedBrowserStoreId(hostId, event.networkKey)
+              readyOnceBothAnswered()
+            }
           }
         }),
       onClosed: () =>
@@ -136,11 +157,8 @@ export function useMobileBrowserLocalTunnel(
           return
         }
         stopBridge = bridgeProxiedBrowserToTunnel(native, proxyKey, tunnel).stop
-        setState((current) =>
-          current.status === 'failed'
-            ? current
-            : { status: 'ready', proxyKey, storeId: proxiedBrowserStoreId(hostId) }
-        )
+        proxyStarted = true
+        readyOnceBothAnswered()
       })
       .catch((error: unknown) => {
         if (!disposed) {
