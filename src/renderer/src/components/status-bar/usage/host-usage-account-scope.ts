@@ -32,9 +32,11 @@ export function scopeAccountRows(
     Object.hasOwn(wslSelection ?? {}, '__default__')
   const target = hasDefaultSelection
     ? rawTarget
-    : own.provider === 'claude'
-      ? normalizeClaudeStatusRuntimeTarget(own.roster, rawTarget)
-      : normalizeCodexStatusRuntimeTarget(own.roster, rawTarget)
+    : own.verifiedDistro
+      ? { ...rawTarget, wslDistro: own.verifiedDistro }
+      : own.provider === 'claude'
+        ? normalizeClaudeStatusRuntimeTarget(own.roster, rawTarget)
+        : normalizeCodexStatusRuntimeTarget(own.roster, rawTarget)
   const scopedAccounts =
     own.provider === 'claude'
       ? getClaudeStatusAccountsForTarget(own.roster, target)

@@ -748,3 +748,26 @@ it('groups selected local WSL targets once and yields to an existing paired dist
   expect(unpairedUsageDistros(local, ['UBUNTU'])).toEqual([])
   expect(unpairedUsageDistros({ ...local, codex: null }, ['Ubuntu'])).toEqual([])
 })
+
+it('does not infer a different distro from the sole saved login when a default read names its owner', () => {
+  const limits = {
+    ...reading('claude'),
+    usageMetadata: {
+      readingAccount: { runtime: 'wsl' as const, wslDistro: 'Ubuntu', accountId: null }
+    }
+  }
+  const debian = {
+    ...account('debian', 'debian@example.com'),
+    managedAuthRuntime: 'wsl' as const,
+    wslDistro: 'Debian'
+  }
+  const rows = hostUsageRows([limits], {
+    claude: {
+      roster: { accounts: [debian], activeAccountId: null },
+      usageTarget: { runtime: 'wsl', wslDistro: null },
+      verifiedDistro: 'Ubuntu',
+      inactiveAccounts: []
+    }
+  })
+  expect(rows.map((row) => row.accountId)).toEqual([null])
+})
