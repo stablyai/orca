@@ -67,6 +67,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
   | { kind: 'running-root-chats'; sessionIds: readonly string[] }
+  | { kind: 'run-only-chats'; sessionIds: readonly string[] }
   | {
       kind: 'turns-ran-since'
       sessionIds: readonly string[]
@@ -107,5 +108,6 @@ export type JournalSqlDatabaseReadResult =
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
   | { kind: 'running-root-chats'; sessionIds: string[] | null }
+  | { kind: 'run-only-chats'; chats: [string, string][] }
   | { kind: 'turns-ran-since'; sessionIds: string[]; unconverted: string[] }
   | { kind: 'bot-memory-sources-batch'; sources: BotMemorySources; unconverted: string[] }
