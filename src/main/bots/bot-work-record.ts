@@ -7,6 +7,7 @@ import { ownPullRequest } from './bot-work-pr-match'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
+import { botSessionCliCommand } from './bot-session-cli-command'
 import {
   groupBotWorkRowsByHost,
   readBotWorkHostRows,
@@ -131,7 +132,7 @@ export class BotWorkRecord {
     }
     // The store's read is within the wait too: a stalled worker never holds the turn back.
     const checked = turn && (await withTimeout(read(), BOT_WORK_NOTE_TIMEOUT_MS, null))
-    return checked ? botWorkTurnNote(checked) : null
+    return checked ? botWorkTurnNote(checked, botSessionCliCommand(sessionId)) : null
   }
 
   private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {

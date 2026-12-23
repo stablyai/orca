@@ -4,7 +4,6 @@ import type { ConnectorActionArgs } from '../../shared/connector-action-contract
 import { CLI_BOOLEAN_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { availableChatAppCommands } from '../../shared/connectors/chat-app-registry'
 import {
-  BOT_CLI_PREFIX,
   chainParts,
   characterRefusal,
   type LookAroundShell,
@@ -16,6 +15,7 @@ import {
   windowsLauncherWordRefusal,
   words
 } from './bot-look-around-shell-syntax'
+import { withBareOrcaName } from './bot-orca-cli-command'
 
 export type { LookAroundShell } from './bot-look-around-shell-syntax'
 
@@ -183,10 +183,7 @@ function unparsedCommandRefusal(command: string): string {
 /** Why one part of a chain is not a read the run may make, or null when it is. */
 function partRefusal(part: string, shell: LookAroundShell): string | null {
   const read = part.replace(TRAILING_REDIRECT[shell], '')
-  const inner =
-    shell === 'bash' && read.startsWith(BOT_CLI_PREFIX)
-      ? `orca ${read.slice(BOT_CLI_PREFIX.length)}`
-      : read
+  const inner = shell === 'bash' ? withBareOrcaName(read) : read
   const parsed = words(inner)
   if (!parsed) {
     return unparsedCommandRefusal(inner)
