@@ -20,6 +20,10 @@ export const TESTS_OUTSIDE_PROGRAM = new Map([
     'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
   ],
   [
+    'src/transport/relay/mobile-relay-slow-link.test.ts',
+    'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
+  ],
+  [
     'src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts',
     'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
   ]

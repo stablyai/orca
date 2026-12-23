@@ -47,6 +47,7 @@ export type RelayE2eeLinkOptions = {
   desktopPublicKeyB64: string
   onReadyAccepted?: () => void
   onAuthenticated: () => void
+  onPart?: () => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
   onHello?: (hello: Extract<RelayPhoneHello, { ok: true }>) => void
@@ -129,6 +130,7 @@ export class RelayE2eeLink {
         platform.latchHostToE2EEV2?.(options.desktopPublicKeyB64)
         options.onAuthenticated()
       },
+      onPart: options.onPart,
       onText: options.onText,
       onBinary: options.onBinary,
       onError: (error) => this.fail(error)

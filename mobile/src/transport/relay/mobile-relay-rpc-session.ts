@@ -121,6 +121,7 @@ export function connectMobileRelayRpcSession(args: {
       livenessWatchdog.start(livenessIdentity)
       publishState('connected')
     },
+    onPart: noteInbound,
     onText: (plaintext) => {
       noteInbound()
       handleText(plaintext)
@@ -183,7 +184,7 @@ export function connectMobileRelayRpcSession(args: {
     onStateChange: (listener) => subscribeToSet(stateListeners, listener),
     notifyForeground: (reason = 'focus') => {
       if (state === 'connected') {
-        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason)
+        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason, pending.hasWritten())
       }
     },
     close() {

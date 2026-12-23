@@ -128,6 +128,12 @@ describe('relayed phone capabilities', () => {
     ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
   })
 
+  it('strips transport.paced-frames.v1 because the passthrough socket does not join parts', () => {
+    expect(relayedPhoneCapabilities(['transport.paced-frames.v1'])).not.toContain(
+      'transport.paced-frames.v1'
+    )
+  })
+
   it('strips agent-cli-update.finish-event.v1 because runtime.clientEvents.subscribe is desktop-local', () => {
     const phone = [
       'agent-session.turn-item.v1',

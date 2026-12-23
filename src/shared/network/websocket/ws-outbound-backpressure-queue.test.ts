@@ -75,4 +75,30 @@ describe('createWsOutboundBackpressureQueue priority lanes', () => {
     expect(queue.evidence()).toEqual({ queuedBytes: 0, queuedFrames: 0, storageSlots: 0 })
     expect(probe2.cancel()).toBe(false)
   })
+
+  it('gives a waiting bulk frame a share while normal frames keep coming', () => {
+    const sent: string[] = []
+    const queue = createWsOutboundBackpressureQueue<string>({
+      send: (frame) => sent.push(frame),
+      byteLengthOf: (frame) => frame.length,
+      getBufferedAmount: () => (sent.length < 12 ? 0 : 1024),
+      isWritable: () => true,
+      softCapBytes: 512,
+      pacing: () => ({
+        opensInMs: () => (sent.length === 0 ? Math.max(0, 1_000 - Date.now()) : 0),
+        partBytes: () => 2,
+        takePart: (frame) => ({ part: frame.slice(0, 2), rest: frame.slice(2) || null })
+      }),
+      onOverflow: vi.fn()
+    })
+    vi.setSystemTime(0)
+    queue.enqueue('b1b2b3b4', { priority: 'bulk' })
+    queue.enqueue('n'.repeat(40))
+
+    // No receipt came, so only the pacing's own wait can let these out.
+    vi.advanceTimersByTime(999)
+    expect(sent).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(sent.join(' ')).toBe('nn nn nn b1 nn nn nn b2 nn nn nn b3')
+  })
 })
