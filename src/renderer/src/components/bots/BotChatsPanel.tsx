@@ -1,5 +1,5 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Search, X } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,17 +13,15 @@ import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
-import {
-  botChatListView,
-  botChatMoreMatchesNote,
-  botChatTreeStepIsPartial
-} from '../../../../shared/bots/bot-chat-tree-view'
+import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { botChatListView, botChatMoreMatchesNote } from '../../../../shared/bots/bot-chat-tree-view'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
 import { openBotSession } from './bot-session-open'
+import { BotChatOlderRunsFold } from './BotChatOlderRunsFold'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
@@ -159,6 +157,8 @@ export function BotChatsTab({
   )
   const fold = (chatId: string, open: boolean, limit: number): void =>
     setWorkers((current) => new Map(current).set(chatId, { open, limit }))
+  /** Open folds of older runs, by `BotChatOlderRuns.key`. */
+  const [openRuns, setOpenRuns] = useState<Readonly<Record<string, boolean>>>({})
   const { hostId, id: botId } = bot
   // The host narrows to the pick before its limit, so a person's matches aren't crowded out. Its own
   // pick object: `pick` is handed on below, which keeps the compiler from memoizing `ask`.
@@ -176,7 +176,7 @@ export function BotChatsTab({
     [hostId, botId, person]
   )
   const search = useBotChatSearch(ask, chats, query)
-  const { found, older, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
+  const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
     botChatListView(chats, { steps, query, search, pick })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
@@ -192,6 +192,20 @@ export function BotChatsTab({
           .filter((worker) => matches.has(worker.key))
           .map((worker) => ({ chat, worker }))
       : []
+  )
+  const chatRow = (chat: BotChatTreeChat, underNewerRun = false): React.JSX.Element => (
+    <BotChatTreeGroup
+      key={chat.chatId}
+      bot={bot}
+      workspaceId={workspaceId}
+      chat={chat}
+      hidePerson={!entries || pick.kind !== 'everyone'}
+      unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
+      limit={workers.get(chat.chatId)?.limit}
+      onFold={(open, limit) => fold(chat.chatId, open, limit)}
+      loadMore={tree.loadMore}
+      underNewerRun={underNewerRun}
+    />
   )
   return (
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
@@ -307,18 +321,19 @@ export function BotChatsTab({
                   : t('bots.chats.noneFromYou', 'No chats from you.')}
               </p>
             ) : null}
-            {chatHits.map(({ chat }) => (
-              <BotChatTreeGroup
-                key={chat.chatId}
-                bot={bot}
-                workspaceId={workspaceId}
-                chat={chat}
-                hidePerson={!entries || pick.kind !== 'everyone'}
-                unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
-                limit={workers.get(chat.chatId)?.limit}
-                onFold={(open, limit) => fold(chat.chatId, open, limit)}
-                loadMore={tree.loadMore}
-              />
+            {chatHits.map(({ chat, olderRuns }) => (
+              <Fragment key={olderRuns?.key ?? chat.chatId}>
+                {chatRow(chat)}
+                {olderRuns ? (
+                  <BotChatOlderRunsFold
+                    runs={olderRuns}
+                    open={openRuns[olderRuns.key] === true}
+                    onOpen={(open) => setOpenRuns({ ...openRuns, [olderRuns.key]: open })}
+                  >
+                    {olderRuns.chats.map((run) => chatRow(run, true))}
+                  </BotChatOlderRunsFold>
+                ) : null}
+              </Fragment>
             ))}
             {workerHits.length > 0 ? (
               <>
@@ -384,11 +399,11 @@ export function BotChatsTab({
                 older > 0
                   ? [
                       {
-                        label: botChatTreeStepIsPartial(older)
-                          ? t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
+                        label: lastStep
+                          ? t('bots.chats.older', 'Show {{count}} older', { count: older })
+                          : t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
                               count: older
-                            })
-                          : t('bots.chats.older', 'Show {{count}} older', { count: older }),
+                            }),
                         onClick: () => setSteps(steps + 1)
                       }
                     ]

@@ -32534,6 +32534,8 @@
       "older": "{{count}} ältere anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
+      "moreRuns_one": "{{count}} weiterer Lauf",
+      "moreRuns_other": "{{count}} weitere Läufe",
       "searchFailed": "Die Chats dieses Bots konnten nicht durchsucht werden.",
       "hideOlder": "Ältere ausblenden",
       "personHome": "Home von {{name}}",

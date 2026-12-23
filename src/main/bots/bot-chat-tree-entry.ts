@@ -24,6 +24,7 @@ export function botChatRecordShown(record: AgentSessionConversationView): string
     record.conversationNameSource ?? null,
     record.conversationCommand ?? null,
     record.lastTurn ?? null,
+    Boolean(record.botContextKeys?.personTurns),
     record.provider,
     record.providerHandleChain.length > 0,
     // An unturned chat lists by when its record last changed.

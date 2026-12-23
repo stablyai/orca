@@ -1,5 +1,5 @@
 // Activity's Chats on the phone: the desktop's tree, each chat with its workers one level down.
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, CircleAlert } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../components/feedback/MobileStateView'
@@ -12,8 +12,6 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
-  chatFoldCounts,
-  chatFoldSummary,
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from '../../../src/shared/bots/bot-chat-tree'
@@ -22,7 +20,6 @@ import {
   botChatIsOpen,
   botChatListView,
   botChatMoreMatchesNote,
-  botChatPlace,
   botChatTreeSlice,
   botChatTreeStepIsPartial,
   nextFinishedStep,
@@ -34,9 +31,11 @@ import {
   createBotChatSearchHook,
   type BotChatSearchAsk
 } from '../../../src/shared/bots/use-bot-chat-search'
+import { useMobileBotChatLine } from './use-mobile-bot-chat-line'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from './items/MobileBotItemRow'
+import { MobileBotChatOlderRunsFold } from './MobileBotChatOlderRunsFold'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
 
@@ -56,36 +55,6 @@ export type BotChatTreeActions = {
   deleteChat?: (chat: BotChatTreeChat) => void
 }
 
-function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): string {
-  const t = useMobileTranslation()
-  if (chat.live === 'replying') {
-    return t('bots.chats.replying', 'Replying…')
-  }
-  const place = botChatPlace(chat)
-  if (chat.live === 'needs-you') {
-    const waiting = t('bots.chats.waiting', 'Waiting for you')
-    return place ? `${place} · ${waiting}` : waiting
-  }
-  const counts = folded ? chatFoldCounts(chat) : null
-  if (counts) {
-    return chatFoldSummary(t, counts)
-  }
-  const preview =
-    // Its computer already sends this as plain text.
-    chat.preview ??
-    (chat.origin === 'home'
-      ? t('bots.chats.sayHi', 'Say hi to {{name}}', { name: bot.name })
-      : t('bots.chats.noMessages', 'No messages yet'))
-  return [
-    place,
-    chat.homeOf ? null : chat.person?.name,
-    chat.closed ? t('bots.chats.closedShort', 'closed') : null,
-    preview
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 function StepLink({ label, onPress }: { label: string; onPress: () => void }) {
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -102,7 +71,8 @@ const ChatGroup = memo(function ChatGroup({
   matches,
   loadMore,
   actions,
-  note
+  note,
+  underNewerRun = false
 }: {
   bot: TreeBot
   hostKey: string
@@ -111,6 +81,8 @@ const ChatGroup = memo(function ChatGroup({
   loadMore: (chatId: string) => void
   actions: BotChatTreeActions
   note: ReturnType<BotChatTreeNote>
+  /** An older run in its newest run's open fold, whose icon stands for it. */
+  underNewerRun?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -127,7 +99,7 @@ const ChatGroup = memo(function ChatGroup({
   const label = useMobileBotChatLabel(chat, title)
   // A terminal run with no workspace has nothing the phone can open.
   const unopenable = chat.run !== undefined && !chat.run.worktreeId
-  const chatLine = useChatLine(bot, chat, hasWorkers && !open)
+  const chatLine = useMobileBotChatLine(bot, chat, hasWorkers && !open)
   const line = unopenable
     ? t(
         'bots.chats.terminalRunDesktopOnly',
@@ -160,7 +132,9 @@ const ChatGroup = memo(function ChatGroup({
             wrapTitle
             titleLines={2}
             subtitle={note?.line ?? (line || undefined)}
-            leading={<ChatBadgedIcon origin={chat.origin} live={chat.live} />}
+            leading={
+              underNewerRun ? null : <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+            }
             emphasis="content"
             strong={chat.unread}
             accessory={
@@ -306,8 +280,13 @@ export function MobileBotChatTree({
   const styles = useThemedStyles(stylesSheet)
   const [steps, setSteps] = useState(0)
   const searchState = useBotChatSearch(search, chats, query)
-  const view = botChatListView(chats, { steps, query, search: searchState })
-  const group = ({ chat, matches }: BotChatSearchHit) => (
+  const view = useMemo(
+    () => botChatListView(chats, { steps, query, search: searchState }),
+    [chats, steps, query, searchState]
+  )
+  /** Open folds of older runs, by `BotChatOlderRuns.key`. */
+  const [openRuns, setOpenRuns] = useState<Readonly<Record<string, boolean>>>({})
+  const row = ({ chat, matches }: BotChatSearchHit, underNewerRun = false) => (
     <ChatGroup
       key={chat.chatId}
       bot={bot}
@@ -317,7 +296,22 @@ export function MobileBotChatTree({
       loadMore={loadMore}
       actions={actions}
       note={note?.(chat) ?? null}
+      underNewerRun={underNewerRun}
     />
+  )
+  const group = ({ olderRuns, ...hit }: BotChatSearchHit) => (
+    <Fragment key={olderRuns?.key ?? hit.chat.chatId}>
+      {row(hit)}
+      {olderRuns ? (
+        <MobileBotChatOlderRunsFold
+          runs={olderRuns}
+          open={openRuns[olderRuns.key] === true}
+          onOpen={(open) => setOpenRuns({ ...openRuns, [olderRuns.key]: open })}
+        >
+          {olderRuns.chats.map((chat) => row({ chat, matches: null }, true))}
+        </MobileBotChatOlderRunsFold>
+      ) : null}
+    </Fragment>
   )
   if (searchState && !view.found.length) {
     if (view.noMatch) {
@@ -370,11 +364,11 @@ export function MobileBotChatTree({
           {view.older > 0 ? (
             <MobileBotTextButton
               label={
-                botChatTreeStepIsPartial(view.older)
-                  ? t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
+                view.lastStep
+                  ? t('bots.chats.older', 'Show {{count}} older', { count: view.older })
+                  : t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
                       count: view.older
                     })
-                  : t('bots.chats.older', 'Show {{count}} older', { count: view.older })
               }
               onPress={() => setSteps(steps + 1)}
             />

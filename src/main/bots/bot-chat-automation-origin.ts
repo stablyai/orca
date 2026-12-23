@@ -1,5 +1,6 @@
 // Names a bot's chat by the automation recorded when its run started it, for chats no saved run names.
 import type { Automation } from '../../shared/automations/automation-definition'
+import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotChatOrigin } from '../../shared/bots/bot-chat-tree'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type {
@@ -10,12 +11,36 @@ import type {
 } from './bot-chat-tree-base'
 import type { BotChatTreeIndex } from './bot-chat-tree-index'
 
-export type BotChatOriginOf = { origin: BotChatOrigin; label?: string; title?: string }
+export type BotChatOriginOf = {
+  origin: BotChatOrigin
+  label?: string
+  title?: string
+  automationId?: string
+}
 
-const UNNAMED_AUTOMATION: BotChatOriginOf = { origin: 'automation' }
+export function automationChatOrigin({ id, name }: Automation): BotChatOriginOf {
+  return { origin: 'automation', label: name, title: name, automationId: id }
+}
 
-export function automationChatOrigin({ name }: Automation): BotChatOriginOf {
-  return { origin: 'automation', label: name, title: name }
+const unnamedOrigin = (automationId: string): BotChatOriginOf => ({
+  origin: 'automation',
+  automationId
+})
+
+/** What a chat's row says of its origin besides its kind. */
+export function botChatOriginFacts(
+  origin: BotChatOriginOf | undefined,
+  { lastTurn, botContextKeys }: Pick<AgentSessionConversationView, 'lastTurn' | 'botContextKeys'>
+): Pick<BotChatBaseChat, 'originLabel' | 'foldableRunOf'> {
+  const ended =
+    lastTurn?.state === 'settled' &&
+    lastTurn.outcome !== 'failure' &&
+    lastTurn.outcome !== 'interruption'
+  const foldable = ended && !botContextKeys?.personTurns
+  return {
+    ...(origin?.label ? { originLabel: origin.label } : {}),
+    ...(foldable && origin?.automationId ? { foldableRunOf: origin.automationId } : {})
+  }
 }
 
 /** By automation id, for chats no saved run names; a one-time wait is deleted with its run, so it names none. */
@@ -46,7 +71,12 @@ export function recordedAutomationChatOrigins(
   return new Map(
     [...db.listBotConversationActsFor(unnamed)].flatMap(([id, { automationId }]) =>
       automationId
-        ? [[id, named.originByAutomationId.get(automationId) ?? UNNAMED_AUTOMATION] as const]
+        ? [
+            [
+              id,
+              named.originByAutomationId.get(automationId) ?? unnamedOrigin(automationId)
+            ] as const
+          ]
         : []
     )
   )

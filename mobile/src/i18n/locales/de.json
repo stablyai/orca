@@ -8981,6 +8981,8 @@
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
+      "moreRuns_one": "{{count}} weiterer Lauf",
+      "moreRuns_other": "{{count}} weitere Läufe",
       "readFailedTitle": "Chats konnten nicht geladen werden",
       "runningCount": "{{count}} laufend",
       "needsYouCount": "{{count}} mit Rückfrage",

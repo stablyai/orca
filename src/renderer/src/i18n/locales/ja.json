@@ -32836,6 +32836,8 @@
       "needsYouCount": "対応待ち {{count}} 件",
       "older": "以前の {{count}} 件を表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
+      "moreRuns_one": "他 {{count}} 件の実行",
+      "moreRuns_other": "他 {{count}} 件の実行",
       "searchFailed": "このボットのチャットを検索できませんでした。",
       "hideOlder": "以前のチャットを隠す",
       "personHome": "{{name}} のホーム",

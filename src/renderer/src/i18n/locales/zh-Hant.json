@@ -32656,6 +32656,8 @@
       "needsYouCount": "{{count}} 個需要你",
       "older": "顯示 {{count}} 個較早的",
       "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
+      "moreRuns_one": "另外 {{count}} 次執行",
+      "moreRuns_other": "另外 {{count}} 次執行",
       "searchFailed": "無法搜尋此 bot 的聊天。",
       "hideOlder": "隱藏較早的",
       "personHome": "{{name}} 的主聊天",

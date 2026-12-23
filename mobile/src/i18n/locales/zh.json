@@ -9842,6 +9842,8 @@
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",
       "moreMatches_one": "还有 {{count}} 个匹配结果。输入更完整的名称以缩小范围",
       "moreMatches_other": "还有 {{count}} 个匹配项。输入更完整的名称以缩小范围",
+      "moreRuns_one": "另外 {{count}} 次运行",
+      "moreRuns_other": "另外 {{count}} 次运行",
       "readFailedTitle": "无法加载聊天",
       "runningCount": "{{count}} 个运行中",
       "needsYouCount": "{{count}} 项需要你",
