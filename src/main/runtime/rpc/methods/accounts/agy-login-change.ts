@@ -35,13 +35,30 @@ function antigravityOrcaHomeCatalogFingerprints(): string[] {
  *  checks that vouched for it. The catalog of the HOME chats launch with goes once that is known. */
 export function forgetAgyLogin(
   runtime: AgyLaunchSettingsRuntime,
-  options?: { signedIn?: boolean }
+  options?: {
+    signedIn?: boolean
+    command?: string
+    prefixArgs?: readonly string[]
+    env?: Readonly<Record<string, string>>
+    envToDelete?: readonly string[]
+  }
 ): void {
   noteAgyLoginChanged()
   if (options?.signedIn) {
-    const antigravityChatAuth = runtime.requireStore().getSettings().antigravityChatAuth
+    const settings = runtime.requireStore().getSettings()
+    const antigravityChatAuth = settings.antigravityChatAuth
     if (savedChatAuthUsesAgyLogin(antigravityChatAuth)) {
-      noteAntigravityAgySignedIn({ antigravityChatAuth }, { publish: false })
+      noteAntigravityAgySignedIn(
+        {
+          antigravityChatAuth,
+          command: options.command,
+          prefixArgs: options.prefixArgs,
+          env: options.env,
+          envToDelete: options.envToDelete,
+          defaultEnv: settings.agentDefaultEnv?.antigravity
+        },
+        { publish: false }
+      )
     }
   }
   const launchHome = sharedAgyLaunchHome(runtime)
@@ -64,11 +81,15 @@ export function forgetAgyLogin(
 
 export async function syncAntigravityUsageAfterAccountMutation(
   runtime: OrcaRuntimeService,
-  target: AntigravityAccountTarget
+  target: AntigravityAccountTarget,
+  usageMenu = false
 ): Promise<void> {
   await runtime
     .getUsageRateLimits?.()
-    ?.syncAntigravityAccountsSnapshot(target, { refreshIfActiveChanged: true })
+    ?.syncAntigravityAccountsSnapshot(target, {
+      refreshIfActiveChanged: true,
+      ...(usageMenu ? { origin: 'usage-menu' as const } : {})
+    })
     .catch(() => {})
 }
 

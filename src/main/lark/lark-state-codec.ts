@@ -13,6 +13,7 @@ export type LarkThreadRecord = {
   botId: string
   createdAt: number
   updatedAt: number
+  lastHandledCreateTime?: string
 }
 
 export type LarkSeenPerson = {
@@ -20,6 +21,7 @@ export type LarkSeenPerson = {
   openId: string
   name: string
   lastSeenAt: number
+  dmChatId?: string
 }
 
 export type LarkPendingStatusCard = {
@@ -30,6 +32,9 @@ export type LarkPendingStatusCard = {
   createdAt: number
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
+  patchFolded?: boolean
+  /** Sent, but Lark's answer isn't known: `messageId` is the request id it went under. */
+  unsent?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -40,7 +45,8 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     chatId: z.string(),
     botId: z.string(),
     createdAt: z.number(),
-    updatedAt: z.number()
+    updatedAt: z.number(),
+    lastHandledCreateTime: z.string().optional()
   })
 )
 
@@ -49,7 +55,8 @@ const LarkSeenPersonSchema = lazyZodSchema(() =>
     appId: z.string(),
     openId: z.string(),
     name: z.string(),
-    lastSeenAt: z.number()
+    lastSeenAt: z.number(),
+    dmChatId: z.string().optional()
   })
 )
 
@@ -69,7 +76,9 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     deliveryIds: z.array(z.string()),
     createdAt: z.number(),
     patchedAnswerDeliveryId: z.string().optional(),
-    patchConfirmed: z.boolean().optional()
+    patchConfirmed: z.boolean().optional(),
+    patchFolded: z.boolean().optional(),
+    unsent: z.boolean().optional()
   })
 )
 
@@ -85,6 +94,16 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
 
 export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
+}
+
+export function clonePendingStatusCard(
+  card: LarkPendingStatusCard,
+  dedupeDeliveries = false
+): LarkPendingStatusCard {
+  return {
+    ...card,
+    deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds]
+  }
 }
 
 export function isEnoent(error: unknown): boolean {

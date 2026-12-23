@@ -27,11 +27,18 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
     current = scopeOwner
   }
+  // Ruby `attr_accessor :name` lists its symbols inside the macro call's `argument_list`.
+  if (current.type === 'argument_list' && current.parent?.type === 'call') {
+    current = current.parent
+  }
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
+  if (decl.type === 'call') {
+    return true
+  }
   if (decl.type === 'property_element') {
     return decl.parent?.type === 'property_declaration'
   }
@@ -141,7 +148,10 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/enum/.test(parentType)) {
     return 'enum'
   }
-  if (/method|constructor|destructor/.test(parentType)) {
+  if (
+    parentType === 'annotation_type_element_declaration' ||
+    /method|constructor|destructor/.test(parentType)
+  ) {
     return 'method'
   }
   if (/function|macro/.test(parentType)) {

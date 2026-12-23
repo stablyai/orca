@@ -14,16 +14,13 @@ import {
 import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 import type { TuiAgent } from '../catalog/tui-agent'
 
-export const OPENCODE_MODEL_VERSION_REFUSAL =
-  'OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.'
-export const OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL =
-  'Orca could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice.'
-export const OPENCODE_MODEL_NOT_FOUND_REFUSAL =
-  'OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice.'
-export const OPENCODE_MODEL_TRANSPORT_REFUSAL =
-  'OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.'
-export const OPENCODE_MODEL_CONFIG_REFUSAL =
-  'OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.'
+export {
+  OPENCODE_MODEL_CONFIG_REFUSAL,
+  OPENCODE_MODEL_NOT_FOUND_REFUSAL,
+  OPENCODE_MODEL_TRANSPORT_REFUSAL,
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
+} from './opencode-model-refusals'
 
 export type AgentLaunchModelPreferenceRefusal = {
   code: 'invalid_argument' | 'capability_unsupported'
@@ -89,13 +86,22 @@ export function checkAgentLaunchModelPreferences(args: {
   }
 
   if (args.effort) {
+    if (args.agent === 'opencode' && args.model.includes('#')) {
+      return refuse(
+        'invalid_argument',
+        'Cannot combine --effort with an OpenCode model that already includes a #variant.'
+      )
+    }
     const model = findCatalogModel(catalog, args.model)
     const option =
       findCatalogOption(model, 'effort') ??
       (!model
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
-    if (!option || !launchAcceptsChoice(catalog, model, option, args.effort)) {
+    const accepted = option
+      ? launchAcceptsChoice(catalog, model, option, args.effort)
+      : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
+    if (!accepted) {
       return refuse(
         'invalid_argument',
         `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`
@@ -111,9 +117,10 @@ export function checkAgentLaunchModelPreferences(args: {
     return { preferences: requested }
   }
   const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
+  // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (
     resolved.appliedValues.model !== args.model ||
-    resolved.appliedValues.effort !== args.effort
+    (args.agent !== 'opencode' && resolved.appliedValues.effort !== args.effort)
   ) {
     return refuse(
       'invalid_argument',
