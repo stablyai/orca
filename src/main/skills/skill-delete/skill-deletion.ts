@@ -34,6 +34,7 @@ import {
 } from '../transaction-state/skill-install-lock'
 import { removeSkillInstallReceipt } from '../transaction-state/skill-install-provenance'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { settleSkillInstallBeforeDelete } from '../install/skill-install-recovery'
 import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { recordSkillDeleteOperation } from '../observability/skill-operation-observability'
@@ -117,6 +118,7 @@ async function deleteOneSkill(
     if (!(await replayKeptSkillDeleteJournal(input, lockKeyPath))) {
       return { id: entry.id, name: entry.name, status: 'failed', removedPaths: [] }
     }
+    await settleSkillInstallBeforeDelete(input.stateDirectory, lockKeyPath, input.filesystem)
     return await runStagedDeletion(entry, resolved, input, lockKeyPath)
   } catch {
     await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, input.filesystem).catch(
