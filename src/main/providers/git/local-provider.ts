@@ -1,3 +1,7 @@
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignored-paths'
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
@@ -71,7 +75,12 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
   return {
     getStatus: async (worktreePath, statusOptions) => {
       // Shared directory symlinks do not match Git directory-only ignore rules.
-      const sharedLinkPaths = await getSharedLinkPaths('read')
+      const signal = base.signal ?? statusOptions?.signal
+      throwIfSignalAborted(signal)
+      const sharedLinkPaths = await waitForPromiseWithSignal(
+        Promise.resolve(getSharedLinkPaths('read')),
+        signal
+      )
       return getStatus(worktreePath, {
         ...statusOptions,
         ...base,

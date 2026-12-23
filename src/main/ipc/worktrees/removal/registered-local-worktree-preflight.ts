@@ -200,7 +200,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
     ? []
-    : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
+    : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, {
+        ...localOptions,
+        removalRepo: repo
+      })
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
   const preflight = (markerOptions = guard.markerOptions, forcedCheck?: () => void) =>
     assertRegisteredLocalWorktreePreflight(
@@ -259,10 +262,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
         canonicalWorktreePath,
-        linkedPaths,
+        force ? linkedPaths : ignoredLinkedPaths,
         guard,
         markerMissing,
-        localOptions
+        localOptions,
+        force ? undefined : repo
       )
   }
 }
@@ -273,7 +277,8 @@ export async function removeVerifiedWorktreeLinkedPaths(
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,
   markerMissing: boolean,
-  localOptions: LocalProjectWorktreeGitOptions
+  localOptions: LocalProjectWorktreeGitOptions,
+  removalRepo?: Repo
 ): Promise<void> {
   if (
     !markerMissing &&
@@ -281,6 +286,12 @@ export async function removeVerifiedWorktreeLinkedPaths(
     linkedPaths.length > 0 &&
     (await isAcceptedMarkerStillPresent(canonicalWorktreePath, guard.gitdir, localOptions))
   ) {
-    await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
+    const current = removalRepo
+      ? await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, {
+          ...localOptions,
+          removalRepo
+        })
+      : linkedPaths
+    await removeWorktreeLinkedPaths(canonicalWorktreePath, current)
   }
 }

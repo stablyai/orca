@@ -1,6 +1,7 @@
-import { lstat } from 'node:fs/promises'
-import { resolve, sep } from 'node:path'
+import { lstat, readlink } from 'node:fs/promises'
+import { isAbsolute, resolve, sep, toNamespacedPath } from 'node:path'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 // Keep read-only symlink detection independent of APFS materialization and child-process imports.
@@ -37,6 +38,7 @@ export function getSafeRelativePath(rawPath: string): SafeRelativePathResult {
 export type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
+  removalRepo?: Pick<Repo, 'path' | 'symlinkPaths'>
 }
 
 export async function findExistingWorktreeSymlinkPaths(
@@ -50,13 +52,50 @@ export async function findExistingWorktreeSymlinkPaths(
     const safePath = getSafeRelativePath(rawPath)
     return safePath.safe ? [safePath.rel] : []
   })
-  // Independent lstats: overlap them so slow WSL/UNC round-trips don't serialize git status.
-  const isSymlink = await mapWithConcurrency(safePaths, SYMLINK_PROBE_CONCURRENCY, (rel) =>
-    lstat(resolve(hostWorktreePath, rel)).then(
-      (stats) => stats.isSymbolicLink(),
-      // Why: only a positively identified symlink may bypass dirty preflight.
-      () => false
+  const repo = options.removalRepo
+  const primary = repo && resolveWorktreeHostPath(repo.path, options)
+  const explicit =
+    repo &&
+    new Set(
+      repo.symlinkPaths?.map((path) => {
+        const safe = getSafeRelativePath(path)
+        return safe.safe ? safe.rel : undefined
+      })
     )
-  )
+  const isSymlink = await mapWithConcurrency(safePaths, SYMLINK_PROBE_CONCURRENCY, async (rel) => {
+    const target = resolve(hostWorktreePath, rel)
+    const verifySource = explicit && !explicit.has(rel)
+    let pointer: string
+    try {
+      const linked = (await lstat(target)).isSymbolicLink()
+      if (!linked || !verifySource) {
+        return linked
+      }
+      pointer = await readlink(target)
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (!verifySource || code === 'ENOENT' || code === 'ENOTDIR') {
+        return false
+      }
+      throw new Error(
+        `Cannot verify whether the worktree contains modified or untracked files. Could not inspect "${rel}".`,
+        { cause: error }
+      )
+    }
+    // Git for Windows can ignore a junction entirely. Keep a mismatched link out of deletion.
+    const source = primary && resolve(primary, rel)
+    if (
+      source &&
+      (pointer === source ||
+        (sep === '\\' &&
+          isAbsolute(pointer) &&
+          toNamespacedPath(pointer.replace(/[\\/]+$/, '')) === toNamespacedPath(source)))
+    ) {
+      return true
+    }
+    throw new Error(
+      `Worktree has uncommitted or untracked changes. The link "${rel}" no longer matches its configured shared directory.`
+    )
+  })
   return safePaths.filter((_, index) => isSymlink[index])
 }

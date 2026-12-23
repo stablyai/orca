@@ -2,18 +2,19 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { loadHooksAsync } from '../../../workspace-hooks/hooks'
+import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
+const CONFIG_READ_FAILURE_TTL_MS = 2_000
 const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
 // Bound filesystem fan-out while overlapping independent probes.
 const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
 type SharedDirectoryRead = {
   directories: Promise<readonly string[]>
   expiresAt: number
-  loaded?: readonly string[] | null
+  loaded?: readonly string[]
 }
 
 const configuredByRepo = new Map<string, SharedDirectoryRead>()
@@ -25,16 +26,8 @@ async function configuredDirectories(repoPath: string, purpose: 'read' | 'stage'
   if (purpose !== 'read') {
     // Mutations must neither wait for nor replace an unfinished Status read.
     const current = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
-    if (cached?.loaded === undefined) {
-      return current
-    }
-    // Stage excludes either list. Only names in both can authorize unlinking.
-    const previous = cached.loaded ?? []
-    if (purpose === 'stage') {
-      return [...previous, ...current]
-    }
-    const configured = new Set(current)
-    return previous.filter((name) => configured.has(name))
+    // Stage excludes both lists. Removal verifies the actual link against the current settings.
+    return purpose === 'stage' && cached?.loaded ? [...cached.loaded, ...current] : current
   }
 
   configuredByRepo.delete(repoPath)
@@ -44,10 +37,13 @@ async function configuredDirectories(repoPath: string, purpose: 'read' | 'stage'
   }
   const read: SharedDirectoryRead = {
     expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
-    directories: loadHooksAsync(repoPath).then(
-      (hooks) => {
-        read.loaded = hooks ? (hooks.worktree?.sharedDirectories ?? []) : null
-        return read.loaded ?? []
+    directories: readHooksFileAsync(repoPath).then(
+      ({ hooks, unreadable }) => {
+        if (unreadable) {
+          read.expiresAt = Date.now() + CONFIG_READ_FAILURE_TTL_MS
+        }
+        read.loaded = hooks?.worktree?.sharedDirectories ?? []
+        return read.loaded
       },
       (error: unknown) => {
         if (configuredByRepo.get(repoPath) === read) {

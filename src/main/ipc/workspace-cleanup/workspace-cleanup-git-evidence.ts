@@ -170,21 +170,20 @@ async function readLocalGitEvidence(
   localGitOptions: LocalProjectWorktreeGitOptions | undefined
 ): Promise<WorkspaceCleanupLocalGitEvidence | null> {
   const checkedAt = Date.now()
-  if (worktree.prunable === true && !isFolderRepo(repo)) {
-    let missing: boolean
-    try {
-      missing = await withWorkspaceCleanupTimeout(
-        () => isMissingPrunableWorktreeRegistration(worktree, localGitOptions),
-        WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-        'Timed out checking missing worktree path.',
-        signal
-      )
-    } catch (error) {
-      if (error instanceof WorkspaceCleanupScanCancelledError) {
-        throw error
+  const read = <T>(run: (signal: AbortSignal) => Promise<T>, message: string) =>
+    withWorkspaceCleanupTimeout(run, WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS, message, signal).catch(
+      (error: unknown) => {
+        if (error instanceof WorkspaceCleanupScanCancelledError) {
+          throw error
+        }
+        return null
       }
-      return null
-    }
+    )
+  if (worktree.prunable === true && !isFolderRepo(repo)) {
+    const missing = await read(
+      () => isMissingPrunableWorktreeRegistration(worktree, localGitOptions),
+      'Timed out checking missing worktree path.'
+    )
     if (!missing) {
       return null
     }
@@ -198,26 +197,21 @@ async function readLocalGitEvidence(
       missingCheckout: true
     }
   }
-  const status = await withWorkspaceCleanupTimeout(
-    async (signal) => {
-      const sharedLinkPaths = await getWorktreeSharedLinkPathsAsync(repo)
-      signal.throwIfAborted()
-      return getStatus(worktree.path, {
+  // A stalled settings read must not consume Git's budget or hide unverified links.
+  const sharedLinkPaths = await read(
+    () => getWorktreeSharedLinkPathsAsync(repo),
+    'Timed out reading shared directories.'
+  )
+  const status = await read(
+    (signal) =>
+      getStatus(worktree.path, {
         admissionTier: 'background',
         includeLineStats: false,
         signal,
-        ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
-      })
-    },
-    WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-    'Timed out reading git status.',
-    signal
-  ).catch((error: unknown) => {
-    if (error instanceof WorkspaceCleanupScanCancelledError) {
-      throw error
-    }
-    return null
-  })
+        ...(sharedLinkPaths?.length ? { sharedLinkPaths } : {})
+      }),
+    'Timed out reading git status.'
+  )
   if (!status?.upstreamStatus) {
     return null
   }
