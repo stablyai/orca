@@ -18,6 +18,7 @@ import {
   decideLaunchPlace,
   LAUNCH_PLACE_KEY,
   launchPlaceDecided,
+  RESTORE_DEADLINE_MS,
   saveLaunchPlace,
   settleLaunchPlace,
   trackLaunchPlaceState
@@ -85,6 +86,7 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
       // Read now: the root layout clears the response once it has routed it.
       const byNotification = openedByNotification()
       await whenForeground()
+      setTimeout(() => decideLaunchPlace(null), RESTORE_DEADLINE_MS)
       const [raw, url, hosts] = await Promise.all([
         stored,
         Linking.getInitialURL(),
@@ -96,14 +98,17 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
         explicitLaunch: byNotification || namesScreen(url),
         pairedHostIds: new Set(hosts?.map((host) => host.id))
       })
-      if (place === null) {
+      // Anything opened meanwhile is newer than the stored place.
+      const overtaken = (): boolean => launchPlaceDecided() || !isAtHome(rootState())
+      if (place === null || overtaken()) {
         return decideLaunchPlace(null)
       }
       const attempt = { ...place, attempts: place.attempts + 1 }
       await AsyncStorage.setItem(LAUNCH_PLACE_KEY, JSON.stringify(attempt))
-      // Checked after the last wait: anything opened meanwhile is newer than the stored place.
-      if (launchPlaceDecided() || !isAtHome(rootState())) {
-        return decideLaunchPlace(null)
+      if (overtaken()) {
+        decideLaunchPlace(null)
+        // Nothing was reopened, so replace the attempt just written.
+        return saveLaunchPlace()
       }
       if (attempt.href !== null) {
         reopen(attempt.href)

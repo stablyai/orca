@@ -12,6 +12,7 @@ import {
   ITEM_ONLY_PARAM,
   type HostStackRouteTarget
 } from '../host-stack-navigation'
+import { hostParamMatches } from '../host-stack-route-match'
 import { stringifyRouteHref } from '../route-href'
 
 const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
@@ -134,6 +135,10 @@ function pendingOpenHref(params: object | undefined): string | null {
   }
 }
 
+function hostParam(screen: PlaceRoute): unknown {
+  return screen.params && Reflect.get(screen.params, 'hostId')
+}
+
 function nativeScreenHref(screen: PlaceRoute): string {
   const params: Record<string, string | string[]> = {}
   for (const [key, value] of Object.entries(screen.params ?? {})) {
@@ -173,7 +178,9 @@ export function placeHrefOf(
   }
   const shown =
     pendingOpenHref(screen.params) ?? (screen.key ? pageSessions.get(screen.key) : undefined)
-  return readPlaceHref(shown === undefined ? nativeScreenHref(screen) : withoutSpentParams(shown))
+  // A computer's page may only name a session of its own computer.
+  const own = shown !== undefined && hostParamMatches(hostParam(screen), placeHostId(shown) ?? '')
+  return readPlaceHref(own ? withoutSpentParams(shown) : nativeScreenHref(screen))
 }
 
 /** The session a page still counts as showing after it reports `href`, or null for its host's list. */

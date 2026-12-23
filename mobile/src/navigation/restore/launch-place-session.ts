@@ -12,7 +12,7 @@ import {
 export const LAUNCH_PLACE_KEY = 'orca:launchPlace:v1'
 
 // The splash waits this long for the last place; past it the launch stays on Feed.
-const RESTORE_DEADLINE_MS = 1000
+export const RESTORE_DEADLINE_MS = 1000
 
 const pageSessions = new Map<string, string>()
 let rootState: () => PlaceNavigationState | undefined = () => undefined

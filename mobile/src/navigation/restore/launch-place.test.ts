@@ -26,6 +26,12 @@ describe('placeHrefOf', () => {
     expect(placeHrefOf(state, NO_PAGES)).toBe('/h/mac')
   })
 
+  it('ignores a session of another computer that the page names', () => {
+    const state = inHostStack('[hostId]/index', { hostId: 'mac' })
+    const other = new Map([['screen', '/h/other/session/w1']])
+    expect(placeHrefOf(state, other)).toBe('/h/mac')
+  })
+
   it('names a session its page has not taken yet', () => {
     const open = encodeURIComponent(`${CHAT}&paneKey=tty%3A1&openIntent=1&homeDraft=hi`)
     const state = inHostStack('[hostId]/index', { hostId: 'mac', open })
