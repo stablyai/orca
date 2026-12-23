@@ -11,8 +11,10 @@ export type ChatAttachmentClickTarget = {
   path: string
   /** Live unsaved paste text; always opens in the preview, never as a file link. */
   text?: string
+  /** Client-local staged file; always opens in the preview, never through a workspace link handler. */
+  previewOnly?: boolean
   onLinkClick: CommentMarkdownLinkClickHandler | undefined
-  /** Opens this attachment in the preview dialog, or null when preview is unavailable. */
+  /** Preview dialog fallback for when the link handler can't open the file, or null when unavailable. */
   openPreview: (() => void) | null
   /** Explicit opener for non-stored file paths (chat cards and composer pills). */
   openFile?: (() => void) | null
@@ -47,20 +49,12 @@ export function isChatAttachmentHtmlPage(
 /** Shared click rule for chat attachment cards, composer pills, and item comment files. */
 export function handleChatAttachmentClick(
   event: MouseEvent<HTMLElement>,
-  { path, text, onLinkClick, openPreview, openFile }: ChatAttachmentClickTarget
+  { path, text, previewOnly, onLinkClick, openPreview, openFile }: ChatAttachmentClickTarget
 ): void {
-  const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
-  const stored = text !== undefined || isChatAttachmentStorePath(path)
+  const stored = text !== undefined || previewOnly === true || isChatAttachmentStorePath(path)
   if (stored) {
-    if (text === undefined && isHtmlFilePath(path)) {
-      if (linkHandlerHandlesEvent(event, onLinkClick)) {
-        onLinkClick(event, createNativeChatFileHref(path, 'literal'))
-        return
-      }
-      openPreview?.()
-      return
-    }
-    if (text === undefined && onLinkClick && (modified || !openPreview)) {
+    // Stored files open like any chat file link (editor tab); the preview is only for unsaved pastes, staged files, and surfaces without links.
+    if (text === undefined && !previewOnly && linkHandlerHandlesEvent(event, onLinkClick)) {
       onLinkClick(event, createNativeChatFileHref(path, 'literal'))
       return
     }

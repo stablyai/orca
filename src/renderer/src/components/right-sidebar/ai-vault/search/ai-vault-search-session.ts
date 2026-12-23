@@ -102,6 +102,7 @@ export function useAiVaultPanelSearchSessions(
     answered: boolean
     hits: readonly AiVaultSearchHit[]
     replyEmpty: boolean
+    replyHasNoText: boolean
     sessions: AiVaultSession[]
   },
   history: readonly AiVaultSession[]
@@ -113,8 +114,17 @@ export function useAiVaultPanelSearchSessions(
   // Until this query's first reply, older hits stay dimmed or, with none, title matches fill the wait.
   const waitingForHits = search.searching && search.loading && !search.answered
   // An empty reply keeps those title matches (#47055); hits removed by a delete don't bring them back.
-  const searchTitles = search.hits.length === 0 && (waitingForHits || search.replyEmpty)
+  // Hits found by title alone are no reason to dim the list: the local matches fill the wait too.
+  const searchTitles =
+    (search.hits.length === 0 && (waitingForHits || search.replyEmpty)) ||
+    (search.replyHasNoText && waitingForHits)
   const showHits = search.searching && !searchTitles
+  // Hits found by title alone lead, and the local title-or-details matches still follow them.
+  const titlesToo = showHits && search.replyHasNoText
+  const hitsAndHistory = useMemo(
+    () => (titlesToo ? [...searchSessions, ...history] : null),
+    [titlesToo, searchSessions, history]
+  )
   const listMode: AiVaultPanelListMode = search.searching
     ? searchTitles
       ? 'search-titles'
@@ -122,10 +132,12 @@ export function useAiVaultPanelSearchSessions(
     : 'browse'
   return {
     listMode,
-    stale: waitingForHits && search.hits.length > 0,
+    stale: showHits && waitingForHits && search.hits.length > 0,
     sessions: showHits ? searchSessions : history,
+    titleFallback: titlesToo ? history : null,
     // Project and worktree lookups scan sessions against every worktree. Keep them on history
     // unless hits are on screen, so an empty reply doesn't rebuild them on every pause in typing.
-    resolverSessions: showHits && searchSessions.length > 0 ? searchSessions : history
+    resolverSessions:
+      hitsAndHistory ?? (showHits && searchSessions.length > 0 ? searchSessions : history)
   }
 }

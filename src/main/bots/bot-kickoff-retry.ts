@@ -4,6 +4,7 @@ import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/ag
 import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botFirstKickoff } from '../../shared/bots/bot-import'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isUnansweredStructuredAgentSessionDispatch } from '../../shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
 import type { Bot } from '../../shared/bot-types'
 import { botMessageBody } from './bot-run-message-body'
 
@@ -39,18 +40,18 @@ export function kickoffNeedsRetry(
   }
   const turns = items.flatMap((item) => (item.body.kind === 'turn' ? [item.body] : []))
   const spoke = items.some((item) => item.body.kind === 'message' && item.body.role === 'assistant')
-  // A kickoff still in flight, or accepted with its turn not open yet, is pending: not ended.
+  // A kickoff still owed to its agent, or accepted with its turn not open yet, is pending: not ended.
   const accepted = kickoffs.filter((submission) => submission.dispatchState === 'accepted')
-  const inFlight = kickoffs.some(
-    (submission) => submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'
+  const inFlight = kickoffs.some((submission) =>
+    isUnansweredStructuredAgentSessionDispatch(submission)
   )
-  // Refused before a turn opened (its agent failed to start) ends it too.
-  const refused = kickoffs.at(-1)?.dispatchState === 'rejected'
-  const turnsEnded =
-    turns.length > 0 &&
-    turns.length >= accepted.length &&
-    turns.every((turn) => turn.state !== 'running')
-  return !inFlight && !spoke && (refused || turnsEnded)
+  const noTurnRunning = turns.every((turn) => turn.state !== 'running')
+  // Refused before a turn opened (its agent failed to start), or its agent ended before taking it
+  // (no longer owed, so not in flight), ends it too.
+  const last = kickoffs.at(-1)?.dispatchState
+  const endedUnanswered = last === 'rejected' || (last === 'unknown' && noTurnRunning)
+  const turnsEnded = turns.length > 0 && turns.length >= accepted.length && noTurnRunning
+  return !inFlight && !spoke && (endedUnanswered || turnsEnded)
 }
 
 // Two opens at once must not both send it.

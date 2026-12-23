@@ -1,7 +1,11 @@
+import { useMemo } from 'react'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
-import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
-import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
+import {
+  buildGithubWorkItemWorkspaceAttachmentIndex,
+  findGithubWorkItemWorkspaceAttachment
+} from '@/lib/work-items/github/github-work-item-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { formatPRDelta } from '../../task-page-pr-delta-summary'
 import {
@@ -29,6 +33,9 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
+import { TaskPageGitHubBlockedBadge } from '@/components/task-page/github/listing/task-page-github-blocked-badge'
+import { GitHubLabelChip } from '@/components/github/github-label-chip'
+import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { GHAssigneesCell } from './AssigneesCell'
 import { PRReviewCell } from '../pull-requests/ReviewCell'
@@ -65,13 +72,20 @@ export function TaskPageGitHubRows({
     handleUseWorkItem,
     handleOpenOrUseGitHubWorkItem
   } = model
+  const indexAttachments = !showGitHubTaskSkeletons && filteredWorkItems.length > 1
+  const attachmentIndex = useMemo(
+    () => (indexAttachments ? buildGithubWorkItemWorkspaceAttachmentIndex(allWorktrees) : null),
+    [allWorktrees, indexAttachments]
+  )
   return (
     <div className="divide-y divide-border/40">
       {!showGitHubTaskSkeletons &&
         filteredWorkItems.map((item) => {
           const itemRepo = getWorkItemRepo(repos, item) ?? null
           const attachedWorkspace = findGithubWorkItemWorkspaceAttachment(
-            allWorktrees,
+            attachmentIndex
+              ? (attachmentIndex.get(`${item.type}:${item.number}`) ?? [])
+              : allWorktrees,
             item.repoId,
             item.type,
             item.number,
@@ -161,6 +175,7 @@ export function TaskPageGitHubRows({
                       className="shrink-0 px-1.5 py-0"
                     />
                   ) : null}
+                  <TaskPageGitHubBlockedBadge item={item} />
                   {selectedRepos.length > 1 && itemRepo ? (
                     // Why: disambiguate rows in the merged multi-repo list; a single-repo view doesn't need it.
                     <RepoBadgeLabel
@@ -197,12 +212,11 @@ export function TaskPageGitHubRows({
                     </span>
                   ) : null}
                   {item.labels.slice(0, 3).map((label) => (
-                    <span
+                    <GitHubLabelChip
                       key={label}
-                      className="rounded-full border border-border/40 bg-muted/30 px-1.5 py-0 text-[10px] text-muted-foreground"
-                    >
-                      {label}
-                    </span>
+                      name={label}
+                      color={getGitHubLabelColor(item.labelColors, label)}
+                    />
                   ))}
                 </div>
               </div>

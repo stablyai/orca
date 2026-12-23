@@ -49,6 +49,10 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
       return entry.problem === 'key' ? { kind: 'composio-key' } : { kind: 'list' }
     case 'app':
       return { kind: 'tool', name: entry.tool.name, signIn: false }
+    case 'discord':
+    case 'telegram':
+    case 'imessage':
+    case 'lark':
     case 'webhooks':
       return null
   }
@@ -105,7 +109,7 @@ export function usePhoneConnectorNeeds({
     hostKey,
     bot.id,
     again,
-    shown && botSlackApps(bot).length > 0
+    shown && (botSlackApps(bot).length > 0 || bot.slackPending !== undefined)
   )
   const linear = usePhoneLinearAccount(
     client,

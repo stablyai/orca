@@ -30,16 +30,15 @@ import { onboardingChatPermissionSetting } from '../../onboarding/use-onboarding
 import { savedYoloPermissions } from '../../onboarding/use-onboarding-yolo-permissions'
 import { applyAllAgentsPermission } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { NotificationStep } from '../../onboarding/NotificationStep'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
+import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useTranslate } from '@/i18n/use-translate'
 
 import { getLocalizedFeatureWallSetupChecklistCopy } from './feature-wall-setup-checklist-localized-copy'
+import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 
 type FeatureWallSetupChecklistLayout = 'modal' | 'embedded'
 
@@ -51,6 +50,8 @@ type FeatureWallSetupChecklistProps = {
   onBrowserUseSkillInstalledChange: (installed: boolean) => void
   /** Modal keeps a compact rail; embedded (settings pane) gets more column breathing room. */
   layout?: FeatureWallSetupChecklistLayout
+  /** Settings > Setup guide passes the page header's Host menu scope; Getting started owns its own. */
+  hostScope?: SettingsHostScope
 }
 
 function SetupStepRow(props: {
@@ -160,7 +161,7 @@ function SelectedStepAction(props: FeatureWallSetupChecklistProps): React.JSX.El
     return <BrowserAction done={activeDone} />
   }
   if (activeStep.id === 'task-sources') {
-    return <TaskSourcesAction />
+    return <TaskSourcesAction hostScope={props.hostScope} />
   }
   if (activeStep.id === 'agent-capabilities') {
     return (
@@ -198,10 +199,13 @@ function SelectedStepVisual(props: { stepId: FeatureWallSetupStepId }): React.JS
 }
 
 function DefaultAgentAction(): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const isDetectingAgents = useAppStoreFields(
+    ['isDetectingAgents', 'isRefreshingAgents'],
+    (s) => s.isDetectingAgents || s.isRefreshingAgents
+  )
   const { chatAgents, chatDetected, refreshDetectedAgents } = useChatAgentDetection()
   const selectedAgent =
     settings?.defaultTuiAgent && settings.defaultTuiAgent !== 'blank'
@@ -257,8 +261,8 @@ function DefaultAgentAction(): React.JSX.Element {
 }
 
 function NotificationAction(): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   return (
     <div className="max-w-3xl">
       <NotificationStep settings={settings} updateSettings={updateSettings} />
@@ -266,14 +270,14 @@ function NotificationAction(): React.JSX.Element {
   )
 }
 
-function TaskSourcesAction(): React.JSX.Element {
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const settings = useAppStore((s) => s.settings)
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+function TaskSourcesAction({ hostScope }: { hostScope?: SettingsHostScope }): React.JSX.Element {
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const settings = useAppStoreKey('settings')
+  const defaultHost = defaultScopeHost(settings)
+  const providerRuntimeContextKey = useEnvironmentRuntimeContextKey(
+    defaultHost.kind === 'environment' ? defaultHost.environmentId : null
   )
 
   useEffect(() => {
@@ -289,7 +293,7 @@ function TaskSourcesAction(): React.JSX.Element {
 
   return (
     <div className="space-y-5">
-      <ConnectIntegrationsList />
+      <ConnectIntegrationsList hostScope={hostScope} defaultHost={defaultHost} />
     </div>
   )
 }
@@ -321,14 +325,16 @@ export function FeatureWallSetupChecklist(
       className={cn(
         'grid h-full min-h-0',
         isEmbedded
-          ? 'grid-rows-[auto_minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(15rem,17rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-16'
+          ? 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-4 @min-[640px]/guide:grid-cols-[13rem_minmax(0,1fr)] @min-[640px]/guide:grid-rows-[minmax(0,1fr)] @min-[640px]/guide:gap-5'
           : 'grid-rows-[auto_minmax(0,1fr)] gap-5 md:grid-cols-[minmax(190px,260px)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]'
       )}
     >
       <div
         className={cn(
           'scrollbar-sleek min-h-0 space-y-5 overflow-y-auto',
-          isEmbedded ? 'pr-4' : 'max-h-[min(18rem,40vh)] pr-1 md:max-h-none'
+          isEmbedded
+            ? 'max-h-[min(14rem,35vh)] pr-1 @min-[640px]/guide:max-h-none'
+            : 'max-h-[min(18rem,40vh)] pr-1 md:max-h-none'
         )}
       >
         <SetupSection
@@ -354,9 +360,9 @@ export function FeatureWallSetupChecklist(
 
       <section
         className={cn(
-          'flex min-h-0 flex-col',
+          'flex min-h-0 min-w-0 flex-col',
           isEmbedded
-            ? 'pt-10 lg:border-l lg:border-border/50 lg:pl-14 lg:pt-0'
+            ? 'border-t border-border pt-4 @min-[640px]/guide:border-t-0 @min-[640px]/guide:border-l @min-[640px]/guide:pt-0 @min-[640px]/guide:pl-5'
             : 'border-t border-border pt-5 md:border-l md:border-t-0 md:pl-7 md:pt-0'
         )}
       >

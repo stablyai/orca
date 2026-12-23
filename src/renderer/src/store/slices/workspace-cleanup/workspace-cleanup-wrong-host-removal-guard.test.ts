@@ -37,6 +37,9 @@ globalThis.window = { api: mockApi }
 import { createTestStore, seedStore } from '../../testing/app-store-test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import { resetAuthoritativelyRemovedWorktreeMemoryForTests } from '../worktrees/listing/authoritative-worktree-removal-memory'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupCandidate,
@@ -150,10 +153,15 @@ function seedScan(candidates: readonly WorkspaceCleanupCandidate[]): void {
 
 beforeEach(() => {
   resetAuthoritativelyRemovedWorktreeMemoryForTests()
+  clearRuntimeCompatibilityCache()
+  replaceRuntimeEnvironmentRevisions([])
 })
 
 afterEach(() => {
   vi.clearAllMocks()
+  mockApi.runtimeEnvironments.call.mockReset().mockResolvedValue({ ok: true, result: {} })
+  clearRuntimeCompatibilityCache()
+  replaceRuntimeEnvironmentRevisions([])
   for (const cleanup of hostDirCleanup.splice(0)) {
     cleanup()
   }
@@ -258,10 +266,11 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
 
     expect(removal.removedIds).toEqual([])
     expect(removal.removedIdentities).toEqual([])
-    expect(removal.failures).toEqual([
+    expect(removal.failures).toEqual([])
+    expect(removal.keptReplacementFolders).toEqual([
       expect.objectContaining({
         worktreeId: WORKTREE_ID,
-        message: 'A new checkout now uses this folder, so it was kept'
+        displayName: candidate.displayName
       })
     ])
     expect(store.getState().workspaceCleanupScan?.candidates).toEqual([candidate])
@@ -270,6 +279,158 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
       [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
     })
     expect(mockApi.workspaceCleanup.dismiss).not.toHaveBeenCalled()
+  })
+
+  it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {
+    const base = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false)
+    const missingCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: {
+        clean: true,
+        upstreamAhead: null,
+        upstreamBehind: null,
+        checkedAt: NOW,
+        dirtyFileCount: 0,
+        missingCheckout: true
+      }
+    }
+    const reappearedCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
+    }
+    const scanOf = (candidate: WorkspaceCleanupCandidate): WorkspaceCleanupScanResult => ({
+      scannedAt: NOW,
+      candidates: [candidate],
+      errors: []
+    })
+    const store = createTestStore()
+    const removeWorktreeSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      preservedBranch: { branchName: 'old-branch', head: 'abc123' }
+    })
+    seedStore(store, { workspaceCleanupScan: scanOf(missingCandidate) })
+    store.setState({ removeWorktree: removeWorktreeSpy })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(missingCandidate))
+    const okRemoval = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(okRemoval).toMatchObject({ failures: [], removedIds: [WORKTREE_ID] })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(reappearedCandidate))
+    const escalated = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(escalated.removedIds).toEqual([])
+    expect(escalated.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'Workspace changed after confirmation. Refresh to review it before removing.'
+      })
+    ])
+  })
+
+  it('classifies an older paired server missing host-qualified removal as update-required only when host and pairing identity are verified', async () => {
+    const PAIRED_ENV_ID = 'env-old'
+    const PAIRED_HOST_ID: ExecutionHostId = `runtime:${PAIRED_ENV_ID}`
+    const pairedCandidate = makeHostCandidate(PAIRED_HOST_ID, null)
+    const scanOnlyLocalTwin = makeHostCandidate(HOST_A_HOST_ID, null)
+    const pairedWorktree = makeWorktree({
+      id: WORKTREE_ID,
+      repoId: 'repo1',
+      path: WORKTREE_PATH,
+      hostId: PAIRED_HOST_ID,
+      runtimeOwnerEnvironmentId: PAIRED_ENV_ID
+    })
+
+    const setupPairedScenario = (options: {
+      registerPairing: boolean
+    }): { store: ReturnType<typeof createTestStore>; rmCalls: unknown[] } => {
+      clearRuntimeCompatibilityCache()
+      replaceRuntimeEnvironmentRevisions(
+        options.registerPairing ? [{ id: PAIRED_ENV_ID, createdAt: NOW, pairingRevision: 1 }] : []
+      )
+      seedScan([pairedCandidate, scanOnlyLocalTwin])
+      const rmCalls: unknown[] = []
+      mockApi.runtimeEnvironments.call.mockImplementation(
+        async (request: { method: string; params?: unknown }) => {
+          if (request.method === 'status.get') {
+            return {
+              ok: true,
+              result: {
+                protocolVersion: RUNTIME_PROTOCOL_VERSION,
+                runtimeId: 'rt-paired-1',
+                capabilities: []
+              }
+            }
+          }
+          if (request.method === 'worktree.rm') {
+            rmCalls.push(request.params)
+            return { ok: true, result: {} }
+          }
+          return { ok: true, result: {} }
+        }
+      )
+      const store = createTestStore()
+      const seedState: Partial<AppState> = {
+        // Only the paired server's row is in the catalog; the local twin is known only to the cleanup scan.
+        worktreesByRepo: { repo1: [pairedWorktree] },
+        workspaceCleanupScan: {
+          scannedAt: NOW,
+          candidates: [pairedCandidate, scanOnlyLocalTwin],
+          errors: []
+        },
+        runtimeEnvironments: [
+          {
+            id: PAIRED_ENV_ID,
+            name: 'devbox',
+            createdAt: NOW,
+            updatedAt: NOW,
+            lastUsedAt: NOW,
+            runtimeId: 'rt-paired-1',
+            endpoints: [],
+            preferredEndpointId: 'ep-1'
+          }
+        ]
+      }
+      seedStore(store, seedState)
+      return { store, rmCalls }
+    }
+
+    // Verified pairing on an older server lacking host-qualified removal: refuses fail-closed and classifies as update required.
+    const verifiedOld = setupPairedScenario({ registerPairing: true })
+    const verifiedOldResult = await verifiedOld.store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [pairedCandidate] })
+    expect(verifiedOld.rmCalls).toEqual([])
+    expect(verifiedOldResult.removedIds).toEqual([])
+    expect(verifiedOldResult.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        executionHostId: PAIRED_HOST_ID,
+        reasonCode: 'paired-server-update-required'
+      })
+    ])
+
+    // Unconfirmed host or missing pairing revision: refuses fail-closed as a host collision, never blaming server version.
+    const unconfirmed = setupPairedScenario({ registerPairing: true })
+    const unconfirmedResult = await unconfirmed.store
+      .getState()
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: null }, false)
+    expect(unconfirmed.rmCalls).toEqual([])
+    expect(unconfirmedResult.ok).toBe(false)
+    if (!unconfirmedResult.ok) {
+      expect(unconfirmedResult.reasonCode).toBeUndefined()
+    }
+
+    const unregistered = setupPairedScenario({ registerPairing: false })
+    const unregisteredResult = await unregistered.store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [pairedCandidate] })
+    expect(unregistered.rmCalls).toEqual([])
+    expect(unregisteredResult.removedIds).toEqual([])
+    expect(unregisteredResult.failures).toHaveLength(1)
+    expect(unregisteredResult.failures[0].reasonCode).toBeUndefined()
   })
 })
 

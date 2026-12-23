@@ -11,13 +11,19 @@ import { useGitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import { useGitLabPipelineActions } from './use-gitlab-pipeline-actions'
 
 const mocks = vi.hoisted(() => {
-  const traceReplies: ((result: GitLabJobTraceResult) => void)[] = []
+  const traceReplies: {
+    resolve: (result: GitLabJobTraceResult) => void
+    reject: (error: unknown) => void
+  }[] = []
   return { traceReplies }
 })
 
 vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({
   gitLabApiFor: () => ({
-    jobTrace: () => new Promise<GitLabJobTraceResult>((resolve) => mocks.traceReplies.push(resolve))
+    jobTrace: () =>
+      new Promise<GitLabJobTraceResult>((resolve, reject) =>
+        mocks.traceReplies.push({ resolve, reject })
+      )
   })
 }))
 
@@ -65,7 +71,11 @@ function toggle(hook: Hook, job: GitLabPipelineJob): void {
 }
 
 async function reply(index: number, result: GitLabJobTraceResult): Promise<void> {
-  await act(async () => mocks.traceReplies[index]?.(result))
+  await act(async () => mocks.traceReplies[index]?.resolve(result))
+}
+
+async function reject(index: number, error: unknown): Promise<void> {
+  await act(async () => mocks.traceReplies[index]?.reject(error))
 }
 
 beforeEach(() => {
@@ -108,6 +118,16 @@ describe('useGitLabPipelineActions job log', () => {
     toggle(hook, FINISHED_JOB)
     expect(mocks.traceReplies).toHaveLength(1)
     expect(hook.result.current.traces[FINISHED_JOB.id]?.trace).toBe('full log')
+  })
+
+  it('shows the IPC failure reason without Electron wrapper text', async () => {
+    const hook = render()
+    toggle(hook, FINISHED_JOB)
+    await reject(
+      0,
+      new Error("Error invoking remote method 'gitlab:jobTrace': Error: job log unavailable")
+    )
+    expect(hook.result.current.traces[FINISHED_JOB.id]?.error).toBe('job log unavailable')
   })
 
   it('keeps the newest load when an older reply arrives last', async () => {

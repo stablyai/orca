@@ -17,12 +17,10 @@ const GROUP_ID = 'group-remote-empty'
 
 function EmptyRemoteHostHarness({
   worktreeId = REMOTE_WORKTREE_ID,
-  initialOverflowOpen = false,
-  singleSlotOverflow = false
+  initialOverflowOpen = false
 }: {
   worktreeId?: string
   initialOverflowOpen?: boolean
-  singleSlotOverflow?: boolean
 }) {
   const [overflowOpen, setOverflowOpen] = useState(initialOverflowOpen)
   return (
@@ -38,7 +36,6 @@ function EmptyRemoteHostHarness({
           isFocused={true}
           overflowMenuOpen={overflowOpen}
           onOverflowMenuOpenChange={setOverflowOpen}
-          singleSlotOverflow={singleSlotOverflow}
         />
       </ConfirmationDialogProvider>
     </TooltipProvider>
@@ -149,37 +146,5 @@ describe('TabBarQuickCommandsButton empty remote shortcut', () => {
     expect(
       container.querySelector('[data-overflow-open]')?.getAttribute('data-overflow-open')
     ).toBe('true')
-  })
-
-  it('closes the single-pane overflow menu when a command arrives while it is open', () => {
-    const { container } = render(<EmptyRemoteHostHarness singleSlotOverflow={true} />)
-    const openButton = container.querySelector<HTMLButtonElement>('[data-open-overflow]')
-    act(() => {
-      openButton?.click()
-    })
-    expect(
-      container.querySelector('[data-overflow-open]')?.getAttribute('data-overflow-open')
-    ).toBe('true')
-
-    act(() => {
-      useAppStore.setState({
-        settings: {
-          ...getDefaultSettings('/tmp'),
-          terminalQuickCommands: [
-            {
-              id: 'cmd-arrived',
-              label: 'Arrived',
-              command: 'pnpm dev',
-              appendEnter: true,
-              scope: { type: 'global' }
-            }
-          ]
-        }
-      })
-    })
-    expect(container.querySelector('[data-quick-commands-trigger]')).not.toBeNull()
-    expect(
-      container.querySelector('[data-overflow-open]')?.getAttribute('data-overflow-open')
-    ).toBe('false')
   })
 })

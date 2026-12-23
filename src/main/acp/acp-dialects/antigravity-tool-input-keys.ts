@@ -11,6 +11,11 @@ const KEY_ALIASES: Readonly<Record<string, string>> = {
   Content: 'content',
   CodeContent: 'content',
   Url: 'url',
+  // grep_search's Query, find_by_name's SearchDirectory and Pattern, list_dir's DirectoryPath.
+  Query: 'query',
+  Pattern: 'pattern',
+  SearchDirectory: 'directory',
+  DirectoryPath: 'directory',
   Edits: 'edits',
   // replace_file_content's one chunk and multi_replace_file_content's chunk list.
   TargetContent: 'old_string',

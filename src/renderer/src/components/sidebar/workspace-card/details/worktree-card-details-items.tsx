@@ -4,12 +4,11 @@ import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/worksp
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
-import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
+import { WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { WorktreeCardLineActivity } from './worktree-card-line-activity'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 
@@ -29,10 +28,8 @@ export function renderWorktreeCardIndicators(
     newCardStyle,
     newCardStyleV2,
     reviewInStatusLane,
-    compactLine
+    hasPorts
   } = card
-  // A bot's worker line has no room for ports or branch/PR marks; its hover card lists them.
-  const hasPorts = card.hasPorts && !compactLine
   if (!hasDetails && !hasPorts) {
     return null
   }
@@ -46,7 +43,7 @@ export function renderWorktreeCardIndicators(
       }
     }
   }
-  const showReviewsInBadges = showPR && !compactLine && (!reviewInStatusLane || reviewCount > 1)
+  const showReviewsInBadges = showPR && (!reviewInStatusLane || reviewCount > 1)
   let referenceItems: WorkspaceAttachment[] | null = null
   for (let index = 0; index < attachments.length; index += 1) {
     const item = attachments[index]
@@ -80,7 +77,7 @@ export function renderWorktreeCardIndicators(
           issue={card.metaIssue}
           linearIssue={card.metaLinearIssue}
           jiraIssue={card.metaJiraIssue}
-          review={newCardStyle || compactLine ? null : card.metaReview}
+          review={newCardStyle ? null : card.metaReview}
           comment={card.metaComment}
           automationProvenance={card.metaAutomationProvenance}
           cliProvenance={card.metaCliProvenance}
@@ -93,6 +90,19 @@ export function renderWorktreeCardIndicators(
                     card={card}
                     hasHoverDetails={hasHoverDetails}
                     linearIssue={item ? linearAttachmentDisplay(card, item) : card.metaLinearIssue}
+                  >
+                    {badge}
+                  </WorktreeCardReferenceDetailsHover>
+                )
+              : undefined
+          }
+          wrapTaskStack={
+            newCardStyleV2
+              ? (badge) => (
+                  <WorktreeCardReferenceDetailsHover
+                    card={card}
+                    hasHoverDetails={hasHoverDetails}
+                    linkedItems="tasks"
                   >
                     {badge}
                   </WorktreeCardReferenceDetailsHover>
@@ -139,13 +149,14 @@ function linearAttachmentDisplay(
   }
 }
 
-/** Minimal cards' hover over one PR or Linear icon: that item's details only. */
+/** Minimal cards' hover over one PR or Linear icon, or a multi-reference stack. */
 export function WorktreeCardReferenceDetailsHover({
   card,
   hasHoverDetails,
   review = null,
   reviewItem = null,
   linearIssue = null,
+  linkedItems = false,
   children
 }: {
   card: WorktreeCardController
@@ -155,6 +166,7 @@ export function WorktreeCardReferenceDetailsHover({
   /** The linked item the review came from; unlink removes it, not the branch's PR. */
   reviewItem?: WorkspaceAttachment | null
   linearIssue?: WorktreeCardLinearIssueDisplay | null
+  linkedItems?: boolean | 'reviews' | 'tasks'
   children: React.ReactElement<React.HTMLAttributes<HTMLElement>>
 }): React.JSX.Element {
   const { worktree, repo, affiliateListMode, titleRenaming, reportReferenceHoverOpen } = card
@@ -175,11 +187,13 @@ export function WorktreeCardReferenceDetailsHover({
   }, [hoverOpen, reportReferenceHoverOpen])
   const onUnlinkReview = affiliateListMode
     ? undefined
-    : reviewItem
-      ? () => card.handleUnlinkReview(reviewItem)
-      : review === card.hoverReview && canUnlink(card)
-        ? () => card.handleUnlinkReview()
-        : undefined
+    : linkedItems === 'reviews'
+      ? card.handleUnlinkReview
+      : reviewItem
+        ? () => card.handleUnlinkReview(reviewItem)
+        : review === card.hoverReview && canUnlink(card)
+          ? () => card.handleUnlinkReview()
+          : undefined
   // Why: marked as an identity indicator so a whole-card hover (rename error) yields to it.
   const indicator = createIndicatorHoverHandlers(
     card.detailsHoverControl.handleHoverOpenChange,
@@ -204,16 +218,22 @@ export function WorktreeCardReferenceDetailsHover({
     }
   }
   const canOpenLinear =
-    Boolean(card.linearIssue?.url) && card.linearIssue?.identifier === linearIssue?.identifier
+    Boolean(card.linearIssue?.url) &&
+    (linkedItems === 'tasks' || card.linearIssue?.identifier === linearIssue?.identifier)
+  const canOpenGitHubIssue =
+    linkedItems === 'tasks' &&
+    Boolean(card.hoverIssue && 'url' in card.hoverIssue && card.hoverIssue.url)
   return (
     <WorktreeCardDetailsHover
       workspace={worktree}
-      linkedItems={false}
+      repo={repo}
+      linkedItems={linkedItems}
       referenceDetails={card.referenceDetails}
       onManageLinks={affiliateListMode ? undefined : card.handleManageLinks}
-      issue={null}
-      linearIssue={linearIssue}
-      review={review}
+      issue={linkedItems === 'tasks' ? card.hoverIssue : null}
+      linearIssue={linkedItems === 'tasks' ? card.hoverLinearIssue : linearIssue}
+      jiraIssue={linkedItems === 'tasks' ? card.hoverJiraIssue : null}
+      review={linkedItems === 'reviews' ? card.hoverReview : review}
       comment={null}
       hoverControl={{
         ...control,
@@ -224,8 +244,14 @@ export function WorktreeCardReferenceDetailsHover({
         }
       }}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
+      onOpenGitHubIssueInOrca={canOpenGitHubIssue ? card.handleOpenGitHubIssueInOrca : undefined}
+      onOpenIssueInBrowser={canOpenGitHubIssue ? card.handleOpenIssueInBrowser : undefined}
       onOpenLinearIssueInOrca={canOpenLinear ? card.handleOpenLinearIssueInOrca : undefined}
-      onOpenReviewInOrca={repo ? (event) => card.handleOpenReviewInOrca(event, review) : undefined}
+      onOpenReviewInOrca={
+        repo
+          ? (event, targetReview) => card.handleOpenReviewInOrca(event, targetReview ?? review)
+          : undefined
+      }
       onUnlinkReview={onUnlinkReview}
     >
       {React.cloneElement(children, indicatorProps)}
@@ -245,6 +271,7 @@ export function WorktreeCardMetaDetailsHover({
   return (
     <WorktreeCardDetailsHover
       workspace={worktree}
+      repo={repo}
       referenceDetails={card.referenceDetails}
       onManageLinks={affiliateListMode ? undefined : card.handleManageLinks}
       issue={metaIssue}
@@ -256,7 +283,8 @@ export function WorktreeCardMetaDetailsHover({
       cliProvenance={card.metaCliProvenance}
       bot={card.metaBot}
       autoNameFailure={card.autoNameFailure}
-      detailsAfter={card.hasPorts ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
+      ports={card.hasPorts ? workspacePorts : undefined}
+      portTarget={card.workspacePortTarget}
       hoverControl={card.detailsHoverControl}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
       onEditComment={affiliateListMode ? undefined : card.handleEditComment}
@@ -270,7 +298,6 @@ export function WorktreeCardMetaDetailsHover({
       }
       onOpenLinearIssueInOrca={card.linearIssue?.url ? card.handleOpenLinearIssueInOrca : undefined}
       onOpenReviewInOrca={repo ? card.handleOpenReviewInOrca : undefined}
-      onOpenReviewInBrowser={metaReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onOpenAutomation={affiliateListMode ? undefined : card.handleOpenAutomation}
       onOpenAutomationRun={affiliateListMode ? undefined : card.handleOpenAutomationRun}
       onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}
@@ -302,6 +329,7 @@ export function WorktreeCardIdentityHover({
   return (
     <WorktreeCardDetailsHover
       workspace={worktree}
+      repo={repo}
       referenceDetails={card.referenceDetails}
       onManageLinks={affiliateListMode ? undefined : card.handleManageLinks}
       issue={hoverIssue}
@@ -315,22 +343,10 @@ export function WorktreeCardIdentityHover({
       autoNameFailure={card.autoNameFailure}
       branchName={branchName}
       workspaceTitle={workspaceTitle}
+      renameFrom={card.lineTask ? worktree.displayName : undefined}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
-      detailsAfter={
-        card.compactLine || workspacePorts.length > 0 ? (
-          <>
-            {card.compactLine ? (
-              <WorktreeCardLineActivity
-                worktreeId={worktree.id}
-                executionHostId={worktree.hostId ?? 'local'}
-                runtimeOwnerEnvironmentId={worktree.runtimeOwnerEnvironmentId}
-                workspaceMenuEnabled={!affiliateListMode}
-              />
-            ) : null}
-            {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
-          </>
-        ) : null
-      }
+      ports={workspacePorts}
+      portTarget={card.workspacePortTarget}
       openDelay={100}
       hoverControl={{
         ...hoverControl,
@@ -364,7 +380,6 @@ export function WorktreeCardIdentityHover({
       }
       onOpenLinearIssueInOrca={card.linearIssue?.url ? card.handleOpenLinearIssueInOrca : undefined}
       onOpenReviewInOrca={repo ? card.handleOpenReviewInOrca : undefined}
-      onOpenReviewInBrowser={hoverReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onOpenAutomation={affiliateListMode ? undefined : card.handleOpenAutomation}
       onOpenAutomationRun={affiliateListMode ? undefined : card.handleOpenAutomationRun}
       onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}

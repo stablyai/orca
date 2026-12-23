@@ -2,6 +2,7 @@ import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pan
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
+  cursorCollapsesPaste,
   isHeldAgentPromptDraft,
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
@@ -18,6 +19,7 @@ import {
   verifyDeferredPointerOnProviderScreen,
   type DeferredPointerComposerState
 } from './agent-composer-draft-reader'
+import { readCursorAgentPasteDraft } from '../../../../shared/terminal/input/cursor-agent-composer-draft'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -39,16 +41,19 @@ type HeldAgentPrompt = {
  *  collapses into `[Pasted ~N lines]` asynchronously, so an Enter that beats it leaves the prompt
  *  unsent (#45760). */
 function armsOpenCodePasteRetry(held: HeldAgentPrompt): boolean {
-  return (
-    // Why: a busy OpenCode steers or queues the send with no new turn edge to end the wait on.
-    held.baseline.status !== 'working' &&
-    held.prompt !== undefined &&
-    openCodeCollapsesPaste(held.prompt)
-  )
+  return held.prompt !== undefined && openCodeCollapsesPaste(held.prompt)
+}
+
+/** Whether an OMP send keeps retrying past its resolution: a starting OMP takes a launch prompt's
+ *  paste but drops the Enter written with it until it lifts its submit gate, after it already
+ *  reports idle (#65585). Only launch sends arm it, since a running OMP hands back some prompts on
+ *  purpose (a bare slash, `!cmd` while busy) that must not be resent. */
+function armsOmpLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): boolean {
+  return options.inputKind === 'launch' && options.composerReady === true
 }
 
 export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
-  /** The extra Enters a send waits for; OpenCode's paste retry runs on after the send instead. */
+  /** The extra Enters a send waits for; OpenCode's and OMP's retries run on after the send instead. */
   protected resubmitHeldAgentPromptForSend(
     ptyId: string,
     generation: number,
@@ -56,14 +61,19 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     held: HeldAgentPrompt
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
-    if (agent !== 'opencode' && agent !== 'opencode2') {
-      // Why: a busy Pi steers or queues the send and clears its editor, with no new turn edge to end the wait on.
-      if (agent === 'pi' && held.baseline.status === 'working') {
-        return Promise.resolve(0)
-      }
+    const retriesAfterSend = agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
+    // Why: a busy Pi, OMP, OpenCode or Cursor steers or queues the send, with no new turn edge to end the wait on.
+    const queuesWhileBusy = retriesAfterSend || agent === 'pi' || agent === 'cursor'
+    if (queuesWhileBusy && held.baseline.status === 'working') {
+      return Promise.resolve(0)
+    }
+    if (agent === 'cursor' && !this.mayCursorHoldPaste(ptyId, held.prompt)) {
+      return Promise.resolve(0)
+    }
+    if (!retriesAfterSend) {
       return this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held)
     }
-    if (armsOpenCodePasteRetry(held)) {
+    if (agent === 'omp' ? armsOmpLaunchSubmitRetry(options) : armsOpenCodePasteRetry(held)) {
       // Why: its first recheck is a second away, so it must not delay the send's acceptance.
       const retry = this.resubmitHeldAgentPrompt(ptyId, generation, agent, options, held).then(
         () => undefined,
@@ -72,6 +82,17 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       options.onHeldPromptRetry?.(retry)
     }
     return Promise.resolve(0)
+  }
+
+  /** Whether Cursor may hold `prompt` unsent: it drops only an Enter it reads along with the paste,
+   *  so its chip already on screen means Enter came after. Call in Enter's event-loop turn, before
+   *  the PTY can answer it. */
+  private mayCursorHoldPaste(ptyId: string, prompt: string | undefined): boolean {
+    if (prompt === undefined || !cursorCollapsesPaste(prompt)) {
+      return false
+    }
+    const draft = readCursorAgentPasteDraft(this.readRuledScreen(ptyId)?.lines ?? [])
+    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
   }
 
   /** Arms, before a typed mailbox notice's Enter, the same held-prompt retry a send gets: at most one
@@ -142,7 +163,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   }
 
   /** Retry blind Enter and drafts held by Windows input-record pastes, starting dsh launchpads and
-   *  chat composers or OpenCode's async paste; retries cannot fail a submitted prompt. */
+   *  chat composers or OpenCode's and Cursor's late pastes; retries cannot fail a submitted prompt. */
   private async resubmitHeldAgentPrompt(
     ptyId: string,
     generation: number,
@@ -276,15 +297,13 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     ) {
       return 'unreadable'
     }
-    const draft = readRecognizedAgentComposerDraftFromContext(
-      state.emulator.getCursorLineContext(),
-      agent,
-      isAntigravity
-    )
+    const context = state.emulator.getCursorLineContext()
+    const draft = readRecognizedAgentComposerDraftFromContext(context, agent, isAntigravity)
     if (draft === null) {
       // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
-      // of releasing into a blind redrive that would double-stage over the first pointer.
-      return isAntigravity ? 'unreadable' : 'matched'
+      // of releasing into a blind redrive that would double-stage over the first pointer. OMP hides
+      // its caret under a selector, which an Enter would answer.
+      return isAntigravity || (agent === 'omp' && context?.cursorHidden) ? 'unreadable' : 'matched'
     }
     return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
   }

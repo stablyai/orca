@@ -7,6 +7,10 @@ import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { hasLiteralMath, shiftMarkdownPositions } from './markdown-block-tree'
+import { appendToTightList } from './markdown-streaming-list'
+import { appendToParagraph } from './markdown-streaming-paragraph'
+import { appendToTable } from './markdown-streaming-table'
 
 export type MarkdownBlock = {
   /** Source offset, retained for settled blocks on append. */
@@ -27,6 +31,10 @@ export type MarkdownBlockSplit = {
   blocks: readonly MarkdownBlock[]
   /** Cross-block content requires whole-document rendering. */
   whole: boolean
+  /** Cached incrementally so streaming tokens do not rescan the full document for BOMs. */
+  hasBom?: boolean
+  /** Whether parsing from the penultimate block has already confirmed the final cut. */
+  tailCutConfirmed?: boolean
 }
 
 /** The last block, which is still growing, and the one it may yet join. */
@@ -54,19 +62,130 @@ function reachesAcrossBlocks(node: Nodes, rendersAsText?: HtmlRendersAsText): bo
   )
 }
 
-function hasLiteralMath(node: Nodes | undefined): boolean {
-  if (!node) {
-    return false
+function wholeDocument(source: string, literalMath = false, hasBom?: boolean): MarkdownBlockSplit {
+  return {
+    source,
+    blocks: [{ start: 0, line: 1, text: source, literalMath }],
+    whole: true,
+    hasBom
   }
-  return (
-    node.data?.mathComplete === false ||
-    node.data?.mathLiteral === true ||
-    ('children' in node && node.children.some(hasLiteralMath))
-  )
 }
 
-function wholeDocument(source: string, literalMath = false): MarkdownBlockSplit {
-  return { source, blocks: [{ start: 0, line: 1, text: source, literalMath }], whole: true }
+function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolean {
+  const before = previous.blocks.at(-UNSETTLED_BLOCKS)
+  const last = previous.blocks.at(-1)
+  if (!before || !last) {
+    return false
+  }
+  if (before.closedFence) {
+    return true
+  }
+  if (!previous.tailCutConfirmed || !last.tree) {
+    return false
+  }
+  // After a blank line, unindented prose cannot grow into a list marker. HTML and definitions can cross blocks.
+  const tail = source.slice(last.start)
+  return /\n\r?\n$/.test(before.text) && /^\p{L}/u.test(tail) && !/<|\[/.test(tail)
+}
+
+// Once an unindented opening fence has its newline, only a closing fence can end the code.
+function appendToOpenFence(
+  previous: MarkdownBlockSplit,
+  source: string,
+  math: boolean
+): MarkdownBlockSplit | undefined {
+  const last = previous.blocks.at(-1)
+  const code = last?.tree?.children[0]
+  if (
+    !last ||
+    (previous.blocks.length > 1 && !previous.tailCutConfirmed) ||
+    last.closedFence !== false ||
+    code?.type !== 'code' ||
+    code.lang === 'math' ||
+    code.data ||
+    code.position?.start.offset !== 0 ||
+    code.position.end.offset !== last.text.length ||
+    math !== (last.end !== undefined) ||
+    !/^(?:```|~~~)/.test(last.text)
+  ) {
+    return
+  }
+
+  const newline = last.text.indexOf('\n')
+  const raw = source.slice(last.start)
+  // A closer needs three matching markers and can straddle the append boundary.
+  const closer = raw[0] === '`' ? '```' : '~~~'
+  if (newline === -1 || raw.includes(closer, last.text.length - 2) || /[\r\0]/.test(raw)) {
+    return
+  }
+
+  const text = last.start > 0 ? ownRetainedString(raw) : raw
+  const end = { ...code.position.end, offset: text.length }
+  // remend can shorten an open code line by one trailing space.
+  if (text.length < last.text.length) {
+    end.column--
+  }
+  for (let i = last.text.length; i < text.length; i++) {
+    if (text[i] === '\n') {
+      end.line++
+      end.column = 1
+    } else {
+      end.column++
+    }
+  }
+  const value = text.slice(newline + 1, text.endsWith('\n') ? -1 : undefined)
+  const updated = {
+    ...code,
+    lang: code.lang && ownRetainedString(code.lang),
+    meta: code.meta && ownRetainedString(code.meta),
+    value,
+    position: { start: code.position.start, end }
+  }
+  const block: MarkdownBlock = {
+    ...last,
+    text,
+    ...(math ? { end: source.length } : {}),
+    tree: { type: 'root', children: [updated] }
+  }
+  const blocks = previous.blocks.slice()
+  blocks[blocks.length - 1] = block
+  return { ...previous, source, blocks }
+}
+
+// remend can close inline formatting or trim the end while a block streams.
+export function repairStreamingBlock(
+  block: MarkdownBlock,
+  source: string,
+  text: string,
+  parse: (source: string) => Root
+): Root | undefined {
+  const tree = block.tree
+  const type = tree?.children[0]?.type
+  if (
+    !tree ||
+    tree.children.length !== 1 ||
+    (type !== 'list' && type !== 'table' && type !== 'paragraph' && type !== 'code') ||
+    (type === 'code' && block.text !== `${text} `) ||
+    block.literalMath ||
+    // A list interrupting a paragraph can have a different first item when parsed alone.
+    (block.start !== 0 && !source.endsWith('\n\n', block.start)) ||
+    (type !== 'paragraph' && !text.startsWith(block.text.trimEnd()))
+  ) {
+    return
+  }
+  const previous = { source: block.text, blocks: [{ ...block, start: 0, line: 1 }], whole: false }
+  const append =
+    type === 'table' ? appendToTable : type === 'paragraph' ? appendToParagraph : appendToTightList
+  const repaired = (
+    type === 'code'
+      ? appendToOpenFence(previous, text, block.end !== undefined)
+      : append(previous, text, block.end !== undefined, parse, 0)
+  )?.blocks[0].tree
+  const position = repaired?.children[0]?.position
+  if (!repaired || position?.end.offset !== text.length) {
+    return
+  }
+  return { ...repaired, position: { start: { ...position.start }, end: { ...position.end } } }
 }
 
 export function splitMarkdownTopLevelBlocks(
@@ -74,7 +193,7 @@ export function splitMarkdownTopLevelBlocks(
   previous: MarkdownBlockSplit | null,
   math = false,
   parseTree?: (source: string) => Root,
-  canReuse: (tail: string) => boolean = () => !source.includes('\uFEFF'),
+  canReuse: (tail: string) => boolean = () => true,
   rendersAsText?: HtmlRendersAsText
 ): MarkdownBlockSplit {
   let parse = parseTree
@@ -82,21 +201,28 @@ export function splitMarkdownTopLevelBlocks(
   if (grewFromPrevious && previous.whole && !math) {
     return wholeDocument(source)
   }
-  // A sliced, indented opener must retain the original discovery context.
-  const last = grewFromPrevious ? previous.blocks.at(-1) : undefined
+  const hasBom = parse
+    ? grewFromPrevious && previous.hasBom !== undefined
+      ? previous.hasBom || source.includes('\uFEFF', previous.source.length)
+      : source.includes('\uFEFF')
+    : undefined
   let unsettled =
-    parse &&
-    grewFromPrevious &&
-    previous.blocks.at(-UNSETTLED_BLOCKS)?.closedFence &&
-    last &&
-    source[last.start - 1] === '\n'
-      ? 1
-      : UNSETTLED_BLOCKS
+    parse && grewFromPrevious && canParseLastBlock(previous, source) ? 1 : UNSETTLED_BLOCKS
   // Declining must restore the original discovery window before choosing any cuts.
   const candidateBase = grewFromPrevious ? (previous.blocks.at(-unsettled)?.start ?? 0) : 0
-  if (parse && !canReuse(source.slice(candidateBase))) {
+  if (parse && (hasBom || !canReuse(source.slice(candidateBase)))) {
     parse = undefined
     unsettled = UNSETTLED_BLOCKS
+  }
+  if (parse && grewFromPrevious) {
+    const extended =
+      appendToParagraph(previous, source, math, parse, candidateBase) ??
+      appendToOpenFence(previous, source, math) ??
+      appendToTable(previous, source, math, parse, candidateBase) ??
+      appendToTightList(previous, source, math, parse, candidateBase)
+    if (extended) {
+      return extended
+    }
   }
   const settled = grewFromPrevious ? previous.blocks.slice(0, -unsettled) : []
   const reparsed = grewFromPrevious ? previous.blocks.at(-unsettled) : undefined
@@ -109,14 +235,16 @@ export function splitMarkdownTopLevelBlocks(
     chatMathCodeFences(tree, tail)
   }
   if (reachesAcrossBlocks(tree, rendersAsText)) {
-    const whole = wholeDocument(source, math && hasLiteralMath(tree))
+    const whole = wholeDocument(source, math && hasLiteralMath(tree), hasBom)
     return parse && base === 0 ? { ...whole, blocks: [{ ...whole.blocks[0], tree }] } : whole
   }
   // Each block runs to the next one's start, so the blank lines between stay in the source.
   const points = tree.children.map((child) =>
     'position' in child ? child.position?.start : undefined
   )
-  const starts = points.map((point) => point?.offset ?? 0)
+  // Cut at the line start: parsed without its indentation, an opener can nest list items or keep
+  // spaces in code, unlike in the whole reply.
+  const starts = points.map((point) => (point?.offset ?? 0) - ((point?.column ?? 1) - 1))
   starts[0] = 0
   const blocks = starts.map((start, index): MarkdownBlock => {
     const child = tree.children[index]
@@ -145,29 +273,14 @@ export function splitMarkdownTopLevelBlocks(
     }
     if (parse && child) {
       block.closedFence = isClosedFence(child, text, start)
-      // Slicing an indented opener changes its standalone parse, so preserve that parse.
-      if (index === 0 || points[index]?.column === 1) {
-        block.tree = { type: 'root', children: [child] }
-        shiftMarkdownPositions(block.tree, start, line - 1)
-      }
+      block.tree = { type: 'root', children: [child] }
+      shiftMarkdownPositions(block.tree, start, line - 1)
     }
     return block
   })
-  return { source, blocks: [...settled, ...blocks], whole: false }
-}
-
-function shiftMarkdownPositions(node: Nodes, offset: number, lines: number): void {
-  if (node.position) {
-    for (const point of [node.position.start, node.position.end]) {
-      if (point.offset !== undefined) {
-        point.offset -= offset
-      }
-      point.line -= lines
-    }
-  }
-  if ('children' in node) {
-    node.children.forEach((child) => shiftMarkdownPositions(child, offset, lines))
-  }
+  // A sliced opener can parse differently until we start there. A one-block reparse keeps that cut.
+  const tailCutConfirmed = blocks.length === 2 || (unsettled === 1 && blocks.length === 1)
+  return { source, blocks: [...settled, ...blocks], whole: false, hasBom, tailCutConfirmed }
 }
 
 function isClosedFence(node: Nodes, source: string, offset: number): boolean {

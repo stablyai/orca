@@ -47,13 +47,35 @@ const candidate = (sessionId: string): ResumeCandidate => ({
   recordedAt: 1
 })
 
-it('sends nothing while an action is in flight, even a different chat', () => {
+it('sends a chat in flight never again, and settles a joined run once with every reply', () => {
   const first = nextResumeRun(null, [candidate('failed')], 3, 'user')
 
   expect(unsentResumeIds(null, ['failed', 'failed'])).toEqual(['failed'])
   expect(unsentResumeIds(first, ['failed'])).toEqual([])
-  expect(unsentResumeIds(first, ['other'])).toEqual([])
+  expect(unsentResumeIds(first, ['other'])).toEqual(['other'])
   expect(unsentResumeIds({ ...first, inFlight: false }, ['failed'])).toEqual(['failed'])
+
+  const joined = nextResumeRun(first, [candidate('failed'), candidate('other')], 4, 'user')
+  expect(joined.startedAt).toBe(3)
+  expect(joined.entries.map((entry) => entry.candidate.sessionId)).toEqual(['failed', 'other'])
+  const otherAnswered = settledResumeRun(
+    joined,
+    new Set(['other']),
+    new Set(),
+    [{ sessionId: 'other', outcome: 'continued' }],
+    false
+  )
+  expect(otherAnswered.inFlight).toBe(true)
+  const done = settledResumeRun(otherAnswered, new Set(['failed']), new Set(), [
+    { sessionId: 'failed', outcome: 'refused' }
+  ])
+  expect(done.inFlight).toBe(false)
+  expect(done.answered).toBeUndefined()
+  expect(done.entries.map((entry) => entry.candidate.sessionId)).toEqual(['failed', 'other'])
+  expect(done.continued).toEqual([
+    { sessionId: 'other', outcome: 'continued' },
+    { sessionId: 'failed', outcome: 'refused' }
+  ])
 })
 
 it('keeps chats an earlier run resumed in the report when a retry replaces the run', () => {

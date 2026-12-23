@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getClaudeResetOffers } from '../../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
@@ -20,6 +21,7 @@ const REFRESHABLE_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   'antigravity',
   'copilot',
   'cursor',
+  'kimi',
   'opencode-go',
   'zcode',
   'deepseek',
@@ -45,11 +47,11 @@ export function canRefreshProviderUsage(
 
 export function hasExhaustedUsageWindow(p: ProviderRateLimits): boolean {
   return getUsageWindowSections(p).some(
-    (section) => section.window !== null && section.window.usedPercent >= 100
+    (section) => section.window !== null && Math.round(section.window.usedPercent) >= 100
   )
 }
 
-function isRetryableUsageError(p: ProviderRateLimits): boolean {
+function isRetryableUsageError(p: ProviderRateLimits, now: number): boolean {
   if (
     (p.status !== 'error' && !(p.status === 'fetching' && Boolean(p.error))) ||
     isConfirmedSignedOut(p)
@@ -57,14 +59,20 @@ function isRetryableUsageError(p: ProviderRateLimits): boolean {
     return false
   }
   const kind = p.usageMetadata?.failureKind
-  if ((p.provider === 'grok' && kind === 'delegated-refresh-required') || kind === 'network') {
+  if (
+    ((p.provider === 'grok' || p.provider === 'kimi') && kind === 'delegated-refresh-required') ||
+    kind === 'network'
+  ) {
     return true
+  }
+  if (isUsageRateLimitError(p)) {
+    const retryAtMs = p.usageMetadata?.retryAtMs
+    return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs) && retryAtMs <= now
   }
   if (
     (p.provider === 'claude' && kind && NON_RETRYABLE_CLAUDE_FAILURES.has(kind)) ||
     ((p.provider === 'cursor' || p.provider === 'deepseek') && kind === 'stale-token') ||
-    kind === 'no-subscription' ||
-    isUsageRateLimitError(p)
+    kind === 'no-subscription'
   ) {
     return false
   }
@@ -94,19 +102,26 @@ export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
       window.usedPercent >= 100 || (window.usedPercent > 0 && resetsAt !== null && resetsAt <= now)
     )
   })
-  return hasStaleWindow || isRetryableUsageError(p)
+  return hasStaleWindow || isRetryableUsageError(p, now)
 }
 
-/** True when a row can offer the paid Codex reset credit action (derived, nothing stored). */
+/** True when a row can offer a provider's reset action (derived, nothing stored). */
 export function canOfferReset(
   p: ProviderRateLimits,
   options: { canRedeemReset: boolean; isSelectedAccount?: boolean }
 ): boolean {
-  return (
-    p.provider === 'codex' &&
-    options.isSelectedAccount !== false &&
-    options.canRedeemReset &&
-    !(p.status === 'error' && isCodexUsageSignInRequired(p)) &&
-    hasExhaustedUsageWindow(p)
-  )
+  if (options.isSelectedAccount === false || !options.canRedeemReset) {
+    return false
+  }
+  if (p.provider === 'codex') {
+    return (
+      !(p.status === 'error' && isCodexUsageSignInRequired(p)) &&
+      (p.rateLimitResetCredits?.availableCount ?? 0) > 0 &&
+      hasExhaustedUsageWindow(p)
+    )
+  }
+  if (p.provider === 'claude') {
+    return p.status !== 'unavailable' && getClaudeResetOffers(p).length > 0
+  }
+  return false
 }

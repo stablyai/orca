@@ -1,7 +1,9 @@
+import { ipcMain } from 'electron'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 export const CLI_IPC_CHANNELS = [
   'cli:getInstallStatus',
@@ -37,10 +39,12 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openInExternalEditor',
   'shell:openForwardedUrl',
   'shell:openUrl',
+  'shell:openMailto',
   'shell:openFilePath',
   'shell:openFileUri',
   'shell:pathsExist',
   'shell:pathExists',
+  'shell:confirmUncHostAccess',
   'shell:pickDirectory',
   'shell:pickAttachment',
   'shell:pickAttachments',
@@ -58,15 +62,27 @@ export const DASHBOARD_POPOUT_IPC_CHANNELS = [
   'dashboardPopout:ackAgent'
 ] as const
 
+export const OAUTH_LOOPBACK_IPC_CHANNELS = [
+  'oauthLoopback:open',
+  'oauthLoopback:arm',
+  'oauthLoopback:wait',
+  'oauthLoopback:finish',
+  'oauthLoopback:cancel'
+] as const
+
+export function registerLazyCliHandlers(): void {
+  registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
+    const { registerCliHandlers } = await import('../cli')
+    registerCliHandlers(ipc)
+  })
+}
+
 export function registerLazySetupIpcHandlers(
   store: Store,
   codexAccounts: CodexAccountService,
   keybindings?: KeybindingService
 ): void {
-  registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
-    const { registerCliHandlers } = await import('../cli')
-    registerCliHandlers(ipc)
-  })
+  registerLazyCliHandlers()
   registerLazyIpcHandleGroup(PREFLIGHT_IPC_CHANNELS, async (ipc) => {
     const { registerPreflightHandlers } = await import('../preflight/preflight')
     registerPreflightHandlers(store, ipc)
@@ -88,6 +104,27 @@ export function registerLazySetupIpcHandlers(
     const { registerShellHandlers } = await import('../shell/shell')
     registerShellHandlers(store, undefined, ipc)
   })
+  // Capture renderer lifetime before the lazy import so a reload during first load cannot leak a listener.
+  ipcMain.handle('oauthLoopback:open', async (event, raw: unknown) => {
+    if (event.sender.isDestroyed()) {
+      return null
+    }
+    const lifetime = abortWhenRendererGone(event.sender)
+    try {
+      const { handleOauthLoopbackOpen } = await import('../oauth-loopback-relay')
+      return await handleOauthLoopbackOpen(event, raw, lifetime)
+    } catch (error) {
+      lifetime.dispose()
+      throw error
+    }
+  })
+  registerLazyIpcHandleGroup(
+    OAUTH_LOOPBACK_IPC_CHANNELS.filter((channel) => channel !== 'oauthLoopback:open'),
+    async (ipc) => {
+      const { registerOauthLoopbackHandlers } = await import('../oauth-loopback-relay')
+      registerOauthLoopbackHandlers(ipc)
+    }
+  )
   registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
     const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
     registerDashboardPopoutHandlers(store, keybindings, ipc)

@@ -15,8 +15,9 @@ const isCommentOrBlank = (line: string): boolean => isBlank(line) || isComment(l
 
 /**
  * Removes the `<root>.<name>` servers' tables, dotted keys and inline entries as a text splice, so
- * every other byte (comments, order, CRLF) stays. Comments above the next table stay, except a run
- * directly above it (no blank line between) when both it and the table before it are removed.
+ * every other byte (comments, order, CRLF) stays. Comments after a removed table stay, even at the
+ * end of the file, except a run directly above the next table (no blank line between) when both it
+ * and the table before it are removed.
  * Null when a server lives inside an inline `<root> = { … }` table, which no line splice can edit.
  */
 export function removeTomlMcpServers(
@@ -28,6 +29,8 @@ export function removeTomlMcpServers(
   const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? []
   const bare = lines.map((line) => line.replace(/\r?\n$/, ''))
   const removed: boolean[] = lines.map(() => false)
+  // Comments and blanks outside multiline values; only these can be handed back.
+  const restorable: boolean[] = lines.map(() => false)
   let table: string[] | null = []
   let tableRemoved = false
   let state = createTomlLineScanState()
@@ -38,6 +41,7 @@ export function removeTomlMcpServers(
       state = updateTomlLineScanState(state, line)
       continue
     }
+    restorable[index] = isCommentOrBlank(line)
     const header = getTomlTableHeader(line)
     if (header) {
       table = parseTomlTableHeaderPath(header)?.segments ?? null
@@ -48,7 +52,7 @@ export function removeTomlMcpServers(
         while (nextTableRemoved && back >= 0 && isComment(bare[back]!)) {
           back--
         }
-        for (; back >= 0 && removed[back] && isCommentOrBlank(bare[back]!); back--) {
+        for (; back >= 0 && removed[back] && restorable[back]; back--) {
           removed[back] = false
         }
       }
@@ -81,7 +85,7 @@ export function removeTomlMcpServers(
     }
   }
   if (tableRemoved) {
-    for (let back = lines.length - 1; back >= 0 && removed[back] && isBlank(bare[back]!); back--) {
+    for (let back = lines.length - 1; back >= 0 && removed[back] && restorable[back]; back--) {
       removed[back] = false
     }
   }
