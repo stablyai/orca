@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parseWslHostsPolicy,
   wslHostsPolicyAutoMove,
-  wslHostsPolicyBridgeOffline,
+  wslHostsPolicyBridgeOfflineRollout,
   wslHostsPolicyDecidesAutoMove,
   wslHostsPolicyState
 } from './wsl-hosts-policy'
@@ -78,9 +78,9 @@ describe('the WSL hosts policy Stage 2 field', () => {
 
   it('lets a policy that names Stage 2 decide it, over the code’s rollout', () => {
     const parsed = parseWslHostsPolicy(
-      JSON.stringify({ version: 1, revision: 3, wslHosts: 'allow', autoMoveStage2Hardened: 50 })
+      JSON.stringify({ version: 1, revision: 3, wslHosts: 'allow', autoMoveStage2Hardened: 75 })
     )
-    expect(parsed.ok && wslHostsPolicyAutoMove(parsed.policy)).toBe(50)
+    expect(parsed.ok && wslHostsPolicyAutoMove(parsed.policy)).toBe(75)
     expect(parsed.ok && wslHostsPolicyDecidesAutoMove(parsed.policy)).toBe(true)
   })
 })
@@ -104,27 +104,28 @@ describe('wslMoveAutoMovesBridgeProjects', () => {
 })
 
 describe('the WSL hosts policy bridgeOffline field', () => {
-  function offlineOf(fields: Record<string, unknown>): boolean {
+  function offlineOf(fields: Record<string, unknown>): number | null {
     const parsed = parseWslHostsPolicy(
       JSON.stringify({ version: 1, revision: 4, wslHosts: 'allow', ...fields })
     )
     if (!parsed.ok) {
       throw new Error(parsed.error)
     }
-    return wslHostsPolicyBridgeOffline(parsed.policy)
+    return wslHostsPolicyBridgeOfflineRollout(parsed.policy)
   }
 
-  it('is off with no policy, a policy from before the field, or an unreadable value', () => {
-    expect(wslHostsPolicyBridgeOffline(null)).toBe(false)
-    expect(offlineOf({})).toBe(false)
+  it('leaves it to the code with no policy, one from before the field, or an unreadable value', () => {
+    expect(wslHostsPolicyBridgeOfflineRollout(null)).toBeNull()
+    expect(offlineOf({})).toBeNull()
     for (const bridgeOffline of ['yes', 1, null]) {
-      expect(offlineOf({ bridgeOffline })).toBe(false)
+      expect(offlineOf({ bridgeOffline })).toBeNull()
     }
   })
 
-  it('is on only for true, and a block keeps it on (no bridge to fall back to)', () => {
-    expect(offlineOf({ bridgeOffline: true })).toBe(true)
-    expect(offlineOf({ bridgeOffline: false })).toBe(false)
-    expect(offlineOf({ wslHosts: 'block', bridgeOffline: true })).toBe(true)
+  it('decides it when named, and a block turns it off', () => {
+    expect(offlineOf({ bridgeOffline: true })).toBe(100)
+    expect(offlineOf({ bridgeOffline: false })).toBe(0)
+    expect(offlineOf({ wslHosts: 'block', bridgeOffline: true })).toBe(0)
+    expect(offlineOf({ wslHosts: 'block' })).toBe(0)
   })
 })
