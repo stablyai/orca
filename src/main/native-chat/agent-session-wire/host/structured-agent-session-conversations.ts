@@ -104,13 +104,11 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      const plan = commit.planWrite
-      const live = plan && this.get(sessionId)
-      if (live && plan) {
-        const prev = live.lastPlanWrite
-        // A clear before this turn's first tool must not look up the previous turn's steps.
-        const sameTurn = prev?.epoch === plan.epoch && prev.turnItemId === plan.turnItemId
-        live.lastPlanWrite = plan.removalOnly && !sameTurn ? prev : plan
+      if (commit.planWrite) {
+        const live = this.get(sessionId)
+        if (live) {
+          live.lastPlanWrite = commit.planWrite
+        }
       }
       if (!isDisplayOnlySentRequest(commit)) {
         operational = true

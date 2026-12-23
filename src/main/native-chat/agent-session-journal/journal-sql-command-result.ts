@@ -1,6 +1,7 @@
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { latestJournalToolTurn } from './journal-domain-latest-task-list'
 import { journalDomainPublicCursor } from './journal-domain-context-replacement'
 import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -67,7 +68,10 @@ export function finishJournalSqlCommand(
     const removal =
       !planWrite &&
       item.body.kind === 'status' &&
-      readAntigravityPlanFrame(item.body.providerFrame)?.kind === 'removed'
+      item.turnScope?.kind === 'turn' &&
+      readAntigravityPlanFrame(item.body.providerFrame)?.kind === 'removed' &&
+      latestJournalToolTurn(db, command.target.sessionId, physicalEpoch) ===
+        item.turnScope.turnItemId
     if ((write || removal) && isRootAgentJournalItem(item)) {
       planWrite = journalPlanWrite(item, cursor.epoch)
     }

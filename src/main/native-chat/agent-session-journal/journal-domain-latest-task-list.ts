@@ -15,6 +15,16 @@ const recentTools = `FROM journal_items INDEXED BY journal_items_status_tool
       AND kind IN ('tool-call','diff') AND kind='tool-call'
     ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT ?`
 
+// A clear can be the first update after reopen. Only the newest tool's turn is safe to read.
+export function latestJournalToolTurn(
+  db: JournalSqlScope['db'],
+  sessionId: string,
+  epoch: string
+): string | null {
+  const row = db.prepare(`SELECT turn_item_id ${recentTools}`).get(sessionId, epoch, 1)
+  return typeof row?.turn_item_id === 'string' ? row.turn_item_id : null
+}
+
 type RowPos = readonly [number, number, number]
 const posOf = (row: Record<string, unknown>): RowPos => [
   Number(row.sequence),

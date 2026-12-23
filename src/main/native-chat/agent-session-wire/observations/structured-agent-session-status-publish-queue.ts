@@ -101,10 +101,6 @@ export class StructuredAgentSessionStatusPublishQueue {
               (projection) => {
                 const live = this.deps.getSession(sessionId)
                 if (live?.journal === source) {
-                  // A reopened journal can show a plan before its first live commit.
-                  if (!live.lastPlanWrite && projection.work?.planWrite) {
-                    live.lastPlanWrite = projection.work.planWrite
-                  }
                   // The selected tool can hide a concurrent plan write, including its settlement.
                   const plan = live.lastPlanWrite
                   const value =
