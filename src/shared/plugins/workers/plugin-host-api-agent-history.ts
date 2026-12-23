@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { pluginAgentSessionIdSchema } from './plugin-host-api-panel-methods'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   pluginWorkspaceIdSchema
 } from './plugin-host-api-workspace-methods'
+import { pluginSessionReferenceSchema } from './plugin-session-reference'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** Host API 1.9: the agent sessions Orca's Agent Session History lists on this computer. */
@@ -29,8 +29,10 @@ const agentListSessionsResult = lazyZodSchema(() =>
     sessions: z
       .array(
         z.object({
-          /** What `agent.resume` takes. */
+          /** The history row id. For journal-only rows it can be an Orca session id. */
           sessionId: pluginAgentSessionIdSchema,
+          /** Repeats sessionId only when that id is an Orca journal fallback (host API 1.11). */
+          chatId: pluginAgentSessionIdSchema.optional(),
           /** Which agent ran it (`claude`, `codex`, ...). */
           agent: z.string().max(128),
           /** The session's name, or a stand-in such as the start of its first message. */
@@ -60,14 +62,6 @@ const agentListSessionsResult = lazyZodSchema(() =>
   })
 )
 
-const localHistoryReference = lazyZodSchema(() =>
-  z.strictObject({
-    hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
-    agent: z.string().min(1).max(128),
-    sessionId: pluginAgentSessionIdSchema
-  })
-)
-
 export const PLUGIN_AGENT_HISTORY_API = {
   'agent.listSessions': spec({
     summary:
@@ -82,7 +76,7 @@ export const PLUGIN_AGENT_HISTORY_API = {
   }),
   'agent.checkSessionDeletions': spec({
     summary:
-      'Checks 1–200 plugin-supplied local agent and session IDs against native chat deletions, including IDs outside the recent list. Returns only matching keys in input order. Like Session History, this matches by agent and provider session ID and cannot distinguish copies across accounts or WSL distributions. Use it to clean up bookmarks only. Keep unmatched keys and retry later on `unavailable`. Closing tabs and deleting transcript files do not count.',
+      'Checks 1–200 saved local history references against native chat deletions. Pass hostId, agent, sessionId and, if available, chatId. A supplied chatId must match a recorded local owner for that agent. Older deletions may lack that evidence. Without chatId, provider IDs cannot distinguish copies across accounts or WSL distributions. The optional opaque workspaceId is echoed, never used as proof. Only confirmed keys return, in input order. Keep unmatched bookmarks and retry on `unavailable`. Closing tabs or deleting transcript files does not count.',
     since: 11,
     scope: 'any-workspace',
     capability: 'history:check-deletions',
@@ -90,11 +84,13 @@ export const PLUGIN_AGENT_HISTORY_API = {
     surfaces: WORKER_ONLY,
     params: lazyZodSchema(() =>
       z.strictObject({
-        sessions: z.array(localHistoryReference).min(1).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
+        sessions: z.array(pluginSessionReferenceSchema).min(1).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
       })
     ),
     result: lazyZodSchema(() =>
-      z.object({ deleted: z.array(localHistoryReference).max(PLUGIN_AGENT_SESSION_LIST_LIMIT) })
+      z.object({
+        deleted: z.array(pluginSessionReferenceSchema).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
+      })
     )
   })
 }

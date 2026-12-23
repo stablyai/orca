@@ -1,4 +1,6 @@
 import type { z } from 'zod'
+import { PLUGIN_ENUM_SINCE_KEY } from './plugin-engine-floor-keys'
+import { isPluginJsonObject } from './plugin-json-object'
 
 type JsonSchema = z.core.JSONSchema.BaseSchema
 type JsonSchemaNode = z.core.JSONSchema._JSONSchema
@@ -28,7 +30,15 @@ function typeLabel(schema: JsonSchema): string {
     return `\`${JSON.stringify(schema.const)}\``
   }
   if (schema.enum) {
-    return schema.enum.map((value) => `\`${JSON.stringify(value)}\``).join(' \\| ')
+    const versions = schema[PLUGIN_ENUM_SINCE_KEY]
+    return schema.enum
+      .map((value) => {
+        const floor =
+          isPluginJsonObject(versions) && typeof value === 'string' ? versions[value] : null
+        const label = `\`${JSON.stringify(value)}\``
+        return typeof floor === 'string' ? `${label} (since ${floor})` : label
+      })
+      .join(' \\| ')
   }
   if (schema.type === 'array' && !Array.isArray(schema.items)) {
     const item = typeLabel(asSchema(schema.items))

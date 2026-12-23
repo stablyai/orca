@@ -277,13 +277,13 @@ declare module 'orca/host' {
     /** Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. Since host API 1.9. */
     "agent.listSessions": {
       params: { workspaceId?: string; limit?: number } | undefined
-      result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
+      result: { sessions: { sessionId: string; chatId?: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Checks 1–200 plugin-supplied local agent and session IDs against native chat deletions, including IDs outside the recent list. Returns only matching keys in input order. Like Session History, this matches by agent and provider session ID and cannot distinguish copies across accounts or WSL distributions. Use it to clean up bookmarks only. Keep unmatched keys and retry later on `unavailable`. Closing tabs and deleting transcript files do not count. Since host API 1.11. */
+    /** Checks 1–200 saved local history references against native chat deletions. Pass hostId, agent, sessionId and, if available, chatId. A supplied chatId must match a recorded local owner for that agent. Older deletions may lack that evidence. Without chatId, provider IDs cannot distinguish copies across accounts or WSL distributions. The optional opaque workspaceId is echoed, never used as proof. Only confirmed keys return, in input order. Keep unmatched bookmarks and retry on `unavailable`. Closing tabs or deleting transcript files does not count. Since host API 1.11. */
     "agent.checkSessionDeletions": {
-      params: { sessions: { hostId: "local"; agent: string; sessionId: string }[] }
-      result: { deleted: { hostId: "local"; agent: string; sessionId: string }[] }
+      params: { sessions: { hostId: "local"; agent: string; sessionId: string; chatId?: string; workspaceId?: string | null }[] }
+      result: { deleted: { hostId: "local"; agent: string; sessionId: string; chatId?: string; workspaceId?: string | null }[] }
       surfaces: "worker"
     }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. Since host API 1.6. */

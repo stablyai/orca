@@ -93,6 +93,7 @@ function publicSession(
 ) {
   return {
     sessionId: session.sessionId,
+    ...(session.chatId ? { chatId: session.chatId } : {}),
     agent: sliceAtCodeUnitLimit(session.agent, 128),
     title: sessionTitle(session.title),
     workspaceId,

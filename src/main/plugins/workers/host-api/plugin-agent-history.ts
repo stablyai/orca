@@ -32,6 +32,7 @@ const historyRow = lazyZodSchema(() =>
     modifiedAt: z.string(),
     messageCount: z.number(),
     totalTokens: z.number(),
+    structuredSession: z.object({ sessionId: z.string() }).optional(),
     subagent: z.unknown().nullable().optional()
   })
 )
@@ -47,6 +48,7 @@ const historyAnswer = lazyZodSchema(() =>
 export type PluginHistorySession = {
   agent: string
   sessionId: string
+  chatId?: string
   title: string
   cwd: string | null
   cwdAliases?: string[]
@@ -86,6 +88,8 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
   return {
     agent: row.agent,
     sessionId: row.sessionId,
+    // Mark a journal fallback without disclosing any additional native ids to history:read.
+    ...(row.structuredSession?.sessionId === row.sessionId ? { chatId: row.sessionId } : {}),
     title: row.title,
     cwd: row.cwd,
     ...(row.cwdAliases ? { cwdAliases: row.cwdAliases } : {}),

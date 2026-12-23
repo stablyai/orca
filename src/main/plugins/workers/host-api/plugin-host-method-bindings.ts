@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { PluginSessionReference } from '../../../../shared/plugins/workers/plugin-session-reference'
 import {
   isPluginHostMethodName,
   PLUGIN_HOST_API,
@@ -119,9 +120,7 @@ export type PluginHostServices = {
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */
   runtimeRpc?: PluginRuntimeRpc | null
   /** The current local history filter, absent until the chat store is ready. */
-  historyDeletionCheck?: () => Promise<
-    ((row: { agent: string; sessionId: string }) => boolean) | null
-  >
+  historyDeletionCheck?: () => Promise<((row: PluginSessionReference) => boolean) | null>
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).

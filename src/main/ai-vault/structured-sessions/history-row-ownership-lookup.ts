@@ -157,13 +157,16 @@ function journalConversationOwnership(
 /** Whether a deleted chat held the row's conversation: Orca never lists or resumes it again. */
 export function historyRowOfDeletedChat(
   deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats
-): ((row: { agent: string; sessionId: string }) => boolean) | null {
+): ((row: { agent: string; sessionId: string; chatId?: string }) => boolean) | null {
   if (!deleted) {
     return null
   }
   return (row) =>
     historyRowOwners(row.agent).some((provider) =>
-      deleted.hasConversation({ provider, providerSessionId: row.sessionId })
+      // An explicit native owner must never fall through to another account's provider id.
+      row.chatId !== undefined
+        ? deleted.hasLocalSession({ provider, sessionId: row.chatId })
+        : deleted.hasConversation({ provider, providerSessionId: row.sessionId })
     )
 }
 

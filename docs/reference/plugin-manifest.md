@@ -80,8 +80,8 @@ A command palette entry. Requires the `declarative` execution profile or higher.
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | 1.4.160 | Command id, unique among this plugin's commands. Dotted namespaces are allowed. Example: `"jupyter.restartKernel"` |
 | `title` | string | yes | 1.4.160 | Title shown in the command palette. Example: `"Restart kernel"` |
-| `when` | `"global"` \| `"workspace"` | no | 1.4.160 | Where the command is available. `workspace` hides it when no workspace is active. Defaults to `global`. |
-| `action` | `"worktree.history.back"` \| `"worktree.history.forward"` \| `"sidebar.left.toggle"` \| `"sidebar.sleepingWorkspaces.toggle"` \| `"floatingWorkspace.maximize"` \| `"tab.rename"` \| `"workspace.rename"` \| `"workspace.openBoard"` \| `"view.tasks"` \| `"sidebar.right.toggle"` \| `"sidebar.explorer.toggle"` \| `"sidebar.search.toggle"` \| `"sidebar.sourceControl.toggle"` \| `"sidebar.checks.toggle"` \| `"sidebar.ports.toggle"` | no | 1.4.160 | Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`. Example: `"view.tasks"` |
+| `when` | `"global"` (since 1.4.160) \| `"workspace"` (since 1.4.245) | no | 1.4.160 | Where the command is available. `workspace` hides it when no workspace is active. Defaults to `global`. |
+| `action` | `"worktree.history.back"` (since 1.4.160) \| `"worktree.history.forward"` (since 1.4.160) \| `"sidebar.left.toggle"` (since 1.4.160) \| `"sidebar.sleepingWorkspaces.toggle"` (since 1.4.160) \| `"floatingWorkspace.maximize"` (since 1.4.160) \| `"tab.rename"` (since 1.4.160) \| `"workspace.rename"` (since 1.4.160) \| `"workspace.openBoard"` (since 1.4.160) \| `"view.tasks"` (since 1.4.160) \| `"sidebar.right.toggle"` (since 1.4.160) \| `"sidebar.explorer.toggle"` (since 1.4.160) \| `"sidebar.search.toggle"` (since 1.4.160) \| `"sidebar.sourceControl.toggle"` (since 1.4.160) \| `"sidebar.checks.toggle"` (since 1.4.160) \| `"sidebar.ports.toggle"` (since 1.4.160) | no | 1.4.160 | Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`. Example: `"view.tasks"` |
 | `replaces` | `"worktree.history.back"` \| `"worktree.history.forward"` \| `"sidebar.left.toggle"` \| `"sidebar.sleepingWorkspaces.toggle"` \| `"floatingWorkspace.maximize"` \| `"tab.rename"` \| `"workspace.rename"` \| `"workspace.openBoard"` \| `"view.tasks"` \| `"sidebar.right.toggle"` \| `"sidebar.explorer.toggle"` \| `"sidebar.search.toggle"` \| `"sidebar.sourceControl.toggle"` \| `"sidebar.checks.toggle"` \| `"sidebar.ports.toggle"` | no | 1.4.248 | Built-in Orca action this worker command runs in place of, from its shortcut, the palette or a menu. To also run Orca’s own, the command calls `commands.run` with the action (`workspace:write`); that never reaches a replacement. If the worker fails or takes over 2 s, Orca runs its own. The person sees it before approving and can turn it off in Settings; when two plugins replace one action, the one installed first does. Example: `"view.tasks"` |
 
 ## EventContribution
@@ -90,7 +90,7 @@ An event subscription. Requires `main`, the `trusted-worker` execution profile a
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `on` | `"workspace.created"` \| `"workspace.removed"` \| `"agent.status.changed"` \| `"workspace.changed"` \| `"editor.typography.changed"` | yes | 1.4.160 | Event delivered to the plugin worker. |
+| `on` | `"workspace.created"` (since 1.4.245) \| `"workspace.removed"` (since 1.4.245) \| `"agent.status.changed"` (since 1.4.160) \| `"workspace.changed"` (since 1.4.246) \| `"editor.typography.changed"` (since 1.4.257) | yes | 1.4.160 | Event delivered to the plugin worker. |
 
 ## HookContribution
 
@@ -98,7 +98,7 @@ A hook Orca runs through the worker before (or after) it acts. Requires `main` a
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `event` | `"terminal.send"` \| `"workspace.create.before"` \| `"workspace.create.after"` \| `"agent.launch.before"` \| `"agent.prompt.before"` \| `"agent.tool.before"` \| `"agent.tool.after"` \| `"editor.save.before"` | yes | 1.4.248 | Hook the worker handles with `orca.hooks.on`. |
+| `event` | `"terminal.send"` (since 1.4.248) \| `"workspace.create.before"` (since 1.4.248) \| `"workspace.create.after"` (since 1.4.248) \| `"agent.launch.before"` (since 1.4.248) \| `"agent.prompt.before"` (since 1.4.248) \| `"agent.tool.before"` (since 1.4.248) \| `"agent.tool.after"` (since 1.4.248) \| `"editor.save.before"` (since 1.4.248) | yes | 1.4.248 | Hook the worker handles with `orca.hooks.on`. |
 | `onError` | `"pass"` \| `"deny"` | no | 1.4.248 | What Orca does when this plugin's hook throws, times out, crashes or does not start: `pass` (the default) carries on as if it passed; `deny` refuses the action, naming the plugin, so a guard fails closed. Ignored for hooks that only observe. |
 
 ## LanguagePackContribution
@@ -119,7 +119,7 @@ A keyboard shortcut for a command.
 | --- | --- | --- | --- | --- |
 | `command` | string | yes | 1.4.160 | Id of a command this plugin contributes in `contributes.commands`. Example: `"jupyter.restartKernel"` |
 | `key` | string | yes | 1.4.160 | Key chord Orca recognizes, such as `Mod+Shift+K`. `Mod` is Cmd on macOS and Ctrl elsewhere. Each chord may be bound once on every platform. Example: `"Mod+Shift+K"` |
-| `when` | `"global"` \| `"workspace"` | no | 1.4.160 | Where the shortcut is active; must match its command's `when`. |
+| `when` | `"global"` (since 1.4.160) \| `"workspace"` (since 1.4.245) | no | 1.4.160 | Where the shortcut is active; must match its command's `when`. |
 
 ## VmRecipeContribution
 
@@ -251,7 +251,7 @@ A host API the plugin may call once the user consents.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `kind` | `"workspace:read"` \| `"workspace:write"` \| `"agent:read"` \| `"agent:launch"` \| `"terminal:send"` \| `"terminal:read"` \| `"notifications:show"` \| `"storage:own"` \| `"secrets:own"` \| `"settings:own"` \| `"appearance:write"` \| `"workspace:create"` \| `"automation:read"` \| `"automation:write"` \| `"history:read"` \| `"history:check-deletions"` | yes | 1.4.160 | Capability granted on user consent. |
+| `kind` | `"workspace:read"` (since 1.4.160) \| `"workspace:write"` (since 1.4.248) \| `"agent:read"` (since 1.4.245) \| `"agent:launch"` (since 1.4.248) \| `"terminal:send"` (since 1.4.160) \| `"terminal:read"` (since 1.4.248) \| `"notifications:show"` (since 1.4.160) \| `"storage:own"` (since 1.4.245) \| `"secrets:own"` (since 1.4.245) \| `"settings:own"` (since 1.4.160) \| `"appearance:write"` (since 1.4.251) \| `"workspace:create"` (since 1.4.259) \| `"automation:read"` (since 1.4.259) \| `"automation:write"` (since 1.4.259) \| `"history:read"` (since 1.4.259) \| `"history:check-deletions"` (since 1.4.321) | yes | 1.4.160 | Capability granted on user consent. |
 
 ## Screenshot
 

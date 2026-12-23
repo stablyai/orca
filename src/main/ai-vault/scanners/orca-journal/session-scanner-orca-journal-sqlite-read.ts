@@ -8,6 +8,7 @@ import { extractString } from '../../../../shared/text/trimmed-string'
 import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
+import { journalHistorySessionId } from './journal-history-session-id'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
   createAccumulator,
@@ -130,7 +131,7 @@ function readOrcaJournalHeader(
     conversationName: extractString(parsedRecord.conversationName),
     createdAt,
     mtimeMs,
-    nativeId: extractString(header.adopted_native_id) ?? args.orcaSessionId
+    nativeId: journalHistorySessionId(provider, header.adopted_native_id) ?? args.orcaSessionId
   }
 }
 

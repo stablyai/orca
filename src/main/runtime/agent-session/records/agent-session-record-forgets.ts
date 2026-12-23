@@ -209,18 +209,25 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   }
 
   private async commitChatForget(forget: AgentSessionChatForget): Promise<boolean> {
-    const forgotten = await this.commitStoreCommand({
-      kind: 'forget-chat',
-      ...forget,
-      legacyTabIds: this.transactions.legacySessionTabIds
+    const chat: DeletedChat = { ...forget }
+    const forgotten = await this.transactions.commandIfNeeded(() => {
+      chat.localSessionProviders = Object.fromEntries(
+        chat.sessionIds.flatMap((id) => {
+          const record = this.transactions.state.records.get(id)
+          return record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+            ? [[id, record.provider] as const]
+            : []
+        })
+      )
+      return {
+        kind: 'forget-chat' as const,
+        ...chat,
+        legacyTabIds: this.transactions.legacySessionTabIds
+      }
     })
     if (forgotten) {
-      this.deletedChats.add({
-        chatId: forget.chatId,
-        sessionIds: [...forget.sessionIds],
-        conversations: [...forget.conversations]
-      })
+      this.deletedChats.add(chat)
     }
-    return forgotten
+    return forgotten === true
   }
 }

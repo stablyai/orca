@@ -23,6 +23,11 @@ function isDeletedChat(value: unknown): value is DeletedChat {
   return (
     typeof chat.chatId === 'string' &&
     isStringArray(chat.sessionIds) &&
+    (chat.localSessionProviders === undefined ||
+      (typeof chat.localSessionProviders === 'object' &&
+        chat.localSessionProviders !== null &&
+        !Array.isArray(chat.localSessionProviders) &&
+        isStringArray(Object.values(chat.localSessionProviders)))) &&
     Array.isArray(chat.conversations) &&
     chat.conversations.every(
       (entry: unknown) =>

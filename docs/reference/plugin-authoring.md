@@ -180,6 +180,13 @@ capability kinds the user approved (such as `['storage:own']`), fixed when the w
 host still checks each call. In `agent.status.changed`, `state` and `mainAgent.state` are one of `working`, `blocked`, `waiting`
 and `done`. Every event's payload is in the [host API reference](plugin-host-api.md#events).
 
+When saving an `agent.listSessions` result, keep `hostId`, `agent`, `sessionId` and any `chatId`.
+An Orca journal row can use its native chat ID until a provider ID exists. Host API 1.11 marks
+that fallback with `chatId`. A worker with `history:check-deletions` can pass these references
+to `agent.checkSessionDeletions` in batches of up to 200. Only remove the returned references.
+A truncated list or a missing row does not prove deletion. Older deletions may lack evidence
+of a local chat owner.
+
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`
 `>=1.4.248`). When that action fires from its shortcut, the palette or a menu, Orca runs the

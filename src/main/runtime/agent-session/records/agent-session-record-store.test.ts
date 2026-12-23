@@ -553,7 +553,7 @@ describe('host and workspace isolation', () => {
 })
 
 describe('chat delete', () => {
-  it("never reuses a deleted chat's id, even after the store reopens", async () => {
+  it('keeps a deleted session id reserved and tied to its provider after reopening', async () => {
     const store = await open()
     const owned = await establishOwner(store)
     await store.evictProvenDeadOwner({
@@ -571,9 +571,13 @@ describe('chat delete', () => {
       })
     ).toBe(true)
     expect(store.getRecord('session-alpha')).toBeNull()
+    const session = { provider: 'claude', sessionId: 'session-alpha' }
+    expect(store.deletedChats.hasLocalSession(session)).toBe(true)
     await closeTestAgentSessionDatabase(directory)
     const reopened = await open()
 
+    expect(reopened.deletedChats.hasLocalSession(session)).toBe(true)
+    expect(reopened.deletedChats.hasLocalSession({ ...session, provider: 'codex' })).toBe(false)
     await expect(reopened.reserveOwner(reserveRequest())).rejects.toThrow('agent_session_deleted')
     expect(reopened.getRecord('session-alpha')).toBeNull()
   })

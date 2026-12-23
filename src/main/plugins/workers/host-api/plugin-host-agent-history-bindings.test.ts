@@ -9,6 +9,7 @@ it('confirms only saved references belonging to a deleted chat on this host and 
     {
       chatId: 'chat-1',
       sessionIds: ['chat-1', 'chat-2'],
+      localSessionProviders: { 'chat-1': 'codex', 'chat-2': 'codex' },
       conversations: [
         { provider: 'codex', providerSessionId: 'thread-a' },
         { provider: 'codex', providerSessionId: 'thread-b' }
@@ -46,6 +47,11 @@ it('confirms only saved references belonging to a deleted chat on this host and 
     ok: true,
     value: { deleted: [row] }
   })
+  const journal = { ...row, sessionId: 'chat-2', chatId: 'chat-2', workspaceId: null }
+  const stillLive = { ...row, chatId: 'other-chat' }
+  expect(
+    await check([journal, { ...journal, agent: 'claude' }, stillLive], 'history:check-deletions')
+  ).toEqual({ ok: true, value: { deleted: [journal] } })
   expect(
     await check([{ ...row, hostId: 'runtime:other' }], 'history:check-deletions')
   ).toMatchObject({
