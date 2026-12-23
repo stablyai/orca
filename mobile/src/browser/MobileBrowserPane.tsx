@@ -25,7 +25,8 @@ import {
   makeBrowserFrameCacheKey,
   peekCachedBrowserFrame
 } from './screencast/mobile-browser-frame-state'
-import { displayBrowserUrl, isBlankBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
+import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
+import { useBrowserResumeHandoff } from './pane-view/use-browser-resume-handoff'
 import { useMobileBrowserCertificateProceed } from './certificate/mobile-browser-certificate-proceed'
 import type { BrowserDialogState } from './screencast/mobile-browser-stream-events'
 import {
@@ -245,19 +246,19 @@ export function MobileBrowserPane({
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
+      return settled !== null
     },
     [resetBrowserZoomState, sendBrowserRequest]
   )
 
-  useEffect(() => {
-    if (!resumeUrl) {
-      return
-    }
-    onResumed?.()
-    if (resumeUrl !== tab.url && !isBlankBrowserUrl(resumeUrl)) {
-      void navigateTo(resumeUrl)
-    }
-  }, [navigateTo, onResumed, resumeUrl, tab.url])
+  useBrowserResumeHandoff({
+    client,
+    pageId: tab.browserPageId,
+    tabUrl: tab.url,
+    resumeUrl,
+    navigateTo,
+    onResumed
+  })
 
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)
@@ -265,8 +266,10 @@ export function MobileBrowserPane({
       setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
       return
     }
+    // The user's own address replaces the page the drawn tab handed over.
+    onResumed?.()
     await navigateTo(url)
-  }, [addressValue, navigateTo])
+  }, [addressValue, navigateTo, onResumed])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
     useMobileBrowserInteractions({

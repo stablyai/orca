@@ -79,6 +79,10 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
     if (next === 'stream' && mode !== 'stream') {
       setHandoffUrl(resume.url)
     }
+    if (next !== 'stream') {
+      // Drawing again drops a handoff the streamed pane has not delivered yet.
+      setHandoffUrl(null)
+    }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
       // The streamed page is where the drawn tab picks up.
       setResume((current) => ({
