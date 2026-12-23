@@ -141,11 +141,11 @@ export function useNativeChatAsyncQuestions({
   )
   const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
   useEffect(() => {
-    const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors) : ''
+    const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors, structure) : ''
     if (text || (scan && !prompt)) {
       setAnnouncement((current) => (text ? { id: current.id + 1, text } : NO_ANNOUNCEMENT))
     }
-  }, [scan, sourceKey, prompt])
+  }, [scan, structure, sourceKey, prompt])
   const save = skip?.save
   const dismiss = useCallback(
     (shown = prompt) => {

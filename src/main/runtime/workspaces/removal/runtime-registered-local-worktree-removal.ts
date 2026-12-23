@@ -150,7 +150,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.target.id,
     canonicalPath,
     args.force,
-    getRepoExecutionHostId(repo)
+    getRepoExecutionHostId(repo),
+    args.allowUnverifiedPtyStop
   )
   const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
   const reuse =
@@ -237,7 +238,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         refreshed,
         gate,
         stopSignal,
-        guard.verify,
+        prepared.verifyBeforeDelete,
         guard.markerOptions
       )
     if (!background) {
@@ -285,4 +286,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'
-> & { target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'instanceId'> }
+> & {
+  target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'instanceId'>
+  allowUnverifiedPtyStop?: boolean
+}
