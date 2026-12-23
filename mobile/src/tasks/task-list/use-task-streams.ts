@@ -194,13 +194,16 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
           // A read that a newer one or a mutation replaced has nothing to say.
           if (
             reads.get(entry.key) === read &&
-            getStreamInvalidationEpoch(entry.provider, entry.gitlabView) === entry.startedEpoch
+            getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
+              entry.startedEpoch
           ) {
             reads.delete(entry.key)
             if (clientRef.current === client) {
               noteFailure(entry.key, failure, {
                 provider: entry.provider,
-                gitlabView: entry.gitlabView
+                gitlabView: entry.gitlabView,
+                ...(entry.repoKey !== undefined ? { repoKey: entry.repoKey } : {}),
+                ...(entry.inboxSource !== undefined ? { inboxSource: entry.inboxSource } : {})
               })
             }
           }
