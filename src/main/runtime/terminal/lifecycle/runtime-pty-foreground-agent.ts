@@ -8,6 +8,7 @@ import type {
   PtyForegroundProcessRead,
   PtyForegroundProcessReadEntry
 } from './pty-foreground-observation-state'
+import { recordForegroundAgent } from './foreground-agent-sightings'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 type Dependencies = {
@@ -180,14 +181,16 @@ export class RuntimePtyForegroundAgent {
       result.controller !== this.deps.getController() ||
       this.deps.getPty(ptyId) !== pty ||
       !pty.connected ||
-      pty.launchAgent ||
-      pty.foregroundAgent === agent
+      pty.launchAgent
     ) {
       return false
     }
-    pty.foregroundAgent = agent
-    this.deps.touchSnapshot(ptyId)
-    return true
+    const changed = pty.foregroundAgent !== agent
+    recordForegroundAgent(pty, agent)
+    if (changed) {
+      this.deps.touchSnapshot(ptyId)
+    }
+    return changed
   }
 
   /** The agent now in the PTY's foreground, whoever launched it. */
