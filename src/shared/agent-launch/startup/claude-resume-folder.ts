@@ -51,12 +51,14 @@ export function claudeResumeFolderPrefix(
 
 // `--allow-account-switch` works only with --print; interactive Claude 2.1.339+ reads this, older ones ignore it.
 const CLAUDE_DISABLE_ACCOUNT_DIALOG_ENV = 'CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG'
+const ACCOUNT_DIALOG_OFF_WORD = `${CLAUDE_DISABLE_ACCOUNT_DIALOG_ENV}=1`
 
 /**
  * `launch` with Claude's "belongs to another account" screen off for that one launch only, on the
  * command line rather than the spawn env: the pane's shell keeps no trace of it for a later
  * hand-typed `claude`, and it reaches Claude inside WSL, whose wsl.exe drops env not in WSLENV.
- * A named shell without `NAME=value command` (csh) keeps the screen rather than fail the launch.
+ * A shell not known to run `NAME=value command` (csh, or one Orca cannot name: SSH, WSL, a
+ * renderer-built restart) keeps the screen rather than risk failing the launch.
  */
 export function withClaudeAccountDialogOff(
   launch: string,
@@ -65,24 +67,29 @@ export function withClaudeAccountDialogOff(
 ): string {
   const name = CLAUDE_DISABLE_ACCOUNT_DIALOG_ENV
   if (shell === 'powershell') {
-    return `$env:${name}='1'; ${launch}; ${clearEnvCommand(name, shell)}`
+    // `finally` so a terminating error in the launch still leaves the shell without it.
+    return `try { $env:${name}='1'; ${launch} } finally { ${clearEnvCommand(name, shell)} }`
   }
   if (shell === 'cmd') {
     return `set "${name}=1" && ${launch} & ${clearEnvCommand(name, shell)}`
   }
-  if (typedLineShell && !PER_COMMAND_ASSIGNMENT_SHELLS.has(typedLineShell)) {
+  if (!typedLineShell || !PER_COMMAND_ASSIGNMENT_SHELLS.has(typedLineShell)) {
     return launch
   }
-  return `${name}=1 ${launch}`
+  return `${ACCOUNT_DIALOG_OFF_WORD} ${launch}`
 }
 
 export const isClaudeLaunchWord = (word: string): boolean =>
   word === 'claude' || word.endsWith('/claude')
 
-/** A word claudeResumeFolderPrefix puts before `claude`: the tokenizer expands no `~` or `$VAR`,
- *  so a user's own relative folder is left to the shell. */
+/** A word claudeResumeFolderPrefix or withClaudeAccountDialogOff puts before `claude`: the
+ *  tokenizer expands no `~` or `$VAR`, so a user's own relative folder is left to the shell. */
 function isClaudeResumeFolderWord(word: string): boolean {
-  return word === SYSTEM_DEFAULT_WORD || word.startsWith(`${CLAUDE_CONFIG_DIR_ENV}=/`)
+  return (
+    word === SYSTEM_DEFAULT_WORD ||
+    word === ACCOUNT_DIALOG_OFF_WORD ||
+    word.startsWith(`${CLAUDE_CONFIG_DIR_ENV}=/`)
+  )
 }
 
 /** `command`'s `claude` behind the claudeResumeFolderPrefix words right before it: those words,
@@ -93,7 +100,8 @@ export function claudeResumeFolderLaunch(
 ): { words: string[]; firstWordIndex: number; claudeStart: number } | null {
   if (
     !isPosixStartupShell(shell) ||
-    !CLAUDE_RESUME_FOLDER_ENV.some((name) => command.includes(`${name}=`))
+    (!CLAUDE_RESUME_FOLDER_ENV.some((name) => command.includes(`${name}=`)) &&
+      !command.includes(ACCOUNT_DIALOG_OFF_WORD))
   ) {
     return null
   }

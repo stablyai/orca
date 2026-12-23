@@ -41,13 +41,15 @@ it("puts a Claude resume's own folder on the claude invocation, after a cd to it
 it.each([
   ['linux', 'posix', 'zsh', "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 claude '--resume' 's-1'"],
   // WSL: wsl.exe forwards only WSLENV names, so the guest shell must set it.
-  ['win32', 'posix', undefined, "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 claude '--resume' 's-1'"],
+  ['win32', 'posix', 'bash', "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 claude '--resume' 's-1'"],
+  // An unnamed shell may be csh, which rejects the prefix: keep the screen, not a failed launch.
+  ['linux', 'posix', undefined, "claude '--resume' 's-1'"],
   ['linux', 'posix', 'csh', "claude '--resume' 's-1'"],
   [
     'win32',
     'powershell',
     undefined,
-    "$env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG='1'; claude '--resume' 's-1'; Remove-Item Env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG -ErrorAction SilentlyContinue"
+    "try { $env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG='1'; claude '--resume' 's-1' } finally { Remove-Item Env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG -ErrorAction SilentlyContinue }"
   ],
   [
     'win32',
