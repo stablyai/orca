@@ -24,8 +24,6 @@ type AgentSeed = {
   toolInput?: string
   message?: string
   failed?: boolean
-  /** The session started; no turn ran yet. */
-  onlyStarted?: boolean
   unread?: boolean
   prompt?: string
 }
@@ -126,7 +124,6 @@ export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): vo
         stateHistory: [],
         ...(agent.toolName ? { toolName: agent.toolName, toolInput: agent.toolInput } : {}),
         ...(agent.message ? { lastAssistantMessage: agent.message } : {}),
-        ...(agent.onlyStarted ? { sessionBoundary: true } : {}),
         ...(agent.failed
           ? { mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: now } }
           : {})

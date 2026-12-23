@@ -19,11 +19,11 @@ function lineSince({ agent, signal }: SlotAgentLine): number {
 }
 
 /** The agent behind the row's state: the one that needs you, failed or works, else the last to finish. */
-function lineAgent(lines: readonly SlotAgentLine[]): SlotAgentLine | null {
+export function lineAgent(lines: readonly SlotAgentLine[]): SlotAgentLine | null {
   let best: SlotAgentLine | null = null
   for (const line of lines) {
-    // A subagent's type names its role, not a CLI with a logo.
-    if (line.agent.rowSource === 'subagent') {
+    // Neither has a logo: a subagent's type names its role, an unknown one is not identified yet.
+    if (line.agent.rowSource === 'subagent' || line.agent.agentType === 'unknown') {
       continue
     }
     const lead = best ? urgency(line.signal) - urgency(best.signal) : 1
@@ -43,8 +43,7 @@ export function WorktreeCardLineAgent({
   status: TitleStatus
 }): React.JSX.Element {
   const line = lineAgent(status.slotAgentSignals.lines)
-  const live = line?.agent.agentType
-  const agentType = live && live !== 'unknown' ? live : card.worktree.createdWithAgent
+  const agentType = line?.agent.agentType ?? card.worktree.createdWithAgent
   const label = agentType && formatAgentTypeLabel(agentType)
   return (
     <span
