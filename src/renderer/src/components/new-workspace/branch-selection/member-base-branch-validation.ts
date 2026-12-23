@@ -17,8 +17,8 @@ type FindUnknownArgs = {
   search: MemberRefSearch
 }
 
-// A commit id or a tag can be a valid base but never shows up in a branch search.
-const COMMIT_ID_PATTERN = /^[0-9a-f]{7,64}$/i
+// A commit id or an explicit tag ref can be a valid base but never shows up in a branch search.
+const UNSEARCHABLE_BASE_PATTERN = /^(?:[0-9a-f]{7,64}|refs\/tags\/.+)$/i
 
 // Mirrors the main-side expansion: the literal ref, or the member's remote-prefixed form.
 function overrideExists(refs: readonly string[], override: string, remote: string): boolean {
@@ -27,14 +27,14 @@ function overrideExists(refs: readonly string[], override: string, remote: strin
 }
 
 /** Returns ids of members whose override names no branch in their own repo.
- *  Commit ids, truncated or empty results and failed searches are inconclusive, never flagged. */
+ *  Commit ids, explicit tag refs, truncated or empty results and failed searches are inconclusive, never flagged. */
 export async function findUnknownMemberBaseBranches(args: FindUnknownArgs): Promise<Set<string>> {
   const unknown = new Set<string>()
   await Promise.all(
     args.members.map(async (member) => {
       const override = args.overrides[member.id]?.trim()
       const hostId = member.repoId ? args.resolveHostId(member.repoId) : null
-      if (!override || !member.repoId || !hostId || COMMIT_ID_PATTERN.test(override)) {
+      if (!override || !member.repoId || !hostId || UNSEARCHABLE_BASE_PATTERN.test(override)) {
         return
       }
       try {

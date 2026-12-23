@@ -83,6 +83,11 @@ describe('findUnknownMemberBaseBranches', () => {
     expect(await result).toEqual(new Set())
   })
 
+  it('does not flag an explicit tag ref, which a branch search never lists', async () => {
+    const { result } = run({ api: 'refs/tags/v1.2.0', web: 'refs/heads/v1.2.0' })
+    expect(await result).toEqual(new Set(['web']))
+  })
+
   it('does not flag a miss when the result page was full', async () => {
     const full = Array.from(
       { length: REPO_SEARCH_REFS_MAX_LIMIT },
