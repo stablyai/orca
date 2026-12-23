@@ -84,14 +84,30 @@ describe('terminal paths with a $ in a name', () => {
     expect(guesses.map((link) => link.pathText)).not.toContain('$HOME')
   })
 
-  it.each(['user@host:~/proj$ echo hi', '-IC:\\proj$ a.txt', '/tmp/proj$! echo hi'])(
-    'does not duplicate spaced growth spans for %s',
-    (lineText) => {
-      const { guesses } = extractTerminalFileLinkReadings(lineText)
-      const spans = guesses.map((link) => `${link.startIndex}:${link.endIndex}`)
-      expect(spans).toEqual([...new Set(spans)])
-    }
-  )
+  it.each([
+    'user@host:~/proj$ echo hi',
+    'user@host:~/proj$a echo hi',
+    '-IC:\\proj$a a.txt',
+    '/tmp/proj$a! echo hi'
+  ])('does not duplicate spaced growth spans for %s', (lineText) => {
+    const { guesses } = extractTerminalFileLinkReadings(lineText)
+    const spans = guesses.map((link) => `${link.startIndex}:${link.endIndex}`)
+    expect(spans).toEqual([...new Set(spans)])
+  })
+
+  it.each([
+    'user@host:~/proj$',
+    'user@host:~/proj$ echo hi',
+    'user@host:/$ ',
+    'user@host:~/proj$.'
+  ])('does not guess a bare trailing shell prompt $ in %s', (lineText) => {
+    const dollarIndex = lineText.indexOf('$')
+    expect(
+      readingsAt(lineText, dollarIndex).filter(
+        (reading) => reading.pathText.includes('$') && !/\s/.test(reading.pathText)
+      )
+    ).toEqual([])
+  })
 
   it('does not leak prose after a closing paren into a leading-$ guess', () => {
     expect(

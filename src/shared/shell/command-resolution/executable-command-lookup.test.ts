@@ -85,13 +85,23 @@ describe('executableCommandLookup', () => {
     expect(posixOverride.result).toBe('/home/alice/bin/claude')
     expect(posixOverride.probed).toEqual(['/home/alice/bin/claude'])
 
-    const posixBackslashTilde = runExecutableLookup(
+    for (const platform of ['linux', 'darwin'] as const) {
+      const posixBackslashTilde = runExecutableLookup(
+        '~\\bin/claude',
+        { platform, homePath: '/home/alice' },
+        ['/home/alice/bin/claude']
+      )
+      expect(posixBackslashTilde.result).toBe('/home/alice/bin/claude')
+      expect(posixBackslashTilde.probed).toEqual(['/home/alice/bin/claude'])
+    }
+
+    const posixInteriorBackslash = runExecutableLookup(
       '~\\bin\\claude',
       { platform: 'linux', homePath: '/home/alice' },
       ['/home/alice/bin/claude']
     )
-    expect(posixBackslashTilde.result).toBeNull()
-    expect(posixBackslashTilde.probed).toEqual([])
+    expect(posixInteriorBackslash.result).toBeNull()
+    expect(posixInteriorBackslash.probed).toEqual(['/home/alice/bin\\claude'])
   })
 
   it('handles forward-slash, UNC, directory, and drive-relative Windows paths safely', () => {

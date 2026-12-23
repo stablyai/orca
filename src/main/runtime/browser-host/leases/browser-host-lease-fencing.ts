@@ -1,16 +1,21 @@
-import type { BrowserHostLeaseState, BrowserHostRouteState } from './browser-host-lease-records'
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseState,
+  type BrowserHostRouteState
+} from './browser-host-lease-records'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
 
 export function fenceBrowserHostLease(
   state: BrowserHostLeaseState,
   reason: BrowserHostFenceReason,
-  leasesByClientId: Map<string, BrowserHostLeaseState>,
+  leasesByKey: Map<string, BrowserHostLeaseState>,
   fenceRoute: (route: BrowserHostRouteState, reason: BrowserHostFenceReason) => void
 ): void {
-  if (leasesByClientId.get(state.lease.browserHostClientId)?.token !== state.token) {
+  const key = browserHostLeaseKey(state.lease)
+  if (leasesByKey.get(key)?.token !== state.token) {
     return
   }
-  leasesByClientId.delete(state.lease.browserHostClientId)
+  leasesByKey.delete(key)
   for (const route of state.routes) {
     fenceRoute(route, reason === 'replaced' ? 'lease_replaced' : 'lease_released')
   }

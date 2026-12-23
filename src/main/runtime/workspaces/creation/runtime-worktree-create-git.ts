@@ -17,7 +17,6 @@ import {
 import { exactNameBranchConflict } from '../../../workspaces/creation/worktree-create-exact-name'
 import { listWorktrees } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { computeValidatedBranchName } from '../../../ipc/worktrees/creation/worktree-branch-name'
-import { getHostedReviewForBranch } from '../../../source-control/hosted-review'
 import {
   getSelectedReviewBranch,
   getSelectedReviewLookupHints,
@@ -206,6 +205,7 @@ export async function getSelectedHostedReviewForBranch(
   if (!selectedReview) {
     return null
   }
+  const { getHostedReviewForBranch } = await import('../../../source-control/hosted-review')
   const review = await getHostedReviewForBranch({
     repoPath: repo.path,
     executionHostId: getStoredRepoExecutionHostId(repo),

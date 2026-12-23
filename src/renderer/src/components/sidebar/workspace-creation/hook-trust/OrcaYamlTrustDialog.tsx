@@ -9,6 +9,9 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isPairedHookTrustPairing } from '@/runtime/repo-hooks/remote-orca-hook-trust'
+import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { OrcaHookTrustKind } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -58,6 +61,12 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : ''
   const executionHostName =
     typeof modalData.executionHostName === 'string' ? modalData.executionHostName : ''
+  const hostId = parseExecutionHostId(
+    typeof modalData.hostId === 'string' ? modalData.hostId : undefined
+  )?.id
+  const pairedTrustPairing = isPairedHookTrustPairing(modalData.pairedTrustPairing)
+    ? modalData.pairedTrustPairing
+    : undefined
   const previouslyApproved = versionOnly && modalData.previouslyApproved === true
   const reviewCopy =
     modalData.skippedSetupReview === 'created-branch'
@@ -75,24 +84,33 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
 
   const resolveAndClose = useCallback(
     (decision: 'run' | 'trust' | 'skip') => {
+      let persistence: Promise<PersistedTrustedOrcaHooks | null> | undefined
       if (decision !== 'skip' && repoId) {
-        if (versionOnly && contentHash) {
-          markOrcaHookScriptConfirmed(repoId, scriptKind, contentHash)
-        }
+        const pairingOption = pairedTrustPairing ? { pairing: pairedTrustPairing } : undefined
         if (decision === 'trust') {
-          markOrcaHookRepoAlwaysTrusted(repoId)
+          persistence = markOrcaHookRepoAlwaysTrusted(repoId, hostId, pairingOption)
+        } else if (versionOnly && contentHash) {
+          persistence = markOrcaHookScriptConfirmed(
+            repoId,
+            scriptKind,
+            contentHash,
+            hostId,
+            pairingOption
+          )
         }
       }
-      onResolve?.(decision)
+      onResolve?.(decision, persistence)
       closeModal()
     },
     [
       versionOnly,
       closeModal,
       contentHash,
+      hostId,
       markOrcaHookRepoAlwaysTrusted,
       markOrcaHookScriptConfirmed,
       onResolve,
+      pairedTrustPairing,
       repoId,
       scriptKind
     ]
