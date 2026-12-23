@@ -9,9 +9,9 @@ const BASH: readonly (readonly [string, string])[] = [
   ['orca bot list', ALLOW],
   ['orca bot item show 3', ALLOW],
   ['orca bot chats --bot ranger', ALLOW],
-  ['orca bot chats close chat:1 --bot ranger', 'closes chats'],
-  ['orca bot chats --bot ranger close chat:1', 'closes chats'],
-  ['orca bot chats --json close chat:1', 'closes chats'],
+  ['orca bot chats close chat:1 --bot ranger', 'changes which tabs are open'],
+  ['orca bot chats --bot ranger close chat:1', 'changes which tabs are open'],
+  ['orca bot chats --json close chat:1', 'changes which tabs are open'],
   ['orca bot chats open chat:1 --bot ranger --focus', 'changes which tabs are open'],
   ['orca bot chats --bot ranger open chat:1 --focus', 'changes which tabs are open'],
   ['orca bot chats --json open chat:1', 'changes which tabs are open'],
@@ -131,7 +131,7 @@ const BASH: readonly (readonly [string, string])[] = [
 
 const POWERSHELL: readonly (readonly [string, string])[] = [
   ['orca bot list', ALLOW],
-  ['orca bot chats close chat:1 --bot ranger', 'closes chats'],
+  ['orca bot chats close chat:1 --bot ranger', 'changes which tabs are open'],
   ['gh pr view 12 --repo o/r', ALLOW],
   ['git log -3; git status', ALLOW],
   ['git status && git log -3', ALLOW],

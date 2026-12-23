@@ -1,7 +1,12 @@
 // `orca bot chats` as text: each chat's id first (all `--chat` takes), then its title, when it was
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
-import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-row'
+import {
+  BOT_CHAT_ID_PREFIX,
+  type BotChatCloseOutcome,
+  type BotChatRow
+} from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
 export type BotChatsResult = { bot: string; chats: BotChatRow[] }
@@ -45,4 +50,23 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
       `Ask one: orca orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`
     ].join('\n')
   ].join('\n\n')
+}
+
+export type BotChatsCloseResult = { bot: string; chats: BotChatCloseOutcome[] }
+
+/** `orca bot chats close` as text: a line for each chat, then how a closed one opens again. */
+export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string {
+  const lines = chats.map((chat) => {
+    const title = oneLine(chat.title)
+    const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${title ? `  ${JSON.stringify(title)}` : ''}`
+    return chat.status === 'refused'
+      ? `Left open: ${name}  ${chat.reason}`
+      : `${chat.status === 'closed' ? 'Closed' : 'Already closed'}: ${name}`
+  })
+  return chats.some((chat) => chat.status === 'closed')
+    ? [
+        ...lines,
+        `Open one again: orca bot chats open <chat-id> --bot=${quotePosixDoubleQuotedUnlessPlain(bot)}`
+      ].join('\n')
+    : lines.join('\n')
 }

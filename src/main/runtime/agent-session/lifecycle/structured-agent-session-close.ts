@@ -9,7 +9,6 @@ import {
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { isHeldInChatTab } from './structured-agent-session-tab-guard'
-import { structuredSessionCloseTargetPeople } from './structured-agent-session-close-target'
 
 export { isHeldInChatTab }
 
@@ -31,8 +30,7 @@ export type StructuredSessionSurfaceRuntime = Pick<
   | 'chatTabPersonOf'
   | 'chatTabPeople'
   | 'closeChatTabs'
-> &
-  Partial<Pick<OrcaRuntimeService, 'teammateListsChat'>>
+>
 
 export type StructuredSessionSurface = {
   tableId: string | null
@@ -231,10 +229,13 @@ async function retireClosedChatTabs(
   runtime: StructuredSessionSurfaceRuntime | undefined,
   chatGone: true | undefined
 ): Promise<void> {
+  // Whose it is can go unknown once its starter is gone (a teammate's closed terminal): it closes in
+  // every list that holds it, as a gone chat does.
+  const person = runtime && !chatGone ? runtime.chatTabPersonOf(sessionId) : 'no-one'
   const closed = !runtime
     ? { hostList: true }
     : await runtime.closeChatTabs({
-        people: structuredSessionCloseTargetPeople(host, runtime, sessionId, chatGone),
+        people: person === 'no-one' ? runtime.chatTabPeople(sessionId) : [person],
         sessionId
       })
   if (closed.hostList) {

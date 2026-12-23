@@ -1,21 +1,27 @@
+// `bots.chats.close`: `orca bot chats close`, for one or many of a bot's chats.
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatCloseOutcome } from '../../../../shared/bots/bot-chat-row'
 import { BotChatsClose } from '../../../../shared/rpc-contract/bots-params'
-import {
-  closeBotChatForArchive,
-  type BotChatCloseOutcome
-} from '../../../bots/bot-chat-archive-close'
-import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { closeBotChatOnRequest } from '../../../bots/bot-chat-close-request'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
+import { chatPersonOf } from '../../../bots/team-share/chat-tab-person'
+import { dispatchStarterOf } from '../../../bots/team-share/dispatch-starter'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 
-/** Only the owner-token CLI or the in-process desktop may archive; paired identity is not a person proof. */
-function assertBotChatsCloseCaller(context: RpcContext): void {
-  if (botShareScopeOf(context) || context.caller?.kind === 'paired-device') {
-    throw new InvalidArgumentError('Only the owner workspace closes bot chats.')
+/** Whether the call does the owner's work: their Orca or terminal, or a chat or worker started for them. */
+function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
+  const { runtime } = context
+  const bots = runtime.bots.list()
+  if (askingChatId) {
+    return chatPersonOf(runtime, bots, askingChatId).starter === 'owner'
   }
+  const { terminalHandle: handle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}
+  const caller = handle
+    ? { kind: 'terminal' as const, handle, ...(paneKey ? { paneKey } : {}) }
+    : { kind: 'system' as const }
+  return dispatchStarterOf(runtime, bots, caller, context.callerScope) === 'owner'
 }
 
 export const BOT_CHATS_CLOSE_METHOD = defineMethod({
@@ -23,57 +29,30 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
   ...notShared('workspace'),
   params: BotChatsClose,
   handler: async (params, context) => {
-    assertBotChatsCloseCaller(context)
     const { runtime } = context
-    if (
-      context.pairedDeviceId === undefined &&
-      params.callerSessionId &&
-      runtime.lookAround.botOfLook(params.callerSessionId)
-    ) {
+    // A paired computer cannot say whether its own caller is the owner or a teammate.
+    if (context.pairedDeviceId !== undefined) {
+      throw new InvalidArgumentError('Run this on the computer the bot lives on.')
+    }
+    const asking = params.callerSessionId
+    if (asking && runtime.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
-    const { bot } = params.bot
-      ? { bot: botNamed(runtime, params.bot) }
-      : namedOrCallerBot(params, context)
-    const currentChatId = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-    const chatIds = params.chatIds.map((raw) => {
-      const trimmed = raw.trim()
-      const withoutChatPrefix = trimmed.startsWith(BOT_CHAT_ID_PREFIX)
-        ? trimmed.slice(BOT_CHAT_ID_PREFIX.length)
-        : trimmed
-      return parseOrcaSessionAddress(withoutChatPrefix) ?? withoutChatPrefix
-    })
-    try {
-      await ensurePersistedStructuredAgentSessionHostUnlessRefused(
-        runtime.ensureStructuredAgentSessionHost.bind(runtime)
-      )
-    } catch {
-      return {
-        bot: bot.name,
-        results: chatIds.map((chatId) => ({
-          chatId,
-          status: 'refused' as const,
-          reason: 'uncertain' as const
-        }))
-      }
+    // The asking chat's bot and person are read from the chat host's records.
+    await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+      runtime.ensureStructuredAgentSessionHost()
+    )
+    if (!callsForOwner(context, asking)) {
+      throw new InvalidArgumentError("Only the owner's own bots and terminals close chats.")
     }
-    if (context.pairedDeviceId === undefined && params.callerSessionId) {
-      const { callerBot } = namedOrCallerBot(
-        { botId: bot.id, callerSessionId: params.callerSessionId },
-        context
-      )
-      if (callerBot && callerBot.id !== bot.id) {
-        throw new InvalidArgumentError('A bot agent may only close its own bot’s chats.')
-      }
+    const bot = params.bot ? botNamed(runtime, params.bot) : namedOrCallerBot(params, context).bot
+    const chats: BotChatCloseOutcome[] = []
+    for (const raw of params.chatIds) {
+      const id = raw.trim()
+      const bare = id.startsWith(BOT_CHAT_ID_PREFIX) ? id.slice(BOT_CHAT_ID_PREFIX.length) : id
+      const chatId = parseOrcaSessionAddress(bare) ?? bare
+      chats.push(await closeBotChatOnRequest(runtime, bot, chatId, asking))
     }
-    const results: BotChatCloseOutcome[] = []
-    for (const chatId of chatIds) {
-      try {
-        results.push(await closeBotChatForArchive(runtime, bot.id, chatId, currentChatId))
-      } catch {
-        results.push({ chatId, status: 'refused', reason: 'uncertain' })
-      }
-    }
-    return { bot: bot.name, results }
+    return { bot: bot.name, chats }
   }
 })
