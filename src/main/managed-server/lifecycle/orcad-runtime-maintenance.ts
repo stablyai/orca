@@ -10,6 +10,8 @@ import type {
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
+import { getRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+import { forgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
 import {
   clearManagedOrcadUpdateDeferral,
   recordManagedOrcadUpdateDeferral
@@ -51,7 +53,7 @@ export async function updateManagedOrcadEnvironment(
   args: LifecycleArgs & {
     force?: boolean
     offer?: OrcadManagedUpdateOffer
-    onTransportChanged?: (id: string) => void
+    onTransportChanged?: (id: string, generation: number) => void
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
   }
@@ -94,6 +96,9 @@ export async function updateManagedOrcadEnvironment(
     // A confirmed uncounted census needs full force, which still requires proof no daemon is running.
     const force = managedOrcadUpdateForce(args)
     checkConnection?.()
+    if (offer) {
+      forgetManagedOrcadAutomaticFailures(userDataPath, managed.environment.id)
+    }
     const context = await resolveLinkedOrcadContext(
       managed.environment,
       managed.deployment,
@@ -127,7 +132,7 @@ export async function runManagedOrcadUpdate(
     admitRecord?: OrcadDeployOptions['admitRecord']
     offer?: OrcadManagedUpdateOffer
     checkConnection?: () => void
-    onTransportChanged?: (id: string) => void
+    onTransportChanged?: (id: string, generation: number) => void
   }
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
@@ -153,6 +158,7 @@ export async function runManagedOrcadUpdate(
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
     args.checkConnection?.()
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
+    let transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
     const result = await deployOrcad({
       ...slot,
       localOrcadDir,
@@ -163,7 +169,10 @@ export async function runManagedOrcadUpdate(
       force: args.force,
       appVersion: getAppEnvironment().getVersion(),
       admitRecord: args.admitRecord,
-      beforeIncumbentStop: args.checkConnection,
+      beforeIncumbentStop: () => {
+        args.checkConnection?.()
+        transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
+      },
       expectedCandidateVersion: args.offer?.bundledVersion
     })
     if (result.outcome === 'installed-not-activated') {
@@ -188,16 +197,22 @@ export async function runManagedOrcadUpdate(
     const alreadyActive = result.outcome === 'already-active'
     const managed = { environmentId: environment.id, hostLabel: context.target.label }
     if (!alreadyActive) {
-      args.onTransportChanged?.(environment.id)
+      args.onTransportChanged?.(environment.id, transportGeneration)
     }
     if (args.offer && args.offer.bundledVersion !== result.fullVersion) {
       throw new Error('The bundled build changed. Check for updates again.')
     }
     args.checkConnection?.()
-    const started = alreadyActive && !args.offer && (await wakeAlreadyActiveOrcad(slot, managed))
+    const started =
+      alreadyActive &&
+      (await wakeAlreadyActiveOrcad(slot, managed, () => {
+        args.checkConnection?.()
+        transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
+      }))
     if (started) {
-      args.onTransportChanged?.(environment.id)
+      args.onTransportChanged?.(environment.id, transportGeneration)
     }
+    args.checkConnection?.()
     const readiness = await probeManagedOrcadReadiness(
       context,
       localOrcadDir,
@@ -212,7 +227,7 @@ export async function runManagedOrcadUpdate(
     })
     const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
     if (updated.pairingRevision !== environment.pairingRevision) {
-      args.onTransportChanged?.(environment.id)
+      args.onTransportChanged?.(environment.id, transportGeneration)
     }
     if (started || result.outcome !== 'already-active') {
       await followLaunchedServerPort(userDataPath, environment.id)

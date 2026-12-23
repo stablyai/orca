@@ -8,6 +8,7 @@ import {
 } from '../install/remote-install-model'
 
 export const ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION = 1
+export const ORCAD_FENCED_ACTIVATION_SCHEMA_VERSION = 2
 
 const RemoteVersionSchema = lazyZodSchema(() =>
   z
@@ -49,6 +50,10 @@ export const OrcadActivationTransactionSchema = lazyZodSchema(() => {
       z.object({
         ...commonFields,
         operation: z.literal('activate'),
+        schemaVersion: z.union([
+          commonFields.schemaVersion,
+          z.literal(ORCAD_FENCED_ACTIVATION_SCHEMA_VERSION)
+        ]),
         phase: z.enum(['prepared', 'incumbent-stopped', 'snapshot-captured', 'candidate-ready']),
         candidateVersion: RemoteVersionSchema,
         /** Absent in older journals; null when the activating app reported no version. */

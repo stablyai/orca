@@ -1,3 +1,4 @@
+import { ORCAD_FENCED_ACTIVATION_SCHEMA_VERSION } from './orcad-activation-transaction-schema'
 import { withoutAbortSignal } from '../install/orcad-remote-runtime-control'
 import type { OrcadDeployOptions } from '../install/orcad-remote-deploy'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
@@ -78,6 +79,8 @@ export async function stopOrcadForActivation<Refused>(input: {
         lock.retainOnError()
         transaction = {
           ...transaction,
+          // Older desktops must retain the recovery fence for a stop they cannot settle.
+          schemaVersion: ORCAD_FENCED_ACTIVATION_SCHEMA_VERSION,
           stopRequest: createOrcadManagedStopRequest(
             stopContext,
             transaction.transactionId,

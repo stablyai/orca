@@ -19,6 +19,7 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
 }))
 
 import { activateInstalledOrcad } from './orcad-installed-activation'
+import { parseOrcadActivationTransaction } from './orcad-activation-transaction'
 import { FakeOrcadHost, isReadinessRead, readyLine } from './orcad-activation-host-test-harness'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -58,6 +59,9 @@ function servingHost(): FakeOrcadHost {
   return host
 }
 
+const ATOMIC_RECORD_WRITE =
+  /^umask 077; printf %s '((?:[^']|'\\'')*)' > '([^']+)' && mv -f '\2' '([^']+)'$/u
+
 function scriptHost(host: FakeOrcadHost): void {
   remote.exec = (command: string): string => {
     if (command.includes('--orcad-profile-state-preflight')) {
@@ -73,6 +77,11 @@ function scriptHost(host: FakeOrcadHost): void {
         artifactVersion: CANDIDATE,
         revision: 1
       })
+    }
+    const write = ATOMIC_RECORD_WRITE.exec(command)
+    if (write?.[1] !== undefined && write[2]?.startsWith(`${write[3]}.partial.`) && write[3]) {
+      host.write(write[3], write[1].replaceAll("'\\''", "'"))
+      return ''
     }
     return host.exec(command)
   }
@@ -128,7 +137,11 @@ it('uses the counted instance for a delayed stop and leaves it serving when the 
   host.managedStop = 'stays'
   scriptHost(host)
   const original = remote.exec!
+  let journalBeforeStop: string | null = null
   remote.exec = (command) => {
+    if (command.includes('--complete-managed-stop ')) {
+      journalBeforeStop = host.journal
+    }
     if (isReadinessRead(command) && command.includes(INCUMBENT)) {
       const readiness = JSON.parse(readyLine(INCUMBENT))
       readiness.health.fencedManagedStop = true
@@ -189,6 +202,10 @@ it('uses the counted instance for a delayed stop and leaves it serving when the 
     version: INCUMBENT
   })
   expect(request).not.toHaveProperty('retireIdleDaemon')
+  expect(parseOrcadActivationTransaction(journalBeforeStop)).toMatchObject({
+    state: 'ok',
+    transaction: { schemaVersion: 2, phase: 'prepared', stopRequest: request }
+  })
   expect(recount).toHaveBeenCalledExactlyOnceWith(request.transactionId)
   expect(release).toHaveBeenCalledExactlyOnceWith(request.transactionId)
 })

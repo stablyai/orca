@@ -7,10 +7,17 @@ import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
 export async function wakeAlreadyActiveOrcad(
   options: OrcadSlotOptions,
   /** SSH-managed hosts share the crash-loop brake with every other automatic wake. */
-  managed?: { environmentId: string; hostLabel: string }
+  managed?: { environmentId: string; hostLabel: string },
+  beforeLaunch?: () => void
 ): Promise<boolean> {
   const wake = managed
-    ? await wakeManagedOrcadUnlessCrashLooping(managed.environmentId, managed.hostLabel, options)
+    ? await wakeManagedOrcadUnlessCrashLooping(
+        managed.environmentId,
+        managed.hostLabel,
+        options,
+        undefined,
+        beforeLaunch
+      )
     : await wakeStoppedManagedOrcad(options)
   if (wake.outcome === 'crash-loop') {
     throw new OrcadCrashLoopError(wake.detail)

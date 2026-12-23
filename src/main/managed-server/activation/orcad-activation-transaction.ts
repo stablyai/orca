@@ -7,6 +7,7 @@ import {
 } from './orcad-activation-record'
 import {
   type ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
+  type ORCAD_FENCED_ACTIVATION_SCHEMA_VERSION,
   OrcadActivationTransactionSchema
 } from './orcad-activation-transaction-schema'
 import {
@@ -58,7 +59,9 @@ export type OrcadSnapshotVerdict = {
 }
 
 export type OrcadActivateTransaction = {
-  schemaVersion: typeof ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION
+  schemaVersion:
+    | typeof ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION
+    | typeof ORCAD_FENCED_ACTIVATION_SCHEMA_VERSION
   transactionId: string
   operation: 'activate'
   phase: 'prepared' | 'incumbent-stopped' | 'snapshot-captured' | 'candidate-ready'

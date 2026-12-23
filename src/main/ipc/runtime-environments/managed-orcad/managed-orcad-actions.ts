@@ -15,6 +15,7 @@ import { rollbackManagedOrcadEnvironment } from '../../../managed-server/lifecyc
 import { updateManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-runtime-maintenance'
 import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import type {
   OrcadManagedRestartResult,
   OrcadManagedStaleLockReclaimRequest,
@@ -175,13 +176,16 @@ export async function applyManagedOrcadUpdate(
   const userDataPath = options.getUserDataPath()
   const result = await updateManagedOrcadEnvironment(userDataPath, {
     ...args,
-    onTransportChanged: (id) => noteOrcadUpdateTransportRepair(userDataPath, id)
+    onTransportChanged: (id, generation) =>
+      noteOrcadUpdateTransportRepair(userDataPath, id, generation)
   })
   if (result.outcome !== 'deferred') {
     const id = result.environment.id
     const repair = getOrcadUpdateTransportRepair(userDataPath, id)
     if (repair) {
-      await options.invalidateTransport(id)
+      if (repair.generation === getRuntimeEnvironmentTransportGeneration(id)) {
+        await options.invalidateTransport(id)
+      }
       finishOrcadUpdateTransportRepair(userDataPath, id, repair)
     }
     const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
