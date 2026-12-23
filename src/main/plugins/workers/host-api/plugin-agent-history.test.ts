@@ -1,6 +1,16 @@
-import { expect, it } from 'vitest'
-import { notifySessionHistoryDeletion } from '../../../ai-vault/deletion/session-history-deletion'
-import { pluginAgentHistory } from './plugin-agent-history'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { aiVaultSessionAt } from '../../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
+import { removeAiVaultSessionPathPermanently } from '../../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { deleteHostAiVaultSession } from '../../../ai-vault/deletion/host-session-delete'
+import {
+  notifySessionHistoryDeletion,
+  onSessionHistoryDeletion
+} from '../../../ai-vault/deletion/session-history-deletion'
+import { pluginAgentHistory, type PluginHistoryRead } from './plugin-agent-history'
 
 it('does not share a pending history scan across a chat deletion', async () => {
   const pending = Promise.withResolvers<unknown>()
@@ -9,27 +19,46 @@ it('does not share a pending history scan across a chat deletion', async () => {
   const previous = pluginAgentHistory(before, before, null)
   notifySessionHistoryDeletion()
   const fresh = pluginAgentHistory(after, before, null)
-  pending.resolve({
-    sessions: [
-      {
-        agent: 'codex',
-        sessionId: 'deleted',
-        title: 'Old chat',
-        cwd: null,
-        branch: null,
-        filePath: 'session.jsonl',
-        codexHome: null,
-        executionHostId: 'local',
-        createdAt: null,
-        updatedAt: null,
-        modifiedAt: '2026-01-01T00:00:00Z',
-        messageCount: 1,
-        totalTokens: 0
-      }
-    ]
-  })
+  pending.resolve({ sessions: [{ ...aiVaultSessionAt('/project'), sessionId: 'deleted' }] })
 
   expect((await previous).sessions[0]?.sessionId).toBe('deleted')
   expect((await fresh).sessions).toEqual([])
   expect((await pluginAgentHistory(before, before, null)).sessions).toEqual([])
+})
+
+it('refreshes past a stale read made while background invalidation was failing', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-history-refresh-'))
+  const project = join(root, 'projects', 'example')
+  const sessionId = '00000001-0000-4000-8000-000000000000'
+  const filePath = join(project, `${sessionId}.jsonl`)
+  const row = { ...aiVaultSessionAt(project), sessionId, filePath }
+  const read = async () => ({ sessions: existsSync(filePath) ? [row] : [] })
+  let stale: PluginHistoryRead | undefined
+  let refreshed: Promise<PluginHistoryRead> | undefined
+  const unsubscribe = onSessionHistoryDeletion(() => {
+    refreshed = pluginAgentHistory(read, read, null)
+  })
+  try {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', root)
+    await mkdir(project, { recursive: true })
+    await writeFile(filePath, '{}\n')
+    const result = await deleteHostAiVaultSession(
+      { agent: 'claude', filePath, executionHostId: 'local' },
+      {
+        removePath: removeAiVaultSessionPathPermanently,
+        invalidateBackgroundCache: async () => {
+          const previous = async () => ({ sessions: [row], fingerprint: 'old' })
+          stale = await pluginAgentHistory(previous, read, null)
+          throw new Error('Scanner disconnected')
+        }
+      }
+    )
+    expect(result.outcome).toBe('deleted')
+    expect(stale?.sessions[0]?.sessionId).toBe(sessionId)
+    expect((await refreshed)?.sessions).toEqual([])
+  } finally {
+    unsubscribe()
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  }
 })
