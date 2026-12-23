@@ -6,7 +6,7 @@ import {
 import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
-import { readTrail } from '../../navigation/restore/route-trail'
+import { readTrail, withoutArrivalParams } from '../../navigation/restore/route-trail'
 import {
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   BRIDGE_OPEN_ROUTE_PARAM,
@@ -14,6 +14,10 @@ import {
 } from '../bridge/page-lifecycle/bridge-route-update'
 
 type PageLocation = Readonly<{ sessionId: string; href: string; trail: readonly string[] | null }>
+
+function pathOf(href: string): string {
+  return href.split('?')[0]
+}
 
 function sameTrail(a: readonly string[] | null, b: readonly string[] | null): boolean {
   return a === b || (a !== null && b !== null && a.join('\n') === b.join('\n'))
@@ -81,8 +85,17 @@ export function usePageOpenTarget(args: {
   const open = goesNative ? undefined : (requested ?? reopen)
 
   const pageRoute = useMemo(() => {
-    const withTrail = (next: BridgeInitRoute): BridgeInitRoute =>
-      trail === null ? next : { ...next, trail: [...trail] }
+    const withTrail = (next: BridgeInitRoute): BridgeInitRoute => {
+      if (trail === null) {
+        return next
+      }
+      const { params: own, ...rest } = next
+      return {
+        ...rest,
+        ...(own ? { params: withoutArrivalParams(own) } : {}),
+        trail: [...trail]
+      }
+    }
     if (open === requested && !dropOpenIntent) {
       return withTrail(route)
     }
@@ -138,6 +151,15 @@ export function usePageOpenTarget(args: {
       if (param === BRIDGE_OPEN_ROUTE_PARAM) {
         setRestore(null)
         setRestoreTrail(null)
+        // A tap for another screen outdates the reported stack until the page reports again.
+        if (value === requested) {
+          setLocated((current) => {
+            const top = current?.trail?.at(-1)
+            return current && top && pathOf(top) !== pathOf(value)
+              ? { ...current, trail: null }
+              : current
+          })
+        }
       }
       args.onRouteParamClear?.(param, value)
     }

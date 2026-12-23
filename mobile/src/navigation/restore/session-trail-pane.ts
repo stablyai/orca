@@ -50,6 +50,11 @@ export function seedTrailPane(routeKey: string, paneKey: string): void {
   setPane(routeKey, paneKey)
 }
 
+/** The pane a stack entry holds before its screen has mounted: only a rebuilt entry has one. */
+export function trailPaneOf(routeKey: string): string | null {
+  return panes.get(routeKey) ?? null
+}
+
 /** Call on a session screen: its stack entry then restores on the tab it shows. `settled` is false
  *  until the host's tabs are in, as the tab shown before then is not yet the one asked for. */
 export function useReportedTrailPane(

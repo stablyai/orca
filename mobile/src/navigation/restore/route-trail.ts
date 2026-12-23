@@ -8,28 +8,40 @@ import { stringifyRouteHref } from '../route-href'
 // Deep enough for a chat, its worker and that worker's own workers; a longer stack is not restored.
 const ROUTE_TRAIL_MAX_ENTRIES = BRIDGE_MAX_ROUTE_TRAIL_ENTRIES
 
+// Spent once a screen has mounted, though its route still holds them.
+const ARRIVAL_ROUTE_PARAMS: readonly string[] = [
+  'created',
+  'warning',
+  'setup',
+  'hostWarning',
+  'linkNotice',
+  'new',
+  'automation'
+]
+
 // One-shot requests and arrival notices: replaying them would repeat a tap, a draft or a toast.
 const SPENT_ROUTE_PARAMS: readonly string[] = [
+  ...ARRIVAL_ROUTE_PARAMS,
   'paneKey',
   'paneIntent',
   'botItem',
   'homeDraft',
   'openIntent',
   'open',
-  'created',
-  'warning',
-  'setup',
-  'hostWarning',
-  'linkNotice',
   'itemOnly',
-  'new',
-  'automation',
   // React Navigation's own nested-navigation params.
   'screen',
   'params',
   'initial',
   'state'
 ]
+
+/** A screen's own params for a replacement page: pending requests stay, mount arrivals do not. */
+export function withoutArrivalParams<T>(params: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(params).filter(([key]) => !ARRIVAL_ROUTE_PARAMS.includes(key))
+  )
+}
 
 export type TrailRoute = Readonly<{ name: string; params?: object }>
 

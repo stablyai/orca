@@ -9,7 +9,12 @@ import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/br
 import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge-init-route'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
-import { createRefusalReporter, handOffRoute, servedHere } from './route-handoff.web'
+import {
+  acceptsPeerHere,
+  createRefusalReporter,
+  handOffRoute,
+  servedHere
+} from './route-handoff.web'
 import { paramExecutionHost } from './host-stack-route-match'
 import { isStandaloneSessionHref } from './host-stack-navigation'
 import { seedTrailPane } from './restore/session-trail-pane'
@@ -92,7 +97,8 @@ function planTrailSplice(
   state: StackState,
   linking: ExpoLinkingOptions | undefined,
   route: BridgeInitRoute | null | undefined,
-  opensHere: (target: string) => boolean
+  opensHere: (target: string) => boolean,
+  acceptsPeer: (href: string) => boolean
 ): OpenSplice | null {
   const [only, ...others] = state.routes
   const trail = route?.trail
@@ -108,7 +114,9 @@ function planTrailSplice(
   for (const [index, href] of trail.entries()) {
     const own = index === 0 && decodedPathnameOf(href) === decodedPathnameOf(route.pathname)
     const opened =
-      own || opensHere(href) ? stackRouteForHref(href, linking, state.routeNames) : null
+      acceptsPeer(href) && (own || opensHere(href))
+        ? stackRouteForHref(href, linking, state.routeNames)
+        : null
     if (opened === null) {
       return null
     }
@@ -150,8 +158,9 @@ export function useShellOpenTarget(): boolean {
   const [splice] = useState(() => {
     const opensHere = (target: string): boolean => opensInDocument(client, target)
     return (
-      planTrailSplice(state, linking, client.getShellSession()?.route, opensHere) ??
-      planOpenSplice(state, linking, opensHere)
+      planTrailSplice(state, linking, client.getShellSession()?.route, opensHere, (href) =>
+        acceptsPeerHere(client, href)
+      ) ?? planOpenSplice(state, linking, opensHere)
     )
   })
   const [opening, setOpening] = useState(splice !== null)

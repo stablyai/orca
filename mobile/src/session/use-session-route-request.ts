@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
+import { trailPaneOf } from '../navigation/restore/session-trail-pane'
+import { BackClaimScopeContext } from '../navigation/route-shown'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import type { BridgeClearableRouteParam } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useOwnsShellRequest } from './session-shell-request'
@@ -23,8 +25,11 @@ export function useSessionRouteRequest(
   const ownsShellRequest = useOwnsShellRequest()
   const shellParams = ownsShellRequest ? client.getShellSession()?.route?.params : undefined
   const shellIntent = (intentParam && shellParams?.[intentParam]) || null
+  const routeKey = use(BackClaimScopeContext)
   // A shell route naming an intent is the latest request: its item, or none, beats the boot URL's.
-  const seed = shellParams?.[param] || (shellIntent ? null : urlValue)
+  // A rebuilt screen's URL pane is not a boot request but what it last showed.
+  const restored = routeKey !== null && urlValue !== null && trailPaneOf(routeKey) === urlValue
+  const seed = shellParams?.[param] || (shellIntent && !restored ? null : urlValue)
   const [request, setRequest] = useState<{ value: string } | null>(() =>
     seed ? { value: seed } : null
   )
