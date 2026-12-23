@@ -113,13 +113,9 @@ export function ProjectMembersSection({
   }
 
   // Member controls stay disabled while the host converts, so a member save can't write back the Folder kind.
-  const openAsGitWhileSaving = async (): Promise<string | null> => {
+  const openAsGitWhileSaving = (): Promise<string | null> => {
     setSaving(true)
-    try {
-      return await openAsGit()
-    } finally {
-      setSaving(false)
-    }
+    return openAsGit().finally(() => setSaving(false))
   }
 
   const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
