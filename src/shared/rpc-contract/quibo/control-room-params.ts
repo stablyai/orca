@@ -95,6 +95,17 @@ export const QuiboGetTicketStepsParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboGetAgentSecretSwitchParams = lazyZodSchema(() =>
+  z.object({ orgName: z.string().min(1) })
+)
+
+export const QuiboSetAgentSecretSwitchParams = lazyZodSchema(() =>
+  z.object({ orgName: z.string().min(1), enabled: z.boolean() })
+)
+
+/** An id only: what it stands for is asked of the organisation's own engine. */
+export const QuiboRunBrokeredParams = lazyZodSchema(() => z.object({ id: z.uuid() }))
+
 export const QuiboGetAutoStartParams = lazyZodSchema(() =>
   z.object({
     orgName: z.string().min(1)

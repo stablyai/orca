@@ -1,10 +1,12 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isCredentialName } from '../../../../shared/quibo/credential-names'
 import type { QuiboSecretsReady } from '../../../../shared/quibo/organisation-secrets'
+import { QuiboHeldBackBadge } from './QuiboSecretRow'
 
 /** The organisation's names that the environment on screen does not replace. */
 export function QuiboInheritedSecrets({
-  state: { organisation, app },
+  state: { organisation, app, guarded },
   ownNames,
   development
 }: {
@@ -45,10 +47,11 @@ export function QuiboInheritedSecrets({
         {inherited.map(({ name }) => (
           <li
             key={name}
-            className="max-w-full truncate rounded-md border border-border px-2 py-0.5 font-mono text-xs text-muted-foreground"
+            className="flex max-w-full items-center gap-1.5 rounded-md border border-border px-2 py-0.5 font-mono text-xs text-muted-foreground"
             title={name}
           >
-            {name}
+            <span className="truncate">{name}</span>
+            {development && guarded && isCredentialName(name) ? <QuiboHeldBackBadge /> : null}
           </li>
         ))}
       </ul>

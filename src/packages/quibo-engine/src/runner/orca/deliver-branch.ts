@@ -203,11 +203,18 @@ export async function deliverRun(
     step: Pick<WorkflowStep, 'verdict'>
     summary: string
     cost: number
+    /** The commit the agent ended on, when this is not the first try. */
+    endedAt?: string | null
   }
 ): Promise<RunOutcome> {
   const { options, summary, cost } = input
   // Before the base is merged in: the report is about what the agent had in front of it.
-  const tested = input.step.verdict ? { commit: await headCommit(exec, input.workspacePath) } : {}
+  const tested = input.step.verdict
+    ? {
+        commit:
+          input.endedAt === undefined ? await headCommit(exec, input.workspacePath) : input.endedAt
+      }
+    : {}
   const delivery = await deliverBranch(exec, {
     workspacePath: input.workspacePath,
     remote: options.remote,

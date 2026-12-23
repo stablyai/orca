@@ -41,6 +41,9 @@ For each name, in this order:
 2. The organisation has one: a copy is bound to the app.
 3. Neither: nothing.
 
+With **Keep credentials away from agents** on, names such as `*_TOKEN` and `*_KEY` are not given to
+terminals or agents at all, also not the app's own: see [the credential broker](CREDENTIAL-BROKER.md).
+
 Staging and Production have no path to a terminal or an agent.
 
 A binding that changed after Quibo made it belongs to the app from then on. When the organisation's

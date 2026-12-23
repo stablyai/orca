@@ -54,7 +54,8 @@ export function QuiboAppDevelopmentSecrets({
   setups,
   computer,
   addedNames,
-  overridden
+  overridden,
+  heldBack
 }: {
   repo: Repo
   project: Project
@@ -64,6 +65,8 @@ export function QuiboAppDevelopmentSecrets({
   /** Names Quibo added to pass on an organisation secret; they are not the app's own. */
   addedNames: readonly string[]
   overridden: readonly string[]
+  /** The app's own credentials, kept away from its terminals and so not in Orca's list. */
+  heldBack: readonly string[]
 }): React.JSX.Element {
   const t = useTranslate()
   const [provider, setProvider] = useState<SecretProviderDialogKind>(null)
@@ -162,6 +165,15 @@ export function QuiboAppDevelopmentSecrets({
         </div>
         {badges}
       </QuiboSecretsComputer>
+      {heldBack.length > 0 ? (
+        <p data-testid="quibo-app-held-back" className="text-xs text-muted-foreground">
+          {t(
+            'quibo.shell.apps.secrets.heldBack',
+            'Not given to terminals or agents, because this organisation keeps credentials away from them: {{names}}. Their values stay saved, and return to the list when that is turned off.',
+            { names: heldBack.join(', ') }
+          )}
+        </p>
+      ) : null}
       <ProjectSecretConnectorsSection
         project={project}
         updateProject={updateProject}

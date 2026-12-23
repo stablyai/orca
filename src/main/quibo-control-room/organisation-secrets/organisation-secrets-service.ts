@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/quibo/organisation-secrets'
 import { isAllowedProjectSecretEnvName } from '../../credentials/project-secrets/project-runtime-secret-env'
 import { getQuiboOrgSnapshot } from '../control-room-service'
+import { readBrokerSettings } from '../credential-broker/broker-settings'
 import { listOrganisationIdentities, type OrganisationIdentity } from '../org-stable-ids'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { organisationAppIds } from './organisation-apps'
@@ -69,8 +70,18 @@ const scopeOf = (orgId: string, { app, name }: QuiboSecretAddress): SecretScope 
   name: name.trim()
 })
 
-const hasOrganisationSecrets = ({ secrets, deliveries }: SecretFile): boolean =>
-  deliveries.length > 0 || secrets.some(({ projectId }) => projectId === null)
+/** Throws when it cannot be read, so that nothing is given out by mistake. */
+const guardedOrgs = async (): Promise<string[]> =>
+  (await readBrokerSettings()).organisations.map(({ orgId }) => orgId)
+
+const hasOrganisationSecrets = (
+  { secrets, deliveries, heldBack }: SecretFile,
+  guardedOrgIds: readonly string[]
+): boolean =>
+  guardedOrgIds.length > 0 ||
+  deliveries.length > 0 ||
+  Boolean(heldBack?.length) ||
+  secrets.some(({ projectId }) => projectId === null)
 
 function summaries(file: SecretFile, scope: Omit<SecretScope, 'name'>): QuiboSecretSummary[] {
   return file.secrets
@@ -102,9 +113,19 @@ async function syncDeliveries(
       })
     )
     await save()
-    return deliverSecrets({ file, save, orgIds, host: runtime })
+    return deliverSecrets({
+      file,
+      save,
+      orgIds,
+      host: runtime,
+      guardedOrgIds: await guardedOrgs()
+    })
   })
 }
+
+/** After the switch changed. False when some copy could not be given out or taken back. */
+export const settleDeliveries = async (runtime: OrcaRuntimeService): Promise<boolean> =>
+  syncDeliveries(runtime, await listOrganisationIdentities()).catch(() => false)
 
 /**
  * Takes back the copies of organisations that are no longer saved on this computer. Their sealed
@@ -115,11 +136,14 @@ export async function withdrawForgottenOrganisations(
 ): Promise<{ complete: boolean }> {
   try {
     return await changeSecretFile(async (file, save) => {
-      if (!hasOrganisationSecrets(file)) {
+      const guardedOrgIds = await guardedOrgs()
+      if (!hasOrganisationSecrets(file, guardedOrgIds)) {
         return { complete: true }
       }
       const orgIds = (await listOrganisationIdentities()).map(({ id }) => id)
-      return { complete: await withdrawDeliveries({ file, save, orgIds, host: runtime }) }
+      return {
+        complete: await withdrawDeliveries({ file, save, orgIds, host: runtime, guardedOrgIds })
+      }
     })
   } catch {
     return { complete: false }
@@ -137,10 +161,11 @@ async function describe(
     throw new Refusal('no-app')
   }
   return changeSecretFile(async (file, save) => {
+    const guardedOrgIds = await guardedOrgs()
     // The person may have just added or removed the app's own value in Orca's list.
     const complete =
-      projectId && hasOrganisationSecrets(file)
-        ? await deliverSecrets({ file, save, orgIds, host: runtime, projectId })
+      projectId && hasOrganisationSecrets(file, guardedOrgIds)
+        ? await deliverSecrets({ file, save, orgIds, host: runtime, projectId, guardedOrgIds })
         : true
     const organisation = summaries(file, { orgId, projectId: null, environment: null })
     const app = projectId
@@ -160,6 +185,7 @@ async function describe(
     return {
       status: 'ready',
       canSeal: canSealSecrets(),
+      guarded: guardedOrgIds.includes(orgId),
       organisation,
       app,
       deliveryIncomplete: appsUnread || !(complete && (delivered ?? true))
@@ -242,7 +268,7 @@ export async function noticeOrganisationApps(
 ): Promise<void> {
   try {
     const file = await readSecretFile()
-    if (!hasOrganisationSecrets(file)) {
+    if (!hasOrganisationSecrets(file, await guardedOrgs())) {
       return
     }
     const { orgId, orgs } = await readOrgs(orgName)

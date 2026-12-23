@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
+import { QuiboAgentSecretSwitch } from './QuiboAgentSecretSwitch'
 import { QuiboSecretGroup } from './QuiboSecretGroup'
 import { formatComputerName } from './QuiboTopBar'
 import { useQuiboSecretProblem } from './use-quibo-secret-problem'
@@ -64,6 +65,12 @@ export function QuiboOrgSecretsOnComputer({
         secrets={answer.organisation}
         reading={reading}
         state={answer}
+      />
+      <QuiboAgentSecretSwitch
+        orgName={orgName}
+        target={target}
+        computer={computer}
+        onChanged={reading.refresh}
       />
       {answer.deliveryIncomplete ? (
         <p role="status" className="text-xs text-status-warning-text">

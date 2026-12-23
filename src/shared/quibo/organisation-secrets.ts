@@ -17,6 +17,8 @@ const AppSecretsSchema = lazyZodSchema(() =>
     overridden: z.array(z.string()),
     /** Names Quibo added to the app's Orca list to pass on an organisation secret. */
     addedNames: z.array(z.string()),
+    /** The app's own Development credentials that Quibo keeps away from its terminals. */
+    heldBack: z.array(z.string()).default([]),
     /** Why the app does or does not get the organisation's secrets. */
     sharing: z.enum(['given', 'several-organisations', 'apps-unread', 'not-matched'])
   })
@@ -30,6 +32,8 @@ export const QuiboSecretsSchema = lazyZodSchema(() =>
       canSeal: z.boolean(),
       organisation: z.array(SecretSummarySchema),
       app: AppSecretsSchema.nullable(),
+      /** Credentials stay away from terminals and agents; Quibo uses them itself. */
+      guarded: z.boolean().default(false),
       /** Some app still has an older copy, or none. */
       deliveryIncomplete: z.boolean()
     }),

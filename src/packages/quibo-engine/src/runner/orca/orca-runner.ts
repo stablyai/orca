@@ -7,29 +7,31 @@ import {
   type RunRequest,
   type SessionState
 } from '../../contracts'
+import type { Broker } from '../../broker'
+import { BrokerWaitsError, WAITS_FOR_APP } from '../../broker/broker-waits-error'
 import { stopSessionLeftovers } from '../leftover-processes'
 import { keepResult } from '../session-usage'
 import { askOwner, endWaits, recordCalls } from '../waiting-agent'
 import { answerOf } from './agent-answer'
 import { cleanupSession } from './cleanup-session'
-import { writeLaunchFiles } from '../launch-files'
 import { deliverRun, unconfirmedRun } from './deliver-branch'
-import { catchUpWithRemote, existingTicketBranch, onTicketBranch } from './git-workspace'
+import { headCommit } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
 import { rememberPaneSession, type FindPaneSession } from './pane-session'
-import { requirePrompt } from './require-prompt'
+import { launchTicket } from './launch-ticket'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
 import { agentRows, inspect, probeTerminal, readTail } from './session-inspection'
-import { sessionId, sessionRun } from './session-id'
-import { agentOf, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
+import { sessionId } from './session-id'
+import { agentOf, toSession } from './session-view'
 import { crashedRun, interruptedRun, waitingRun } from './agent-question'
 import { usageLimitOutcome } from './usage-limit-message'
-import { preparedPrompt, type RunWorkspace } from './workspace-dependencies'
 
 export function createOrcaRunnerWith(
   context: Pick<EngineContext, 'config'> & {
     definitions: Pick<EngineContext['definitions'], 'enabled'>
+    /** Filled in after this factory ran. */
+    broker?: Broker
   },
   exec: Exec,
   findPaneSession: FindPaneSession = async () => null
@@ -95,90 +97,18 @@ export function createOrcaRunnerWith(
     return reusable
   }
 
-  async function launch(request: RunRequest): Promise<SessionRecord> {
-    const { ticket, project } = request
-    const { cli, options } = setup()
-    const base = {
-      id: sessionId('orca', request),
-      ticketId: ticket.id,
-      run: sessionRun(request)
-    }
-    const location = project.repo ?? project.folder
-    if (!location) {
-      throw new EngineError('invalid', 'the project has no repository or folder')
-    }
-    const kind = project.repo ? 'repo' : 'folder'
-    const earlier = await releaseEarlier(ticket.id)
-    await cli.addRepo(location, project.repo ? 'git' : 'folder')
-
-    async function launchIn(workspace: RunWorkspace): Promise<SessionRecord> {
-      const prompt = await preparedPrompt(exec, request, workspace)
-      await writeLaunchFiles(exec, workspace.path, await context.definitions.enabled())
-      const launched = await cli.launchAgent(workspace.selector, options.agent, prompt)
-      const { outcome, worktreeId } = launched
-      await requirePrompt(cli, launched.prompt?.outcome, outcome.handle)
-      return {
-        ...base,
-        kind,
-        workspacePath: workspace.path,
-        worktreeId,
-        branch: workspace.branch,
-        terminalHandle: outcome.handle,
-        paneKey: outcome.paneKey ?? null
-      }
-    }
-
-    if (kind === 'folder') {
-      return launchIn({ selector: `path:${location}`, path: location, branch: null })
-    }
-    const listed = await cli.worktrees(location)
-    const branch = earlier?.branch ?? ticketBranch(ticket)
-    const existing = listed.worktrees.find(
-      (entry) => entry.branch.replace(/^refs\/heads\//, '') === branch
-    )
-    if (existing) {
-      const { terminals, truncated } = await cli.terminals()
-      const occupied = terminals.some(
-        (entry) => entry.worktreeId === existing.id && stateOf(entry) !== 'dead'
-      )
-      // A lost record leaves no other way to know whether an agent is still in there.
-      if (!earlier && (truncated || occupied)) {
-        throw new EngineError('invalid', 'the ticket worktree may still have a running agent')
-      }
-      await catchUpWithRemote(exec, existing.path, options.remote, branch, request)
-      return launchIn({ selector: `id:${existing.id}`, path: existing.path, branch })
-    }
-    if (listed.truncated) {
-      throw new EngineError('invalid', 'too many worktrees to tell whether the ticket has one')
-    }
-    // A relaunch after cleanup continues the pushed branch and its pull request.
-    const earlierWork = await existingTicketBranch(exec, location, options.remote, branch)
-    // Created without an agent, so the definitions are in place before one starts.
-    const created = await cli.createWorktree({
-      repoPath: location,
-      name: `quibo-${ticketSlug(ticket)}`,
-      branch,
-      baseBranch: earlierWork ?? options.baseBranch,
-      setup: options.setup
-    })
-    const made =
-      created.worktree ??
-      (await cli.worktrees(location)).worktrees.find(
-        (entry) => entry.branch.replace(/^refs\/heads\//, '') === branch
-      )
-    if (!made) {
-      throw new EngineError('invalid', 'the new worktree could not be read')
-    }
-    const madeBranch = await onTicketBranch(exec, made, branch, earlierWork)
-    return launchIn({
-      selector: `id:${made.id}`,
-      path: made.path,
-      branch: madeBranch,
-      setupMayRun: options.setup !== 'skip'
-    })
+  /** `exec`, or while the organisation's switch is on, one that reaches GitHub through Quibo. */
+  const execFor = async (
+    who: string,
+    { repo }: RunRequest['project'],
+    branch: string | null
+  ): Promise<Exec> => {
+    const scope = { who, repository: repo, workspacePath: null, branch }
+    return (await context.broker?.execFor(exec, scope)) ?? exec
   }
 
-  async function finish(record: SessionRecord, summary: string): Promise<RunOutcome> {
+  /** Null while the work waits for Quibo to be open; the next look tries again. */
+  async function finish(record: SessionRecord, summary: string): Promise<RunOutcome | null> {
     const request = claimChecks.get(record.id)
     if (record.kind === 'folder' || !record.branch) {
       return { kind: 'done', cost: 0, summary }
@@ -186,19 +116,37 @@ export function createOrcaRunnerWith(
     if (!request || !(await request.holdsClaim())) {
       return unconfirmedRun(summary, 0)
     }
-    return deliverRun(exec, {
+    const guarded = await execFor(record.id, request.project, record.branch)
+    // Kept before anything is sent: a try that is cut short may already have merged the base in.
+    if (guarded !== exec && !record.finished) {
+      const commit = await headCommit(exec, record.workspacePath)
+      record.finished = { summary, commit }
+      await setup().records.write(record)
+    }
+    const delivery = deliverRun(guarded, {
       workspacePath: record.workspacePath,
       branch: record.branch,
       options: setup().options,
       ticket: request.ticket,
       step: request.step,
       summary,
-      cost: 0
+      cost: 0,
+      ...(record.finished ? { endedAt: record.finished.commit } : {})
+    })
+    return delivery.catch(async (error: unknown) => {
+      if (!(error instanceof BrokerWaitsError)) {
+        throw error
+      }
+      await request.reportWaiting?.(WAITS_FOR_APP)
+      return null
     })
   }
 
   /** Null while the run is still going, or while nothing can be proven. */
   async function settle(record: SessionRecord): Promise<RunOutcome | null> {
+    if (record.finished) {
+      return finish(record, record.finished.summary)
+    }
     const state = await probe(record)
     const worktrees = await agentRows(setup().cli)
     if (!worktrees) {
@@ -250,7 +198,10 @@ export function createOrcaRunnerWith(
         throw new EngineError('claim-lost', 'the claim is no longer held')
       }
       const startedAt = Date.now()
-      const record = { ...(await launch(request)), startedAt }
+      const record = {
+        ...(await launchTicket(request, { context, exec, execFor, releaseEarlier, ...setup() })),
+        startedAt
+      }
       await records.write(record)
       claimChecks.set(record.id, request)
       return toSession(record)

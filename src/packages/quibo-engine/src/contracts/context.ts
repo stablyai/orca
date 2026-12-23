@@ -1,3 +1,4 @@
+import type { Broker } from '../broker'
 import type { EnvironmentService } from '../environments'
 import type { ApprovalService } from './approvals'
 import type { AutoStartService } from './auto-start'
@@ -40,6 +41,7 @@ export type EngineContext = {
   environments?: EnvironmentService
   approvals: ApprovalService
   autoStart: AutoStartService
+  broker: Broker
   budget: BudgetService
   doctor: DoctorSettingsService
   goals: GoalService

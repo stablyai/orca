@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isCredentialName } from '../../../../shared/quibo/credential-names'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   QuiboSecretAddress,
@@ -115,6 +116,7 @@ export function QuiboSecretGroup({
               key={name}
               address={{ ...place, name }}
               overrides={overriddenBy?.some((secret) => secret.name === name) ?? false}
+              heldBack={!place.app && state.guarded && isCredentialName(name)}
               canReveal={target.kind === 'local'}
               canSeal={state.canSeal}
               busy={busy}

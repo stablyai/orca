@@ -15,6 +15,8 @@ export type RunRequest = {
   memberId?: Id | null
   /** Must be true before any push. */
   holdsClaim: () => Promise<boolean>
+  /** Says on the ticket why a finished run is not delivered yet. */
+  reportWaiting?: (reason: string) => Promise<void>
   /** Only this step's environment; null when the step has none. */
   environment?: RunEnvironment | null
 }

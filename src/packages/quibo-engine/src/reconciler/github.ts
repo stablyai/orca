@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { EngineConfig, PullRequest, PullRequestLookup } from '../contracts'
+import type { EngineContext, PullRequest, PullRequestLookup } from '../contracts'
 import { execProcess, type Exec } from '../runner/orca/orca-cli'
 import { createMergedChangeReader } from './merged-change'
 import { createPullRequestFactsReader } from './pull-request-facts'
@@ -91,10 +91,23 @@ export function createGhPullRequestLookup(
 }
 
 /** Reads the git remote the engine's runner uses. */
-export function configuredPullRequests(config: EngineConfig): Required<PullRequestLookup> {
+export function configuredPullRequests(context: EngineContext): Required<PullRequestLookup> {
+  const { config } = context
   const remote = z
     .object({ remote: z.string().optional() })
     .safeParse(config.options[config.runner === 'herdr' ? 'herdrRunner' : 'orcaRunner'])
     .data?.remote
-  return createGhPullRequestLookup(undefined, remote)
+  const lookup = async (repository: string) => {
+    const scope = { who: 'reconciler', repository, workspacePath: null, branch: null }
+    return createGhPullRequestLookup(await context.broker.execFor(execProcess, scope), remote)
+  }
+  // An unreadable switch must stop these reads, not send them out with another credential.
+  const unread = () => null
+  return {
+    find: (repo, ...rest) => lookup(repo).then((on) => on.find(repo, ...rest), unread),
+    facts: (repo, ...rest) => lookup(repo).then((on) => on.facts(repo, ...rest), unread),
+    reverts: (repo) => lookup(repo).then((on) => on.reverts(repo), unread),
+    mergedChange: (repo, ...rest) =>
+      lookup(repo).then((on) => on.mergedChange(repo, ...rest), unread)
+  }
 }

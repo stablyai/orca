@@ -42,7 +42,7 @@ export function createReconciler(
   hooks: ReconcilerHooks = {}
 ): Reconciler & { start: () => void; stop: () => Promise<void> } {
   const options = reconcilerSchema.parse(context.config.options.reconciler ?? {})
-  const pullRequests = hooks.pullRequests ?? configuredPullRequests(context.config)
+  const pullRequests = hooks.pullRequests ?? configuredPullRequests(context)
 
   const engineActor = (): Actor => ({
     kind: 'engine',

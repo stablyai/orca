@@ -2,6 +2,7 @@ import {
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
   QuiboDeleteSecretParams,
+  QuiboGetAgentSecretSwitchParams,
   QuiboGetAutoStartParams,
   QuiboGetGithubRepositoryFactsParams,
   QuiboGetOrgDirectoryParams,
@@ -16,6 +17,8 @@ import {
   QuiboListSecretsParams,
   QuiboMakeTicketDiagramsParams,
   QuiboPostTicketDiagramsParams,
+  QuiboRunBrokeredParams,
+  QuiboSetAgentSecretSwitchParams,
   QuiboSetAutoStartParams,
   QuiboSetSecretParams,
   QuiboStartEvaluationParams
@@ -29,6 +32,11 @@ import {
 } from '../../../../quibo-control-room/control-room-service'
 import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
 import { listQuiboGithubRepositories } from '../../../../quibo-control-room/github-repositories'
+import {
+  getAgentSecretSwitch,
+  setAgentSecretSwitch
+} from '../../../../quibo-control-room/credential-broker/broker-turn-on'
+import { runBrokerCall } from '../../../../quibo-control-room/credential-broker/credential-broker'
 import { getQuiboGithubRepositoryFacts } from '../../../../quibo-control-room/github-repository-facts'
 import { getQuiboAutoStart, setQuiboAutoStart } from '../../../../quibo-control-room/org-auto-start'
 import { createQuiboTicket } from '../../../../quibo-control-room/org-create-ticket'
@@ -249,6 +257,30 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
       peopleOnly(context)
       return deleteQuiboSecret(params, context.runtime)
     }
+  }),
+  defineMethod({
+    name: 'quibo.getAgentSecretSwitch',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboGetAgentSecretSwitchParams,
+    handler: async ({ orgName }) => getAgentSecretSwitch(orgName)
+  }),
+  defineMethod({
+    name: 'quibo.setAgentSecretSwitch',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboSetAgentSecretSwitchParams,
+    handler: async ({ orgName, enabled }, context) => {
+      peopleOnly(context)
+      return setAgentSecretSwitch(orgName, enabled, context.runtime)
+    }
+  }),
+  defineMethod({
+    name: 'quibo.runBrokered',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboRunBrokeredParams,
+    handler: async ({ id }, context) => runBrokerCall(id, context.runtime)
   }),
   defineMethod({
     name: 'quibo.withdrawForgottenSecrets',

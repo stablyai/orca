@@ -1,7 +1,9 @@
 import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
 import type { HostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type { ProjectSecretBindingSummary } from '../../../shared/project/secrets/project-secret-types'
 import type { QuiboAppSecretsState } from '../../../shared/quibo/organisation-secrets'
+import { isCredentialName } from '../../../shared/quibo/credential-names'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { KeptSecret, SecretDelivery, SecretFile } from './secret-file'
 import { openSecret } from './secret-sealing'
@@ -17,6 +19,8 @@ type DeliveryInput = {
   /** Every organisation of this computer. */
   orgIds: readonly string[]
   host: SecretDeliveryHost
+  /** The organisations whose credentials stay away from terminals; Quibo uses them itself. */
+  guardedOrgIds?: readonly string[]
   bindings?: Bindings
   /** Look at this app only. */
   projectId?: string
@@ -90,6 +94,49 @@ class AppDelivery {
     })
   }
 
+  private setDeclarations(secretDeclarations: ProjectSecretDeclaration[]): void {
+    this.input.host.updateProject(this.projectId, {
+      config: { ...this.config(), secretDeclarations }
+    })
+  }
+
+  /** Takes the app's own credentials out of its list, or puts them back. Their values stay sealed. */
+  async holdBack(guarded: boolean): Promise<void> {
+    const { file, save } = this.input
+    const declared = this.config()?.secretDeclarations ?? []
+    const isHere = ({ projectId }: { projectId: string }) => projectId === this.projectId
+    const held = (file.heldBack ?? []).filter(isHere).map(({ declaration }) => declaration)
+    const others = (file.heldBack ?? []).filter((entry) => !isHere(entry))
+    if (!guarded) {
+      if (held.length === 0) {
+        return
+      }
+      const bound = new Set((await this.bindings.listSummaries(this.projectId)).map((b) => b.name))
+      const back = held.filter(
+        ({ name }) => bound.has(name) && !declared.some((entry) => entry.name === name)
+      )
+      this.setDeclarations([...declared, ...back])
+      file.heldBack = others
+      await save()
+      return
+    }
+    const taken = declared.filter(({ name }) => isCredentialName(name))
+    if (taken.length === 0) {
+      return
+    }
+    const names = new Set(taken.map(({ name }) => name))
+    // Recorded first, or a crash would lose what to put back.
+    file.heldBack = [
+      ...others,
+      ...[...held.filter(({ name }) => !names.has(name)), ...taken].map((declaration) => ({
+        projectId: this.projectId,
+        declaration
+      }))
+    ]
+    await save()
+    this.setDeclarations(declared.filter(({ name }) => !names.has(name)))
+  }
+
   /** Leaves the app with its own value, else the organisation's, else none. */
   async settle(name: string, secret: KeptSecret | undefined): Promise<void> {
     const binding = (await this.bindings.listSummaries(this.projectId)).find(
@@ -143,7 +190,7 @@ class AppDelivery {
 
 /** Makes the bindings of every app match the organisations' secrets. False when some could not be changed. */
 export async function deliverSecrets(input: DeliveryInput): Promise<boolean> {
-  const { file, orgIds, host } = input
+  const { file, orgIds, host, guardedOrgIds = [] } = input
   const bindings = input.bindings ?? getHostProjectSecretBindingStore()
   const orgSecrets = file.secrets.filter(({ projectId }) => projectId === null)
   const known = new Set(host.listProjects().map(({ id }) => id))
@@ -151,13 +198,18 @@ export async function deliverSecrets(input: DeliveryInput): Promise<boolean> {
     ? [input.projectId]
     : new Set([
         ...orgIds.flatMap((id) => file.apps[id] ?? []),
-        ...file.deliveries.map(({ projectId }) => projectId)
+        ...file.deliveries.map(({ projectId }) => projectId),
+        ...(file.heldBack ?? []).map(({ projectId }) => projectId)
       ])
   let complete = true
   for (const projectId of projectIds) {
     const owner = orgIds.find((id) => appSharing(file, orgIds, id, projectId) === 'given')
+    // Of any organisation: the app's own credentials go to every terminal it opens.
+    const guarded = guardedOrgIds.some((id) => file.apps[id]?.includes(projectId))
     const wanted = new Map(
-      orgSecrets.filter(({ orgId }) => orgId === owner).map((secret) => [secret.name, secret])
+      orgSecrets
+        .filter(({ orgId, name }) => orgId === owner && !(guarded && isCredentialName(name)))
+        .map((secret) => [secret.name, secret])
     )
     const delivered = file.deliveries.filter((entry) => entry.projectId === projectId)
     const app = new AppDelivery(projectId, input, bindings)
@@ -173,6 +225,10 @@ export async function deliverSecrets(input: DeliveryInput): Promise<boolean> {
       } catch {
         complete = false
       }
+    }
+    if (known.has(projectId)) {
+      // After the organisation's copies are gone, so only the app's own names are left.
+      await app.holdBack(guarded).catch(() => (complete = false))
     }
   }
   return complete
@@ -191,7 +247,7 @@ export async function describeAppDelivery(
   { file, host, bindings = getHostProjectSecretBindingStore() }: Omit<DeliveryInput, 'save'>,
   projectId: string,
   orgSecretNames: readonly string[]
-): Promise<Pick<QuiboAppSecretsState, 'overridden' | 'addedNames'>> {
+): Promise<Pick<QuiboAppSecretsState, 'overridden' | 'addedNames' | 'heldBack'>> {
   const summaries = await bindings.listSummaries(projectId)
   const envVars = host.listProjects().find(({ id }) => id === projectId)?.config?.envVars ?? {}
   const deliveries = file.deliveries.filter((entry) => entry.projectId === projectId)
@@ -202,6 +258,9 @@ export async function describeAppDelivery(
   })
   return {
     overridden,
-    addedNames: deliveries.filter(({ declared }) => declared).map(({ name }) => name)
+    addedNames: deliveries.filter(({ declared }) => declared).map(({ name }) => name),
+    heldBack: (file.heldBack ?? [])
+      .filter((entry) => entry.projectId === projectId)
+      .map(({ declaration }) => declaration.name)
   }
 }

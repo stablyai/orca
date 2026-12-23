@@ -7,6 +7,8 @@ export const PROTOCOL_VERSION = 1
 export const PROTOCOL_HEADER = 'x-quibo-protocol'
 
 /** POST {method: '<group>.<method>', args} -> {result} | {error: {code, message}} */
+/** For agents: a session's own token, one fixed operation. No version, the caller is ours. */
+export const BROKER_PATH = '/broker'
 export const RPC_PATH = '/rpc'
 /** GET -> {protocol, schemaVersion, actor, engine?: EngineBuild} */
 export const CONNECT_PATH = '/connect'

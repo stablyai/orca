@@ -12,7 +12,7 @@ const SHAPES: [RegExp, string][] = [
   [/(\bAuthorization["']?\s*:\s*["']?(?:Basic|Token)\s+)[A-Za-z0-9._~+/=-]+/gi, `$1${REDACTED}`],
   [/(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9_]{20,}/g, REDACTED],
   [/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g, REDACTED],
-  [/(?<![A-Za-z0-9])(?:glpat-|npm_|ntn_|PMAK-|qbm_)[A-Za-z0-9_-]{20,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])(?:glpat-|npm_|ntn_|PMAK-|qbm_|qbs_)[A-Za-z0-9_-]{20,}/g, REDACTED],
   // A digit is required, so a long hyphenated name that starts with `sk-` stays.
   [/(?<![A-Za-z0-9-])sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{16,}/g, REDACTED],
   [/(?<![A-Za-z0-9])[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, REDACTED],

@@ -7,6 +7,7 @@ import type {
   QuiboUsageReport
 } from '../../../../shared/quibo/control-room-types'
 import type { QuiboAutoStart } from '../../../../shared/quibo/auto-start'
+import type { QuiboAgentSecretSwitch } from '../../../../shared/quibo/agent-secret-switch'
 import type { QuiboSecrets, QuiboSecretsReady } from '../../../../shared/quibo/organisation-secrets'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
@@ -115,6 +116,7 @@ const SECRETS: QuiboSecretsReady = {
     { name: 'PACKAGE_REGISTRY_TOKEN', updatedAt: 1 }
   ],
   app: null,
+  guarded: false,
   deliveryIncomplete: false
 }
 
@@ -130,6 +132,7 @@ type Options = {
   autoStart?: QuiboAutoStart | null
   actorRole?: string
   secrets?: QuiboSecrets
+  agentSecrets?: QuiboAgentSecretSwitch
   width?: number
 }
 
@@ -142,6 +145,7 @@ function settingsWindow(
     autoStart = { status: 'ready', enabled: false },
     actorRole = 'owner',
     secrets: keptSecrets = SECRETS,
+    agentSecrets = { status: 'ready', enabled: false },
     width = 1280
   }: Options = {}
 ): ComponentFixture {
@@ -160,6 +164,7 @@ function settingsWindow(
           'quibo.getAutoStart': autoStart ?? new Promise(() => {}),
           'quibo.getUsage': USAGE,
           'quibo.listSecrets': keptSecrets,
+          'quibo.getAgentSecretSwitch': agentSecrets,
           'accounts.list': ACCOUNTS,
           'notion.status': { connected: false, workspace: null, scope: 'own' }
         },
@@ -241,6 +246,18 @@ export const secretsAdd = settingsWindow(async () => {
   await openPage('secrets')()
   ;(await waitFor('[data-testid="quibo-secret-add"]')).click()
   await waitFor('[data-testid="quibo-secret-form"]')
+})
+export const secretsGuarded = settingsWindow(openPage('secrets'), {
+  secrets: { ...SECRETS, guarded: true },
+  agentSecrets: { status: 'ready', enabled: true }
+})
+export const secretsGuardRefused = settingsWindow(openPage('secrets'), {
+  agentSecrets: {
+    status: 'ready',
+    enabled: false,
+    problem: 'Save GITHUB_TOKEN in the organisation’s secrets first.'
+  },
+  width: 900
 })
 export const secretsCannotSeal = settingsWindow(openPage('secrets'), {
   secrets: { ...SECRETS, canSeal: false, organisation: [] }

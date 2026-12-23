@@ -18,10 +18,23 @@ export function QuiboOverridesBadge(): React.JSX.Element {
   )
 }
 
+export function QuiboHeldBackBadge(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span
+      data-testid="quibo-held-back"
+      className="shrink-0 rounded-full border border-border px-1.5 py-0.5 text-3xs font-medium text-muted-foreground"
+    >
+      {t('quibo.shell.secrets.heldBack', 'not given to agents')}
+    </span>
+  )
+}
+
 /** One kept secret; its value is only in this window between Reveal and Hide. */
 export function QuiboSecretRow({
   address,
   overrides,
+  heldBack,
   canReveal,
   canSeal,
   busy,
@@ -30,6 +43,7 @@ export function QuiboSecretRow({
 }: {
   address: QuiboSecretAddress
   overrides: boolean
+  heldBack: boolean
   /** The secret is on this window's own computer. */
   canReveal: boolean
   canSeal: boolean
@@ -76,6 +90,7 @@ export function QuiboSecretRow({
           {name}
         </span>
         {overrides ? <QuiboOverridesBadge /> : null}
+        {heldBack ? <QuiboHeldBackBadge /> : null}
       </div>
       <div className="min-w-0 grow-[2] basis-24">
         {shown === null ? (

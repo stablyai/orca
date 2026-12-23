@@ -2,6 +2,7 @@
 
 Two parts keep secrets out of what agents show and what Quibo keeps. Both are guards against
 accidents, not a sandbox: an agent that sets out to read a secret as the same user still can.
+[The credential broker](CREDENTIAL-BROKER.md) goes further: agents are not given credentials at all.
 
 ## The hook
 

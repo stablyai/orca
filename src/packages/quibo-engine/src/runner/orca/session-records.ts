@@ -25,6 +25,10 @@ export type SessionRecord = {
   permissionWait?: { prompt: string; since: number }
   /** What the agent asked its owner (null: it did not say), and when (epoch ms) that was first seen. */
   waiting?: { question: string | null; since: number }
+  /** Lets this one agent ask for GitHub operations; only the token's hash is kept. */
+  broker?: { tokenHash: string; repository: string | null }
+  /** The agent is done, and its work waits for Quibo to be open. */
+  finished?: { summary: string; commit: string | null }
   result?: RunOutcome
   /** Set only after Orca confirmed the terminal closed. */
   closed?: boolean
@@ -48,8 +52,8 @@ export function createSessionRecords(directory: string) {
   async function write(record: SessionRecord): Promise<void> {
     await mkdir(directory, { recursive: true, mode: 0o700 })
     const temporary = `${file(record.id)}.${process.pid}.tmp`
-    const { result, waiting, permissionWait } = record
-    const said = scrubDeep({ result, waiting, permissionWait }, Infinity)
+    const { result, waiting, permissionWait, finished } = record
+    const said = scrubDeep({ result, waiting, permissionWait, finished }, Infinity)
     await writeFile(temporary, JSON.stringify({ ...record, ...said }), { mode: 0o600 })
     await rename(temporary, file(record.id))
   }

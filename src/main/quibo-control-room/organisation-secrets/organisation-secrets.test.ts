@@ -87,11 +87,15 @@ const keep = async (at: SecretScope, value: string): Promise<void> => {
     await save()
   }, path)
 }
-const deliver = (apps?: SecretFile['apps'], orgIds = ['org-a', 'org-b']): Promise<boolean> =>
+const deliver = (
+  apps?: SecretFile['apps'],
+  orgIds = ['org-a', 'org-b'],
+  guardedOrgIds: string[] = []
+): Promise<boolean> =>
   changeSecretFile(async (file, save) => {
     file.apps = apps ?? file.apps
     await save()
-    return deliverSecrets({ file, save, orgIds, host, bindings })
+    return deliverSecrets({ file, save, orgIds, host, bindings, guardedOrgIds })
   }, path)
 const resolve = (projectId = 'shop'): Promise<Record<string, string>> =>
   bindings
@@ -182,7 +186,7 @@ describe('delivery', () => {
     const file = await readSecretFile(path)
     expect(
       await describeAppDelivery({ file, orgIds: ['org-a'], host, bindings }, 'shop', ['API_KEY'])
-    ).toEqual({ overridden: ['API_KEY'], addedNames: [] })
+    ).toEqual({ overridden: ['API_KEY'], addedNames: [], heldBack: [] })
     await changeSecretFile(async (current, save) => {
       current.secrets = []
       await save()
@@ -250,4 +254,42 @@ it('never replaces a file it cannot read', async () => {
   await writeFile(path, '{"version":2}')
   await expect(keep(scope('org-a'), VALUE)).rejects.toThrow(/could not be read/)
   expect(await readFile(path, 'utf8')).toBe('{"version":2}')
+})
+
+describe('keeping credentials away from agents', () => {
+  const apps = { 'org-a': ['shop'], 'org-b': [] }
+
+  it('takes back copies that were given out, and gives them again when it is turned off', async () => {
+    await keep(scope('org-a'), VALUE)
+    await keep(scope('org-a', { name: 'REGION' }), 'invented-region')
+    await deliver(apps)
+    expect(await resolve()).toEqual({ API_KEY: VALUE, REGION: 'invented-region' })
+    await deliver(apps, undefined, ['org-a'])
+    expect(await resolve()).toEqual({ REGION: 'invented-region' })
+    expect((await bindings.listSummaries('shop')).map(({ name }) => name)).toEqual(['REGION'])
+    const kept = (await readSecretFile(path)).secrets.find(({ name }) => name === 'API_KEY')
+    expect(await openSecret(scope('org-a'), kept?.sealed ?? '')).toBe(VALUE)
+    await deliver(apps)
+    expect(await resolve()).toEqual({ API_KEY: VALUE, REGION: 'invented-region' })
+  })
+
+  it("holds back an app's own credential without losing it or its settings", async () => {
+    const own = { name: 'API_KEY', required: true, description: 'own' }
+    configs.shop = { secretDeclarations: [own, { name: 'REGION' }] }
+    await ownValue('app-value')
+    await deliver(apps, undefined, ['org-a'])
+    await deliver(apps, undefined, ['org-a'])
+    expect(configs.shop.secretDeclarations).toEqual([{ name: 'REGION' }])
+    expect(await bindings.listSummaries('shop')).toHaveLength(1)
+    await deliver(apps)
+    expect(configs.shop.secretDeclarations).toEqual([{ name: 'REGION' }, own])
+    expect(await resolve()).toEqual({ API_KEY: 'app-value' })
+  })
+
+  it('leaves the apps of another organisation alone', async () => {
+    configs = { shop: {}, site: {} }
+    await keep(scope('org-b'), 'value-b')
+    await deliver({ 'org-a': ['shop'], 'org-b': ['site'] }, undefined, ['org-a'])
+    expect(await resolve('site')).toEqual({ API_KEY: 'value-b' })
+  })
 })

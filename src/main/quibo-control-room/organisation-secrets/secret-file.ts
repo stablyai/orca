@@ -31,13 +31,19 @@ const DeliverySchema = lazyZodSchema(() =>
   })
 )
 
+/** A credential of the app itself, taken out of its list while its organisation keeps them from agents. */
+const HeldBackSchema = lazyZodSchema(() =>
+  z.object({ projectId: z.string(), declaration: z.looseObject({ name: z.string() }) })
+)
+
 const SecretFileSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
     secrets: z.array(KeptSecretSchema),
     /** Orca project ids of each organisation's apps, as last read from its engine. */
     apps: z.record(z.string(), z.array(z.string())),
-    deliveries: z.array(DeliverySchema)
+    deliveries: z.array(DeliverySchema),
+    heldBack: z.array(HeldBackSchema).optional()
   })
 )
 

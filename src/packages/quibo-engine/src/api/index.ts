@@ -13,7 +13,14 @@ import { requireBindAddress } from './bind-address'
 import { lastSequence, streamChanges } from './change-stream'
 import { runningEngineBuild } from './engine-build'
 import { callOperation } from './operations'
-import { CONNECT_PATH, EVENTS_PATH, PROTOCOL_HEADER, PROTOCOL_VERSION, RPC_PATH } from './protocol'
+import {
+  BROKER_PATH,
+  CONNECT_PATH,
+  EVENTS_PATH,
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+  RPC_PATH
+} from './protocol'
 
 export * from './protocol'
 
@@ -57,7 +64,7 @@ function reply(response: ServerResponse, status: number, body: unknown): void {
   response.end(text)
 }
 
-async function readCall(request: IncomingMessage): Promise<{ method?: unknown; args?: unknown }> {
+async function readBody(request: IncomingMessage): Promise<object> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request) {
@@ -79,12 +86,15 @@ async function readCall(request: IncomingMessage): Promise<{ method?: unknown; a
 }
 
 export function createApiServer(context: EngineContext): ApiServer {
+  const bearer = (request: IncomingMessage): string | undefined =>
+    /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1]
+
   let running: { close: () => Promise<void> } | null = null
   let refused: EngineError | undefined
 
   /** Token first, then version: a stranger learns nothing, an old client changes nothing. */
   async function admit(request: IncomingMessage): Promise<{ actor: Actor; token: string }> {
-    const token = /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1]
+    const token = bearer(request)
     const actor = token ? await context.authenticator.authenticate(token) : null
     if (!token || !actor) {
       throw new EngineError('unauthorized', 'A valid token is required')
@@ -115,6 +125,9 @@ export function createApiServer(context: EngineContext): ApiServer {
       }
 
       const handle = async (request: IncomingMessage): Promise<unknown> => {
+        if (request.method === 'POST' && request.url === BROKER_PATH && !refused) {
+          return context.broker.answerAgent(bearer(request) ?? '', await readBody(request))
+        }
         const { actor } = await admit(request)
         if (request.method === 'GET' && request.url === CONNECT_PATH) {
           await requireSameSchema()
@@ -126,7 +139,7 @@ export function createApiServer(context: EngineContext): ApiServer {
           }
         }
         if (request.method === 'POST' && request.url === RPC_PATH) {
-          const { method, args } = await readCall(request)
+          const { method, args }: { method?: unknown; args?: unknown } = await readBody(request)
           await requireSameSchema()
           return { result: await callOperation(context, actor, method, args) }
         }

@@ -72,6 +72,7 @@ export function QuiboAppSecrets(props: AppSecretsProps): React.JSX.Element {
           setups={setups}
           addedNames={[]}
           overridden={[]}
+          heldBack={[]}
         />
       )}
     </div>
@@ -115,6 +116,7 @@ function SecretsByEnvironment({
           computer={computer}
           addedNames={ready?.app?.addedNames ?? []}
           overridden={ready?.app?.overridden ?? []}
+          heldBack={ready?.app?.heldBack ?? []}
         />
       )
     }

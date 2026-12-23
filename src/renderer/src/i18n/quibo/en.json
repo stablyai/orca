@@ -4691,7 +4691,8 @@
           "otherComputers": "A value is saved only on the computer chosen below. Adding or removing a secret changes the list on every computer with this app.",
           "ssh": "Sessions of this app run over plain SSH and do not receive these secrets.",
           "delivery": "New terminals and agents in this app's workspaces receive these secrets. Ones that are already open keep what they started with.",
-          "fileUnread": "Could not read orca.yaml of this repository. Secrets it declares may be missing here."
+          "fileUnread": "Could not read orca.yaml of this repository. Secrets it declares may be missing here.",
+          "heldBack": "Not given to terminals or agents, because this organisation keeps credentials away from them: {{names}}. Their values stay saved, and return to the list when that is turned off."
         },
         "addToSee": "Add its repository to see its pull requests and secrets.",
         "github": {
@@ -5451,7 +5452,8 @@
         "staging": "Staging",
         "taken": "There is already a secret with this name.",
         "unreadable": "The saved secrets on {{computer}} could not be read or written. Nothing was changed.",
-        "value": "Value"
+        "value": "Value",
+        "heldBack": "not given to agents"
       },
       "invite": {
         "needsUpdate": "The computer that runs this organisation cannot invite people yet. Update Quibo there.",
@@ -5481,6 +5483,15 @@
         "admin": "Admin",
         "member": "Member",
         "viewer": "Viewer"
+      },
+      "agentSecrets": {
+        "engineNeedsUpdate": "The Quibo Engine of {{organisation}} needs a newer version for this.",
+        "computerNeedsUpdate": "Quibo on {{computer}} needs a newer version for this.",
+        "unread": "Could not read or change this setting.",
+        "group": "Agents",
+        "label": "Keep credentials away from agents",
+        "on": "On: new terminals and agents are not given tokens, keys, secrets or passwords from here, and agents on tickets also lose those of the shell profile. Quibo pushes and opens pull requests for them, only while it is open on {{computer}}. Ones already open keep what they started with.",
+        "off": "Off: agents receive these secrets. To turn it on, first save GITHUB_TOKEN here; Quibo tries it on every repository before it changes anything."
       }
     },
     "ticket": {

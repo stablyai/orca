@@ -3,6 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Broker } from '../../broker'
+import { BrokerWaitsError } from '../../broker/broker-waits-error'
 import type { RunnerHost, RunOutcome, RunRequest, RunSession } from '../../contracts'
 import { execProcess, type Exec } from './orca-cli'
 import { createOrcaRunnerWith } from './orca-runner'
@@ -91,6 +93,9 @@ beforeEach(async () => {
   checkout = join(root, 'checkout')
   git(root, 'init', '--bare', '-b', 'main', 'remote.git')
   git(root, 'clone', join(root, 'remote.git'), repo)
+  // The runner's own merge needs one, and Linux makes none up.
+  git(repo, 'config', 'user.name', 't')
+  git(repo, 'config', 'user.email', 't@example.invalid')
   git(repo, 'commit', '--allow-empty', '-m', 'first')
   git(repo, 'push', 'origin', 'HEAD:main')
   git(repo, 'worktree', 'add', '-b', 'work', checkout)
@@ -309,5 +314,79 @@ describe('orca runner', () => {
     await expect(readFile(settings, 'utf8')).rejects.toThrow('ENOENT')
     expect(ran('worktree rm')).toBe(false)
     expect(await runner().sessions()).toEqual([])
+  })
+})
+
+describe('while Quibo reaches GitHub for the engine', () => {
+  let appIsOpen: boolean
+  /** Does what the app does, with the real git of this test instead of a credential. */
+  const broker: Broker = {
+    isOn: async () => true,
+    run: async (_scope, operation) => {
+      if (!appIsOpen) {
+        throw new BrokerWaitsError()
+      }
+      return operation.kind === 'launch'
+        ? {
+            ok: true,
+            output: JSON.stringify({
+              handle: 'h1',
+              worktreeId: 'w1',
+              prompt: { outcome: 'handed-to-terminal' }
+            })
+          }
+        : { ok: false, output: 'not asked in this test' }
+    },
+    execFor: async (own) => async (program, args, cwd) => {
+      if (args[0] === 'push' && !appIsOpen) {
+        throw new BrokerWaitsError()
+      }
+      return own(program, args, cwd)
+    },
+    status: async () => ({ enabled: true, machineId: null, unsupported: null }),
+    take: async () => null,
+    check: async () => ({ ok: true, output: '' }),
+    answerAgent: async () => ({ ok: true, output: '' })
+  }
+  const guarded = (run: Exec = exec) => {
+    const options = { orcaRunner: { stateDir: join(root, 'state'), pollMs: 5 } }
+    const config = { dsn: '', host: '127.0.0.1', port: 0, runner: 'orca' as const, options }
+    return createOrcaRunnerWith({ config, definitions: { enabled: async () => [] }, broker }, run)
+  }
+
+  it('keeps a finished run while the app is closed, over a restart, and delivers it after', async () => {
+    appIsOpen = true
+    const waiting = vi.fn(async () => {})
+    const step = { name: 'review', needsApproval: false, verdict: true as const }
+    const asked = request({ step, reportWaiting: waiting })
+    const session = await guarded().start(asked)
+    expect(ran('agent launch')).toBe(false)
+    const commit = git(checkout, 'rev-parse', 'HEAD')
+    git(repo, 'commit', '--allow-empty', '-m', 'main moved on')
+    git(repo, 'push', 'origin', 'HEAD:main')
+    appIsOpen = false
+    agentState = 'done'
+    agentFields = { lastAssistantMessage: 'All done' }
+    let ended: RunOutcome | null = null
+    let killed = false
+    const before = guarded((...call) => (killed ? new Promise(() => {}) : exec(...call)))
+    await before.adopt!(asked)
+    void before.outcome(session).then((outcome) => (ended = outcome))
+    await vi.waitFor(() => expect(waiting.mock.calls.length).toBeGreaterThan(1), 10_000)
+    expect(ended).toBeNull()
+    expect(remoteHasBranch()).toBe(false)
+    killed = true
+    // The app forgot the agent when it was closed.
+    agentState = 'working'
+    terminal = { handle: 'h1', worktreeId: 'w1', connected: false, exitCause: { kind: 'exited' } }
+    const after = guarded()
+    await after.adopt!(asked)
+    appIsOpen = true
+    expect(await after.outcome(session)).toMatchObject({
+      kind: 'done',
+      summary: 'All done',
+      commit
+    })
+    expect(remoteHasBranch()).toBe(true)
   })
 })

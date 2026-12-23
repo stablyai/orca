@@ -12,6 +12,8 @@ export type QuiboSecretsReading = {
   /** Takes the answer of a change, so a read that began before it cannot undo it. */
   accept: (answer: QuiboSecretsAnswer) => void
   reload: () => void
+  /** Reads again and keeps the old answer on screen meanwhile. */
+  refresh: () => void
 }
 
 /** The names kept on one computer. Remount it for another computer, organisation or app. */
@@ -55,6 +57,7 @@ export function useQuiboSecrets(
       latest.current += 1
       setAnswer(next)
     }, []),
+    refresh: useCallback(() => void read(), [read]),
     reload: useCallback(() => {
       setAnswer(null)
       void read()

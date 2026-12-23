@@ -1,6 +1,8 @@
 import { createApiServer } from './api'
 import { createApprovalService } from './approvals'
 import { createAutoStartService } from './auto-start'
+import { createBroker } from './broker'
+import { refuseOutsideBroker } from './broker/refuse-outside-broker'
 import { createBudgetService } from './budget'
 import { createClaimService } from './claims'
 import type { Clock, EngineConfig, EngineContext } from './contracts'
@@ -84,7 +86,11 @@ export function createEngine(
       parseVaultKey(config.options.vaultKey)
     )
   }
-  context.runner = withStepEnvironments(context, runners[config.runner](context))
+  context.broker = createBroker(context)
+  context.runner = refuseOutsideBroker(
+    context,
+    withStepEnvironments(context, runners[config.runner](context))
+  )
   context.approvals = createApprovalService(context)
   context.budget = createBudgetService(context)
   context.goals = createGoalService(context)
@@ -92,7 +98,7 @@ export function createEngine(
   context.dispatcher = createDispatcher(context)
   const triage = createTriage(context, createTriageAgent(context))
   context.triage = triage
-  const evaluations = createEvaluations(context, configuredPullRequests(config))
+  const evaluations = createEvaluations(context, configuredPullRequests(context))
   context.evaluations = evaluations
   const recovery = createRecovery(context)
   context.recovery = recovery

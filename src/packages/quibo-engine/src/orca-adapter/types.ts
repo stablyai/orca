@@ -22,7 +22,8 @@ export const ORCA_RPC_METHODS = {
   worktreeShow: 'worktree.show',
   terminalList: 'terminal.list',
   terminalRead: 'terminal.read',
-  terminalSend: 'terminal.send'
+  terminalSend: 'terminal.send',
+  runBrokered: 'quibo.runBrokered'
 } as const
 
 export type OrcaRpcMethod = (typeof ORCA_RPC_METHODS)[keyof typeof ORCA_RPC_METHODS]

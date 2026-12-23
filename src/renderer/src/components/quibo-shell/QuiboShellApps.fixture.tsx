@@ -65,13 +65,16 @@ const SECRETS: QuiboSecretsReady = {
     production: [],
     overridden: ['MAIL_API_KEY'],
     addedNames: ['ERROR_TRACKER_DSN', 'PACKAGE_REGISTRY_TOKEN'],
+    heldBack: [],
     sharing: 'given'
   },
+  guarded: false,
   deliveryIncomplete: false
 }
 const DECLARED = ['DATABASE_URL', 'MAIL_API_KEY', 'ERROR_TRACKER_DSN', 'PACKAGE_REGISTRY_TOKEN']
 
 type Answers = {
+  guarded?: boolean
   sharing?: NonNullable<QuiboSecretsReady['app']>['sharing']
   items?: readonly GitHubWorkItem[]
   fails?: boolean
@@ -85,7 +88,8 @@ function stubApp({
   fails,
   onGitHub = true,
   gh,
-  sharing = 'given'
+  sharing = 'given',
+  guarded = false
 }: Answers): () => void {
   const project = (name: string) => ({
     id: name,
@@ -101,7 +105,11 @@ function stubApp({
   }
   return () => {
     stubShell(async () => [ORG], snapshot, HEALTH, {
-      'quibo.listSecrets': { ...SECRETS, app: { ...SECRETS.app, sharing } }
+      'quibo.listSecrets': {
+        ...SECRETS,
+        guarded,
+        app: { ...SECRETS.app, sharing, heldBack: guarded ? ['PAYMENTS_API_KEY'] : [] }
+      }
     })()
     workItemDetailsCache.clear()
     const { gh: ghApi, preflight, hooks, projects } = window.api
@@ -233,5 +241,6 @@ export const secretsProduction = appShell({}, async () => {
   await openTab()
   await click('[data-testid="quibo-secrets-production"]')
 })
+export const secretsGuarded = appShell({ guarded: true }, openTab)
 export const secretsNotGiven = appShell({ sharing: 'several-organisations' }, openTab)
 export const secretsNarrow = appShell({}, openTab, 'shop', 640)
