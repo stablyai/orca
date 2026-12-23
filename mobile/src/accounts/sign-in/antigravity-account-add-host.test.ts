@@ -95,7 +95,8 @@ afterEach(async () => {
   vault.saves.length = 0
 })
 
-async function pairPhone(): Promise<RpcClient> {
+/** Starts the desktop's RPC server; each `pair` is another phone paired with it. */
+async function startHost(): Promise<{ pair: () => Promise<RpcClient> }> {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-agy-add-'))
   const previousAppEnv = hasAppEnvironment() ? getAppEnvironment() : null
   setAppEnvironment({
@@ -124,16 +125,26 @@ async function pairPhone(): Promise<RpcClient> {
     }
     rmSync(userDataPath, { recursive: true, force: true })
   })
-  const offer = server.createPairingOffer({ address: '127.0.0.1', scope: 'mobile', name: 'Phone' })
-  if (!offer.available) {
-    throw new Error('pairing unavailable')
+  return {
+    pair: async () => {
+      const offer = server.createPairingOffer({
+        address: '127.0.0.1',
+        scope: 'mobile',
+        name: 'Phone'
+      })
+      if (!offer.available) {
+        throw new Error('pairing unavailable')
+      }
+      const { endpoint, deviceToken, publicKeyB64 } = parsePairingCode(offer.pairingUrl)!
+      const app = createStableLogicalRpcClient(connect(endpoint, deviceToken, publicKeyB64), 'lan')
+      cleanups.push(() => app.close())
+      await vi.waitFor(() => expect(app.getState()).toBe('connected'), { timeout: 20_000 })
+      return app
+    }
   }
-  const { endpoint, deviceToken, publicKeyB64 } = parsePairingCode(offer.pairingUrl)!
-  const app = createStableLogicalRpcClient(connect(endpoint, deviceToken, publicKeyB64), 'lan')
-  cleanups.push(() => app.close())
-  await vi.waitFor(() => expect(app.getState()).toBe('connected'), { timeout: 20_000 })
-  return app
 }
+
+const pairPhone = async (): Promise<RpcClient> => (await startHost()).pair()
 
 /** Starts the phone's Add account and waits for agy to print Google's link on the computer. */
 async function startAdd(app: RpcClient) {
@@ -194,5 +205,24 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     }
     expect(agy.spawned).toEqual([])
     expect(vault.saves).toEqual([])
+  })
+
+  it("saves nothing for a second phone's add while another phone's sign-in holds agy's login", async () => {
+    const host = await startHost()
+    const { run, done } = await startAdd(await host.pair())
+    const other = await host.pair()
+
+    const answer = await other.sendRequest('accounts.antigravityChatSignInStart', {
+      intent: 'changeAccount'
+    })
+    expect(answer).toMatchObject({
+      ok: false,
+      error: { message: 'Antigravity sign-in is already in progress in another client.' }
+    })
+    // Only the first phone's save of the login agy had; agy's slot may now hold the one it signs in to.
+    expect(vault.saves).toEqual([{ keepUnidentified: true }])
+
+    await run.cancel()
+    await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
   })
 })
