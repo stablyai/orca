@@ -156,7 +156,8 @@ const gateStylesSheet = themedStyles((colors) =>
       minWidth: 0,
       paddingVertical: 2
     },
-    tablePrimary: { flexDirection: 'column', alignItems: 'stretch', flex: 1 },
+    // The chip sizes to its contents. A zero flex basis leaves the load button no width in Yoga.
+    tablePrimary: { flexDirection: 'column', alignItems: 'stretch' },
     meta: {
       flexShrink: 1,
       minWidth: 0
