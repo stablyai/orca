@@ -1,5 +1,5 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { assertPeerRecipientInRun } from '../access/peer-run-access'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import {
   dispatchReportMailbox,
@@ -164,17 +164,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (!recipient.ok) {
           throw sendRecipientRefusal(db, to, recipient)
         }
-        // A paired Orca's former worker may since have taken up local work; it is no longer its to reach.
-        if (
-          orchestrationCaller?.kind === 'peer' &&
-          recipient.runId !== orchestrationCaller.peerRun.run_id
-        ) {
-          throw new OrchestrationError(
-            'forbidden',
-            `${params.to} now works outside the Run ${orchestrationCaller.peerRun.home_label} coordinates here. No effects were applied.`,
-            { effectsApplied: false }
-          )
-        }
+        assertPeerRecipientInRun(orchestrationCaller, params.to ?? to, recipient)
         to = recipient.to
         messageRunId = recipient.runId
         if (recipient.warning) {
@@ -225,6 +215,13 @@ export const ORCHESTRATION_SEND_METHODS = [
           addressedDispatchId = resolved.dispatchId
           to = deliverable.to
           messageRunId = deliverable.runId ?? messageRunId
+          assertPeerRecipientInRun(orchestrationCaller, params.to ?? to, {
+            to,
+            runId:
+              deliverable.runId ??
+              db.getDispatchContextById(resolved.dispatchId)?.run_id ??
+              messageRunId
+          })
           if (deliverable.warning) {
             sendWarnings.push(deliverable.warning)
           }

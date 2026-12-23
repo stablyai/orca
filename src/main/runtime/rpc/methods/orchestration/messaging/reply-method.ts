@@ -8,6 +8,7 @@ import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { assertPeerRecipientInRun } from '../access/peer-run-access'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -72,7 +73,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   },
   handler: async (
     params,
-    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
+    {
+      orchestrationCaller,
+      orchestrationCompatibilityEvidence,
+      runtime,
+      recordMutationReceipt,
+      orchestrationMutation,
+      signal
+    },
     access
   ) => {
     const db = runtime.getOrchestrationDb()
@@ -192,9 +200,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       resolveCheckedReplyRecipient(runtime, db, original, {
         from: params.from,
         caller: sessionCallerOf(orchestrationCaller),
+        callerEvidence: orchestrationCompatibilityEvidence,
+        explicitRunId: params.run,
         terminalRecipient
       })
     )
+    assertPeerRecipientInRun(orchestrationCaller, original.from_handle, recipient)
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,
