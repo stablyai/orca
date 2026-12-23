@@ -163,11 +163,8 @@ export async function withoutLinkedWorktrees(
   }
 
   const allowed: string[] = []
-  for (let start = 0; start < sortedPaths.length && allowed.length < limit;) {
-    const batch = sortedPaths.slice(
-      start,
-      start + Math.min(PATH_CONCURRENCY, limit - allowed.length)
-    )
+  for (let start = 0; start < sortedPaths.length; start += PATH_CONCURRENCY) {
+    const batch = sortedPaths.slice(start, start + PATH_CONCURRENCY)
     const safe = await Promise.all(
       batch.map(async (entry) => {
         const path = join(root, entry)
@@ -184,7 +181,9 @@ export async function withoutLinkedWorktrees(
       })
     )
     allowed.push(...batch.filter((_, index) => safe[index]))
-    start += batch.length
+    if (allowed.length >= limit) {
+      return allowed.slice(0, limit)
+    }
   }
   return allowed
 }
