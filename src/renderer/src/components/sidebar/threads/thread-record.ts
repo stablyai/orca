@@ -33,6 +33,7 @@ export type SavedThread = {
   workspace: string
   agent: string
   title: string
+  untitled?: boolean
   at: number
   chat: string | null
   cwd?: string
@@ -40,6 +41,14 @@ export type SavedThread = {
   pane: string
 }
 export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
+
+const UNTITLED_THREAD_TITLES =
+  'new thread|neuer thread|nuevo hilo|nouveau fil|新規スレッド|새 스레드|nova thread|новое обсуждение|yeni ileti dizisi|新討論串|新对话'
+
+export function isUntitled(title: string | undefined, untitled?: boolean): boolean {
+  const text = title?.trim()
+  return !text || (untitled ?? UNTITLED_THREAD_TITLES.includes(text.toLowerCase()))
+}
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -69,7 +78,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 }
 
 export function describe(
-  thread: AgentPaneThread,
+  thread: AgentPaneThread & { untitledChat?: boolean },
   reported: string | undefined
 ): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
@@ -95,7 +104,8 @@ export function describe(
     provider,
     cwd: entry?.providerSession?.cwd,
     pane,
-    title: thread.paneTitle,
+    title: thread.untitledChat ? '' : thread.paneTitle,
+    untitled: thread.untitledChat,
     turn:
       entry?.turnStartedAt ??
       // A conversation command or background child work keeps the row working without a request turn.
@@ -132,6 +142,7 @@ export function closedThread(
     worktree,
     repo,
     paneTitle: saved.title,
+    untitledChat: saved.untitled,
     agentType: saved.agent,
     latestTimestamp: saved.at,
     tab: {
@@ -241,12 +252,16 @@ export function mergeThread(
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const title = prior && prior.at > row.at && !newTurn && !named ? prior.title : row.title
+  const title =
+    prior && prior.at > row.at && !newTurn && !named && !isUntitled(prior.title, prior.untitled)
+      ? prior.title
+      : row.title
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
     old &&
     old.at === at &&
     old.title === title &&
+    old.untitled === row.untitled &&
     old.pane === row.pane &&
     old.provider === provider &&
     old.cwd === cwd &&

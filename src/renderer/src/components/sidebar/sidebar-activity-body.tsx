@@ -88,6 +88,7 @@ export function ThreadsSection(props: {
   visible: boolean
   standalone: boolean
   projectsCollapsed: boolean
+  projectsHidden?: boolean
   projectsFirst: boolean
 }) {
   const { visible } = props

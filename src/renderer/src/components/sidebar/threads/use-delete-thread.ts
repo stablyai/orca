@@ -19,14 +19,14 @@ export function useDeleteThread(history: History, reopen: RefObject<AbortControl
     }
   }, [history])
   const [deleting, setDeleting] = useState<string | null>(null)
-  const deleteThread = async (thread: SidebarThread) => {
+  const deleteThread = async (thread: SidebarThread, name: string) => {
     const record = history.records.get(thread.paneKey)
     if (!record || deleting) {
       return
     }
     setDeleting(record.key)
-    await confirmAndDeleteThread(thread, record, history, latest, reopen, confirm, t).finally(() =>
-      setDeleting(null)
+    await confirmAndDeleteThread(thread, name, record, history, latest, reopen, confirm, t).finally(
+      () => setDeleting(null)
     )
   }
   return { deleting, deleteThread }
@@ -34,6 +34,7 @@ export function useDeleteThread(history: History, reopen: RefObject<AbortControl
 
 async function confirmAndDeleteThread(
   thread: SidebarThread,
+  name: string,
   record: SavedThread,
   history: History,
   latest: RefObject<History | null>,
@@ -63,7 +64,7 @@ async function confirmAndDeleteThread(
       return
     }
     const confirmed = await confirm({
-      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', { title: thread.paneTitle }),
+      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', { title: name }),
       description: historyOnly
         ? t(
             'threads.deleteClosed',

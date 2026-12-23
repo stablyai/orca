@@ -1,5 +1,6 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
-import type { SidebarThread } from './thread-record'
+import { isUntitled, type SidebarThread } from './thread-record'
+import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -59,7 +60,15 @@ export function sidebarThreads(
       ? findIndexedRepoOwnerForHost(storeData.repos, worktree.repoId, owner)
       : (storeData.repoMap.get(worktree.repoId) ?? null)
     keys.add(paneKey)
-    const title = tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
+    const chat = !!chatPaneKeySessionId(paneKey)
+    const title = chat
+      ? tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
+      : terminalThreadTitle(
+          tab,
+          agentType,
+          paneEntry?.providerSession?.id,
+          storeData.generatedTitlesEnabled
+        )
     threads.push({
       tab,
       paneKey,
@@ -69,8 +78,8 @@ export function sidebarThreads(
       paneEntry,
       paneTitle: paneEntry
         ? paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
-        : title || newTitle,
-      untitledChat: !paneEntry && !title && !!chatPaneKeySessionId(paneKey),
+        : title || (chat ? newTitle : ''),
+      untitledChat: !paneEntry && !title && chat,
       currentAgentState: null,
       currentAgentEntry: null,
       latestTimestamp: paneEntry?.stateStartedAt ?? tab.createdAt,
@@ -156,6 +165,43 @@ export function sidebarThreads(
         !thread.events.some((event) => event.entry.orchestration)
     )
     .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
+}
+
+export function terminalThreadTitle(
+  tab: TerminalTab,
+  agentType: string,
+  sessionId: string | undefined,
+  generatedTitlesEnabled: boolean
+): string {
+  const sessionTitle = aiVaultTitleOfSession(tab.aiVaultTitle, agentType, sessionId)
+  if (sessionTitle?.kind === 'named') {
+    const named = sessionTitle.title.trim()
+    if (named) {
+      return named
+    }
+  }
+  if (generatedTitlesEnabled && tab.generatedTitle) {
+    return tab.generatedTitle
+  }
+  const title = tab.title.trim()
+  return title && title !== tab.defaultTitle?.trim() ? title : ''
+}
+
+export function threadRowTitle(
+  thread: Pick<SidebarThread, 'paneTitle' | 'untitledChat' | 'repo' | 'worktree'>,
+  names: { home?: string; untitled: string }
+): string {
+  const title = thread.paneTitle.trim()
+  if (title && (thread.untitledChat || !isUntitled(title, thread.untitledChat))) {
+    return title
+  }
+  return (
+    names.home?.trim() ||
+    thread.worktree.displayName?.trim() ||
+    thread.worktree.branch?.trim() ||
+    thread.repo?.displayName?.trim() ||
+    names.untitled
+  )
 }
 
 export function placeUntitledChat(

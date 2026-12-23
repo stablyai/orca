@@ -50,7 +50,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
-import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
+import { placeUntitledChat, sidebarThreads, threadRowTitle } from './sidebar-threads'
 
 const loadReopener = () => import('./reopen-thread')
 
@@ -65,12 +65,14 @@ export default function SidebarThreads({
   visible,
   standalone,
   projectsCollapsed,
+  projectsHidden = false,
   projectsFirst
 }: {
   onOpen: () => void
   visible: boolean
   standalone: boolean
   projectsCollapsed: boolean
+  projectsHidden?: boolean
   projectsFirst: boolean
 }) {
   const t = useTranslate()
@@ -138,15 +140,11 @@ export default function SidebarThreads({
     [bots, botsByHomeFolder, groupHomes, ancestors]
   )
   const names = useStructuredChatTabNames()
+  const newTitle = t('threads.untitled', 'New thread')
+  const homeTitle = t('threads.home', 'Home')
   const live = useMemo(
-    () =>
-      sidebarThreads(
-        { allThreads, storeData },
-        names,
-        t('threads.untitled', 'New thread'),
-        isBotWorkspace
-      ),
-    [allThreads, storeData, names, t, isBotWorkspace]
+    () => sidebarThreads({ allThreads, storeData }, names, newTitle, isBotWorkspace),
+    [allThreads, storeData, names, newTitle, isBotWorkspace]
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
   const { threads, doneThreads } = history
@@ -297,7 +295,7 @@ export default function SidebarThreads({
   return (
     <SidebarSectionSplit
       section="threads"
-      projectsCollapsed={standalone || botsFolded}
+      projectsCollapsed={standalone || botsFolded || (projectsCollapsed && !projectsHidden)}
       hideDivider={standalone}
       projectsFirst={projectsFirst}
       collapsed={folded}
@@ -339,6 +337,10 @@ export default function SidebarThreads({
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
             const done = Boolean(record?.done || record?.archived)
+            const rowTitle = threadRowTitle(thread, {
+              home: home ? homeTitle : undefined,
+              untitled: newTitle
+            })
             const action = done
               ? t('threads.reopen', 'Reopen thread')
               : t('threads.moveToDone', 'Move to Done')
@@ -364,7 +366,7 @@ export default function SidebarThreads({
                     <ThreadDoneButton
                       done={done}
                       label={action}
-                      title={thread.paneTitle.trim()}
+                      title={rowTitle}
                       onClick={(event) => {
                         if (event.detail === 0 && document.activeElement === event.currentTarget) {
                           focusAfterMove.current = event.currentTarget
@@ -383,7 +385,7 @@ export default function SidebarThreads({
                 action={action}
                 onToggle={canToggle ? toggleDone : undefined}
                 disabled={!!deleting}
-                onDelete={() => void deleteThread(thread)}
+                onDelete={() => void deleteThread(thread, rowTitle)}
               >
                 {card}
               </ThreadMenu>

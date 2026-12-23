@@ -5,6 +5,8 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useThreadDisplay } from './ThreadDisplayMenu'
+import { isUntitled } from './thread-record'
+import { threadRowTitle } from './sidebar-threads'
 import { Button } from '@/components/ui/button'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -86,21 +88,35 @@ export const ThreadCard = memo(function ThreadCard({
     (now) => (showTime ? formatUiShortTimeAgo(thread.latestTimestamp, locale, now) : ''),
     showTime
   )
+  const untitled = t('threads.untitled', 'New thread')
+  const homeTitle = t('threads.home', 'Home')
   const project = thread.repo?.displayName
   const workspace = home
-    ? t('threads.home', 'Home')
+    ? homeTitle
     : thread.worktree.displayName?.trim() || thread.worktree.branch?.trim()
-  const taskTitle =
-    thread.paneTitle.trim() || workspace || project || t('threads.untitled', 'New thread')
-  const location = [project, workspace !== project && workspace].filter(Boolean).join(' · ')
-  const badgeRepo = display.projectBadge && thread.repo
-  const showProject = display.projectName || (display.workspaceName && !workspace)
-  const subtitle = [
-    showProject && project,
-    display.workspaceName && !home && (!showProject || workspace !== project) && workspace
+  const taskTitle = threadRowTitle(thread, { home: home ? homeTitle : undefined, untitled })
+  const titled =
+    Boolean(thread.paneTitle.trim()) &&
+    (thread.untitledChat || !isUntitled(thread.paneTitle, thread.untitledChat))
+  const repeats = (text: string | undefined) => Boolean(text) && !titled && text === taskTitle
+  const location = [
+    !repeats(project) && project,
+    !repeats(workspace) && workspace !== project && workspace
   ]
     .filter(Boolean)
     .join(' · ')
+  const badgeRepo = display.projectBadge && thread.repo
+  const showProject = Boolean(
+    project && !repeats(project) && (display.projectName || (display.workspaceName && !workspace))
+  )
+  const showWorkspace = Boolean(
+    display.workspaceName &&
+    !home &&
+    workspace &&
+    !repeats(workspace) &&
+    (!showProject || workspace !== project)
+  )
+  const subtitle = [showProject && project, showWorkspace && workspace].filter(Boolean).join(' · ')
   const pending = !thread.latestEvent && !thread.currentAgentState && !thread.paneEntry
   const status = thread.saved?.pendingClose
     ? t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')

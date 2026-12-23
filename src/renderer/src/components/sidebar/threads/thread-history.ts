@@ -5,6 +5,7 @@ import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
+  isUntitled,
   pendingLaunchForPane,
   migrateThreadKeys,
   mergeThread,
@@ -124,14 +125,17 @@ export function useThreadHistory(
       }
       records.set(row.pane, record)
       const list = record.done ? doneThreads : threads
+      const savedTitle =
+        Boolean(record.title) &&
+        record.title !== thread.paneTitle &&
+        !isUntitled(record.title, record.untitled)
       list.push(
         record.at === thread.latestTimestamp && record.title === thread.paneTitle
           ? thread
           : {
               ...thread,
               latestTimestamp: record.at,
-              paneTitle: record.title,
-              ...(record.title !== thread.paneTitle && { untitledChat: false })
+              ...(savedTitle && { paneTitle: record.title, untitledChat: false })
             }
       )
     }

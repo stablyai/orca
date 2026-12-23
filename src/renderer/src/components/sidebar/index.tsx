@@ -162,11 +162,14 @@ function Sidebar({
   const threadsEnabled = !setScoped && sectionsVisible.threads
   const threadsShown = mainList && sectionsVisible.threads
   const projectsHidden = mainList && !sectionsVisible.projects
-  const projectsCollapsed = useAppStoreKey(
+  const folds = useAppStoreKey(
     'collapsedGroups',
-    (groups) => projectsHidden || (botsShown && groups.has(PROJECTS_SECTION_GROUP_KEY))
+    (g) => (g.has(PROJECTS_SECTION_GROUP_KEY) ? 1 : 0) | (g.has('threads-section') ? 2 : 0)
   )
+  const projectsCollapsed = projectsHidden || (botsShown && Boolean(folds & 1))
   const botsOnly = projectsHidden && !threadsShown
+  const threadsFill = !projectsHidden && threadsShown && !(folds & 2)
+  const threadsAboveBots = sectionOrder.indexOf('threads') < sectionOrder.indexOf('bots')
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -180,10 +183,10 @@ function Sidebar({
     botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded()) ? (
       <SidebarBotsSplit
         key="bots"
-        projectsCollapsed={projectsCollapsed}
+        projectsCollapsed={projectsCollapsed && !threadsFill}
         projectsHidden={projectsHidden}
         standalone={botsOnly}
-        projectsFirst={sidebarProjectsFirst}
+        projectsFirst={threadsFill ? threadsAboveBots : sidebarProjectsFirst}
       >
         <SidebarLoadingBoundary section="bots">
           <MainSidebarBotsSection.WithFallback
@@ -287,6 +290,7 @@ function Sidebar({
         onOpen={closeWorkspaceBoard}
         standalone={projectsHidden && !botsShown}
         projectsCollapsed={projectsCollapsed}
+        projectsHidden={projectsHidden}
         projectsFirst={
           sectionOrder.indexOf(projectsCollapsed ? 'bots' : 'projects') <
           sectionOrder.indexOf('threads')
