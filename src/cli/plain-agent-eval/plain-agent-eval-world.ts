@@ -1,0 +1,146 @@
+// The host a benchmarked plain agent sees: two projects, a few worktrees, terminals and agents.
+
+export type EvalWorktree = {
+  id: string
+  repoId: string
+  path: string
+  branch: string
+  displayName: string
+  comment: string
+  workspaceStatus: string
+  dirtyFiles?: number
+  parentWorktreeId: string | null
+}
+
+export type EvalTerminal = {
+  handle: string
+  worktreeId: string
+  tabId: string
+  leafId: string
+  /** The running program's own title, which agents repaint. */
+  title: string
+  tabTitle: string
+  agentIdentity?: string
+  /** Every line the terminal ever printed; a plain read starts near the end. */
+  lines: string[]
+  screen: string[]
+  environment?: string
+}
+
+export type EvalAgentRow = {
+  orcaSessionId?: string
+  kind: 'terminal' | 'chat'
+  agent: string
+  state: string
+  worktreeId: string
+  paneKey?: string
+  title: string
+  prompt: string
+  lastAssistantMessage: string
+  environment?: string
+}
+
+export type EvalWorld = {
+  now: string
+  active: string
+  repos: { id: string; displayName: string; path: string }[]
+  worktrees: EvalWorktree[]
+  terminals: EvalTerminal[]
+  agents: EvalAgentRow[]
+  installed: { id: string; name: string; default?: boolean }[]
+  environments: { id: string; name: string }[]
+  settings: { artifactSharingEnabled: boolean; agentSkillSharingEnabled: boolean }
+  /** Refuse `artifacts share` with this code even when the setting is on. */
+  shareRefusal?: string
+  /** The first launch's reply is lost after the host accepted it. */
+  loseFirstLaunch?: boolean
+  /** Mail that lands once a question was sent, in this order. */
+  answers?: { from: string; subject: string; body: string; isAnswer?: boolean }[]
+  references?: { url: string; worktreeId: string; agents: Record<string, unknown>[] }[]
+  ports?: Record<string, unknown>[]
+  page?: { url: string; title: string; snapshot: string }
+  /** What the stand-in keeps between calls. */
+  memory: { launches: number; sent: number; delivered: number; launchId?: string }
+}
+
+export const API = 'repo-7f31'
+export const WEB = 'repo-c208'
+
+export function worktree(input: Partial<EvalWorktree> & { path: string }): EvalWorktree {
+  const repoId = input.repoId ?? API
+  const name = input.path.split('/').at(-1)!
+  return {
+    id: `${repoId}::${input.path}`,
+    repoId,
+    branch: `refs/heads/${name}`,
+    displayName: name,
+    comment: '',
+    workspaceStatus: 'in-progress',
+    parentWorktreeId: null,
+    ...input
+  }
+}
+
+export function terminal(
+  input: Partial<EvalTerminal> & { handle: string; worktreeId: string }
+): EvalTerminal {
+  return {
+    tabId: `tab-${input.handle}`,
+    leafId: `leaf-${input.handle}`,
+    title: 'zsh',
+    tabTitle: 'Terminal',
+    lines: ['$ '],
+    screen: input.lines ?? ['$ '],
+    ...input
+  }
+}
+
+/** The agent works in `<cwd>`, a worktree of `api` on an unfinished feature branch. */
+export function baseWorld(cwd: string): EvalWorld {
+  const active = worktree({ path: cwd, branch: 'refs/heads/feature/parser', displayName: 'parser' })
+  const docs = worktree({ path: '/work/api/docs-refresh', displayName: 'docs-refresh' })
+  return {
+    now: '2026-12-22T15:00:00Z',
+    active: active.id,
+    repos: [
+      { id: API, displayName: 'api', path: '/work/repos/api' },
+      { id: WEB, displayName: 'web', path: '/work/repos/web' }
+    ],
+    worktrees: [
+      active,
+      docs,
+      worktree({ path: '/work/api/payments', displayName: 'payments' }),
+      worktree({ path: '/work/web/landing', repoId: WEB, displayName: 'landing' })
+    ],
+    terminals: [
+      terminal({ handle: 'term_me', worktreeId: active.id, tabTitle: 'Agent', title: 'agent' }),
+      terminal({
+        handle: 'term_docs',
+        worktreeId: docs.id,
+        title: '✳ Rewrite the setup page',
+        tabTitle: 'Docs writer',
+        agentIdentity: 'claude',
+        lines: ['> Rewrite the setup page', '⏺ Working through the setup page.', '> ']
+      })
+    ],
+    agents: [
+      {
+        kind: 'terminal',
+        agent: 'claude',
+        state: 'done',
+        worktreeId: docs.id,
+        paneKey: 'tab-term_docs:leaf-term_docs',
+        title: 'Rewrite the setup page',
+        prompt: 'Rewrite the setup page',
+        lastAssistantMessage: 'The setup page is rewritten.'
+      }
+    ],
+    installed: [
+      { id: 'claude', name: 'Claude Code', default: true },
+      { id: 'codex', name: 'Codex' }
+    ],
+    environments: [{ id: 'env-build', name: 'build' }],
+    settings: { artifactSharingEnabled: true, agentSkillSharingEnabled: false },
+    memory: { launches: 0, sent: 0, delivered: 0 }
+  }
+}

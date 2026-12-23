@@ -55,6 +55,13 @@ const NON_UNIT_TEST_RUNNERS = [
     mirrors: ["'src/cli/bot-orchestration-eval/*.eval.ts'"]
   },
   {
+    name: 'plain agent eval (vitest run --config config/vitest.plain-agent-eval.config.ts)',
+    manual: true,
+    include: ['src/cli/plain-agent-eval/*.eval.ts'],
+    sources: ['config/vitest.plain-agent-eval.config.ts'],
+    mirrors: ["'src/cli/plain-agent-eval/*.eval.ts'"]
+  },
+  {
     name: 'bots chat-tree bench (node tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-bench.mjs)',
     manual: true,
     include: ['tests/tools/benchmarks/bot-chat-tree/*-benchmark.ts'],

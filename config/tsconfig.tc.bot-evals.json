@@ -5,6 +5,7 @@
   "include": [
     "../src/cli/bot-automation-eval/**/*",
     "../src/cli/bot-orchestration-eval/**/*",
+    "../src/cli/plain-agent-eval/**/*",
     "../src/shared/**/*"
   ],
   "exclude": [
