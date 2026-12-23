@@ -16,7 +16,7 @@ import type {
   WindowOwnershipPersistencePort,
   WindowOwnershipWindowPort
 } from '../../runtime/window-ownership/window-ownership-ports'
-import { workspaceRefForClaim } from '../../runtime/window-ownership/window-ownership-validation'
+import { workspaceRefForClaim } from '../../runtime/window-ownership/window-arrival-front'
 import {
   appWindowByKey,
   fullAppWindows,

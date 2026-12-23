@@ -388,6 +388,9 @@ describe('createDesktopWindowHost without OrcaRuntimeService', () => {
       expect(sent()).toEqual({ ...home, foldsByWindow: { 'win-sec-1': left } })
       host.windows.broadcastChanged(home)
       expect(sent()).toEqual(home)
+
+      host.windows.selectWorkspace?.(MAIN_WINDOW_KEY, { hostId: HOST, workspaceKey: WS_1 })
+      expect(sent()).toMatchObject({ worktreeId: WS_1, keepFolds: true })
     } finally {
       host.dispose()
     }
