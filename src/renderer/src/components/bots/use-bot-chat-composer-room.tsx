@@ -8,7 +8,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBots, useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import {
   botMentionServer,
   crossHostBotMentionToken,
@@ -56,7 +56,7 @@ export function useBotChatComposerRoom(
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
-  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null)
+  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null, 'roster')
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
@@ -191,8 +191,10 @@ export function BotWorkspaceChatRoom({
   children: ReactNode
 }): React.JSX.Element {
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
-  const bots = useBots(useBotsEnabled() && hostId !== null)
-  const hostBots = useMemo(() => bots.filter((bot) => bot.hostId === hostId), [bots, hostId])
+  const hostBots = useHostBots(
+    hostId ?? LOCAL_EXECUTION_HOST_ID,
+    useBotsEnabled() && hostId !== null
+  )
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
   const picker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
   const room = useBotChatComposerRoom(workspaceId ?? undefined, hostId, picker.selfId !== null)
