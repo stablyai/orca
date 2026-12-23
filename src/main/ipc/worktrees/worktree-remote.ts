@@ -2181,7 +2181,7 @@ async function performLocalWorktreeCreate(
         setup = await createSetupRunnerScript(
           repo,
           worktreePath,
-          setupScript,
+          anchorSetupScript ? { script: setupScript, anchor: anchorSetupScript } : setupScript,
           localWorktreeGitOptionArgs[0],
           await resolveSetupRunnerShellAsync(settings),
           createdYamlHooks?.setupAgentStartupPolicy
