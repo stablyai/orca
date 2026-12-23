@@ -1422,7 +1422,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR odaklı",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Önizleme",
+        "sampleTitle": "Ödeme toplamını düzelt",
+        "sampleAgentMessage": "Toplamlar artık vergiyi içeriyor"
       },
       "warpThemes": {
         "couldNotReadFile": "Dosya okunamadı.",
@@ -13290,7 +13293,7 @@
             },
             "worktreeCardStyle": {
               "title": "Kart stili",
-              "description": "Çalışma alanı kartlarının kenar çubuğunda nasıl görüneceğini seçin."
+              "description": "Çalışma alanı kartlarının görünümü."
             },
             "appRail": {
               "title": "Uygulama çubuğu",

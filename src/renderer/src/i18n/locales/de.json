@@ -1422,7 +1422,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR-fokussiert",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Vorschau",
+        "sampleTitle": "Checkout-Summe korrigieren",
+        "sampleAgentMessage": "Summen enthalten jetzt Steuern"
       },
       "warpThemes": {
         "couldNotReadFile": "Datei konnte nicht gelesen werden.",
@@ -13300,7 +13303,7 @@
             },
             "worktreeCardStyle": {
               "title": "Kartenstil",
-              "description": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen."
+              "description": "So sehen Arbeitsbereichskarten aus."
             },
             "appRail": {
               "title": "App-Leiste",
