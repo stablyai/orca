@@ -1,0 +1,128 @@
+import { BrowserWindow } from 'electron'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import type { MainWindowLoadObserver } from '../main-window/main-window-contracts'
+import { installMainWindowFocusLifecycle } from '../main-window/main-window-focus-lifecycle'
+
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  return {
+    app: { isPackaged: true },
+    ipcMain: new EventEmitter(),
+    BrowserWindow: class extends EventEmitter {
+      webContents = Object.assign(new EventEmitter(), { id: 1 })
+      isDestroyed() {
+        return false
+      }
+    }
+  }
+})
+vi.mock('../../dock/unread-dock-badge-coordinator', () => ({ dropUnreadDockBadgeWindow() {} }))
+
+async function recover(reason: 'launch-failed' | 'crashed') {
+  vi.useFakeTimers()
+  const window = new BrowserWindow({ show: false })
+  const { webContents } = window
+  const state = { closed: false, quitting: false }
+  vi.spyOn(window, 'isDestroyed').mockImplementation(() => state.closed)
+  const loads: MainWindowLoadObserver[] = []
+  const outcomes: string[] = []
+  const prompts: string[] = []
+  const lifecycle = installMainWindowFocusLifecycle({
+    mainWindow: window,
+    rendererWebContentsId: 1,
+    isWindowClosing: () => false,
+    reloadMainWindow: (observer) => loads.push(observer),
+    opts: {
+      getIsQuitting: () => state.quitting,
+      onRecoveryReloadOutcome: ({ status }) => outcomes.push(status),
+      onRendererRecoveryExhausted: ({ cause }) => prompts.push(cause ?? '')
+    }
+  })
+  onTestFinished(() => {
+    lifecycle.dispose()
+    vi.useRealTimers()
+  })
+  const gone = () =>
+    webContents.emit(
+      'render-process-gone',
+      {},
+      { reason, exitCode: reason === 'launch-failed' ? 18 : 5 }
+    )
+  gone()
+  await vi.dynamicImportSettled()
+  await vi.advanceTimersByTimeAsync(250)
+  return { loads, outcomes, prompts, gone, lifecycle, state }
+}
+
+it.each(['launch-failed', 'crashed'] as const)(
+  'lets a posted %s own recovery after ERR_FAILED',
+  async (reason) => {
+    const { loads, outcomes, prompts, gone } = await recover(reason)
+    loads[0]!.onError!(new Error('ERR_FAILED'))
+    setImmediate(gone)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(outcomes).toEqual(['failed'])
+    expect(loads).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(reason === 'launch-failed' ? 1000 : 250)
+    expect(loads).toHaveLength(2)
+    expect(prompts).toEqual([])
+  }
+)
+
+it('retains the bounded fallback across resume when no death follows', async () => {
+  const { loads, outcomes, prompts, lifecycle } = await recover('launch-failed')
+  loads[0]!.onError!(new Error('ERR_FAILED'))
+  lifecycle.notifySystemResume()
+  await vi.advanceTimersByTimeAsync(250)
+  loads[0]!.onLoaded!()
+  loads[1]!.onError!(new Error('ERR_FAILED'))
+  expect(prompts).toEqual([])
+  await vi.advanceTimersByTimeAsync(250)
+  expect(outcomes).toEqual(['failed', 'failed'])
+  expect(prompts).toEqual(['reload-stalled'])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it.each(['closed', 'quitting', 'dispose', 'loaded'] as const)(
+  'cancels deferred recovery on %s',
+  async (stop) => {
+    const { loads, prompts, state, lifecycle } = await recover('launch-failed')
+    loads[0]!.onError!(new Error('ERR_FAILED'))
+    if (stop === 'dispose') {
+      lifecycle.dispose()
+    } else if (stop === 'loaded') {
+      loads[0]!.onLoaded!()
+    } else {
+      state[stop] = true
+    }
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(loads).toHaveLength(1)
+    expect(prompts).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  }
+)
+
+it('allows only the launch prompt when the last backoff fails', async () => {
+  const { loads, prompts, gone } = await recover('launch-failed')
+  for (const delay of [1000, 2000, 4000, 8000, 15000, 30000, 60000, 250]) {
+    loads.at(-1)!.onError!(new Error('ERR_FAILED'))
+    setImmediate(gone)
+    await vi.advanceTimersByTimeAsync(delay)
+  }
+  expect(loads).toHaveLength(8)
+  expect(prompts).toEqual(['launch-failed'])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('leaves an open crash prompt in charge when the outstanding load rejects', async () => {
+  const { loads, prompts, gone } = await recover('crashed')
+  for (let i = 0; i < 3; i++) {
+    gone()
+    await vi.advanceTimersByTimeAsync(250)
+  }
+  loads[2]!.onError!(new Error('ERR_FAILED'))
+  await vi.advanceTimersByTimeAsync(250)
+  expect(prompts).toEqual(['crash-loop'])
+  expect(loads).toHaveLength(3)
+  expect(vi.getTimerCount()).toBe(0)
+})
