@@ -83,7 +83,7 @@ export function TerminalWindowSection({
           )}
           description={t(
             'auto.components.settings.TerminalWindowSection.809f37738d',
-            'Controls the transparency of the terminal background. 1 is fully opaque, 0 is fully transparent.'
+            '0 is fully transparent and 1 is opaque.'
           )}
           value={settings.terminalBackgroundOpacity ?? 1}
           defaultValue={1}
@@ -131,7 +131,7 @@ export function TerminalWindowSection({
         title={t('auto.components.settings.TerminalWindowSection.2d8a13cabd', 'Horizontal padding')}
         description={t(
           'auto.components.settings.TerminalWindowSection.25e2f8e8e1',
-          'Horizontal padding around the terminal grid in pixels.'
+          'Space on each side of the terminal, in pixels.'
         )}
         keywords={searchKeywords(
           [
@@ -163,7 +163,7 @@ export function TerminalWindowSection({
         title={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
         description={t(
           'auto.components.settings.TerminalWindowSection.1846f6ee6a',
-          'Vertical padding around the terminal grid in pixels.'
+          'Space above and below the terminal, in pixels.'
         )}
         keywords={searchKeywords(
           [
@@ -262,6 +262,8 @@ export function TerminalWindowSection({
             />
           </button>
           <div
+            aria-hidden={!colorOverridesExpanded}
+            inert={!colorOverridesExpanded}
             className={`grid overflow-hidden transition-all duration-300 ease-out ${
               colorOverridesExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
             }`}

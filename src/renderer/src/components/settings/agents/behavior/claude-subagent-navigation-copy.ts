@@ -5,14 +5,14 @@ import { searchKeywords } from '../../search/settings-search-keywords'
 export function getClaudeSubagentNavigationTitle(t: Translate = translate): string {
   return t(
     'auto.components.settings.claudeSubagentNavigation.title',
-    'Claude CLI subagent navigation'
+    'Claude CLI subagent shortcuts'
   )
 }
 
 export function getClaudeSubagentNavigationDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.claudeSubagentNavigation.description',
-    'Click a Claude CLI subagent in the sidebar to open it in its terminal. Uses a small Orca plugin in Claude CLI terminals only. Turn off to stop loading it.'
+    'Open subagents from the sidebar with Orca’s Claude CLI plugin.'
   )
 }
 
@@ -23,7 +23,7 @@ export function getClaudeSubagentNavigationHelpLabel(t: Translate = translate): 
 export function getClaudeSubagentNavigationHelpTooltip(t: Translate = translate): string {
   return t(
     'auto.components.settings.claudeSubagentNavigation.helpTooltip',
-    'To open subagents from the sidebar, Orca loads a small local plugin in new Claude CLI terminals and adds a shortcut to Claude’s keybindings. Needs Claude 2.1.300+ and Agent status hooks; shortcuts you delete stay deleted.'
+    'Orca loads a local plugin in new Claude CLI terminals and adds a shortcut. Requires Claude 2.1.300+ and Agent status hooks. Deleted shortcuts stay deleted.'
   )
 }
 
