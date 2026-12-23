@@ -96,7 +96,7 @@ function closeInitialRootWatch(root: RuntimeRootWatch, error: unknown): void {
   root.subscribers.clear()
 }
 
-function shouldRetryInitialWatch(error: unknown): boolean {
+function shouldRetryWatchInstall(error: unknown): boolean {
   return (
     isWatcherProcessFailure(error) &&
     error.code !== 'entry_missing' &&
@@ -156,10 +156,10 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean):
   })
 }
 
-async function startInitialRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
+async function installRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean): Promise<void> {
   for (let attempt = 0; attempt < RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS; attempt++) {
     try {
-      await subscribeRuntimeRootWatch(root, attempt > 0)
+      await subscribeRuntimeRootWatch(root, recovering || attempt > 0)
       return
     } catch (error) {
       if (retryAfterWatchLimit(root, error, resubscribeRuntimeRootWatch)) {
@@ -168,9 +168,8 @@ async function startInitialRuntimeRootWatch(root: RuntimeRootWatch): Promise<voi
       if (
         root.closed ||
         attempt + 1 >= RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS ||
-        !shouldRetryInitialWatch(error)
+        !shouldRetryWatchInstall(error)
       ) {
-        closeInitialRootWatch(root, error)
         throw error
       }
     }
@@ -187,16 +186,14 @@ function recoverRuntimeRootWatch(root: RuntimeRootWatch, failedGeneration: numbe
 }
 
 function resubscribeRuntimeRootWatch(root: RuntimeRootWatch): void {
-  const recovery = subscribeRuntimeRootWatch(root, true).catch((error: unknown) => {
+  const recovery = installRuntimeRootWatch(root, true).catch((error: unknown) => {
     if (root.closed) {
       throw error
     }
-    if (!retryAfterWatchLimit(root, error, resubscribeRuntimeRootWatch)) {
-      terminateRootWatch(
-        root,
-        error instanceof Error ? error : new Error('file watcher recovery failed')
-      )
-    }
+    terminateRootWatch(
+      root,
+      error instanceof Error ? error : new Error('file watcher recovery failed')
+    )
   })
   root.startWaiters = new PromiseSettlementWaiters(recovery)
 }
@@ -216,7 +213,12 @@ function createRuntimeRootWatch(rootPath: string): RuntimeRootWatch {
     rewatchNow: null
   }
   runtimeRootWatches.set(rootPath, root)
-  root.startWaiters = new PromiseSettlementWaiters(startInitialRuntimeRootWatch(root))
+  root.startWaiters = new PromiseSettlementWaiters(
+    installRuntimeRootWatch(root, false).catch((error: unknown) => {
+      closeInitialRootWatch(root, error)
+      throw error
+    })
+  )
   return root
 }
 

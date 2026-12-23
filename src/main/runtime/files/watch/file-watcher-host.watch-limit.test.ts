@@ -23,6 +23,11 @@ const watchLimit = new WatcherProcessFailure(
   'subscription',
   'subscribe_failed'
 )
+const crawlTimeout = new WatcherProcessFailure(
+  'file watcher subscribe timed out',
+  'subscription',
+  'subscribe_timeout'
+)
 const overflow: FsChangeEvent[] = [{ kind: 'overflow', absolutePath: '/repo' }]
 
 describe('runtime file watch on a host that hits the inotify watch limit', () => {
@@ -123,6 +128,24 @@ describe('runtime file watch on a host that hits the inotify watch limit', () =>
     await Promise.all([closeFirst(), closeSecond(), closeThird(), closeFourth()])
     expect(unsubscribe).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['timer', 'join'])(
+    'tries the rewatch again when its first crawl times out (%s)',
+    async (trigger) => {
+      subscribeMock.mockRejectedValueOnce(watchLimit).mockRejectedValueOnce(crawlTimeout)
+      const closers = [await watch()]
+      if (trigger === 'timer') {
+        await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      } else {
+        closers.push(await watch())
+      }
+
+      expect(subscribeMock).toHaveBeenCalledTimes(3)
+      expect(batches).toEqual(closers.map(() => overflow))
+      expect(onTerminalError).not.toHaveBeenCalled()
+      await Promise.all(closers.map((close) => close()))
+    }
+  )
 
   it.each([
     ['the last subscriber leaves', async (close: () => Promise<void>) => close()],
