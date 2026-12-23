@@ -75,7 +75,9 @@ export function createRepoOrderingActions(
                   { timeoutMs: 15_000 }
                 )
               } finally {
-                endReorder()
+                if (endReorder()) {
+                  void get().fetchRuntimeEnvironmentRepos(target.environmentId)
+                }
               }
             })
           ),

@@ -8,10 +8,19 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import {
+  applyManualRepoOrder,
+  getManualRepoOrder
+} from '../../../../shared/repository/manual-repo-order'
+import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import type { FetchedRepoCatalog } from './repo-catalog-merge'
 
-type HostReorderState = { pending: number; epoch: number }
+type HostReorderState = {
+  pending: number
+  epoch: number
+  /** A list was requested while a reorder was pending, so its order went unused. */
+  skippedList: boolean
+}
 
 const reorderStateByStore = new WeakMap<() => AppState, Map<string, HostReorderState>>()
 
@@ -23,23 +32,33 @@ function getHostReorderState(get: () => AppState, hostId: string): HostReorderSt
   }
   let state = byHost.get(hostId)
   if (!state) {
-    state = { pending: 0, epoch: 0 }
+    state = { pending: 0, epoch: 0, skippedList: false }
     byHost.set(hostId, state)
   }
   return state
 }
 
-/** Marks a reorder this client sends to a server; call the returned function once the server answers. */
-export function beginRuntimeHostReorder(get: () => AppState, hostId: string): () => void {
+/**
+ * Marks a reorder this client sends to a server; call the returned function once the server answers.
+ * It returns true when a list requested meanwhile went unused: that list may have held another
+ * client's later order, so the server must be read again.
+ */
+export function beginRuntimeHostReorder(get: () => AppState, hostId: string): () => boolean {
   const state = getHostReorderState(get, hostId)
   state.pending += 1
   state.epoch += 1
   let ended = false
   return () => {
-    if (!ended) {
-      ended = true
-      state.pending -= 1
+    if (ended) {
+      return false
     }
+    ended = true
+    state.pending -= 1
+    if (state.pending > 0 || !state.skippedList) {
+      return false
+    }
+    state.skippedList = false
+    return true
   }
 }
 
@@ -49,7 +68,11 @@ export function readRuntimeHostOrderEpoch(get: () => AppState, hostId: string): 
   if (!state) {
     return 0
   }
-  return state.pending > 0 ? undefined : state.epoch
+  if (state.pending > 0) {
+    state.skippedList = true
+    return undefined
+  }
+  return state.epoch
 }
 
 function isRuntimeHostOrderCurrent(
@@ -93,45 +116,29 @@ export function adoptHostRepoOrder(
   return next
 }
 
-/** Rewrites a saved order so one host's entries follow `repos`, reusing the positions those entries hold. */
-export function withHostRepoOrder(
+/** Rewrites a saved order so it replays to `repos`; entries of projects not loaded keep their places. */
+export function withDisplayedRepoOrder(
   order: ManualRepoOrderEntry[],
-  repos: readonly Repo[],
-  hostId: ExecutionHostId
+  repos: readonly Repo[]
 ): ManualRepoOrderEntry[] {
   // Why: an empty saved order leaves the store's row order in charge, and that row order already moved.
   if (order.length === 0) {
     return order
   }
-  const hostRepoIds = repos
-    .filter((repo) => getRepoExecutionHostId(repo) === hostId)
-    .map((repo) => repo.id)
-  const present = new Set(hostRepoIds)
-  const ranked = new Set<string>()
-  const slots: number[] = []
-  const next = [...order]
-  order.forEach((entry, index) => {
-    if (entry.hostId === hostId && present.has(entry.repoId)) {
-      ranked.add(entry.repoId)
-      slots.push(index)
-    }
-  })
-  // Rows the saved order never ranked sort last, so they take new places at its end.
-  for (const repoId of hostRepoIds) {
-    if (!ranked.has(repoId)) {
-      slots.push(next.length)
-      next.push({ hostId, repoId })
-    }
-  }
-  let changed = next.length !== order.length
-  hostRepoIds.forEach((repoId, index) => {
-    const slot = slots[index]
-    if (next[slot].repoId !== repoId || next[slot].hostId !== hostId) {
-      next[slot] = { hostId, repoId }
-      changed = true
-    }
-  })
-  return changed ? next : order
+  const keyOf = (entry: ManualRepoOrderEntry): string =>
+    getRepoHostIdentityForParts(entry.repoId, entry.hostId)
+  const displayed = getManualRepoOrder(repos)
+  const displayedKeys = new Set(displayed.map(keyOf))
+  let used = 0
+  const next = order.map((entry) =>
+    displayedKeys.has(keyOf(entry)) ? (displayed[used++] ?? entry) : entry
+  )
+  // Rows the saved order never ranked, of any host, sort last until they are ranked here.
+  next.push(...displayed.slice(used))
+  return next.length === order.length &&
+    next.every((entry, index) => keyOf(entry) === keyOf(order[index]))
+    ? order
+    : next
 }
 
 /**
@@ -161,7 +168,7 @@ export function orderFetchedCatalogRepos(args: {
   if (adopted === ordered) {
     return { repos: ordered }
   }
-  const manualRepoOrder = withHostRepoOrder(args.manualRepoOrder, adopted, hostId)
+  const manualRepoOrder = withDisplayedRepoOrder(args.manualRepoOrder, adopted)
   return manualRepoOrder === args.manualRepoOrder
     ? { repos: adopted }
     : { repos: adopted, manualRepoOrder }

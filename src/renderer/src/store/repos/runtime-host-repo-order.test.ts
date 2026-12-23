@@ -5,6 +5,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { createTestStore } from '../testing/app-store-test-fixture'
@@ -17,14 +18,17 @@ const SERVER = toRuntimeExecutionHostId('macmini')
 type FakeServer = {
   order: string[]
   gate: Promise<void> | null
+  beforeReorderAnswer: (() => Promise<void>) | null
   hostId: ExecutionHostId
   row: (id: string, executionHostId: ExecutionHostId) => Repo
 }
 
-// The server's saved project order, and a gate that holds its next list answer back.
+// The server's saved project order, a gate that holds its next list answer back, and what happens
+// between saving a reorder and answering it.
 const server = vi.hoisted((): FakeServer => ({
   order: [],
   gate: null,
+  beforeReorderAnswer: null,
   hostId: 'local',
   row(id, executionHostId) {
     return {
@@ -60,6 +64,7 @@ vi.mock('../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
       throw new Error(`unexpected server call ${method}`)
     }
     server.order = [...params.orderedIds]
+    await server.beforeReorderAnswer?.()
     return { status: 'applied' }
   }
 }))
@@ -81,6 +86,7 @@ describe('a server’s project order on a client of that server', () => {
   beforeEach(() => {
     server.hostId = SERVER
     server.gate = null
+    server.beforeReorderAnswer = null
     saved.length = 0
     vi.stubGlobal('api', {
       ui: {
@@ -145,5 +151,42 @@ describe('a server’s project order on a client of that server', () => {
 
     expect(store.getState().repos.map((repo) => repo.id)).toEqual(['c', 'a', 'b'])
     expect(server.order).toEqual(['c', 'a', 'b'])
+  })
+
+  it('saves an order that puts a project it never ranked back where it is shown', async () => {
+    const store = createTestStore()
+    // `mine` and then `b` were added after the last drag, so the saved order has neither.
+    const order = [entry('a', SERVER), entry('c', SERVER)]
+    const shown = [...order, entry('mine', LOCAL_EXECUTION_HOST_ID), entry('b', SERVER)]
+    store.setState({
+      repos: shown.map(({ repoId, hostId }) => server.row(repoId, hostId)),
+      manualRepoOrder: order
+    })
+    server.order = ['b', 'a', 'c']
+
+    await store.getState().fetchRuntimeEnvironmentRepos('macmini')
+
+    const { repos, manualRepoOrder } = store.getState()
+    expect(repos.map((repo) => repo.id)).toEqual(['b', 'a', 'mine', 'c'])
+    expect(applyManualRepoOrder(repos.toReversed(), manualRepoOrder)).toEqual(repos)
+  })
+
+  it('takes the order another client saved while the server had not yet answered its own drag', async () => {
+    const store = createTestStore()
+    const order = [entry('a', SERVER), entry('b', SERVER), entry('c', SERVER)]
+    store.setState({
+      repos: order.map(({ repoId, hostId }) => server.row(repoId, hostId)),
+      manualRepoOrder: order
+    })
+    server.beforeReorderAnswer = async () => {
+      server.order = ['b', 'c', 'a']
+      await store.getState().fetchRuntimeEnvironmentRepos('macmini')
+    }
+
+    await store.getState().reorderRepos(['c', 'a', 'b'])
+
+    await vi.waitFor(() =>
+      expect(store.getState().repos.map((repo) => repo.id)).toEqual(['b', 'c', 'a'])
+    )
   })
 })
