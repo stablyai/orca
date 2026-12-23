@@ -61,6 +61,14 @@ export function createClaimService(
   const lost = (ref: ClaimRef): EngineError =>
     new EngineError('claim-lost', `Claim ${ref.claimNumber} on ${ref.ticketId} is no longer held`)
 
+  /** Asked after the claim is written: from then on a removal waits for this transaction. */
+  const isRemoved = async (tx: Queryable, machineId: Id): Promise<boolean> => {
+    const rows = await tx.query('SELECT 1 FROM machines WHERE id = $1 AND removed_at IS NULL', [
+      machineId
+    ])
+    return rows.length === 0
+  }
+
   const extend = (actor: Actor, ref: ClaimRef): Promise<Claim> =>
     context.db.transaction(async (tx) => {
       const held = await find(tx, actor, ref)
@@ -83,7 +91,7 @@ export function createClaimService(
         [ref.ticketId, ref.leaseId, ref.claimNumber, leaseEnd(await readNow(tx))]
       )
       const held = version === null ? null : await find(tx, actor, ref)
-      if (version === null || !held) {
+      if (version === null || !held || (await isRemoved(tx, held.machine_id))) {
         throw lost(ref)
       }
       // Rolls back the renewal: a finished ticket must not carry a live claim again.
@@ -178,6 +186,9 @@ export function createClaimService(
            RETURNING ${COLUMNS}`,
           [ticketId, machineId, randomUUID(), claim_number, leaseEnd(await readNow(tx))]
         )
+        if (await isRemoved(tx, machineId)) {
+          throw new EngineError('not-found', `No machine ${machineId}`)
+        }
         await context.events.append(tx, {
           ticketId,
           author: actor,

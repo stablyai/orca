@@ -7,7 +7,8 @@ import {
   type Actor,
   type Database,
   type EngineContext,
-  type EventStore
+  type EventStore,
+  type Queryable
 } from '../contracts'
 import {
   createTemporaryDatabase,
@@ -34,6 +35,9 @@ const events: Pick<EventStore, 'append'> = {
     return { ...event, id, sequence: 0, createdAt: '' }
   }
 }
+
+// The database judges a removal by its own clock, so a live claim has to end after any real date.
+const FAR_AHEAD = Date.parse('2099-01-01T00:00:00Z')
 
 const blockedQueries = async (db: Database): Promise<number> => {
   const rows = await db.query(
@@ -62,7 +66,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
        VALUES ('a', 'owner', 'A', 'computer', true), ('b', 'owner', 'B', 'computer', true)`
     )
     await temp.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
-    await temp.db.query(`INSERT INTO tickets (id, project_id, title) VALUES ('t', 'p', 'T')`)
+    await temp.db.query(
+      `INSERT INTO tickets (id, project_id, title) VALUES ('t', 'p', 'T'), ('u', 'p', 'U')`
+    )
   })
 
   afterEach(async () => {
@@ -99,6 +105,53 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims', () => {
     await releaser.release(machine('a'), held!)
 
     expect((await next)?.claimNumber).toBe(2)
+  })
+
+  it.each(['a new claim', 'its own lapsed claim'])(
+    'never leaves a removed computer with %s, whichever comes first',
+    async (kind) => {
+      time = FAR_AHEAD
+      if (kind === 'its own lapsed claim') {
+        await temp.db.query(
+          `INSERT INTO claims (ticket_id, machine_id, lease_id, claim_number, expires_at)
+           VALUES ('t', 'a', 'old', 1, '2025-01-01'), ('u', 'b', 'old', 1, '2025-01-01')`
+        )
+      }
+      const remove = (db: Queryable, id: string) =>
+        db.query('SELECT quibo_remove_machine($1, now())', [id])
+      const other = temp.connect()
+
+      let late: Promise<unknown> | undefined
+      await other.transaction(async (tx) => {
+        await remove(tx, 'a')
+        late = service(temp.db).claim(machine('a'), 't', 'a')
+        late.catch(() => {})
+        await expect.poll(() => blockedQueries(temp.db)).toBe(1)
+      })
+      await expect(late).rejects.toMatchObject({ code: 'not-found' })
+
+      let removal: Promise<unknown> | undefined
+      const claimed = await service(temp.db, {
+        append: async (tx, event) => {
+          removal = remove(other, 'b')
+          removal.catch(() => {})
+          await expect.poll(() => blockedQueries(temp.db)).toBe(1)
+          return events.append(tx, event)
+        }
+      }).claim(machine('b'), 'u', 'b')
+      expect(claimed).not.toBeNull()
+      await expect(removal).rejects.toThrow('working on a ticket')
+    }
+  )
+
+  it('never revives the lapsed claim of a removed computer', async () => {
+    const claims = service(temp.db)
+    const old = (await claims.claim(machine('a'), 't', 'a'))!
+    await temp.db.query(`SELECT quibo_remove_machine('a', now())`)
+
+    time = FAR_AHEAD
+    await expect(claims.renew(machine('a'), old)).rejects.toMatchObject({ code: 'claim-lost' })
+    expect(await claims.claim(machine('b'), 't', 'b')).not.toBeNull()
   })
 
   it('refuses an expired or superseded claim for writes and pushes', async () => {

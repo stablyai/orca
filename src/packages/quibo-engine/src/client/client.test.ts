@@ -79,12 +79,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine client', () => {
     const client = createEngineClient({ url, token: 'not-a-token', version: '1.0.0' })
     await expect(client.connect()).rejects.toMatchObject({ code: 'unauthorized' })
     // Checking again must not fall back to looking offline.
-    const again = client.connect()
+    const again = expect(client.connect()).rejects.toMatchObject({ code: 'unauthorized' })
     await expect(client.tickets.list()).rejects.toMatchObject({
       code: 'unauthorized',
       message: expect.stringContaining('token issue')
     })
-    await expect(again).rejects.toMatchObject({ code: 'unauthorized' })
+    await again
     expect(client.state()).toBe('unauthorized')
     client.close()
   })
