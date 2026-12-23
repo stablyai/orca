@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 
 const sessions = vi.hoisted(() => new Map<string, { launchDirectory?: string }>())
 vi.mock('../agent-session/mobile-structured-session-status-feed', () => ({
@@ -8,7 +8,7 @@ vi.mock('../agent-session/mobile-structured-session-status-feed', () => ({
 
 const { mobileNativeChatFileReference } = await import('./mobile-native-chat-file-reference')
 
-const source = { client: {} as RpcClient, sessionId: 's1' }
+const source = { client: createFakeRpcClient(), sessionId: 's1' }
 const reference = (worktreePath: string) =>
   mobileNativeChatFileReference('docs/paper.pdf', source, worktreePath)
 
