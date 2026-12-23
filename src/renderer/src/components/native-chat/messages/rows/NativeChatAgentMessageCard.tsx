@@ -163,8 +163,11 @@ function SingleAgentMessageCard({
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
+  // A message from before the worker failed doesn't carry the failure; its start stands for the whole run.
+  const sentBeforeFailure =
+    !message.agentStartDispatchId && (message.timestamp ?? Infinity) < (worker?.settledAt ?? 0)
   const badge = worker
-    ? worker.state === 'failed'
+    ? worker.state === 'failed' && !sentBeforeFailure
       ? 'failed'
       : sessionWorkerActivityBadge(worker)
     : sender?.party.address.startsWith('dispatch:')

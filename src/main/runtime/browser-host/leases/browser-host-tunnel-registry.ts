@@ -1,10 +1,11 @@
 import { BrowserHostGenerationCounter } from './browser-host-generation-counter'
 import { createBrowserHostFence, type BrowserHostFenceReason } from './browser-host-lease-fence'
 import { fenceBrowserHostRoute } from './browser-host-lease-fencing'
-import type {
-  BrowserHostLeaseState,
-  BrowserHostRouteState,
-  BrowserTunnelLeaseHandle
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseState,
+  type BrowserHostRouteState,
+  type BrowserTunnelLeaseHandle
 } from './browser-host-lease-records'
 
 export class BrowserHostTunnelRegistry {
@@ -32,7 +33,7 @@ export class BrowserHostTunnelRegistry {
     executionHostKey: string,
     options?: { requireExecutionHostGrant?: boolean }
   ): BrowserTunnelLeaseHandle {
-    const key = `${lease.lease.browserHostClientId}\u0000${executionHostKey}`
+    const key = `${browserHostLeaseKey(lease.lease)}\u0000${executionHostKey}`
     const existing = this.routesByKey.get(key)
     const tunnelGeneration = this.generations.take('tunnel')
     if (existing) {

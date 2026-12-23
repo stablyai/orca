@@ -45,6 +45,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.liveTextShown',
   // Every session's status on one stream: the phone's chat reads the host's "Stopping…" from it.
   'agentSession.subscribeStatus',
+  // Cached chat-program availability on one stream; gated on agent-session.availability.phone.v1.
+  'agentSession.subscribeAvailability',
   // One visual from the chat's own scratch folder, for the transcript's `::orca-visual` lines.
   'agentSession.readVisual',
   // An image that visual names by path, inlined by the phone.
@@ -65,8 +67,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   // A paired window waits on the host's own launch continuation before offering the rest.
   'agentSession.restartLaunchSettled',
   'agentSession.restartResumableDismiss',
-  // "Don't continue" on a usage-limit row the host will continue at its reset.
+  // "Don't continue" and "Auto-continue on reset" on a usage-limit row the host manages at its reset.
   'agentSession.cancelUsageLimitContinue',
+  'agentSession.resumeUsageLimitContinue',
   // Skip on a Codex async question card; phones offer it where the host advertises it.
   'agentSession.skipAsyncQuestions',
   // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.
