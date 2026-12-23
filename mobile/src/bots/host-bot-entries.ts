@@ -48,8 +48,8 @@ import {
 
 export type { HostBotSectionInputs, DrawnBotEntry, BotHostNames }
 
-/** Every ready host's bots, with typo recovery only once no shown bot's workspace matched exactly on
- *  any host: a match under a bot the options hide shows nothing. */
+/** Every ready host's bots, with typo recovery only once no shown bot or group matched exactly on any
+ *  host by a row it lists: a match under a bot the options hide, or a folded worker, shows nothing. */
 export function drawSearchedHostBots(
   readyHosts: readonly (readonly [ListedHostBots, readonly Worktree[]])[],
   inputs: HostBotSectionInputs,
@@ -68,7 +68,7 @@ export function drawSearchedHostBots(
     !exactHosts.some((host) =>
       host.drawn.some(
         (drawn) =>
-          drawn.lineMatched &&
+          drawn.searchMatched &&
           isBotSidebarEntryShown(drawn.entry, view, () => drawn.activity.asleep)
       )
     )
@@ -145,8 +145,8 @@ export function drawHostBotEntries(
       const { group, hostId: groupHostId } = entry.group
       if (!query || matchBotSearchText(group.name, inputs.search)) {
         agentByPaneKey ??= hostAgentsByPaneKey(hostRows)
-        drawn.push(
-          drawHostBotGroupEntry({
+        drawn.push({
+          ...drawHostBotGroupEntry({
             group,
             hostId: groupHostId,
             hostKey,
@@ -158,8 +158,9 @@ export function drawHostBotEntries(
             agentByPaneKey,
             homeRow: home.row,
             homeActivityAt: activityAt([home.row])
-          })
-        )
+          }),
+          ...(nameQuery ? { searchMatched: true } : {})
+        })
       }
       continue
     }
@@ -294,7 +295,9 @@ export function drawHostBotEntries(
     drawn.push({
       entry,
       items: [botRow, ...listedLines],
-      ...(nameQuery && listedLines.length > 0 ? { lineMatched: true } : {}),
+      ...(nameQuery && (nameMatches || purposeMatch || listedLines.length > 0)
+        ? { searchMatched: true }
+        : {}),
       // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.
       live:
         !offline &&

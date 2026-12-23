@@ -271,9 +271,10 @@ export function buildMobileWorkspacePlan(
   const exactQuery = nameSearch.prepareNameSearchQuery(search)
   const exactPlan = planWith(searchWith(exactQuery))
   // Typo recovery only once the exact search lists nothing: rows, groups and empty projects as drawn.
-  return !exactQuery || exactPlan.render(EMPTY_COLLAPSED_GROUPS).length > 0
+  const typoQuery = exactQuery && nameSearch.withNameSearchTypos(exactQuery)
+  return !typoQuery || exactPlan.render(EMPTY_COLLAPSED_GROUPS).length > 0
     ? exactPlan
-    : planWith(searchWith(nameSearch.withNameSearchTypos(exactQuery)))
+    : planWith(searchWith(typoQuery))
 }
 
 export function buildSections(...args: Parameters<typeof buildMobileWorkspacePlan>): Section[] {
