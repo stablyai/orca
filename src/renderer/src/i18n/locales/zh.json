@@ -227,7 +227,8 @@
         "gitBlameToggleDescription": "查看当前行最后由谁在何时修改。点击可打开对应提交。",
         "antigravityToggleDescription": "当前工作区的订阅用量。",
         "deepseekToggleDescription": "API 预付余额。",
-        "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。"
+        "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。",
+        "mistralVibeToggleDescription": "来自 Vibe CLI 的每月预算。"
       },
       "menuBarIcon": {
         "description": "从 macOS 菜单栏访问 Orca 并查看活动。",
@@ -6482,7 +6483,8 @@
             "claudeUseMultiKindTooltip_one": "使用 {{count}} 次重置中的 1 次",
             "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重置中的 1 次",
             "claudeLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次"
+            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次",
+            "mistralVibeUsageMenu": "Mistral Vibe 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -6698,7 +6700,13 @@
             "87b5bda4d3_one": "可用积分 {{value0}}",
             "87b5bda4d3_other": "可用积分 {{value0}}",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。"
+            "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。",
+            "mistralVibe": {
+              "refresh": {
+                "label": "运行 Vibe 以刷新",
+                "message": "请在运行 Orca 的计算机上打开终端并运行 vibe，等它启动后再尝试获取用量。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主机"
@@ -11803,7 +11811,9 @@
                 "github": "github"
               }
             },
-            "deepseek": "deepseek"
+            "deepseek": "deepseek",
+            "mistralVibeUsage": "Mistral Vibe 用量",
+            "mistralVibeUsageDescription": "在状态栏中显示 Mistral Vibe 的每月预算。"
           }
         },
         "auto": {
@@ -22497,7 +22507,8 @@
         "exitUnconfirmedFromTerminal": "{{agent}} 仍在此终端中运行此对话，请在这里退出 {{agent}}，然后从会话历史中打开此对话",
         "terminalChanged": "运行 {{agent}} 的终端在关闭前发生了变化，因此 Orca 没有关闭它，请重试",
         "terminalExitUnproven": "Orca 已关闭 {{agent}} 的终端，但无法确认它已停止，因此没有打开聊天，请检查主机连接，然后从会话历史中打开此对话",
-        "resumeFailed": "{{agent}} 无法在聊天中继续，请检查此终端和主机连接，然后重试"
+        "resumeFailed": "{{agent}} 无法在聊天中继续，请检查此终端和主机连接，然后重试",
+        "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
       },
       "state": {
         "loading": {
@@ -24159,6 +24170,7 @@
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
         "atTime": "{{time}} 处",
+        "copyToRecover": "请复制笔记并粘贴到安全的位置，然后选择“丢弃”以关闭。",
         "captureFailed": "无法截取此帧。请重新标记以重试。",
         "clear": "清除",
         "close": "关闭",
@@ -24308,6 +24320,9 @@
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
+      },
+      "groupMember": {
+        "sendInRoom": "请在群聊中发送消息。"
       }
     },
     "tab": {
@@ -27327,6 +27342,9 @@
     },
     "pull": {
       "pending": "正在拉取…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "可在 {{provider}} 上查看详细的检查结果和评论。"
     }
   },
   "sourceControl": {
@@ -28308,6 +28326,26 @@
       "openBrowser": "打开浏览器",
       "approveAccess": "授权后，Orca 会自动添加此账户。",
       "googleCode": "输入 Google 提供的代码"
+    },
+    "mistralVibe": {
+      "description": "使用与 vibe CLI 相同的登录信息显示你的 Vibe Code 每月预算。",
+      "docs": "Vibe CLI 文档",
+      "loading": "正在加载…",
+      "signedIn": "已登录",
+      "disabled": "用量跟踪已关闭。请启用 Mistral Vibe 及其状态栏项目以查看用量。",
+      "notSignedIn": "尚未登录 Mistral Vibe",
+      "signInHint": "请在主机上运行 vibe 并登录，或设置 MISTRAL_API_KEY，然后刷新用量。",
+      "refresh": "刷新用量",
+      "monthlyTitle": "本月已用预算",
+      "resets": "{{when}}重置",
+      "searchTitle": "Mistral Vibe 用量",
+      "searchDescription": "通过 vibe CLI 登录信息或 MISTRAL_API_KEY 获取的 Vibe Code 每月预算。",
+      "source": {
+        "env": "来自 MISTRAL_API_KEY 的 API 密钥",
+        "dotenv": "来自 Vibe 的 .env 文件的 API 密钥",
+        "keyring": "Vibe 保存在系统密钥环中的 API 密钥",
+        "oidc": "通过浏览器登录 Vibe"
+      }
     }
   },
   "osDocumentOpen": {
@@ -33465,6 +33503,7 @@
       "sortName": "名称",
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
+      "manualSortSwitchDescription": "使用“手动”排序时，bot 会留在你拖放的位置。",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingBotsAria": "隐藏没有运行中任务、没有待你处理事项、也没有未读内容的 bots",
       "hideSleepingWorkers": "隐藏休眠的工作者",

@@ -227,7 +227,8 @@
         "gitBlameToggleDescription": "현재 줄을 마지막으로 수정한 사람과 시간을 표시합니다. 클릭하면 커밋을 엽니다.",
         "antigravityToggleDescription": "활성 워크스페이스의 구독 사용량입니다.",
         "deepseekToggleDescription": "선불 API 잔액입니다.",
-        "copilotToggleDescription": "Copilot CLI 계정의 남은 AI 크레딧입니다."
+        "copilotToggleDescription": "Copilot CLI 계정의 남은 AI 크레딧입니다.",
+        "mistralVibeToggleDescription": "Vibe CLI에서 가져온 월간 예산입니다."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에서 Orca를 열고 활동을 확인합니다.",
@@ -6480,7 +6481,8 @@
             "claudeUseMultiKindTooltip_one": "재설정 {{count}}회 중 1회 사용",
             "claudeUseMultiKindTooltip_other": "재설정 {{count}}회 중 1회 사용",
             "claudeLimitResetsAvailable_one": "재설정 {{count}}회 사용 가능",
-            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능"
+            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능",
+            "mistralVibeUsageMenu": "Mistral Vibe 사용량"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -6696,7 +6698,13 @@
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다."
+            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe를 실행하여 새로 고침",
+                "message": "Orca가 실행 중인 컴퓨터의 터미널에서 vibe를 실행하세요. 시작될 때까지 기다린 다음 사용량을 다시 확인하세요."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 호스트"
@@ -11801,7 +11809,9 @@
             "deepseekTitle": "DeepSeek 잔액",
             "deepseekDescription": "상태 표시줄에 DeepSeek API 선불 잔액을 표시합니다.",
             "deepseek": "deepseek",
-            "balance": "잔액"
+            "balance": "잔액",
+            "mistralVibeUsage": "Mistral Vibe 사용량",
+            "mistralVibeUsageDescription": "상태 표시줄에 Mistral Vibe 월간 예산을 표시합니다."
           }
         },
         "auto": {
@@ -22611,7 +22621,8 @@
         "terminalChanged": "{{agent}}을(를) 실행하던 터미널이 닫히기 전에 바뀌어 Orca가 열어 두었습니다. 다시 시도하세요.",
         "terminalExitUnproven": "Orca가 {{agent}}의 터미널을 닫았지만 종료되었는지 확인할 수 없어 채팅을 열지 않았습니다. 호스트 연결을 확인한 뒤 세션 기록에서 대화를 여세요.",
         "resumeFailed": "{{agent}}이(가) 채팅에서 계속할 수 없습니다. 이 터미널과 호스트 연결을 확인한 뒤 다시 시도하세요.",
-        "exitUnconfirmed": "{{agent}}이(가) 다른 터미널에서 이 대화를 실행 중입니다. 그곳에서 종료하거나 해당 터미널을 닫은 후 다시 시도하세요."
+        "exitUnconfirmed": "{{agent}}이(가) 다른 터미널에서 이 대화를 실행 중입니다. 그곳에서 종료하거나 해당 터미널을 닫은 후 다시 시도하세요.",
+        "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
       },
       "state": {
         "loading": {
@@ -24255,6 +24266,7 @@
         "annotate": "주석",
         "annotateUnavailable": "이 이미지에는 메모를 그릴 수 없습니다.",
         "atTime": "{{time}} 시점",
+        "copyToRecover": "메모를 복사해 안전한 곳에 붙여넣은 다음 ‘버리기’를 선택해 닫으세요.",
         "captureFailed": "이 프레임을 캡처하지 못했습니다. 다시 표시해 재시도하세요.",
         "clear": "지우기",
         "close": "닫기",
@@ -24420,6 +24432,9 @@
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
         "minutesSeconds": "{{minutes}}분 {{seconds}}초",
         "seconds": "{{seconds}}초"
+      },
+      "groupMember": {
+        "sendInRoom": "그룹 채팅에서 메시지를 보내세요."
       }
     },
     "tab": {
@@ -27314,6 +27329,9 @@
     },
     "pull": {
       "pending": "풀 중…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "자세한 검사 결과와 댓글은 {{provider}}에서 확인할 수 있습니다."
     }
   },
   "sourceControl": {
@@ -28295,6 +28313,26 @@
       "openBrowser": "브라우저 열기",
       "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
       "googleCode": "Google에서 받은 코드 입력"
+    },
+    "mistralVibe": {
+      "description": "vibe CLI와 같은 로그인 정보로 Vibe Code의 월간 예산을 표시합니다.",
+      "docs": "Vibe CLI 문서",
+      "loading": "불러오는 중…",
+      "signedIn": "로그인됨",
+      "disabled": "사용량 추적이 꺼져 있습니다. 사용량을 보려면 Mistral Vibe와 해당 상태 표시줄 항목을 켜세요.",
+      "notSignedIn": "Mistral Vibe에 로그인하지 않았습니다",
+      "signInHint": "호스트에서 vibe를 실행하고 로그인하거나 MISTRAL_API_KEY를 설정한 다음 사용량을 새로 고치세요.",
+      "refresh": "사용량 새로 고침",
+      "monthlyTitle": "월간 예산 사용액",
+      "resets": "{{when}} 초기화",
+      "searchTitle": "Mistral Vibe 사용량",
+      "searchDescription": "vibe CLI 로그인 정보 또는 MISTRAL_API_KEY로 확인한 Vibe Code 월간 예산입니다.",
+      "source": {
+        "env": "MISTRAL_API_KEY에 설정된 API 키",
+        "dotenv": "Vibe의 .env 파일에 있는 API 키",
+        "keyring": "Vibe가 시스템 키링에 저장한 API 키",
+        "oidc": "브라우저를 통한 Vibe 로그인"
+      }
     }
   },
   "osDocumentOpen": {
@@ -31906,6 +31944,7 @@
       "sortName": "이름",
       "sortManualDescription": "봇을 드래그하여 정렬하세요. 새 봇은 맨 위에 추가됩니다.",
       "sortSmartDescription": "확인이 필요한 봇을 먼저, 그다음 최근 활동 순으로 표시합니다.",
+      "manualSortSwitchDescription": "‘수동’을 선택하면 봇이 끌어다 놓은 위치에 그대로 유지됩니다.",
       "hidePaused": "일시 중지된 봇 숨기기",
       "hideSleepingWorkers": "절전 중인 워커 숨기기",
       "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기",
