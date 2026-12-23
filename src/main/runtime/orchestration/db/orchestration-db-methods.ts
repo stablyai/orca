@@ -53,6 +53,7 @@ import type { MigrateLegacyContractStorageMethods } from './schema/migrate-legac
 import type { SchemaMigrateMethods } from './schema/migrate'
 import type { SchemaColumnProbesMethods } from './schema/schema-column-probes'
 import type { TaskStoreMethods } from './tasks/task-store'
+import type { TaskTopicPolicyMethods } from './tasks/task-topic-policy'
 import type { TaskStatusTransitionMethods } from './tasks/task-status-transition'
 import type { WorkerDispatchAbandonMethods } from './worker-dispatch/worker-dispatch-abandon'
 import type { WorkerDispatchAuthorityMethods } from './worker-dispatch/worker-dispatch-authority'
@@ -109,6 +110,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   ForeignDirectMailboxRoutingMethods &
   QuestionThreadsMethods &
   TaskStoreMethods &
+  TaskTopicPolicyMethods &
   TaskStatusTransitionMethods &
   WorkerDispatchStartMethods &
   WorkerDispatchStageMethods &

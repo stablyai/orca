@@ -41,8 +41,8 @@ ORCA orchestration worker-start --environment local --spec "<task>" --worktree c
 `--environment local` keeps a command on this machine's Orca whatever
 `ORCA_ENVIRONMENT` or a pairing code in your shell selects. Put it on every
 start you mean to run here, and on the commands that create or list that
-Run's Tasks and workers (`run-create`, `task-create`, `task-list`,
-`worker-list`) so they reach the same Orca; a start on a paired server takes
+Run's Tasks and workers (`run-create`, `task-create`, `task-list`, `topic-set`,
+`topic-show`, `worker-list`) so they reach the same Orca; a start on a paired server takes
 `--on <server>` instead.
 
 `<agent>` is an Orca agent id: one the user named, else the agent you are
@@ -212,7 +212,7 @@ assignment does not prove its agent stopped.
 | ------------------------------------------------------------------------- | ------------------------------------ |
 | Task DAGs, several Runs                                                   | `references/coordinator-loop.md`     |
 | Another project or machine, child worktrees, SSH, WSL, a connected server | `references/placement-and-remote.md` |
-| Group messages                                                            | `references/messaging-and-gates.md`  |
+| Group messages and topic routing                                          | `references/messaging-and-gates.md`  |
 | A failed or unknown worker; retry, stop, reset                            | `references/recovery-and-cleanup.md` |
 | How a worker ends: settled, ended, destroyed                              | `references/worker-teardown.md`      |
 | Several independent workers at once                                       | `references/parallel-start.md`       |

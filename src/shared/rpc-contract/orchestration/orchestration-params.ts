@@ -130,6 +130,26 @@ export const TaskCreateParams = lazyZodSchema(() =>
   })
 )
 
+/** Parameters for setting one Task's topic publish/subscribe policy. */
+export const TopicSetParams = lazyZodSchema(() =>
+  z.object({
+    task: requiredString('Missing --task'),
+    publishes: requiredString('Missing --publishes'),
+    subscribes: requiredString('Missing --subscribes'),
+    run: OptionalString,
+    callerTerminalHandle: OptionalString
+  })
+)
+
+/** Parameters for reading one Task's topic publish/subscribe policy. */
+export const TopicShowParams = lazyZodSchema(() =>
+  z.object({
+    task: requiredString('Missing --task'),
+    run: OptionalString,
+    callerTerminalHandle: OptionalString
+  })
+)
+
 export const TaskListParams = lazyZodSchema(() =>
   z.object({
     status: z.enum(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked']).optional(),

@@ -193,6 +193,7 @@ const ORCA_READS: readonly (readonly string[])[] = [
   ['worktree', 'list'],
   ['orchestration', 'inbox'],
   ['orchestration', 'task-list'],
+  ['orchestration', 'topic-show'],
   ['orchestration', 'worker-list'],
   ['orchestration', 'worker-show'],
   ['orchestration', 'worker-read'],

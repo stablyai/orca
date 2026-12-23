@@ -12,6 +12,7 @@ import { ORCHESTRATION_RESET_HANDLER } from './runs/reset-handler'
 import { ORCHESTRATION_RUN_HANDLERS } from './runs/run-handlers'
 import { ORCHESTRATION_SEND_HANDLER } from './messages/message-send-handler'
 import { ORCHESTRATION_TASK_HANDLERS } from './tasks/task-handlers'
+import { ORCHESTRATION_TOPIC_HANDLERS } from './tasks/topic-handlers'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './workers/worker-launch-handler'
 import { ORCHESTRATION_WORKER_OBSERVATION_HANDLERS } from './workers/worker-observation-handlers'
 import { ORCHESTRATION_WORKER_TERMINAL_HANDLERS } from './workers/worker-terminal-handlers'
@@ -22,6 +23,7 @@ export const ORCHESTRATION_HANDLERS: Record<string, CommandHandler> = {
   ...ORCHESTRATION_CHECK_HANDLER,
   ...ORCHESTRATION_INBOX_HANDLERS,
   ...ORCHESTRATION_TASK_HANDLERS,
+  ...ORCHESTRATION_TOPIC_HANDLERS,
   ...ORCHESTRATION_WORKER_LAUNCH_HANDLER,
   ...ORCHESTRATION_WORKER_OBSERVATION_HANDLERS,
   ...ORCHESTRATION_WORKER_TERMINAL_HANDLERS,

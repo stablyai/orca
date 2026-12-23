@@ -65,6 +65,7 @@ export function resetAll(this: OrchestrationDb): void {
     DELETE FROM worker_dispatches;
     DELETE FROM worker_presence;
     DELETE FROM dispatch_contexts;
+    DELETE FROM task_topic_policies;
     DELETE FROM tasks;
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
@@ -104,6 +105,7 @@ export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined 
     DELETE FROM worker_dispatches;
     DELETE FROM worker_presence;
     DELETE FROM dispatch_contexts;
+    DELETE FROM task_topic_policies;
     DELETE FROM tasks;
   `,
     { removesDispatches: true }
