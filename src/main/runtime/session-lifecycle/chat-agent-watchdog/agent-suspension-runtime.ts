@@ -86,13 +86,18 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
 
   protected override noteCommandStarted(ptyId: string): void {
     super.noteCommandStarted(ptyId)
-    for (const stopped of this.stoppedJobs(ptyId)) {
+    const jobs = this.stoppedJobs(ptyId)
+    for (const stopped of jobs) {
       if (stopped.process) {
         continue
       }
       stopped.commandSince = true
       // `fg` starts a command too: once the agent itself is in front its next finish is a real exit. Another
-      // program (vim) leaves it stopped, and its finish is never read as the agent's.
+      // program (vim) leaves it stopped, and its finish is never read as the agent's. Fixed here, so a sibling's
+      // end during the reads cannot make this command clear a second hold.
+      if (!isOnlyUnnamedJobOfAgent(jobs, stopped)) {
+        continue
+      }
       void this.clearIfAgentInFront(ptyId, stopped).then((cleared) => {
         if (!cleared) {
           setTimeout(() => void this.clearIfAgentInFront(ptyId, stopped), FG_REREAD_MS).unref?.()
@@ -187,9 +192,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     if (!jobs.includes(stopped)) {
       return true
     }
-    // A name tells no two stopped jobs of one agent apart: `fg` brings back the latest.
-    const latest = jobs.findLast((job) => !job.process && job.agent === stopped.agent)
-    if (foreground !== 'agent' || latest !== stopped) {
+    if (foreground !== 'agent' || !isOnlyUnnamedJobOfAgent(jobs, stopped)) {
       return false
     }
     this.endStoppedJob(ptyId, stopped, 'resumed')
@@ -292,4 +295,10 @@ function isSameJob(earlier: StoppedAgent, later: StoppedAgent): boolean {
     earlier.sessionId === later.sessionId &&
     (!later.process || agentProcessStartedBefore(later.process, earlier.stoppedAt))
   )
+}
+
+/** A name in front proves which job came back only when no other unnamed job of that agent is stopped (`fg %1`
+ *  may bring back any of them). Ambiguous holds stay until each one's own exit is proven. */
+function isOnlyUnnamedJobOfAgent(jobs: StoppedAgent[], stopped: StoppedAgent): boolean {
+  return jobs.every((job) => job === stopped || job.process || job.agent !== stopped.agent)
 }

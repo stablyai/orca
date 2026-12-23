@@ -430,7 +430,8 @@ it.skipIf(process.platform !== 'linux')(
       prompt: '',
       agentType: 'claude',
       receivedAt: 1,
-      stateStartedAt: 1
+      stateStartedAt: 1,
+      providerSession: { key: 'session_id', id: 'session-1' }
     }
     const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
     let releaseRead: (front: 'unknown') => void = () => {}
@@ -489,3 +490,33 @@ it.skipIf(process.platform !== 'linux')(
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )
+
+// Two unnamed stops of one agent: the name in front cannot tell which `fg %n` brought back, so neither hold ends on it.
+it('keeps both holds when the agent is in front with two unnamed stops of it', async () => {
+  const agentRow: AgentStatusIpcPayload = {
+    paneKey: makePaneKey('tab-1', LEAF),
+    tabId: 'tab-1',
+    worktreeId: 'repo::/wt',
+    connectionId: null,
+    state: 'working',
+    prompt: '',
+    agentType: 'claude',
+    receivedAt: 1,
+    stateStartedAt: 1,
+    providerSession: { key: 'session_id', id: 'session-1' }
+  }
+  const { host, handle } = await terminalViewPane([agentRow])
+  const front = { name: 'bash', shell: true }
+  foregroundOf(host, front)
+  await stopAgent(host, handle)
+  agentRow.providerSession = { key: 'session_id', id: 'session-2' }
+  host.onPtyData(PTY, '\x1b]133;C\x07', 3)
+  host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
+  Object.assign(front, { name: 'claude', shell: false })
+  host.onPtyData(PTY, '\x1b]133;C\x07', 5)
+  await new Promise((resolve) => setTimeout(resolve, 1_500))
+  // The first conversation's end is proven; the second one's job may still be stopped.
+  agentRow.providerSession = { key: 'session_id', id: 'session-1' }
+  host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF))
+  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+})
