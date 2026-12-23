@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..7684c3b9b8f84972700e99dad724fd83c7256e96 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..c5c6f12f4874643fec52a92cc5d6dacb7ac6d6c8 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -32,7 +32,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..7684c3b9b8f84972700e99dad724fd83
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
 -		const itemContentLines = [content];
 +		// Orca patch: a fence on the marker line is block content at its own column.
-+		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", " ".repeat(line.length - content.length) + content] : [content];
++		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", line.slice(0, line.length - content.length).replace(/[^\t]/g, " ") + content] : [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -195,7 +195,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..7684c3b9b8f84972700e99dad724fd83
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..76114e006758092daf4f0b3c58befc0bfa685395 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..7fb9a1779ff2e0530875c986baf9b7cd08d7150d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -228,7 +228,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..76114e006758092daf4f0b3c58befc0b
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
 -		const itemContentLines = [content];
 +		// Orca patch: a fence on the marker line is block content at its own column.
-+		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", " ".repeat(line.length - content.length) + content] : [content];
++		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", line.slice(0, line.length - content.length).replace(/[^\t]/g, " ") + content] : [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -421,7 +421,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..37f3cc98cab285b79adef2d26d6e39a7
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..1207291f42fd659bd1451a63168d374257fa8c45 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..3787cb7d70bceb74fd7bb9cd254011513f50a502 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -454,7 +454,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..1207291f42fd659bd1451a63168d3742
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
 -		const itemContentLines = [content];
 +		// Orca patch: a fence on the marker line is block content at its own column.
-+		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", " ".repeat(line.length - content.length) + content] : [content];
++		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", line.slice(0, line.length - content.length).replace(/[^\t]/g, " ") + content] : [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -617,7 +617,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..1207291f42fd659bd1451a63168d3742
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..311cf433766235698d3974de37bc375174b42efb 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..857fa84af2efce1d8ae5ae711cb6441cb1797ab3 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -650,7 +650,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..311cf433766235698d3974de37bc3751
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
 -		const itemContentLines = [content];
 +		// Orca patch: a fence on the marker line is block content at its own column.
-+		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", " ".repeat(line.length - content.length) + content] : [content];
++		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", line.slice(0, line.length - content.length).replace(/[^\t]/g, " ") + content] : [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -813,7 +813,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..311cf433766235698d3974de37bc3751
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..51d0b084c3d4dc2f9217a4fc464c7474a8c4f65f 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..1935a3190b43c5b202803d358bbda97d3cee210b 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -835,7 +835,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..51d0b084c3d4dc2f9217a4fc464c7474
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
 -		const itemContentLines = [content];
 +		// Orca patch: a fence on the marker line is block content at its own column.
-+		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", " ".repeat(line.length - content.length) + content] : [content];
++		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", line.slice(0, line.length - content.length).replace(/[^\t]/g, " ") + content] : [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -998,7 +998,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..51d0b084c3d4dc2f9217a4fc464c7474
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..d2d56890bc906a60251e1ffd045ca6146c1ba263 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..a35eaf45def78a12b25397fde17b78a66fc2ebc7 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -1020,7 +1020,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..d2d56890bc906a60251e1ffd045ca614
  		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
 -		const itemContentLines = [content];
 +		// Orca patch: a fence on the marker line is block content at its own column.
-+		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", " ".repeat(line.length - content.length) + content] : [content];
++		const itemContentLines = PARAGRAPH_INTERRUPTERS.codeFence.test(content) ? ["", line.slice(0, line.length - content.length).replace(/[^\t]/g, " ") + content] : [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;

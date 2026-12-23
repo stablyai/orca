@@ -227,6 +227,22 @@ describe('blocks inside ordered list items', () => {
       'a fence on the marker line',
       '1. ```py\n   def f():\n       return 1\n   ```\n2. a',
       [`${item}paragraph: `, `${item}codeBlock: def f():\n    return 1`, `${item}paragraph: a`]
+    ],
+    [
+      'a fence after a marker and a tab',
+      '1.\t```py\n\tdef f():\n\t\treturn 1\n\t```\n2. a',
+      [`${item}paragraph: `, `${item}codeBlock: def f():\n\treturn 1`, `${item}paragraph: a`]
+    ],
+    [
+      'a task after a fence that opens a tab-nested item',
+      '1. a\n\t1. ```sh\n\t\tnpm i\n\t\t```\n\n\t\t- [ ] b\n\t2. c',
+      [
+        `${item}paragraph: a`,
+        `${item}orderedList>listItem>paragraph: `,
+        `${item}orderedList>listItem>codeBlock:  npm i`,
+        `${item}orderedList>listItem>taskList>taskItem>paragraph: b`,
+        `${item}orderedList>listItem>paragraph: c`
+      ]
     ]
   ])('keeps %s in place', (_name, markdown, expected) => {
     expectStableOutline(markdown, expected)
