@@ -48,7 +48,7 @@ ORCA agent list --json
 ORCA agent read <orca_session_id:id> --json
 ```
 
-- Address a terminal agent by its handle (`launch.outcome.handle` or `terminal list`) and a chat by `orca_session_id:<id>`. A message to a finished worker (`dispatch:<id>`) starts it again. `$ORCA_TERMINAL_HANDLE` is your own terminal; never send to it.
+- Address a terminal agent by its handle (`launch.outcome.handle` or `terminal list`) and a chat by `orca_session_id:<id>`. A message to `dispatch:<id>`, even a `status`, can start a finished worker again. `$ORCA_TERMINAL_HANDLE` is your own terminal; never send to it.
 - Set `--type`: `question` when you want an answer, `dispatch` to give a task, `merge_ready`, or `handoff`. Without it the mail is a `status` that asks for nothing.
 - Single-quote every text value (`--subject`, `--body`, `--prompt`, `--text`, `--command`, `--comment`), or the shell may run words in backticks. Keep subjects simple. Write an apostrophe as `'\''` in Bash, zsh or fish (in fish, double backslashes first), and double it in PowerShell, curly ones too. cmd.exe needs double quotes. For a message of several lines, or in PowerShell and cmd.exe with embedded quotes, a trailing backslash, `%` or `!`, write the message to a file with your file tool and pass `--body-file <path>`. `--prompt` has no file form: put such a brief in a file the new agent can read and name its path in the prompt. Never use heredocs (`<<`) or here-strings; they can hang the shell. On Windows send with `orca` or `orca.exe`, not `orca.cmd`.
 - If a send, reply or start fails, do only what the CLI prints, and leave the body file unchanged. Never retry on your own or with a new ID.

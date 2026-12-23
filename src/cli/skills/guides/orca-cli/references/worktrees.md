@@ -7,11 +7,11 @@ ORCA worktree ps --json
 ORCA worktree ps --environment <server> --json
 ```
 
-- `worktree ps` lists every workspace on one Orca, folder workspaces too; `worktree list` leaves those out. If `truncated` is true, run it again with `--limit <totalCount>`.
+- `worktree ps` lists the visible workspaces of one Orca, folder workspaces too; `worktree list` leaves those out. With `truncated: true` a match can be missing; `--limit <totalCount>` completes the list.
 - Copy a row's `address`: `address.worktree` for `--worktree` and `address.environment` for `--environment`. Never build one yourself, and never take a server name from `hostId`. If `address` is null, change nothing there and tell the user the reason in `addressUnavailable`.
-- When an error says several workspaces match, nothing was changed. Pass the listed selector whose project and path fit the job. If it lists none, compare the rows of `worktree ps`. If you still cannot tell, ask the user; never try one to see.
+- When an error says several workspaces match, nothing was changed. Pass the listed selector whose project and path fit the job. If it lists none, compare the rows of `worktree ps`. If you still cannot tell, ask the user.
 - `active` is the innermost workspace around your folder, so inside a worktree in a folder workspace it is the worktree. For the folder, pass its `folder:<folderId>`.
-- `worktree rm` also stops every agent and terminal in that workspace, even without `--force`.
+- `worktree rm` stops the workspace's agents and terminals, even without `--force`. It can stop some and then still fail. With `--force`, or for a folder workspace, it does not check that they stopped.
 
 ## Folder workspaces
 
