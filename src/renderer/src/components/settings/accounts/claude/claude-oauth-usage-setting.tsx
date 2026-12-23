@@ -19,10 +19,10 @@ export function ClaudeOAuthUsageSetting({
   recordFeatureInteraction
 }: ClaudeOAuthUsageSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const title = t('accounts.claude.oauthUsage.title', 'Claude usage polling')
+  const title = t('accounts.claude.oauthUsage.title', 'Check Claude usage')
   const description = t(
     'accounts.claude.oauthUsage.description',
-    'Uses your Claude Code sign-in to check usage, credits, and inactive accounts. Turn off to use live terminal readings only.'
+    'Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.'
   )
   return (
     <SearchableSetting
@@ -41,7 +41,7 @@ export function ClaudeOAuthUsageSetting({
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={t('accounts.claude.oauthUsage.about', 'About Claude usage polling')}
+              aria-label={t('accounts.claude.oauthUsage.about', 'About Claude usage checks')}
               className="shrink-0"
             >
               <Info className="size-3.5 text-muted-foreground" />

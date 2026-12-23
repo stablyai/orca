@@ -42,11 +42,15 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
   private observedRevision: number | undefined
   private writableDatabase: ReturnType<typeof openWritableProfileStateDatabase> | undefined
   private backupRotation: ProfileStateBackupRotation | undefined
+  private backupsStopped = false
 
   constructor(
     private readonly databasePath: string,
     private readonly profileId: string,
-    private readonly options: { verifyBootstrapReadIntegrity?: boolean } = {}
+    private readonly options: {
+      verifyBootstrapReadIntegrity?: boolean
+      disableBackups?: boolean
+    } = {}
   ) {}
 
   retireForWorker(): ProfileStateWriterInitialization {
@@ -107,11 +111,8 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     const opened =
       this.writableDatabase ?? this.openReadOnly(this.options.verifyBootstrapReadIntegrity)
     try {
-      const snapshot = readProfileStateParsedSnapshot(opened.db)
-      return this.createInitialState(
-        snapshot.revision,
-        snapshot.revision === 0 ? undefined : snapshot.state
-      )
+      const { revision, state } = readProfileStateParsedSnapshot(opened.db)
+      return this.createInitialState(revision, revision === 0 ? undefined : state)
     } finally {
       if (opened !== this.writableDatabase) {
         opened.db.close()
@@ -216,21 +217,25 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   scheduleBackup(): void {
     this.assertActive()
+    if (this.options.disableBackups || this.backupsStopped) {
+      return
+    }
     this.backupRotation ??= new ProfileStateBackupRotation(this.databasePath, this.profileId)
     this.backupRotation.schedule()
   }
 
-  async drainBackups(): Promise<void> {
+  async drainBackups(cancel = false): Promise<void> {
     this.assertActive()
+    if (cancel) {
+      this.backupsStopped = true
+      this.backupRotation?.stop()
+    }
     await this.backupRotation?.drain()
   }
 
   writeJsonExport(targetPath: string): number {
-    return writeProfileStateAuthorityJsonExport(
-      this.openWritableDatabase().db,
-      targetPath,
-      this.observedRevision
-    )
+    const db = this.openWritableDatabase().db
+    return writeProfileStateAuthorityJsonExport(db, targetPath, this.observedRevision)
   }
 
   quarantineDatabase(quarantineRoot?: string, reason?: string): ProfileStateDatabaseQuarantine {
@@ -265,6 +270,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
         assertProfileStateRevisionOnDisk(this.databasePath, this.profileId, revision)
         this.assertCurrentRevision()
         this.backupRotation = undefined
+        this.backupsStopped = false
       }
     }
   }

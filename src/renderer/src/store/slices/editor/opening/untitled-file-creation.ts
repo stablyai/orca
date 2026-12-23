@@ -1,3 +1,4 @@
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -7,10 +8,7 @@ import {
   captureEditorFileOperationProvenance
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import {
-  createUntitledMarkdownFile,
-  type UntitledMarkdownFileInfo
-} from '@/lib/editor/file-operations/create-untitled-markdown'
+import type { UntitledMarkdownFileInfo } from '@/lib/editor/file-operations/create-untitled-markdown'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
@@ -127,8 +125,12 @@ async function openSeededUntitledFile(
   return createUntitledFileInActiveWorkspace(
     get,
     groupId,
-    async (context) =>
-      createUntitledMarkdownFile(
+    async (context) => {
+      const { createUntitledMarkdownFile } = await loadChunkWithRetry(
+        () => import('@/lib/editor/file-operations/create-untitled-markdown'),
+        { reloadKey: 'untitled-file-creation', canRecover: () => false }
+      )
+      return createUntitledMarkdownFile(
         context.worktreePath,
         context.worktreeId,
         context.connectionId,
@@ -141,7 +143,8 @@ async function openSeededUntitledFile(
           expectedExecutionHostId: context.expectedExecutionHostId,
           assertOperationCurrent: context.assertOperationCurrent
         }
-      ),
+      )
+    },
     translate('auto.store.pluginNewFile.failed', "Couldn't create the file.")
   )
 }

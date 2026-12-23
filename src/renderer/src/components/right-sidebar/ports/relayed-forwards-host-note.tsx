@@ -1,6 +1,7 @@
 import React, { useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
@@ -29,18 +30,19 @@ export function RelayedForwardsHostNote({
     () => relayedWslHostOf(hostId)
   )
   // With no forward listed there is nothing that answers empty, so nothing to explain.
-  const hasForwards = useAppStore(
-    (state) =>
-      (state.portForwardsByConnection[portForwardOwnerKey({ kind: 'runtime', environmentId })]
-        ?.length ?? 0) > 0
+  const hasForwards = useAppStoreKey(
+    'portForwardsByConnection',
+    (portForwardsByConnection) =>
+      (portForwardsByConnection[portForwardOwnerKey({ kind: 'runtime', environmentId })]?.length ??
+        0) > 0
   )
   const machineLive = useAppStore((state) =>
     target ? isRelayedWslMachineLive(state, target.pairedEnvironmentId) : true
   )
-  const machineName = useAppStore((state) =>
+  const machineName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     target
       ? (host?.pairedName ??
-        state.runtimeEnvironments?.find((entry) => entry.id === target.pairedEnvironmentId)?.name ??
+        runtimeEnvironments?.find((entry) => entry.id === target.pairedEnvironmentId)?.name ??
         null)
       : null
   )

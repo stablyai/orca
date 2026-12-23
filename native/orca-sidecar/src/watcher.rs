@@ -250,6 +250,11 @@ enum MacosBackend {
     ShallowKqueue(Option<crate::macos_shallow_kqueue::MacosShallowKqueue>),
 }
 
+enum Subscription {
+    Tree(ActiveSubscription),
+    File(crate::file_watch::FileWatch),
+}
+
 struct ActiveSubscription {
     #[cfg(target_os = "macos")]
     backend: MacosBackend,
@@ -291,7 +296,7 @@ pub fn run_watch_loop() -> io::Result<()> {
         }
     };
 
-    let subscriptions: Arc<Mutex<HashMap<u64, ActiveSubscription>>> =
+    let subscriptions: Arc<Mutex<HashMap<u64, Subscription>>> =
         Arc::new(Mutex::new(HashMap::new()));
     let in_flight: Arc<Mutex<HashMap<u64, Arc<InFlightSetup>>>> =
         Arc::new(Mutex::new(HashMap::new()));
@@ -376,16 +381,28 @@ pub fn run_watch_loop() -> io::Result<()> {
                     .name(format!("orca-sub-{id}"))
                     .spawn(move || {
                         let cancel = setup_ref.cancel.clone();
-                        let res = start_subscription(
-                            id,
-                            gen_id,
-                            PathBuf::from(dir),
-                            opts,
-                            delivery,
-                            emitter_ref.clone(),
-                            cancel.clone(),
-                            canary_ref.clone(),
-                        );
+                        let res = if opts.mode.as_deref() == Some("file") {
+                            crate::file_watch::start_file_watch(
+                                id,
+                                gen_id,
+                                PathBuf::from(dir),
+                                emitter_ref.clone(),
+                                canary_ref.clone(),
+                            )
+                            .map(Subscription::File)
+                        } else {
+                            start_subscription(
+                                id,
+                                gen_id,
+                                PathBuf::from(dir),
+                                opts,
+                                delivery,
+                                emitter_ref.clone(),
+                                cancel.clone(),
+                                canary_ref.clone(),
+                            )
+                            .map(Subscription::Tree)
+                        };
                         // Hold in_flight -> subscriptions in a fixed lock order across commit,
                         // canary count update, and Subscribed/SubscribeFailed emission so
                         // Unsubscribe can never race readiness or receive a stale SubscribeFailed.
@@ -549,7 +566,7 @@ pub fn run_watch_loop() -> io::Result<()> {
         let _ = s.wait_done_bounded(Duration::from_millis(500));
     }
     if let Ok(mut subs) = subscriptions.lock() {
-        let drained: Vec<ActiveSubscription> = subs.drain().map(|(_, s)| s).collect();
+        let drained: Vec<Subscription> = subs.drain().map(|(_, s)| s).collect();
         drop(subs);
         for sub in drained {
             let _ = teardown_subscription(sub);
@@ -565,7 +582,14 @@ pub fn run_watch_loop() -> io::Result<()> {
     Ok(())
 }
 
-fn teardown_subscription(mut sub: ActiveSubscription) -> bool {
+fn teardown_subscription(sub: Subscription) -> bool {
+    match sub {
+        Subscription::File(watch) => watch.stop(),
+        Subscription::Tree(tree) => teardown_tree(tree),
+    }
+}
+
+fn teardown_tree(mut sub: ActiveSubscription) -> bool {
     sub.stop.store(true, Ordering::Release);
     #[cfg(target_os = "macos")]
     let handles_closed = match &mut sub.backend {

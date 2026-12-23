@@ -1,6 +1,6 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
@@ -23,8 +23,10 @@ export function useOriginalFolderProject(
     !isWebClientLocation() &&
     !parseWslUncPath(repo.path) &&
     (!worktree.hostId || worktree.hostId === LOCAL_EXECUTION_HOST_ID)
-  const setups = useAppStore((s) => (localParent ? s.projectHostSetups : null))
-  const projects = useAppStore((s) => (localParent ? s.projects : null))
+  const setups = useAppStoreKey('projectHostSetups', (projectHostSetups) =>
+    localParent ? projectHostSetups : null
+  )
+  const projects = useAppStoreKey('projects', (projects) => (localParent ? projects : null))
   const setup = setups?.find((s) => s.repoId === repo?.id && s.hostId === LOCAL_EXECUTION_HOST_ID)
   const project = setup && projects?.find((p) => p.id === setup.projectId)
   return project?.members?.some((m) => m.kind === 'git') ? project : null
