@@ -1,6 +1,6 @@
 ---
 title: Multi-repo projects & task folders
-description: Group multiple Git repositories and plain folders into coordinated task folders with aligned worktrees, unified Source Control, and PR rollups.
+description: Group Git repositories and plain folders into coordinated task folders with aligned worktrees and per-repository Source Control.
 ---
 
 Group related repositories and non-Git folders into a single **Multi-Repo Project** and choose which repositories each new local workspace needs.
@@ -37,15 +37,11 @@ Different repositories in a multi-repo project often track different remotes or 
 
 The member remote determines where to look for the base. Git push settings determine where to publish. Check each repository’s push configuration if you use forks.
 
-## Unified Source Control & PR rollup
+## Source Control in task folders
 
-For any local multi-repo Task Folder, the right-sidebar **Source Control** panel shows all member repositories together:
+In a local multi-repo Task Folder, choose a repository at the top of the right-sidebar **Source Control** panel. Its branch, changed files, and commit box appear in the panel. Orca remembers your choice as you move between tasks.
 
-- Filter across **All repos** or focus an individual member repository.
-- Review each diff and uncheck files or repositories you want to leave out. If any included repository has staged changes, the batch commits only staged changes. To select individual files, first unstage the changes or exclude the repositories with staged changes.
-- Switch to Explorer and back without losing your draft. If files change during review, check the updated diff before confirming your selection.
-- Check the branch shown on each repository before publishing. If the branches differ, align them before running a batch action.
-- Use the **PR rollup badge** (`2/3 PRs`) in the Source Control bar to view aggregated CI check status (passing, running, failing) across all member branches, open any PR directly, or click **Create PR** for members without one yet.
+Stage, commit, push, and create a review for each repository separately. Check the selected repository and branch before publishing. See [Commit & push](/docs/review/commit-push) for the available actions.
 
 When you open the original local parent folder, Source Control shows a read-only overview. Create a workspace to make an isolated set of changes.
 
