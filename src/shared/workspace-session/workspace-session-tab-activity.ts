@@ -7,6 +7,10 @@ import {
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  isWorktreeHostIdentity
+} from '../worktree/host-qualified-identity'
 
 type SessionTabs = Pick<WorkspaceSessionState, 'browserTabsByWorktree' | 'unifiedTabs'>
 type ChatStatusLookup = (
@@ -39,13 +43,19 @@ export function getWorkspaceSessionTabActivity(
 }
 
 function isChatSlept(tab: Tab, key: string, readChatStatus: ChatStatusLookup | undefined): boolean {
-  if (tab.executionHostId && tab.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+  if (!readChatStatus || (tab.executionHostId && tab.executionHostId !== LOCAL_EXECUTION_HOST_ID)) {
+    return false
+  }
+  if (
+    isWorktreeHostIdentity(key) &&
+    getExecutionHostIdFromWorktreeHostIdentity(key) !== LOCAL_EXECUTION_HOST_ID
+  ) {
     return false
   }
   if (key !== tab.worktreeId && normalizeWorkspaceSessionKeyToWorkspaceId(key) !== tab.worktreeId) {
     return false
   }
-  const status = readChatStatus?.(tab.entityId, tab.worktreeId)
+  const status = readChatStatus(tab.entityId, tab.worktreeId)
   return status !== undefined && agentSessionStatusSleptAt(status) !== null
 }
 
