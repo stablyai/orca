@@ -6,10 +6,10 @@ import {
 } from './dictation-composer-registry'
 import type { DictationInsertionTarget } from './dictation-insertion-target'
 
-/** The pane the words go to; the pill floats over its bottom edge, or just above a chat composer. */
+/** Where the pill floats: over a pane's bottom edge, just above a chat composer, or over an item comment box's reply row. */
 export type DictationPillAnchor = {
   element: HTMLElement
-  placement: 'over' | 'above'
+  placement: 'over' | 'above' | 'replyRow'
   /** Re-resolves the live element when a surface unmounts (e.g. while Settings is open) and remounts. */
   resolve?: () => HTMLElement | null
   subscribe?: (onChange: () => void) => () => void
@@ -27,6 +27,8 @@ const PILL_MAX_WIDTH = 440
 const PANE_INSET = 16
 const OVER_GAP = 12
 const ABOVE_GAP = 8
+// Covers the box's "Replying to" row (BotItemReplyingTo); its text line starts just below.
+const REPLY_ROW_BOTTOM = 34
 const ANCHOR_PANE_SELECTOR = '[data-structured-agent-session-overlay-tab-id], .pane[data-pane-id]'
 const ANCHOR_COLUMN_SELECTOR = '[data-app-page-column]'
 const POPOVER_SELECTOR = '[data-slot="popover-content"]'
@@ -46,6 +48,15 @@ function findTerminalPaneElement(tabId: string, paneId: number): HTMLElement | n
     }
   }
   return null
+}
+
+/** The comment box below the page that holds `row`, found without searching the page's activity. */
+function findItemCommentBox(row: HTMLElement): HTMLElement | null {
+  let next = row.closest('[data-bot-item-scroll]')?.parentElement?.nextElementSibling
+  while (next && !next.matches('[data-native-chat-composer-scope]')) {
+    next = next.nextElementSibling
+  }
+  return next instanceof HTMLElement ? next : null
 }
 
 export function dictationPillAnchorFor(
@@ -71,7 +82,11 @@ export function dictationPillAnchorFor(
         field
       }
     }
-    return { element: target.root, placement: 'above', field }
+    // "Other…" has its question's answers above it and Send below, so its pill goes to the comment box.
+    const commentBox = findItemCommentBox(target.root)
+    return commentBox
+      ? { element: commentBox, placement: 'replyRow', field }
+      : { element: target.root, placement: 'above', field }
   }
   if (target?.kind === 'terminal') {
     const { pane, tabId, paneId } = target
@@ -109,7 +124,10 @@ function readPillBox(
   if (rect.width <= PANE_INSET * 2 || rect.height === 0) {
     return null
   }
-  const edge = placement === 'above' ? rect.top - ABOVE_GAP : rect.bottom - OVER_GAP
+  let edge = placement === 'above' ? rect.top - ABOVE_GAP : rect.bottom - OVER_GAP
+  if (placement === 'replyRow') {
+    edge = rect.top + REPLY_ROW_BOTTOM
+  }
   return {
     left: rect.left + rect.width / 2,
     bottom: window.innerHeight - edge,
