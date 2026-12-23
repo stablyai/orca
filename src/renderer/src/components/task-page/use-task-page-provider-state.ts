@@ -75,6 +75,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
   const [gitlabRefreshNonce, setGitlabRefreshNonce] = useState(0)
+  // Apart from the user's Refresh, which may start stopped WSL distros.
+  const [gitlabItemsChangedNonce, setGitlabItemsChangedNonce] = useState(0)
   const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
@@ -138,6 +140,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     setGitlabError: typeof setGitlabError
     gitlabRefreshNonce: typeof gitlabRefreshNonce
     setGitlabRefreshNonce: typeof setGitlabRefreshNonce
+    gitlabItemsChangedNonce: typeof gitlabItemsChangedNonce
+    setGitlabItemsChangedNonce: typeof setGitlabItemsChangedNonce
     gitlabDialogItem: typeof gitlabDialogItem
     gitlabView: typeof gitlabView
     setGitlabView: typeof setGitlabView
@@ -176,6 +180,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.setGitlabError = setGitlabError
   nextModel.gitlabRefreshNonce = gitlabRefreshNonce
   nextModel.setGitlabRefreshNonce = setGitlabRefreshNonce
+  nextModel.gitlabItemsChangedNonce = gitlabItemsChangedNonce
+  nextModel.setGitlabItemsChangedNonce = setGitlabItemsChangedNonce
   nextModel.gitlabDialogItem = gitlabDialogItem
   nextModel.gitlabView = gitlabView
   nextModel.setGitlabView = setGitlabView

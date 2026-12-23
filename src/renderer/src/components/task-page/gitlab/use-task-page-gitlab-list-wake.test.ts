@@ -54,6 +54,7 @@ const model = (
   setGitlabLoading,
   setGitlabError: vi.fn(),
   gitlabRefreshNonce: 0,
+  gitlabItemsChangedNonce: 0,
   gitlabView,
   setGitlabTodos: vi.fn(),
   setGitlabTodosLoading: vi.fn(),

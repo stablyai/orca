@@ -25,19 +25,21 @@ const mergeRequest: GitLabWorkItem = {
   author: null,
   repoId: 'repo'
 }
+const otherRequest: GitLabWorkItem = { ...mergeRequest, id: 'gitlab-mr-2', title: 'Add docs' }
 const repo = { id: 'repo', path: '/repo', displayName: 'repo' }
-const selectedRepos = [repo]
+const selectedRepos = [repo, { id: 'other', path: '/other', displayName: 'other' }]
 const noHosts = new Set<string>()
 const noop = (): void => {}
 
 function GitLabTasks(): React.JSX.Element {
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
-  const [gitlabRefreshNonce, setGitlabRefreshNonce] = useState(0)
+  const [gitlabItemsChangedNonce, setGitlabItemsChangedNonce] = useState(0)
   const [dialogOpen, setDialogOpen] = useState(true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook and dialog read only these fields.
   const model = useTaskPageGitLabLoading({
     selectedRepos,
-    selectedReposKey: 'repo',
+    selectedReposKey: 'repo,other',
     primaryRepo: repo,
     taskSource: 'gitlab',
     gitlabView: 'mrs',
@@ -48,8 +50,9 @@ function GitLabTasks(): React.JSX.Element {
     setGitlabItems,
     gitlabListQueryKey,
     setGitlabListQueryKey,
-    gitlabRefreshNonce,
-    setGitlabRefreshNonce,
+    gitlabRefreshNonce: 0,
+    gitlabItemsChangedNonce,
+    setGitlabItemsChangedNonce,
     setGitlabLoading: noop,
     setGitlabError: noop,
     unreachableTaskSourceHostIds: noHosts,
@@ -58,7 +61,6 @@ function GitLabTasks(): React.JSX.Element {
     gitlabDialogRepo: repo,
     gitlabDialogSourceContext: null,
     closeGitLabDialog: () => setDialogOpen(false)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook and dialog read only these fields.
   } as unknown as Parameters<typeof useTaskPageGitLabLoading>[0] &
     Parameters<typeof TaskPageGitLabDialog>[0]['model'])
   return (
@@ -69,18 +71,28 @@ function GitLabTasks(): React.JSX.Element {
   )
 }
 
-it('drops a merged request from the open list when the dialog was closed before the merge ended', async () => {
+it('passively drops a merged request and keeps the rows of a repo that refuses the reload', async () => {
   const merge = Promise.withResolvers<{ ok: true }>()
-  api.listMRs.mockResolvedValueOnce({ items: [mergeRequest] }).mockResolvedValue({ items: [] })
+  api.listMRs
+    .mockResolvedValueOnce({ items: [mergeRequest] })
+    .mockResolvedValueOnce({ items: [otherRequest] })
+    .mockResolvedValueOnce({ items: [] })
+    .mockRejectedValueOnce(new Error('WSL distro is not running'))
   api.mergeMR.mockReturnValue(merge.promise)
   api.workItemDetails.mockResolvedValue({ item: mergeRequest, body: '', comments: [] })
   render(<GitLabTasks />)
-  expect(await screen.findByText('Open: Fix login')).toBeTruthy()
+  expect(await screen.findByText('Open: Fix login,Add docs')).toBeTruthy()
 
   fireEvent.click(await screen.findByRole('button', { name: 'Merge' }))
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()
   await act(async () => merge.resolve({ ok: true }))
 
-  expect(await screen.findByText('Open:')).toBeTruthy()
+  expect(await screen.findByText('Open: Add docs')).toBeTruthy()
+  expect(api.listMRs.mock.calls.map(([args]) => args.wakeWslDistro)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined
+  ])
 })

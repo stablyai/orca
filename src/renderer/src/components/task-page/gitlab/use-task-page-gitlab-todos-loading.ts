@@ -13,6 +13,7 @@ type GitLabTodosLoadingInput = Pick<
   | 'taskSource'
   | 'gitlabView'
   | 'gitlabRefreshNonce'
+  | 'gitlabItemsChangedNonce'
   | 'primaryRepo'
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
@@ -24,6 +25,7 @@ export function useTaskPageGitLabTodosLoading({
   taskSource,
   gitlabView,
   gitlabRefreshNonce,
+  gitlabItemsChangedNonce,
   primaryRepo,
   setGitlabTodos,
   setGitlabTodosLoading,
@@ -113,6 +115,7 @@ export function useTaskPageGitLabTodosLoading({
     taskSource,
     gitlabView,
     gitlabRefreshNonce,
+    gitlabItemsChangedNonce,
     primaryRepoKey,
     setGitlabTodos,
     setGitlabTodosError,
