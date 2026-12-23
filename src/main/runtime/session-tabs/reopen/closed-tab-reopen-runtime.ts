@@ -73,12 +73,12 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
       }
     },
     onTabNamed: (tabId, title) => {
-      for (const { ptyId } of startedMainTerminalSurfaces(this)?.panesOfTab(tabId) ?? []) {
-        const pty = ptyId ? this.ptysById.get(ptyId) : undefined
-        // A launch title or earlier rename kept on the terminal would hide the tab's new name.
-        if (pty?.manualTitle !== undefined) {
-          pty.manualTitle = title
-        }
+      const panes = startedMainTerminalSurfaces(this)?.panesOfTab(tabId) ?? []
+      // Only a sole pane takes the tab's name; split panes keep their own launch titles and renames.
+      const ptyId = panes.length === 1 ? panes[0]?.ptyId : null
+      const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+      if (pty?.manualTitle !== undefined) {
+        pty.manualTitle = title
       }
     }
   }

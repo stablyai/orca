@@ -51,7 +51,7 @@ export type WindowLayoutCommandFollowUps = {
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */
   onUserPaneClose?: (close: CommandOf<'closePane'>, effects: LayoutEffects) => void
-  /** Someone named a terminal's tab, or reset its name (null). */
+  /** Someone named a terminal's tab, or reset its name (null); only a tab's sole pane takes it. */
   onTabNamed?: (terminalTabId: string, title: string | null) => void
 }
 
