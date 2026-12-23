@@ -64,6 +64,16 @@ describe('a client that misuses its lanes', () => {
     expect(back.signedIn).toBe(true)
   })
 
+  it('a closed lane takes nothing more to send', async () => {
+    const host = startShareHostWiring(cleanups)
+    const link = await linkOf(host, await host.share('bot-1', 'ann'))
+    const lane = link.signIn(await host.share('bot-2', 'ann'))
+    await settle()
+    expect(lane.call('{"id":"1","method":"status.get"}')).toBe(true)
+    lane.close()
+    expect(lane.call('{"id":"2","method":"status.get"}')).toBe(false)
+  })
+
   it('a client that opens and closes lanes in a loop gets 64, then one a second', async () => {
     const host = startShareHostWiring(cleanups)
     const link = await linkOf(host, await host.share('bot-1', 'ann'))
@@ -181,7 +191,7 @@ describe('one busy share on a link', () => {
       await step()
     }
     expect(busy.received.filter((item) => item === 4 * MIB)).toHaveLength(5)
-    expect(busy.received.indexOf('{"id":"3","method":"status.get"}')).toBeLessThan(3)
+    expect(busy.received.slice(0, 3)).toContain('{"id":"3","method":"status.get"}')
     expect(busy.failed).toBeNull()
   })
 

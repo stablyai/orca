@@ -50,7 +50,8 @@ export function signInOnLane(
   let ready = false
   const socket = lanes.open({
     onMessage: (message) => void channel.handleMessage(message),
-    onClose: (code, reason) => fail(new RelayOuterError(code, false, reason))
+    // Later: opening the lane can itself overflow the link, before anything below is there to fail.
+    onClose: (code, reason) => queueMicrotask(() => fail(new RelayOuterError(code, false, reason)))
   })
   let deadline: ReturnType<typeof setTimeout> | undefined
   const shut = (): void => {
@@ -101,8 +102,8 @@ export function signInOnLane(
   return {
     channel: {
       state: () => state,
-      sendText: (text) => ready && channel.sendText(text),
-      sendBinary: (bytes) => ready && channel.sendBinary(bytes),
+      sendText: (text) => ready && state === 'open' && channel.sendText(text),
+      sendBinary: (bytes) => ready && state === 'open' && channel.sendBinary(bytes),
       close: shut
     },
     start: () => {
