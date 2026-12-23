@@ -3,6 +3,7 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 
 export const browserGuestDiscardApi = {
+  getMemorySaverTime: () => ipcRenderer.invoke('browser:getMemorySaverTime'),
   reportGuestVisibility: (report) => ipcRenderer.send('browser:reportGuestVisibility', report),
   refuseGuestIdleDiscard: (request) => ipcRenderer.send('browser:refuseGuestIdleDiscard', request),
   onGuestIdleDiscardDue: (callback): (() => void) => {

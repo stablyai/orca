@@ -4,6 +4,7 @@ import {
   setBrowserGuestSemanticVisibility,
   readBrowserGuestDiscardAdmission
 } from '../../browser/guest-lifecycle/manager/registration/browser-guest-discard-protection'
+import { awakeNow } from '../../power/awake-clock'
 import { getBrowserPageIdleDiscard } from '../../browser/guest-lifecycle/browser-page-idle-discard'
 import {
   BROWSER_GUEST_UNLOAD_TIMEOUT_MS,
@@ -94,6 +95,9 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
       scheduler.refuse(request.browserPageId, request.webContentsId, request.policyToken)
     }
   })
+  registrar.handle('browser:getMemorySaverTime', (event) =>
+    isTrustedBrowserRenderer(event.sender) ? awakeNow() : null
+  )
   registrar.handle('browser:preparePageAttach', async (event, args: Record<string, unknown>) => {
     if (
       !isTrustedBrowserRenderer(event.sender) ||

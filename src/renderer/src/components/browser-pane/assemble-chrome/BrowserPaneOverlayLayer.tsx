@@ -11,7 +11,11 @@ import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-wo
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import BrowserPane from './browser-workspace-pane'
-import { DeferredBrowserContent, useBrowserOverlayPaintable } from './DeferredBrowserContent'
+import {
+  DeferredBrowserContent,
+  DeferredBrowserWorkspace,
+  useBrowserOverlayPaintable
+} from './DeferredBrowserContent'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
 import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-group-overlay-frame'
@@ -131,18 +135,14 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       <PaneCard clip="clip" surfaceClassName="bg-background">
         <div ref={setSlotViewportRef} className="absolute inset-0 flex min-h-0 flex-col" />
         <BrowserExtensionSidePanelDock workspace={browserTab} isPaintable={isPaintable} />
-        <DeferredBrowserContent
-          mountEligible={isPaintable}
-          retainMounted={isWorktreeActive}
-          workspaceId={browserTab.id}
-        >
+        <DeferredBrowserWorkspace mountEligible={isPaintable} retainMounted={isWorktreeActive}>
           <BrowserPane
             browserTab={browserTab}
             isWorktreeActive={isWorktreeActive}
             isActive={isActive}
             chromeShortcutScope={chromeShortcutScope}
           />
-        </DeferredBrowserContent>
+        </DeferredBrowserWorkspace>
       </PaneCard>
     </div>
   )
@@ -346,7 +346,7 @@ export const RetainedBrowserPaneOverlayLayer = memo(function RetainedBrowserPane
   mountEligible: boolean
 }): React.JSX.Element | null {
   return (
-    <DeferredBrowserContent mountEligible={mountEligible}>
+    <DeferredBrowserContent mountEligible={mountEligible} retainMounted>
       <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
     </DeferredBrowserContent>
   )

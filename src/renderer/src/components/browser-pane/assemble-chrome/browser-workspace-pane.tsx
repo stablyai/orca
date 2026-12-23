@@ -194,7 +194,8 @@ export default function BrowserPane({
               {localBrowserPages.map((page, index) => (
                 <DeferredBrowserContent
                   key={page.id}
-                  retainMounted={isWorktreeActive || Boolean(page.docLocation)}
+                  retainMounted={isWorktreeActive}
+                  preview={Boolean(page.docLocation)}
                   mountEligible={isBrowserPagePanePaintable({
                     isActive:
                       (isActive && page.id === activeBrowserPageId) ||
