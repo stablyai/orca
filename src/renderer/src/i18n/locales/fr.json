@@ -15666,6 +15666,7 @@
             "updateAnyway": "Mettre à jour quand même",
             "notNow": "Pas maintenant",
             "forceUpdate": "Les terminaux continuent de fonctionner et se reconnectent après le redémarrage du serveur.",
+            "forceUpdateLegacyChats": "Les chats et terminaux en cours peuvent rester actifs. Cet ancien serveur risque d’interrompre la transmission des messages envoyés pendant la mise à jour. Attendez la fin de la mise à jour avant d’envoyer d’autres messages.",
             "forceUpdateUncounted": "Orca n'a pas pu compter les terminaux de cet hôte. La mise à jour n'a lieu que si aucun démon de terminal n'y est en cours d'exécution, et tous les terminaux exécutés par le serveur d'Orca lui-même seront fermés."
           },
           "description": "Orca s’installe sur un hôte SSH vide et se maintient à jour.",
@@ -15748,8 +15749,9 @@
             "hostNewer": "Non effectué : le serveur de cet hôte a été exécuté en dernier par une version plus récente d'Orca. Mettez Orca à jour, puis réessayez.",
             "preflightFailed": "Non effectué : le nouveau serveur Orca a échoué à sa vérification de démarrage sur cet hôte, donc Orca a laissé l'hôte tel quel.",
             "defaultServerRowMenu": "Non effectué : ce serveur est l’hôte par défaut des nouveaux projets. Changez l’hôte par défaut depuis le menu ⋯ d’un serveur avant de l’arrêter.",
-            "chatsRunning": "Pas encore terminé : des chats sont en cours sur cet hôte. Mettez à jour une fois qu’ils sont terminés.",
-            "chatsUncounted": "Pas encore terminé : le serveur de cet hôte ne peut pas indiquer si des chats sont en cours, et la mise à jour y mettrait fin. Mettez à jour lorsque l’hôte est inactif."
+            "chatInterrupted": "La mise à jour pourrait interrompre « {{title}} ». Réessayez quand le chat sera inactif. Sur les anciens serveurs, il faut parfois attendre que l’agent s’arrête.",
+            "chatsRunning": "La mise à jour redémarre le serveur et pourrait interrompre un chat. Réessayez quand les agents auront terminé. Les anciens serveurs peuvent aussi compter les chats inactifs.",
+            "chatsUncounted": "Orca n’a pas pu déterminer si un redémarrage interromprait un chat. Réessayez la mise à jour quand cet hôte sera inactif."
           },
           "reassurance": "Connectez-vous via SSH. Seule la liste des projets, onglets et terminaux d’Orca passe sur l’hôte. Le code et les fichiers restent en place."
         },
@@ -27775,6 +27777,7 @@
     },
     "botWindow": {
       "offlineNotice": "L’hôte est hors ligne. Les actions sont indisponibles jusqu’à sa reconnexion.",
+      "hostFullNotice": "L’ordinateur de {{bot}} a atteint sa limite de connexions. Orca va continuer d’essayer.",
       "offlineBot": "Bot hors ligne"
     },
     "tabWindow": {
@@ -28100,6 +28103,7 @@
       "savedBranchRecipeGlobal": "Recette de nom de branche enregistrée comme valeur par défaut globale."
     },
     "remoteError": {
+      "trackingIncomplete": "Le push a réussi. Vérifiez la configuration de la branche distante suivie avant le prochain push.",
       "submodule": {
         "namedRemoteChanged": "Le sous-module « {{name}} » a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",
         "remoteChanged": "Un sous-module a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",
@@ -32794,6 +32798,7 @@
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
       "disconnected": "Déconnecté",
+      "hostFull": "Limite de connexions atteinte",
       "idle": "Inactif",
       "paused": "En pause",
       "reading": "Lit votre message",
@@ -33688,11 +33693,7 @@
       "lookNowPaused": "Activez le bot pour faire un tour d’horizon.",
       "lookNowFailed": "Impossible de lancer un tour d’horizon. Réessayez.",
       "startFailed": "Cette suggestion n’est plus dans la liste.",
-      "newSuggestions_one": "{{count}} nouvelle suggestion · cliquez pour la voir",
-      "newSuggestions_other": "{{count}} nouvelles suggestions · cliquez pour les voir",
-      "newSuggestions_many": "{{count}} nouvelles suggestions · cliquez pour les voir",
       "newCount": "Nouveautés : {{count}}",
-      "newSuggestions": "{{count}} nouvelles suggestions · cliquez pour les voir",
       "lookingShort": "Tour d’horizon en cours"
     },
     "firstScreen": {

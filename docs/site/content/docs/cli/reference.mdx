@@ -317,7 +317,8 @@ Bot commands run against the host selected by the current runtime. See [Bots qui
 orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot chats --bot <name> --json
-orca bot chats open <chat-id> --bot <name> --json
+orca bot chats close <chat-id>... --bot <name> --json # history stays
+orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
 ```
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.

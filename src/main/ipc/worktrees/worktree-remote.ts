@@ -1,5 +1,6 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
@@ -152,11 +153,14 @@ import {
 import type { WorktreeLineageResolution } from '../../runtime/workspaces/lineage/runtime-worktree-lineage-resolution'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
-  sameGitHubRemoteUrl,
+  referencesPushTargetRemote,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from '../../git/remotes/worktree-push-target-cleanup'
-import { reconcileOrphanedPrRemotes } from '../../git/remotes/worktree-push-target-reconciliation'
+import {
+  cleanupRemoteExec,
+  reconcileOrphanedPrRemotes
+} from '../../git/remotes/worktree-push-target-reconciliation'
 import {
   configureCreatedWorktreePushTargetWithExec,
   prepareWorktreePushTargetWithExec,
@@ -925,31 +929,26 @@ function isPushTargetRemoteCreatedByKnownWorktree(
     if (!meta.pushTarget?.remoteCreated) {
       return false
     }
-    const otherRemoteUrl = meta.pushTarget.remoteUrl
-    const targetRemoteUrl = target.remoteUrl
-    return (
-      meta.pushTarget.remoteName === target.remoteName ||
-      (typeof otherRemoteUrl === 'string' &&
-        typeof targetRemoteUrl === 'string' &&
-        sameGitHubRemoteUrl(otherRemoteUrl, targetRemoteUrl))
-    )
+    return referencesPushTargetRemote(meta.pushTarget, target)
   })
 }
 
 export async function cleanupUnusedWorktreePushTargetRemote(
   repoPath: string,
   removedWorktreeId: string,
-  target: GitPushTarget | undefined,
+  removed: Pick<WorktreeMeta, 'instanceId' | 'pushTarget'> | undefined,
   store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  gitOptions: { wslDistro?: string } = {},
+  preservedBranchHostId?: ExecutionHostId
 ): Promise<void> {
   try {
     await cleanupUnusedWorktreePushTargetRemoteWithExec(
       repoPath,
       removedWorktreeId,
-      target,
+      removed,
       store,
-      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
+      cleanupRemoteExec(gitOptions),
+      preservedBranchHostId
     )
   } catch (error) {
     console.warn(`[worktrees] Failed to clean up fork PR remote for ${removedWorktreeId}`, error)
@@ -959,7 +958,8 @@ export async function cleanupUnusedWorktreePushTargetRemote(
     repoPath,
     getRepoIdFromWorktreeId(removedWorktreeId),
     store,
-    gitOptions
+    gitOptions,
+    preservedBranchHostId
   )
 }
 
@@ -1747,8 +1747,7 @@ async function performLocalWorktreeCreate(
       await legacyFetchPromise
     })
   }
-  const materializationPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
-  const multiMemberPlan = materializationPlan?.companions.length ? materializationPlan : null
+  const multiMemberPlan = await resolveTaskFolderForCheckout(store, repo, args)
   const taskFolderRootPath = multiMemberPlan ? worktreePath : undefined
   if (multiMemberPlan && taskFolderRootPath) {
     worktreePath = joinPath(taskFolderRootPath, multiMemberPlan.anchor.segment)
@@ -2182,7 +2181,7 @@ async function performLocalWorktreeCreate(
         setup = await createSetupRunnerScript(
           repo,
           worktreePath,
-          setupScript,
+          anchorSetupScript ? { script: setupScript, anchor: anchorSetupScript } : setupScript,
           localWorktreeGitOptionArgs[0],
           await resolveSetupRunnerShellAsync(settings),
           createdYamlHooks?.setupAgentStartupPolicy

@@ -67,7 +67,12 @@ export async function updateManagedOrcadEnvironment(
       userDataPath,
       managed,
       await resolveLinkedOrcadContext(managed.environment, managed.deployment, args.signal),
-      { signal: args.signal, force, admitRecord }
+      {
+        signal: args.signal,
+        force,
+        admitRecord,
+        assessChatRestart: !args.endInProcessTerminals || !!pastLiveTerminals
+      }
     )
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
     if (result.outcome !== 'deferred') {
@@ -82,6 +87,7 @@ export async function runManagedOrcadUpdate(
   { environment, deployment }: Awaited<ReturnType<typeof requireManagedOrcadEnvironment>>,
   context: OrcadRemoteContext,
   args: {
+    assessChatRestart?: boolean
     force?: OrcadUpdateForce
     signal?: AbortSignal
     localOrcadDir?: string
@@ -94,13 +100,10 @@ export async function runManagedOrcadUpdate(
   try {
     signal?.throwIfAborted()
     const { countFirst, ...recount } = updateTerminalCounts((options) =>
-      collectManagedTerminalCensus(
-        userDataPath,
-        environment,
-        context.activationRecord,
-        undefined,
-        options
-      )
+      collectManagedTerminalCensus(userDataPath, environment, context.activationRecord, undefined, {
+        ...options,
+        assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0
+      })
     )
     const census = await countFirst()
     const localOrcadDir =
@@ -123,6 +126,9 @@ export async function runManagedOrcadUpdate(
         candidateVersion: result.fullVersion,
         code: result.code,
         reason: result.reason,
+        ...(result.firstBlockingChatTitle
+          ? { firstBlockingChatTitle: result.firstBlockingChatTitle }
+          : {}),
         ...(result.liveTerminals !== undefined ? { liveTerminals: result.liveTerminals } : {}),
         // Force may override policy deferrals, including a newer host build.
         forceable:

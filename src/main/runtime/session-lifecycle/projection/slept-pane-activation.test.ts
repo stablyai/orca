@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { WorkspaceSleepNotice } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
@@ -177,5 +178,29 @@ describe('a sleep that is no longer wanted', () => {
     })
     expect(server.stops.requested).toBe(0)
     expect(result.stoppedPtyIds).toEqual([])
+  })
+})
+
+describe('releasing a chat worker by sleeping its workspace', () => {
+  it('leaves a terminal opened after the release checked the workspace running and awake', async () => {
+    const { runtime, stops, paneState } = await headlessServerWithOnePane()
+    const suspendVm = vi.fn(async () => {})
+    const ended: unknown[] = []
+    Object.assign(runtime, {
+      workspaceSleepPlatform: { ownsVm: () => true, suspendVm },
+      notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) =>
+        notice.phase === 'ended' && ended.push(notice.slept)
+    })
+
+    const [outcome] = await runtime.sleepWorkspaces({
+      targets: [{ worktreeId: WORKTREE_ID, terminalHost: { kind: 'self' }, chatHosts: [] }],
+      workerRelease: { stopped: false }
+    })
+
+    expect(outcome.failure).toBeDefined()
+    expect(stops.requested).toBe(0)
+    expect(await paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
+    expect(ended).toEqual([false])
+    expect(suspendVm).not.toHaveBeenCalled()
   })
 })

@@ -93,11 +93,18 @@ function TaskRows({
     handleGitHubPageChange,
     insets,
     listsGitHub,
+    loadMoreTaskStreams,
     loading,
     refreshTasks,
     refreshing,
     retryGitHubPage,
+    retryLoadMoreTaskStreams,
     setActionItem,
+    streamCanRetryLoadMore,
+    streamLoadedPages,
+    streamsHasMore,
+    streamsLoadingMore,
+    streamsReading,
     taskSort,
     taskUiReady,
     tasksView,
@@ -105,6 +112,7 @@ function TaskRows({
   } = model
   const [scrolled, setScrolled] = useState(false)
   const admitRepoSortPages = listsGitHub && tasksView !== 'for-you' && taskSort === 'repository'
+  const admitForYouPages = tasksView === 'for-you'
   // Keep steady-anchor tracking on the watermarked list so kept older rows at the tail never block new pages.
   const steadyBaseEntries = useSteadyEntries(
     model.steadyBaseEntries,
@@ -114,7 +122,12 @@ function TaskRows({
           admitGitHubPage: githubPaginationLoading && !refreshing && !loading,
           githubPageCount: githubPages.length
         }
-      : undefined
+      : admitForYouPages
+        ? {
+            admitGitHubPage: Boolean(streamsLoadingMore) && !refreshing && !loading,
+            githubPageCount: streamLoadedPages ?? 1
+          }
+        : undefined
   )
   const displayedEntries = useMemo(
     () =>
@@ -152,10 +165,30 @@ function TaskRows({
       ),
     [openItem, workspaceFor]
   )
-  const canLoadMore =
+  const canLoadMoreGitHub =
     listsGitHub &&
     githubCanShowPagination &&
     (githubPages.length < githubTotalPages || githubCanLoadUncountedNextPage)
+  const canLoadMoreStreams =
+    !listsGitHub &&
+    taskUiReady &&
+    Boolean(streamsHasMore) &&
+    !streamsLoadingMore &&
+    !streamsReading &&
+    !streamCanRetryLoadMore &&
+    !loading &&
+    !refreshing
+  const canLoadMore = canLoadMoreGitHub || canLoadMoreStreams
+  const paginationLoading = listsGitHub ? githubPaginationLoading : Boolean(streamsLoadingMore)
+  const canRetryPage =
+    taskUiReady &&
+    (listsGitHub
+      ? githubCanRetryPage
+      : Boolean(streamCanRetryLoadMore) &&
+        !streamsLoadingMore &&
+        !streamsReading &&
+        !loading &&
+        !refreshing)
   return (
     <FlatList
       onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y > AT_TOP)}
@@ -173,18 +206,32 @@ function TaskRows({
       }
       refreshing={refreshing}
       onRefresh={refreshTasks}
-      onEndReached={canLoadMore ? () => void handleGitHubPageChange(githubPages.length) : undefined}
+      onEndReached={
+        canLoadMore
+          ? () =>
+              void (listsGitHub
+                ? handleGitHubPageChange(githubPages.length)
+                : loadMoreTaskStreams())
+          : undefined
+      }
       onEndReachedThreshold={0.5}
       ListFooterComponent={
-        githubPaginationLoading ? (
+        paginationLoading ? (
           <View style={styles.footer}>
             <ActivityIndicator size="small" color={colors.textMuted} />
           </View>
-        ) : taskUiReady && listsGitHub && githubCanRetryPage ? (
+        ) : canRetryPage ? (
           <View style={styles.footer}>
             <MobileStateButton
               label={model.t('common.retry', 'Retry')}
-              onPress={() => void retryGitHubPage()}
+              onPress={() => void (listsGitHub ? retryGitHubPage() : retryLoadMoreTaskStreams())}
+            />
+          </View>
+        ) : canLoadMoreStreams ? (
+          <View style={styles.footer}>
+            <MobileStateButton
+              label={model.t('tasks.providerItemList.showMore', 'Show more')}
+              onPress={() => void loadMoreTaskStreams()}
             />
           </View>
         ) : undefined

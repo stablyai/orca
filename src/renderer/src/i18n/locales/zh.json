@@ -14770,6 +14770,7 @@
             "updateAnyway": "仍然更新",
             "notNow": "暂不",
             "forceUpdate": "终端会继续运行，并在服务器重启后重新连接。",
+            "forceUpdateLegacyChats": "当前的聊天和终端可以继续运行。此服务器版本较旧，更新期间发送的消息可能无法送达。请等更新完成后再发送新消息。",
             "forceUpdateUncounted": "Orca 无法统计此主机上的终端数量。只有在该主机上没有终端守护进程运行时才会继续更新，且由 Orca 服务器自身运行的终端都会结束"
           },
           "description": "Orca 会将自身安装到空的 SSH 主机上，并自动保持最新",
@@ -14852,8 +14853,9 @@
             "hostNewer": "未完成：上次运行此主机服务器的是较新的 Orca 版本，请更新 Orca 后重试",
             "preflightFailed": "未完成：新的 Orca 服务器未通过此主机上的启动检查，因此 Orca 未改动此主机",
             "defaultServerRowMenu": "未完成：此服务器是新项目的默认主机。请先通过某个服务器的 ⋯ 菜单更改默认主机，再停止此服务器。",
-            "chatsRunning": "尚未完成：此主机上有聊天正在运行。请等待其完成后再更新。",
-            "chatsUncounted": "尚未完成：此主机的服务器无法判断是否有聊天正在运行，更新会中断它们。请在主机空闲时更新。"
+            "chatInterrupted": "更新可能会中断“{{title}}”。请在聊天空闲时重试。旧版服务器可能需要等智能体停止后才能更新。",
+            "chatsRunning": "更新会重启服务器，可能会中断聊天。请等智能体完成任务后重试。旧版服务器也可能将空闲的聊天计入其中。",
+            "chatsUncounted": "Orca 无法确定重启是否会中断聊天。请在此主机空闲时重试更新。"
           },
           "reassurance": "通过 SSH 连接。只有 Orca 的项目、标签页和终端列表移到主机上。代码和文件保留在原处。"
         },
@@ -27069,6 +27071,7 @@
     },
     "botWindow": {
       "offlineNotice": "主机已离线。重新连接前无法执行操作。",
+      "hostFullNotice": "{{bot}} 的电脑已达到连接上限。Orca 会继续尝试连接。",
       "offlineBot": "离线 bot"
     },
     "tabWindow": {
@@ -27593,6 +27596,7 @@
       "savedBranchRecipeGlobal": "已将分支名称预设保存为全局默认值"
     },
     "remoteError": {
+      "trackingIncomplete": "推送成功。再次推送前，请检查此分支的上游设置。",
       "submodule": {
         "namedRemoteChanged": "子模块“{{name}}”有远程更改。请在子模块内拉取后重试",
         "remoteChanged": "某个子模块有远程更改。请在子模块内拉取后重试",
@@ -31970,6 +31974,7 @@
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
       "waitingCount": "正在等待 {{count}} 个事件",
       "disconnected": "已断开连接",
+      "hostFull": "已达到连接上限",
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
       "deleteTitle": "要删除 {{name}} 吗？",
@@ -32824,10 +32829,7 @@
       "lookNowPaused": "开启此 bot 后才能巡视",
       "lookNowFailed": "无法开始巡视。请重试",
       "startFailed": "该建议已不在列表中",
-      "newSuggestions_one": "{{count}} 条新建议 · 点击查看",
-      "newSuggestions_other": "{{count}} 条新建议 · 点击查看",
       "newCount": "新增 {{count}} 条",
-      "newSuggestions": "{{count}} 条新建议 · 点击查看",
       "lookingShort": "正在巡视"
     },
     "search": {

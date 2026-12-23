@@ -96,11 +96,13 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       }
       const livePtyIds = liveHere(refreshedPtyLiveness)
       // Why under the lock: any other live terminal here is a user's, and no spawn can slip in now.
-      if (
-        (soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)) ||
-        (stillWanted && !stillWanted())
-      ) {
+      const others = soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)
+      if (others || stillWanted?.() === false) {
         return sleptNothing(livePtyIds)
+      }
+      // The release found no terminal here, so a live one was opened since. A throw keeps the workspace awake.
+      if (workerRelease && livePtyIds.size > 0) {
+        throw new Error('terminal_worktree_sleep_terminal_opened')
       }
       generation = ++this.terminalSleepGeneration
       for (const ptyId of livePtyIds) {
@@ -151,7 +153,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
       const resumeCapture = await this.sleepResumeRecords.capture(listWorkspaceId, livePtyIds)
       // Why again: a viewer can attach during the capture; the finally cancels the started sleep.
-      if (stillWanted && !stillWanted()) {
+      if (stillWanted?.() === false) {
         return sleptNothing(livePtyIds)
       }
       const ptyController = this.ptyController
