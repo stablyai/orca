@@ -14,9 +14,9 @@ export function readWindowFolds(
   windowKey: string,
   nativeSettings: NativeSettingsProjection | null
 ): WindowFolds {
-  const main = windowKey === MAIN_WINDOW_KEY
-  const ui = main ? nativeSettings?.getUI() : appWindowList.ui.get(windowKey)
-  const folders = main ? (nativeSettings?.getUI().botSidebarFolders?.folders ?? []) : []
+  const main = windowKey === MAIN_WINDOW_KEY ? nativeSettings?.getUI() : undefined
+  const ui = main ?? appWindowList.ui.get(windowKey)
+  const folders = main?.botSidebarFolders?.folders ?? []
   return {
     collapsedGroups: [
       ...(ui?.collapsedGroups ?? []),
@@ -29,18 +29,18 @@ export function readWindowFolds(
 /** What a new window starts with folded: its items arrive as they were, but no whole list folded. */
 export function foldsForNewWindow(
   claims: readonly WindowClaim[],
-  foldsAt: (claim: WindowClaim) => WindowFolds
+  sourceOf: (claim: WindowClaim) => string,
+  foldsOf: (windowKey: string) => WindowFolds
 ): WindowFolds {
-  const moved = claims.flatMap((claim) =>
-    claim.kind === 'group' ? [] : [{ claim, folds: foldsAt(claim) }]
-  )
+  const moving = claims.filter(({ kind }) => kind !== 'group')
+  const moved = [...Map.groupBy(moving, sourceOf)].map(([windowKey, left]) => {
+    const { collapsedGroups, botChatFolds } = foldsOf(windowKey)
+    return { collapsedGroups, botChatFolds: pickBotChatFoldsForClaims(botChatFolds, left) }
+  })
   return {
-    collapsedGroups: [...new Set(moved.flatMap(({ folds }) => folds.collapsedGroups))].filter(
+    collapsedGroups: [...new Set(moved.flatMap(({ collapsedGroups }) => collapsedGroups))].filter(
       (key) => !isWholeListGroupKey(key)
     ),
-    botChatFolds: Object.assign(
-      {},
-      ...moved.map(({ claim, folds }) => pickBotChatFoldsForClaims(folds.botChatFolds, [claim]))
-    )
+    botChatFolds: Object.assign({}, ...moved.map(({ botChatFolds }) => botChatFolds))
   }
 }

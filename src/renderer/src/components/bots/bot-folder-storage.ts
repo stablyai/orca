@@ -143,10 +143,15 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
   }
-  void saveFolders((layout) => ({
+  const edit = (layout: FolderLayout): FolderLayout => ({
     ...layout,
     folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
-  }))
+  })
+  // Saving waits for a lock; a move started right after this click must already find the fold.
+  if (!isWebClientLocation()) {
+    void mirrorFolders(edit(read().layout))
+  }
+  void saveFolders(edit)
 }
 
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {

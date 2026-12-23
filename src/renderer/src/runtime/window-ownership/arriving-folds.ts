@@ -21,30 +21,28 @@ import { movedWorkspaces } from '../../../../shared/window-ownership/window-owne
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
+  type WindowClaims,
+  type WindowFolds,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
+import { getFolderWorkspaceHostId } from '../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
 import {
-  getWorktreeIdFromHostIdentity,
-  parseWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 
-/** The headings above what this window holds now, however grouped; an emptied one is not held. */
-function headingsHeld(): Set<string> {
-  const { claims } = getWindowOwnershipSnapshot()
-  const owners = new Map(
-    claims.flatMap(({ windowKey, claims: held }) =>
-      held.flatMap((claim) =>
-        claim.kind === 'bot'
-          ? [[botSidebarEntryKey({ hostId: claim.hostId, id: claim.botId }), windowKey] as const]
-          : []
-      )
-    )
-  )
-  const known = [...[...readBots(), ...readBotGroups()].map(botSidebarEntryKey), ...owners.keys()]
-  const here = new Set(
-    known.filter((key) => (owners.get(key) ?? MAIN_WINDOW_KEY) === currentWindowKey())
-  )
-  const held = new Set<string>()
+const botClaimsOf = ({ claims }: WindowClaims) =>
+  claims.flatMap((claim) => (claim.kind === 'bot' ? [claim] : []))
+
+/** What this window holds under each heading, however grouped. */
+function heldByHeading(): Map<string, string[]> {
+  const held = new Map<string, string[]>()
+  const add = (key: string, workspace: string): void => {
+    held.set(key, held.get(key) ?? [])
+    held.get(key)?.push(workspace)
+  }
   const above: { key: string; depth: number }[] = []
   for (const row of computeUnmountedSidebarRows(new Set(), true)) {
     if (row.type === 'header') {
@@ -54,67 +52,98 @@ function headingsHeld(): Set<string> {
       }
       above.push({ key: row.collapseKey ?? row.key, depth })
     } else if (row.type === 'item' || row.type === 'folder-workspace') {
-      above.forEach(({ key }) => held.add(key))
+      const workspace =
+        row.type === 'item'
+          ? workspaceIdentityOf(
+              getWorktreeExecutionHostId(row.worktree, row.repo, LOCAL_EXECUTION_HOST_ID),
+              row.worktree.id
+            )
+          : workspaceIdentityOf(
+              getFolderWorkspaceHostId(
+                row.folderWorkspace,
+                row.projectGroup,
+                LOCAL_EXECUTION_HOST_ID
+              ),
+              folderWorkspaceKey(row.folderWorkspace.id)
+            )
+      above.forEach(({ key }) => add(key, workspace))
     }
   }
-  return new Set([
-    ...held,
-    ...readBotFolders()
-      .filter(({ keys }) => keys.some((key) => here.has(key)))
-      .map(({ id }) => botFolderFoldKey(id))
-  ])
+  const { claims, ownerByWorkspace } = getWindowOwnershipSnapshot()
+  // A new window learns of its bots from the move before their list has loaded.
+  const homes = [
+    ...[...readBots(), ...readBotGroups()].map(({ hostId, id, folderWorkspaceId }) => ({
+      key: botSidebarEntryKey({ hostId, id }),
+      home: workspaceIdentityOf(hostId, folderWorkspaceKey(folderWorkspaceId))
+    })),
+    ...claims.flatMap(botClaimsOf).map(({ hostId, botId, homeWorkspaceKey }) => ({
+      key: botSidebarEntryKey({ hostId, id: botId }),
+      home: workspaceIdentityOf(hostId, homeWorkspaceKey)
+    }))
+  ]
+  for (const { key, home } of homes) {
+    const folder = readBotFolders().find(({ keys }) => keys.includes(key))
+    if (folder && (ownerByWorkspace[home] ?? MAIN_WINDOW_KEY) === currentWindowKey()) {
+      add(botFolderFoldKey(folder.id), home)
+    }
+  }
+  return held
 }
 
-/** What moves here arrives folded as it was; a heading this window already has keeps its state. */
+/** What moves here arrives folded as it was where it left; a heading this window already has keeps its state. */
 export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   const previous = getWindowOwnershipSnapshot()
-  const arrived = hasWindowOwnershipSnapshotHydrated()
-    ? movedWorkspaces(previous.ownerByWorkspace, next.ownerByWorkspace).filter(
-        ({ to }) => to === currentWindowKey()
-      )
-    : []
-  const sources = [...new Set(arrived.map(({ from }) => from))].flatMap(
-    (from) => next.foldsByWindow?.[from] ?? []
+  const { foldsByWindow = {} } = next
+  const leftFrom = new Map(
+    hasWindowOwnershipSnapshotHydrated()
+      ? movedWorkspaces(previous.ownerByWorkspace, next.ownerByWorkspace)
+          .filter(({ from, to }) => to === currentWindowKey() && foldsByWindow[from])
+          .map(({ workspace, from }) => [workspace, from])
+      : []
   )
-  if (sources.length === 0) {
-    setWindowOwnershipSnapshot(next, { hydrated: true })
+  setWindowOwnershipSnapshot(next, { hydrated: true })
+  if (leftFrom.size === 0) {
     return
   }
-  const before = headingsHeld()
-  setWindowOwnershipSnapshot(next, { hydrated: true })
 
-  const keys = new Set(
-    [...headingsHeld()].filter((key) => !before.has(key) && !isWholeListGroupKey(key))
+  const arrived = new Map(
+    [...heldByHeading()].filter(
+      ([key, held]) => !isWholeListGroupKey(key) && held.every((ws) => leftFrom.has(ws))
+    )
   )
-  for (const { workspace } of arrived) {
-    const identity = parseWorktreeHostIdentity(workspace)
-    keys.add(getLineageGroupKey(workspace))
-    if (identity) {
-      keys.add(getLineageGroupKey(getWorktreeIdFromHostIdentity(identity)))
-    }
+  for (const workspace of leftFrom.keys()) {
+    arrived.set(getLineageGroupKey(workspace), [workspace])
+    arrived.set(getLineageGroupKey(getWorktreeIdFromHostIdentity(workspace)), [workspace])
   }
   const folded = new Set(
-    sources.flatMap(({ collapsedGroups }) => collapsedGroups).filter((key) => keys.has(key))
+    Object.entries(foldsByWindow).flatMap(([window, { collapsedGroups }]) =>
+      collapsedGroups.filter((key) => arrived.get(key)?.some((ws) => leftFrom.get(ws) === window))
+    )
   )
-  const here = new Set(arrived.map(({ workspace }) => workspace))
-  const bots = [...previous.claims, ...next.claims]
-    .flatMap(({ claims }) => claims)
-    .filter(
-      (claim) =>
-        claim.kind === 'bot' && here.has(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+  const chatFoldsOf = (
+    folds: WindowFolds['botChatFolds'],
+    isLeft: (from: string | undefined) => boolean
+  ) =>
+    pickBotChatFoldsForClaims(
+      folds,
+      [...previous.claims, ...next.claims]
+        .flatMap(botClaimsOf)
+        .filter(({ hostId, homeWorkspaceKey }) =>
+          isLeft(leftFrom.get(workspaceIdentityOf(hostId, homeWorkspaceKey)))
+        )
     )
   const state = useAppStore.getState()
-  const stale = pickBotChatFoldsForClaims(state.botChatFolds, bots)
+  const stale = chatFoldsOf(state.botChatFolds, (from) => from !== undefined)
   const collapsedGroups = new Set([
-    ...[...state.collapsedGroups].filter((key) => !keys.has(key)),
+    ...[...state.collapsedGroups].filter((key) => !arrived.has(key)),
     ...[...folded].filter((key) => !isMainWindow() || !key.startsWith(BOT_FOLDER_FOLD_PREFIX))
   ])
-  const botChatFolds = Object.fromEntries([
-    ...Object.entries(state.botChatFolds).filter(([key]) => !(key in stale)),
-    ...sources.flatMap((folds) =>
-      Object.entries(pickBotChatFoldsForClaims(folds.botChatFolds, bots))
+  const botChatFolds = Object.assign(
+    Object.fromEntries(Object.entries(state.botChatFolds).filter(([key]) => !(key in stale))),
+    ...Object.entries(foldsByWindow).map(([window, folds]) =>
+      chatFoldsOf(folds.botChatFolds, (from) => from === window)
     )
-  ])
+  )
   useAppStore.setState({ collapsedGroups, botChatFolds })
   void window.api.ui
     .set({ collapsedGroups: [...collapsedGroups], botChatFolds })
@@ -123,7 +152,7 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     void saveFolders((layout) => {
       const folders = layout.folders.map((folder) => {
         const key = botFolderFoldKey(folder.id)
-        return keys.has(key) && folded.has(key) !== folder.folded
+        return arrived.has(key) && folded.has(key) !== folder.folded
           ? { ...folder, folded: !folder.folded }
           : folder
       })

@@ -25,7 +25,7 @@ import {
 } from '../app-window-registry'
 import { sendToAllFullWindows } from '../app-window-routing'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
-import { readWindowFolds } from './window-folds'
+import { foldsForNewWindow, readWindowFolds } from './window-folds'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
 import { installFloatingDragRow } from './floating-drag-row-window'
@@ -139,14 +139,16 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
           ...request,
           requestedBounds: request.bounds,
           nativeSettings,
-          claims,
-          foldsAt: (claim) => {
-            const ref = workspaceRefForClaim(claim)
-            const windowKey = ref
-              ? core.ownerOf(workspaceIdentityOf(ref.hostId, ref.workspaceKey))
-              : MAIN_WINDOW_KEY
-            return readWindowFolds(windowKey, nativeSettings)
-          }
+          folds: foldsForNewWindow(
+            claims,
+            (claim) => {
+              const ref = workspaceRefForClaim(claim)
+              return ref
+                ? core.ownerOf(workspaceIdentityOf(ref.hostId, ref.workspaceKey))
+                : MAIN_WINDOW_KEY
+            },
+            (key) => readWindowFolds(key, nativeSettings)
+          )
         })
         const label =
           titleOverride !== undefined ? titleOverride : (core.describeClaimsTitle?.(claims) ?? null)

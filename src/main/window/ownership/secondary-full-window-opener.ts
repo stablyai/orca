@@ -6,11 +6,7 @@ import {
   pickWindowChromeLayoutUIState,
   snapshotWindowChromeUIState
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
-import {
-  MAIN_WINDOW_KEY,
-  type WindowClaim,
-  type WindowFolds
-} from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WindowFolds } from '../../../shared/window-ownership/window-claims'
 import type {
   WindowBoundsRect,
   WindowDropPoint
@@ -31,7 +27,6 @@ import {
   resolveInitialSecondaryWindowBounds,
   resolveInitialSecondaryWindowChromeUI
 } from './secondary-window-initial-bounds'
-import { foldsForNewWindow } from './window-folds'
 import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
 import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 import { mainProcessState } from '../../startup/main-process-state'
@@ -56,14 +51,13 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly dropPoint?: WindowDropPoint
   readonly requestedBounds?: WindowBoundsRect | null
   readonly nativeSettings: NativeSettingsProjection | null
-  readonly claims?: readonly WindowClaim[]
-  /** What was folded where a claimed item came from. */
-  readonly foldsAt?: (claim: WindowClaim) => WindowFolds
+  /** What was folded where the claimed items came from. */
+  readonly folds?: WindowFolds
 }): WindowBoundsRect | null {
-  const { kind, windowKey, requestedBounds, nativeSettings, claims = [], foldsAt } = params
+  const { kind, windowKey, requestedBounds, nativeSettings, folds } = params
   const baseUI = {
     ...(nativeSettings ? snapshotWindowChromeUIState(nativeSettings.getUI()) : {}),
-    ...(foldsAt ? foldsForNewWindow(claims, foldsAt) : { collapsedGroups: [], botChatFolds: {} })
+    ...(folds ?? { collapsedGroups: [], botChatFolds: {} })
   }
   const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
   // Filter state starts from main's values; only frame chrome inherits from a secondary source window.

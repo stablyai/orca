@@ -50,6 +50,7 @@ import { AppWindowListCoordinator } from './app-window-list-coordinator'
 import {
   WindowListPersistence,
   parsePersistedWindowList,
+  serializePersistedWindowList,
   windowListFilePath
 } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
@@ -412,6 +413,29 @@ describe('window list persistence and sequenced restore', () => {
     })
     // Surviving tab window keeps pruned payload.
     expect(plan.secondaries[3]?.payload).toEqual({ tabs: ['live-tab'] })
+  })
+
+  it('drops the folds an older version saved for a project window without showing them', () => {
+    const ui = { collapsedGroups: ['project:repo:a', 'project-group:g', 'lineage:local|a::/w'] }
+    const record = (kind: 'project' | 'workspace') => ({
+      windowKey: `win-${kind}`,
+      kind,
+      bounds: null,
+      display: null,
+      ui
+    })
+    const windows = [record('project'), record('workspace')]
+    const folds = (raw: unknown) =>
+      parsePersistedWindowList(raw).map((saved) => saved.ui?.collapsedGroups)
+
+    expect(folds({ version: PERSISTED_WINDOW_LIST_VERSION, windows })).toEqual([
+      ['lineage:local|a::/w'],
+      ui.collapsedGroups
+    ])
+    expect(folds(JSON.parse(serializePersistedWindowList(windows)))).toEqual([
+      ui.collapsedGroups,
+      ui.collapsedGroups
+    ])
   })
 
   it('restores primary first, then secondaries one at a time after first paint, parents before children, and prunes disk state', async () => {
