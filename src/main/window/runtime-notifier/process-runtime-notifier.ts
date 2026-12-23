@@ -1,12 +1,9 @@
-import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../../shared/worktree/creation/launch-types'
 import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { ActivateWorktreeContext } from '../../runtime/client/events/runtime-notifier-contract'
 import {
   getRuntimeTrackedWindowSet,
   type RuntimeTrackedWindowSet
@@ -81,11 +78,11 @@ export function ensureProcessRuntimeNotifier(
     activateWorktree: (
       repoId,
       worktreeId,
-      setup?: CreateWorktreeResult['setup'],
-      startup?: WorktreeStartupLaunch,
-      defaultTabs?: CreateWorktreeResult['defaultTabs'],
-      providesInitialSurface?: boolean,
-      context?: ActivateWorktreeContext
+      setup,
+      startup,
+      defaultTabs,
+      providesInitialSurface,
+      context
     ) => {
       const ws = runtime.resolveWorkspaceIdentity(worktreeId, context?.hostId)
       const ownerKey = runtime.windowOwnership.ownerOf(ws)
@@ -104,6 +101,7 @@ export function ensureProcessRuntimeNotifier(
         repoId,
         worktreeId,
         ...(context?.hostId ? { executionHostId: context.hostId } : {}),
+        ...(context?.allowRuntimeEnvironment ? { allowRuntimeEnvironment: true } : {}),
         ...(setup ? { setup } : {}),
         ...(startup ? { startup } : {}),
         ...(defaultTabs ? { defaultTabs } : {}),

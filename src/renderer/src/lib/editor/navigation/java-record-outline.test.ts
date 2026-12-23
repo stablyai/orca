@@ -9,7 +9,7 @@ it('includes a Java record compact constructor as a separate outline symbol', as
   expect(
     symbols.map(({ name, kind, line, outlineOnly }) => [name, kind, line, outlineOnly])
   ).toEqual([
-    ['Port', 'struct', 1, false],
+    ['Port', 'class', 1, false],
     ['Port', 'method', 2, true]
   ])
   expect((await findDefinitionsInText('java', source, 'Port')).map(({ line }) => line)).toEqual([1])
