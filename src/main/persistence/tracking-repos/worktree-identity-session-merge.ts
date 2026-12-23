@@ -4,7 +4,10 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { TabGroupLayoutNode } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import type {
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
 // Worktree-keyed lists keep the destination's rows first.
@@ -61,6 +64,21 @@ function mergeEditorFiles(
   return [...files.values()]
 }
 
+/** A group both sides hold lists the tabs of both, or the other side's would be in no strip. */
+function mergeTabGroups(kept: TabGroup[] = [], moved: TabGroup[] = []): TabGroup[] {
+  const movedById = new Map(moved.map((group) => [group.id, group]))
+  const keptIds = new Set(kept.map((group) => group.id))
+  return [
+    ...kept.map((group) => {
+      const other = movedById.get(group.id)
+      return other
+        ? { ...group, tabOrder: [...new Set([...group.tabOrder, ...other.tabOrder])] }
+        : group
+    }),
+    ...moved.filter((group) => !keptIds.has(group.id))
+  ]
+}
+
 /**
  * Fold the destination's rows under `newWorktreeId` into the source's under `oldWorktreeId`, so a
  * following migrateWorktreeIdentity moves one merged set instead of refusing on the collision.
@@ -91,6 +109,8 @@ export function foldWorktreeSessionDestination(
     let merged: unknown[]
     if (field === 'openFilesByWorktree') {
       merged = mergeEditorFiles(session[field]?.[newWorktreeId], session[field]?.[oldWorktreeId])
+    } else if (field === 'tabGroups') {
+      merged = mergeTabGroups(session[field]?.[newWorktreeId], session[field]?.[oldWorktreeId])
     } else {
       const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
       const keptIds = idsOf(kept)

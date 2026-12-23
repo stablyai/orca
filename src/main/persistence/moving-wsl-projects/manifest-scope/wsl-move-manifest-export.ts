@@ -39,6 +39,7 @@ import {
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { foldWslMoveWorktreeSpellings } from './wsl-move-worktree-spellings'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
 
@@ -151,11 +152,17 @@ export function exportWslMoveManifest(
     scopeFolderWorkspaceIds: [...request.folderWorkspaceIds],
     generation: request.generation
   }
+  let foldedIds: string[] = []
   const inspection = store.inspectOrcadMigrationSourceDormantState(
     source,
     catalog,
     request.destinationEnvironmentId,
-    request.daemonHistoryLeaf
+    request.daemonHistoryLeaf,
+    (state) => {
+      const view = foldWslMoveWorktreeSpellings(state, request)
+      foldedIds = view.folded
+      return view.state
+    }
   )
   blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
   const inFlight = inspection.inFlightAutomations
@@ -214,7 +221,7 @@ export function exportWslMoveManifest(
     )
   }
   const manifest: OrcadMigrationManifest = { ...normalized, manifestSha256 }
-  const worktreeIds = scopedWorktreeIds(repos, { ...catalog, dormantState })
+  const worktreeIds = scopedWorktreeIds(repos, { ...catalog, dormantState }, foldedIds)
   const workspaceKeys = [
     ...worktreeIds,
     ...folderWorkspaces.map((workspace) => `folder:${workspace.id}`).sort(compareKeys)
@@ -279,10 +286,12 @@ function referencedGroups(
 /** Every worktree id in scope the store names: each repo's main worktree and any saved for it. */
 function scopedWorktreeIds(
   repos: readonly Repo[],
-  payload: OrcadMigrationCatalogPayload
+  payload: OrcadMigrationCatalogPayload,
+  /** Other spellings of the payload's worktrees: terminals and shell history may be under them. */
+  foldedIds: readonly string[]
 ): string[] {
   const repoIds = new Set(repos.map((repo) => repo.id))
-  const ids = new Set(repos.map((repo) => getRepoMainWorktreeId(repo)))
+  const ids = new Set([...repos.map((repo) => getRepoMainWorktreeId(repo)), ...foldedIds])
   const dormant = payload.dormantState
   const named = [
     ...(dormant?.worktreeMeta.map((row) => row.worktreeId) ?? []),

@@ -10,6 +10,7 @@ import type {
   OrcadMigrationManifestSource
 } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
+import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
 import type { StoreRuntimeState } from '../../../loading-store/store-runtime-state'
 import {
   collectOrcadMigrationUntransferredDependencyCensus,
@@ -65,11 +66,13 @@ export class OrcadSourceExportPersistence {
     source: OrcadMigrationManifestSource,
     catalog: OrcadMigrationCatalogPayload,
     destinationEnvironmentId?: string,
-    daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+    daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean,
+    /** Reads this view of the saved state instead; it must leave the state it is given as it was. */
+    viewOf: (state: PersistedState) => PersistedState = (state) => state
   ): OrcadMigrationSourceDormantInspection {
     const runtime = this[orcadSourceExportContext]
     return collectOrcadMigrationSourceDormantState(
-      runtime.state,
+      viewOf(runtime.state),
       source,
       catalog,
       runtime.terminalScrollbackSnapshotStorage,
