@@ -147,7 +147,10 @@ async function setFolderWorkspace(
   } catch (error) {
     // A failed readback must not skip the requested mute, nor hide that the update was saved.
     const changed = await muteAfterSet(client, flags, key)
-    const mutedNote = changed.notificationsMuted === undefined ? '' : ' and notifications changed'
+    const mutedNote =
+      changed.notificationsMuted === undefined
+        ? ''
+        : ` and notifications ${changed.notificationsMuted ? 'muted' : 'unmuted'}`
     console.error(
       `error: the changes were saved${mutedNote}, but Orca could not show the folder workspace.`
     )
