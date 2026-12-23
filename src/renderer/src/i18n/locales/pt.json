@@ -27221,7 +27221,7 @@
         "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
         "followUpBehaviorShortcutCopy": "Aguarde o fim do turno para enviar mensagens e imagens. {{shortcut}} inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "sendShortcutTitle": "Enviar mensagens com",
-        "sendShortcutCopy": "Escolha {{shortcut}} para adicionar novas linhas com Enter.",
+        "sendShortcutCopy": "Escolha {{shortcut}} ou {{shiftShortcut}} para adicionar novas linhas com Enter.",
         "sendShortcutSearchNewLine": "nova linha",
         "sendShortcutSearchShortcut": "atalho de teclado",
         "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",

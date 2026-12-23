@@ -104,10 +104,10 @@ export function useNativeChatComposerKeyDown({
         return
       }
       const enter = nativeChatEnterAction(event, sendShortcut, isMacPlatform())
-      const enterAddsLine = sendShortcut === 'mod-enter'
-      // Where Enter adds a line, its send chords send past an open list; plain Enter still picks.
-      const sendsPastPicker = enterAddsLine && (enter === 'send' || enter === 'alternate')
-      if (!sendsPastPicker && mentionKey?.(event, activeSuggestion)) {
+      const enterAddsLine = sendShortcut !== 'enter'
+      // Where Enter adds a line, the send chords skip an open list and line edits; plain Enter still picks.
+      const isSendChord = enterAddsLine && (enter === 'send' || enter === 'alternate')
+      if (!isSendChord && mentionKey?.(event, activeSuggestion)) {
         return
       }
 
@@ -125,7 +125,7 @@ export function useNativeChatComposerKeyDown({
         }
         // Shift keeps its own meaning: a newline for Enter, focus back for Tab.
         const picks =
-          (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !sendsPastPicker
+          (event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !isSendChord
         const item =
           autocomplete.mode === 'slash'
             ? (autocomplete.items[activeSuggestion] ?? autocomplete.items[0])
@@ -185,6 +185,7 @@ export function useNativeChatComposerKeyDown({
       if (
         autocomplete.mode === 'none' &&
         !recallingDown &&
+        !isSendChord &&
         applyMarkdownKey(event, inputRef?.current ?? null, enterAddsLine)
       ) {
         event.preventDefault()

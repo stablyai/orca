@@ -25062,7 +25062,7 @@
         "markNewMessagesSearchUnread": "no leído",
         "followUpBehaviorShortcutCopy": "Retiene mensajes e imágenes hasta que termine el turno. {{shortcut}} invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "sendShortcutTitle": "Enviar mensajes con",
-        "sendShortcutCopy": "Elige {{shortcut}} para añadir líneas nuevas con Intro.",
+        "sendShortcutCopy": "Elige {{shortcut}} o {{shiftShortcut}} para añadir líneas nuevas con Intro.",
         "sendShortcutSearchNewLine": "nueva línea",
         "sendShortcutSearchShortcut": "atajo de teclado",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",

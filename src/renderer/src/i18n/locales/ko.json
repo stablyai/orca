@@ -24809,7 +24809,7 @@
         "markNewMessagesSearchUnread": "읽지 않음",
         "followUpBehaviorShortcutCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. {{shortcut}}은(는) 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
         "sendShortcutTitle": "메시지 전송 키",
-        "sendShortcutCopy": "{{shortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
+        "sendShortcutCopy": "{{shortcut}} 또는 {{shiftShortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
         "sendShortcutSearchNewLine": "줄바꿈",
         "sendShortcutSearchShortcut": "키보드 단축키",
         "followUpBehaviorCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. Cmd/Ctrl+Enter는 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",

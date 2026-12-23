@@ -56,7 +56,7 @@ export function useNativeChatMentionChatDrill({
   /** Replaces `from` to the caret with `token` and a space. */
   complete: (from: number, token: string) => void
 }): NativeChatMentionChatDrill {
-  const enterAddsLine = useAppStoreKey('settings', nativeChatSendShortcut) === 'mod-enter'
+  const enterAddsLine = useAppStoreKey('settings', nativeChatSendShortcut) !== 'enter'
   const [drill, setDrill] = useState<DrillAt | null>(null)
   // The highlighted chat, for the bot and filter it was moved under; any other starts at the top.
   const [moved, setMoved] = useState<{ key: string; index: number } | null>(null)

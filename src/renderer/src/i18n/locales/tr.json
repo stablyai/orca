@@ -25900,7 +25900,7 @@
         "inlineVisualsToggleLabel": "Yanıtlardaki görselleri aç/kapat",
         "followUpBehaviorShortcutCopy": "Mesajları ve görselleri tur bitene kadar bekletin. {{shortcut}}, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",
         "sendShortcutTitle": "Mesaj gönderme tuşu",
-        "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} seçeneğini belirleyin.",
+        "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} veya {{shiftShortcut}} seçeneğini belirleyin.",
         "sendShortcutSearchNewLine": "yeni satır",
         "sendShortcutSearchShortcut": "klavye kısayolu",
         "followUpBehaviorCopy": "Mesajları ve görselleri tur bitene kadar bekletin. Cmd/Ctrl+Enter, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",

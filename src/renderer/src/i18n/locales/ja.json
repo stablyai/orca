@@ -24809,7 +24809,7 @@
         "markNewMessagesSearchUnread": "未読",
         "followUpBehaviorShortcutCopy": "ターンの終了までメッセージと画像を待機させます。{{shortcut}} で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "sendShortcutTitle": "メッセージの送信キー",
-        "sendShortcutCopy": "{{shortcut}} を選ぶと、Enter で改行できます。",
+        "sendShortcutCopy": "{{shortcut}} か {{shiftShortcut}} を選ぶと、Enter で改行できます。",
         "sendShortcutSearchNewLine": "改行",
         "sendShortcutSearchShortcut": "キーボードショートカット",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
