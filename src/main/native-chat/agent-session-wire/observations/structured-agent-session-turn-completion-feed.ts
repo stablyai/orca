@@ -224,6 +224,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (settled) {
       const { completion, held, heard } = settled
       completion.journalCursor = cursor
+      this.replyEnds.announced(sessionId, completion.turnId)
       const restatesPrompt = completion.awaitingUser === true && completion.outcome === 'success'
       const audience = held ? 'held-aware' : restatesPrompt ? 'legacy' : 'all'
       // A held end goes only to those who hear held ends, and not to them again once announced.
@@ -299,10 +300,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
         return null
       }
       baseline.held = { kind: request.kind, id: request.id, heard: new Set() }
-      return {
-        completion: this.completionOf(sessionId, session, state, request.id, 'success'),
-        held: baseline.held.heard
-      }
+      const completion = this.completionOf(sessionId, session, state, request.id, 'success')
+      return { completion, held: baseline.held.heard }
     }
     baseline.settled = settledMark(request)
     return request.outcome

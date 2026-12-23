@@ -31,6 +31,11 @@ export class TurnReplyEnds {
 
   clear = (): void => this.chats.clear()
 
+  /** The feed itself told this end. */
+  announced = (sessionId: string, turnId: string): void => {
+    this.chats.get(sessionId)?.turns.delete(turnId)
+  }
+
   noteCommit = (sessionId: string, commit?: JournalWriterCommit): void => {
     const turns = this.chats.get(sessionId)?.turns
     if (!turns?.size) {
@@ -83,7 +88,9 @@ export class TurnReplyEnds {
     }
     chat.sequence = cursor.sequence
     for (const [turnId, phase] of chat.turns) {
-      if (phase === 'running' || (phase === 'waits' && turnId === latest && state.owesWork)) {
+      // While a goal holds the newest end, its next turn tells it here, or the feed does once it stops.
+      const undecided = turnId === latest && (state.owesWork || state.goalContinues)
+      if (phase === 'running' || (phase === 'waits' && undecided)) {
         continue
       }
       // A continuing goal's turns are not news until the goal ends.
@@ -95,7 +102,7 @@ export class TurnReplyEnds {
       }
       chat.turns.delete(turnId)
       // The feed itself announces or holds an idle chat's newest turn.
-      if (news && (turnId !== latest || state.goalContinues)) {
+      if (news && turnId !== latest) {
         tell(turnId)
       }
     }

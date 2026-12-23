@@ -94,6 +94,23 @@ it('tells a waiting reply once in the ordinary announcement when the message joi
   expect(heard).toEqual(announced)
 })
 
+it('tells a waiting reply once when a goal starts and stops before another turn opens', () => {
+  const { heard, commit, observe } = chat()
+  const announced = ['waits:a', 'plain:a:success', 'held:a:success', 'replies:a:success']
+  observe(['a'])
+  commit(['a', 'success'])
+  observe(['a', 'success'], { owesWork: true })
+  observe(['a', 'success'], { goalContinues: true })
+  expect(heard).toEqual(['waits:a'])
+  // An open prompt announces the end although the goal goes on.
+  observe(['a', 'success'], { goalContinues: true, summary: { status: 'attention' } })
+  expect(heard).toEqual(announced)
+  observe(['a', 'success'])
+  commit(['b'])
+  observe(['b'])
+  expect(heard).toEqual(announced)
+})
+
 it('still tells a waiting reply when its chat is restored', () => {
   const { heard, commit, observe } = chat()
   observe(['a'])

@@ -47,11 +47,13 @@ async function answering() {
   }
   store.put(group)
   const settled: Promise<unknown>[] = []
+  const unread: string[] = []
   subscribeTurnContextFeeds(
     rig.host,
     {
       turnReplied: (sessionId, turnId, _readItems, placed) => {
-        settled.push(noteBotGroupMemberReply(groups.runtime, sessionId, turnId, undefined, placed))
+        const markUnread = () => void unread.push(turnId)
+        settled.push(noteBotGroupMemberReply(groups.runtime, sessionId, turnId, markUnread, placed))
       }
     },
     async () => {}
@@ -64,9 +66,12 @@ async function answering() {
       text,
       revision: store.get(group.id).revision
     })
+    const read = () => store.message(id)!.turns[0]!
     return {
-      read: () => store.message(id)!.turns[0]!,
-      id: store.message(id)!.turns[0]!.operationId
+      read,
+      get id() {
+        return read().operationId
+      }
     }
   }
   const key = (uuid: string) => ({ provider: 'claude' as const, sessionId: HOST_TEST_THREAD, uuid })
@@ -106,7 +111,7 @@ async function answering() {
     }
   )
   await flush()
-  return { rig, groups, store, asked, post, turn, flush, settled }
+  return { rig, groups, store, asked, post, turn, flush, settled, unread }
 }
 
 it('saves an answer that ended while a follow-up waited, in its own place, and wakes who it names', async () => {
@@ -137,4 +142,26 @@ it('saves an answer that ended while a follow-up waited, in its own place, and w
   expect(settled).toHaveLength(1)
   expect(asked.read()).toMatchObject({ reply: ANSWER, outcome: 'success', handedOff: ['sage'] })
   expect(latest()).toBe('@Scout And the docs?')
+})
+
+it('settles a waiting answer once, below a newer post, when the follow-up opens no turn', async () => {
+  const { rig, store, asked, post, turn, flush, settled, unread } = await answering()
+  await post('@Scout And the tests?')
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+  turn('answer', asked.id, true)
+  await flush()
+  await eventually(() => expect(unread).toEqual(['answer']))
+  await post('Thanks, both.')
+  expect(asked.read()).not.toHaveProperty('handedOff')
+  await rig.settleRejected(rig.dispatch.mock.calls[1]![0].clientMessageId, 'Refused.')
+  await flush()
+  await Promise.all(settled)
+  expect(asked.read()).toMatchObject({ reply: ANSWER, outcome: 'success', handedOff: ['sage'] })
+  const askedOfSage = store
+    .messages('release')
+    .filter(({ turns }) => turns.some((t) => t.botId === 'sage'))
+  expect(askedOfSage).toHaveLength(1)
+  // The refused follow-up is news of its own.
+  expect(unread.filter((turnId) => turnId === 'answer')).toHaveLength(1)
+  expect(store.listing()[0]!.latest?.text).toBe('Thanks, both.')
 })
