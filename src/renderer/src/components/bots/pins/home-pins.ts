@@ -3,8 +3,21 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
+import {
+  parseBotOpenTarget,
+  type BotOpenFileTarget
+} from '../../../../../shared/window-ownership/bot-open-request'
 
-export type HomePin = { sessionId: string; messageId: string; title: string }
+type FilePin = Pick<BotOpenFileTarget, 'path' | 'line' | 'column'>
+export type HomePin = { sessionId: string; messageId: string; title: string } | FilePin
+
+export function filePin(path: unknown, line?: unknown, column?: unknown): FilePin | null {
+  const target = parseBotOpenTarget({ kind: 'file', confined: false, path, line, column })
+  if (target?.kind !== 'file') {
+    return null
+  }
+  return { path: target.path, line: target.line, column: target.column }
+}
 
 export function homePinsKey(
   profile: string,
@@ -19,16 +32,24 @@ export function useHomePinsKey(bot: Bot | null): string | null {
 }
 
 export function pinId(pin: HomePin): string {
+  if ('path' in pin) {
+    return JSON.stringify([pin.path, pin.line, pin.column])
+  }
   return JSON.stringify([pin.sessionId, pin.messageId])
 }
 
 function parsePin(value: unknown): HomePin | null {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('title' in value) ||
-    typeof value.title !== 'string'
-  ) {
+  if (!value || typeof value !== 'object') {
+    return null
+  }
+  if ('path' in value) {
+    return filePin(
+      value.path,
+      'line' in value ? value.line : undefined,
+      'column' in value ? value.column : undefined
+    )
+  }
+  if (!('title' in value) || typeof value.title !== 'string') {
     return null
   }
   if (

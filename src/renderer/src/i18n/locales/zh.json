@@ -30965,6 +30965,10 @@
   },
   "bots": {
     "pins": {
+      "pinFile": "固定文件到主页",
+      "unpinFile": "取消固定文件",
+      "pinMessage": "固定消息到主页",
+      "unpinMessage": "取消固定消息",
       "storageError": "无法在本机保存固定内容。",
       "unpin": "取消固定",
       "pin": "固定到主页",

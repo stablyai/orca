@@ -373,9 +373,12 @@ function BotActivityTab({
             onClear: () => search.dismiss(true)
           }}
         />
+      </fieldset>
+      {/* Local pins remain searchable and removable while the host is offline. */}
+      {!search.searching && !readOnly ? <BotHomePins bot={bot} offline={offline} /> : null}
+      <fieldset disabled={offline} className="contents">
         {!search.searching ? (
           <>
-            {!readOnly ? <BotHomePins bot={bot} /> : null}
             <BotProjectContextChip
               bot={bot}
               readOnly={readOnly || offline}

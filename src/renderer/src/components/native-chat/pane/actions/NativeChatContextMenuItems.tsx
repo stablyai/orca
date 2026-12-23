@@ -1,4 +1,4 @@
-import { BotMessagePin } from '@/components/bots/pins/BotMessagePin'
+import { BotFilePin, BotMessagePin } from '@/components/bots/pins/BotMessagePin'
 import {
   Copy,
   ExternalLink,
@@ -85,6 +85,7 @@ export function NativeChatContextMenuTargetItems({
             : t('auto.components.activity.ActivityThreadContextMenu.copyPath', 'Copy Path')}
         </DropdownMenuItem>
       ) : null}
+      {link?.fileSource ? <BotFilePin {...link.fileSource} /> : null}
       {codeText ? (
         <DropdownMenuItem onSelect={() => copyText(toCodeClipboardText(codeText))}>
           <Copy />

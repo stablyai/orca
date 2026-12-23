@@ -1,17 +1,27 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { Pin, PinOff } from 'lucide-react'
 import { toast } from 'sonner'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../../shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import type { NativeChatReplySource } from '../../native-chat/composer/reply/native-chat-reply-context'
-import { useHomePinsKey, useHomePins, savePin } from './home-pins'
+import type { NativeChatResolvedFileLink } from '../../native-chat/links/actions/native-chat-file-link'
+import { useHomePinsKey, useHomePins, savePin, filePin, pinId } from './home-pins'
 
-type Scope = { storageKey: string; sessionId: string; ids: Set<string> }
-const MessagePins = createContext<Scope | null>(null)
+type Scope = {
+  storageKey: string
+  sessionId: string
+  hostId: ExecutionHostId
+  ids: Set<string>
+  files: Set<string>
+}
+const HomePinsContext = createContext<Scope | null>(null)
 
 export function BotPinScope({
   bot,
@@ -27,18 +37,21 @@ export function BotPinScope({
   const storageKey = shared ? null : key
   const pins = useHomePins(storageKey)
   const value = useMemo(() => {
-    if (!storageKey || !pins) {
+    if (!storageKey || !pins || !bot) {
       return null
     }
     const ids = new Set<string>()
+    const files = new Set<string>()
     for (const p of pins) {
-      if (p.sessionId === sessionId) {
+      if ('path' in p) {
+        files.add(pinId(p))
+      } else if (p.sessionId === sessionId) {
         ids.add(p.messageId)
       }
     }
-    return { storageKey, sessionId, ids }
-  }, [storageKey, sessionId, pins])
-  return <MessagePins.Provider value={value}>{children}</MessagePins.Provider>
+    return { storageKey, sessionId, ids, files, hostId: bot.hostId }
+  }, [storageKey, sessionId, pins, bot])
+  return <HomePinsContext.Provider value={value}>{children}</HomePinsContext.Provider>
 }
 
 export function BotMessagePin({
@@ -48,7 +61,7 @@ export function BotMessagePin({
   source: NativeChatReplySource
   menu?: boolean
 }) {
-  const scope = useContext(MessagePins)
+  const scope = useContext(HomePinsContext)
   const t = useTranslate()
   if (!scope || !source.messageId) {
     return null
@@ -72,7 +85,9 @@ export function BotMessagePin({
     return (
       <DropdownMenuItem onSelect={toggle}>
         <Icon />
-        {label}
+        {pinned
+          ? t('bots.pins.unpinMessage', 'Unpin message')
+          : t('bots.pins.pinMessage', 'Pin message to Home')}
       </DropdownMenuItem>
     )
   }
@@ -88,5 +103,39 @@ export function BotMessagePin({
     >
       <Icon className="size-3.5" />
     </Button>
+  )
+}
+
+export function BotFilePin({
+  hostId,
+  target
+}: {
+  hostId: ExecutionHostId
+  target: NativeChatResolvedFileLink
+}) {
+  const scope = useContext(HomePinsContext)
+  const t = useTranslate()
+  if (!scope || scope.hostId !== hostId) {
+    return null
+  }
+  const pin = filePin(target.absolutePath, target.line ?? undefined, target.column ?? undefined)
+  if (!pin) {
+    return null
+  }
+  const pinned = scope.files.has(pinId(pin))
+  const Icon = pinned ? PinOff : Pin
+  return (
+    <DropdownMenuItem
+      onSelect={() => {
+        if (savePin(scope.storageKey, pin, pinned)) {
+          toast.success(
+            pinned ? t('bots.pins.removed', 'Unpinned') : t('bots.pins.added', 'Pinned to Home')
+          )
+        }
+      }}
+    >
+      <Icon />
+      {pinned ? t('bots.pins.unpinFile', 'Unpin file') : t('bots.pins.pinFile', 'Pin file to Home')}
+    </DropdownMenuItem>
   )
 }

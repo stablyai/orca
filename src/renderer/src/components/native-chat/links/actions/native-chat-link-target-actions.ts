@@ -1,4 +1,9 @@
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
   buildHttpLinkActions,
   httpLinkActionDestinationsFor,
   type HttpLinkActionDestinations
@@ -54,27 +59,43 @@ export function nativeChatFileOpenDeps(
   }
 }
 
+type ChatLinkActions = FileLinkActions & {
+  fileSource?: { hostId: ExecutionHostId; target: NativeChatResolvedFileLink }
+}
+
 export function nativeChatFileLinkActions(
   target: NativeChatResolvedFileLink,
   context: NativeChatFileLinkContext,
   t?: Translate
-): FileLinkActions {
-  return buildFileLinkActions(
+): ChatLinkActions {
+  const owner = resolveNativeChatHttpLinkSourceOwner(useAppStore.getState(), context.worktreeId)
+  const actions = buildFileLinkActions(
     target.absolutePath,
     target.line,
     target.column,
     { ...nativeChatFileOpenDeps(target, context), omitOpenInNewTab: true },
-    resolveNativeChatHttpLinkSourceOwner(useAppStore.getState(), context.worktreeId),
+    owner,
     t,
     target.isDirectoryHint ? { directoryHint: true } : undefined
   )
+  // A saved path must reopen on the same host that resolved the chat link.
+  if (actions.kind !== 'file' || target.isDirectoryHint) {
+    return actions
+  }
+  const hostId =
+    owner.kind === 'local' && !context.runtimeEnvironmentId
+      ? LOCAL_EXECUTION_HOST_ID
+      : owner.kind === 'runtime' && owner.runtimeEnvironmentId === context.runtimeEnvironmentId
+        ? toRuntimeExecutionHostId(owner.runtimeEnvironmentId)
+        : null
+  return hostId ? { ...actions, fileSource: { hostId, target } } : actions
 }
 
 export function nativeChatLinkActions(
   href: string,
   context: NativeChatFileLinkContext | null,
   t?: Translate
-): FileLinkActions | null {
+): ChatLinkActions | null {
   if (!context) {
     return null
   }

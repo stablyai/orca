@@ -31084,6 +31084,10 @@
   },
   "bots": {
     "pins": {
+      "pinFile": "Pin file to Home",
+      "unpinFile": "Unpin file",
+      "pinMessage": "Pin message to Home",
+      "unpinMessage": "Unpin message",
       "storageError": "Couldn’t save pinned items on this computer.",
       "search": "Search pins",
       "added": "Pinned to Home",
