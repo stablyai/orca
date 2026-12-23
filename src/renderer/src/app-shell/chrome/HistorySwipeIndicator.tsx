@@ -4,6 +4,7 @@ import {
 } from '@/components/editor/rich-markdown/viewport/rich-markdown-history'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { cn } from '@/lib/class-names'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStore } from '@/store'
@@ -121,7 +122,8 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
       // Why: main checks page history; Orca's own history lives here, so an arrow never promises a no-op.
       if (
         !indicator ||
-        (indicator.browserPageId === null && !getAppHistoryAvailability()[indicator.direction])
+        (indicator.browserPageId === null &&
+          (isModalBackdropShown() || !getAppHistoryAvailability()[indicator.direction]))
       ) {
         hide()
         return

@@ -1,11 +1,6 @@
-import { hoveredRichMarkdownHistory } from '@/components/editor/rich-markdown/viewport/rich-markdown-history'
 import { useEffect } from 'react'
+import { navigateWorktreeHistoryFromShortcut } from './worktree-history-navigation'
 import { BROWSER_ANNOTATE_SURFACE_ATTRIBUTE } from '@/components/browser-pane/annotate/palette/annotate-esc-ownership'
-import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
-import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
-import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { useAppStore } from '@/store/index'
 
 export type MouseHistoryDirection = 'back' | 'forward'
 
@@ -105,24 +100,9 @@ export function installMouseHistoryButtons(
 export function useMouseHistoryButtons(): void {
   useEffect(
     () =>
-      installMouseHistoryButtons(window, (direction) => {
-        const store = useAppStore.getState()
-        if (
-          selectWorktreeCreationSurfaceShown(store) ||
-          !canNavigateWorktreeHistory(store) ||
-          isModalBackdropShown()
-        ) {
-          return
-        }
-        if (hoveredRichMarkdownHistory()?.navigate(direction)) {
-          return
-        }
-        if (direction === 'back') {
-          runBuiltInOrReplacement('worktree.history.back', () => store.goBackWorktree())
-        } else {
-          runBuiltInOrReplacement('worktree.history.forward', () => store.goForwardWorktree())
-        }
-      }),
+      installMouseHistoryButtons(window, (direction) =>
+        navigateWorktreeHistoryFromShortcut(direction, 'mouse')
+      ),
     []
   )
 }

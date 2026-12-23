@@ -1,4 +1,4 @@
-import { hoveredRichMarkdownHistory } from '@/components/editor/rich-markdown/viewport/rich-markdown-history'
+import { navigateWorktreeHistoryFromShortcut } from './worktree-history-navigation'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
@@ -14,8 +14,6 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
@@ -87,29 +85,6 @@ export function jumpToTabIndexFromShortcut(index: number): void {
     return
   }
   activateTabNumberShortcut(index)
-}
-
-export function navigateWorktreeHistoryFromShortcut(
-  direction: 'back' | 'forward',
-  source?: 'swipe'
-): void {
-  const store = useAppStore.getState()
-  // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
-  if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
-    return
-  }
-  if (
-    source === 'swipe' &&
-    !isModalBackdropShown() &&
-    hoveredRichMarkdownHistory()?.navigate(direction)
-  ) {
-    return
-  }
-  if (direction === 'back') {
-    runBuiltInOrReplacement('worktree.history.back', () => store.goBackWorktree())
-  } else {
-    runBuiltInOrReplacement('worktree.history.forward', () => store.goForwardWorktree())
-  }
 }
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
