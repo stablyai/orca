@@ -141,7 +141,18 @@ async function setFolderWorkspace(
     throw folderGone(folderId, serverFlag)
   }
   // Before the mute, so a connection lost during it still prints the saved result.
-  const shown = await showFolderWorkspace(client, folderId)
+  let shown: RuntimeRpcSuccess<RuntimeWorktreeSetResult>
+  try {
+    shown = await showFolderWorkspace(client, folderId)
+  } catch (error) {
+    // A failed readback must not skip the requested mute, nor hide that the update was saved.
+    const changed = await muteAfterSet(client, flags, key)
+    const mutedNote = changed.notificationsMuted === undefined ? '' : ' and notifications changed'
+    console.error(
+      `error: the changes were saved${mutedNote}, but Orca could not show the folder workspace.`
+    )
+    throw error
+  }
   const muted = await muteAfterSet(client, flags, key)
   return { ...shown, result: { ...shown.result, ...muted } }
 }
