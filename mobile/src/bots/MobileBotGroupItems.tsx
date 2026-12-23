@@ -33,6 +33,7 @@ import { MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
+import { createWorkerApprovalScope } from './items/worker-approval-stream-store'
 import { HeldWorkerApprovalStreams } from './items/MobileBotWorkerApprovalAnswers'
 import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-you-held-answers'
 import { needsYouItemKey, openPhoneAsk } from './items/phone-needs-you-asks'
@@ -88,6 +89,7 @@ export function MobileBotGroupItems({
   const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
   const { message, action, showToast } = useTransientToast()
   useNeedsYouAnswersOwner(visible, showToast)
+  const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, visible)
@@ -231,6 +233,7 @@ export function MobileBotGroupItems({
         {BOT_ITEM_GROUP_IDS.map((id) =>
           id === 'needs_you' ? (
             <MobileBotNeedsYouGroup
+              workerApprovals={workerApprovals}
               key={id}
               botName={group?.name ?? ''}
               asks={asks.map(({ ask }) => ask)}
@@ -371,7 +374,9 @@ export function MobileBotGroupItems({
     <>
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
-      {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
+      {visible ? (
+        <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online || failed} />
+      ) : null}
       <GroupItemsDictationHost dictation={dictation}>
         <BottomDrawer
           visible={visible}
