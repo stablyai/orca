@@ -4,19 +4,46 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { cloneMacTree } from '../../../filesystem/macos-tree-clone'
 import { rm } from '../../../filesystem/asar-transparent-fs'
+import { bunAotSqliteLibraryPath } from '../../../../shared/runtime/bun-aot-sqlite-library'
+import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
 import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
 import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 
-/** Plain Node helper packaged by config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs. */
+/** Both helpers share this name; config/scripts/macos/terminal-host-bundle/ packages them. */
 export const MAC_TERMINAL_HOST_BUNDLE = 'Orca Agents.app'
 export const MAC_TERMINAL_HOST_EXECUTABLE = 'Orca Agents'
 export const MAC_DAEMON_COPY_PREFIX = 'terminal-host-'
 
+export type MacDaemonRuntime = 'node' | 'bun-aot'
+
 export type MacDaemonBundle = {
+  runtime: MacDaemonRuntime
   directory: string
   execPath: string
-  entryPath: string
+  /** What the executable needs beside it before it can serve a terminal. */
+  requiredPath: string
+  /** Arguments that select the daemon, before the daemon's own. */
+  entryArgs: string[]
+}
+
+type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
+
+/** Where packaging puts each helper; the Bun one is the installer's only copy of that runtime. */
+const HELPER_PARENT: Record<MacDaemonRuntime, readonly string[]> = {
+  node: ['Helpers'],
+  'bun-aot': ['Resources', 'runtime', 'bun-aot']
+}
+
+/** True only for the signed runtime shipped in this app; a downloaded one has no app identity. */
+export function isMacBunAotDaemonBundled(): boolean {
+  return (
+    Boolean(process.resourcesPath) &&
+    resolveDesktopBunAotRuntimePath() ===
+      join(process.resourcesPath, 'runtime', 'bun-aot', 'orca-runtime')
+  )
 }
 
 /** Keep signed copies outside paths replaced by the updater. */
@@ -31,14 +58,40 @@ export function macDaemonCopyBundlePath(directory: string): string {
 
 function describeCopy(
   directory: string,
-  entryFileName: 'daemon-entry.js' | 'daemon-relay-entry.js' = 'daemon-entry.js'
+  runtime: MacDaemonRuntime,
+  entryFileName: DaemonEntryFileName
 ): MacDaemonBundle {
   const contents = join(macDaemonCopyBundlePath(directory), 'Contents')
-  return {
-    directory,
-    execPath: join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE),
-    entryPath: join(contents, 'Resources', 'daemon', 'out', 'main', entryFileName)
+  const execPath = join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE)
+  if (runtime === 'bun-aot') {
+    const child = entryFileName === 'daemon-relay-entry.js' ? 'daemon-relay-entry' : 'daemon-entry'
+    return {
+      runtime,
+      directory,
+      execPath,
+      requiredPath: bunAotSqliteLibraryPath(execPath),
+      entryArgs: buildOrcaInternalChildArgs(child)
+    }
   }
+  const entryPath = join(contents, 'Resources', 'daemon', 'out', 'main', entryFileName)
+  return {
+    runtime,
+    directory,
+    execPath,
+    requiredPath: entryPath,
+    entryArgs: [...DAEMON_V8_FLAGS, entryPath]
+  }
+}
+
+// Each app version ships two helpers, so a collection keeping one must not delete the other mid-launch.
+const claimedCopies = new Set<string>()
+
+export function isMacDaemonCopyClaimed(directory: string): boolean {
+  return claimedCopies.has(directory)
+}
+
+export function releaseMacDaemonCopy(directory: string): void {
+  claimedCopies.delete(directory)
 }
 
 function appBundleForMainExecutable(executable: string): string {
@@ -78,7 +131,8 @@ async function readCodesignField(
 export async function materializeMacDaemonBundle(
   root: string,
   signal: AbortSignal,
-  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+  entryFileName: DaemonEntryFileName = 'daemon-entry.js',
+  runtime: MacDaemonRuntime = 'node'
 ): Promise<MacDaemonBundle> {
   // After an update, process.execPath may name the new bundle instead of the running one.
   const running = await inspectMacProcessCodeIdentity(process.pid)
@@ -86,20 +140,21 @@ export async function materializeMacDaemonBundle(
     throw new Error('Could not resolve the running macOS app bundle')
   }
   const appBundle = await realpath(appBundleForMainExecutable(running.executablePath))
-  const source = join(appBundle, 'Contents', 'Helpers', MAC_TERMINAL_HOST_BUNDLE)
+  const source = join(appBundle, 'Contents', ...HELPER_PARENT[runtime], MAC_TERMINAL_HOST_BUNDLE)
   const cdhash = await readCodesignField(['-dvvv', source], 'CDHash=', signal)
   if (!/^[0-9a-f]{40,64}$/.test(cdhash)) {
     throw new Error('The macOS terminal host has an unexpected CDHash')
   }
   const name = `${MAC_DAEMON_COPY_PREFIX}${cdhash}`
   const resolvedEntry =
-    entryFileName && entryFileName !== 'daemon-entry.js'
+    runtime === 'node' && entryFileName !== 'daemon-entry.js'
       ? await access(join(source, 'Contents', 'Resources', 'daemon', 'out', 'main', entryFileName))
           .then(() => entryFileName)
           .catch(() => 'daemon-entry.js' as const)
-      : 'daemon-entry.js'
-  const copy = describeCopy(join(root, name), resolvedEntry)
-  const isNodeCopyReady = async (): Promise<boolean> => {
+      : entryFileName
+  const copy = describeCopy(join(root, name), runtime, resolvedEntry)
+  claimedCopies.add(copy.directory)
+  const isCopyReady = async (): Promise<boolean> => {
     const [execOk, entryOk] = await Promise.all([
       Promise.all([
         access(copy.execPath, constants.X_OK).then(
@@ -112,11 +167,11 @@ export async function materializeMacDaemonBundle(
         )
       ]).then(([a, f]) => a && f),
       Promise.all([
-        access(copy.entryPath, constants.R_OK).then(
+        access(copy.requiredPath, constants.R_OK).then(
           () => true,
           () => false
         ),
-        stat(copy.entryPath).then(
+        stat(copy.requiredPath).then(
           (st) => st.isFile(),
           () => false
         )
@@ -124,8 +179,8 @@ export async function materializeMacDaemonBundle(
     ])
     return execOk && entryOk
   }
-  // Only reuse a published copy when its executable and entry script are actually present.
-  if (await isNodeCopyReady()) {
+  // Only reuse a published copy when its executable and entry script or library are actually present.
+  if (await isCopyReady()) {
     return copy
   }
   ensurePrivateDir(root)
@@ -151,11 +206,11 @@ export async function materializeMacDaemonBundle(
       throw new Error("The macOS terminal host copy does not satisfy the app's signature")
     }
     await withMacBundlePublishLock(join(root, `${name}.lock`), signal, async () => {
-      if (await isNodeCopyReady()) {
+      if (await isCopyReady()) {
         return
       }
       await rename(staging, copy.directory).catch(async (error: unknown) => {
-        if (await isNodeCopyReady()) {
+        if (await isCopyReady()) {
           return
         }
         if (signal.aborted) {

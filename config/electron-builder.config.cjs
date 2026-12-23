@@ -24,6 +24,7 @@ const electronBuilderNativeRebuild = require('./scripts/desktop-distribution/run
 const {
   assertPackagedDaemonEntryExists,
   verifyPackagedDaemonEntryBoots,
+  verifyPackagedMacBunAotHostBoots,
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
@@ -37,6 +38,10 @@ const {
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
 } = require('./scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs')
+const {
+  buildMacBunAotHost,
+  verifyMacBunAotHost
+} = require('./scripts/macos/terminal-host-bundle/macos-bun-aot-host-bundle.cjs')
 const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
@@ -92,7 +97,6 @@ const {
 } = require('./bundled-ripgrep-resources.cjs')
 const {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
-  bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
   verifyBundledBunAotRuntimeSmoke
@@ -760,17 +764,7 @@ module.exports = {
     const hostArchEnum = archEnumByNodeArch[process.arch]
     const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
     if (context.electronPlatformName === 'darwin' && bundledBunAotPath) {
-      await signMacStandaloneHelper(
-        bunAotSqliteLibraryPath(bundledBunAotPath),
-        'bun aot SQLite library',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        bundledBunAotPath,
-        'bun aot runtime',
-        context.packager,
-        resolve(__dirname, '../resources/build/entitlements.mac.plist')
-      )
+      await packageMacBunAotHost(join(resourcesDir, '..', '..'), bundledBunAotPath, context)
     }
     const isUnsignedLocalVersionOverride =
       Boolean(localBuildVersion) && !process.env.ORCA_WINDOWS_SIGNING_PROVIDER
@@ -1336,6 +1330,30 @@ async function packageMacTerminalHost(appPath, context) {
   })
   await verifyMacTerminalHost({
     appPath,
+    arch,
+    usageDescriptions: macUsageDescriptions,
+    expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
+  })
+}
+
+async function packageMacBunAotHost(appPath, runtimePath, context) {
+  const arch = macSliceArch(context.arch, 'macOS Bun AOT host')
+  await buildMacBunAotHost({
+    appPath,
+    runtimePath,
+    iconPath: resolve(__dirname, '../resources/build/icon.icns'),
+    entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
+    usageDescriptions: macUsageDescriptions,
+    signCode: (path, { entitlements }) =>
+      signMacStandaloneHelper(path, 'bun aot host', context.packager, entitlements)
+  })
+  await verifyPackagedMacBunAotHostBoots(runtimePath, {
+    arch,
+    required: isMacRelease || process.env.CI === 'true'
+  })
+  verifyMacBunAotHost({
+    appPath,
+    runtimePath,
     arch,
     usageDescriptions: macUsageDescriptions,
     expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null

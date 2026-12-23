@@ -1,11 +1,8 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { NODE_RUNTIME_DARWIN_MINIMUM_OS } from '../../../../shared/node-runtime/node-runtime-pin'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { compareDottedVersions } from '../../../orcad/native-runtime/native-host-abi'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
   DaemonEndpointOwnershipError,
@@ -28,62 +25,43 @@ import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { discoverRetiredMacPrimary, RetiredMacPrimaryBlockedError } from './macos-retired-primary'
-import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
+import { recoverBlockingMacDaemonJob } from './macos-daemon-slot-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
+import { killUnreadyMacDaemonJob } from './macos-unready-daemon-job'
 
 const BOOTSTRAP_TIMEOUT_MS = 10_000
 const STARTUP_TIMEOUT_MS = 15_000
 const JOB_CHECK_INTERVAL_MS = 250
+/** Held back from a Bun AOT attempt so the Node helper can still copy, bootstrap and answer. */
+const NODE_RETRY_BUDGET_MS = BOOTSTRAP_TIMEOUT_MS + STARTUP_TIMEOUT_MS + 5_000
+const BUN_AOT_START_BUDGET_MS = 8_000
+const KILLED_JOB_EXIT_WAIT_MS = 2_000
 
 export type MacStableBundleLaunchResult =
   | { kind: 'launched'; handle: DaemonProcessHandle }
   | { kind: 'fallback'; reason: MacDaemonForkReason }
 
-/** Recover a verified retired service whose occupied label blocks every new launch. */
-async function recoverBlockingMacDaemonJob(
-  options: MacDaemonLaunchOptions,
-  labelSuffix?: string
-): Promise<boolean> {
-  if (!options.recovery || options.recovery.isCanceled()) {
-    return false
-  }
-  try {
-    return await recoverRetiredMacDaemonJob(
-      options.userDataPath,
-      options.runtimeDir,
-      PROTOCOL_VERSION,
-      labelSuffix,
-      options.recovery
-    )
-  } catch (error) {
-    console.warn('[daemon] Could not recover the earlier macOS terminal service', error)
-    return false
-  }
-}
-
-/** Use a signed launchd helper to survive app updates; fallback result carries its per-call reason. */
-export async function launchMacDaemonFromStableBundle(
+/** One launch on one runtime; the fallback result carries its per-call reason. */
+export async function launchMacDaemonJob(
   options: MacDaemonLaunchOptions,
   deadlineMs: number,
-  signal?: AbortSignal
+  signal: AbortSignal | undefined,
+  runtime: macBundle.MacDaemonRuntime
 ): Promise<MacStableBundleLaunchResult> {
   signal?.throwIfAborted()
   setLastMacDaemonForkReason(null)
-  // GUI login-session watching excludes serve mode.
-  if (
-    process.platform !== 'darwin' ||
-    !options.macosLoginSessionWatch ||
-    !getAppEnvironment().isPackaged()
-  ) {
-    setLastMacDaemonForkReason('not-eligible')
-    return { kind: 'fallback', reason: 'not-eligible' }
-  }
-  // Older Macs need the fork path because the helper’s Node cannot load there.
-  const systemVersion = process.getSystemVersion?.()
-  if (!systemVersion || compareDottedVersions(systemVersion, NODE_RUNTIME_DARWIN_MINIMUM_OS) < 0) {
-    setLastMacDaemonForkReason('os-too-old')
-    return { kind: 'fallback', reason: 'os-too-old' }
+  const isBunAot = runtime === 'bun-aot'
+  const bunAotReadyByMs = deadlineMs - NODE_RETRY_BUDGET_MS
+  const fallBack = (
+    reason: MacStableLaunchFallbackReason,
+    error: unknown
+  ): MacStableBundleLaunchResult => {
+    if (!isBunAot) {
+      return fallBackToFork(reason, error, deadlineMs)
+    }
+    console.warn(`[daemon] macOS Bun AOT terminal host failed reason=${reason}; using Node`, error)
+    return { kind: 'fallback', reason }
   }
   let labelSuffix = options.macLaunchdLabelSuffix
   if (options.stagedMacHandover) {
@@ -115,16 +93,26 @@ export async function launchMacDaemonFromStableBundle(
   const domain = `gui/${process.getuid?.()}`
   let service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
-  const remainingMs = deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS - Date.now()
+  const prepareByMs = isBunAot
+    ? bunAotReadyByMs - BUN_AOT_START_BUDGET_MS
+    : deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
+  const remainingMs = prepareByMs - Date.now()
   const timeoutSignal = remainingMs > 0 ? AbortSignal.timeout(remainingMs) : AbortSignal.abort()
   const prepareSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal
   const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
+  // Bun gets no blame for slow preparation.
+  const prepareFailure = () => (timeoutSignal.aborted && !isBunAot ? 'deadline' : 'prepare-failed')
   let bundle: macBundle.MacDaemonBundle
   try {
-    bundle = await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
+    bundle = await macBundle.materializeMacDaemonBundle(
+      root,
+      prepareSignal,
+      options.entryFileName,
+      runtime
+    )
   } catch (error) {
     signal?.throwIfAborted()
-    return fallBackToFork(timeoutSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
+    return fallBack(prepareFailure(), error)
   }
   signal?.throwIfAborted()
   if (!options.stagedMacHandover) {
@@ -139,14 +127,19 @@ export async function launchMacDaemonFromStableBundle(
     reason: MacStableLaunchFallbackReason,
     error: unknown
   ): Promise<MacStableBundleLaunchResult> => {
+    if (isBunAot && reason === 'deadline') {
+      await killUnreadyMacDaemonJob(options, labelSuffix)
+    }
     // The readiness wait already gave a never-run job its time to spawn.
     const neverRunWaitMs = reason === 'deadline' ? 0 : undefined
-    if (!(await jobState.releaseMacDaemonJob(service, undefined, undefined, neverRunWaitMs))) {
+    const releaseWaitMs = isBunAot ? Date.now() + KILLED_JOB_EXIT_WAIT_MS : undefined
+    if (!(await jobState.releaseMacDaemonJob(service, releaseWaitMs, undefined, neverRunWaitMs))) {
       const base = error instanceof Error ? error.message : String(error)
       throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
     }
+    macBundle.releaseMacDaemonCopy(bundle.directory)
     void bundleRetire.retireUnusedMacDaemonCopy(bundle.directory)
-    return fallBackToFork(reason, error, deadlineMs)
+    return fallBack(reason, error)
   }
 
   // Old-job retirement must leave enough time for bootstrap and readiness.
@@ -184,6 +177,7 @@ export async function launchMacDaemonFromStableBundle(
   const jobPath = join(bundle.directory, `launch-${options.launchNonce}.plist`)
   const removeJobFile = (): Promise<void> => rm(jobPath, { force: true }).catch(() => {})
   try {
+    prepareSignal.throwIfAborted()
     await writeFile(jobPath, JSON.stringify(buildMacDaemonLaunchJob(options, bundle, label)), {
       mode: 0o600,
       flag: 'wx'
@@ -201,7 +195,7 @@ export async function launchMacDaemonFromStableBundle(
   } catch (error) {
     await removeJobFile()
     signal?.throwIfAborted()
-    return fallBackToFork(timeoutSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
+    return fallBack(prepareFailure(), error)
   }
   try {
     signal?.throwIfAborted()
@@ -211,7 +205,7 @@ export async function launchMacDaemonFromStableBundle(
     throw error
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
-  const healthProbe = startBunAotHelperHealthProbe('daemon', false)
+  const healthProbe = startBunAotHelperHealthProbe('daemon', isBunAot)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -236,7 +230,10 @@ export async function launchMacDaemonFromStableBundle(
     assertControlIdentity: noteCompetingOwner
   })
   // Clamp readiness polling inside deadlineMs (leaving 1 s margin for abandon's releaseMacDaemonJob).
-  const readyByMs = Math.min(Date.now() + STARTUP_TIMEOUT_MS, deadlineMs - 1_000)
+  const readyByMs = Math.min(
+    Date.now() + STARTUP_TIMEOUT_MS,
+    isBunAot ? bunAotReadyByMs : deadlineMs - 1_000
+  )
   let kickstarted = false
   for (;;) {
     try {
