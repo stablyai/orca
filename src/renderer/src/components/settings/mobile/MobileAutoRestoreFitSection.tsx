@@ -21,13 +21,16 @@ export function MobileAutoRestoreFitSection({
       <div className="mb-3 flex items-center gap-2">
         <Smartphone className="size-4 text-muted-foreground" />
         <Label htmlFor={restoreId}>
-          {t('auto.components.settings.MobilePane.ee56f1c7e4', 'When you leave the mobile app')}
+          {t(
+            'auto.components.settings.MobilePane.ee56f1c7e4',
+            'Terminal size after leaving mobile'
+          )}
         </Label>
       </div>
       <p className="text-muted-foreground mb-3 text-xs">
         {t(
           'auto.components.settings.MobilePane.5e2c7a1f84',
-          "While you're using a terminal on your phone, Orca shrinks it to fit your phone screen. When you close the app or switch away, this controls whether it stays at phone size (so interactive CLI tools don't reflow) or resizes back to your desktop. You can always use Restore or Restore all on the banner to resize manually."
+          'Keep the phone size to avoid reflow or restore the desktop size. Use Restore or Restore all on the banner to resize later.'
         )}
       </p>
       <Select

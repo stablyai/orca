@@ -1,5 +1,8 @@
 // Reading an image-capable agent's one-off run: where its image went, and why it failed.
-import type { AvatarGenerationFailure } from '../../shared/avatar-generation/avatar-generation-contract'
+import type {
+  AvatarGenerationFailure,
+  AvatarImageAgent
+} from '../../shared/avatar-generation/avatar-generation-contract'
 
 const SAFE_ID = /^[A-Za-z0-9-]+$/
 const ANTIGRAVITY_CONVERSATION_ID =
@@ -133,7 +136,7 @@ function stringField(record: Record<string, unknown>, key: string): string {
 }
 
 /** Only error events' messages: usage events carry bare numbers like 401 or 429 tokens. */
-export function agentErrorText(stdout: string): string {
+function agentErrorText(stdout: string): string {
   return jsonLines(stdout)
     .flatMap((record) => {
       if (record.type === 'error' || record.type === 'turn.failed' || record.event === 'error') {
@@ -171,12 +174,28 @@ const USAGE_LIMIT =
 const SIGNED_OUT =
   /not logged in|not signed in|log ?in again|sign ?in again|please (log|sign) ?in|unauthori[sz]ed|\b401\b|authentication (failed|required)|invalid api key|token (expired|revoked)/i
 
-/** Why a run that saved no image failed, from everything it printed. */
-export function classifyAvatarAgentFailure(output: string): AvatarGenerationFailure {
+// Only for agy: Codex and Grok also print their tools' errors, which use these words.
+const AGY_SIGNED_OUT = /api key (not valid|expired)|\bAPI_KEY_INVALID\b|\bunauthenticated\b/i
+
+// The only words of agy's error that reach the log: Google's own status names and their code.
+const AGY_STATUS =
+  /\b(?:CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED) \(code \d{1,3}\)/g
+
+/** Why a finished run saved no image. agy's status is logged, as the window shows only a retry. */
+export function avatarRunFailure(
+  agent: AvatarImageAgent,
+  { code, stdout, stderr }: { code: number | null; stdout: string; stderr: string }
+): AvatarGenerationFailure {
+  const output = `${agentErrorText(stdout)}\n${stderr}`
+  const agy = agent === 'antigravity'
+  if (agy) {
+    const status = output.match(AGY_STATUS)?.at(-1) ?? 'no known status'
+    console.error(`[avatar-generation] Antigravity made no image (exit ${code}): ${status}`)
+  }
   if (USAGE_LIMIT.test(output)) {
     return 'usage-limit'
   }
-  if (SIGNED_OUT.test(output)) {
+  if (SIGNED_OUT.test(output) || (agy && AGY_SIGNED_OUT.test(output))) {
     return 'signed-out'
   }
   return 'failed'

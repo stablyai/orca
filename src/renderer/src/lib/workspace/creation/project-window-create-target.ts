@@ -11,12 +11,14 @@ import {
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSource } from '../../../../../shared/workspace/creation/workspace-source'
+import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import {
+  currentWindowBotClaims,
   currentWindowProjectClaim,
   currentWindowWorkspaceClaims,
-  isWorkspaceWindow,
+  isSecondarySidebarWindow,
   type useCurrentWindowProjectClaim
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
@@ -92,50 +94,72 @@ export function buildWorkspaceWindowComposerModalData(
     readonly activeWorkspaceKey?: string | null
     readonly activeWorktreeId?: string | null
     readonly activeWorkspaceExecutionHostId?: ExecutionHostId | null
-    readonly activeRepoId?: string | null
   },
   telemetrySource: WorkspaceSource
 ): ScopedWindowComposerModalData | null {
-  if (!isWorkspaceWindow()) {
+  if (!isSecondarySidebarWindow()) {
     return null
   }
   const claims = currentWindowWorkspaceClaims()
-  const activeKey =
-    getActiveSidebarWorkspaceId(state.activeWorkspaceKey ?? null, state.activeWorktreeId ?? null) ??
-    claims[0]?.workspaceKey ??
-    null
-  const activeHostId =
-    normalizeExecutionHostId(state.activeWorkspaceExecutionHostId ?? null) ??
-    claims.find((claim) => claim.workspaceKey === activeKey)?.hostId ??
-    claims[0]?.hostId ??
-    null
-
-  if (activeKey) {
-    const parsed = parseWorkspaceKey(activeKey)
+  const botClaims = currentWindowBotClaims()
+  if (claims.length === 0 && botClaims.length > 0) {
+    return null
+  }
+  const rawActiveKey = getActiveSidebarWorkspaceId(
+    state.activeWorkspaceKey ?? null,
+    state.activeWorktreeId ?? null
+  )
+  const rawActiveHostId = normalizeExecutionHostId(state.activeWorkspaceExecutionHostId ?? null)
+  const activeIsBotHome =
+    rawActiveKey !== null &&
+    botClaims.some(
+      (claim) =>
+        claim.homeWorkspaceKey === rawActiveKey &&
+        (!rawActiveHostId || claim.hostId === rawActiveHostId)
+    )
+  const candidates = [
+    ...(!activeIsBotHome && rawActiveKey
+      ? [
+          {
+            workspaceKey: rawActiveKey,
+            hostId:
+              rawActiveHostId ??
+              claims.find((claim) => claim.workspaceKey === rawActiveKey)?.hostId ??
+              null
+          }
+        ]
+      : []),
+    ...claims
+  ]
+  const folders = selectFolderWorkspaces(state)
+  for (const candidate of candidates) {
+    const parsed = parseWorkspaceKey(candidate.workspaceKey)
     if (parsed?.type === 'folder') {
-      const folder = selectFolderWorkspaces(state)?.find(
-        (candidate) =>
-          candidate.id === parsed.folderWorkspaceId &&
-          (!activeHostId || getRepoExecutionHostId(candidate) === activeHostId)
+      const folder = folders?.find(
+        (entry) =>
+          entry.id === parsed.folderWorkspaceId &&
+          !entry.isArchived &&
+          (!candidate.hostId || getRepoExecutionHostId(entry) === candidate.hostId)
       )
       if (folder?.projectGroupId) {
         return { initialProjectGroupId: folder.projectGroupId, telemetrySource }
       }
+      continue
     }
-    const repoId = getRepoIdFromWorktreeId(activeKey) ?? state.activeRepoId ?? null
-    if (repoId) {
-      const repo =
-        (activeHostId
-          ? findProjectWindowRepo(state.repos, { hostId: activeHostId, repoId })
-          : undefined) ?? state.repos.find((candidate) => candidate.id === repoId)
-      if (repo) {
-        return {
-          initialRepoId: repo.id,
-          ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
-          telemetrySource
-        }
+    const repoId = getRepoIdFromWorktreeId(candidate.workspaceKey)
+    if (!repoId) {
+      continue
+    }
+    const repo =
+      (candidate.hostId
+        ? findProjectWindowRepo(state.repos, { hostId: candidate.hostId, repoId })
+        : undefined) ?? state.repos.find((entry) => entry.id === repoId)
+    if (repo && !isRepoHiddenFromProjects(repo)) {
+      return {
+        initialRepoId: repo.id,
+        ...getHeaderCreateWorkspaceTarget(repo, state.repos, state.projectHostSetups),
+        telemetrySource
       }
-      return { initialRepoId: repoId, telemetrySource }
     }
   }
   return { telemetrySource }

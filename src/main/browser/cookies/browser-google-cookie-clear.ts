@@ -53,6 +53,28 @@ export async function clearGoogleCookiesFromPartition(
   validate?: () => void,
   filePath?: string
 ): Promise<GoogleCookieClearResult> {
+  // Join or start the restore, then fence retries before yielding, through the snapshot commit.
+  const ready = browserSessionRegistry.ensureSessionInitialized?.(partition, {
+    readiness: 'cookies',
+    allowUnreadSnapshot: true
+  })
+  const release = browserSessionRegistry.beginCookieClear?.(partition)
+  try {
+    await ready
+    if (release === null) {
+      return 'unverified'
+    }
+    return await clearRestoredGoogleCookies(partition, validate, filePath)
+  } finally {
+    release?.()
+  }
+}
+
+async function clearRestoredGoogleCookies(
+  partition: string,
+  validate?: () => void,
+  filePath?: string
+): Promise<GoogleCookieClearResult> {
   const target = session.fromPartition(partition)
   const isAuthorized = (): boolean => {
     if (!validate) {

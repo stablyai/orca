@@ -237,6 +237,63 @@ describe('canSafelyRemoveOrphanedWorktreeDirectory', () => {
     ).resolves.toBe(false)
   })
 
+  it('finds the owning repository above a project saved as a folder inside its checkout', async () => {
+    type ProofLayout = { files?: string[]; dirs?: string[]; reads?: [string, string][] }
+    const prove = (gitdir: string, repoPath = '/repo/empty', layout: ProofLayout = {}) =>
+      canSafelyRemoveOrphanedWorktreeDirectory(
+        '/workspaces/topic',
+        repoPath,
+        CLIENT_REMOVAL_HOME,
+        makeStatPath(
+          ['/workspaces/topic/.git', ...(layout.files ?? [])],
+          layout.dirs ?? ['/repo/.git', '/repo/empty']
+        ),
+        makeReadPath([
+          ['/workspaces/topic/.git', `gitdir: ${gitdir}\n`],
+          [`${gitdir}/gitdir`, '/workspaces/topic/.git\n'],
+          ...(layout.reads ?? [])
+        ])
+      )
+
+    await expect(prove('/repo/.git/worktrees/topic')).resolves.toBe(true)
+    // Git refuses a missing starting folder instead of searching above it.
+    await expect(prove('/repo/.git/worktrees/topic', '/repo/gone')).resolves.toBe(false)
+    // Git stops at the nearest repository: a nested one hides the outer one's worktrees.
+    const nested = { dirs: ['/repo/.git', '/repo/inner/.git', '/repo/inner/empty'] }
+    await expect(prove('/repo/.git/worktrees/topic', '/repo/inner/empty', nested)).resolves.toBe(
+      false
+    )
+    // A `.git` that names no repository stops the search too.
+    const broken: ProofLayout = {
+      files: ['/repo/inner/.git'],
+      dirs: ['/repo/.git', '/repo/inner/empty'],
+      reads: [['/repo/inner/.git', 'not a gitdir marker\n']]
+    }
+    await expect(prove('/repo/.git/worktrees/topic', '/repo/inner/empty', broken)).resolves.toBe(
+      false
+    )
+    // Another repository's checkout stays refused.
+    const other = { dirs: ['/repo/.git', '/repo/empty', '/other/.git'] }
+    await expect(prove('/other/.git/worktrees/topic', '/repo/empty', other)).resolves.toBe(false)
+  })
+
+  it('searches above a linked project folder from where the link leads, as Git does', async () => {
+    // /other/link is a link to /repo/empty: Git finds /repo from it, never /other.
+    const prove = (gitdir: string) =>
+      proveWithAccess('/workspaces/topic', '/other/link', CLIENT_REMOVAL_HOME, {
+        statPath: makeStatPath(['/workspaces/topic/.git']),
+        layoutStatPath: makeStatPath([], ['/repo/.git', '/other/.git', '/other/link']),
+        readPath: makeReadPath([
+          ['/workspaces/topic/.git', `gitdir: ${gitdir}\n`],
+          [`${gitdir}/gitdir`, '/workspaces/topic/.git\n']
+        ]),
+        realPath: async (path) => (path === '/other/link' ? '/repo/empty' : path)
+      })
+
+    await expect(prove('/repo/.git/worktrees/topic')).resolves.toBe(true)
+    await expect(prove('/other/.git/worktrees/topic')).resolves.toBe(false)
+  })
+
   it('rejects a copied .git file when the admin entry points at another candidate path', async () => {
     await expect(
       canSafelyRemoveOrphanedWorktreeDirectory(

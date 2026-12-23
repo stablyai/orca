@@ -39,7 +39,7 @@ it("ranks a down host's bot as quiet while its folded face keeps the last known 
     [getFolderWorkspaceHostIdentity(rows[2].home), working],
     [getFolderWorkspaceHostIdentity(rows[3].home), working]
   ])
-  const { result } = renderHook(() => useBotPreviewFacts(rows, homeWorkers))
+  const { result, rerender } = renderHook(() => useBotPreviewFacts(rows, homeWorkers))
   expect(result.current.map(({ sortSignal }) => sortSignal)).toEqual([
     'attention',
     'attention',
@@ -55,4 +55,14 @@ it("ranks a down host's bot as quiet while its folded face keeps the last known 
     { status: 'working', attention: false, unread: true },
     { status: 'working', attention: false, unread: false }
   ])
+  expect(result.current.map(({ hostDown }) => hostDown)).toEqual([
+    null,
+    null,
+    'offline',
+    'connecting'
+  ])
+  // A switch between offline and connecting must reach the memoized facts.
+  hostStates['runtime:down'] = 'connecting'
+  rerender()
+  expect(result.current[2]!.hostDown).toBe('connecting')
 })

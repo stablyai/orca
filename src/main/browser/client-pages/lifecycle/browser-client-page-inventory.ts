@@ -161,18 +161,31 @@ export function prepareBrowserClientPageInventoryForAttach(
 
 /** Include user navigation so restored pages reopen where the guest was left. */
 export function recordBrowserClientPagePublishedUrl(
-  pages: ReadonlyMap<string, { generation: number; inventory: BrowserClientHostedPageInventory }>,
-  params: unknown
+  pages: ReadonlyMap<
+    string,
+    { generation: number; inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
+  >,
+  params: unknown,
+  freedPages?: ReadonlyMap<
+    string,
+    { inventory: BrowserClientHostedPageInventory; metadataRevision?: number }
+  >
 ): void {
   const metadata = BrowserClientPageMetadataParams.safeParse(params)
   if (!metadata.success) {
     return
   }
-  const page = pages.get(metadata.data.browserPageId)
-  if (!page || page.generation !== metadata.data.pageHostGeneration) {
+  const { browserPageId, pageHostGeneration, revision, url } = metadata.data
+  const page = pages.get(browserPageId)
+  if (page && page.generation === pageHostGeneration) {
+    page.metadataRevision = Math.max(page.metadataRevision ?? 0, revision)
+    page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, url)
     return
   }
-  page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, metadata.data.url)
+  const freed = freedPages?.get(browserPageId)
+  if (freed && freed.inventory.pageHostGeneration === pageHostGeneration) {
+    freed.metadataRevision = Math.max(freed.metadataRevision ?? 0, revision)
+  }
 }
 
 export function updateBrowserClientPageInventoryCurrentUrl(

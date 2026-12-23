@@ -1,7 +1,7 @@
 import { defineMethod } from '../../core'
 import { PluginDevRequestParams } from '../../../../../shared/rpc-contract/plugins/plugins-params'
 import { requestPluginDevPanelHandler } from '../../../../plugins/development/plugin-dev-panel-request'
-import { requirePluginService } from './plugins'
+import { requirePluginServiceReady } from './plugins'
 
 export const PLUGIN_DEV_REQUEST_METHODS = [
   defineMethod({
@@ -11,7 +11,7 @@ export const PLUGIN_DEV_REQUEST_METHODS = [
     share: 'not-shared',
     params: PluginDevRequestParams,
     handler: async (params, ctx) => {
-      const service = requirePluginService()
+      const service = await requirePluginServiceReady()
       await service.whenReady()
       return requestPluginDevPanelHandler({
         service,

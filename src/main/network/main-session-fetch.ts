@@ -1,4 +1,4 @@
-import { getMainHttpClient } from './http-client'
+import { getMainHttpClient, type MainHttpFetchInit } from './http-client'
 
 /**
  * A fetch for main-process calls that must reach the network the way the app does: on the desktop
@@ -6,7 +6,10 @@ import { getMainHttpClient } from './http-client'
  * apply; headless hosts use Node's fetch and the proxy environment. Session cookies are never sent,
  * and no-store keeps responses out of Chromium's HTTP cache, as Node fetch never cached.
  */
-export const mainSessionFetch: typeof globalThis.fetch = (input, init) => {
+export function mainSessionFetch(
+  input: string | URL | Request,
+  init?: MainHttpFetchInit
+): Promise<Response> {
   if (input instanceof Request) {
     return Promise.reject(new TypeError('mainSessionFetch takes a URL, not a Request'))
   }

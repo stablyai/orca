@@ -12,6 +12,7 @@ export type LegacyJournalRetirementEvent = z.infer<typeof legacyJournalRetiremen
 export type LegacyJournalRetirementOffer = {
   signature: string
   event: LegacyJournalRetirementEvent
+  hostAppVersion: string
   commit: () => Promise<boolean>
 }
 
@@ -243,6 +244,7 @@ export class LegacyJournalRetirementReporter {
         this.withdrawOffer = host.offer({
           signature,
           event,
+          hostAppVersion: this.version,
           commit: () => this.commitAccepted(signature)
         })
       }
