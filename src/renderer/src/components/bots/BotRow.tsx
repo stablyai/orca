@@ -40,7 +40,10 @@ import { BotUpNextCount } from './BotUpNextCount'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  dialSharedBotHostNow,
+  useSharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 
@@ -256,6 +259,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     })
     return true
   }
+  dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
   if (rememberSharedBotOpen(bot, (listed, current) => openBotWorkspace(listed, { current }))) {
     onOpened()

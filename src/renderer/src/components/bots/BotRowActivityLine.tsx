@@ -366,6 +366,9 @@ function lineText(t: Translate, line: BotRowLine, now: number): string {
 
 /** What a bot's line says while its server can't be reached. */
 export function botHostDownText(t: Translate, down: Exclude<BotHostDown, null>): string {
+  if (down === 'full') {
+    return t('bots.row.hostFull', 'Connection limit reached')
+  }
   return down === 'connecting'
     ? t('bots.row.connecting', 'Connecting…')
     : t('bots.row.disconnected', 'Disconnected')

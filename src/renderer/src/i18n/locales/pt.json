@@ -898,6 +898,7 @@
     },
     "botWindow": {
       "offlineNotice": "O host está offline. As ações ficam indisponíveis até reconectar.",
+      "hostFullNotice": "O computador de {{bot}} atingiu o limite de conexões. O Orca continuará tentando.",
       "offlineBot": "Bot offline"
     },
     "tabWindow": {
@@ -32689,6 +32690,7 @@
     "row": {
       "runsOn": "Em execução em {{host}}",
       "disconnected": "Desconectado",
+      "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",
       "paused": "Pausado",
       "reading": "Lendo sua mensagem",
