@@ -15,7 +15,7 @@ import {
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
 import * as mappedDriveShare from '../../../wsl/filesystem/wsl-mapped-drive-share'
-import { rowlessWslMovedWorkspacePath } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { repo } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
@@ -78,34 +78,39 @@ it('continues a moved chat in its old folder once its row is gone', async () => 
   await expect(runtime.launchFolder(MOVED_REPO_WORKTREE_ID)).resolves.toBe(MOVED_REPO_PATH)
 })
 
-it('continues a moved chat on the share its drive named, once the letter leads elsewhere', async () => {
-  const share = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
-  const seeded = await seedRecordedWslMove(
-    { ...MOVED_REPO, path: 'Z:\\repo-1' },
-    { mappedDrives: [{ letter: 'Z', share }] }
-  )
-  cleanups.push(seeded.cleanup)
-  lastKnownWslMappedDrives.set('Z', { share, at: 0 })
-  cleanups.push(() => void lastKnownWslMappedDrives.delete('Z'))
-  expect(rowlessWslMovedWorkspacePath(null, 'repo-1::Z:\\repo-1')).toBe('Z:\\repo-1')
+it.each(['kept', 'gone'])(
+  'continues a moved chat on the share its drive named, once the letter leads elsewhere (row %s)',
+  async (row) => {
+    const share = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
+    const project = { ...MOVED_REPO, path: 'Z:\\repo-1' }
+    const seeded = await seedRecordedWslMove(project, { mappedDrives: [{ letter: 'Z', share }] })
+    cleanups.push(seeded.cleanup)
+    lastKnownWslMappedDrives.set('Z', { share, at: 0 })
+    cleanups.push(() => void lastKnownWslMappedDrives.delete('Z'))
+    const rows = { getRepos: () => (row === 'kept' ? [repo('repo-1', project.path)] : []) }
+    const folder = () =>
+      resolveAgentSessionLaunchDirectory(
+        {
+          store: { pinLaunchDirectory: vi.fn() },
+          resolveWorkspacePath: async (id) => wslMovedChatFolder(rows, id) ?? project.path
+        },
+        agentSessionRecordFixture({
+          sessionId: 'chat',
+          location: { workspaceId: 'repo-1::Z:\\repo-1' }
+        })
+      )
+    // Windows answers at resume; the last answer still names the old share.
+    const ask = vi.spyOn(mappedDriveShare, 'readWslMappedDriveShareNow')
+    ask.mockResolvedValue({ share })
+    await expect(folder()).resolves.toBe(project.path)
 
-  // Windows answers at resume; the last answer still names the old share.
-  vi.spyOn(mappedDriveShare, 'readWslMappedDriveShareNow').mockImplementation(async () => {
-    lastKnownWslMappedDrives.set('Z', { share: null, at: 0 })
-    return { share: null }
-  })
-  const folder = await resolveAgentSessionLaunchDirectory(
-    {
-      store: { pinLaunchDirectory: vi.fn() },
-      resolveWorkspacePath: async (id) => rowlessWslMovedWorkspacePath(null, id) ?? ''
-    },
-    agentSessionRecordFixture({
-      sessionId: 'chat',
-      location: { workspaceId: 'repo-1::Z:\\repo-1' }
+    ask.mockImplementation(async () => {
+      lastKnownWslMappedDrives.set('Z', { share: null, at: 0 })
+      return { share: null }
     })
-  )
-  expect(folder).toBe(MOVED_REPO_PATH)
-})
+    await expect(folder()).resolves.toBe(MOVED_REPO_PATH)
+  }
+)
 
 it("never resolves the host's own workspaces, or any other path, to the moved local chat", async () => {
   const { store, runtime } = await movedRuntime()

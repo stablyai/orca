@@ -22,6 +22,14 @@ import type { PublishedTab } from '../../../../shared/workspace-layout/published
 import { installServerLayoutFrames } from '../../runtime/workspace-layout/server/server-layout-frames'
 import { resolveStructuredAgentSessionOwner } from '../../runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
+import {
+  ENV,
+  WT,
+  makeSnapshot,
+  makeState,
+  resetWebSessionTabsSyncTestState
+} from '../../runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { applyWebSessionTabsSnapshot } from '../../runtime/web-session-tabs-sync/snapshots/snapshot-api'
 import { useAppStore } from '../index'
 import { mergeFetchedWorktrees } from '../slices/worktrees/listing/fetched-worktree-merge'
 import { wslMovedSessionReadApi } from './wsl-moved-local-session-rows'
@@ -198,4 +206,22 @@ it('draws the host’s own chat but not its dead copy of a chat kept here', asyn
   await settle()
   expect(chatsIn(HOST_KEY)).toEqual(['host-chat', 'new-host-chat'])
   uninstall()
+})
+
+it('leaves the dead copy out of an older host’s tab list too', () => {
+  const row = (sessionId: string) => ({
+    type: 'agent-session' as const,
+    id: `tab-${sessionId}`,
+    sessionId,
+    agent: 'claude' as const,
+    title: 'Claude Chat',
+    isActive: false
+  })
+  const next = applyWebSessionTabsSnapshot(
+    makeState({ wslMovedProjects: [moved] }),
+    makeSnapshot([row('kept-chat'), row('host-chat')]),
+    ENV
+  )
+  resetWebSessionTabsSyncTestState()
+  expect(next.unifiedTabsByWorktree?.[WT]?.map(({ entityId }) => entityId)).toEqual(['host-chat'])
 })

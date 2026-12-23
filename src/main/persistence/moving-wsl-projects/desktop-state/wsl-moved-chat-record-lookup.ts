@@ -152,21 +152,26 @@ export function rowlessWslMovedProjectForWorkspace(
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }
 
-/** Where a row-less moved project's workspace is on this computer; null for any other workspace. */
-export function rowlessWslMovedWorkspacePath(
+/**
+ * The folder a moved project's chat continues in, where its row can't say: the row is gone, or the
+ * drive letter it names leads elsewhere now. Null for any other workspace.
+ */
+export function wslMovedChatFolder(
   store: RowStore | null | undefined,
   workspaceId: string
 ): string | null {
-  const project = rowlessWslMovedProjectForWorkspace(store, workspaceId)
-  if (!project) {
+  const rowless = rowlessWslMovedProjectForWorkspace(store, workspaceId)
+  if (rowless?.kind === 'folder') {
+    return rowless.path
+  }
+  const worktree = splitWorktreeIdForFilesystem(workspaceId)
+  if (!worktree || !(rowless || isRecordedWslMovedRepo(worktree.repoId))) {
     return null
   }
-  return project.kind === 'folder'
-    ? project.path
-    : pathWhileDriveUnchanged(
-        splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? project.path,
-        readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
-      )
+  const { repoId, worktreePath } = worktree
+  const drives = readableWslMoveFence()?.hostMappedDrives.get(repoId) ?? []
+  const folder = pathWhileDriveUnchanged(worktreePath, drives)
+  return rowless || folder !== worktreePath ? folder : null
 }
 
 /** A drive letter may lead elsewhere since the move; the share it named then still does not. */
