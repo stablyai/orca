@@ -2151,6 +2151,11 @@ body[data-modal-overlay-open]
   --shell-frame: var(--shell-frame-tint);
   --shell-frame-foreground: var(--foreground);
 
+  /* Narrow Settings moves its sidebar into a sheet, leaving only the card. */
+  .settings-view-shell:has(> [data-settings-card]) {
+    background-color: var(--shell-frame);
+  }
+
   [data-right-sidebar-open] {
     background-color: var(--background);
   }
