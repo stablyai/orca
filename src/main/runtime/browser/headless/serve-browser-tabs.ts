@@ -12,6 +12,7 @@ import {
   withServeBrowserPageRecord,
   withServeBrowserPageState,
   withServeBrowserTabProfile,
+  withoutServeBrowserPages,
   serveBrowserTabProfileCommand,
   type ServeBrowserPageProfile,
   type ServeBrowserPageState
@@ -264,24 +265,26 @@ export class ServeBrowserTabs {
   }
 
   /** Whether the page's tab is saved, so a freed page can start again from it. */
-  isSaved(page: { browserPageId: string; worktreeId: string }): boolean {
-    return this.startableIn(page.worktreeId, true).some(
-      (saved) => saved.pageId === page.browserPageId
-    )
+  isSaved = (page: { browserPageId: string; worktreeId: string }): boolean =>
+    this.startableIn(page.worktreeId, true).some((saved) => saved.pageId === page.browserPageId)
+
+  /** Drop persisted page record(s) for a tab or page already closed through the layout owner. */
+  dropSavedPages = (worktreeId: string, browserTabId: string, pageId?: string): void => {
+    this.write(worktreeId, (_hostId, next) => withoutServeBrowserPages(next, browserTabId, pageId))
   }
 
   /** The workspace whose saved tab shows the page, for a close that names only the page. */
-  savedWorktreeOf(pageId: string): string | undefined {
-    return [...this.deps.savedWorktreeIds()].find((id) =>
-      this.isSaved({ browserPageId: pageId, worktreeId: id })
-    )
-  }
+  savedWorktreeOf = (pageId: string): string | undefined =>
+    [...this.deps.savedWorktreeIds()].find((id) => {
+      const session = this.deps.session(id)
+      return session !== null && this.savedTabOf(session, id, pageId) !== null
+    })
 
   /** Whether a saved tab could register once a window mounts it; every worktree's when none is named. */
-  hasStartable(worktreeId: string | undefined): boolean {
-    const worktreeIds = worktreeId ? [worktreeId] : this.deps.savedWorktreeIds()
-    return [...worktreeIds].some((id) => this.startableIn(id, false).length > 0)
-  }
+  hasStartable = (worktreeId: string | undefined): boolean =>
+    [...(worktreeId ? [worktreeId] : this.deps.savedWorktreeIds())].some(
+      (id) => this.startableIn(id, false).length > 0
+    )
 
   /** The tab a window shows for a worktree with no page running: the recorded one, else the first. */
   private activeIn(worktreeId: string): RestorableBrowserPage | undefined {
@@ -308,7 +311,8 @@ export class ServeBrowserTabs {
       browserPageId: page.pageId,
       url: page.url,
       worktreeId: page.worktreeId,
-      ...(page.profileId ? { profileId: page.profileId } : {})
+      // A saved tab with no profileId belongs to built-in 'default', even after the default profile changes.
+      profileId: page.profileId ?? 'default'
     })
     return true
   }

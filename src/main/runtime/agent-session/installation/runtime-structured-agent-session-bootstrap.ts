@@ -9,19 +9,16 @@ import {
   createStructuredAttentionMobileDelivery,
   readStructuredAttentionWorkspaceLabels
 } from '../lifecycle/structured-agent-session-mobile-attention'
-import {
-  createStructuredAgentSessionLogger,
-  neverThrowingStructuredAgentSessionLogger
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-hooks/first-work/first-work-structured-session-rename'
 import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-rename-runtime'
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
   isStructuredWorkerChat,
+  structuredChatHasActiveDispatch,
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
@@ -30,9 +27,9 @@ import { structuredAgentSettingGates } from '../launch/structured-agent-setting-
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
-import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
-import { startPRWatchRuntime } from '../lifecycle/pr-watch-runtime'
+import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
+import { botStructuredSessionWiring } from '../../../bots/bot-structured-session-wiring'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -40,6 +37,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
+import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -53,31 +51,6 @@ type NamingStore = ReturnType<Parameters<typeof structuredChatNamingDeps>[0]>
 type NamingRuntime = Parameters<typeof structuredChatNamingDeps>[1]
 type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
 
-export type RuntimePullRequestWatchBootstrapContext = PrWatchSourcesRuntime & {
-  legacySessionTabIds: readonly string[]
-  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
-}
-
-export function startRuntimePullRequestWatches(
-  context: RuntimePullRequestWatchBootstrapContext,
-  options: { admit?: boolean } = {}
-): Promise<void> {
-  return startPRWatchRuntime(
-    {
-      stateDirectory: getProfileUserDataPath(),
-      legacySessionTabIds: context.legacySessionTabIds,
-      teammateHomeBots: context.teammateHomeBots,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
-      ...prWatchWorkspaceSources({
-        resolveRuntimeFileTarget: context.resolveRuntimeFileTarget,
-        store: context.store
-      })
-    },
-    options
-  )
-}
-
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
   teammateHomeBots: StructuredHostDeps['teammateHomeBots']
@@ -87,7 +60,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
   getOrchestrationDbIfAvailable: () => OrchestrationDb | null
   getExistingOrchestrationDb: () => OrchestrationDb | null
-  getOrchestrationDb: () => OrchestrationDb
+  withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void
   readWorkerDockSource: (
     source: string
   ) => ReturnType<NonNullable<StructuredHostDeps['readWorkerDockPresence']>>
@@ -96,16 +69,15 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
     OrcaRuntimeService['structuredAgentCatalogDependencies']
   >
   botStructuredSessionHostDeps: (
-    requireStore: () => RuntimeStore
+    requireStore: () => RuntimeStore,
+    wire: typeof botStructuredSessionWiring
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
   resolveStructuredAgentSwitchAccountHome: NonNullable<
     StructuredHostDeps['resolveSwitchAccountHome']
   >
-  prepareStructuredAgentLaunchAccountHome: NonNullable<
-    StructuredHostDeps['prepareLaunchAccountHome']
-  >
+  prepareLaunchAccountHome: NonNullable<StructuredHostDeps['prepareLaunchAccountHome']>
   prepareSelectedCodexHomeForChat: NonNullable<
     StructuredHostDeps['prepareSelectedCodexHomeForChat']
   >
@@ -180,9 +152,14 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      ...context.botStructuredSessionHostDeps(
+        () => context.requireStore(),
+        botStructuredSessionWiring
+      ),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
+      isWorkspaceGone: (workspaceId, hostId) =>
+        workspaceRecordGone(context.requireStore(), workspaceId, hostId),
       idleSweep: {
         idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()),
         onTick: context.onIdleSweepTick
@@ -208,8 +185,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           record,
           context.requireStore().getSettings().antigravityChatAuth
         ),
-      prepareLaunchAccountHome: (record, launchDirectory) =>
-        context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      prepareLaunchAccountHome: (...args) => context.prepareLaunchAccountHome(...args),
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
@@ -232,7 +208,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         )
       },
       statusSink: workerDockFailureSink(context.structuredAgentStatusSinkFn, {
-        getOrchestrationDb: context.getOrchestrationDb
+        withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
@@ -245,7 +221,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         ...context.botAttentionDeliveryDeps(),
         // The same contexts the session's chat row carries.
         readOrchestration: (paneKey) => context.readOrchestrationForPaneKey(paneKey),
-        dispatch: (event) => context.dispatchMobileNotification(event),
+        dispatch: context.dispatchMobileNotification.bind(context),
         reconcile: (state) => context.reconcileStructuredPromptAttention(state)
       }),
       createTurnAttention: () =>
@@ -254,8 +230,20 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           openExistingDb: () => context.getExistingOrchestrationDb()
         }),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
-      hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record),
+      hasOpenDispatch: (record, settlement) => {
+        const db = context.getOrchestrationDbIfAvailable()
+        if (!db || !structuredWorkerOwesWork(db, record)) {
+          return false
+        }
+        if (settlement) {
+          const revision = db.workerStatusRevision
+          settlement.dispatchBlocked = () =>
+            context.getOrchestrationDbIfAvailable() === db && db.workerStatusRevision === revision
+        }
+        return true
+      },
+      hasActiveWorkerDispatch: (sessionId) =>
+        structuredChatHasActiveDispatch(context.getExistingOrchestrationDb(), sessionId),
       // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
       autoVersionFallback: (agent, installed, minimum, sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==

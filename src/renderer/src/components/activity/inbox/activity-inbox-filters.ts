@@ -83,6 +83,7 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
         thread.currentAgentEntry?.lastAssistantMessage,
         thread.latestEvent?.entry.prompt,
         thread.latestEvent?.entry.lastAssistantMessage,
+        thread.repo?.displayName,
         thread.worktree.displayName,
         thread.worktree.branch
       ])
