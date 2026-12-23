@@ -56,10 +56,22 @@ export function wslDriveUncConversionMessages(
       return result.blockers.flatMap((blocker) => refusalMessages(blocker, drivePath, context))
     case 'terminals-blocked':
       return [
-        translate(
-          'wslDriveUnc.terminalsBusy',
-          'Some terminals in this project are busy. Let them finish or close them, then try again.'
-        )
+        ...(result.blockers.some((blocker) => blocker.chats)
+          ? [
+              translate(
+                'wslDriveUnc.chatsBusy',
+                'Some chats in this project are working. Let them finish or stop them, then try again.'
+              )
+            ]
+          : []),
+        ...(result.blockers.every((blocker) => blocker.chats)
+          ? []
+          : [
+              translate(
+                'wslDriveUnc.terminalsBusy',
+                'Some terminals in this project are busy. Let them finish or close them, then try again.'
+              )
+            ])
       ]
     case 'pause-failed':
       return [

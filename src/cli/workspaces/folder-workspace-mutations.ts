@@ -24,6 +24,7 @@ import { printHookWarning } from './worktree-removal-warnings'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
@@ -69,10 +70,10 @@ async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<R
   return status.result
 }
 
-function folderGone(folderId: string): RuntimeClientError {
+function folderGone(folderId: string, serverFlag?: string): RuntimeClientError {
   return new RuntimeClientError(
     'selector_not_found',
-    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run orca worktree ps --json to list workspaces.`
+    `Folder workspace ${folderWorkspaceKey(folderId)} no longer exists. Run orca worktree ps --json${serverFlag ? ` ${serverFlag}` : ''} to list workspaces.`
   )
 }
 
@@ -97,15 +98,17 @@ async function setFolderWorkspace(
   folderId: string
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeSetResult>> {
   const key = folderWorkspaceKey(folderId)
+  const serverFlag = followUpServerFlag(flags)
+  const suffix = serverFlag ? ` ${serverFlag}` : ''
   refuseFolderFlags(flags, [
     [
       'parent-worktree',
-      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}.`
+      `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}${suffix}.`
     ],
     ['no-parent', 'does not apply: a folder workspace never has a parent.'],
     ...LINK_FLAGS.map((flag): [string, string] => [
       flag,
-      `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}.`
+      `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}${suffix}.`
     ])
   ])
   const displayName = getOptionalStringFlagAllowingEmpty(flags, 'display-name')
@@ -134,7 +137,7 @@ async function setFolderWorkspace(
     }
   )
   if (!updated.result.folderWorkspace) {
-    throw folderGone(folderId)
+    throw folderGone(folderId, serverFlag)
   }
   return showFolderWorkspace(client, folderId)
 }
@@ -209,7 +212,7 @@ async function removeFolderWorkspace(
   )
   const { stopsCaller } = removal.result
   if (!removal.result.deleted && !stopsCaller) {
-    throw folderGone(folderId)
+    throw folderGone(folderId, followUpServerFlag(flags))
   }
   return {
     ...removal,
@@ -226,9 +229,9 @@ async function removeFolderWorkspace(
   }
 }
 
-export function refuseFolderWorkspaceActivation(folderId: string): never {
+export function refuseFolderWorkspaceActivation(folderId: string, serverFlag?: string): never {
   throw new RuntimeClientError(
     'invalid_argument',
-    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with orca worktree show --worktree ${folderWorkspaceKey(folderId)} --json.`
+    `Activating a folder workspace from the CLI is not supported yet. Open it from the Orca sidebar, or inspect it with orca worktree show --worktree ${folderWorkspaceKey(folderId)} --json${serverFlag ? ` ${serverFlag}` : ''}.`
   )
 }
