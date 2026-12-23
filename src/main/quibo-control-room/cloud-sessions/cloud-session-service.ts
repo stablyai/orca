@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { QuiboCloudSession } from '../../../shared/quibo/cloud-session'
 import { readCloudSessionWork, type CloudSessionWork } from './cloud-session-github'
 import {
@@ -11,6 +12,8 @@ const GITHUB_REFRESH_MS = 60_000
 
 type WorkRead = { key: string; at: number; work: Promise<Map<string, CloudSessionWork> | null> }
 const lastReadByRepo = new Map<string, WorkRead>()
+/** Merged pull requests asked about once for their checks and reviews, by session id. */
+const askedMerged = new Set<string>()
 
 function readWork(
   repo: string,
@@ -35,22 +38,31 @@ export function withCloudSessionWork(
   if (found) {
     return { ...record, ...found }
   }
-  return record.status === 'merged' ? record : { ...record, status: 'unknown' }
+  return record.status === 'merged'
+    ? record
+    : { ...record, status: 'unknown', pullRequest: undefined }
 }
 
 async function refreshRepoRecords(
   repo: string | null,
   records: readonly CloudSessionRecord[]
 ): Promise<CloudSessionRecord[]> {
-  const settled = records.every((record) => record.status === 'merged')
+  const settled = records.every(
+    ({ id, status, pullRequest }) =>
+      status === 'merged' && (pullRequest !== undefined || askedMerged.has(id))
+  )
   const work = repo && !settled ? await readWork(repo, records) : null
+  if (work) {
+    records.filter(({ status }) => status === 'merged').forEach(({ id }) => askedMerged.add(id))
+  }
   return Promise.all(
     records.map(async (record) => {
       const next = withCloudSessionWork(record, work)
       if (
         next.status !== record.status ||
         next.branch !== record.branch ||
-        next.prNumber !== record.prNumber
+        next.prNumber !== record.prNumber ||
+        !isDeepStrictEqual(next.pullRequest, record.pullRequest)
       ) {
         // A failed save only costs a new read next time.
         await saveCloudSessionRecord(next).catch(() => {})

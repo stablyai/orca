@@ -1,4 +1,4 @@
-import type { Actor, Id, TicketFacts } from './records'
+import type { Actor, Id, ReviewDecision, TicketFacts } from './records'
 
 export type FindingKind =
   | 'pr-merged'
@@ -44,6 +44,8 @@ export type PullRequestReview = {
   conflicting: boolean
   /** Reviewers whose latest approval or refusal asks for changes. */
   changes: { id: string; author: string; body: string }[]
+  /** Missing from what an older engine stored. */
+  decision?: ReviewDecision
   /** Unresolved ones; null when GitHub did not say. */
   threads: { open: number; first: { author: string; path: string; body: string }[] } | null
 }

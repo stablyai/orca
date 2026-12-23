@@ -577,6 +577,10 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
     }
     expect(await factsAfter(5)).toEqual(merged)
     expect(await statusOf(ticket)).toBe('done')
+    expect((await context.tickets.list(owner))[0]).toMatchObject({
+      pullRequest: { review: 'none', checks: 1 },
+      lastRun: { machineId: 'host' }
+    })
 
     reverts = [
       { number: 8, title: 'Revert "T"', body: 'Reverts acme/other#7' },

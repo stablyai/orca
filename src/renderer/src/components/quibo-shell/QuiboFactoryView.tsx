@@ -120,8 +120,8 @@ export function QuiboFactoryView({
           }}
           className="min-h-0 flex-1"
         >
-          <div className="mt-2 h-9 shrink-0 border-b border-border px-5">
-            <TabsList variant="line" size="header">
+          <div className="mt-3 shrink-0 overflow-x-auto px-5 scrollbar-none">
+            <TabsList size="segmented">
               {FACTORY_TABS.map(({ id, label }) => (
                 <TabsTrigger key={id} value={id}>
                   {label(t)}

@@ -11,11 +11,21 @@ const BRANCH_PREFIX = 'claude/'
 const MAX_BRANCHES = 30
 const GH_TIMEOUT_MS = 5_000
 
-export type CloudSessionWork = Pick<CloudSessionRecord, 'status' | 'branch' | 'prNumber'>
+export type CloudSessionWork = Pick<
+  CloudSessionRecord,
+  'status' | 'branch' | 'prNumber' | 'pullRequest'
+>
 
 const PULL_REQUEST_FIELDS = `fragment pr on PullRequest {
   number state isDraft isCrossRepository headRefName createdAt
   commits(last: 10) { nodes { commit { message } } }
+}`
+
+// Only for known pull requests: checks are slow to read for the whole recent list.
+const STATUS_FIELDS = `fragment status on PullRequest {
+  reviewDecision
+  latestOpinionatedReviews(first: 50) { nodes { state } }
+  head: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }`
 
 const PullRequestSchema = lazyZodSchema(() =>
@@ -31,11 +41,58 @@ const PullRequestSchema = lazyZodSchema(() =>
 )
 type PullRequest = z.infer<typeof PullRequestSchema>
 
+const KnownPullRequestSchema = lazyZodSchema(() =>
+  PullRequestSchema.extend({
+    reviewDecision: z.string().nullable(),
+    latestOpinionatedReviews: z
+      .object({ nodes: z.array(z.object({ state: z.string() })) })
+      .nullable(),
+    head: z.object({
+      nodes: z.array(
+        z.object({
+          commit: z.object({ statusCheckRollup: z.object({ state: z.string() }).nullable() })
+        })
+      )
+    })
+  })
+)
+
+const CI: Record<string, 'passing' | 'failing' | 'pending'> = {
+  SUCCESS: 'passing',
+  FAILURE: 'failing',
+  ERROR: 'failing',
+  PENDING: 'pending',
+  EXPECTED: 'pending'
+}
+const REVIEW: Record<string, 'approved' | 'changes' | 'pending'> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes',
+  REVIEW_REQUIRED: 'pending'
+}
+
+/** GitHub decides only where a branch rule asks for reviews; elsewhere the reviews themselves do. */
+function pullRequestDetails(
+  pr: z.infer<typeof KnownPullRequestSchema>
+): NonNullable<CloudSessionWork['pullRequest']> {
+  const rollup = pr.head.nodes[0]?.commit.statusCheckRollup
+  const given = pr.latestOpinionatedReviews?.nodes.map(({ state }) => state)
+  const own = given?.includes('CHANGES_REQUESTED')
+    ? 'changes'
+    : given?.includes('APPROVED')
+      ? 'approved'
+      : 'none'
+  return {
+    ci: CI[rollup?.state ?? ''] ?? null,
+    checks: rollup === null ? 0 : null,
+    review: REVIEW[pr.reviewDecision ?? ''] ?? (given ? own : null)
+  }
+}
+
 const WorkReplySchema = lazyZodSchema(() =>
   z.object({
     data: z.object({
       recent: z.object({ nodes: z.array(PullRequestSchema) }),
-      known: z.record(z.string(), PullRequestSchema.nullable()).optional(),
+      known: z.record(z.string(), KnownPullRequestSchema.nullable()).optional(),
       repository: z.object({ refs: z.object({ nodes: z.array(z.object({ name: z.string() })) }) })
     })
   })
@@ -127,7 +184,9 @@ export async function readCloudSessionWork(
   const [owner, name] = repo.split('/')
   const numbers = [...new Set(records.flatMap((record) => record.prNumber ?? []))]
   // Known PRs are read by number, so an old one that left the recent list keeps its real state.
-  const known = numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ...pr }`).join('\n')
+  const known = numbers
+    .map((n) => `p${n}: pullRequest(number: ${n}) { ...pr ...status }`)
+    .join('\n')
   const { data } = await queryGitHub(
     WorkReplySchema,
     `query($owner: String!, $name: String!, $search: String!) {
@@ -138,8 +197,14 @@ export async function readCloudSessionWork(
           orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) { nodes { name } }
       }
     }
-    ${PULL_REQUEST_FIELDS}`,
+    ${PULL_REQUEST_FIELDS}
+    ${known && STATUS_FIELDS}`,
     { owner, name, search: `repo:${repo} is:pr head:${BRANCH_PREFIX} sort:created-desc` }
+  )
+  const details = new Map(
+    Object.values(data.known ?? {}).flatMap((pr) =>
+      pr ? [[pr.number, pullRequestDetails(pr)] as const] : []
+    )
   )
   const pullRequests = [...data.recent.nodes, ...Object.values(data.known ?? {})]
     .filter((pr) => pr !== null)
@@ -153,7 +218,8 @@ export async function readCloudSessionWork(
         work.set(id, {
           status: pullRequestStatus(pr),
           branch: pr.headRefName,
-          prNumber: pr.number
+          prNumber: pr.number,
+          pullRequest: details.get(pr.number)
         })
       }
     }

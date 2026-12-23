@@ -59,6 +59,11 @@ export const allMachines: QuiboComputerOption = {
   isAllMachines: true
 }
 
+const WORKFLOWS = new Map([
+  [102, 'bugfix'],
+  [106, 'chore'],
+  [104, 'release-notes']
+])
 const uuid = (number: number): string => `00000${number}-0000-4000-8000-000000000000`
 const ticket = (
   number: number,
@@ -73,7 +78,7 @@ const ticket = (
   body: '',
   status,
   reason,
-  workflowName: 'feature',
+  workflowName: WORKFLOWS.get(number) ?? 'feature',
   createdAt: number === 104 ? undefined : ago((number - 100) ** 3),
   updatedAt: at
 })
@@ -176,13 +181,17 @@ const FACTS = new Map([
       prNumber: 36,
       prUrl: 'https://github.com/acme/shop/pull/36',
       prState: 'merged',
-      ciState: 'passing',
-      ciUrl: `${run}/488`,
-      ciFirstPassed: true,
+      ciFirstPassed: null,
       reviewRounds: 2,
       mergedAt: at
     })
   ]
+])
+/** T-101 has changes asked for, T-108 no checks and no decision; T-104 never ran, the rest ran on Studio. */
+const PULL_REQUESTS = new Map<number, QuiboEngineTicket['pullRequest']>([
+  [101, { review: 'changes', checks: 4 }],
+  [102, { review: 'pending', checks: 0 }],
+  [108, { review: 'none', checks: 0 }]
 ])
 /** T-101, T-102 and T-108 name a file, T-103 its card, T-105 a link; T-104's spec is only words. */
 const BODIES = new Map([
@@ -199,7 +208,9 @@ export const seededWithFacts = snapshotWith({
     (entry) => ({
       ...entry,
       body: BODIES.get(entry.number) ?? '',
-      facts: FACTS.get(entry.number) ?? null
+      facts: FACTS.get(entry.number) ?? null,
+      pullRequest: PULL_REQUESTS.get(entry.number) ?? null,
+      lastRun: entry.number === 104 ? null : { machineId: 'm1', claimedAt: ago(2) }
     })
   )
 })
@@ -229,6 +240,16 @@ const workspace = {
     url: 'https://github.com/acme/shop/issues/12'
   }
 } as Worktree
+export const workingWorkspace: Worktree = {
+  ...workspace,
+  id: 'shop::101',
+  path: '/work/quibo-ticket-101-00000101',
+  branch: 'refs/heads/quibo/ticket-101-00000101',
+  displayName: 'Checkout page keeps the cart after sign-in',
+  lastActivityAt: Date.now() - 4 * 60_000,
+  linkedPR: null,
+  linkedWorkItem: null
+}
 const cloud = { projectPath: '/work/shop', repo: 'acme/shop', recordedAt: at }
 const cloudSessions: QuiboFactoryViewProps['cloudSessions'] = {
   local: [
@@ -246,7 +267,8 @@ const cloudSessions: QuiboFactoryViewProps['cloudSessions'] = {
       ticket: 'DEMO-28',
       status: 'merged',
       branch: 'claude/remove-importer-d4e5f6',
-      prNumber: 38
+      prNumber: 38,
+      pullRequest: { ci: 'passing', review: 'approved', checks: null }
     }
   ]
 }
@@ -260,6 +282,8 @@ export function seedReview(): void {
   useAppStore.setState({
     repos: [repo],
     hostedReviewCache: {
+      [getWorktreeReviewCacheKeys(workingWorkspace, repo, useAppStore.getState().settings)
+        .hostedReviewCacheKey]: { fetchedAt: Date.now(), linkedReviewHintKey: '', data: null },
       [hostedReviewCacheKey]: {
         fetchedAt: Date.now(),
         linkedReviewHintKey: 'github:41',
@@ -347,7 +371,7 @@ export function PipelineSample({
         }}
         activeOrg={activeOrg}
         repos={[repo]}
-        worktreesByRepo={{ shop: [workspace] }}
+        worktreesByRepo={{ shop: [workspace, workingWorkspace] }}
         cloudSessions={cloudSessions}
         onOpenUrl={() => {}}
         onOpenWorkspace={() => {}}

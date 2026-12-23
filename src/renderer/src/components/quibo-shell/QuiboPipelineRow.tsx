@@ -10,6 +10,8 @@ import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { COLUMNS } from './quibo-pipeline-plugin'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
 import { TimeAgo } from './QuiboHealthTables'
+import { QuiboPipelineActivity } from './QuiboPipelineActivity'
+import { PipelineGap, WorkflowType } from './QuiboPipelineCells'
 import type { QuiboPipelineListKind } from './QuiboPipelineNotices'
 import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import { formatComputerName } from './QuiboTopBar'
@@ -254,7 +256,9 @@ export function QuiboPipelineRowView({
       icon: <Globe />
     }
   ]
-  const ci = <StatusText cell={ciCell(card.ci, t)} />
+  const ciStatus = ciCell(card.ci, t)
+  const review = reviewCell(card.review, t)
+  const ci = ciStatus ? <StatusText cell={ciStatus} /> : <PipelineGap gap={row.gaps.ci} />
   return (
     <tr
       data-testid="quibo-pipeline-row"
@@ -298,6 +302,9 @@ export function QuiboPipelineRowView({
             })}
           </div>
         ) : null}
+        {row.group === 'running' && workspaceId ? (
+          <QuiboPipelineActivity workspaceId={workspaceId} lastActivityAt={row.lastActivityAt} />
+        ) : null}
         {row.branch ? (
           <div className="mt-0.5 flex min-w-0">
             <Branch name={row.branch} url={row.branchUrl} onOpenUrl={onOpenUrl} />
@@ -310,6 +317,9 @@ export function QuiboPipelineRowView({
         ) : null}
       </td>
       <td className="px-2 py-2">
+        <WorkflowType name={row.workflowName} />
+      </td>
+      <td className="px-2 py-2">
         <Phases phase={row.phase} cancelled={row.cancelled} held={row.held} waiting={row.waiting} />
       </td>
       <td className="px-2 py-2">
@@ -317,7 +327,7 @@ export function QuiboPipelineRowView({
           {places.map((place) => (
             <QuiboAgentPlaceBadge key={place} place={place} />
           ))}
-          {places.length === 0 ? <NotKnown /> : null}
+          {places.length === 0 ? <PipelineGap gap={run ? null : row.gaps.agent} /> : null}
           {row.waiting ? <QuiboAgentWaitingBadge /> : null}
         </span>
       </td>
@@ -340,7 +350,7 @@ export function QuiboPipelineRowView({
             )}
           </span>
         ) : (
-          <NotKnown />
+          <PipelineGap gap={row.gaps.pr} />
         )}
       </td>
       <td className="px-2 py-2">
@@ -353,7 +363,7 @@ export function QuiboPipelineRowView({
         )}
       </td>
       <td className="px-2 py-2">
-        <StatusText cell={reviewCell(card.review, t)} />
+        {review ? <StatusText cell={review} /> : <PipelineGap gap={row.gaps.review} />}
       </td>
       <td className="px-2 py-2 whitespace-nowrap">
         <TimeAgo at={run ? run.startedAt : row.createdAt} />

@@ -36,6 +36,19 @@ const pairs = FACT_COLUMNS.map(([field, column]) => {
 export const FACTS_COLUMN = `CASE WHEN f.ticket_id IS NOT NULL THEN
   jsonb_build_object(${pairs.join(', ')}) END AS facts`
 
+/** For listed tickets: what was decided, without what reviewers wrote. Goes with FACTS_JOIN. */
+export const PULL_REQUEST_COLUMN = `CASE WHEN f.pr_number IS NOT NULL THEN jsonb_build_object(
+  'review', coalesce(f.review->>'decision',
+    CASE WHEN jsonb_array_length(f.review->'changes') > 0 THEN 'changes'
+      WHEN f.review_rounds = 0 THEN 'none' END),
+  'checks', f.review->'checks') END AS pull_request`
+
+/** The newest claim of each ticket, as `r`. */
+export const LAST_RUN_JOIN = `LEFT JOIN LATERAL (
+  SELECT data->>'machineId' AS run_machine_id, created_at AS run_claimed_at FROM events
+  WHERE ticket_id = tickets.id AND type = 'claim.claimed' ORDER BY sequence DESC LIMIT 1
+) r ON true`
+
 /** Kept next to the facts, not in them: listed tickets must not carry what reviewers wrote. */
 export type PullRequestHead = {
   head: string | null

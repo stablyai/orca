@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { QuiboTicketFactsSchema } from '../../shared/quibo/control-room-schemas'
+import {
+  QuiboTicketFactsSchema,
+  QuiboTicketLastRunSchema,
+  QuiboTicketPullRequestSchema
+} from '../../shared/quibo/ticket-facts-schema'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 // Only the fields the control room reads; engines of other versions may omit the nullish ones.
@@ -30,7 +34,9 @@ export const EngineTicketsSchema = lazyZodSchema(() =>
       awaitingLaunch: z.boolean().nullish(),
       createdAt: z.string().nullish(),
       updatedAt: z.string(),
-      facts: QuiboTicketFactsSchema.nullish().catch(null)
+      facts: QuiboTicketFactsSchema.nullish().catch(null),
+      pullRequest: QuiboTicketPullRequestSchema.nullish().catch(undefined),
+      lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined)
     })
   )
 )

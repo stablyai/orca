@@ -1,30 +1,26 @@
 import { engineTicketSlug } from '../../../../packages/quibo/src/workers/worker-list'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
-import type {
-  QuiboAgentClaim,
-  QuiboOrgSnapshot,
-  QuiboTicketFacts
-} from '../../../../shared/quibo/control-room-types'
+import type { QuiboAgentClaim, QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-types'
 import { claimWaits } from '../../../../shared/quibo/waiting-agents'
-import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { checkedHttpsUrl } from './quibo-https-url'
 import {
-  COLUMNS,
-  pipelineEntry,
-  type PipelineEntry,
-  type PipelinePullRequestFacts
-} from './quibo-pipeline-plugin'
+  CLOUD_PR_STATE,
+  cloudFacts,
+  engineFacts,
+  pipelineGaps,
+  reviewFacts,
+  type QuiboPipelineGaps,
+  type QuiboPipelineReview
+} from './quibo-pipeline-facts'
+import { COLUMNS, pipelineEntry, type PipelineEntry } from './quibo-pipeline-plugin'
 import { sessionTicketSlug } from './quibo-session-ticket'
+import { pipelineGroup, type PipelineGroup } from './quibo-pipeline-status'
 import { ticketSourceUrl, ticketSpec, type QuiboTicketTarget } from './quibo-ticket-links'
 import { waitsForLaunch } from './quibo-held-ticket'
 import type { QuiboMachineOverview } from './quibo-shell-types'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 import type { QuiboSourcedTicket } from './quibo-work-items'
-
-/** The parts of a hosted review this view shows; a linked review may have only its number yet. */
-export type QuiboPipelineReview = Pick<HostedReviewInfo, 'number'> &
-  Partial<Pick<HostedReviewInfo, 'provider' | 'url' | 'state' | 'status' | 'reviewDecision'>>
 
 export type QuiboPipelineWorkspace = Pick<
   Worktree,
@@ -40,6 +36,13 @@ export type QuiboPipelineRow = PipelineEntry & {
   held: boolean
   /** Its agent holds the ticket and waits for a person. */
   waiting: boolean
+  group: PipelineGroup | null
+  /** The ticket's workflow, such as `feature`; null when it has none. */
+  workflowName: string | null
+  /** What an empty cell stands for; without it the value is unknown. */
+  gaps: QuiboPipelineGaps
+  /** When the workspace open here last did something. */
+  lastActivityAt: number | null
   /** Where the ticket's known agents ran; empty when none is known. */
   places: readonly ('local' | 'cloud')[]
   prState: 'open' | 'draft' | 'closed' | 'merged' | null
@@ -65,21 +68,6 @@ export type QuiboPipelineRun = {
 }
 
 const GITHUB_PR = /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/
-const CI = { success: 'passing', failure: 'failing', pending: 'pending', neutral: null } as const
-const REVIEW = {
-  APPROVED: 'approved',
-  CHANGES_REQUESTED: 'changes',
-  REVIEW_REQUIRED: 'pending'
-} as const
-const CLOUD_PR_STATE = {
-  draft: 'draft',
-  open: 'open',
-  merged: 'merged',
-  closed: 'closed',
-  branch: null,
-  unknown: null
-} as const
-
 /** The newest open workspace of each engine ticket, by the ticket slug in its folder or branch. */
 export function workspacesByTicketSlug<T extends QuiboPipelineWorkspace>(
   workspaces: readonly T[]
@@ -129,42 +117,10 @@ export function sourceCardId(title: string): string | null {
 
 function claimPlace(
   snapshot: QuiboOrgSnapshot | null,
-  claim: QuiboAgentClaim | undefined
+  claim: Pick<QuiboAgentClaim, 'machineId'> | null | undefined
 ): 'local' | 'cloud' | null {
   const kind = claim && snapshot?.machines.find(({ id }) => id === claim.machineId)?.kind
   return kind ? (kind === 'cloud' ? 'cloud' : 'local') : null
-}
-
-function reviewFacts(review: QuiboPipelineReview): PipelinePullRequestFacts {
-  return {
-    prs: [{ number: review.number, url: review.url }],
-    ci: review.status ? CI[review.status] : null,
-    review: review.reviewDecision ? REVIEW[review.reviewDecision] : null,
-    merged: review.state === 'merged'
-  }
-}
-
-/** What the engine recorded about the ticket's pull request; null when it knows of none. */
-function engineFacts(facts: QuiboTicketFacts): PipelinePullRequestFacts | null {
-  return facts.prNumber === null
-    ? null
-    : {
-        prs: [{ number: facts.prNumber, url: facts.prUrl ?? undefined }],
-        ci: facts.ciState,
-        review: null,
-        merged: facts.prState === 'merged'
-      }
-}
-
-function cloudFacts(session: QuiboCloudSession): PipelinePullRequestFacts | null {
-  return session.prNumber === null
-    ? null
-    : {
-        prs: [{ number: session.prNumber, repo: session.repo ?? undefined }],
-        ci: null,
-        review: null,
-        merged: session.status === 'merged'
-      }
 }
 
 const encodedPath = (path: string): string => path.split('/').map(encodeURIComponent).join('/')
@@ -206,20 +162,45 @@ function buildRow(
 
   // The workspace's own review is the freshest; the engine's facts outlive the workspace.
   const facts = ticket.facts ?? null
-  const fromEngine = !review && facts ? engineFacts(facts) : null
+  const engine = facts && engineFacts(facts, ticket.pullRequest?.review)
+  const fromEngine = !review ? engine : null
   const fromCloud = !review && !fromEngine && cloudSession ? cloudFacts(cloudSession) : null
-  const entry = pipelineEntry(ticket, review ? reviewFacts(review) : (fromEngine ?? fromCloud))
+  const prState = review
+    ? (review.state ?? null)
+    : fromEngine && facts
+      ? facts.prState
+      : fromCloud && cloudSession
+        ? CLOUD_PR_STATE[cloudSession.status]
+        : null
+  // A merged or closed PR's branch is often deleted, so its link may lead nowhere.
+  const branchLives = prState !== 'merged' && prState !== 'closed'
+
+  // The app's own read can leave out what the engine knows of the same pull request.
+  const same = !review || review.number === facts?.prNumber ? engine : null
+  const pullRequest = review ? reviewFacts(review) : (fromEngine ?? fromCloud)
+  const decided = pullRequest?.review ?? same?.review ?? null
+  const entry = pipelineEntry(
+    ticket,
+    pullRequest && {
+      ...pullRequest,
+      ci: pullRequest.ci ?? same?.ci ?? null,
+      // GitHub keeps asking for a review after the merge; nobody waits for it.
+      review: decided === 'pending' && !branchLives ? null : decided
+    }
+  )
   if (!entry) {
     return null
   }
 
   const snapshot = snapshotOf(ticket)
   const claim = snapshot?.claims.find(({ ticketId }) => ticketId === ticket.id)
+  const lastRun = ticket.lastRun ?? null
   const claimed = claimPlace(snapshot, claim)
+  const ran = claimed ?? claimPlace(snapshot, lastRun)
   const places = (['local', 'cloud'] as const).filter((place) =>
     place === 'local'
-      ? claimed === 'local' || workspace !== null
-      : claimed === 'cloud' || cloudSession !== null
+      ? ran === 'local' || workspace !== null
+      : ran === 'cloud' || cloudSession !== null
   )
 
   const prUrl = checkedHttpsUrl(entry.card.pr?.href)
@@ -233,20 +214,37 @@ function buildRow(
   const repoUrl =
     prRepoUrl ??
     (showsCloudBranch && cloudSession?.repo ? `https://github.com/${cloudSession.repo}` : null)
-  const prState = review
-    ? (review.state ?? null)
-    : fromEngine && facts
-      ? facts.prState
-      : fromCloud && cloudSession
-        ? CLOUD_PR_STATE[cloudSession.status]
-        : null
-  // A merged or closed PR's branch is often deleted, so its link may lead nowhere.
-  const branchLives = prState !== 'merged' && prState !== 'closed'
-
   const ciRunUrl = fromEngine ? checkedHttpsUrl(facts?.ciUrl) : null
+
+  const gaps = pipelineGaps(
+    ticket,
+    { workspace: workspace !== null, cloudSession },
+    pullRequest &&
+      (same
+        ? { ...ticket.pullRequest, rounds: facts?.reviewRounds }
+        : { ...(fromCloud && cloudSession?.pullRequest) })
+  )
+  const run: QuiboPipelineRun | null = claim
+    ? {
+        role: claim.role,
+        machineName: claim.machineName,
+        place: claimed,
+        // The app fills in its own sync time when the engine sends none.
+        startedAt:
+          claim.claimedAt !== snapshot?.syncedAt
+            ? claim.claimedAt
+            : lastRun?.machineId === claim.machineId
+              ? lastRun.claimedAt
+              : null
+      }
+    : null
 
   return {
     ...entry,
+    group: pipelineGroup(ticket.status, { prState, card: entry.card, run, gaps }),
+    workflowName: ticket.workflowName,
+    gaps,
+    lastActivityAt: workspace?.lastActivityAt || null,
     key: ticket.key,
     ticketId: ticket.id,
     computerName: ticket.source?.computerName ?? null,
@@ -277,15 +275,7 @@ function buildRow(
     workspaceId: workspace?.id ?? null,
     cloudSession,
     createdAt: ticket.createdAt ?? null,
-    run: claim
-      ? {
-          role: claim.role,
-          machineName: claim.machineName,
-          place: claimed,
-          // The app fills in its own sync time when the engine sends none.
-          startedAt: claim.claimedAt === snapshot?.syncedAt ? null : claim.claimedAt
-        }
-      : null
+    run
   }
 }
 

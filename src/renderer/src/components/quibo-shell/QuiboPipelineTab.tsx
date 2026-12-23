@@ -11,18 +11,19 @@ import {
   shouldHandleAutomationListSearchArrowKey,
   shouldHandleAutomationListSearchEnterKey
 } from '../automations/listing/automation-list-keyboard-navigation'
+import { filterPipeline, NO_PIPELINE_FILTER } from './quibo-pipeline-plugin'
 import {
-  filterPipeline,
-  NO_PIPELINE_FILTER,
-  PIPELINE_STATUSES,
-  type PipelineStatus
-} from './quibo-pipeline-plugin'
+  countPipelineGroups,
+  PIPELINE_GROUPS,
+  type PipelineGroupFilter
+} from './quibo-pipeline-status'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
 import {
   QuiboPipelineEmpty,
   QuiboPipelineNotices,
   type QuiboPipelineListKind
 } from './QuiboPipelineNotices'
+import { QuiboPipelineStuckBanner } from './QuiboPipelineStuckBanner'
 import { pipelineTicketElement, type QuiboPipelineRowActions } from './QuiboPipelineRow'
 import { QuiboPipelineTable } from './QuiboPipelineTable'
 import { usePipelineRows, type QuiboPipelineData } from './use-quibo-pipeline-rows'
@@ -30,8 +31,7 @@ import type { QuiboShellState } from './use-quibo-shell-state'
 import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
 
 const PAGE_SIZE = 100
-/** A finished ticket has no run. */
-const RUN_STATUSES = PIPELINE_STATUSES.filter((status) => status !== 'done')
+const NO_FILTER: { group: PipelineGroupFilter; search: string } = { group: 'all', search: '' }
 
 export type QuiboPipelineTabProps = QuiboPipelineRowActions &
   QuiboPipelineData & {
@@ -39,16 +39,18 @@ export type QuiboPipelineTabProps = QuiboPipelineRowActions &
     drawer: QuiboTicketDrawer
   }
 
-function statusLabel(status: PipelineStatus, t: Translate): string {
-  switch (status) {
+function groupLabel(group: PipelineGroupFilter, t: Translate): string {
+  switch (group) {
     case 'all':
       return t('quibo.shell.factory.filterAll', 'All')
     case 'running':
       return t('quibo.shell.factory.filterRunning', 'Running')
-    case 'waiting':
-      return t('quibo.shell.factory.filterWaiting', 'Waiting')
-    case 'done':
-      return t('quibo.shell.factory.filterDone', 'Done')
+    case 'needs-review':
+      return t('quibo.shell.factory.filterNeedsReview', 'Needs review')
+    case 'stuck':
+      return t('quibo.shell.factory.filterStuck', 'Stuck')
+    case 'merged':
+      return t('quibo.shell.factory.filterMerged', 'Merged')
   }
 }
 
@@ -69,12 +71,25 @@ export function QuiboPipelineTab({
 }: PipelineListProps): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [filter, setFilter] = useState({ ...NO_PIPELINE_FILTER, search: initialSearch })
+  const [filter, setFilter] = useState({ ...NO_FILTER, search: initialSearch })
   const [limit, setLimit] = useState(PAGE_SIZE)
   const { computers, rows: tickets, unknown } = usePipelineRows(data)
   const runs = useMemo(() => tickets.filter(({ run }) => run !== null), [tickets])
   const rows = kind === 'runs' ? runs : tickets
-  const matching = useMemo(() => filterPipeline(rows, filter), [rows, filter])
+  const found = useMemo(
+    () => filterPipeline(rows, { ...NO_PIPELINE_FILTER, search: filter.search }),
+    [rows, filter.search]
+  )
+  const matching = useMemo(
+    () => (filter.group === 'all' ? found : found.filter(({ group }) => group === filter.group)),
+    [found, filter.group]
+  )
+  const counts = useMemo(() => countPipelineGroups(found), [found])
+  const stuck = useMemo(() => rows.filter(({ group }) => group === 'stuck'), [rows])
+  // Merged work has no run, but an agent can still hold its ticket.
+  const groups = PIPELINE_GROUPS.filter(
+    (group) => kind === 'board' || group !== 'merged' || counts.merged > 0 || filter.group === group
+  )
 
   const selectedKey = drawer.current?.kind === 'engine' ? drawer.current.key : null
   const selectedIndex = matching.findIndex(({ key }) => key === selectedKey)
@@ -93,8 +108,11 @@ export function QuiboPipelineTab({
     }
   }, [selectedKey, selectedListed])
 
-  const openTicket = ({ key, ticketId }: QuiboPipelineRow): void =>
-    drawer.open({ kind: 'engine', key, id: ticketId }, () => pipelineTicketElement(key))
+  const openTicket = ({ key, ticketId }: QuiboPipelineRow, opener?: HTMLElement): void =>
+    drawer.open(
+      { kind: 'engine', key, id: ticketId },
+      () => pipelineTicketElement(key) ?? opener ?? null
+    )
 
   const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
     const list = {
@@ -133,17 +151,18 @@ export function QuiboPipelineTab({
             <div
               role="group"
               aria-label={t('quibo.shell.factory.filterLabel', 'Filter by status')}
-              className="flex gap-1"
+              className="flex flex-wrap gap-1"
             >
-              {(kind === 'runs' ? RUN_STATUSES : PIPELINE_STATUSES).map((status) => (
+              {(['all', ...groups] as const).map((group) => (
                 <Button
-                  key={status}
+                  key={group}
                   size="toolbar"
-                  variant={filter.status === status ? 'secondary' : 'ghost'}
-                  aria-pressed={filter.status === status}
-                  onClick={() => setFilter({ ...filter, status })}
+                  variant={filter.group === group ? 'secondary' : 'outline'}
+                  aria-pressed={filter.group === group}
+                  onClick={() => setFilter({ ...filter, group })}
                 >
-                  {statusLabel(status, t)}
+                  {groupLabel(group, t)}
+                  <span className="text-muted-foreground tabular-nums">{counts[group]}</span>
                 </Button>
               ))}
             </div>
@@ -188,6 +207,15 @@ export function QuiboPipelineTab({
             )}
       </p>
       <QuiboPipelineNotices kind={kind} computers={computers} unknown={unknown} />
+      <QuiboPipelineStuckBanner
+        rows={stuck}
+        showComputer={computers.length > 1}
+        onOpenTicket={(row, opener) => {
+          clickedKey.current = null
+          openTicket(row, opener)
+        }}
+        onShowAll={() => setFilter({ group: 'stuck', search: '' })}
+      />
 
       {shown.length > 0 ? (
         <QuiboPipelineTable
@@ -212,7 +240,7 @@ export function QuiboPipelineTab({
           runs={runs}
           unknown={unknown}
           organisation={data.activeOrg.name}
-          onClearFilters={() => setFilter(NO_PIPELINE_FILTER)}
+          onClearFilters={() => setFilter(NO_FILTER)}
         />
       )}
       {hiddenCount > 0 ? (

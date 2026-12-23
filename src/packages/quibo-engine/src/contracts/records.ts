@@ -46,6 +46,20 @@ export type Ticket = {
   awaitingLaunch?: boolean
   /** Only on listed tickets; null when nothing was recorded. */
   facts?: TicketFacts | null
+  /** Only on listed tickets; null while no pull request is known. Older engines leave it out. */
+  pullRequest?: ListedPullRequest | null
+  /** Only on listed tickets: the newest claim, held or not. Null when no machine ever took it. */
+  lastRun?: { machineId: Id; claimedAt: Timestamp } | null
+}
+
+/** What reviewers decided: 'pending' is a required review nobody gave, 'none' that nothing was decided. */
+export type ReviewDecision = 'approved' | 'changes' | 'pending' | 'none'
+
+/** Null is unknown. */
+export type ListedPullRequest = {
+  review: ReviewDecision | null
+  /** How many checks its last commit has, skipped ones included. */
+  checks: number | null
 }
 
 /** Where a ticket came from and what GitHub last said about its pull request. Null is unknown. */

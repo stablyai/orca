@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import type { PullRequestLookup, PullRequestReview, TicketFacts } from '../contracts'
+import type { PullRequestLookup, TicketFacts } from '../contracts'
 import { cleanReport } from '../dispatcher/stop-report'
 import type { Exec } from '../runner/orca/orca-cli'
-import { MAX_QUOTED, QUOTED_CHARS, readPullRequestDetails } from './pull-request-preview'
+import { MAX_QUOTED, readPullRequestDetails } from './pull-request-preview'
+import { latestDecisions, requestedChanges, reviewDecision } from './review-decision'
 
 const checkSchema = z.union([
   z.object({
@@ -32,6 +33,7 @@ const viewed = z.object({
   headRefName: z.string(),
   headRefOid: z.string().nullish(),
   mergeable: z.string().nullish(),
+  reviewDecision: z.string().nullish(),
   createdAt: z.string(),
   mergedAt: z.string().nullish(),
   author: z.object({ login: z.string() }).nullish(),
@@ -116,29 +118,6 @@ function latestCi(all: Check[]): Pick<TicketFacts, 'ciState' | 'ciUrl'> {
 
 const nameOf = (check: Check): string =>
   check.__typename === 'CheckRun' ? check.name : check.context
-
-type Viewed = z.infer<typeof viewed>
-
-/** A later comment does not take a request for changes back; only an approval or a dismissal does. */
-function requestedChanges({ reviews, author }: Viewed): PullRequestReview['changes'] {
-  const latest = new Map<string, Viewed['reviews'][number]>()
-  for (const review of [...reviews].sort((a, b) =>
-    (a.submittedAt ?? '').localeCompare(b.submittedAt ?? '')
-  )) {
-    const reviewer = review.author?.login
-    const decides = review.state !== 'PENDING' && review.state !== 'COMMENTED'
-    if (decides && (!reviewer || reviewer !== author?.login)) {
-      latest.set(reviewer || review.id, review)
-    }
-  }
-  return [...latest.values()]
-    .filter(({ state }) => state === 'CHANGES_REQUESTED')
-    .map((review) => ({
-      id: review.id,
-      author: review.author?.login ?? '',
-      body: cleanReport(review.body ?? '', QUOTED_CHARS)
-    }))
-}
 
 /**
  * Whether the first commit whose workflows all finished passed them, as they first ran. A commit
@@ -237,6 +216,7 @@ export function createPullRequestFactsReader(
         const reviewed = view.reviews.filter(
           (review) => review.state !== 'PENDING' && review.author?.login !== view.author?.login
         )
+        const decided = latestDecisions(view)
         const checks = latestOfEach(view.statusCheckRollup ?? [])
         const states = checks.map(checkState)
         // A preview is often taken down once the pull request closes.
@@ -270,7 +250,8 @@ export function createPullRequestFactsReader(
               .slice(0, MAX_QUOTED)
               .map((check) => cleanReport(nameOf(check), 200)),
             conflicting: view.mergeable === 'CONFLICTING',
-            changes: requestedChanges(view),
+            changes: requestedChanges(decided),
+            decision: reviewDecision(view, decided),
             threads
           },
           ciFirstPassed: first,

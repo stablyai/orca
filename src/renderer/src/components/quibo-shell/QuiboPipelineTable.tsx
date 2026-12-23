@@ -42,18 +42,19 @@ export function QuiboPipelineTable({
   const head = 'px-2 py-2 text-left font-medium first:pl-3'
   return (
     <div className="shrink-0 overflow-x-auto rounded-md border border-border bg-card scrollbar-sleek">
-      <table className="w-full min-w-[900px] table-fixed text-xs">
+      <table className="w-full min-w-[980px] table-fixed text-xs">
         <thead>
           <tr className="border-b border-border text-2xs text-muted-foreground">
             <th className={head}>{t('quibo.shell.factory.columnTicket', 'Ticket')}</th>
+            <th className={`w-[72px] ${head}`}>{t('quibo.shell.factory.columnType', 'Type')}</th>
             <th className={`w-[132px] ${head}`}>{t('quibo.shell.factory.columnPhase', 'Phase')}</th>
             <th className={`w-[80px] ${head}`}>{t('quibo.shell.factory.columnAgent', 'Agent')}</th>
             <th className={`w-[96px] ${head}`}>{t('quibo.shell.factory.columnPr', 'PR')}</th>
             <th className={`w-[80px] ${head}`}>{t('quibo.shell.factory.columnCi', 'CI')}</th>
-            <th className={`w-[84px] ${head}`}>
+            <th className={`w-[92px] ${head}`}>
               {t('quibo.shell.factory.columnReview', 'Review')}
             </th>
-            <th className={`w-[104px] ${head}`}>
+            <th className={`w-[92px] ${head}`}>
               {kind === 'runs'
                 ? t('quibo.shell.factory.columnRunAge', 'Run age')
                 : t('quibo.shell.factory.columnAge', 'Age')}

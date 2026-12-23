@@ -1,5 +1,6 @@
 import type { QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-types'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { seedWorkingAgent } from './quibo-pipeline-agent.test-fixture'
 import {
   allMachines,
   builder,
@@ -23,8 +24,23 @@ export const rows = defineFixture({
 /** The same engine once it records pull request facts, with a finished ticket in place of T-107. */
 export const rowsWithFacts = defineFixture({
   width: 1240,
-  setup: seedReview,
+  setup: () => {
+    seedReview()
+    seedWorkingAgent()
+  },
   render: () => <PipelineSample snapshot={seededWithFacts} />
+})
+/** More stuck tickets than the banner lists, one without a reason. */
+export const manyStuck = defineFixture({
+  width: 760,
+  setup: seedReview,
+  render: () => (
+    <PipelineSample
+      snapshot={snapshotWith({
+        tickets: tickets.map((entry) => ({ ...entry, status: 'needs-owner' }))
+      })}
+    />
+  )
 })
 export const empty = defineFixture({
   width: 1240,

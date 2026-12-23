@@ -5,6 +5,7 @@ import {
   type Actor,
   type EngineContext,
   type Id,
+  type ListedPullRequest,
   type Message,
   type Queryable,
   type Ticket,
@@ -25,7 +26,15 @@ import {
 import { checkFields } from './check-fields'
 import { toEvent, type EventRow } from './event-store'
 import { repeatedFailures } from './repeated-failures'
-import { FACTS_COLUMN, FACTS_JOIN, NO_FACTS, requireSourceUrl, saveFacts } from './ticket-facts'
+import {
+  FACTS_COLUMN,
+  FACTS_JOIN,
+  LAST_RUN_JOIN,
+  NO_FACTS,
+  PULL_REQUEST_COLUMN,
+  requireSourceUrl,
+  saveFacts
+} from './ticket-facts'
 import { ticketOutcomes } from './ticket-outcomes'
 
 const failuresQuerySchema = z.object({ from: z.iso.datetime() })
@@ -56,6 +65,14 @@ type TicketRow = {
   updated_at: Date
 }
 
+type ListedRow = TicketRow & {
+  claim_number: number
+  facts: TicketFacts | null
+  pull_request: ListedPullRequest | null
+  run_machine_id: string | null
+  run_claimed_at: Date | null
+}
+
 type MessageRow = {
   id: string
   ticket_id: string
@@ -80,6 +97,15 @@ function toTicket(row: TicketRow): Ticket {
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString()
   }
+}
+
+/** Left out when it ran but its history does not say where. */
+function lastRunOf(row: ListedRow): Pick<Ticket, 'lastRun'> {
+  if (row.run_machine_id && row.run_claimed_at) {
+    const claimedAt = row.run_claimed_at.toISOString()
+    return { lastRun: { machineId: row.run_machine_id, claimedAt } }
+  }
+  return row.claim_number > 0 ? {} : { lastRun: null }
 }
 
 function toMessage(row: MessageRow): Message {
@@ -124,11 +150,17 @@ export function createTicketService(context: EngineContext): TicketService {
            AND expires_at > $${params.push(now())})`
         )
       }
-      const rows = await context.db.query<TicketRow & { facts: TicketFacts | null }>(
-        `SELECT tickets.*, ${FACTS_COLUMN} FROM tickets ${FACTS_JOIN} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY number`,
+      const rows = await context.db.query<ListedRow>(
+        `SELECT tickets.*, ${FACTS_COLUMN}, ${PULL_REQUEST_COLUMN}, r.*
+         FROM tickets ${FACTS_JOIN} ${LAST_RUN_JOIN} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY number`,
         params
       )
-      return rows.map((row) => ({ ...toTicket(row), facts: row.facts }))
+      return rows.map((row) => ({
+        ...toTicket(row),
+        facts: row.facts,
+        pullRequest: row.pull_request,
+        ...lastRunOf(row)
+      }))
     },
     get: readable,
     async create(actor, ticket) {

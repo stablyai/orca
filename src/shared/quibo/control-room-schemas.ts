@@ -1,5 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import {
+  known,
+  QuiboTicketFactsSchema,
+  QuiboTicketLastRunSchema,
+  QuiboTicketPullRequestSchema
+} from './ticket-facts-schema'
 
 export const QuiboOrgSummarySchema = lazyZodSchema(() =>
   z.object({
@@ -21,28 +27,6 @@ export const QuiboOrgSummarySchema = lazyZodSchema(() =>
   })
 )
 
-const known = <T extends z.ZodType>(value: T) => value.nullable().catch(null)
-
-/** Null is unknown, never "no" or 0. A field a newer engine changed reads as unknown too. */
-export const QuiboTicketFactsSchema = lazyZodSchema(() =>
-  z.object({
-    sourceUrl: known(z.string()),
-    branch: known(z.string()),
-    prNumber: known(z.number().int().positive()),
-    prUrl: known(z.string()),
-    prState: known(z.enum(['open', 'draft', 'merged', 'closed'])),
-    ciState: known(z.enum(['passing', 'failing', 'pending'])),
-    ciUrl: known(z.string()),
-    // Older engines do not send it.
-    previewUrl: known(z.string()),
-    ciFirstPassed: known(z.boolean()),
-    reviewRounds: known(z.number().int().nonnegative()),
-    mergedAt: known(z.string()),
-    revertedBy: known(z.number().int().positive()),
-    checkedAt: known(z.string())
-  })
-)
-
 export const QuiboEngineTicketSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
@@ -59,7 +43,10 @@ export const QuiboEngineTicketSchema = lazyZodSchema(() =>
     createdAt: z.string().optional(),
     updatedAt: z.string(),
     // Older engines and hosts do not send it.
-    facts: QuiboTicketFactsSchema.nullish().catch(null)
+    facts: QuiboTicketFactsSchema.nullish().catch(null),
+    // Older engines and hosts do not send these. A null `lastRun` means no agent ever took it.
+    pullRequest: QuiboTicketPullRequestSchema.nullish().catch(undefined),
+    lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined)
   })
 )
 

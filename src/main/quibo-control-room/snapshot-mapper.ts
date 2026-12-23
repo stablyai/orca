@@ -73,7 +73,9 @@ export function mapOnlineSnapshot(input: {
       ...(t.awaitingLaunch ? { awaitingLaunch: true } : {}),
       createdAt: t.createdAt ?? undefined,
       updatedAt: t.updatedAt,
-      facts: t.facts ?? null
+      facts: t.facts ?? null,
+      pullRequest: t.pullRequest,
+      lastRun: t.lastRun
     }))
 
   const ticketById = new Map(tickets.map((t) => [t.id, t] as const))

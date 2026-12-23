@@ -11,7 +11,7 @@ import {
   deriveWorktreeCardPrDisplay,
   getWorktreeReviewCacheKeys
 } from '../sidebar/workspace-card/review/worktree-card-pr-derivation'
-import type { QuiboPipelineReview } from './quibo-pipeline-rows'
+import type { QuiboPipelineReview } from './quibo-pipeline-facts'
 
 const POLL_MS = 60_000
 

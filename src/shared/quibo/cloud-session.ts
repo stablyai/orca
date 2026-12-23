@@ -50,6 +50,16 @@ export const QuiboCloudSessionStatusSchema = lazyZodSchema(() =>
   z.enum(['unknown', 'branch', 'draft', 'open', 'merged', 'closed'])
 )
 
+/** Null is unknown. */
+const CloudPullRequestSchema = lazyZodSchema(() =>
+  z.object({
+    ci: z.enum(['passing', 'failing', 'pending']).nullable().catch(null),
+    review: z.enum(['approved', 'changes', 'pending', 'none']).nullable().catch(null),
+    /** 0 when its last commit has none; otherwise not counted. */
+    checks: z.number().int().nonnegative().nullable().catch(null)
+  })
+)
+
 export const QuiboCloudSessionSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().refine(isCloudSessionId),
@@ -61,7 +71,9 @@ export const QuiboCloudSessionSchema = lazyZodSchema(() =>
     // A newer host may send a status this version does not know.
     status: QuiboCloudSessionStatusSchema.catch('unknown'),
     branch: z.string().nullable(),
-    prNumber: z.number().int().positive().nullable()
+    prNumber: z.number().int().positive().nullable(),
+    /** Read once the pull request is known. Older hosts do not send it. */
+    pullRequest: CloudPullRequestSchema.optional().catch(undefined)
   })
 )
 

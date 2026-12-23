@@ -13,11 +13,11 @@ import type {
   QuiboOrgSummarySchema,
   QuiboProjectSummarySchema,
   QuiboTicketEvaluationSchema,
-  QuiboTicketFactsSchema,
   QuiboTicketOutcomesSchema,
   QuiboTopProcessSchema,
   QuiboUsageReportSchema
 } from './control-room-schemas'
+import type { QuiboTicketFactsSchema } from './ticket-facts-schema'
 
 export type QuiboOrgSummary = z.infer<typeof QuiboOrgSummarySchema>
 export type QuiboEngineTicket = z.infer<typeof QuiboEngineTicketSchema>

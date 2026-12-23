@@ -54,7 +54,8 @@ const headline = ({ head, review }: PullRequestHead) => ({
     ? {
         failedChecks: review.failed.length,
         changesRequested: review.changes.length,
-        openThreads: review.threads?.open ?? null
+        openThreads: review.threads?.open ?? null,
+        reviewDecision: review.decision ?? null
       }
     : {})
 })
@@ -91,7 +92,9 @@ export function createFactsRefresh(
     }
     // Checks can finish after the merge, and a person can open the pull request after the run.
     const incomplete = facts.prNumber === null || facts.ciState === 'pending'
-    return incomplete && recent && age >= HOUR_MS
+    // Stored before the decision was kept; one read fills it in, however old the ticket is.
+    const undecided = facts.prNumber !== null && ticket.pull.review?.decision === undefined
+    return ((incomplete && recent) || undecided) && age >= HOUR_MS
   }
 
   const machineId = () =>
