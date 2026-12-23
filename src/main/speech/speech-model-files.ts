@@ -92,6 +92,7 @@ export async function snapshotModels(
   models: readonly { id: string }[],
   updates: ReadonlyMap<string, SpeechModelState>,
   read: (id: string) => Promise<SpeechModelState>,
+  downloading: (id: string) => boolean,
   preparing: (id: string) => Promise<false | 'extracting' | 'not-downloaded'> | false | undefined
 ): Promise<SpeechModelState[]> {
   const restoring = await Promise.all(models.map(({ id }) => preparing(id)))
@@ -110,6 +111,10 @@ export async function snapshotModels(
   return rows.map(({ id, before, state }, index) => {
     const latest = updates.get(id)
     const current = latest && latest !== before ? latest : state
+    // The phone can read the catalog before the download's own file check returns.
+    if (current.status === 'not-downloaded' && downloading(id)) {
+      return { id, status: 'downloading', progress: 0 }
+    }
     const status = restoring[index]
     return status && current.status === 'not-downloaded'
       ? { ...current, status, restoring: true }

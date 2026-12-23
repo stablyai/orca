@@ -32,9 +32,9 @@ const POLL_INTERVAL_MS = 1500
 type Props = {
   visible: boolean
   client: RpcClient | null
-  onClose: () => void
+  onClose: (setup?: MobileSpeechSetup) => void
   // Called after the user reaches a ready+enabled state, so the caller can retry.
-  onReady?: () => void
+  onReady?: (selection: MobileSpeechSetup) => void
 }
 
 type SetupError =
@@ -92,6 +92,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
+  const [received, setReceived] = useState(false)
   const [error, setError] = useState<SetupError | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const refresh = useCallback(async (): Promise<boolean | undefined> => {
@@ -101,6 +102,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
     try {
       const next = await fetchDictationSetup(client)
       setSetup(next)
+      setReceived(true)
       setError(null)
       return next.models.some(isModelInFlight)
     } catch (err) {
@@ -127,6 +129,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   if (wasVisible !== visible) {
     setWasVisible(visible)
     if (visible) {
+      setReceived(false)
       setError(null)
     }
   }
@@ -164,7 +167,8 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       try {
         const next = await setDictationConfig(client, { enabled: true, modelId: model.id })
         setSetup(next)
-        onReady?.()
+        setReceived(true)
+        onReady?.(next)
       } catch (err) {
         triggerError()
         setError(err instanceof Error ? { message: err.message } : { kind: 'select' })
@@ -183,6 +187,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       setError(null)
       try {
         setSetup(await setDictationConfig(client, { enabled }))
+        setReceived(true)
       } catch (err) {
         setError(err instanceof Error ? { message: err.message } : { kind: 'update' })
       }
@@ -191,7 +196,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   )
 
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
+    <BottomDrawer visible={visible} onClose={() => onClose(received && setup ? setup : undefined)}>
       {/* BottomDrawer already scrolls above keyboard; nested capped ScrollView clipped lower controls. */}
       <View>
         <SheetHeader title={t('components.dictationSetupSheet.title', 'Set up voice dictation')} />

@@ -78,9 +78,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
   setProgressCallback(cb: ProgressCallback): () => void {
     // Subscriptions let concurrent settings windows receive progress.
     this.progressCallbacks.add(cb)
-    return () => {
-      this.progressCallbacks.delete(cb)
-    }
+    return () => this.progressCallbacks.delete(cb)
   }
 
   getModelsDir(): string {
@@ -116,6 +114,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
       models,
       this.modelStates,
       (id) => this.snapshots.run(id, () => this.getModelState(id, false)),
+      (id) => this.activeDownloads.has(id) && !this.isModelDownloadBlocked(id),
       (id) => setup !== undefined && migration?.get(id)?.preparing(id === setup)
     )
   }
@@ -169,8 +168,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
 
   isModelDownloadBlocked(modelId: string): boolean {
     const active = this.activeDownloads.get(modelId)
-    const closing = active?.closing || active?.controller.signal.aborted
-    return !!closing || this.deletions.has(modelId)
+    return this.deletions.has(modelId) || !!active?.closing || !!active?.controller.signal.aborted
   }
 
   async downloadModel(modelId: string): Promise<void> {
@@ -198,7 +196,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
     this.activeDownloads.set(modelId, handle)
 
     try {
-      this.updateState(modelId, 'downloading', 0)
       // Only the hidden detector downloads automatically. Let its own offline copy finish first.
       if (migration && modelId === SILERO_VAD_MODEL.id) {
         await waitForPromiseWithSignal(migration.wait(), signal)
@@ -208,6 +205,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
       if (installed) {
         return this.updateState(modelId, 'ready')
       }
+      this.updateState(modelId, 'downloading', 0)
       await clearStaging()
       signal.throwIfAborted()
       await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true }).catch(() => {})
@@ -283,13 +281,15 @@ export class ModelManager extends SpeechModelDownloadTransport {
     if (!isLocalSpeechModel(manifest)) {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
-    // Leave time in the phone's 30s RPC budget for removal and the catalog refresh.
-    await this.cancelDownload(modelId, 15_000)
-    if (this.activeDownloads.has(modelId)) {
-      throw new Error(`Model cleanup in progress: ${modelId}`)
+    // Migration and transfer cleanup share half of the phone's 30s request budget.
+    const timeoutMs = 15_000
+    const deadline = performance.now() + timeoutMs
+    await this.cancelDownload(modelId, timeoutMs)
+    if (this.activeDownloads.has(modelId) || performance.now() >= deadline) {
+      throw new Error('voice_model_in_use')
     }
     try {
-      await this.migration?.stop(modelId)
+      await this.migration?.stop(modelId, deadline)
       await removeSpeechModelDir(this.getModelDir(modelId))
       // Remove the migration source too or next launch resurrects the model.
       if (this.migrationSourceDir) {

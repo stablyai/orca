@@ -227,7 +227,8 @@
         "gitBlameToggleDescription": "查看当前行最后由谁在何时修改。点击可打开对应提交。",
         "antigravityToggleDescription": "当前工作区的订阅用量。",
         "deepseekToggleDescription": "API 预付余额。",
-        "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。"
+        "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。",
+        "mistralVibeToggleDescription": "来自 Vibe CLI 的每月预算。"
       },
       "menuBarIcon": {
         "description": "从 macOS 菜单栏访问 Orca 并查看活动。",
@@ -6482,7 +6483,8 @@
             "claudeUseMultiKindTooltip_one": "使用 {{count}} 次重置中的 1 次",
             "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重置中的 1 次",
             "claudeLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次"
+            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次",
+            "mistralVibeUsageMenu": "Mistral Vibe 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -6698,7 +6700,13 @@
             "87b5bda4d3_one": "可用积分 {{value0}}",
             "87b5bda4d3_other": "可用积分 {{value0}}",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。"
+            "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。",
+            "mistralVibe": {
+              "refresh": {
+                "label": "运行 Vibe 以刷新",
+                "message": "请在运行 Orca 的计算机上打开终端并运行 vibe，等它启动后再尝试获取用量。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主机"
@@ -9506,9 +9514,7 @@
           "apiKeyInstructions": "从“MiniMax → API 密钥”复制密钥。它优先于 Cookie，直到你选择“忘记密钥”。",
           "endpointOverseas": "海外 (platform.minimax.io)",
           "endpointChina": "中国 (platform.minimax.cn / minimaxi.com)",
-          "d5267cce63": "），身份验证 Cookie 仍可用于发现工作区，仅有 auth 不足以查询用量，OpenCode Go 的身份验证基于网页，并由 Windows 与 WSL 终端共享",
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
           "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
           "codexLoginLinkCopy": "复制链接",
@@ -11805,7 +11811,9 @@
                 "github": "github"
               }
             },
-            "deepseek": "deepseek"
+            "deepseek": "deepseek",
+            "mistralVibeUsage": "Mistral Vibe 用量",
+            "mistralVibeUsageDescription": "在状态栏中显示 Mistral Vibe 的每月预算。"
           }
         },
         "auto": {
@@ -13483,7 +13491,7 @@
                   "52f75876be": "已检测仓库的拉取请求和提交状态",
                   "0b5242f8a2": "{{value0}} · 拉取请求和提交状态",
                   "40f678df73": "Azure DevOps 凭据已配置但无法通过身份验证，请检查 token、API 基础 URL 和仓库权限，如果环境变量已更改，请重启 Orca",
-                  "7bd345e3f6": "仅在 Orca 无法从 Git 远程地址推导出 API 基础 URL 时才需要设置",
+                  "7bd345e3f6": "（适用于自行托管 Azure DevOps Server 或 Orca 无法从 Git 远程地址推导出 API 基础 URL 的情况）",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": "，并设置",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -22499,7 +22507,8 @@
         "exitUnconfirmedFromTerminal": "{{agent}} 仍在此终端中运行此对话，请在这里退出 {{agent}}，然后从会话历史中打开此对话",
         "terminalChanged": "运行 {{agent}} 的终端在关闭前发生了变化，因此 Orca 没有关闭它，请重试",
         "terminalExitUnproven": "Orca 已关闭 {{agent}} 的终端，但无法确认它已停止，因此没有打开聊天，请检查主机连接，然后从会话历史中打开此对话",
-        "resumeFailed": "{{agent}} 无法在聊天中继续，请检查此终端和主机连接，然后重试"
+        "resumeFailed": "{{agent}} 无法在聊天中继续，请检查此终端和主机连接，然后重试",
+        "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
       },
       "state": {
         "loading": {
@@ -24161,6 +24170,7 @@
         "annotate": "标注",
         "annotateUnavailable": "无法在这张图片上绘制备注。",
         "atTime": "{{time}} 处",
+        "copyToRecover": "请先选择“复制备注”，将备注粘贴到安全的位置，然后选择“丢弃”以关闭。",
         "captureFailed": "无法截取此帧。请重新标记以重试。",
         "clear": "清除",
         "close": "关闭",
@@ -24310,6 +24320,9 @@
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
+      },
+      "groupMember": {
+        "sendInRoom": "请在群聊中发送消息。"
       }
     },
     "tab": {
@@ -26782,7 +26795,7 @@
       "noWorkspace": "没有打开任何内容",
       "fullPageView": "此页面在侧边栏中没有对应的行",
       "archived": "已归档的工作区不会列在侧边栏中",
-      "botsOff": "Bots 已关闭，因此不会列出此 bot",
+      "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
       "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
@@ -27026,6 +27039,7 @@
     },
     "botWindow": {
       "offlineNotice": "主机已离线。重新连接前无法执行操作。",
+      "hostFullNotice": "{{bot}} 的电脑已达到连接上限。Orca 会继续尝试连接。",
       "offlineBot": "离线 bot"
     },
     "tabWindow": {
@@ -27329,6 +27343,9 @@
     },
     "pull": {
       "pending": "正在拉取…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "可在 {{provider}} 上查看详细的检查结果和评论。"
     }
   },
   "sourceControl": {
@@ -28310,6 +28327,26 @@
       "openBrowser": "打开浏览器",
       "approveAccess": "授权后，Orca 会自动添加此账户。",
       "googleCode": "输入 Google 提供的代码"
+    },
+    "mistralVibe": {
+      "description": "使用与 vibe CLI 相同的登录信息显示你的 Vibe Code 每月预算。",
+      "docs": "Vibe CLI 文档",
+      "loading": "正在加载…",
+      "signedIn": "已登录",
+      "disabled": "用量跟踪已关闭。请启用 Mistral Vibe 及其状态栏项目以查看用量。",
+      "notSignedIn": "尚未登录 Mistral Vibe",
+      "signInHint": "请在主机上运行 vibe 并登录，或设置 MISTRAL_API_KEY，然后刷新用量。",
+      "refresh": "刷新用量",
+      "monthlyTitle": "本月已用预算",
+      "resets": "{{when}}重置",
+      "searchTitle": "Mistral Vibe 用量",
+      "searchDescription": "通过 vibe CLI 登录信息或 MISTRAL_API_KEY 获取的 Vibe Code 每月预算。",
+      "source": {
+        "env": "来自 MISTRAL_API_KEY 的 API 密钥",
+        "dotenv": "来自 Vibe 的 .env 文件的 API 密钥",
+        "keyring": "Vibe 保存在系统密钥环中的 API 密钥",
+        "oidc": "通过浏览器登录 Vibe"
+      }
     }
   },
   "osDocumentOpen": {
@@ -31904,6 +31941,7 @@
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
       "waitingCount": "正在等待 {{count}} 个事件",
       "disconnected": "已断开连接",
+      "hostFull": "已达到连接上限",
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
       "deleteTitle": "要删除 {{name}} 吗？",
@@ -32758,10 +32796,7 @@
       "lookNowPaused": "开启此 bot 后才能巡视",
       "lookNowFailed": "无法开始巡视。请重试",
       "startFailed": "该建议已不在列表中",
-      "newSuggestions_one": "{{count}} 条新建议 · 点击查看",
-      "newSuggestions_other": "{{count}} 条新建议 · 点击查看",
       "newCount": "新增 {{count}} 条",
-      "newSuggestions": "{{count}} 条新建议 · 点击查看",
       "lookingShort": "正在巡视"
     },
     "search": {
@@ -33467,6 +33502,7 @@
       "sortName": "名称",
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
+      "manualSortSwitchDescription": "使用“手动”排序时，bot 会留在你拖放的位置。",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingBotsAria": "隐藏没有运行中任务、没有待你处理事项、也没有未读内容的 bots",
       "hideSleepingWorkers": "隐藏休眠的工作者",
@@ -34038,14 +34074,11 @@
     "workspaces": {
       "showMore": "再显示 {{count}} 个",
       "showFewer": "收起",
-      "moreAgents_one": "另有 {{count}} 个智能体",
-      "moreAgents_other": "还有 {{count}} 个智能体",
       "hideBotWorkspaces": "隐藏 bot 工作区",
       "hideBotWorkspacesAria": "bot 创建或接管的工作区只列在该 bot 下，不列在其所属项目中",
       "madeBy": "由 {{name}} 创建",
       "botHeader": "Bot",
       "moveToProject": "移至项目",
-      "moreAgents": "还有 {{count}} 个智能体",
       "heading": "工作区 · {{total}}"
     },
     "connector": {
@@ -34180,7 +34213,8 @@
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "handOffExpired": "该移交已过期或已被使用。请重试",
         "tripExpired": "Slack 登录未完成，可能已有新的登录请求替代了本次请求。请重新开始。",
-        "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。"
+        "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。",
+        "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
       "howToAsk": "在频道中提及 <code>@{{name}}</code>，或给它发私信",
       "handOff": {
@@ -34241,7 +34275,15 @@
       "connect": {
         "linked": "已关联 Slack。"
       },
-      "setupTitle": "设置 Slack"
+      "setupTitle": "设置 Slack",
+      "orca": {
+        "only": "仅连接 {{name}}",
+        "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
+        "continue": "在 Slack 中继续",
+        "adding": "正在将 {{name}} 添加到 Slack…",
+        "ownApproval": "Slack 要求单独批准 {{name}}。"
+      }
     },
     "page": {
       "serverDownTitle": "无法连接到 {{host}}",

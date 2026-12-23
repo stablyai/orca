@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, rename, rm } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { PromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
 import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import { restoreSttGpuFailureMarker } from './stt-gpu-failure-marker'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
@@ -92,7 +93,8 @@ function migrateModel(
   targetDir: string,
   verify: VerifySpeechFile,
   restored: RestoreSpeechModel,
-  request: () => void
+  request: () => void,
+  publication = new PrioritySemaphore(1)
 ) {
   const controller = new AbortController()
   const { signal } = controller
@@ -100,7 +102,6 @@ function migrateModel(
   // Keep even a stalled copy outside both the live model and a fresh install's staging area.
   const temporary = join(targetDir, `.${model.id}.migration.partial`)
   const target = join(targetDir, model.id)
-  const publication = new PrioritySemaphore(1)
   let liveVerification: AbortController | undefined
   let restoredCurrent = false
   let pending = true
@@ -203,6 +204,7 @@ function migrateModel(
   }
 
   return {
+    publication,
     wait() {
       request()
       return source.available().then((found) => (found ? ready.promise : undefined))
@@ -257,16 +259,14 @@ function migrateModel(
         }
       })
     },
-    async stop(running?: Promise<void>) {
+    async stop(deadline: number, running?: PromiseSettlementWaiters<void>) {
       controller.abort()
       ready.resolve()
-      // A dispatched destination write must finish before deletion can safely remove it.
-      const release = await publication.acquire(0)
-      release()
-      // A stopped import still owns its scratch file until the copy and verifier have closed.
-      if (running && !(await withTimeoutResult(running, 5_000)).ok) {
-        throw new Error('Timed out closing the speech model migration file')
-      }
+      // The import owns its live writes and scratch file until the whole run settles.
+      await running?.wait({
+        timeoutMs: Math.min(5_000, deadline - performance.now()),
+        createTimeoutError: () => new Error('voice_model_in_use')
+      })
       await rm(temporary, { force: true })
     }
   }
@@ -286,7 +286,7 @@ export function migrateSpeechModelCacheIfNeeded(
   const models = [SILERO_VAD_MODEL, ...SPEECH_MODEL_CATALOG.filter(isLocalSpeechModel)]
   const entries = new Map<string, ReturnType<typeof migrateModel>>()
   const queued = new Map<string, 'background' | 'requested'>()
-  const running = new Map<string, Promise<void>>()
+  const running = new Map<string, PromiseSettlementWaiters<void>>()
   // Keep background I/O serial, with one extra slot for the model dictation needs.
   function schedule(request?: string) {
     if (request && queued.has(request)) {
@@ -303,25 +303,25 @@ export function migrateSpeechModelCacheIfNeeded(
       return
     }
     queued.delete(id)
-    const task = entries
-      .get(id)!
-      .run()
-      .finally(() => {
-        running.delete(id)
-        schedule()
-      })
+    const task = new PromiseSettlementWaiters(entries.get(id)!.run(), () => {
+      running.delete(id)
+      schedule()
+    })
     running.set(id, task)
   }
   const enqueue = (model: SpeechModelDownload) => {
     const request = () => schedule(model.id)
-    entries.set(model.id, migrateModel(model, sourceDir, targetDir, verify, restored, request))
+    // A retry must serialize with an old rename even when Delete stopped waiting.
+    const lock = entries.get(model.id)?.publication
+    const entry = migrateModel(model, sourceDir, targetDir, verify, restored, request, lock)
+    entries.set(model.id, entry)
     queued.set(model.id, 'background')
     schedule()
   }
   models.forEach(enqueue)
-  function stop(id: string) {
+  function stop(id: string, deadline: number) {
     queued.delete(id)
-    return entries.get(id)?.stop(running.get(id))
+    return entries.get(id)?.stop(deadline, running.get(id))
   }
   // A slow or disconnected source must not hold up a model already installed here.
   const gpu = withTimeoutResult(restoreSttGpuFailureMarker(sourceDir, targetDir), 100)

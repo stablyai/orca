@@ -6,7 +6,8 @@ import {
   dictationMicHidden,
   dictationNeedsSetup,
   fetchDictationSetup,
-  isModelInFlight
+  isModelInFlight,
+  type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
 import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
@@ -55,14 +56,23 @@ export function useMobileSessionDictationSetup(
       if (read === dictationSettingsReadRef.current) {
         setDictationMode(setup.dictationMode)
         setRemoveFillerWords(setup.removeFillerWords !== false)
-        setDictationTerms(setup.dictationTerms)
+        const terms = setup.dictationTerms
+        setDictationTerms((prev) =>
+          prev &&
+          terms &&
+          prev.length === terms.length &&
+          prev.every(
+            (v, i) =>
+              v.term === terms[i].term && v.heardAs === terms[i].heardAs && v.hint === terms[i].hint
+          )
+            ? prev
+            : terms
+        )
         setSilenceSeconds(stopAfterSilenceSeconds(setup))
         setDictationEnabled(!dictationMicHidden(setup))
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
         // Refresh the mic gate until the selected import or download finishes.
-        preparing.current =
-          setup.enabled !== false &&
-          setup.models.some((m) => m.id === setup.selectedModelId && isModelInFlight(m))
+        preparing.current = preparingModel(setup)
         return preparing.current
       }
     } catch {
@@ -71,18 +81,29 @@ export function useMobileSessionDictationSetup(
     return undefined
   }, [client, connState, setDictationEnabled, setDictationMode, worktreeId])
 
-  // Preserve a pending mic gate until the post-sheet refresh.
-  const closeDictationSetup = useCallback(() => {
-    setShowDictationSetup(false)
-    dictationNeedsSetupRef.current = preparing.current
-  }, [setShowDictationSetup])
+  const closeDictationSetup = useCallback(
+    (latest?: MobileSpeechSetup) => {
+      // The sheet can finish setup while the session poll is paused.
+      if (latest) {
+        preparing.current = preparingModel(latest)
+      }
+      setShowDictationSetup(false)
+      dictationNeedsSetupRef.current = latest ? dictationNeedsSetup(latest) : preparing.current
+    },
+    [setShowDictationSetup]
+  )
 
   useEffect(() => {
     // The setup sheet runs its own poller.
     if (!inFront || showDictationSetup) {
       return
     }
-    const poller = new DictationSetupPollController(readSetup, 1_500)
+    let failures = 0
+    const poller = new DictationSetupPollController(async () => {
+      const polling = await readSetup()
+      failures = polling === undefined ? failures + 1 : 0
+      return failures >= 3 ? false : polling
+    }, 1_500)
     poller.setPolling(preparing.current)
     poller.setVisible(true)
     const foreground = (active: boolean) => {
@@ -111,4 +132,11 @@ export function useMobileSessionDictationSetup(
     dictationNeedsSetupRef,
     closeDictationSetup
   }
+}
+
+function preparingModel(setup: MobileSpeechSetup): boolean {
+  return (
+    setup.enabled !== false &&
+    setup.models.some((m) => m.id === setup.selectedModelId && isModelInFlight(m))
+  )
 }
