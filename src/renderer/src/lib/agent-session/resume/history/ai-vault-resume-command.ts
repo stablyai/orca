@@ -15,8 +15,6 @@ import {
   buildAiVaultRemoteResumeStartup,
   resolveAiVaultResumeHostShell
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-host-startup'
-import { isPerAccountManagedCodexHome } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { isRemoteExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type AiVaultResumeWorktreeArgs = {
   state: AiVaultResumePlatformState
@@ -27,13 +25,10 @@ export type AiVaultResumeWorktreeArgs = {
 }
 
 export function buildAiVaultResumeCopyCommandForWorktree(args: AiVaultResumeWorktreeArgs): string {
-  const { agent, codexHome, executionHostId } = args.session
-  // The shell builder keeps explicit pins and uses env -u so pasted lines survive set -u (#14863).
+  // Copied lines run in unknown shells; env -u avoids fish_pid probing that aborts under set -u before agent launch (#14863).
   const clearEnvNames =
-    agent === 'codex' &&
-    (codexHome === null ||
-      (!isRemoteExecutionHostId(executionHostId) && isPerAccountManagedCodexHome(codexHome)))
-      ? ['CODEX_HOME', 'ORCA_CODEX_HOME']
+    args.session.agent === 'codex' && args.session.codexHome === null
+      ? (['CODEX_HOME', 'ORCA_CODEX_HOME'] as const)
       : undefined
   return buildAiVaultResumeForWorktree(args, true, clearEnvNames).command
 }
