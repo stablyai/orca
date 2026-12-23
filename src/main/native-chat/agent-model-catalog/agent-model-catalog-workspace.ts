@@ -5,6 +5,8 @@ import {
   isLegacyAgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS } from './agent-model-catalog-listing-waiters'
 import type {
   AgentModelCatalogConfiguredChoice,
   AgentModelCatalogListing
@@ -102,15 +104,15 @@ export async function recordConfiguredDefault(
     if (!deps.workspaceMayOverrideDefaultModel) {
       return
     }
-    const workspacePath = await sessionWorkspacePath(deps, record)
-    if (
-      !workspacePath ||
-      (await deps.workspaceMayOverrideDefaultModel({
-        agent: record.provider,
-        workspacePath,
-        accountHomePath: isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : null
-      }))
-    ) {
+    const check = sessionWorkspacePath(deps, record).then((path) =>
+      path ? agentModelCatalogListedDefault(deps, record.provider, path, accountHome) : false
+    )
+    // Bound only the check so a late result cannot overwrite a newer chat's default.
+    const keep =
+      record.provider === 'droid'
+        ? await withTimeout(check, AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS, false)
+        : await check
+    if (!keep) {
       return
     }
   }
