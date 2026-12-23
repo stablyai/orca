@@ -274,11 +274,12 @@ export function readOwnerAccounts(environmentId: string): OwnerAccountsState | n
   return streams.get(environmentId)?.state ?? readCachedState(environmentId)
 }
 
-/** One host's live stream; a forced refresh compares it to tell whether it outlived that stream. */
-export type OwnerAccountsStreamToken = Stream
+/** Each connection installs a new close function and each observation replaces state. */
+export type OwnerAccountsStreamToken = Pick<Stream, 'close' | 'state'>
 
 export function currentOwnerAccountsStream(environmentId: string): OwnerAccountsStreamToken | null {
-  return streams.get(environmentId) ?? null
+  const stream = streams.get(environmentId)
+  return stream ? { close: stream.close, state: stream.state } : null
 }
 
 /**
@@ -291,7 +292,7 @@ export function applyOwnerAccountsSnapshot(
   startedOn: OwnerAccountsStreamToken | null
 ): void {
   const stream = streams.get(environmentId)
-  if (stream && stream === startedOn) {
+  if (stream && startedOn && stream.close === startedOn.close && stream.state === startedOn.state) {
     publish(
       environmentId,
       stream,

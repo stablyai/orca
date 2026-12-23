@@ -374,12 +374,14 @@ it('publishes the live owner lookup atomically and drops it across stale connect
     })
   )
   initial.onResponse(response({ type: 'snapshot', rosterRevision: 2, snapshot }))
-  applyOwnerAccountsSnapshot(host, snapshot, token)
+  applyOwnerAccountsSnapshot(host, snapshot, currentOwnerAccountsStream(host))
   expect(first).toHaveBeenCalledTimes(8)
   expect(second).toHaveBeenCalledTimes(8)
   expect(readOwnerAccounts(host)?.pausedAccounts).toBe(lookup)
   const lost = { code: 'connection_closed', message: 'Recoverable transport loss' }
+  const beforeLoss = currentOwnerAccountsStream(host)
   initial.onError?.(lost)
+  applyOwnerAccountsSnapshot(host, snapshot, beforeLoss)
   expect(readOwnerAccounts(host)?.failure).toBe('unreachable')
   const replay = { ...snapshot, codex: { ...snapshot.codex, activeAccountId: 'backup' } }
   initial.onResponse(response({ type: 'ready', snapshot: replay, switching }))
