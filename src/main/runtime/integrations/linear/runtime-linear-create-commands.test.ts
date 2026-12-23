@@ -19,8 +19,7 @@ vi.mock('../../../linear/issues/linear-issue-lookups', async (importOriginal) =>
   getIssueByUuidForAgent: getIssueByUuidForAgentMock
 }))
 
-import { parseArgs } from '../../../../cli/arguments/args'
-import { buildLinearCreateRequest } from '../../../../cli/linear/linear-create-request'
+import { OMITTED_LABELS_RETRY_REQUEST } from '../../../../shared/linear/linear-create-retry.test-fixture'
 import { linearCreateTemplateApplied } from './linear-create-field-intent'
 import { RuntimeLinearCreateCommands } from './runtime-linear-create-commands'
 
@@ -218,18 +217,8 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
       workspaceId: 'workspace-1'
     })
     getIssueByUuidForAgentMock.mockResolvedValue(createdIssue(['added-later'], 'existing-1'))
-    const parsed = parseArgs([
-      'linear',
-      'create',
-      '--title',
-      'Title',
-      '--no-default-template',
-      '--write-id',
-      WRITE_ID
-    ])
-    const request = await buildLinearCreateRequest(parsed.flags, '/repo', false)
 
-    const result = await commands.linearIssueCreate(request)
+    const result = await commands.linearIssueCreate(OMITTED_LABELS_RETRY_REQUEST)
 
     expect(result.issue.id).toBe('existing-1')
     expect(result.meta.deduplicated).toBe(true)

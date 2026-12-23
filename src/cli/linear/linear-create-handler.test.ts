@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { OMITTED_LABELS_RETRY_REQUEST } from '../../shared/linear/linear-create-retry.test-fixture'
 import { parseArgs } from '../arguments/args'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { LINEAR_HANDLERS } from './linear'
+import { buildLinearCreateRequest } from './linear-create-request'
 
 const result = {
   issue: {
@@ -169,5 +171,24 @@ describe('linear create null clears', () => {
     ])
 
     await expect(run()).rejects.toThrow('Missing value for --project')
+  })
+})
+
+describe('linear create retry request', () => {
+  it('omits labels when retrying with templates opted out', async () => {
+    const parsed = parseArgs([
+      'linear',
+      'create',
+      '--title',
+      'Title',
+      '--no-default-template',
+      '--write-id',
+      '11111111-1111-4111-8111-111111111111'
+    ])
+
+    await expect(buildLinearCreateRequest(parsed.flags, '/repo', false)).resolves.toEqual({
+      ...OMITTED_LABELS_RETRY_REQUEST,
+      context: expect.anything()
+    })
   })
 })
