@@ -8,6 +8,7 @@ export type NamedCodexHomeGuard = {
   account: CodexManagedAccount
   managedAccountsRoot: string
   systemHome: string
+  systemHomeTarget: string
 }
 
 export type CodexProjectTrustWorkerRequest =

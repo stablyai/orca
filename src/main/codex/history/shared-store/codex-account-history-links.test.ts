@@ -17,8 +17,10 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { zstdCompressSync } from 'node:zlib'
 import { spawnProcess } from '@orca/process-host'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import { historyStoreGuard } from './codex-history-store-state'
+import { startCodexThreadLockProbe } from './codex-thread-writer-locks'
 
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const OTHER = 'rollout-2026-11-14T11-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.jsonl'
@@ -84,12 +86,56 @@ function fixture(platform?: NodeJS.Platform) {
   return { store, account, pending, warnings, share, unshare }
 }
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
 })
 
 describe('shareCodexAccountHistory', () => {
+  it('retracts both history links under writer coordination if publication loses the store', async () => {
+    const { account, store, pending } = fixture()
+    const alias = `${store}-selected`
+    const next = `${store}-next`
+    const archived = join(account, 'archived_sessions')
+    mkdirSync(next)
+    symlinkSync(store, alias, 'junction')
+    vi.stubEnv('CODEX_HOME', alias)
+    mkdirSync(archived)
+    writeFileSync(join(account, 'sessions', DAY, ROLLOUT), 'active')
+    writeFileSync(join(archived, ROLLOUT), 'private')
+    const guard = historyStoreGuard(store)
+    let blocked = false
+    const result = shareCodexAccountHistory({
+      accountHome: account,
+      storeHome: store,
+      indexPendingDir: pending,
+      sqliteHome: store,
+      platform: process.platform,
+      assertStoreCurrent: async () => {
+        if (existsSync(archived) && lstatSync(archived).isSymbolicLink()) {
+          const probe = await startCodexThreadLockProbe(
+            [join(account, 'thread-writer-locks')],
+            false
+          )
+          blocked = probe?.answer === 'unknown'
+          rmSync(alias)
+          symlinkSync(next, alias, 'junction')
+        }
+        await guard.assertCurrent()
+      },
+      onWarning: () => {}
+    })
+    await expect(result).rejects.toThrow('selected Codex history store changed')
+    expect(blocked).toBe(true)
+    expect(lstatSync(join(account, 'sessions')).isDirectory()).toBe(true)
+    expect(readFileSync(join(account, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('active')
+    expect(existsSync(join(store, 'sessions', DAY, ROLLOUT))).toBe(false)
+    expect(lstatSync(archived).isDirectory()).toBe(true)
+    expect(readFileSync(join(archived, ROLLOUT), 'utf8')).toBe('private')
+    expect(existsSync(join(store, 'archived_sessions', ROLLOUT))).toBe(false)
+  })
+
   it('restores the private directory if the selected store changes during the swap', async () => {
     const { account, store, pending } = fixture()
     const sessions = join(account, 'sessions')

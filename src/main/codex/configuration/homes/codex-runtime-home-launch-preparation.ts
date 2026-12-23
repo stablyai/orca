@@ -119,10 +119,10 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       if (launchContext?.reusePreparedLaunch) {
         configComplete = true
         if (runtimeHomePath && target?.runtime !== 'wsl') {
-          await assertCodexLaunchSource({
-            runtimeHomePath,
-            systemHomePath: getSystemCodexHomePath()
-          })
+          await assertCodexLaunchSource(
+            { runtimeHomePath, systemHomePath: getSystemCodexHomePath() },
+            configPreparation.guard?.systemHomeTarget
+          )
         }
         await verification.check?.()
         return runtimeHomePath
@@ -227,7 +227,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
       }
       if (mirrorHomes && (!configResult || 'error' in configResult || !configResult.value)) {
-        await assertCodexLaunchSource(mirrorHomes)
+        await assertCodexLaunchSource(mirrorHomes, configPreparation.guard?.systemHomeTarget)
         if (targetAccount && !syncResources) {
           throw launchAccountFencedError()
         }

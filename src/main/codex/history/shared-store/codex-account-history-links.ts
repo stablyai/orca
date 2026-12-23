@@ -36,9 +36,13 @@ import {
   isSameDirectory,
   isSharedDirectoryName,
   markHomeLinked,
-  recordIndexPending,
-  sharedDirectoryNames
+  recordIndexPending
 } from './codex-account-history-fastpath'
+import {
+  isCodexAccountHistoryLinked,
+  publishHistoryLinks,
+  type HistoryLinkPublication
+} from './codex-history-link-publication'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
 import { migrateStaleMemoriesLinks } from './codex-account-memories-migration'
 import {
@@ -79,19 +83,6 @@ export type CodexAccountHistoryShareArgs = {
   indexPendingDir: string
   platform: NodeJS.Platform
   onWarning: (error: unknown) => void
-}
-
-/** Both history folders: Codex archives by moving a rollout between them. */
-export async function isCodexAccountHistoryLinked(
-  accountHome: string,
-  storeHome: string
-): Promise<boolean> {
-  const linked = await Promise.all(
-    [...HISTORY_DIRECTORIES].map((name) =>
-      isLinkedDirectory(join(accountHome, name), join(storeHome, name))
-    )
-  )
-  return linked.every(Boolean)
 }
 
 /**
@@ -144,13 +135,14 @@ export async function shareCodexAccountHistory(
     failed ||= !(error instanceof DirectoryLinkError && error.code === 'retained-conflict')
     args.onWarning(error)
   }
-  const link = (name: string) =>
+  const link = (name: string, publication?: HistoryLinkPublication) =>
     mergeDirectoryIntoLink({
       source: join(args.accountHome, name),
       destination: join(args.storeHome, name),
       platform: args.platform,
       onWarning,
-      beforeLink: args.assertStoreCurrent,
+      checkLink: args.assertStoreCurrent,
+      ...publication,
       beforeShare: async (path) => {
         if (HISTORY_DIRECTORIES.has(name)) {
           await recordIndexPending(args.indexPendingDir, path)
@@ -224,16 +216,9 @@ export async function shareCodexAccountHistory(
   ) {
     failed = true
   }
-  for (const name of await sharedDirectoryNames(args.storeHome, args.accountHome)) {
-    await args.assertStoreCurrent?.()
-    try {
-      await link(name)
-    } catch (error) {
-      onWarning(error)
-    }
-  }
-  if (!(await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))) {
-    return 'private'
+  const publication = await publishHistoryLinks(args, link, onWarning)
+  if (publication !== 'linked') {
+    return publication
   }
   await args.assertStoreCurrent?.()
   await writeSharedSqliteHome(args.accountHome, args.sqliteHome)

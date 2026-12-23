@@ -26,13 +26,16 @@ function readDigest(filePath: string, maxBytes?: number): string | null | undefi
 export function withHookPassEditGuard<T>(
   paths: readonly string[],
   run: () => T,
-  options: { maxBytes?: number } = {}
+  options: { maxBytes?: number; checkSource?: () => void } = {}
 ): { value: T; conflict: string | null } {
-  const digestOf = (filePath: string): string | null | undefined =>
-    readDigest(filePath, options.maxBytes)
+  const digestOf = (filePath: string): string | null | undefined => {
+    const digest = readDigest(filePath, options.maxBytes)
+    options.checkSource?.()
+    return digest
+  }
   const seeded: { digest: string | null | undefined; aliases: string[] }[] = []
   for (const filePath of paths) {
-    const digest = digestOf(filePath)
+    const digest = readDigest(filePath, options.maxBytes)
     const aliases = [filePath]
     try {
       aliases.push(realpathSync.native(filePath))

@@ -16,6 +16,7 @@ import {
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
 import type { CodexSettingsPromotionHomes } from './config-settings-promotion'
+import { resolvePromotionWriteTargetAsync } from './config-settings-promotion-write-target'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
 import {
   readStoredMcpServers,
@@ -311,7 +312,10 @@ function isStoredSettingsBaseline(value: unknown): value is StoredSettingsBaseli
 }
 
 /** A failed refresh may reuse the same source, never a different home's policy. */
-export async function assertCodexLaunchSource(homes: CodexSettingsPromotionHomes): Promise<void> {
+export async function assertCodexLaunchSource(
+  homes: CodexSettingsPromotionHomes,
+  systemHomeTarget?: string
+): Promise<void> {
   try {
     const path = getCodexSettingsBaselinePath(homes.runtimeHomePath)
     const parsed = parseAgentStateJson(await readBaselineText(path))
@@ -332,5 +336,11 @@ export async function assertCodexLaunchSource(homes: CodexSettingsPromotionHomes
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
+  }
+  if (
+    systemHomeTarget !== undefined &&
+    (await resolvePromotionWriteTargetAsync(homes.systemHomePath)).path !== systemHomeTarget
+  ) {
+    throw new Error('The selected CODEX_HOME changed during launch.')
   }
 }

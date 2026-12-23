@@ -208,6 +208,30 @@ it.each([false, true])(
   }
 )
 
+it('rejects a retargeted config source in the worker even with private history', async () => {
+  const { a, system, desktop } = await fixture(false)
+  const alias = join(testState.fakeHomeDir, 'selected')
+  const next = join(testState.fakeHomeDir, 'next')
+  mkdirSync(join(next, 'rules'), { recursive: true })
+  writeFileSync(join(next, 'config.toml'), 'model = "other"\n')
+  writeFileSync(join(next, 'rules', 'other.rules'), 'other')
+  symlinkSync(system, alias, 'junction')
+  vi.stubEnv('CODEX_HOME', alias)
+  const worker =
+    await import('../../../codex/trust/project-trust/codex-project-trust-worker-client')
+  const run = worker.runCodexHookPassOnTrustWorker
+  vi.spyOn(worker, 'runCodexHookPassOnTrustWorker').mockImplementationOnce((request) => {
+    rmSync(alias)
+    symlinkSync(next, alias, 'junction')
+    return run(request)
+  })
+  await expect(
+    desktop.prepareCodexStructuredLaunch({ launchEnv: {}, targetAccount: target(aId) })
+  ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+  expect(existsSync(join(a, 'config.toml'))).toBe(false)
+  expect(existsSync(join(a, 'rules', '_orca-global-other.rules'))).toBe(false)
+})
+
 it('leaves a local edit pending when the attempt expires during hook admission', async () => {
   const { a, system, desktop } = await fixture(false)
   const admission = await import('../../../agent-hooks/installation/agent-hook-birth-proof')

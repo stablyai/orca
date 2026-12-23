@@ -27,6 +27,7 @@ import { launchAccountFencedError } from '../../../native-chat/agent-session-wir
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import { validAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { resolvePromotionWriteTargetAsync } from '../../../codex/configuration/settings/config-settings-promotion-write-target'
 import {
   codexAuthIdentityCurrent,
   codexReplayAuthEpochForHome
@@ -102,6 +103,8 @@ export async function prepareNamedCodexLaunchHome(
   const result = account ? home : null
   requireLaunch(!parseWslUncPath(home))
   const epoch = codexReplayAuthEpochForHome(home)
+  const sourceTarget = async () => (await resolvePromotionWriteTargetAsync(system)).path
+  const systemHomeTarget = await sourceTarget()
   const auth = join(home, 'auth.json')
   const check = () => {
     const current = deps.settings()
@@ -123,12 +126,18 @@ export async function prepareNamedCodexLaunchHome(
   }
   const guard = account
     ? guardCodexHomeWrites(
-        { account, systemHome: system, managedAccountsRoot: deps.managedAccountsRoot },
+        {
+          account,
+          systemHome: system,
+          systemHomeTarget,
+          managedAccountsRoot: deps.managedAccountsRoot
+        },
         check
       )
     : undefined
   const verifyOwnership = async () => {
     check()
+    requireLaunch((await sourceTarget()) === systemHomeTarget)
     if (account) {
       const resolved = await deps.resolve(account)
       requireLaunch(resolved.kind === 'owned' && resolved.homePath === home)

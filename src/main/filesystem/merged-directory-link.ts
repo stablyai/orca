@@ -11,7 +11,7 @@ import {
   unlink
 } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, toNamespacedPath } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 
@@ -19,6 +19,11 @@ import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows
 export const MERGE_PENDING_SUFFIX = '.orca-profile-merge'
 
 export type MergedDirectoryLinkOutcome = 'linked' | 'unchanged' | 'user-owned'
+
+export type PendingDirectoryLink = {
+  rollback: () => Promise<void>
+  merge: () => Promise<void>
+}
 
 export type DirectoryLinkErrorCode = 'cross-filesystem' | 'retained-conflict' | 'link-failed'
 
@@ -44,7 +49,8 @@ export type MergedDirectoryLinkArgs = {
    * moves whole) or a hard-linked duplicate whose name is dropped.
    */
   beforeShare?: (path: string) => void | Promise<void>
-  beforeLink?: () => Promise<void>
+  checkLink?: () => Promise<void>
+  deferMerge?: (pending: PendingDirectoryLink) => void
   /** Whether an empty file colliding with a shared name is dropped (lock files hold no data). */
   dropEmptyConflicts?: (path: string) => boolean
   /** Where a file joining `destination` at `to` waits instead; null shares it. */
@@ -243,24 +249,54 @@ export async function mergeDirectoryIntoLink(
       await renameFileWithWindowsRetryAsync(source, pending)
     }
   }
+  let published: BigIntStats | undefined
+  const rollback = async () => {
+    const entry = await lstatIfPresent(source)
+    if (
+      published &&
+      entry?.isSymbolicLink() &&
+      entry.dev === published.dev &&
+      entry.ino === published.ino &&
+      toNamespacedPath(await readlink(source)) === toNamespacedPath(destination)
+    ) {
+      await removeDirectoryLink(source)
+    }
+    if (!current) {
+      return
+    }
+    const replacement = await lstatIfPresent(source)
+    if (!(await lstatIfPresent(pending))?.isDirectory()) {
+      if (!replacement) {
+        await mkdir(source)
+      }
+    } else if (!replacement) {
+      await renameFileWithWindowsRetryAsync(pending, source)
+    } else if (replacement.isDirectory()) {
+      await moveTree(pending, source, { retained: 0, failed: [] }, {})
+    }
+  }
+  const merge = async () => {
+    if (current) {
+      await drain(pending, destination, args)
+    }
+  }
   try {
-    await args.beforeLink?.()
+    await args.checkLink?.()
     // Junctions avoid Windows symlink privilege requirements.
     await symlink(destination, source, args.platform === 'win32' ? 'junction' : 'dir')
-  } catch (error) {
-    if (current) {
-      // Something recreated the folder mid-swap (such as a starting CLI); put its entries back.
-      if (!(await lstatIfPresent(source))) {
-        await renameFileWithWindowsRetryAsync(pending, source)
-      } else if ((await lstatIfPresent(source))?.isDirectory()) {
-        await moveTree(pending, source, { retained: 0, failed: [] }, {})
+    if (args.checkLink || args.deferMerge) {
+      published = await lstat(source, { bigint: true })
+      await args.checkLink?.()
+      if (args.deferMerge) {
+        args.deferMerge({ rollback, merge })
+        return 'linked'
       }
     }
+  } catch (error) {
+    await rollback()
     throw new DirectoryLinkError('link-failed', String(error))
   }
-  if (current) {
-    await drain(pending, destination, args)
-  }
+  await merge()
   return 'linked'
 }
 
