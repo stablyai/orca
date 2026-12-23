@@ -8746,8 +8746,6 @@
       "stepCreate": "建立 bot",
       "stepReply": "第一則訊息",
       "retryFailed": "無法重試。請稍後再試。",
-      "subtitle": "你的新 bot · 執行你的 {{agent}}",
-      "setup": "設定",
       "failed": "無法完成設定",
       "tryAgain": "重試",
       "reading": "正在瞭解你的環境…",

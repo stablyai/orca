@@ -251,7 +251,7 @@
         "textSize": "텍스트 크기",
         "textSizeDescription": "메시지, 활동 및 입력에 적용됩니다. 채팅에서 {{increase}} 또는 {{decrease}}로 조절하세요.",
         "codeTextSize": "코드 텍스트 크기",
-        "codeTextSizeDescription": "코드 블록, 인라인 코드, 명령 및 도구 출력.",
+        "codeTextSizeDescription": "코드 블록, 명령 및 도구 출력.",
         "lineHeight": "줄 높이",
         "lineHeightDescription": "메시지 단락과 목록의 줄 간격입니다.",
         "lineHeightKeywordLineHeight": "줄 높이",
@@ -2425,7 +2425,7 @@
     "mainWindow": "기본 창",
     "moveWorkspaceToNewWindow": "워크스페이스를 새 창으로 이동",
     "moveTabToNewWindow": "탭을 새 창으로 이동",
-    "moveBackToMainWindow": "기본 창으로 되돌리기",
+    "moveBackToMainWindow": "기본 창으로 이동",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -27005,10 +27005,11 @@
       "moveToWindow": "창으로 이동",
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
-      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 되돌리기",
+      "moveBackToMainWindow": "기본 창으로 이동",
+      "moveAllBackToMainWindow": "{{count}}개 모두 기본 창으로 이동",
+      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 이동",
       "showHostWindow": "{{host}} (창 표시)",
-      "moveHostBackToMain": "{{host}} (기본 창으로 되돌리기)",
+      "moveHostBackToMain": "{{host}} (기본 창으로 이동)",
       "floatingTerminal": "플로팅 터미널",
       "busy": "워크스페이스가 이미 창 간에 이동 중입니다.",
       "archived": "보관된 워크스페이스는 새 창에서 열 수 없습니다.",
@@ -28738,9 +28739,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub에서 가져온 항목 중 Orca에서 선택한 저장소와 일치하는 항목이 없습니다."
-    },
     "layout": {
       "board": "보드",
       "roadmap": "로드맵",
@@ -34966,7 +34964,6 @@
       "notFound": "봇을 더 이상 사용할 수 없습니다.",
       "failed": "새 창에서 봇을 열 수 없습니다.",
       "moveBackFailed": "봇을 기본 창으로 되돌릴 수 없습니다.",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
       "openCountInNewWindow_one": "봇 {{count}}개를 새 창에서 열기",
       "openCountInNewWindow_other": "봇 {{count}}개를 새 창에서 열기"
     },
@@ -35915,7 +35912,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "되돌리기",
-      "moveBackToMain": "기본 창으로 되돌리기",
       "moveBackToProject": "프로젝트 창으로 되돌리기",
       "moveBackToBot": "봇 창으로 되돌리기"
     },
@@ -35932,6 +35928,14 @@
       "reparentedTitle": "{{name}}이(가) 상위 항목과 함께 {{window}}(으)로 이동했습니다",
       "moveFailedNoActiveWorkspace": "새 창으로 이동하기 전에 워크스페이스를 선택하세요",
       "moveFailedArchived": "보관된 워크스페이스는 새 창에서 열 수 없습니다"
+    },
+    "dropHighlight": {
+      "dropHere": "여기에 놓기",
+      "dropNamed": "여기에 {{name}} 놓기",
+      "dropBots": "여기에 봇 {{count}}개 놓기",
+      "dropWorkspaces": "여기에 워크스페이스 {{count}}개 놓기",
+      "dropItems": "여기에 항목 {{count}}개 놓기",
+      "cannotDropHere": "여기에 놓을 수 없음"
     }
   },
   "ownership": {
