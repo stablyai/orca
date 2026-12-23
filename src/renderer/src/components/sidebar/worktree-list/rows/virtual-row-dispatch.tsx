@@ -318,7 +318,8 @@ export function renderActiveFamilyBackdrops(
     const includesBottom = last.index === rootFrame.end
     const lastFrame = ctx.projection.frames[last.index]
     const top = first.start
-    const height = Math.max(0, last.end - top - (includesBottom ? lastFrame.after : 0))
+    const trailing = includesBottom ? lastFrame.after : 0
+    const height = Math.max(0, last.end - top - trailing)
     const familyHidden = ctx.hiddenDragRanges.some(({ start, end }) => root >= start && root <= end)
     const rootKey = rootRow.type === 'item' ? getWorktreeHostIdentity(rootRow.worktree) : null
     const rootPreviewOffset =
@@ -347,6 +348,9 @@ export function renderActiveFamilyBackdrops(
         data-worktree-family-segment={familyVariant}
         data-worktree-card-v2={ctx.newCardStyleV2 ? '' : undefined}
         data-worktree-family-closed={isClosed ? '' : undefined}
+        data-family-first-index={first.index}
+        data-family-last-index={last.index}
+        data-family-trailing={trailing}
         className={cn(
           'pointer-events-none absolute top-0 border-x',
           familyHidden && 'opacity-0',
