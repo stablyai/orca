@@ -109,7 +109,7 @@ export class RelayAuthCoordinator {
 
   // Derive the cell from ownership so coordinator republishes cannot blank the broker's announced cell.
   private publish(status: RelayStatus.MobileRelayStatus): void {
-    relayReadiness.recordRelayUnavailable(status, this.unavailable.reason)
+    relayReadiness.recordRelayUnavailable(status === 'offline', this.unavailable.reason)
     this.options.onStatus(
       status,
       relayStatusCellUrl(status, this.ownership?.broker?.endpoint?.cellUrl),

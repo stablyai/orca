@@ -14,7 +14,6 @@ function listConnectionDrops(entries: readonly ConnectionLogEntry[]): Connection
   const drops: ConnectionDrop[] = []
   let live: { path: ConnectionLogEntry['path']; since: number } | null = null
   for (const entry of entries) {
-    const at = entry.firstTs ?? entry.ts
     if (
       entry.code === 'relay-connected' ||
       (entry.code === 'direct-connected' && live?.path !== 'relay')
@@ -35,10 +34,10 @@ function listConnectionDrops(entries: readonly ConnectionLogEntry[]): Connection
     ) {
       const close = entry.relayCloseCode ? ` ${entry.relayCloseCode}` : ''
       drops.push({
-        at,
+        at: entry.firstTs ?? entry.ts,
         path: entry.path ?? 'unknown',
         cause: `${entry.code}${close}`,
-        livedMs: at - live.since
+        livedMs: (entry.firstTs ?? entry.ts) - live.since
       })
       live = null
     }
