@@ -136,6 +136,8 @@ function installFor(registryId: string, store: SettingsStore): Install {
   }
   const label = knownAcpRegistryAgent(registryId)?.name ?? registryId
   let release: Release | null = null
+  /** The release the fenced swap saved; each install refreshes `release`, so it matches only that one. */
+  let adopted: Release | null = null
   // Shares the agent's launch gate, so no chat or check starts between the stop and the change.
   const fence = <T>(work: () => Promise<T>): Promise<T> =>
     customAcpLaunchGate(agent, label).run(() => stopStructuredAgentChats(agent, label), work)
@@ -160,6 +162,7 @@ function installFor(registryId: string, store: SettingsStore): Install {
         await swap()
         try {
           saveAgents(store, rows())
+          adopted = release
         } catch {
           // Files are published either way; settle saves again and reports the failure.
         }
@@ -185,7 +188,10 @@ function installFor(registryId: string, store: SettingsStore): Install {
       }
       try {
         if (operation.kind === 'install') {
-          saveAgents(store, installedAgents(store, registryId, install))
+          // A fenced swap already saved this release; saving again would undo edits made since.
+          if (adopted !== release) {
+            saveAgents(store, installedAgents(store, registryId, install))
+          }
         } else {
           saveAgents(
             store,
