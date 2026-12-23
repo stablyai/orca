@@ -12,8 +12,7 @@ import { evaluateTuiIdle } from './tui-idle-evidence'
 import { AntigravityMailAnnouncementDismissals } from './antigravity-mail-announcement-dismiss'
 import {
   StatuslessAgentDiscoveryRetries,
-  hasQuietStatuslessComposer,
-  isStatuslessPty,
+  isPaneTakingMail,
   prepareStatuslessMailForDelivery
 } from './statusless-agent-mail-readiness'
 import {
@@ -156,6 +155,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       getPty: (ptyId: string) => this.ptysById.get(ptyId),
       getController: () => this.ptyController,
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
+      hostReadsForeground: (ptyId: string) =>
+        this.launchedAgentHostProvesAgent(ptyId) || this.launchedAgentHostProvesShellAlone(ptyId),
       readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
       tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
       hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
@@ -253,13 +254,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       return notRead
     }
     const pty = t ? this.ptysById.get(t.ptyId) : undefined
-    const takingInput = Boolean(
-      t &&
-      (isMailboxTerminalTakingInput(t) ||
-        (pty &&
-          isStatuslessPty(pty) &&
-          hasQuietStatuslessComposer(pty, this.statuslessMailAdmissionDeps())))
-    )
+    const takingInput = t !== null && isPaneTakingMail(t, pty, this.statuslessMailAdmissionDeps())
     const refusal = t ? this.deliveryRefusal(t.ptyId) : null
     return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }

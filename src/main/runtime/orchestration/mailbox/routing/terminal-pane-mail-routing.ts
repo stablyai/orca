@@ -157,9 +157,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         return false
       }
       trackedPty.foregroundAgent = agent
-      if (trackedPty.screenIdleAgent !== agent) {
-        this.releaseScreenIdle(ptyId)
-      }
+      this.releaseScreenIdle(ptyId, agent)
       return true
     } catch {
       return false

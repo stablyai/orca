@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
+import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   createBoundRun,
@@ -22,11 +23,13 @@ vi.mock('electron', () => ({
 }))
 
 const databases: OrchestrationDb[] = []
+const { platform } = process
 
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  Object.defineProperty(process, 'platform', { value: platform })
   for (const db of databases.splice(0)) {
     db.close()
   }
@@ -49,6 +52,9 @@ async function idleWorker(options: {
   paint?: string
   launchAgent?: 'command-code' | null
   foreground?: () => Promise<string | null>
+  isWsl?: boolean
+  /** A restart attached this running worker, which redraws before its next title; no hook report was saved. */
+  reattached?: boolean
 }) {
   vi.useFakeTimers()
   const db = createDatabase('orca-command-code-mail-')
@@ -58,6 +64,7 @@ async function idleWorker(options: {
     launchAgent: options.launchAgent === undefined ? 'command-code' : options.launchAgent,
     foregroundProcess: 'command-code',
     confirmForegroundProcess: foreground,
+    isWsl: options.isWsl,
     size: { cols: 80, rows: 24 }
   })
   const print = async (data: string): Promise<void> => {
@@ -65,7 +72,14 @@ async function idleWorker(options: {
     await runtime.serializeMainTerminalBuffer(PTY_ID)
   }
   await runtime.listTerminals()
-  await print(TITLE)
+  if (options.reattached) {
+    vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue(null)
+    runtime.startReattachedOutputClock(PTY_ID)
+    runtime.restoreReattachedAgentStatus(PTY_ID)
+    await vi.advanceTimersByTimeAsync(0)
+  } else {
+    await print(TITLE)
+  }
   await print(options.paint ?? READY)
   await vi.advanceTimersByTimeAsync(4_000)
   const run = createBoundRun(db, 'Command Code worker')
@@ -79,7 +93,8 @@ async function idleWorker(options: {
       return id
     },
     deliveredAt: (id: string) => db.getMessageById(id)?.delivered_at,
-    hold: () => runtime.readTerminalMailHold(`run:${run.id}`)?.kind ?? null,
+    hold: (immediate = false) =>
+      runtime.readTerminalMailHold(`run:${run.id}`, { immediate })?.kind ?? null,
     enters: () => write.mock.calls.filter(([, payload]) => payload === '\r').length
   }
 }
@@ -88,7 +103,7 @@ it.each([
   ['its footer under the box', READY, 'command-code'],
   [
     'a permission-mode row above the footer',
-    screen(REPLY, PLACEHOLDER, `bypass permissions on\r\n${FOOTER}`),
+    screen(REPLY, PLACEHOLDER, `  \u00bb permission bypass on [shift+tab]\r\n  ${FOOTER}`),
     'command-code'
   ],
   ['no launch record', READY, null]
@@ -105,29 +120,37 @@ it.each([
   }
 )
 
-it('submits a typed notice when Command Code repeats its title before Enter', async () => {
-  const worker = await idleWorker({})
-  worker.write.mockImplementation((_ptyId: string, data: string) => {
-    if (isMailboxPointer(data)) {
-      void worker.print(TITLE + screen(REPLY, data))
-    }
-    return true
-  })
-  const message = worker.send('Reply to your ask')
-  await vi.advanceTimersByTimeAsync(10_000)
+it.each([
+  ['running', false],
+  ['reattached', true]
+])(
+  'submits a notice typed to a %s pane that repeats its title before Enter',
+  async (_, reattached) => {
+    const worker = await idleWorker({ reattached })
+    worker.write.mockImplementation((_ptyId: string, data: string) => {
+      if (isMailboxPointer(data)) {
+        void worker.print(TITLE + screen(REPLY, data))
+      }
+      return true
+    })
+    const message = worker.send('Reply to your ask')
+    await vi.advanceTimersByTimeAsync(10_000)
 
-  expect(worker.deliveredAt(message)).toEqual(expect.any(String))
-  expect(pointerCount(worker.write)).toBe(1)
-  expect(worker.enters()).toBe(1)
-})
+    expect(worker.deliveredAt(message)).toEqual(expect.any(String))
+    expect(pointerCount(worker.write)).toBe(1)
+    expect(worker.enters()).toBe(1)
+  }
+)
 
 // The revert in #45155: a shell without command marks keeps the exited agent's composer on screen.
 it.each([
-  ['a shell', 'zsh'],
-  ['a program it cannot name', 'node'],
-  ['nothing readable', null]
-] as const)('types nothing while the foreground is %s', async (_, name) => {
-  const worker = await idleWorker({ foreground: async () => name })
+  ['a shell', 'zsh', false],
+  ['a shell after a reattach', 'zsh', true],
+  ['a program it cannot name', 'node', false],
+  ['nothing readable', null, false]
+] as const)('types nothing while the foreground is %s', async (_, name, reattached) => {
+  let inFront: string | null = name
+  const worker = await idleWorker({ foreground: async () => inFront, reattached })
   const message = worker.send('Reply to your ask')
   await vi.advanceTimersByTimeAsync(60_000)
 
@@ -135,6 +158,47 @@ it.each([
   expect(worker.deliveredAt(message)).toBeNull()
   expect(worker.hold()).toBe('unverified')
   expect(worker.foreground).toHaveBeenCalledTimes(3)
+
+  // A new message reads again, but its receipt promises nothing until a read names the agent.
+  worker.send('Are you there?')
+  expect(worker.hold()).toBe('unverified')
+  expect(worker.hold(true)).toBe('unverified')
+  inFront = 'command-code'
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(worker.deliveredAt(message)).toEqual(expect.any(String))
+  expect(worker.enters()).toBe(1)
+})
+
+it('refuses mail at once where no foreground read can name the agent', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const worker = await idleWorker({ foreground: async () => 'wsl.exe', isWsl: true })
+  worker.send('Reply to your ask')
+
+  expect(worker.hold()).toBe('unverified')
+  expect(worker.hold(true)).toBe('unverified')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.foreground).not.toHaveBeenCalled()
+})
+
+it('delivers when each foreground read outlasts the quiet between title repeats', async () => {
+  let finishRead = (_name: string): void => {}
+  const worker = await idleWorker({
+    foreground: () => new Promise((resolve) => (finishRead = resolve))
+  })
+  const message = worker.send('Reply to your ask')
+  for (let repeat = 0; repeat < 6; repeat += 1) {
+    await vi.advanceTimersByTimeAsync(2_000)
+    await worker.print(TITLE)
+    await vi.advanceTimersByTimeAsync(2_000)
+    finishRead('command-code')
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+
+  expect(worker.deliveredAt(message)).toEqual(expect.any(String))
+  expect(pointerCount(worker.write)).toBe(1)
+  expect(worker.enters()).toBe(1)
+  expect(worker.foreground).toHaveBeenCalledTimes(2)
 })
 
 it('presses no Enter when Command Code leaves after its notice is typed', async () => {

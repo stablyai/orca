@@ -1,5 +1,6 @@
 import type { RuntimeTerminalAgentStatusEvent } from './terminal-agent-status-events'
 import { OrcaRuntimeWithApplyTrackedPtyTitle } from './terminal-title-observation'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import { createCommandCodeOutputStatusDetector } from '../../../../shared/agent-status/output/command-code-output-status'
@@ -44,9 +45,9 @@ export abstract class RuntimeCommandCodeCompletion extends OrcaRuntimeWithApplyT
     )
   }
 
-  /** Command Code left the foreground; a notice being handed over settles it by its own read. */
-  protected override releaseScreenIdle(ptyId: string): void {
-    if (!this.isHandingMailTo(ptyId)) {
+  /** Drops a screen idle whose agent left the foreground; a notice being handed over settles it by its own read. */
+  protected override releaseScreenIdle(ptyId: string, inFront: TerminalAgent | null): void {
+    if (this.ptysById.get(ptyId)?.screenIdleAgent !== inFront && !this.isHandingMailTo(ptyId)) {
       this.withdrawScreenIdle(ptyId)
     }
   }

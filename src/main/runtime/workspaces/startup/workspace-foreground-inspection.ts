@@ -122,13 +122,14 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       return 'unknown'
     }
     // An SSH owner fences its evidence but serves no fresh-name read.
-    if (pty.connectionId) {
-      return this.readLaunchedAgentForeground(ptyId, screenIdleAgent)
+    const foreground = await (pty.connectionId
+      ? this.readLaunchedAgentForeground(ptyId, screenIdleAgent)
+      : readNamedAgentForeground(this.ptyController, ptyId, screenIdleAgent))
+    if (this.ptysById.get(ptyId) !== pty || pty.incarnationId !== incarnationId) {
+      return 'unknown'
     }
-    const foreground = await readNamedAgentForeground(this.ptyController, ptyId, screenIdleAgent)
-    return this.ptysById.get(ptyId) === pty && pty.incarnationId === incarnationId
-      ? foreground
-      : 'unknown'
+    pty.screenIdleUnnamed = foreground !== 'agent'
+    return foreground
   }
 
   /** Whether a command mark's agent is itself still in front: any other program is the shell's turn. */

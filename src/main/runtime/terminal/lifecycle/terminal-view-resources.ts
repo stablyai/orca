@@ -320,7 +320,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     getController: () => this.ptyController,
     getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
-    releaseScreenIdle: (ptyId) => this.releaseScreenIdle(ptyId),
+    releaseScreenIdle: (ptyId, inFront) => this.releaseScreenIdle(ptyId, inFront),
     pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
     finishDelayedSnapshot: (ptyId, changed) => {
       if (this.mobileSessionTabListeners.size > 0) {

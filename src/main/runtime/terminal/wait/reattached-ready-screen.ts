@@ -6,6 +6,7 @@ import {
   readsTrustedScreen
 } from '../../agent-state-rules/agent-state-rules-engine'
 import type { RuledScreen } from './screen-input-veto'
+import { isScreenIdleAgent } from './statusless-agent-mail-readiness'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 
 /** Long enough for a renderer's resize repaint and a redraw-interrupted quiet window. */
@@ -61,7 +62,7 @@ export function restoreFromReattachedReadyScreen(
   repaintRequested = false
 ): void {
   const { agent } = restore
-  if (!isTuiAgent(agent) || !readsTrustedScreen(agent)) {
+  if (!isTuiAgent(agent) || !readsTrustedScreen(agent) || isScreenIdleAgent(agent)) {
     return
   }
   const recheck = (afterMs: number, requestRepaint = false): void => {
