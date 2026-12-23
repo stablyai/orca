@@ -3,6 +3,10 @@ import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 
 export function resolveDeclarationNode(captureNode: Node): Node {
   let current = captureNode.parent ?? captureNode
+  // TypeScript shorthand enum members (`enum E { A, B }`) hang their name directly off `enum_body`.
+  if (current.type === 'enum_body') {
+    return captureNode
+  }
   // Walk up from destructuring patterns (`const { a } = obj`) to the enclosing `variable_declarator`.
   while (
     current.parent &&
@@ -51,6 +55,11 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
+/** TypeScript enum members as `resolveDeclarationNode` returns them: `A = 1`, or the bare name of a shorthand `A`. */
+export function isEnumMember(decl: Node): boolean {
+  return decl.type === 'enum_assignment' || decl.type === 'property_identifier'
+}
+
 /** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, TypeScript `public_field_definition`s and JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'call') {
@@ -93,6 +102,9 @@ const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', '
 
 export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   const parentType = declNode.type
+  if (isEnumMember(declNode)) {
+    return 'constant'
+  }
   if (parentType === 'variable_declarator') {
     const valueType = declNode.childForFieldName('value')?.type ?? ''
     if (/function|arrow/.test(valueType)) {
