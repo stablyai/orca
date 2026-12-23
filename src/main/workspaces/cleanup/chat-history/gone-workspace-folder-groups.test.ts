@@ -91,6 +91,42 @@ it('re-checks every deletion fresh, rebuilding only what changed', async () => {
   expect(settledListings).toBe(1)
 })
 
+it('stops deleting under a host Workspace Directory cleared during the sweep', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-gone-host-root-'))
+  repoPath = join(root, 'src', 'repo')
+  const hostRoot = join(root, 'host-workspaces')
+  mkdirSync(join(hostRoot, 'repo'), { recursive: true })
+  const gone = join(hostRoot, 'repo', 'deleted-worktree')
+  let hostSettingOverrides: object = { local: { defaultWorktreeLocation: hostRoot } }
+  const raw = {
+    getSettings: () => ({
+      workspaceDir: join(root, 'workspaces'),
+      nestWorkspaces: true,
+      hostSettingOverrides
+    }),
+    getRepos: () => [],
+    getFolderWorkspaces: () => [],
+    getAllWorktreeMeta: () => ({}),
+    getAllWorktreeMetaForHost: () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double with only the catalog reads the sweep's checks use.
+  const store = raw as unknown as RuntimeStore
+  const listed = await folders.readListedFolders(store)
+  const { ids } = await folders.readWorkspaceParents(store, listed)
+  const answers: boolean[] = []
+  await sweepGoneWorkspaceFolderGroups(
+    { store, isEnabled: () => true, listed, parentIds: ids },
+    [{ path: gone, chat: 0 }],
+    async (_key, _group, check) => {
+      answers.push(await check())
+      hostSettingOverrides = {}
+      answers.push(await check())
+      return { deleted: 0, failed: 0, freedBytes: 0 }
+    }
+  )
+  expect(answers).toEqual([true, false])
+})
+
 it('notices a symlinked folder above a listed path being retargeted', async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-listed-links-'))
   for (const folder of ['a/child', 'b/child']) {
