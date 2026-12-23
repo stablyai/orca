@@ -203,19 +203,16 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
+  const isLatest = () => requestSeq === latestRoutedOpenSeq
   if (target.kind === 'chats') {
-    return applyRoutedBotChatsOpen(
-      request,
-      resolveTargetBot,
-      () => requestSeq === latestRoutedOpenSeq
-    )
+    return applyRoutedBotChatsOpen(request, resolveTargetBot, isLatest)
   }
   if (target.kind === 'home' || target.kind === 'item') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
-  const bot = await resolveTargetBot(request)
-  if (!bot) {
+  const bot = isLatest() ? await resolveTargetBot(request) : null
+  if (!bot || !isLatest()) {
     return
   }
   switch (target.kind) {

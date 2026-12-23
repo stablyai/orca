@@ -281,11 +281,17 @@ export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): voi
 }
 
 export function openBotChatsPanelFromSidebar(bot: Bot, onOpened: () => void): void {
+  endSharedBotPendingOpen()
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
   const click = rowOpenClick + 1
+  const requestedWorktreeId = useAppStore.getState().activeWorktreeId
   if (
     routeBotOpen(bot, { kind: 'chats' }, (ok) => {
-      if (ok || rowOpenClick !== click) {
+      if (
+        ok ||
+        rowOpenClick !== click ||
+        useAppStore.getState().activeWorktreeId !== requestedWorktreeId
+      ) {
         return
       }
       if (isWorkspaceOwnedByThisWindow(home, bot.hostId)) {

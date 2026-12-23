@@ -3,6 +3,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botThreadOpenRevision } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotChatsTab, showBotChatsOpenFailedToast } from '@/components/bots/bot-settings-open'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
@@ -71,25 +72,32 @@ export async function applyRoutedBotChatsOpen(
     }
     if (
       openingHome &&
-      state.activeView === 'terminal' &&
       state.activeWorktreeId === request.homeWorkspaceKey &&
-      (state.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) === request.hostId
+      (state.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) === request.hostId &&
+      !(prior.activeView === 'terminal' && state.activeView !== 'terminal')
     ) {
       return
     }
     navigatedAway = true
   })
+  let preOpenIntent: ReturnType<typeof watchChatOpenIntent> | null = null
   const isCurrent = (): boolean =>
-    !navigatedAway && isLatestRequest() && botThreadOpenRevision() === initialLinks
+    !navigatedAway &&
+    isLatestRequest() &&
+    botThreadOpenRevision() === initialLinks &&
+    preOpenIntent?.moved() !== true
   try {
     const ready = await waitForWorkspaceSessionReady()
     if (!isCurrent()) {
       return
     }
+    preOpenIntent = watchChatOpenIntent()
     const bot = ready ? await resolveTargetBot(request) : null
     if (!isCurrent()) {
       return
     }
+    preOpenIntent.stop()
+    preOpenIntent = null
     if (!bot || folderWorkspaceKey(bot.folderWorkspaceId) !== request.homeWorkspaceKey) {
       showBotChatsOpenFailedToast()
       return
@@ -99,6 +107,7 @@ export async function applyRoutedBotChatsOpen(
       openBotChatsTab(bot, undefined, { current: isCurrent, reportFailure: true })
     )
   } finally {
+    preOpenIntent?.stop()
     unsubscribe()
   }
 }

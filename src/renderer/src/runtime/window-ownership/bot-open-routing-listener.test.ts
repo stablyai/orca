@@ -328,10 +328,11 @@ it.each(['home', 'item'] as const)(
   }
 )
 
-it('opens the bot workspace and reveals the Chats panel for a routed chats target', async () => {
+it('opens the bot workspace and reveals the Chats panel for a routed chats target from non-terminal views', async () => {
   useAppStore.setState({
     ...ready,
     folderWorkspaces: [folder],
+    activeView: 'activity',
     activeWorktreeId: null,
     rightSidebarOpen: false,
     rightSidebarTab: 'explorer'
@@ -349,10 +350,41 @@ it('opens the bot workspace and reveals the Chats panel for a routed chats targe
   })
   await vi.waitFor(() => {
     const state = useAppStore.getState()
+    expect(state.activeView).toBe('terminal')
     expect(state.activeWorktreeId).toBe(home)
     expect(state.rightSidebarOpen).toBe(true)
     expect(state.rightSidebarTab).toBe('bot-chats')
   })
+})
+
+it('discards a delayed routed chats request when a same-workspace chat open starts during bot refresh', async () => {
+  const refresh = Promise.withResolvers<void>()
+  vi.mocked(readHostBots).mockReturnValueOnce([]).mockReturnValue([fixtureCos])
+  vi.mocked(refreshBotHost).mockReturnValueOnce(refresh.promise)
+  useAppStore.setState({
+    ...ready,
+    folderWorkspaces: [folder],
+    activeWorktreeId: home,
+    rightSidebarOpen: false,
+    rightSidebarTab: 'explorer'
+  })
+
+  const opening = applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'chats' }
+  })
+  await vi.waitFor(() => expect(refreshBotHost).toHaveBeenCalledWith('local'))
+
+  const userChatIntent = watchChatOpenIntent('local\0folder:fw-cos\0chat-a')
+  refresh.resolve()
+  await opening
+
+  expect(userChatIntent.moved()).toBe(false)
+  expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+  expect(toast.error).not.toHaveBeenCalled()
+  userChatIntent.stop()
 })
 
 it('discards a delayed routed chats request when the user navigates elsewhere during bot refresh', async () => {
