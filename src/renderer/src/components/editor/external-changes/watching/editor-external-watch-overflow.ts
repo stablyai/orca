@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/external-changes/editor-external-watch-path-index'
 import {
@@ -105,6 +106,28 @@ function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternal
   }
 }
 
+const openFilesByWorktree = new WeakMap<readonly OpenFile[], Map<string, OpenFile[]>>()
+
+function openFilesForWorktree(
+  openFiles: readonly OpenFile[],
+  worktreeId: string
+): readonly OpenFile[] {
+  let byWorktree = openFilesByWorktree.get(openFiles)
+  if (!byWorktree) {
+    byWorktree = new Map()
+    for (const file of openFiles) {
+      const list = byWorktree.get(file.worktreeId)
+      if (list) {
+        list.push(file)
+      } else {
+        byWorktree.set(file.worktreeId, [file])
+      }
+    }
+    openFilesByWorktree.set(openFiles, byWorktree)
+  }
+  return byWorktree.get(worktreeId) ?? []
+}
+
 /** Overflow reloads clean workspace tabs; reconnect resync also probes deletions, while event-storm overflow avoids per-tab probe fan-out. */
 export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync: boolean): void {
   if (resync) {
@@ -113,9 +136,8 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
   }
   const state = useAppStore.getState()
   const probes: EditTabProbe[] = []
-  for (const file of state.openFiles) {
+  for (const file of openFilesForWorktree(state.openFiles, target.worktreeId)) {
     if (
-      file.worktreeId !== target.worktreeId ||
       getOpenFileRuntimeOwner(file) !== (target.runtimeEnvironmentId ?? null) ||
       !isExternalReloadableEditorTab(file)
     ) {
@@ -199,13 +221,13 @@ async function settleEditTabProbes(
   settle: (live: OpenFile, row: PathExistenceResult | undefined, probe: EditTabProbe) => void
 ): Promise<void> {
   const results = await probeEditTabs(target, probes)
-  const openFiles = useAppStore.getState().openFiles
+  const openFilesById = openFileIndex(useAppStore.getState().openFiles)
   probes.forEach((probe, index) => {
     if (probeGenerationByFileId.get(probe.fileId) !== probe.generation) {
       return
     }
     probeGenerationByFileId.delete(probe.fileId)
-    const live = openFiles.find((file) => file.id === probe.fileId)
+    const live = openFilesById.get(probe.fileId)
     if (live) {
       settle(live, results?.[index], probe)
     }

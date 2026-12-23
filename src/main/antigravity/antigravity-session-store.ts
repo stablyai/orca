@@ -9,6 +9,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { nativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
+import { KEYRING_MARKER, keepAgySessionKeyringFallback } from './agy-credential-presence'
+import { KEYRING_FALLBACK_FUTURE_SKEW_MS } from './native-credential-backend'
 import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
 import { antigravitySessionSlotsRoot } from './agy-stranded-login'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
@@ -19,10 +21,15 @@ import {
   removeStagedMigrationFiles,
   stageAntigravitySessionMigration
 } from './antigravity-session-migration'
+import {
+  findAntigravitySlotForConversation,
+  hasCommittedAntigravityConversationDb,
+  isAntigravityConversationOwnedOrUnknown,
+  withAntigravitySlotTurn,
+  withAntigravitySlotTurns
+} from './antigravity-session-slot-lookup'
 
-const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
 const FB = ['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EACCES'] as const
-const slotTurns = new Map<string, Promise<unknown>>()
 const hasCode = (e: unknown, ...c: readonly string[]) =>
   typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
 const ignore =
@@ -94,8 +101,8 @@ async function syncCopy(
   plat: NodeJS.Platform,
   keepTime = false
 ): Promise<void> {
-  const st = await statSafe(fs.stat(src))
-  if (!st?.isFile()) {
+  const st = await statSafe(keepTime ? fs.lstat(src) : fs.stat(src))
+  if (!st?.isFile() || (keepTime && Date.now() - st.mtimeMs < -KEYRING_FALLBACK_FUTURE_SKEW_MS)) {
     return fs.rm(dst, { force: true })
   }
   const cur = await statSafe(fs.lstat(dst))
@@ -117,18 +124,7 @@ async function syncCopy(
   }
 }
 
-export function withAntigravitySlotTurn<T>(slotDir: string, run: () => Promise<T>): Promise<T> {
-  const key = resolve(slotDir)
-  const next = (slotTurns.get(key) ?? Promise.resolve()).then(run, run)
-  slotTurns.set(key, next)
-  return next.finally(() => {
-    if (slotTurns.get(key) === next) {
-      slotTurns.delete(key)
-    }
-  })
-}
-
-export { antigravitySessionSlotsRoot }
+export { antigravitySessionSlotsRoot, withAntigravitySlotTurn }
 
 export const antigravitySessionSlotDir = (dataDirectory: string, sessionId: string) =>
   join(antigravitySessionSlotsRoot(dataDirectory), nativeChatScratchFolderName(sessionId))
@@ -180,7 +176,7 @@ async function sweepStaleAntigravityMigrations(
   }
 }
 
-export function prepareAntigravitySessionStore(input: {
+export async function prepareAntigravitySessionStore(input: {
   dataDirectory: string
   sessionId: string
   geminiDir: string
@@ -196,6 +192,7 @@ export function prepareAntigravitySessionStore(input: {
   moveSource?: boolean
   assertCurrent?: () => void
   platform?: NodeJS.Platform
+  isConversationOwnedByOtherChat?: (convId: string) => boolean
 }): Promise<{
   slotDir: string
   commitMigration?: () => Promise<void>
@@ -207,6 +204,23 @@ export function prepareAntigravitySessionStore(input: {
     input.sessionId,
     input.geminiDir
   )
+  const isOwnedElsewhere =
+    input.isConversationOwnedByOtherChat ??
+    ((id: string) =>
+      isAntigravityConversationOwnedOrUnknown(id, input.dataDirectory, input.sessionId))
+  const canAdoptFromSlot = async (id: string) =>
+    !(await isOwnedElsewhere(id)) &&
+    !(await hasCommittedAntigravityConversationDb(slotDir, id)) &&
+    !(await hasCommittedAntigravityConversationDb(input.canonicalAppDataDir, id))
+  const preSlotSource =
+    input.resumeNativeId && !input.sourceSlotDir && (await canAdoptFromSlot(input.resumeNativeId))
+      ? await findAntigravitySlotForConversation(input.dataDirectory, input.resumeNativeId, {
+          userHome: input.userHome,
+          platform: plat,
+          excludeSlotDir: slotDir,
+          assertCurrent: input.assertCurrent
+        })
+      : null
   const run = async () => {
     input.assertCurrent?.()
     await fs.mkdir(join(slotDir, 'conversations'), { recursive: true, mode: 0o700 })
@@ -261,13 +275,24 @@ export function prepareAntigravitySessionStore(input: {
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
     }
-    await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), plat, true).catch(
-      () => undefined
-    )
+    if (!login || !(await keepAgySessionKeyringFallback(input, slotDir).catch(() => false))) {
+      await syncCopy(join(canon, KEYRING_MARKER), join(slotDir, KEYRING_MARKER), plat, true).catch(
+        () => undefined
+      )
+    }
     if (input.clearOverrideAuthState) {
       await clearStaleAgyOverrideAuthStateAt(join(slotDir, 'cache', 'acp-auth-state.json'))
     }
-    const [srcDir, move] = [input.sourceSlotDir ?? canon, input.moveSource ?? !input.sourceSlotDir]
+    const usePreSlot = Boolean(
+      preSlotSource &&
+      input.resumeNativeId &&
+      (await canAdoptFromSlot(input.resumeNativeId)) &&
+      (await hasCommittedAntigravityConversationDb(preSlotSource, input.resumeNativeId))
+    )
+    const [srcDir, move] = [
+      input.sourceSlotDir ?? (usePreSlot ? preSlotSource! : canon),
+      input.moveSource ?? !input.sourceSlotDir
+    ]
     if (move) {
       await sweepStaleAntigravityMigrations(
         srcDir,
@@ -290,5 +315,5 @@ export function prepareAntigravitySessionStore(input: {
       ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
       : { slotDir }
   }
-  return withAntigravitySlotTurn(slotDir, run)
+  return withAntigravitySlotTurns(preSlotSource ? [preSlotSource, slotDir] : [slotDir], run)
 }

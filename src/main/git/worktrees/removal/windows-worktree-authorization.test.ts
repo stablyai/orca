@@ -1,6 +1,6 @@
 import { lstatSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   throwIfSignalAborted,
@@ -55,6 +55,7 @@ vi.mock('./worktree-removal-preflight', () => ({ assertWorktreeCleanForRemoval: 
 
 import {
   authorizeUnregisteredWindowsRemoval,
+  authorizeWindowsCheckout,
   removeWindowsCheckout
 } from './windows-worktree-removal'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
@@ -298,4 +299,41 @@ it('allows metadata-backed unregistered markerless cleanup on Windows without de
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
+})
+
+it('runs forced preflight only before teardown and without discardSubmoduleWork', async () => {
+  await expect(authorizeWindowsCheckout('C:/repo', root, true, {}, true)).resolves.toBe(true)
+  expect(clean).toHaveBeenCalledTimes(1)
+  expect(clean).toHaveBeenCalledWith(
+    root,
+    true,
+    expect.not.objectContaining({ discardSubmoduleWork: true }),
+    resolve(root, 'C:/repo/.git/worktrees/feature')
+  )
+
+  clean.mockClear()
+  await expect(
+    authorizeWindowsCheckout('C:/repo', root, true, { discardSubmoduleWork: true }, true)
+  ).resolves.toBe(true)
+  expect(clean).not.toHaveBeenCalled()
+
+  clean.mockClear()
+  await expect(authorizeWindowsCheckout('C:/repo', root, true, {}, false)).resolves.toBe(true)
+  expect(clean).not.toHaveBeenCalled()
+
+  clean.mockClear()
+  await expect(removeWindowsCheckout('C:/repo', root, true, {})).resolves.toBeUndefined()
+  expect(clean).not.toHaveBeenCalled()
+})
+
+it('skips forced preflight for unregistered orphaned checkouts on Windows', async () => {
+  graph.mockResolvedValue([])
+
+  await expect(authorizeWindowsCheckout('C:/repo', root, true, {}, true)).resolves.toBe(true)
+  expect(clean).not.toHaveBeenCalled()
+
+  await expect(
+    authorizeUnregisteredWindowsRemoval(false, 'C:/repo', root, true, {}, false)
+  ).resolves.toBeUndefined()
+  expect(clean).not.toHaveBeenCalled()
 })

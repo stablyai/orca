@@ -1,4 +1,3 @@
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import {
@@ -7,7 +6,10 @@ import {
   wslHostUnavailableForPhoneMessage,
   wslHostRunRefusal
 } from './wsl-host-add-admission'
-import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+import {
+  RelayedClientRefusal,
+  type RelayedClientAudience
+} from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { focusReachability } from './wsl-host-focus-reachability'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -23,6 +25,7 @@ const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
   'runtime.clientEvents.subscribe',
   'agentSession.subscribeStatus',
+  'agentSession.subscribeAvailability',
   'agentSession.subscribeTurnCompletions'
 ])
 
@@ -58,14 +61,17 @@ export function wslHostPhoneRefusal(
   reach: WslHostPhoneReach,
   distro: string,
   audience: RelayedClientAudience = 'phone'
-): RemoteRuntimeClientError {
-  return new RemoteRuntimeClientError(
+): RelayedClientRefusal {
+  // Rewordable: a grant sync's status read is shared by every client opening a link to the host.
+  return new RelayedClientRefusal(
     'remote_runtime_unavailable',
-    reach === 'stopped'
-      ? wslHostStoppedForPhoneMessage(distro, audience)
-      : reach === 'hidden'
-        ? wslHostHiddenFromPhoneMessage(distro, audience)
-        : wslHostUnavailableForPhoneMessage(distro, audience)
+    (worded) =>
+      reach === 'stopped'
+        ? wslHostStoppedForPhoneMessage(distro, worded)
+        : reach === 'hidden'
+          ? wslHostHiddenFromPhoneMessage(distro, worded)
+          : wslHostUnavailableForPhoneMessage(distro, worded),
+    audience
   )
 }
 
@@ -88,6 +94,8 @@ export class WslHostPhoneGate {
       hasServerFiles: () => boolean
       /** Wakes the host if Orca stopped it idle; false when it did not. */
       wakeIdleStopped?: (environmentId: string) => Promise<boolean>
+      /** Reconnects a host whose distro runs but whose server is down; false when it may not. */
+      reconnectRequested?: (environmentId: string) => Promise<boolean>
     }
   ) {}
 
@@ -96,7 +104,9 @@ export class WslHostPhoneGate {
     environmentId: string,
     wake: PhoneWake = 'never',
     /** Who a refusal is worded for: a paired desktop/web client is not the phone. */
-    audience: RelayedClientAudience = 'phone'
+    audience: RelayedClientAudience = 'phone',
+    /** Its client says a person asked. Only a claim, so it allows no more than a no-boot reconnect. */
+    personAsked = false
   ): Promise<void> {
     const record = (await this.host.records()).find(
       (entry) => entry.environmentId === environmentId
@@ -127,6 +137,12 @@ export class WslHostPhoneGate {
     if (reachability === 'available') {
       this.confirmedStops.delete(environmentId)
       return
+    }
+    if (reachability === 'unreachable' && personAsked && wake !== 'never') {
+      if (await this.host.reconnectRequested?.(environmentId)) {
+        this.confirmedStops.delete(environmentId)
+        return
+      }
     }
     const current = this.statusOf(environmentId)
     // Why: a read can be shared with one begun before a ready status, so it never outranks ready.

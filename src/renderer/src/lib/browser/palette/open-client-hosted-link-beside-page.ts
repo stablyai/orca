@@ -1,5 +1,4 @@
 import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
-import { createWebRuntimeSessionBrowserTabOnHost } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { useAppStore } from '@/store/index'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { findPage, findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
@@ -21,6 +20,9 @@ export async function createClientHostedTabBesideBrowserPage(args: {
   placementPreference?: 'auto' | 'client'
   onOpened?: (pageId: string) => void
 }): Promise<{ browserPageId: string; worktreeId: string }> {
+  // Loaded before reading the source page so creation sees the store as it is once ready.
+  const { createWebRuntimeSessionBrowserTabOnHost } =
+    await import('@/runtime/browser/creation/web-runtime-browser-creation')
   const store = useAppStore.getState()
   const sourcePage = findPage(store.browserPagesByWorkspace, args.sourcePageId)
   const handle = store.remoteBrowserPageHandlesByPageId?.[args.sourcePageId]
@@ -48,7 +50,7 @@ export async function createClientHostedTabBesideBrowserPage(args: {
     {
       worktreeId,
       url: args.url,
-      ...(profileId ? { profileId } : {}),
+      profileId: profileId ?? 'default',
       ...(args.placementPreference ? { placementPreference: args.placementPreference } : {}),
       ...(sourceUnifiedTab ? { clientAfterTabId: sourceUnifiedTab.id } : {}),
       onMaterialized: (pageId) => {

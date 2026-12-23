@@ -29,7 +29,7 @@ export function transformPluginSource(relativePath: string, source: string): str
 export function transformPluginSourceWithMappings(
   relativePath: string,
   source: string
-): { code: string; mappings: string } {
+): { code: string; rawCode: string; mappings: string } {
   const result = transform(source, {
     transforms: TRANSFORMS_BY_EXTENSION[posix.extname(relativePath).toLowerCase()] ?? [],
     jsxRuntime: 'automatic',
@@ -42,6 +42,7 @@ export function transformPluginSourceWithMappings(
   })
   return {
     code: result.code + inlineSourceMap(result.sourceMap, relativePath, source),
+    rawCode: result.code,
     mappings: result.sourceMap?.mappings ?? ''
   }
 }

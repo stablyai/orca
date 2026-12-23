@@ -74,8 +74,10 @@ export class EmulatorSessionRegistry {
     return toSessionInfo(session)
   }
 
-  hasActiveWorktreeForSession(key: string): boolean {
-    return [...this.activeByWorktree.values()].some((activeKey) => activeKey === key)
+  hasActiveWorktreeForSession(key: string, exceptWorktreeId?: string): boolean {
+    return [...this.activeByWorktree].some(
+      ([worktreeId, activeKey]) => activeKey === key && worktreeId !== exceptWorktreeId
+    )
   }
 
   /** One row per worktree's live session; a shared device appears once per worktree. */
