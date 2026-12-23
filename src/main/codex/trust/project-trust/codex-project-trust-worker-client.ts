@@ -142,7 +142,10 @@ export async function grantCodexProjectTrustOffMain(
  * not fail over a config file it cannot read — the record is kept so a later
  * pass retries. Resolves once every touched file has been written.
  */
-export async function removeOrcaCreatedProjectTrustEntries(projectPath: string): Promise<void> {
+export async function removeOrcaCreatedProjectTrustEntries(
+  projectPath: string,
+  stillRemoved?: () => Promise<boolean>
+): Promise<void> {
   let configFiles: string[]
   try {
     const listed = await request((id, ledgerPath) => ({
@@ -160,6 +163,9 @@ export async function removeOrcaCreatedProjectTrustEntries(projectPath: string):
   for (const configPath of configFiles) {
     await runExclusivelyForCodexTrustConfig(configPath, async () => {
       try {
+        if (stillRemoved && !(await stillRemoved())) {
+          return
+        }
         await request((id, ledgerPath) => ({
           id,
           kind: 'removeOwned',
@@ -178,10 +184,16 @@ export async function removeOrcaCreatedProjectTrustEntries(projectPath: string):
  * Removes the Antigravity `trustedWorkspaces` entries Orca created for `workspacePath`, on the
  * worker and inside the queue Antigravity grants use, so neither overwrites the other. Never throws.
  */
-export function removeOrcaCreatedAntigravityTrustOffMain(workspacePath: string): Promise<void> {
+export function removeOrcaCreatedAntigravityTrustOffMain(
+  workspacePath: string,
+  stillRemoved?: () => Promise<boolean>
+): Promise<void> {
   const ledgerPath = getAntigravityTrustLedgerPath()
   return runExclusivelyForCodexTrustConfig(ledgerPath, async () => {
     try {
+      if (stillRemoved && !(await stillRemoved())) {
+        return
+      }
       await request((id) => ({ id, kind: 'removeAntigravityOwned', workspacePath, ledgerPath }))
     } catch (error) {
       console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)

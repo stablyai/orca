@@ -20,14 +20,17 @@ import {
  * Errors degrade to a warning: an unwritable config must not fail an accepted
  * removal, and the ownership record stays for a later pass.
  */
-export function dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId: string): Promise<void> {
+export function dropOrcaCreatedAgentTrustForRemovedWorktree(
+  worktreeId: string,
+  stillRemoved?: () => Promise<boolean>
+): Promise<void> {
   const worktreePath = splitWorktreeId(worktreeId)?.worktreePath
   if (!worktreePath || worktreePath.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)) {
     return Promise.resolve()
   }
   return Promise.all([
-    removeOrcaCreatedAntigravityTrustOffMain(worktreePath),
-    removeOrcaCreatedProjectTrustEntries(worktreePath).catch((error) => {
+    removeOrcaCreatedAntigravityTrustOffMain(worktreePath, stillRemoved),
+    removeOrcaCreatedProjectTrustEntries(worktreePath, stillRemoved).catch((error) => {
       console.warn('[codex-config] Failed to drop an Orca-created project trust entry:', error)
     })
   ]).then(() => undefined)

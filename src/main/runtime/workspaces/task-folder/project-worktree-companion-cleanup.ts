@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { isMissingGitAdminEntry } from '../../../../shared/git/metadata/git-common-directory'
-import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../removal/worktree-removal-agent-trust-cleanup'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -116,16 +115,11 @@ export async function cleanupStoredWorktreeCompanions(
     }
   }).catch(async (error: unknown) => {
     // Companion cleanup can fail after the primary checkout is gone, before the metadata purge.
-    const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
-    if (
-      (!owner || owner === hostId) &&
-      (await guardWslUncPathAccess(anchorCheckoutPath, () => fs.lstat(anchorCheckoutPath)).then(
-        () => false,
-        isMissingGitAdminEntry
-      ))
-    ) {
-      await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId)
-    }
+    await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId, async () => {
+      const absent = (await readCheckoutRootState(anchorCheckoutPath)).kind === 'absent'
+      const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
+      return absent && (!owner || owner === hostId)
+    })
     throw error
   })
 }

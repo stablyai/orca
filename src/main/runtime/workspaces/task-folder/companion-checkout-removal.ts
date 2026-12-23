@@ -49,7 +49,11 @@ async function saveDetachedCommits(
   const head = await readHead()
   const wslDistro = parseWslUncPath(sourcePath)?.distro ?? localGitRuntimeDistro(sourcePath)
   const gitOptions = wslDistro ? { wslDistro } : {}
-  let saved = head
+  function verifyHead(current: string) {
+    if (current !== head) {
+      throw new Error('Companion HEAD changed while saving commits')
+    }
+  }
   if (head) {
     // Source members may name a subdirectory. Only Git can resolve it reliably.
     const [source, checkout] = await Promise.all([
@@ -82,11 +86,9 @@ async function saveDetachedCommits(
       )
     }
     const detached = await readDetachedHeadBeforeRemoval(checkoutPath, head, gitOptions)
+    verifyHead(detached.head)
     await preserveDetachedHeadBeforeWorktreeRemoval(sourcePath, checkoutPath, detached, gitOptions)
-    saved = detached.head
   }
   // Git cannot compare and remove atomically. Check again after saving the branch.
-  if ((await readHead()) !== saved) {
-    throw new Error('Companion HEAD changed while saving commits')
-  }
+  verifyHead(await readHead())
 }
