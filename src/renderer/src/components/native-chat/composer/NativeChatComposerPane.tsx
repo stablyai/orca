@@ -12,7 +12,7 @@ import { useNativeChatComposerRecall } from '../drafts/use-native-chat-composer-
 import { useNativeChatLaunchDraftAdoption } from '../drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatComposerMentions } from '../native-chat-composer-room'
 import { NativeChatComposerRoomProvider } from '../NativeChatComposerRoomProvider'
-import { NativeChatComposerDetails } from './controls/NativeChatComposerDetails'
+import { NativeChatComposerDetails, useWorkspaceProps } from './controls/NativeChatComposerDetails'
 import { NativeChatComposerField } from './editor/NativeChatComposerField'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
@@ -322,11 +322,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       resolveTarget
     })
 
+    const open = mentions.autocomplete.mode !== 'none'
+    const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, open)
+
     const sendDraft: typeof send = (intent) => (up.clearRefusals(), send(intent))
     const handleKeyDown = useNativeChatComposerKeyDown({
       inputRef: textareaRef,
       autocomplete: mentions.autocomplete,
-      mentionFiles: mentions.mentionFiles,
+      mentionFiles: mentions.listed,
       completeMention: mentions.chooseMention,
       mentionKey: mentions.handleKey,
       activeSuggestion,
@@ -344,13 +347,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
       alternateSend: sendButton.alternateSend,
+      chordHold: steerChord.hold,
       setActiveSuggestion: picker.navigateSuggestion,
       setDraft,
       setCaret
     })
-
-    const open = mentions.autocomplete.mode !== 'none'
-    const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, open)
 
     const draftEvents = useNativeChatDraftEvents({
       draft,
@@ -362,7 +363,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = { terminalTabId, structuredTransport, isWorking }
+    const workspace = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
@@ -406,8 +407,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
             onAttach={fileDrops.pickAttachments}
-            onSend={sendDraft}
-            steerPreview={steerChord.preview}
+            {...{ onSend: sendDraft, steerPreview: steerChord.preview }}
             onSteerPreview={steerChord.runPreview}
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}

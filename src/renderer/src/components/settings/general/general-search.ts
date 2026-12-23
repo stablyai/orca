@@ -1,5 +1,6 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
+import { getSettingsFileSearchEntry } from './settings-file-search'
 import { getGeneralSubPageTitle } from './general-sub-pages'
 import { GENERAL_SETTING_ANCHORS, generalSetting } from './general-setting-anchors'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -223,6 +224,7 @@ export function getGeneralUpdateSearchEntries(
 type GeneralPaneSearchOptions = GeneralUpdateSearchOptions & {
   includeProjectRuntime?: boolean
   includeDefaultWorktreeHost?: boolean
+  includeSettingsFile?: boolean
 }
 
 export function getGeneralPaneSearchEntries(
@@ -239,6 +241,9 @@ export function getGeneralPaneSearchEntries(
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
     ...getGeneralEditorSearchEntries(),
     ...getGeneralCliSearchEntries(),
+    ...(options.includeSettingsFile && !isWebClientLocation()
+      ? [getSettingsFileSearchEntry()]
+      : []),
     ...getGeneralUpdateSearchEntries(options),
     ...getGeneralSupportSearchEntries()
   ]
@@ -272,8 +277,9 @@ export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
 /** The card's own name and its old About name; a match on these shows every update row. */
 export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => [
   {
-    title: translate('settings.general.about.title', 'Orca Updates'),
+    title: translate('settings.general.about.title', 'Updates'),
     keywords: [
+      ...translateSearchKeyword('settings.general.search.keywords.orcaUpdates', 'Orca Updates'),
       ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
       ...translateSearchKeyword('settings.general.search.keywords.aboutTitle', 'About'),
       ...translateSearchKeyword('settings.general.search.keywords.update', 'update'),

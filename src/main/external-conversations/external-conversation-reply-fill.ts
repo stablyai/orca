@@ -182,6 +182,8 @@ export function conversationReplyFill(
     const claimedHere = (row: JournalConnectorReplyRow) =>
       row.claimMessageId !== undefined &&
       agentJournalSubmissionKey(row.claimMessageId) === turn.openerItemId
+    const cutHere = ({ fill, cut }: JournalConnectorReplyRow) =>
+      !fill && cut?.kind === 'usage_limit' && cut.turnId === turn.turnItemId
     const own = rows.filter(
       (row) => !row.fill && (claimedHere(row) || (row.claimMessageId === undefined && !row.cut))
     )
@@ -189,8 +191,11 @@ export function conversationReplyFill(
       return { covered, paused: false }
     }
     const paused =
-      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit' && own.length > 0
-        ? await pause?.(turn, own)
+      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit'
+        ? own.length > 0
+          ? await pause?.(turn, own)
+          : // Recovery recorded this turn's pause first.
+            rows.some((row) => cutHere(row) && row.claimMessageId === undefined) && {}
         : false
     if (paused) {
       return { covered, paused: true, ...paused }
