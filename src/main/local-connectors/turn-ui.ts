@@ -108,7 +108,8 @@ export class LocalTurnUi<M, R = string> {
       slot.statusRef ??= await this.opts.postStatus?.(slot)
       await this.persist(slot)
     } finally {
-      slot.held = false
+      // One that could not be posted is tried again at the next step.
+      slot.held = slot.statusRef === undefined
       this.opening.delete(slot)
     }
     if (!slot.active) {

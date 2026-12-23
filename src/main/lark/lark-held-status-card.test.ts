@@ -14,7 +14,8 @@ import { larkConversationExternalId, larkReplyAccount } from './lark-message-tex
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const EXT = larkConversationExternalId(APP_SCOUT, 'omt_alpha')
 const conversation = { source: 'lark' as const, externalId: EXT }
-const WORKING = 'Working…'
+// Only a live status card carries it.
+const STOP = '"action":"stop"'
 
 describe('Lark messages without a mention (real service, messages in, cards and posts out)', () => {
   const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
@@ -123,7 +124,7 @@ describe('Lark messages without a mention (real service, messages in, cards and 
         const shown = op.content ?? ''
         return op.kind === 'delete'
           ? 'delete'
-          : `${op.kind}:${shown.includes(WORKING) ? 'card' : 'other'}`
+          : `${op.kind}:${shown.includes(STOP) ? 'card' : 'other'}`
       })
     const said = (words: string) => server.ops.slice(from).some((op) => op.content?.includes(words))
     return { ask, step, emit, end, restart, ops, said, server }
@@ -161,7 +162,7 @@ describe('Lark messages without a mention (real service, messages in, cards and 
     t.step('Running tests')
     t.step('Running more tests')
     await vi.waitFor(() => expect(t.ops()).toEqual(['reply:card']))
-    expect(t.said('"action\\":\\"stop') || t.said('"action":"stop"')).toBe(true)
+    expect(t.said('Running more tests')).toBe(true)
     await t.end(['om_1'], { outcome: 'answered', prose: 'All pass.' })
     expect(t.ops().filter((op) => op === 'reply:card')).toHaveLength(1)
     expect(t.ops()).not.toContain('delete')
@@ -183,6 +184,22 @@ describe('Lark messages without a mention (real service, messages in, cards and 
     })
     await vi.waitFor(() => expect(t.said('Which colour?')).toBe(true))
     expect(t.ops()[0]).toBe('reply:card')
+  })
+
+  it('posts no question that was answered in Orca while its held card was still being posted', async () => {
+    const t = await followedTopic()
+    await t.ask('om_1', 'pick a colour')
+    const prompt = {
+      kind: 'question',
+      promptId: 'p1',
+      question: 'Which colour?',
+      options: [{ id: 'a', label: 'Blue' }]
+    }
+    t.emit({ kind: 'prompt', prompt })
+    t.emit({ kind: 'prompt', prompt, answered: true, answeredWith: 'Blue' })
+    await vi.waitFor(() => expect(t.ops()).toEqual(['reply:card']))
+    await t.end(['om_1'], { outcome: 'answered', prose: 'Blue it is.' })
+    expect(t.said('Which colour?')).toBe(false)
   })
 
   it('shows the card at once when a mention joins a held turn, and ends both messages', async () => {

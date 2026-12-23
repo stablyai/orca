@@ -23,26 +23,30 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-/** Follows a turn's start and end; a held card shows at its first tool call or question. */
-export async function trackLarkTurn(turnUi: LarkTurnUi, event: ConversationEvent): Promise<void> {
+/** Follows a turn's start and end. A question shows a held card without waiting for it, so an answer
+ *  arriving meanwhile still finds the question registered. */
+export function trackLarkTurn(turnUi: LarkTurnUi, event: ConversationEvent): void {
   const { externalId } = event.conversation
   if (event.kind === 'turn-started') {
     turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     noteLarkTurn(externalId, event, turnUi.turns.get(externalId))
-  } else if (event.kind === 'activity' || (event.kind === 'prompt' && !event.answered)) {
-    await turnUi.show(externalId)
+  } else if (event.kind === 'prompt' && !event.answered) {
+    void turnUi.show(externalId)
   } else if (event.kind === 'unlinked') {
     turnUi.turns.get(externalId)?.forEach((s) => clearTrailingPatchTimer(s.meta))
   }
 }
 
-function liveActivityRenderState(turn: LarkTurnActivityState): { statusText: string; key: string } {
+export function liveActivityRenderState(turn: LarkTurnActivityState): {
+  statusText: string
+  key: string
+} {
   const statusText = turn.currentActivity || LARK_WORKING_STATUS_TEXT
   const planMarkdown = turn.planSteps?.length ? formatPlanStepsMarkdown(turn.planSteps) : ''
   return { statusText, key: `${statusText}\0${planMarkdown}` }
 }
 
-function buildLiveActivityCard(
+export function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
   statusText: string,

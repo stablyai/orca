@@ -266,7 +266,7 @@ export class LarkBridge {
     if (!parsed) {
       return
     }
-    await trackLarkTurn(this.turnUi, event)
+    trackLarkTurn(this.turnUi, event)
     const client = this.deps.getClient(parsed.appId)
     if (
       client &&
@@ -298,6 +298,8 @@ export class LarkBridge {
         isWatching: () => this.unwatch !== null,
         patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, stateStore, id, msgId, card)
       })
+      // Recorded above first, so a held card opens with the step that shows it.
+      await this.turnUi.show(externalId)
       return
     }
     if (event.kind === 'turn-ended') {

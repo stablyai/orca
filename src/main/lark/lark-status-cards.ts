@@ -1,13 +1,17 @@
 // Lark adapter over shared LocalTurnUi: Working/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
-import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
+import {
+  INITIAL_STATUS_KEY,
+  buildLiveActivityCard,
+  clearTrailingPatchTimer,
+  liveActivityRenderState
+} from './lark-activity-patch'
 import {
   deliverLarkMessage,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
-import { LARK_WORKING_STATUS_TEXT, buildStatusCard } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -54,15 +58,8 @@ export function createLarkTurnUi(p: {
     onSlotStop: (s) => clearTrailingPatchTimer(s.meta),
     postStatus: async (s) => {
       const client = getClient(s.accountId)
-      const card = buildStatusCard({
-        statusText: LARK_WORKING_STATUS_TEXT,
-        canStop: true,
-        stopValue: {
-          action: 'stop',
-          externalId: s.externalId,
-          ...(s.turnId !== undefined ? { turnId: String(s.turnId) } : {})
-        }
-      })
+      const { statusText, key } = liveActivityRenderState(s.meta)
+      const card = buildLiveActivityCard(s.meta, s.externalId, statusText, s.turnId)
       const messageId = client
         ? (
             await deliverLarkMessage(client, s.meta, 'interactive', card, {
@@ -71,7 +68,7 @@ export function createLarkTurnUi(p: {
           )?.messageId
         : undefined
       if (messageId) {
-        s.meta.lastPatchedKey = INITIAL_STATUS_KEY
+        s.meta.lastPatchedKey = key
       }
       return messageId
     },
