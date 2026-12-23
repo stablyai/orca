@@ -29,7 +29,9 @@ export const reviewTerminalSendRun = bindDeferredRpcOperation(
   })
 )
 
-// A refusal (an older host, a sleeping agent) shows no question, so the send still goes there.
+// Outlasts the host's own 2 s screen read, so a slow answer still counts.
+const AWAITS_ANSWER_TIMEOUT_MS = 5_000
+
 const reviewTerminalAwaitsAnswerRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'terminal.review-agent-awaits-answer',
@@ -40,13 +42,22 @@ const reviewTerminalAwaitsAnswerRead = bindDeferredRpcOperation(
   })
 )
 
+/** Only the host's word holds a send back: a refusal, timeout or unreadable reply lets it go. */
 export async function reviewTerminalAwaitsAnswer(
   client: Parameters<typeof reviewTerminalAwaitsAnswerRead.request>[0],
   terminal: string
 ): Promise<boolean> {
-  const response = await reviewTerminalAwaitsAnswerRead.request(client, { terminal })
-  const read = reviewTerminalAwaitsAnswerRead.interpret(response)
-  return read.accepted && read.value
+  try {
+    const response = await reviewTerminalAwaitsAnswerRead.request(
+      client,
+      { terminal },
+      { timeoutMs: AWAITS_ANSWER_TIMEOUT_MS, budgetSpansConnect: true }
+    )
+    const read = reviewTerminalAwaitsAnswerRead.interpret(response)
+    return read.accepted && read.value
+  } catch {
+    return false
+  }
 }
 
 // This reader needs sendable terminal tabs; file-only and whole-snapshot readers cannot replace it.

@@ -200,3 +200,31 @@ it('types nothing and keeps the note unsent until the agent’s question is answ
   })
   expect(saved.map(sentIds)).toEqual([['first']])
 })
+
+it.each<[string, () => RpcResponse]>([
+  [
+    'the status request times out',
+    () => {
+      throw new Error('Request timed out: terminal.agentStatus')
+    }
+  ],
+  ['the status reply is unreadable', () => ({ id: 'r', ok: true, result: 'busy' })],
+  [
+    'the terminal is a plain shell',
+    () => ({
+      id: 'r',
+      ok: true,
+      result: { agentStatus: { handle: 't1', isRunningAgent: false, status: null } }
+    })
+  ]
+])('still sends the note when %s', async (_case, readAgentStatus) => {
+  const { client, saved, send } = renderSendActions({ readAgentStatus })
+  await act(async () => {
+    void send('t1', [note('first')])
+  })
+  expect(client.requests.map(({ method }) => method)).toEqual(['terminal.send'])
+  await act(async () => {
+    client.requests[0].resolve(ACCEPTED)
+  })
+  expect(saved.map(sentIds)).toEqual([['first']])
+})
