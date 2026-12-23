@@ -1,6 +1,4 @@
-import { protocol } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
 import {
   filePreviewForPath,
   isDocumentPreview,
@@ -47,12 +45,6 @@ import {
 } from './preview-grant-registry'
 
 export { revokeRemoteFilePreviewGrants } from './preview-grant-registry'
-
-export const MEDIA_PREVIEW_CUSTOM_SCHEME: Electron.CustomScheme = {
-  scheme: MEDIA_PREVIEW_SCHEME,
-  // No fetch or CORS: only <img>/<video>/<audio> elements load these URLs; PDF ranges go over IPC.
-  privileges: { standard: true, secure: true, stream: true }
-}
 
 /**
  * A local file as an `orca-media://` URL its viewer reads by range: audio and video always,
@@ -240,8 +232,4 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
   } catch {
     return new Response(null, { status: 404 })
   }
-}
-
-export function installMediaPreviewProtocolHandler(): void {
-  protocol.handle(MEDIA_PREVIEW_SCHEME, handleMediaPreviewRequest)
 }

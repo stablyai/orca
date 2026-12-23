@@ -135,7 +135,7 @@ export function useFileExplorerTreeLoadEffects({
     runtimeEnvironmentIdOrLocalUnlessTwin(s, workspaceKey)
   )
   const retryAfterContactRef = useRef(() => {})
-  const retryOnDistroRunningRef = useRef<(distro: string) => void>(() => {})
+  const retryOnDistroRunningRef = useRef<(distro: string | null) => void>(() => {})
   // Kept current from an effect, not render; the subscription below outlives renders.
   useEffect(() => {
     retryAfterContactRef.current = () => {
@@ -148,7 +148,7 @@ export function useFileExplorerTreeLoadEffects({
         visibleFilesWorktreePath &&
         rootError &&
         explorerWaitsOnDistro(visibleFilesWorktreePath, rootError, distro) &&
-        !isFileExplorerRootFreshOrWaking(visibleFilesWorktreePath)
+        (distro === null || !isFileExplorerRootFreshOrWaking(visibleFilesWorktreePath))
       ) {
         resetAndLoad()
       }
@@ -163,11 +163,29 @@ export function useFileExplorerTreeLoadEffects({
     )
   }, [runtimeEnvironmentId])
   // A WSL distro that refused a read as stopped now runs, however it started: relist a failed root,
-  // unless a user act's read of it is in flight or it just listed (Retry's result stands).
-  useEffect(
-    () => subscribeWslDistroRunning((distro) => retryOnDistroRunningRef.current(distro)),
-    []
-  )
+  // unless a user act's read of it is in flight or it just listed (Retry's result stands). A backend
+  // restart always re-asks any refused root so the replacement backend arms its wait.
+  useEffect(() => {
+    let restartQueued = false
+    const onSignal = (distro: string | null): void => {
+      if (distro === null) {
+        if (restartQueued) {
+          return
+        }
+        restartQueued = true
+        queueMicrotask(() => {
+          restartQueued = false
+        })
+      }
+      retryOnDistroRunningRef.current(distro)
+    }
+    const stopRunning = subscribeWslDistroRunning(onSignal)
+    const stopReady = window.api?.agentStatus?.onBackendReady?.(() => onSignal(null))
+    return () => {
+      stopRunning()
+      stopReady?.()
+    }
+  }, [])
 
   useEffect(() => {
     if (
@@ -250,9 +268,9 @@ export function useFileExplorerTreeLoadEffects({
 }
 
 /** Only the distro that refused this root, or that it lives on, may reset its error (STA-25107). */
-function explorerWaitsOnDistro(root: string, rootError: string, distro: string): boolean {
-  return (
-    wslNotRunningRefusalDistro(rootError) === distro ||
-    parseWslUncPath(root)?.distro.toLowerCase() === distro
-  )
+function explorerWaitsOnDistro(root: string, rootError: string, distro: string | null): boolean {
+  const refused = wslNotRunningRefusalDistro(rootError)
+  return distro === null
+    ? refused !== null
+    : refused === distro || parseWslUncPath(root)?.distro.toLowerCase() === distro
 }

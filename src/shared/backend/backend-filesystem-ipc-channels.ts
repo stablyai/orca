@@ -4,6 +4,40 @@ export const FILESYSTEM_WATCHER_CHANNELS = ['fs:watchWorktree', 'fs:unwatchWorkt
 
 export const FILE_WATCH_CHANNELS = ['fs:watchFile', 'fs:unwatchFile'] as const
 
+export const FILESYSTEM_READ_CHANNELS = [
+  'fs:readFileChunk',
+  'fs:readDir',
+  'fs:readFile',
+  'fs:readPreviewRange',
+  'fs:grantRuntimeFilePreview',
+  'fs:listMarkdownDocuments',
+  'fs:stat',
+  'fs:findSymlinkBelowRoot',
+  'fs:resolveSymlinkedFiles',
+  'fs:pathsExist',
+  'fs:pathExists',
+  'fs:saveConvertedImage',
+  'fs:discardConvertedImages'
+] as const
+
+export const FILESYSTEM_SEARCH_CHANNELS = ['fs:listFiles', 'fs:cancelListFiles'] as const
+
+export const FILESYSTEM_CONTENT_SEARCH_CHANNELS = ['fs:search', 'fs:cancelSearch'] as const
+
+export const LOCAL_LOG_TAIL_CHANNELS = [
+  'fs:readLocalLogTail',
+  'fs:startLocalLogTail',
+  'fs:stopLocalLogTail'
+] as const
+
+/** All 20 local/WSL read, search, media preview grant, and log tail invoke channels. */
+export const BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS = [
+  ...FILESYSTEM_READ_CHANNELS,
+  ...FILESYSTEM_SEARCH_CHANNELS,
+  ...FILESYSTEM_CONTENT_SEARCH_CHANNELS,
+  ...LOCAL_LOG_TAIL_CHANNELS
+] as const
+
 export const FILESYSTEM_GIT_STATUS_CHANNELS = [
   'git:status',
   'git:cancelStatus',
@@ -93,16 +127,18 @@ export const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_GIT_URL_CHANNELS
 ] as const
 
-/** Filesystem invoke channels currently owned by the desktop backend (watchers and Git). */
+/** Filesystem invoke channels currently owned by the desktop backend (watchers, reads/search/log-tail, and Git). */
 export const BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_WATCHER_CHANNELS,
   ...FILE_WATCH_CHANNELS,
+  ...BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS,
   ...BACKEND_GIT_IPC_INVOKE_CHANNELS
 ] as const
 
-/** Sender-targeted filesystem push channels emitted by backend-owned watchers. */
+/** Sender-targeted filesystem push channels emitted by backend-owned watchers and log tails. */
 export const BACKEND_FILESYSTEM_HOST_SEND_CHANNELS = [
   'fs:changed',
   'fs:watchPaused',
-  'fs:fileChanged'
+  'fs:fileChanged',
+  'fs:localLogTailChanged'
 ] as const

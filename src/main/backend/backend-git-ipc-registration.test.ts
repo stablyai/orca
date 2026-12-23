@@ -130,7 +130,7 @@ it('runs status, diff, stage, commit, and path refusal through real ports with i
   try {
     expect(BACKEND_GIT_IPC_INVOKE_CHANNELS).toHaveLength(51)
     expect(fixture.registered).toEqual(new Set(BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS))
-    for (const laterPr of ['fs:readFile', 'fs:writeFile', 'notebook:start']) {
+    for (const laterPr of ['fs:writeFile', 'fs:downloadFile', 'notebook:start']) {
       expect(fixture.registered.has(laterPr)).toBe(false)
     }
 
