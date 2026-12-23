@@ -11,6 +11,7 @@ import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/orcad-man
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import type { readWslOrcadIncumbent } from './wsl-orcad-incumbent'
+import type { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
 
 export type WslOrcadLaunch =
   | {
@@ -35,7 +36,12 @@ export type WslOrcadLaunch =
       /** Set when `fullVersion` is the incumbent because the update must wait. */
       deferredUpdate?: WslHostDeferredUpdate
     }
-  | ({ outcome: 'deferred'; distro: string } & WslHostDeferredUpdate)
+  | ({
+      outcome: 'deferred'
+      distro: string
+      /** The incumbent could not start because the slot guard refused it; the deferral follows from that. */
+      launchBlocked?: OrcadLaunchBlockedError
+    } & WslHostDeferredUpdate)
 
 export type WslOrcadDeployOptions = {
   /** The WSL environment's id; keys host-scoped state (wake dedupe). Defaults per distro. */

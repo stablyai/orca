@@ -1,4 +1,5 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 
 type WorktreeCardTitleDisplayInput = {
   storedDisplayName: string | null | undefined
@@ -10,20 +11,9 @@ type WorktreeCardTitleDisplayInput = {
   reviewTitle?: string | null
 }
 
-function normalizeComparableTitle(value: string | null | undefined): string | null {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : null
-}
-
 function normalizeTitle(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
-  if (!trimmed) {
-    return null
-  }
-  if (/^(Loading .+|.+ details unavailable)$/i.test(trimmed)) {
-    return null
-  }
-  return trimmed
+  return trimmed ? trimmed : null
 }
 
 function isBranchTitle(
@@ -47,8 +37,8 @@ export function getWorktreeCardTitleDisplay({
   issueTitle,
   reviewTitle
 }: WorktreeCardTitleDisplayInput): string {
-  const normalizedStoredDisplayName = normalizeComparableTitle(storedDisplayName)
-  const normalizedBranchName = normalizeComparableTitle(branchName)
+  const normalizedStoredDisplayName = normalizeTitle(storedDisplayName)
+  const normalizedBranchName = normalizeTitle(branchName)
   const visibleStoredDisplayName = coerceWorktreeCardVisibleTitle(storedDisplayName)
 
   if (!normalizedBranchName) {
@@ -72,4 +62,23 @@ export function getWorktreeCardTitleDisplay({
     normalizeTitle(reviewTitle) ??
     (normalizedStoredDisplayName ? visibleStoredDisplayName : '')
   )
+}
+
+/** Under a worker line's title: its newest task, then its project and the workspace name people use elsewhere. */
+export function lineIdentityNotes({
+  visibleCardTitle: title,
+  lineTask,
+  worktree,
+  repo,
+  branch
+}: Pick<
+  WorktreeCardController,
+  'visibleCardTitle' | 'lineTask' | 'worktree' | 'repo' | 'branch'
+>): string[] {
+  const task = lineTask?.latest ?? lineTask?.title
+  const name = [title, branch].includes(worktree.displayName) ? null : worktree.displayName
+  return [
+    ...(task && task !== title ? [task] : []),
+    [repo?.displayName, name].filter(Boolean).join(' · ')
+  ].filter((note) => note !== '')
 }

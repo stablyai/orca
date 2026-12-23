@@ -8,6 +8,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useWorktreeMap } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import {
@@ -26,30 +27,27 @@ const AGENTS = getAgentCatalog().map((agent) => agent.id)
 
 /** Store-backed values shared by the page's state and action hooks. */
 export function useAutomationsPageStoreState() {
-  const repos = useAppStore((s) => s.repos)
-  const projectGroups = useAppStore((s) => s.projectGroups)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const fetchWorktrees = appStoreActions.fetchWorktrees
   const fetchRuntimeEnvironmentRepos = appStoreActions.fetchRuntimeEnvironmentRepos
   const fetchAllWorktrees = appStoreActions.fetchAllWorktrees
-  const startupWorktreeRefreshCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
-  const updateSettings = appStoreActions.updateSettings
-  const openSettingsPage = appStoreActions.openSettingsPage
-  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const startupWorktreeRefreshCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   const closeAutomationsPage = appStoreActions.closeAutomationsPage
-  const activeModal = useAppStore((s) => s.activeModal)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const activeModal = useAppStoreKey('activeModal')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const settings = useAppStore((s) => s.settings)
-  const selectedId = useAppStore((s) => s.selectedAutomationId)
+  const settings = useAppStoreKey('settings')
+  const selectedId = useAppStoreKey('selectedAutomationId')
   const setSelectedId = appStoreActions.setSelectedAutomationId
-  const pendingAutomationRunNavigation = useAppStore((s) => s.pendingAutomationRunNavigation)
+  const pendingAutomationRunNavigation = useAppStoreKey('pendingAutomationRunNavigation')
   const setPendingAutomationRunNavigation = appStoreActions.setPendingAutomationRunNavigation
   const repoMap = useRepoMap()
   const worktreeMap = useWorktreeMap()
@@ -87,9 +85,6 @@ export function useAutomationsPageStoreState() {
     fetchRuntimeEnvironmentRepos,
     fetchAllWorktrees,
     startupWorktreeRefreshCompleted,
-    updateSettings,
-    openSettingsPage,
-    openSettingsTarget,
     closeAutomationsPage,
     activeModal,
     sshConnectionStates,

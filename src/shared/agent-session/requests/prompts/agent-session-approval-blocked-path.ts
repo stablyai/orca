@@ -43,8 +43,8 @@ function drawnDetail(approval: ApprovalCardText): (string | undefined)[] {
 // Characters that usually come before a path. '/', '\' and ':' are left out so the tail of a longer path
 // ('/etc/passwd' in '/work/etc/passwd', '\Users' in 'C:\Users') never counts as shown.
 const PATH_START = /[\s'"`(=,[<>|;&@]/
-// A backslash also starts a JSON escape (`\\`, `\"`) after the escaped form.
-const PATH_END = /[\s'"`/\\]/
+// A backslash also starts a JSON escape (`\\`, `\"`) after the escaped form; shell separators end unquoted paths.
+const PATH_END = /[\s'"`/\\);|&><]/
 
 /** Whether `path` occurs in `text` as a whole path, not inside a longer one ('/srv/data' in '/srv/data-old'). */
 function containsWholePath(text: string, path: string): boolean {
