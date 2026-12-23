@@ -120,12 +120,13 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         intent: 'user'
       })
         .then((response) => {
+          const confirming = pending?.kind === 'tab' && pending.confirmingReturn
           if (!response.ok) {
-            notifyFailure()
+            // A tap on the still-visible chat cannot settle the earlier Back request.
+            notifyFailure(confirming ? options?.lateConfirmation : undefined)
           } else {
             if (
-              pending?.kind === 'tab' &&
-              pending.confirmingReturn &&
+              confirming &&
               tabSwitchSeqRef.current === switchSeq &&
               pendingSelectionRef.current === pending
             ) {
