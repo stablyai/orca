@@ -20,7 +20,7 @@ describe('ports --worktree native folder follow-up hint', () => {
           ['environment', 'build-box']
         ])
       )
-    ).rejects.toThrow('`orca ports --all --environment build-box`')
+    ).rejects.toThrow('`orca ports --all --worktree folder:folder-1 --environment build-box`')
 
     await expect(
       ports(
@@ -29,10 +29,10 @@ describe('ports --worktree native folder follow-up hint', () => {
           ['environment', 'Local']
         ])
       )
-    ).rejects.toThrow('`orca ports --all --environment local`')
+    ).rejects.toThrow('`orca ports --all --worktree folder:folder-1 --environment local`')
 
     await expect(ports(new Map([['worktree', 'folder:folder-1']]))).rejects.toThrow(
-      '`orca ports --all` to list every listener on the host.'
+      '`orca ports --all --worktree folder:folder-1` to list every listener on the host.'
     )
   })
 })

@@ -7,6 +7,7 @@ import type { WorkspacePortHostScanResult } from '../../shared/workspace/ports/w
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { printResult } from '../output/command-result-output'
 import { formatPortsScan } from './ports-format'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
@@ -121,7 +122,7 @@ async function resolvePortsTarget(
     const serverFlag = followUpServerFlag(flags)
     throw new RuntimeClientError(
       'invalid_argument',
-      `Orca does not tie ports to native folder workspaces yet. Run \`orca ports --all${serverFlag ? ` ${serverFlag}` : ''}\` to list every listener on the host.`
+      `Orca does not tie ports to native folder workspaces yet. Run \`orca ports --all --worktree ${quoteCliCommandArgument(selector)}${serverFlag ? ` ${serverFlag}` : ''}\` to list every listener on the host.`
     )
   }
   const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
