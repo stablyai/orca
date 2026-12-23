@@ -285,6 +285,15 @@ export function currentOwnerAccountsStream(environmentId: string): OwnerAccounts
   return stream ? { close: stream.close, observationRevision: stream.observationRevision } : null
 }
 
+/** Follow-up work must use the latest live observation from the connection that started the read. */
+export function currentOwnerRefreshSnapshot(
+  environmentId: string,
+  startedOn: OwnerAccountsStreamToken | null
+): ProviderAccountsSnapshot | null {
+  const stream = streams.get(environmentId)
+  return stream?.live && stream.close === startedOn?.close ? (stream.state?.snapshot ?? null) : null
+}
+
 /**
  * A direct read of the host (forced refresh) lands where every reader sees it.
  * Why the token: once that stream closed (e.g. A→B→A), the read belongs to an earlier observation.

@@ -13,6 +13,7 @@ import { loadWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/wi
 import {
   applyOwnerAccountsSnapshot,
   currentOwnerAccountsStream,
+  currentOwnerRefreshSnapshot,
   readOwnerAccounts,
   subscribeOwnerAccounts
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
@@ -382,11 +383,13 @@ it('publishes the live owner lookup atomically and drops it across stale connect
   const beforeSnapshot = currentOwnerAccountsStream(host)
   initial.onResponse(response({ type: 'snapshot', rosterRevision: 2, snapshot }))
   applyOwnerAccountsSnapshot(host, backup, beforeSnapshot)
+  expect(currentOwnerRefreshSnapshot(host, beforeSnapshot)).toEqual(snapshot)
   expect(readOwnerAccounts(host)).toMatchObject({ snapshot, failure: null, pausedAccounts: lookup })
   const lost = { code: 'connection_closed', message: 'Recoverable transport loss' }
   const beforeLoss = currentOwnerAccountsStream(host)
   initial.onError?.(lost)
   applyOwnerAccountsSnapshot(host, snapshot, beforeLoss)
+  expect(currentOwnerRefreshSnapshot(host, beforeLoss)).toBeNull()
   expect(readOwnerAccounts(host)?.failure).toBe('unreachable')
   initial.onResponse(response({ type: 'ready', snapshot: backup, switching }))
   expect(readOwnerAccounts(host)).toMatchObject({
@@ -403,6 +406,7 @@ it('publishes the live owner lookup atomically and drops it across stale connect
   expect(readOwnerAccounts(host)?.pausedAccounts).toBeUndefined()
   await vi.advanceTimersByTimeAsync(5_000)
   transport.ownerStreams[1].onResponse(ready(replacement))
+  expect(currentOwnerRefreshSnapshot(host, beforeLoss)).toBeNull()
   expect(readOwnerAccounts(host)?.pausedAccounts?.codex).toEqual(new Set(['active']))
   releaseFirst()
   expect(transport.releases).toEqual(['accounts.subscribe'])

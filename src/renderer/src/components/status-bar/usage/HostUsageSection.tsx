@@ -3,6 +3,12 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getUsageProviderAccountsSectionId } from './usage-provider-settings-target'
 import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
+import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  currentOwnerAccountsStream,
+  currentOwnerRefreshSnapshot,
+  subscribeOwnerAccounts
+} from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   accountOwnerFor,
@@ -130,11 +136,21 @@ export function HostUsageSection({
       return
     }
     refreshers.set(environmentId, async () => {
-      const reply = await refreshRemote()
-      // Closing the menu unregisters future refreshes but does not cancel this explicit request.
-      if (reply && !distro && statusBarItems.includes('claude') && needsSavedClaudeRefresh(reply)) {
-        await refreshRemote(['claude'], 'claude', { fallbackToBroad: false })
+      if (distro || !statusBarItems.includes('claude')) {
+        await refreshRemote()
+        return
       }
+      // Keep observing this host through the explicit request even if the menu closes.
+      const release = subscribeOwnerAccounts(environmentId, () => {})
+      await runWithFinally(async () => {
+        const connection = currentOwnerAccountsStream(environmentId)
+        const reply = await refreshRemote()
+        // The stream may have superseded the direct reply with a newer observation or a failure.
+        const current = reply && currentOwnerRefreshSnapshot(environmentId, connection)
+        if (current && needsSavedClaudeRefresh(current)) {
+          await refreshRemote(['claude'], 'claude', { fallbackToBroad: false })
+        }
+      }, release)
     })
     return () => {
       refreshers.delete(environmentId)
