@@ -50,7 +50,7 @@ export function createRichMarkdownHtmlSuperscriptLink(
         if (!matched) {
           return undefined
         }
-        const parsed = parseStructuredPayload(matched.value)
+        const parsed = parseHtmlSuperscriptLinkPayload(matched.value)
         if (!parsed) {
           return undefined
         }
@@ -142,7 +142,7 @@ export function createRichMarkdownHtmlSuperscriptLink(
   })
 }
 
-function parseStructuredPayload(value: string): HtmlSuperscriptLinkSource | null {
+export function parseHtmlSuperscriptLinkPayload(value: string): HtmlSuperscriptLinkSource | null {
   let candidate: unknown
   try {
     candidate = JSON.parse(value)

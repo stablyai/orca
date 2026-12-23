@@ -40,6 +40,7 @@ export function isReservedRichMarkdownTransportBody(value: string): boolean {
 export type RichMarkdownEditorCodec = {
   transport: RichMarkdownSourceTransport
   marked: typeof marked
+  hasAuthoredEnvelopes?: boolean
 }
 
 export function createRichMarkdownEditorCodec(key = createCodecKey()): RichMarkdownEditorCodec {

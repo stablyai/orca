@@ -7,7 +7,6 @@ import {
 } from '@tiptap/core'
 import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragraph'
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
-import { Code } from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
@@ -34,9 +33,6 @@ import {
   getRichMarkdownPlaceholder
 } from '../details/rich-markdown-details-extension'
 import { createMarkdownDocLink } from '../doc-links/rich-markdown-doc-link'
-import { RichMarkdownCodeBlock } from '../code-blocks/RichMarkdownCodeBlock'
-import { ReactNodeViewRenderer } from '@tiptap/react'
-import { positionStableNodeViewUpdate } from './position-stable-node-view-update'
 import { DragSelectionGuard } from './drag-selection-guard'
 import { createRichMarkdownAnnotationHighlightExtension } from '../review/rich-markdown-annotation-highlight'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
@@ -48,7 +44,7 @@ import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
-import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
+import { createRichMarkdownCodeExtensions } from '../code-blocks/rich-markdown-code-extensions'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { attachRichMarkdownImageErrorLink } from '../images/rich-markdown-image-error-link'
@@ -56,11 +52,6 @@ import {
   readRichMarkdownImageRuntimeContext,
   resolveRichMarkdownImageUrl
 } from '../images/rich-markdown-image-context'
-
-const RichMarkdownCode = Code.extend({
-  // Permit linked code labels while keeping emphasis marks excluded.
-  excludes: 'code bold italic strike underline'
-})
 
 export function createRichMarkdownExtensions({
   codec,
@@ -98,17 +89,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
-    RichMarkdownCode,
-    RichMarkdownCodeBlockLowlight.extend({
-      addNodeView() {
-        // This component never reads getPos; earlier typing must not rerender it merely by shifting its position.
-        return ReactNodeViewRenderer(RichMarkdownCodeBlock, {
-          update: positionStableNodeViewUpdate
-        })
-      }
-    }).configure({
-      defaultLanguage: null
-    }),
+    ...createRichMarkdownCodeExtensions(codec),
     RichMarkdownLink.configure({
       openOnClick: false,
       autolink: true

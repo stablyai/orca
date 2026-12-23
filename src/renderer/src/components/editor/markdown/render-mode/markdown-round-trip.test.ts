@@ -215,6 +215,13 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown('  ```ts\n  const a = 1\n  ```\n')).toBe('```ts\nconst a = 1\n```')
   })
 
+  it('keeps HTML and bracketed text literal when editing past an indented fence lookalike', () => {
+    const source = '~~~html\n    ~~~\n<b>before</b> [[ User | alias ]]\n~~~\n'
+    expect(markdownAfterTextReplace(source, 'before', 'edited')).toBe(
+      '```html\n    ~~~\n<b>edited</b> [[ User | alias ]]\n```'
+    )
+  })
+
   it('passes later fenced code through verbatim after a fence that directly follows a paragraph', () => {
     const markdown = 'Intro\n```text\na\n```\n\nBetween\n\n```java\nList<T> items;\n```\n'
     expect(encodeRawMarkdownHtmlForRichEditor(markdown, createRichMarkdownEditorCodec())).toBe(
