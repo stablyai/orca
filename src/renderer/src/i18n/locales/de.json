@@ -16342,6 +16342,7 @@
           "readyToUpdate": "Bereit zum Aktualisieren",
           "movedRepository": "Stammt aus einem anderen Repository",
           "newMcpServers": "MCP-Server",
+          "receivesHistorySelection": "Wenn du im Sitzungsverlauf „{{value0}}“ ({{value1}}) auswählst, erhält das Plugin den Agenten und die IDs der ausgewählten Sitzung",
           "replacesAction": "{{value0}} wird anstelle von Orcas {{value1}} ausgeführt",
           "readsRawBytes": "Kann jetzt Nicht-Textdateien, die geöffnet werden, lesen und ändern (z. B. Bilder)",
           "changesContentKind": "Verarbeitet geöffnete Dateien jetzt anders"

@@ -16348,6 +16348,7 @@
           "needApproval": "Onayınızı bekliyor",
           "readyToUpdate": "Güncellemeye hazır",
           "movedRepository": "Farklı bir depodan geliyor",
+          "receivesHistorySelection": "Oturum Geçmişi’nde “{{value0}}” ({{value1}}) komutunu seçtiğinizde eklenti, seçilen oturumun ajanını ve kimliklerini alır",
           "replacesAction": "Orca’nın {{value1}} işlemi yerine {{value0}} çalışır",
           "readsRawBytes": "Artık açtığı görseller gibi metin olmayan dosyaları okuyabilir ve değiştirebilir",
           "changesContentKind": "Artık açtığı dosyaları farklı şekilde işliyor"

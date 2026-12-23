@@ -149,12 +149,32 @@ const replacementLine = (command: string, action: string, t: Translate): string 
     { value0: command, value1: builtInActionTitle(action) }
   )
 
+function sessionHistoryLines(
+  manifest: PluginManifest,
+  t: Translate,
+  installed?: PluginManifest | null
+): string[] {
+  const approved = new Set(
+    installed?.contributes.commands
+      .filter((command) => command.sessionHistory)
+      .map((command) => command.id)
+  )
+  return manifest.contributes.commands
+    .filter((command) => command.sessionHistory && !approved.has(command.id))
+    .map((command) =>
+      t(
+        'auto.components.settings.PluginUpdateAllDialog.receivesHistorySelection',
+        'When you choose “{{value0}}” ({{value1}}) in Session History, the plugin receives the selected session’s agent and IDs',
+        { value0: command.title, value1: command.id }
+      )
+    )
+}
+
 /** What main found the update adds over the installed version, as review lines. */
 export function updateChanges(
   preview: Pick<PluginMarketplaceHostInstallPreview, 'manifest' | 'accessGrowth'>,
   t: Translate,
-  /** The installed manifest, when loaded: names the file types a grown editor reaches. */
-  installedManifest?: EditorManifest | null,
+  installedManifest?: PluginManifest | null,
   floatingWorkspaceInSettings = false
 ): {
   capabilities: string[]
@@ -179,7 +199,8 @@ export function updateChanges(
       : [contributionGrowthLabel(point, t)]
   )
   // Why named: "Commands" alone would hide that one takes over an Orca action.
-  const replacements = growth?.contributions.includes('commands')
+  const commandsGrew = growth?.contributions.includes('commands')
+  const replacements = commandsGrew
     ? preview.manifest.contributes.commands.flatMap((command) =>
         command.replaces &&
         isPluginReplacedActionDisclosed(command.replaces, floatingWorkspaceInSettings)
@@ -187,9 +208,10 @@ export function updateChanges(
           : []
       )
     : []
+  const history = commandsGrew ? sessionHistoryLines(preview.manifest, t, installedManifest) : []
   return {
     capabilities: growth?.capabilities ?? [],
-    warnings: [...new Set([...executionLines, ...contributions, ...replacements])]
+    warnings: [...new Set([...executionLines, ...contributions, ...replacements, ...history])]
   }
 }
 
@@ -216,6 +238,7 @@ export function AllAccess({
       pluginTrust({ execution, points: pluginPointsFromManifest(preview.manifest) }),
       t
     ),
+    ...sessionHistoryLines(preview.manifest, t),
     ...reachablePluginCapabilities(preview.manifest.capabilities, execution).map((capability) =>
       pluginCapabilityDescription(capability.kind, capability.kind, t)
     )

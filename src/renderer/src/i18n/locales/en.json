@@ -16518,6 +16518,7 @@
           "newContributions": "Features that act for you",
           "allAccess": "See all access",
           "update": "Update",
+          "receivesHistorySelection": "When you choose “{{value0}}” ({{value1}}) in Session History, the plugin receives the selected session’s agent and IDs",
           "replacesAction": "{{value0}} runs instead of Orca’s {{value1}}",
           "newFileTypes": "Changes which files it opens",
           "newHooks": "Can change or stop what Orca and your agents do",

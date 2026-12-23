@@ -16306,6 +16306,7 @@
           "newMcpServers": "Serveurs MCP",
           "newShortcuts": "Raccourcis clavier",
           "update": "Mettre à jour",
+          "receivesHistorySelection": "Lorsque vous choisissez « {{value0}} » ({{value1}}) dans l’historique des sessions, le plugin reçoit l’agent et les identifiants de la session sélectionnée",
           "replacesAction": "{{value0}} s'exécute à la place de {{value1}} d'Orca",
           "newFileTypes": "Change les fichiers qu’il ouvre",
           "newHooks": "Peut modifier ou arrêter ce que font Orca et vos agents",

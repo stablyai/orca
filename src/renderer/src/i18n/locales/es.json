@@ -15659,6 +15659,7 @@
           "readyToUpdate": "Listas para actualizar",
           "movedRepository": "Proviene de otro repositorio",
           "newMcpServers": "Servidores MCP",
+          "receivesHistorySelection": "Al elegir «{{value0}}» ({{value1}}) en el historial de sesiones, el complemento recibe el agente y los identificadores de la sesión seleccionada",
           "replacesAction": "{{value0}} se ejecuta en lugar de {{value1}} de Orca",
           "readsRawBytes": "Ahora puede leer y modificar los archivos que no son de texto que abre, como imágenes",
           "changesContentKind": "Ahora gestiona de forma distinta los archivos que abre"

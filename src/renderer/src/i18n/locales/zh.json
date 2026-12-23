@@ -15420,6 +15420,7 @@
           "newRecipes": "机器配方",
           "newShortcuts": "键盘快捷键",
           "update": "更新",
+          "receivesHistorySelection": "在会话历史中选择“{{value0}}”（{{value1}}）时，插件会收到所选会话的智能体信息和相关 ID",
           "replacesAction": "{{value0}} 代替 Orca 自带的 {{value1}} 运行",
           "newFileTypes": "更改它打开的文件",
           "newHooks": "可以更改或阻止 Orca 和你的智能体的操作",

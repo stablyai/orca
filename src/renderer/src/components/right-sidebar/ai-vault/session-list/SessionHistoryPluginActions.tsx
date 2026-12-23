@@ -28,18 +28,16 @@ import { isAntigravityReferenceSession } from '../../../../../../shared/agent-se
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import {
-  pluginHistorySelectionSchema,
-  pluginHistoryWorkspaceIdSchema
-} from '../../../../../../shared/plugins/commands/plugin-session-history'
+import { pluginHistorySelectionSchema } from '../../../../../../shared/plugins/commands/plugin-session-history'
 import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
+import { pluginHistoryWorkspaceIdSchema } from '../../../../../../shared/plugins/workers/plugin-session-reference'
 import { pluginWorkspaceId } from '../../../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
 function historyCommands(plugins: readonly PluginHostListEntry[]) {
   const commands = plugins.flatMap((plugin) => {
-    const { consentFingerprint, devChangeCount } = plugin
-    if (!isLivePlugin(plugin) || !consentFingerprint || plugin.needsReconsent) {
+    const revision = plugin.sessionHistoryRevision
+    if (!isLivePlugin(plugin) || !revision || plugin.needsReconsent) {
       return []
     }
     return plugin.commands
@@ -47,8 +45,7 @@ function historyCommands(plugins: readonly PluginHostListEntry[]) {
       .map((command) => ({
         ...fromPlugin(plugin, command, installedPluginDisplayNames(plugins)),
         key: `${plugin.pluginKey}/${command.id}`,
-        consentFingerprint,
-        devChangeCount
+        revision
       }))
   })
   return new Map(commands.map((command) => [command.key, command]))
@@ -116,42 +113,39 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
     return null
   }
 
-  const commands = opened.commands.filter(({ key, consentFingerprint, devChangeCount }) => {
-    const live = current.get(key)
-    return live?.consentFingerprint === consentFingerprint && live.devChangeCount === devChangeCount
-  })
+  const commands = opened.commands.filter(
+    ({ key, revision }) => current.get(key)?.revision === revision
+  )
   if (!commands.length) {
     return null
   }
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = menuKind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   const Sub = menuKind === 'context' ? ContextMenuSub : DropdownMenuSub
+  const SubContent = menuKind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
   const Trigger = menuKind === 'context' ? ContextMenuSubTrigger : DropdownMenuSubTrigger
-  const Content = menuKind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
-  const items = commands.map(
-    ({ key, pluginKey, id, title, pluginName, consentFingerprint, devChangeCount }) => (
-      <Item
-        key={key}
-        onSelect={() => {
-          void window.api.plugins
-            .invokeCommand({
-              pluginKey,
-              commandId: id,
-              sessionHistory: { consentFingerprint, devChangeCount, session: selection }
-            })
-            .catch(() => {
-              toast.error(t('auto.App.pluginCommandFailed', 'Could not run the plugin command.'))
-            })
-        }}
-      >
-        <Puzzle className="size-3.5" />
-        <span className="max-w-48 truncate">{title}</span>
-        <span className="ml-auto max-w-36 truncate pl-3 text-xs text-muted-foreground">
-          {pluginName}
-        </span>
-      </Item>
-    )
-  )
+  const items = commands.map(({ key, pluginKey, id, title, pluginName, revision }) => (
+    <Item
+      key={key}
+      onSelect={() => {
+        void window.api.plugins
+          .invokeCommand({
+            pluginKey,
+            commandId: id,
+            sessionHistory: { revision, session: selection }
+          })
+          .catch(() => {
+            toast.error(t('auto.App.pluginCommandFailed', 'Could not run the plugin command.'))
+          })
+      }}
+    >
+      <Puzzle className="size-3.5" />
+      <span className="max-w-48 truncate">{title}</span>
+      <span className="ml-auto max-w-36 truncate pl-3 text-xs text-muted-foreground">
+        {pluginName}
+      </span>
+    </Item>
+  ))
   return (
     <>
       <Separator />
@@ -163,7 +157,7 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
             <Puzzle className="size-3.5" />
             {t('auto.components.pluginCatalog.PluginCatalogLayout.title', 'Plugins')}
           </Trigger>
-          <Content>{items}</Content>
+          <SubContent scrollable>{items}</SubContent>
         </Sub>
       )}
     </>

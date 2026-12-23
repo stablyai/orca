@@ -39,11 +39,11 @@ declare module 'orca/worker' {
   export type SessionHistorySelection = {
     hostId: 'local'
     agent: string
-    /** The provider's session ID. */
+    /** The history row ID, which can fall back to the Orca journal ID. */
     sessionId: string
     /** Present only when Orca has identified the native chat that owns this row. */
     chatId?: string
-    /** As in workspace.list, or null when unavailable or path-based. */
+    /** As in workspace.list, or null when unavailable, ambiguous or path-based. */
     workspaceId: string | null
   }
   /** The open panel or editor that asked; `id` stays the same while it stays open. */

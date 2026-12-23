@@ -473,6 +473,7 @@
     "auto.components.settings.PluginUpdateAllDialog.previewError",
     "auto.components.settings.PluginUpdateAllDialog.readsRawBytes",
     "auto.components.settings.PluginUpdateAllDialog.readyToUpdate",
+    "auto.components.settings.PluginUpdateAllDialog.receivesHistorySelection",
     "auto.components.settings.PluginUpdateAllDialog.replacesAction",
     "auto.components.settings.PluginUpdateAllDialog.retry",
     "auto.components.settings.PluginUpdateAllDialog.update",

@@ -4,8 +4,27 @@ import { aiVaultSessionAt } from './ai-vault-session-test-fixture'
 import { composeWorktreeId } from '../../worktree/id'
 import {
   canJumpToAiVaultSessionWorktree,
+  createAiVaultSessionWorktreeResolver,
   resolveAiVaultSessionWorktreeDisplay
 } from './ai-vault-session-worktree'
+
+it('keeps a shared root navigable without attributing the session to the first folder', () => {
+  const session = aiVaultSessionAt('/work/shared/src')
+  const resolve = createAiVaultSessionWorktreeResolver({
+    repos: [],
+    worktrees: [
+      { id: 'folder:a', path: '/work/shared', repoId: 'a', displayName: 'A' },
+      { id: 'folder:b', path: '/work/shared/', repoId: 'b', displayName: 'B' }
+    ]
+  })
+
+  const live = resolve(session, 'folder:b')
+  expect(live?.worktreeId).toBe('folder:b')
+  expect(live?.ambiguousOwner).toBeUndefined()
+  const closed = resolve(session)
+  expect(closed).toMatchObject({ worktreeId: 'folder:a', ambiguousOwner: true })
+  expect(canJumpToAiVaultSessionWorktree(closed)).toBe(true)
+})
 
 describe('resolveAiVaultSessionWorktreeDisplay task folder root', () => {
   it('resolves a session started at the task folder root to its workspace', () => {

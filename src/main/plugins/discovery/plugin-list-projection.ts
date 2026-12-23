@@ -12,6 +12,7 @@ import {
 } from '../../../shared/plugins/images/plugin-image-url'
 import { pluginInstalledHostImages } from '../media/plugin-manifest-images'
 import { markCommandReplacementOwners } from '../commands/plugin-command-replacement-owners'
+import { pluginSessionHistoryRevision } from '../commands/plugin-session-history-revision'
 import type { PluginListProjectionContext } from './plugin-list-projection-context'
 import { listPluginVmRecipeCommands } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
 import { pluginMcpServerListing } from '../../../shared/plugins/contributions/plugin-mcp-server-contribution'
@@ -195,9 +196,15 @@ export async function buildPluginList(
         (lockEntry?.source.kind === 'marketplace' &&
           isOfficialMarketplaceGitSource(lockEntry.source.marketplace.url) &&
           isOfficialOrganizationGitSource(lockEntry.source.plugin.url))
+      const sessionHistoryRevision =
+        activation === 'approved' &&
+        plugin.manifest.contributes.commands.some((command) => command.sessionHistory)
+          ? pluginSessionHistoryRevision(plugin)
+          : undefined
       return {
         pluginKey: plugin.pluginKey,
         consentFingerprint: plugin.consentFingerprint,
+        ...(sessionHistoryRevision ? { sessionHistoryRevision } : {}),
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         publisher: splitQualifiedPluginKey(plugin.pluginKey)?.publisher ?? '',

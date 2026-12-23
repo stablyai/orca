@@ -15414,6 +15414,7 @@
           "newMcpServers": "MCP 서버",
           "newShortcuts": "키보드 단축키",
           "update": "업데이트",
+          "receivesHistorySelection": "세션 기록에서 ‘{{value0}}’({{value1}}) 명령을 선택하면 플러그인이 선택한 세션의 에이전트와 ID를 받습니다",
           "replacesAction": "Orca의 {{value1}} 대신 {{value0}}이(가) 실행됩니다",
           "newFileTypes": "여는 파일이 바뀝니다",
           "newHooks": "Orca와 에이전트의 동작을 변경하거나 중지할 수 있습니다",

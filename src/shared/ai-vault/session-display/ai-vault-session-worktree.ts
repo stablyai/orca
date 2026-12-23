@@ -39,6 +39,8 @@ export type AiVaultSessionWorktreeInfo = {
   label: string
   path: string
   worktreeId?: string
+  /** The jump target is a stable display choice among equally plausible workspace owners. */
+  ambiguousOwner?: true
 }
 
 type WorktreeCandidate = {
@@ -125,14 +127,24 @@ function resolveWorktreeInfoFromCandidates(
 
   const best = matched[0]
   if (!best) {
-    return {
-      status: 'unavailable',
-      label: aiVaultWorktreeCompactPath(session.cwd),
-      path: session.cwd
-    }
+    return unavailableWorktreeInfo(session.cwd)
   }
 
-  return worktreeInfoFromCandidate(best)
+  const info = worktreeInfoFromCandidate(best)
+  if (
+    best.status === 'active' &&
+    best.worktree.id !== paneOwnerWorkspaceId &&
+    matched.some(
+      (other) =>
+        other.status === 'active' &&
+        other.worktree.id !== best.worktree.id &&
+        other.source === best.source &&
+        other.normalizedPath === best.normalizedPath
+    )
+  ) {
+    info.ambiguousOwner = true
+  }
+  return info
 }
 
 function worktreeInfoFromCandidate(candidate: WorktreeCandidate): AiVaultSessionWorktreeInfo {
@@ -184,26 +196,13 @@ function resolveWorktreeDisplayFromCandidates(
     return resolved
   }
 
-  const cwd = session.cwd?.trim()
-  if (cwd) {
-    return unavailableWorktreeInfo(cwd)
-  }
-
-  const titlePath = extractWorktreePathFromSessionTitle(session.title)
-  if (titlePath) {
-    return unavailableWorktreeInfo(titlePath)
+  const path = session.cwd?.trim() || extractWorktreePathFromSessionTitle(session.title)
+  if (path) {
+    return unavailableWorktreeInfo(path)
   }
 
   const branch = session.branch?.trim()
-  if (branch) {
-    return {
-      status: 'unavailable',
-      label: branch,
-      path: branch
-    }
-  }
-
-  return null
+  return branch ? { status: 'unavailable', label: branch, path: branch } : null
 }
 
 /** Precompute candidates once and cache per-session ownership per pane-owner hint across streaming batches. */

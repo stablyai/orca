@@ -292,7 +292,7 @@ export function SessionRowTrailingActions({
               onResumeInNewCli={onResumeInNewCli}
               onJumpToOriginalPane={onJumpToOriginalPane}
               showJumpToWorktree={showJumpToWorktree}
-              jumpWorkspaceId={worktreeInfo?.worktreeId}
+              worktreeInfo={worktreeInfo}
               onJumpToWorktree={onJumpToWorktree}
               onCopyResume={onCopyResume}
               onCopyId={onCopyId}

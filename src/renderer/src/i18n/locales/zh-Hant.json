@@ -16365,6 +16365,7 @@
           "newContributions": "代替你執行動作的功能",
           "allAccess": "查看所有存取權限",
           "update": "更新",
+          "receivesHistorySelection": "當你在工作階段歷史中選擇「{{value0}}」（{{value1}}）時，外掛會收到所選工作階段的代理程式和相關 ID",
           "replacesAction": "改由 {{value0}} 執行，取代 Orca 的 {{value1}}",
           "newFileTypes": "變更它開啟的檔案",
           "newHooks": "可以變更或阻止 Orca 和你的代理程式的動作",

@@ -15413,6 +15413,7 @@
           "newRecipes": "マシンレシピ",
           "newShortcuts": "キーボードショートカット",
           "update": "アップデート",
+          "receivesHistorySelection": "セッション履歴で「{{value0}}」（{{value1}}）を選ぶと、プラグインは選択したセッションの Agent と各種 ID を受け取ります",
           "replacesAction": "Orca の {{value1}} の代わりに {{value0}} が実行されます",
           "newFileTypes": "開くファイルが変わります",
           "newHooks": "Orca と Agent の動作を変更または停止できます",

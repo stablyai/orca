@@ -12870,6 +12870,7 @@
           "close": "Fechar",
           "retry": "Tentar novamente",
           "updated": "Atualizado",
+          "receivesHistorySelection": "Ao escolher “{{value0}}” ({{value1}}) no histórico de sessões, o plugin recebe o agente e os IDs da sessão selecionada",
           "replacesAction": "{{value0}} é executado em vez do {{value1}} do Orca",
           "newFileTypes": "Muda quais arquivos ele abre",
           "newHooks": "Pode alterar ou interromper o que o Orca e seus agentes fazem",

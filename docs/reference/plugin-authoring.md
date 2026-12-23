@@ -205,9 +205,10 @@ A global worker command can also appear on local **Agent Session History** rows 
 
 Opening the menu sends nothing. Choosing the command in the row's **…** or right-click menu
 passes `{ sessionHistory: { hostId: 'local', agent, sessionId, workspaceId, chatId? } }`.
-See `SessionHistorySelection` in `orca/worker`. The provider's `sessionId` can repeat across
-accounts. Only an identified native chat has a `chatId`. The workspace ID matches
-`workspace.list` or is `null` when unknown or path-based. Never substitute the focused workspace.
+See `SessionHistorySelection` in `orca/worker`. The row's `sessionId` can repeat across accounts
+or fall back to the Orca journal ID. Keep the `chatId` when Orca identifies the native owner.
+The workspace ID matches `workspace.list` or is `null` if unknown, ambiguous or path-based.
+Never substitute the focused workspace.
 The selection excludes titles, paths and messages and needs no `history:read` grant.
 
 The palette and shortcuts still run the same command without a selection. Check

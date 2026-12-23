@@ -11,6 +11,7 @@ it('limits the selected row to local references without paths or transcript meta
   expect(pluginHistorySelectionSchema.parse(row)).toEqual(row)
   for (const extra of [
     { hostId: 'ssh:other' },
+    { agent: 'unknown-provider' },
     { workspaceId: 'repo::/home/me/project' },
     { workspaceId: 'identity:wt2:ssh:other:abc' },
     { sessionId: 'C:\\Users\\me\\chat' },

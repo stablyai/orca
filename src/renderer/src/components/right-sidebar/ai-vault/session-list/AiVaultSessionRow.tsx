@@ -318,7 +318,7 @@ export function VaultSessionRow({
           resumeLabel={resumeLabel}
           onJumpToOriginalPane={onJumpToOriginalPane}
           showJumpToWorktree={showJumpToWorktree}
-          jumpWorkspaceId={worktreeInfo?.worktreeId}
+          worktreeInfo={worktreeInfo}
           onJumpToWorktree={onJumpToWorktree}
           onResume={onResume}
           onContinueInNewSession={onContinueInNewSession}

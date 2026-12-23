@@ -2,8 +2,26 @@ import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/com
 import { isPluginJsonObject } from '../../../shared/plugins/manifest/plugin-json-object'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerController } from '../workers/plugin-worker-controller'
-import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
 import { runPluginReplacementWithinDeadline } from './plugin-command-replacement-deadline'
+import { pluginSessionHistoryRevision } from './plugin-session-history-revision'
+
+async function captureHistorySelection(chatId: string | undefined) {
+  const { aiVaultSessionListCacheGeneration } =
+    await import('../../ai-vault/listing/cached-session-list')
+  // CLI deletions invalidate the list. Native chats also have per-chat tombstones.
+  const generation = aiVaultSessionListCacheGeneration()
+  const records = chatId
+    ? await import('../../runtime/agent-session/records/agent-session-record-store-slot')
+    : undefined
+  return () => {
+    if (
+      generation !== aiVaultSessionListCacheGeneration() ||
+      (chatId && records?.peekOpenedAgentSessionRecordStore()?.deletedChats.hasSession(chatId))
+    ) {
+      throw new Error('The selected session is no longer current')
+    }
+  }
+}
 
 export function assertPluginWorkerCommand(
   plugin: ValidDiscoveredPlugin,
@@ -21,8 +39,8 @@ export function assertPluginWorkerCommand(
   if (
     sessionHistory &&
     (!command.sessionHistory ||
-      plugin.consentFingerprint !== sessionHistory.consentFingerprint ||
-      plugin.devChangeCount !== sessionHistory.devChangeCount ||
+      !sessionHistory.revision ||
+      pluginSessionHistoryRevision(plugin) !== sessionHistory.revision ||
       !plugin.manifest.capabilities.some(({ kind }) => kind === 'history:selection'))
   ) {
     throw new Error(`plugin ${plugin.pluginKey} command ${commandId} cannot receive this selection`)
@@ -42,6 +60,8 @@ export function createPluginCommandInvoker(
     startBy?: number,
     sessionHistory?: PluginSessionHistoryInvocation
   ): Promise<unknown> {
+    const assertCurrent =
+      sessionHistory && (await captureHistorySelection(sessionHistory.session.chatId))
     const plugin = findApproved(pluginKey)
     if (!plugin) {
       throw new Error(`plugin ${pluginKey} is not enabled`)
@@ -51,7 +71,7 @@ export function createPluginCommandInvoker(
     if (command.sessionHistory && isPluginJsonObject(args) && 'sessionHistory' in args) {
       throw new Error('sessionHistory is reserved for the Session History menu')
     }
-    const revision = sessionHistory && pluginApprovedRevision(plugin)
+    assertCurrent?.()
     const handle = await workers.ensure(plugin)
     if (!handle.commands.includes(commandId)) {
       throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
@@ -59,10 +79,11 @@ export function createPluginCommandInvoker(
     if (sessionHistory) {
       // Activation may outlive the approval under which the menu was opened.
       const current = findApproved(pluginKey)
-      if (!current || pluginApprovedRevision(current) !== revision) {
+      if (!current) {
         throw new Error(`plugin ${pluginKey} changed or was disabled during activation`)
       }
       assertPluginWorkerCommand(current, commandId, sessionHistory)
+      assertCurrent?.()
       return handle.invokeCommand(commandId, { sessionHistory: sessionHistory.session })
     }
     if (startBy !== undefined && Date.now() > startBy) {
