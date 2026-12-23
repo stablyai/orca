@@ -58,6 +58,15 @@ vi.mock('@orca/test-host/main/antigravity/native-account-host', async (original)
     })
   }
 })
+// The computer's shell environment agy launches with.
+const launch = vi.hoisted((): { env: Record<string, string> } => ({ env: {} }))
+vi.mock(
+  '@orca/test-host/main/runtime/agent-session/launch/structured-agent-launch-support',
+  async (original) => ({
+    ...(await original<object>()),
+    resolveHostStructuredAgentLaunchEnvironment: async () => launch.env
+  })
+)
 vi.mock('@orca/test-host/main/runtime/rpc/methods/accounts/agy-sign-in-host', () => ({
   createAgySignInHost: (_runtime: unknown, selection: { saveCurrent: () => Promise<void> }) => ({
     agy: async () => ({ command: 'agy', env: {} }),
@@ -97,6 +106,7 @@ afterEach(async () => {
   agy.spawned.length = 0
   vault.saves.length = 0
   vault.hold = undefined
+  launch.env = {}
 })
 
 /** Starts the desktop's RPC server; each `pair` is another phone paired with it. */
@@ -112,8 +122,8 @@ async function startHost(): Promise<{ pair: () => Promise<RpcClient> }> {
     exit: () => {},
     getAppMetrics: () => []
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get reads settings only when the store has them; the sign-in handlers never reach it.
-  const runtime = new OrcaRuntimeService({} as RuntimeStore)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sign-in handlers read settings only to resolve the mocked launch environment; status.get probes read none.
+  const runtime = new OrcaRuntimeService({ getSettings: () => ({}) } as unknown as RuntimeStore)
   const server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,
@@ -297,5 +307,21 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     const { run, done } = await startAdd(app)
     await run.cancel()
     await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
+  })
+
+  // Last: on a host that lets it through, the flow it starts outlives the test.
+  it("refuses a phone's add on a computer whose agy signs in with gcloud", async () => {
+    launch.env = { AGY_ADC_AUTH: '1' }
+    const app = await pairPhone()
+
+    const answer = await app.sendRequest('accounts.antigravityChatSignInStart', {
+      intent: 'changeAccount'
+    })
+    expect(answer).toMatchObject({
+      ok: false,
+      error: { message: 'This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.' }
+    })
+    expect(agy.spawned).toEqual([])
+    expect(vault.saves).toEqual([])
   })
 })
