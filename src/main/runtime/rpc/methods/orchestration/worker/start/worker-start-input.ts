@@ -12,6 +12,7 @@ import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../
 import type { CoordinatorChatPermission } from './worker-chat-permission'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import type { WorkerHandoffTurn } from './worker-handoff-brief'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 
@@ -40,6 +41,7 @@ export type LocalWorkerStartRequest = {
   parentPermission: CoordinatorChatPermission | undefined
   /** Stamped on the Dispatch so the workers this one starts start as chats too. */
   chatLineage?: boolean
+  handoffTurn?: WorkerHandoffTurn
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp

@@ -62,6 +62,7 @@ export const REMOTE_RUN_LINK_COLUMNS = everyColumnOf<RemoteRunLinkRow>()([
   'cancel_key',
   'cancel_attempt',
   'cancel_retries',
+  'cancel_owed_workers',
   'cancel_retry_at',
   'last_imported_sequence',
   'last_error',

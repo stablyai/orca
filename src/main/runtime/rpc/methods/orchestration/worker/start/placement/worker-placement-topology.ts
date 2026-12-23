@@ -20,6 +20,13 @@ import { supportedStructuredSeedOptions } from '../../../../../../agent-session/
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
+import type { OrchestrationSessionCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
+import { readAgentSessionRecordStore } from '../../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { botOfHome } from '../../../../../../../bots/bot-home-membership'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionMode
+} from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
 
 export type WorkerEffect = {
@@ -46,6 +53,15 @@ export type WorkerEffect = {
   sessionId?: string
   surface?: 'visible' | 'background'
   warning?: string
+}
+
+export function existingWorkerPlacementEffects(worktreeId: string | undefined): WorkerEffect[] {
+  return worktreeId
+    ? [
+        { kind: 'worktree', action: 'reused', id: worktreeId },
+        { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
+      ]
+    : []
 }
 
 export type WorkerSetupReceipt = {

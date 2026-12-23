@@ -21,6 +21,7 @@ export type RemotePlacementRow = {
   dispatch_id: string | null
   created_at: string
   never_sent_at: string | null
+  chat_lineage: 0 | 1 | null
   send_attempt: number
   asker_unproven: number
 } & RemoteCreatorColumns
@@ -44,6 +45,7 @@ const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
   'dispatch_id',
   'created_at',
   'never_sent_at',
+  'chat_lineage',
   'send_attempt',
   'creator_orca_session_id',
   'creator_pane_key',

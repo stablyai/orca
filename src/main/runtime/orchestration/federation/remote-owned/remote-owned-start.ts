@@ -64,19 +64,43 @@ export async function serverOwnsPlacedWorkers(
   return serverSupports(runtime, server, ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY)
 }
 
+async function serverSupports(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer,
+  capability: string
+): Promise<boolean> {
+  const decision = await getOrchestrationPeerCapabilityCache(runtime).resolve({
+    peerFingerprint: server.peerFingerprint,
+    expectedRuntimeEpoch: null,
+    capability,
+    probe: async () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; the cache reads only its capabilities and runtime ID.
+      (await runtime.callOrchestrationWorkerServer(
+        server.environmentId,
+        'status.get',
+        undefined,
+        ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS,
+        undefined,
+        { expectedEnvironmentPairingRevision: server.pairingRevision }
+      )) as RuntimeStatus
+  })
+  return decision.supported
+}
+
 /** The lineage a start carries to the server: only when its caller is in one and the server takes it.
- *  An older server would ignore it and keep its own settings, as before. */
+ *  Older servers omit the wire lineage option; this Run's home still counts every bot start. */
 export async function forwardedChatLineage(
   runtime: OrcaRuntimeService,
   db: ReturnType<OrcaRuntimeService['getOrchestrationDb']>,
   params: StartParams,
   caller: StartContext['orchestrationCaller'],
   server: OrchestrationWorkerServer
-): Promise<{ chatLineage?: true }> {
-  return startsInChatLineage(runtime, db, params, caller) &&
+): Promise<{ chatLineage?: true; enforceBotRunCapacity: boolean }> {
+  const enforceBotRunCapacity = startsInChatLineage(runtime, db, params, caller)
+  const forwards =
+    enforceBotRunCapacity &&
     (await serverSupports(runtime, server, ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY))
-    ? { chatLineage: true }
-    : {}
+  return { enforceBotRunCapacity, ...(forwards ? { chatLineage: true } : {}) }
 }
 
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
@@ -131,7 +155,13 @@ export async function startRemoteOwnedWorker(
     params.from,
     ctx.orchestrationCaller
   )
-  const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const { enforceBotRunCapacity, ...lineage } = await forwardedChatLineage(
+    runtime,
+    db,
+    params,
+    ctx.orchestrationCaller,
+    server
+  )
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
@@ -148,6 +178,7 @@ export async function startRemoteOwnedWorker(
     taskId,
     requestKey: forward.key,
     retryOf: params.retryOf,
+    enforceBotRunCapacity,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
     create: existingTask

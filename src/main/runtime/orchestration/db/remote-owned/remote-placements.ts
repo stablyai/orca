@@ -31,6 +31,7 @@ import {
   resolveRemotePlacementCreator,
   type RemotePlacementRow
 } from './remote-placement-hold'
+import { assertBotRunWorkerCapacity } from '../bot-run-worker-capacity'
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
 import { settleRemoteStartAnswer, type RemoteStartAnswer } from './remote-start-answer'
@@ -53,6 +54,7 @@ export function reserveRemotePlacement(
     requestKey: string
     create?: TaskCreation
     retryOf?: string
+    enforceBotRunCapacity?: boolean
     retriesAttemptHere?: boolean
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
     creator: DispatchCreator
@@ -87,6 +89,9 @@ export function reserveRemotePlacement(
         sendAttempt
       }
     }
+    if (params.enforceBotRunCapacity) {
+      assertBotRunWorkerCapacity(db, link.run_id)
+    }
     const task =
       db.getTask(params.taskId) ??
       (params.create
@@ -105,14 +110,15 @@ export function reserveRemotePlacement(
       .prepare(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
-           dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?)
+           dispatch_id, chat_lineage, send_attempt, creator_orca_session_id, creator_pane_key,
+           creator_handle, creator_turn_source
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, ?, 1, ?, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved',
            request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
-           dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
+           dispatch_id = excluded.dispatch_id, never_sent_at = NULL,
+           chat_lineage = excluded.chat_lineage, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
            creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
@@ -126,6 +132,7 @@ export function reserveRemotePlacement(
         task.status,
         // An attempt that ran here is not the server's, so a refusal there leaves no placement.
         retriesAttemptHere ? null : (retryOf ?? null),
+        params.enforceBotRunCapacity ? 1 : 0,
         creator.creatorOrcaSessionId,
         creator.creatorPaneKey,
         creator.creatorHandle,

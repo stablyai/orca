@@ -1,3 +1,4 @@
+import type { WorkerHandoffTurn } from './worker-handoff-brief'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -153,12 +154,15 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
+      taskSpec: task.spec,
       params,
       requestedWorktree,
       creationTarget,
       orchestrationRunId: run.id,
       resolvedWorktree,
       mode,
+      callerSession,
+      handoffTurn: args.handoffTurn,
       parentPermission: args.parentPermission,
       agent,
       launch,

@@ -1,3 +1,4 @@
+import { captureWorkerHandoffTurn } from './start/worker-handoff-brief'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
@@ -68,6 +69,7 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
+  const handoffTurn = captureWorkerHandoffTurn(orchestrationCaller)
   if (startParams.origin !== undefined && startParams.on) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -110,6 +112,7 @@ export async function startWorker(
       taskDeps,
       orchestrationMutation,
       callerSession: orchestrationCaller,
+      chatLineage,
       callerScope: ctx.callerScope
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
@@ -133,6 +136,7 @@ export async function startWorker(
     mode,
     parentPermission,
     chatLineage,
+    handoffTurn,
     helperCreator,
     followUp
   })
@@ -254,11 +258,7 @@ export async function prepareWorkerStart(
     )
   }
   if (helperCreator && !followUp) {
-    assertHelperStartScope(db, helperCreator, {
-      task: existingTask,
-      params,
-      ...(followUp ? { followUp } : {})
-    })
+    assertHelperStartScope(db, helperCreator, { task: existingTask, params })
   }
   if (existingTask) {
     await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec)

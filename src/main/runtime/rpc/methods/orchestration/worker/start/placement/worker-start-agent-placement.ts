@@ -8,10 +8,15 @@ import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catal
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { WORKER_START_VOCABULARY } from '../../../structured-workers/orchestration-worker-start-mode'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { tearDownFailedWorkerStart } from '../readiness/failed-worker-start-teardown'
+import { readWorkerHandoffBrief, type WorkerHandoffTurn } from '../worker-handoff-brief'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
@@ -42,7 +47,7 @@ export type WorkerAgentPlacement = {
   warning?: string
   /** Set when a follow-up brought a closed worker back instead of launching one. */
   reopened?: ReopenedWorker
-  /** Context the fresh agent's Task carries in place of the conversation it could not reopen. */
+  /** Reference context from the bot handoff or the worker conversation it could not reopen. */
   extraSpec?: string
   /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
   startupPromptCarried?: boolean
@@ -53,6 +58,7 @@ type WorkerAgentPlacementArgs = {
   db: OrchestrationDb
   dispatchId: string
   taskId: string
+  taskSpec: string
   params: WorkerStartInput
   requestedWorktree: string
   /** Present only when this start creates a worktree. */
@@ -62,6 +68,8 @@ type WorkerAgentPlacementArgs = {
   resolvedWorktree: PlacedWorktree | undefined
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
+  callerSession?: OrchestrationEntryCaller
+  handoffTurn?: WorkerHandoffTurn
   parentPermission: CoordinatorChatPermission | undefined
   agent: TuiAgent | undefined
   launch: {
@@ -133,7 +141,21 @@ export async function placeWorkerAgent(
   const startupPrompt = await resolveWorkerPlacementStartupPrompt(args)
   const launched = await launchWorkerAgent(args, existing, startupPrompt)
   // A reopen refused before spawning anything: the fresh agent gets the earlier work instead.
-  return extraSpec ? { ...launched, extraSpec } : launched
+  if (extraSpec) {
+    return { ...launched, extraSpec }
+  }
+  if (launched.structuredSession && !args.followUp && args.agent && args.handoffTurn) {
+    const handoffSpec = await readWorkerHandoffBrief({
+      runtime: args.runtime,
+      db: args.db,
+      callerSession: args.callerSession,
+      turn: args.handoffTurn,
+      workerAgent: args.agent,
+      taskSpec: args.taskSpec
+    })
+    return { ...launched, extraSpec: handoffSpec }
+  }
+  return launched
 }
 
 async function launchWorkerAgent(

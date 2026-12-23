@@ -24,6 +24,8 @@ import {
 } from '../worker-terminal/worker-terminal-transfer'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 
+import { assertBotRunWorkerCapacity } from '../bot-run-worker-capacity'
+
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
   params: {
@@ -144,6 +146,14 @@ export function createStartingWorkerDispatch(
         { effectsApplied: false }
       )
     }
+    const chatLineage =
+      params.chatLineage === true ||
+      [params.retryOf, params.followUpOf].some(
+        (earlier) => earlier && this.getDispatchContextById(earlier)?.chat_lineage === 1
+      )
+    if (chatLineage) {
+      assertBotRunWorkerCapacity(this, task.run_id)
+    }
     const { priorFailures } = claimTaskForStart(this, task, { retryOf: params.retryOf })
 
     const id = generateId('ctx')
@@ -211,8 +221,7 @@ export function createStartingWorkerDispatch(
         params.forMessageId ??
         earlierDispatches.find((row) => row.for_message_id)?.for_message_id ??
         null,
-      chatLineage:
-        params.chatLineage === true || earlierDispatches.some((row) => row.chat_lineage === 1),
+      chatLineage,
       ...creator
     })
     if (params.takesMailOf) {
