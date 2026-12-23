@@ -50,8 +50,8 @@ async function answering() {
   subscribeTurnContextFeeds(
     rig.host,
     {
-      turnReplied: (sessionId, turnId) => {
-        settled.push(noteBotGroupMemberReply(groups.runtime, sessionId, turnId))
+      turnReplied: (sessionId, turnId, _readItems, placed) => {
+        settled.push(noteBotGroupMemberReply(groups.runtime, sessionId, turnId, undefined, placed))
       }
     },
     async () => {}
@@ -109,24 +109,22 @@ async function answering() {
   return { rig, store, asked, post, turn, flush, settled }
 }
 
-it('saves an answer and wakes who it names as it ends, though a follow-up waits', async () => {
+it('saves an answer that ended while a follow-up waited, in its own place, and wakes who it names', async () => {
   const { rig, store, asked, post, turn, flush, settled } = await answering()
+  const latest = () => store.listing()[0]!.latest?.text
   const followUp = await post('@Scout And the tests?')
   await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
   turn('answer', asked.id, true)
   await flush()
-
   await eventually(() => expect(settled).toHaveLength(1))
-  await Promise.all(settled)
-  expect(asked.read()).toMatchObject({ reply: ANSWER, outcome: 'success', handedOff: ['sage'] })
-  const latest = () => store.listing()[0]!.latest
-  expect(latest()).toMatchObject({ authorName: 'Scout', text: ANSWER })
-
-  // The follow-up's turn opening does not bring the answer back over a newer post.
   await post('@Scout And the docs?')
+  // The follow-up may still join this turn, which would make the answer its own.
+  expect(asked.read()).not.toHaveProperty('handedOff')
+
   turn('follow-up', followUp.id)
   await flush()
-  await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+  await Promise.all(settled)
   expect(settled).toHaveLength(1)
-  expect(latest()).toMatchObject({ authorName: null, text: '@Scout And the docs?' })
+  expect(asked.read()).toMatchObject({ reply: ANSWER, outcome: 'success', handedOff: ['sage'] })
+  expect(latest()).toBe('@Scout And the docs?')
 })

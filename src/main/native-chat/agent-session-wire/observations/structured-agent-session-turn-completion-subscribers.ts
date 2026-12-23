@@ -20,9 +20,10 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   includePrompts?: boolean
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
-  /** Also hears a successful end while a newer message or turn keeps the chat busy; one still the
-   *  newest when the chat goes idle is announced again. */
-  includeEveryReply?: boolean
+  /** Set to hear every successful end, also one a newer turn replaced before it was announced. Called
+   *  first when a turn ends while a sent message waits: its end follows once that message can no
+   *  longer join it, or the chat closes. */
+  onReplyWaits?: (sessionId: string, turnId: string) => void
   /** In-process reconciliation on restore and prompt removal. */
   onState?: (state: StructuredAttentionState) => void
   /** The session closed; a turn it was running ends with no completion. */
@@ -45,6 +46,7 @@ export class TurnCompletionSubscriberRegistry {
   private readonly observed = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
   private readonly state = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
   private readonly closed = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
+  private readonly replyWaits = new Set<StructuredAgentSessionTurnCompletionSubscriber>()
 
   add(subscriber: StructuredAgentSessionTurnCompletionSubscriber): void {
     this.remove(subscriber.id)
@@ -68,6 +70,9 @@ export class TurnCompletionSubscriberRegistry {
     if (subscriber.onClosed) {
       this.closed.add(subscriber)
     }
+    if (subscriber.onReplyWaits) {
+      this.replyWaits.add(subscriber)
+    }
   }
 
   remove(id: string): StructuredAgentSessionTurnCompletionSubscriber | undefined {
@@ -89,6 +94,7 @@ export class TurnCompletionSubscriberRegistry {
       this.observed.delete(subscriber)
       this.state.delete(subscriber)
       this.closed.delete(subscriber)
+      this.replyWaits.delete(subscriber)
     }
     return subscriber
   }
@@ -132,6 +138,19 @@ export class TurnCompletionSubscriberRegistry {
         subscriber.onClosed?.(sessionId)
       } catch {
         // One subscriber's bookkeeping cannot cost another its close.
+      }
+    }
+  }
+
+  notifyReplyWaits(sessionId: string, turnId: string): void {
+    for (const subscriber of this.replyWaits) {
+      if (subscriber.sessionId !== undefined && subscriber.sessionId !== sessionId) {
+        continue
+      }
+      try {
+        subscriber.onReplyWaits?.(sessionId, turnId)
+      } catch {
+        // One subscriber's bookkeeping cannot cost another its reply.
       }
     }
   }

@@ -9,8 +9,10 @@ import type { JournalWriterCommit } from '../../agent-session-journal/journal-wr
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 import type { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
 
-/** `turns`: each turn seen running, oldest first, and whether a commit has since ended it with success. */
-type Chat = AgentJournalCursor & { turns: Map<string, boolean> }
+/** `waits`: ended while a sent message still waited, which may yet join it. */
+type Phase = 'running' | 'ended' | 'waits'
+/** `turns`: each turn seen running and not yet announced, oldest first. */
+type Chat = AgentJournalCursor & { turns: Map<string, Phase> }
 
 /** Status names only the newest request and stays busy while a sent message waits, so a reply that
  *  ends as another message arrives is not announced there. Its end is read from the commits. */
@@ -18,7 +20,10 @@ export class TurnReplyEnds {
   private readonly chats = new Map<string, Chat>()
 
   constructor(
-    private readonly subscribers: Pick<TurnCompletionSubscriberRegistry, 'broadcast'>,
+    private readonly subscribers: Pick<
+      TurnCompletionSubscriberRegistry,
+      'broadcast' | 'notifyReplyWaits'
+    >,
     private readonly now: () => number
   ) {}
 
@@ -33,11 +38,13 @@ export class TurnReplyEnds {
     }
     for (const item of commit?.publication?.items ?? []) {
       const turn = readAgentJournalTurn(item.body)
-      if (!turn || !turns.has(turn.turnId) || !isRootAgentJournalItem(item)) {
+      const phase = turn && turns.get(turn.turnId)
+      // A late rewrite of a row already waiting is no second end.
+      if (!turn || !phase || phase === 'waits' || !isRootAgentJournalItem(item)) {
         continue
       }
       if (turn.state === 'running' || readAgentJournalTurnOutcome(turn) === 'success') {
-        turns.set(turn.turnId, turn.state !== 'running')
+        turns.set(turn.turnId, turn.state === 'running' ? 'running' : 'ended')
       } else {
         turns.delete(turn.turnId)
       }
@@ -53,6 +60,11 @@ export class TurnReplyEnds {
   ): void {
     const { latestRequest } = state
     const latest = latestRequest?.kind === 'turn' ? latestRequest.id : null
+    const tell = (turnId: string): void => {
+      const at = { completedAt: this.now(), journalCursor: { ...cursor } }
+      const completion = { scope, sessionId, turnId, outcome: 'success' as const, ...at }
+      this.subscribers.broadcast({ type: 'completion', completion }, 'every-reply')
+    }
     let chat = this.chats.get(sessionId)
     if (
       !chat ||
@@ -60,25 +72,35 @@ export class TurnReplyEnds {
       chat.epoch !== cursor.epoch ||
       cursor.sequence < chat.sequence
     ) {
-      // First sight, a restore or a rewind: what ended before is history.
+      // First sight, a restore or a rewind: only a reply already told to wait is still owed its end.
+      for (const [turnId, phase] of chat?.turns ?? []) {
+        if (phase === 'waits') {
+          tell(turnId)
+        }
+      }
       chat = { ...cursor, turns: new Map() }
       this.chats.set(sessionId, chat)
     }
     chat.sequence = cursor.sequence
-    for (const [turnId, ended] of chat.turns) {
-      if (!ended) {
+    for (const [turnId, phase] of chat.turns) {
+      if (phase === 'running' || (phase === 'waits' && turnId === latest && state.owesWork)) {
+        continue
+      }
+      // A continuing goal's turns are not news until the goal ends.
+      const news = phase === 'waits' || !state.goalContinues
+      if (news && turnId === latest && state.owesWork) {
+        chat.turns.set(turnId, 'waits')
+        this.subscribers.notifyReplyWaits(sessionId, turnId)
         continue
       }
       chat.turns.delete(turnId)
-      // The feed itself announces or holds an idle chat's newest turn; a continuing goal's are no news.
-      if ((turnId !== latest || state.owesWork) && !state.goalContinues) {
-        const at = { completedAt: this.now(), journalCursor: { ...cursor } }
-        const completion = { scope, sessionId, turnId, outcome: 'success' as const, ...at }
-        this.subscribers.broadcast({ type: 'completion', completion }, 'every-reply')
+      // The feed itself announces or holds an idle chat's newest turn.
+      if (news && (turnId !== latest || state.goalContinues)) {
+        tell(turnId)
       }
     }
     if (latest !== null && latestRequest?.turnState === 'running' && !chat.turns.has(latest)) {
-      chat.turns.set(latest, false)
+      chat.turns.set(latest, 'running')
     }
   }
 }

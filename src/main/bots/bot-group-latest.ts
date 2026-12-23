@@ -32,12 +32,14 @@ function current(groups: BotGroupRuntime): boolean {
 }
 
 /** A member's turn `turnId` ended: if it finished with a reply, that reply is the room's newest
- *  post, unless a post saved after the turn ended is newer. */
+ *  post, unless a post saved after the turn ended is newer. Its place is kept from now; it is saved
+ *  once `placed` says which post it answers. */
 export async function noteBotGroupMemberReply(
   runtime: OrcaRuntimeService,
   sessionId: string,
   turnId: string,
-  verified?: ReplyOwnerVerified
+  verified?: ReplyOwnerVerified,
+  placed?: Promise<void>
 ): Promise<void> {
   if (!isBotGroupMemberSession(sessionId)) {
     return
@@ -47,6 +49,7 @@ export async function noteBotGroupMemberReply(
   if (!intent) {
     return
   }
+  await placed
   const settle = async (retry: boolean): Promise<void> => {
     const allowed = botWorkAllowed(runtime, () => settle(true))
     const isCurrent = botWorkAttempt(() => current(groups) && groups.ownsDatabase(), allowed)

@@ -18,7 +18,13 @@ function chat() {
   for (const [id, hears] of [
     ['plain', {}],
     ['held', { includeHeld: true }],
-    ['replies', { includeHeld: true, includeEveryReply: true }]
+    [
+      'replies',
+      {
+        includeHeld: true,
+        onReplyWaits: (_: string, turnId: string) => void heard.push(`waits:${turnId}`)
+      }
+    ]
   ] as const) {
     feed.subscribe({
       id,
@@ -59,27 +65,42 @@ function chat() {
   return { feed, heard, commit, observe }
 }
 
-it('tells a reply at its own end while a sent message waits, not when that opens its turn', () => {
+it('says a reply waits while a sent message may join it, then tells it once the next turn opens', () => {
   const { heard, commit, observe } = chat()
   observe(['a'])
   commit(['a', 'success'])
   observe(['a', 'success'], { owesWork: true })
-  expect(heard).toEqual(['replies:a:success'])
+  // A late rewrite of the ended row is no second end.
+  commit(['a', 'success'])
+  observe(['a', 'success'], { owesWork: true })
+  expect(heard).toEqual(['waits:a'])
   commit(['b'])
-  observe(['b'])
-  expect(heard).toEqual(['replies:a:success'])
+  observe(['b'], { goalContinues: true })
+  expect(heard).toEqual(['waits:a', 'replies:a:success'])
 })
 
-it('leaves the ordinary announcement as it was when the waiting message opens no turn', () => {
+it('tells a waiting reply once in the ordinary announcement when the message joined it', () => {
   const { heard, commit, observe } = chat()
   observe(['a'])
   commit(['a', 'success'])
   observe(['a', 'success'], { owesWork: true })
-  // Its receipt can say only now which post the turn answered, so the reply is settled again.
   observe(['a', 'success'])
-  expect(heard.slice(1)).toEqual(['plain:a:success', 'held:a:success', 'replies:a:success'])
+  const announced = ['waits:a', 'plain:a:success', 'held:a:success', 'replies:a:success']
+  expect(heard).toEqual(announced)
+  // Nor does a message sent after it was announced tell it again.
   observe(['a', 'success'], { owesWork: true })
-  expect(heard).toHaveLength(4)
+  commit(['b'])
+  observe(['b'])
+  expect(heard).toEqual(announced)
+})
+
+it('still tells a waiting reply when its chat is restored', () => {
+  const { heard, commit, observe } = chat()
+  observe(['a'])
+  commit(['a', 'success'])
+  observe(['a', 'success'], { owesWork: true })
+  observe(['b'], {}, { historical: true })
+  expect(heard).toEqual(['waits:a', 'replies:a:success'])
 })
 
 it('tells a reply that ended as the next turn opened, before that turn ends', () => {

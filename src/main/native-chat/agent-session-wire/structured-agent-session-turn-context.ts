@@ -83,14 +83,16 @@ export type StructuredAgentSessionTurnContext = {
     /** Persists self-edited home file keys into an already-receipted session record. */
     recordBotContextKeys?: (keys: AgentSessionBotContextKeys) => void
   ) => void
-  /** A turn's reply is final: told when the turn ends, before work it started finishes, and again if
-   *  the chat goes idle on it after a waiting message kept it busy.
+  /** A turn's reply is final: told once when the turn ends, before work it started finishes.
    *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
-   *  `readItems` reads its journal as `turnEnded`'s does. */
+   *  `readItems` reads its journal as `turnEnded`'s does. `placed`, when a sent message still waited
+   *  then, resolves once that message can no longer join the turn: which message it answers is
+   *  unknown until then. */
   turnReplied?: (
     sessionId: string,
     turnId: string,
-    readItems: (since: number | null) => Promise<TurnEndedRows>
+    readItems: (since: number | null) => Promise<TurnEndedRows>,
+    placed?: Promise<void>
   ) => void
 }
 
