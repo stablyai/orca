@@ -53,7 +53,7 @@ export function LinearIssueLinkPopover({
       </PopoverAnchor>
       <PopoverContent
         align="end"
-        className="w-72 p-2"
+        className="w-72"
         onEscapeKeyDown={() => {
           focusEditorOnCloseRef.current = true
         }}
@@ -67,7 +67,7 @@ export function LinearIssueLinkPopover({
         }}
       >
         <form
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 p-2"
           onSubmit={(event) => {
             event.preventDefault()
             submit()
@@ -85,7 +85,7 @@ export function LinearIssueLinkPopover({
               const draft = event.target.value
               setLink((current) => (current ? { ...current, draft } : current))
             }}
-            className="h-7 text-xs"
+            density="compact"
           />
         </form>
       </PopoverContent>
