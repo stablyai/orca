@@ -1,9 +1,11 @@
 import { isCustomAcpAgentId } from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import { posix, win32 } from 'node:path'
 import {
-  expandHomeArgs,
+  expandLeadingHome,
   type resolveCliCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { AgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 // A custom agent's path names one file; PATH lookup would try it under each PATH entry first.
@@ -25,7 +27,7 @@ export function resolveStockProgram(
   ) => string | null
 ): string | null {
   return !resolve && namesOneFile(agent, command)
-    ? (expandHomeArgs([command], options.homePath)[0] ?? command)
+    ? expandLeadingHome(command, options.platform ?? process.platform, options.homePath)
     : lookUp(command, options, resolve)
 }
 
@@ -34,7 +36,23 @@ export async function resolveStockProgramAsync(
   command: string,
   options: Parameters<typeof resolveGuestNativeProgramAsync>[1]
 ): Promise<string | null> {
-  return namesOneFile(agent, command)
-    ? ((await resolveExecutableCommandAsync(command, options)) ?? command)
-    : resolveGuestNativeProgramAsync(command, options)
+  if (!namesOneFile(agent, command)) {
+    return resolveGuestNativeProgramAsync(command, options)
+  }
+  const found = await resolveExecutableCommandAsync(command, options)
+  if (found) {
+    return found
+  }
+  const platform = options.platform ?? process.platform
+  // A workspace-relative path resolves at spawn; a missing absolute file stays missing.
+  if (
+    !(platform === 'win32' ? win32 : posix).isAbsolute(
+      expandLeadingHome(command, platform, options.homePath)
+    )
+  ) {
+    return command
+  }
+  throw new AgentSessionPreSpawnError(`${command} isn't a file Orca can run`, {
+    reason: 'cliMissing'
+  })
 }
