@@ -3,13 +3,16 @@ import { acpProcessEnvironment } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import { askAcpContextReport } from '../../turns/acp-context-report'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
+import type { InitializeResponse } from '../../generated/acp-protocol.generated'
+import type { AcpCompactRequest } from '../../acp-dialects/acp-compact-request-dialect'
 
-/** The spec's dialect, how its turns compact (a slash command, or the spec's own side channel) and
- *  what follows its last prompt. */
+/** The spec's dialect, how its turns compact (a slash command, the agent's own request, or the
+ *  spec's own side channel) and what follows its last prompt. */
 export function acpTurnsDialectDeps(
   launch: AcpStructuredLaunch,
   child: AcpStructuredChild,
   sessionId: string,
+  initialized: InitializeResponse,
   now: () => number
 ): Pick<
   AcpStructuredTurnsDeps,
@@ -17,6 +20,7 @@ export function acpTurnsDialectDeps(
 > {
   const { spec } = launch
   const compactSession = spec.compactSession
+  const compactRequest = spec.compactRequest
   return {
     dialect: spec.dialect,
     compactCommand: spec.dialect.compactCommand,
@@ -30,20 +34,42 @@ export function acpTurnsDialectDeps(
         child.events?.publish({ queueOnly: true })
       }
     },
-    ...(compactSession
+    ...(compactRequest
       ? {
-          compactSession: (signal) =>
-            compactSession({
-              launch: {
-                command: launch.command,
-                prefixArgs: launch.prefixArgs,
-                ...acpProcessEnvironment(launch)
-              },
-              cwd: child.cwd,
-              sessionId,
-              signal
-            })
+          compactSession: () => requestAcpCompaction(compactRequest, child, sessionId, initialized)
         }
-      : {})
+      : compactSession
+        ? {
+            compactSession: (signal: AbortSignal) =>
+              compactSession({
+                launch: {
+                  command: launch.command,
+                  prefixArgs: launch.prefixArgs,
+                  ...acpProcessEnvironment(launch)
+                },
+                cwd: child.cwd,
+                sessionId,
+                signal
+              })
+          }
+        : {})
+  }
+}
+
+async function requestAcpCompaction(
+  compactRequest: AcpCompactRequest,
+  child: AcpStructuredChild,
+  sessionId: string,
+  initialized: InitializeResponse
+): Promise<void> {
+  const request = compactRequest.request(initialized, sessionId)
+  if (!request) {
+    throw new Error(compactRequest.unavailable)
+  }
+  const refusal = compactRequest.refusal(
+    await child.connection.requestExtension(request.method, request.params, request.timeoutMs)
+  )
+  if (refusal !== undefined) {
+    throw new Error(refusal)
   }
 }

@@ -1,7 +1,7 @@
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpCompactRequest, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -231,6 +231,9 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   }
   /** Enables /compact as a prompt command. */
   compaction?: true
+  /** Compacts the live session on the agent's own request, for an agent that ignores a
+   *  `/compact` prompt. */
+  compactRequest?: AcpCompactRequest
   /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */
   compactSession?: (run: AcpSessionCompactionRun) => Promise<void>
   /** The agent's `/compact` honours text after the command; others would silently drop it. */

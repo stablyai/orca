@@ -40,6 +40,8 @@ import type {
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
+export type { AcpCompactRequest } from './acp-compact-request-dialect'
+
 export const pendingAcpResolution = {
   state: 'pending',
   selectedOptionId: null,
