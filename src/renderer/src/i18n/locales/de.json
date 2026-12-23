@@ -23800,7 +23800,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Vorübergehender Fehler · neuer Versuch in {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Vorübergehender Fehler · neuer Versuch ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Vorübergehender Fehler · neuer Versuch (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} hat das Nutzungslimit erreicht · Konto wird gewechselt…"
+        "switchingAccounts": "{{agent}} hat das Nutzungslimit erreicht · Konto wird gewechselt…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Zeitüberschreitung bei inaktivem Stream",
+        "retryReasonRequestTimedOut": "Zeitüberschreitung der Anfrage",
+        "retryReasonConnectionRefused": "Verbindung abgelehnt",
+        "retryReasonConnectionClosed": "Verbindung geschlossen",
+        "retryReasonNetworkError": "Netzwerkfehler"
       },
       "backgroundTasks": {
         "monitoring": "Hintergrundaufgaben werden überwacht",
@@ -25058,9 +25064,12 @@
         "alwaysAllow": "Immer zulassen",
         "thisServer": "diesen Server",
         "title": "{{from}} möchte {{to}} auf diesem Computer eine Nachricht senden",
-        "notNow": "Nicht jetzt",
-        "serverTitle": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
-        "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots hier Nachrichten zu senden?"
+        "accessTitle": "Nachrichten von {{server}} an deine Bots zulassen?",
+        "about": "Über diese Anfrage",
+        "aboutBody": "Ein Agent auf {{server}} hat einem deiner Bots eine Nachricht gesendet. Sie wartet auf deine Entscheidung.",
+        "onceEffect": "Diese Nachricht zustellen",
+        "alwaysAllowEffect": "Alle Nachrichten von {{server}} zustellen",
+        "denyEffect": "Diese Nachricht verwerfen"
       },
       "clientAsk": {
         "declined": "Abgelehnt",
@@ -29494,7 +29503,7 @@
       "distroReplacedFoldersUnreadable": "Es konnte nicht geprüft werden, welche Projektordner in {{distro}} vorhanden sind, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
       "distroReplacedRegistryUnreadable": "Die Windows-Liste der WSL-Distributionen konnte nicht gelesen werden, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
       "distroReplacedMoveRunning": "Ein Umzug auf den Host von {{distro}} läuft bereits. Wähle „Auf Host verschieben“ erneut, wenn er abgeschlossen ist.",
-      "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals sind noch beschäftigt.",
+      "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals oder Chats sind noch beschäftigt.",
       "stuck": "Ein früherer Verschiebevorgang auf den {{distro}}-Host ist noch nicht vollständig abgeschlossen.",
       "declined": "Das Verschieben ist pausiert, da diese Projekte auf diesen Computer zurückgeholt wurden.",
       "stateLost": "Orca hat deine frühere Auswahl für {{distro}} verloren und verschiebt diese Projekte daher nicht von selbst.",
@@ -32552,6 +32561,8 @@
       "older": "{{count}} ältere anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
+      "moreRuns_one": "{{count}} weiterer Lauf",
+      "moreRuns_other": "{{count}} weitere Läufe",
       "searchFailed": "Die Chats dieses Bots konnten nicht durchsucht werden.",
       "hideOlder": "Ältere ausblenden",
       "personHome": "Home von {{name}}",

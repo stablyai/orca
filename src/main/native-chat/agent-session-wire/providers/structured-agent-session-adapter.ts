@@ -336,6 +336,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     agent: string
     accountHome: AgentSessionAccountHome
     prompt: string
+    purpose?: 'conversation-name' | 'prompt-suggestion'
+    model?: string
+    signal?: AbortSignal
     shouldExecute?: () => boolean
   }): Promise<string | null>
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */

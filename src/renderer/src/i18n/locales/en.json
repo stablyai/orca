@@ -2717,6 +2717,7 @@
     "notifications": {
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
+        "taskbarLabel": "Unread count on taskbar icon",
         "description": "Count workspaces with unread activity. Off by default.",
         "search": {
           "dock": "dock",
@@ -7478,7 +7479,9 @@
             "6d0a8cd179": "Show pet",
             "1fbc51cc77": "Hide pet",
             "petFallbackLabel": "Pet",
-            "petHiddenLabel": "{{pet}} hidden"
+            "petHiddenLabel": "{{pet}} hidden",
+            "showOutsideWindow": "Show outside Orca window",
+            "outsideUnavailable": "Not on Wayland"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "No external ports detected",
@@ -15972,7 +15975,8 @@
           "windowsBuildUnsupported": "This host runs a version of Windows older than Windows 10 and Windows Server 2016, so it can’t run Orca’s server. Use a host with a newer version of Windows, or a Linux or macOS host.",
           "windowsNoExtractor": "This Windows host has neither tar.exe nor PowerShell’s Expand-Archive, so Orca can’t unpack its server there. Install Windows PowerShell 5.1 on the host, then connect again.",
           "linkedProjects": "This host’s Orca server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automations there were not moved, and worktrees it created there show as external worktrees.",
-          "olderTerminals": "{{count}} terminals started by an older version of Orca are still running on this host, and they don’t stop on their own. Close them in that version of Orca or end them on the host, then reconnect."
+          "olderTerminals": "{{count}} terminals started by an older version of Orca are still running on this host, and they don’t stop on their own. Close them in that version of Orca or end them on the host, then reconnect.",
+          "runtimeMissingLibrary": "This host is missing a system library that Orca’s server needs, usually libstdc++. Install it on the host (Alpine: apk add libstdc++; Debian or Ubuntu: apt install libstdc++6), then connect again."
         },
         "ZcodeCliSetupSection": {
           "title": "Use GLM with ZCode",
@@ -19926,6 +19930,8 @@
           "94756f08ba": "Switch to inline diff",
           "c98ce191da": "This diff has no modified-side file to open",
           "9b80bbe1de": "Open file tab",
+          "executableAdded": "Executable bit added",
+          "executableRemoved": "Executable bit removed",
           "f0fd4174b5": "Open file tab to use rich markdown editing",
           "a10d9b8337": "Open file",
           "2076ecfc9c": "Previous change",
@@ -21721,7 +21727,9 @@
           "remote": "Remote",
           "historyUnavailable_one": "Run history is unavailable for {{count}} automation. Counts include available history only.",
           "historyUnavailable_other": "Run history is unavailable for {{count}} automations. Counts include available history only.",
-          "searchLabel": "Search runs"
+          "searchLabel": "Search runs",
+          "noLoadedMatches": "No matches in loaded runs",
+          "loadMore": "Load more runs"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Automations breadcrumb"
@@ -23895,7 +23903,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Temporary error · retrying (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…"
+        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Stream idle timeout",
+        "retryReasonRequestTimedOut": "Request timed out",
+        "retryReasonConnectionRefused": "Connection refused",
+        "retryReasonConnectionClosed": "Connection closed",
+        "retryReasonNetworkError": "Network error"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
@@ -25357,9 +25371,12 @@
         "alwaysAllow": "Always allow",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "notNow": "Not now",
-        "serverTitle": "Let agents on {{server}} message bots here?",
-        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
+        "accessTitle": "Let {{server}} message your bots?",
+        "about": "About this request",
+        "aboutBody": "An agent on {{server}} sent one of your bots a message. It’s waiting for you.",
+        "onceEffect": "Deliver this message",
+        "alwaysAllowEffect": "Deliver all from {{server}}",
+        "denyEffect": "Drop this message"
       },
       "clientAsk": {
         "declined": "Declined",
@@ -28752,6 +28769,7 @@
   "fileSearch": {
     "failed": "Search failed. Try again.",
     "filters": {
+      "textOnlyNote": "Filters and match options apply to Text results, not Files.",
       "toggle": "Toggle search details",
       "active": "{{count}} active",
       "includeSummary": "Include: {{patterns}}",
@@ -29645,7 +29663,7 @@
       "distroReplacedFoldersUnreadable": "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
       "distroReplacedRegistryUnreadable": "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
       "distroReplacedMoveRunning": "A move to the {{distro}} host is already running. Try Move to host again when it finishes.",
-      "deferred": "Finishing your move to the {{distro}} host: some terminals are still busy.",
+      "deferred": "Finishing your move to the {{distro}} host: some terminals or chats are still busy.",
       "stuck": "An earlier move to the {{distro}} host hasn't finished settling.",
       "declined": "Moving is paused because you brought these projects back to this computer.",
       "stateLost": "Orca lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
@@ -30403,6 +30421,11 @@
       "importKittyConfig": "Import Kitty Config",
       "pickAppIcon": "Choose app icon",
       "appIconImage": "App icon image"
+    },
+    "pet": {
+      "openOrca": "Open Orca",
+      "moveInside": "Move back into Orca",
+      "hide": "Hide pet"
     }
   },
   "taskProviders": {
@@ -32470,6 +32493,7 @@
       "deliveryUnconfirmed": "Delivery unconfirmed",
       "starting": "Starting…",
       "notStarted": "Not started",
+      "noBotAsked": "No bot was asked. Mention one with @Name or change Replies.",
       "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
       "claimWindowFailed": "Could not add this group to this window.",
@@ -33993,6 +34017,8 @@
       "older": "Show {{count}} older",
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "searchFailed": "Couldn't search this bot's chats.",
       "searchRetry": "Try again",
       "showMoreWorkers_one": "Show {{count}} more worker",

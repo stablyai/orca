@@ -63,7 +63,7 @@ import {
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
-  PetOverlay,
+  PetSurface,
   PreservedBranchBatchReviewModal,
   ProjectAddedDialog,
   QuickOpen,
@@ -260,7 +260,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       {shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible }) ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.pet" resetKey={petVisible}>
-            <PetOverlay />
+            <PetSurface />
           </OverlayBoundary>
         </Suspense>
       ) : null}
