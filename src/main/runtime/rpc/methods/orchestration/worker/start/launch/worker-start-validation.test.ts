@@ -12,7 +12,12 @@ vi.mock('../../../../../../../preflight/workspace-agent-detection', () => ({
   detectAgentsOnHost: (...args: unknown[]) => detectAgentsOnHost(...args)
 }))
 
-import { prepareLocalWorkerStart } from './worker-start-validation'
+import {
+  prepareFederationAttachmentWorkerStart,
+  prepareLocalWorkerStart,
+  validateFederatedWorkerStartPlacement
+} from './worker-start-validation'
+import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 
 function fakeRuntime(disabledTuiAgents: string[] = []): OrcaRuntimeService {
   const stub = {
@@ -91,6 +96,118 @@ describe('worker-start missing-agent hint', () => {
     expect(detectAgentsOnHost).toHaveBeenCalledTimes(1)
     for (const msg of messages) {
       expect(msg).toContain('Pass --agent with one of: claude, codex.')
+    }
+  })
+})
+
+function expectInvalidOptionsError(
+  error: unknown,
+  expectedOptions: string[],
+  expectedTarget: string
+): void {
+  expect(error).toBeInstanceOf(OrchestrationError)
+  if (!(error instanceof OrchestrationError)) {
+    return
+  }
+  expect(error.code).toBe('invalid_argument')
+  for (const option of expectedOptions) {
+    expect(error.message).toContain(option)
+  }
+  expect(error.message).toContain(expectedTarget)
+  expect(error.data).toMatchObject({
+    invalidOptions: expectedOptions,
+    nextSteps: expect.arrayContaining([expect.stringContaining(expectedOptions.join(', '))])
+  })
+}
+
+describe('worker-start creation and setup option refusals', () => {
+  it('names offending CLI flags on local worker-start reuse', async () => {
+    const caught = await prepareLocalWorkerStart({
+      params: {
+        from: 'coordinator',
+        spec: 'test',
+        name: 'worker-a',
+        baseBranch: 'main',
+        setup: 'skip'
+      },
+      createsWorktree: false,
+      runtime: fakeRuntime([])
+    }).catch((err: unknown) => err)
+
+    expectInvalidOptionsError(
+      caught,
+      ['--name', '--base-branch', '--setup'],
+      'new-child or new-top-level worktrees'
+    )
+  })
+
+  it('names offending CLI flags on federated worker-start placement', () => {
+    let caught: unknown
+    try {
+      validateFederatedWorkerStartPlacement(
+        { from: 'coordinator', spec: 'test', repo: 'org/repo' },
+        false
+      )
+    } catch (err) {
+      caught = err
+    }
+
+    expectInvalidOptionsError(caught, ['--repo'], 'remote new-child or new-top-level worktrees')
+  })
+
+  it('names internal setupSource without -- prefix on federation attachment start', async () => {
+    const caught = await prepareFederationAttachmentWorkerStart({
+      params: {
+        runId: 'run-1',
+        dispatchId: 'disp-1',
+        taskId: 'task-1',
+        taskSpec: 'test',
+        protocolVersion: 3,
+        worktree: 'id:wt-1',
+        setupSource: 'orchestration_default'
+      },
+      createsWorktree: false,
+      runtime: fakeRuntime([])
+    }).catch((err: unknown) => err)
+
+    expectInvalidOptionsError(caught, ['setupSource'], 'remote new-top-level worktrees')
+  })
+
+  it('tells callers to remove --terminal and pass --agent (and --repo for remote creation)', async () => {
+    const local = await prepareLocalWorkerStart({
+      params: { from: 'coordinator', spec: 'test', terminal: 'term_1', setup: 'skip' },
+      createsWorktree: false,
+      runtime: fakeRuntime([])
+    }).catch((err: unknown) => err)
+    expect(local).toBeInstanceOf(OrchestrationError)
+    if (local instanceof OrchestrationError) {
+      expect(local.data).toMatchObject({
+        nextSteps: expect.arrayContaining([
+          expect.stringContaining(
+            'remove --terminal and pass --worktree new-child or --worktree new-top-level with --agent <agent>'
+          )
+        ])
+      })
+    }
+
+    let remote: unknown
+    try {
+      validateFederatedWorkerStartPlacement(
+        { from: 'coordinator', spec: 'test', terminal: 'term_1', setup: 'skip' },
+        false
+      )
+    } catch (err) {
+      remote = err
+    }
+    expect(remote).toBeInstanceOf(OrchestrationError)
+    if (remote instanceof OrchestrationError) {
+      expect(remote.data).toMatchObject({
+        nextSteps: expect.arrayContaining([
+          expect.stringContaining(
+            'remove --terminal and pass --worktree new-child or --worktree new-top-level with --repo <repo> and --agent <agent>'
+          )
+        ])
+      })
     }
   })
 })

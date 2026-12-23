@@ -55,6 +55,50 @@ function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
+function rejectCreationAndSetupOptions(
+  params: {
+    name?: string
+    repo?: string
+    baseBranch?: string
+    setup?: string
+    setupSource?: unknown
+    terminal?: string
+  },
+  target: string,
+  allowedSelectors: readonly string[],
+  requiresRepo = false
+): void {
+  const options = [
+    ...(params.name ? ['--name'] : []),
+    ...(params.repo ? ['--repo'] : []),
+    ...(params.baseBranch ? ['--base-branch'] : []),
+    ...(params.setup ? ['--setup'] : []),
+    ...(params.setupSource ? ['setupSource'] : [])
+  ]
+  if (options.length === 0) {
+    return
+  }
+  const list = options.join(', ')
+  const selectorHint = allowedSelectors.map((selector) => `--worktree ${selector}`).join(' or ')
+  const extras = [
+    ...(requiresRepo && !params.repo ? ['--repo <repo>'] : []),
+    ...(params.terminal ? ['--agent <agent>'] : [])
+  ]
+  const extraText = extras.length > 0 ? ` with ${extras.join(' and ')}` : ''
+  const createPrefix = params.terminal ? 'Or remove --terminal and pass' : 'Or pass'
+  throw new OrchestrationError(
+    'invalid_argument',
+    `Creation and setup option${options.length === 1 ? '' : 's'} (${list}) ${options.length === 1 ? 'applies' : 'apply'} only to ${target}.`,
+    {
+      invalidOptions: options,
+      nextSteps: [
+        `Remove ${list} when reusing an existing worktree or terminal.`,
+        `${createPrefix} ${selectorHint}${extraText} to create a new worktree with ${options.length === 1 ? 'that option' : 'those options'}.`
+      ]
+    }
+  )
+}
+
 export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
@@ -71,10 +115,18 @@ export function validateFederatedWorkerStartPlacement(
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-child or new-top-level worktrees.'
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(
+      {
+        name: params.name,
+        repo: params.repo,
+        baseBranch: params.baseBranch,
+        setup: params.setup,
+        terminal: params.terminal
+      },
+      'remote new-child or new-top-level worktrees',
+      ['new-child', 'new-top-level'],
+      true
     )
   }
   if (params.terminal && params.agent) {
@@ -105,10 +157,17 @@ export async function prepareLocalWorkerStart(args: {
       '--terminal cannot combine with new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to new-child or new-top-level worktrees.'
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(
+      {
+        name: params.name,
+        repo: params.repo,
+        baseBranch: params.baseBranch,
+        setup: params.setup,
+        terminal: params.terminal
+      },
+      'new-child or new-top-level worktrees',
+      ['new-child', 'new-top-level']
     )
   }
   return resolveWorkerStartAgent({
@@ -144,13 +203,19 @@ export async function prepareFederationAttachmentWorkerStart(args: {
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (
-    !createsWorktree &&
-    (params.name || params.repo || params.baseBranch || params.setup || params.setupSource)
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-top-level worktrees.'
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(
+      {
+        name: params.name,
+        repo: params.repo,
+        baseBranch: params.baseBranch,
+        setup: params.setup,
+        setupSource: params.setupSource,
+        terminal: params.terminal
+      },
+      'remote new-top-level worktrees',
+      ['new-top-level'],
+      true
     )
   }
   if (params.terminal && params.agent) {
