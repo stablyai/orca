@@ -26,6 +26,8 @@ import { ShownPrompts } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { ConversationWorkersDeps } from './external-conversation-workers'
 import { ConversationTurnActivity } from './external-conversation-turn-activity'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane, replyTargetOf, type ReplyTarget } from './external-conversation-types'
 import type {
   ConversationEvent,
@@ -246,6 +248,7 @@ export class ConversationEvents {
           working: hears && this.chats.dates.leadWorking(link.paneKey, row),
           prompt,
           turnId: hears ? this.chats.adopt(link.paneKey) : null,
+          ...(hears ? this.answersOf(link) : {}),
           activeAt: Math.max(link.createdAt, row?.receivedAt ?? 0),
           ...this.chats.workers.snapshotOf(link.paneKey),
           trace: {
@@ -299,7 +302,18 @@ export class ConversationEvents {
     setPromptPublication(target, this.shown.offer(link, promptId, cursor))
   }
 
-  private emit(event: ConversationEvent): void {
+  /** The requests the chat's running turn answers. */
+  private answersOf(link: ExternalConversationLink): Pick<ConversationEvent, 'answers'> {
+    const opener = link.source === 'lark' ? this.deps.turnOpener(link.sessionId) : null
+    return opener
+      ? { answers: stampedRequests(connectorReplyStampsOf(opener, [opener]), link) }
+      : {}
+  }
+
+  private emit(told: ConversationEvent): void {
+    const running = ['turn-started', 'activity', 'prompt'].includes(told.kind)
+    const link = running ? this.linkedFor(told.paneKey)?.link : undefined
+    const event = link ? { ...told, ...this.answersOf(link) } : told
     this.answered.saw(event)
     if (event.kind === 'prompt') {
       if (event.answered) {

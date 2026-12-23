@@ -25,10 +25,12 @@ import {
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { getBrowserCommandTarget } from './browser-command-target'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  atomicMouseClickIncompatibleMessage,
   dispatchPositionedMouseButton,
   getOptionalElementTargetFlag,
   getOptionalMouseClickButtonFlag,
@@ -52,7 +54,8 @@ const mouseButtonHandler =
       button,
       position,
       target,
-      runtimeCapabilities
+      runtimeCapabilities,
+      serverFlag: followUpServerFlag(flags)
     })
     printResult(result, json, () =>
       position.x !== undefined
@@ -228,7 +231,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     if (!runtimeCapabilities?.includes(BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca runtime is too old for atomic `orca browser mouse click`. Update Orca on it or use `orca browser mouse move`, `mouse down`, and `mouse up`.'
+        atomicMouseClickIncompatibleMessage(followUpServerFlag(flags))
       )
     }
     const result = await client.call<unknown>('browser.mouseClick', {
