@@ -28,7 +28,7 @@ const { pathsRead, recordPaths } = vi.hoisted(() => {
     new Proxy(read, {
       apply(target, self, args) {
         pathsRead.push(String(args[0]))
-        return Reflect.apply(target as never, self, args)
+        return typeof target === 'function' ? Reflect.apply(target, self, args) : undefined
       },
       get(target, key) {
         const value: unknown = Reflect.get(target, key)
