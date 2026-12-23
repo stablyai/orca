@@ -121,6 +121,19 @@ describe('a Lark group turn nobody @mentioned the assistant for (real service)',
     await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
   })
 
+  it('folds the lost card of a silent turn once Lark is back', async () => {
+    const { t, faults } = await world()
+    await t.send('om_1')
+    t.start(1, ['om_1'])
+    faults.push('lost', 'failed', 'failed')
+    t.step(1, 'Reading notes')
+    await until(() => expect(t.cards()).toHaveLength(1))
+    t.answer(['om_1'], { outcome: 'quiet' }, 1)
+    t.ended(1)
+    await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
+    expect(faults).toEqual([])
+  })
+
   it('shows one card from the first step on and folds it for the answer, its own message', async () => {
     const { t } = await world()
     await t.send('om_1')
