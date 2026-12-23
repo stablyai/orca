@@ -12,9 +12,15 @@ export const WEB_SESSION_CLOSE_INTENT_TTL_MS =
   WEB_SESSION_TAB_RPC_TIMEOUT_MS + CLOSE_INTENT_ANSWER_GRACE_MS
 export const MAX_WEB_SESSION_CLOSE_INTENT_PARTITIONS = 512
 
-type CloseIntent = { recordedAt: number; durable: boolean }
+// `sessionId`: the chat a close retired, so a reveal can clear it under any reopened tab id.
+type CloseIntent = { recordedAt: number; durable: boolean; sequence: number; sessionId?: string }
 
 const pendingCloseByOwnerAndWorktree = new Map<string, Map<string, CloseIntent>>()
+let closeIntentSequence = 0
+
+export function captureWebSessionCloseIntentSequence(): number {
+  return closeIntentSequence
+}
 
 function closeIntentPartitionKey(owner: WebSessionIntentOwner, worktreeId: string): string {
   return `${webSessionIntentOwnerKey(owner)}\0${worktreeId}`
@@ -24,7 +30,8 @@ export function recordWebSessionCloseIntent(
   owner: WebSessionIntentOwner,
   worktreeId: string,
   hostTabId: string,
-  now: number
+  now: number,
+  sessionId?: string
 ): void {
   const trimmed = hostTabId.trim()
   if (!worktreeId || !trimmed) {
@@ -43,7 +50,12 @@ export function recordWebSessionCloseIntent(
     }
     pendingCloseByOwnerAndWorktree.set(partitionKey, byTab)
   }
-  byTab.set(trimmed, { recordedAt: now, durable: byTab.get(trimmed)?.durable === true })
+  byTab.set(trimmed, {
+    recordedAt: now,
+    durable: byTab.get(trimmed)?.durable === true,
+    sequence: ++closeIntentSequence,
+    sessionId
+  })
 }
 
 // Definitive tab_not_found can coexist with stale republished surfaces (#9194); no TTL or unclosable panes return. Clear when a snapshot omits the surface so recovered tabs are not suppressed forever.
@@ -131,6 +143,28 @@ export function clearWebSessionCloseIntentsForOwner(owner: WebSessionIntentOwner
   }
 }
 
+/** A successful reveal supersedes only close intents recorded before it began. */
+export function clearWebSessionCloseIntentsForSession(
+  owner: WebSessionIntentOwner,
+  { worktreeId, sessionId }: { worktreeId: string; sessionId: string },
+  cutoffSequence: number
+): void {
+  const partitionKey = closeIntentPartitionKey(owner, worktreeId)
+  const byTab = pendingCloseByOwnerAndWorktree.get(partitionKey)
+  if (!byTab) {
+    return
+  }
+  for (const [hostTabId, intent] of byTab) {
+    if (intent.sessionId === sessionId && intent.sequence <= cutoffSequence) {
+      byTab.delete(hostTabId)
+    }
+  }
+  if (byTab.size === 0) {
+    pendingCloseByOwnerAndWorktree.delete(partitionKey)
+  }
+}
+
 export function resetWebSessionCloseIntentForTests(): void {
   pendingCloseByOwnerAndWorktree.clear()
+  closeIntentSequence = 0
 }

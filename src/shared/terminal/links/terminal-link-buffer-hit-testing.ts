@@ -90,6 +90,15 @@ export function buildCandidateLogicalLinesForBufferPosition(
   return dedupeLogicalLines(candidates)
 }
 
+export function extractLogicalLineFileLinkReadings(
+  logicalLine: WrappedLogicalLine,
+  windowsHost = false
+): TerminalFileLinkReadings {
+  return extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
+    trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0
+  })
+}
+
 /** The readings covering the cell; a guess needs the host to find its file before anyone acts on it. */
 export function findTerminalFileLinksAtBufferPosition(
   buffer: TerminalLinkBuffer,
@@ -101,7 +110,7 @@ export function findTerminalFileLinksAtBufferPosition(
   const guesses: TerminalFileLinkAtBufferPosition[] = []
   const repoRootGuesses: TerminalFileLinkAtBufferPosition[] = []
   for (const logicalLine of buildCandidateLogicalLinesForBufferPosition(buffer, position.y)) {
-    const readings = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
+    const readings = extractLogicalLineFileLinkReadings(logicalLine, windowsHost)
     const covering = (parsed: ParsedTerminalFileLink): boolean => {
       const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
       return range !== null && rangeContainsBufferPosition(range, position, terminalColumns)
