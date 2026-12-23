@@ -63,6 +63,7 @@ export function schedulePreparedControlRetry(
     publish: () => void
   }
 ): void {
+  args.reconnect.prepare()
   void prepareRetryHold(options)
     .then((held) => {
       if (!args.current()) {

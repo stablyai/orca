@@ -64,6 +64,44 @@ describe('a client that misuses its lanes', () => {
     expect(back.signedIn).toBe(true)
   })
 
+  it('a lane whose owner fails on hearing it closed leaves an error in the log and nothing uncaught', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const host = startShareHostWiring(cleanups)
+    const link = await linkOf(host, await host.share('bot-1', 'ann'))
+    const failure = new Error('listener failed')
+    link.signIn(await host.share('bot-2', 'ann'), () => {
+      throw failure
+    })
+    await settle()
+    host.wiring.closeLanes()
+    await settle()
+    expect(logged).toHaveBeenCalledWith(expect.any(String), failure)
+    logged.mockRestore()
+  })
+
+  it('a closed lane takes nothing more to send', async () => {
+    const host = startShareHostWiring(cleanups)
+    const link = await linkOf(host, await host.share('bot-1', 'ann'))
+    const lane = link.signIn(await host.share('bot-2', 'ann'))
+    await settle()
+    expect(lane.call('{"id":"1","method":"status.get"}')).toBe(true)
+    lane.close()
+    expect(lane.call('{"id":"2","method":"status.get"}')).toBe(false)
+  })
+
+  it('a lane whose link ends is closed at once, and its owner told, with no moment to send in between', async () => {
+    const host = startShareHostWiring(cleanups)
+    const link = await linkOf(host, await host.share('bot-1', 'ann'))
+    const lane = link.signIn(await host.share('bot-2', 'ann'))
+    await settle()
+    expect(lane.state()).toBe('open')
+    link.endLanes()
+    expect(lane.state()).toBe('closed')
+    expect(lane.call('{"id":"1","method":"status.get"}')).toBe(false)
+    expect(lane.sendBinary(new Uint8Array(1))).toBe(false)
+    expect(lane.failed).toBe('relay_outer_1006')
+  })
+
   it('a client that opens and closes lanes in a loop gets 64, then one a second', async () => {
     const host = startShareHostWiring(cleanups)
     const link = await linkOf(host, await host.share('bot-1', 'ann'))
@@ -181,7 +219,7 @@ describe('one busy share on a link', () => {
       await step()
     }
     expect(busy.received.filter((item) => item === 4 * MIB)).toHaveLength(5)
-    expect(busy.received.indexOf('{"id":"3","method":"status.get"}')).toBeLessThan(3)
+    expect(busy.received.slice(0, 3)).toContain('{"id":"3","method":"status.get"}')
     expect(busy.failed).toBeNull()
   })
 
