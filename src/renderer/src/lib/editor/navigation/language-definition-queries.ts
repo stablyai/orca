@@ -89,6 +89,7 @@ export const JAVA_DEFINITIONS = `
   (annotation_type_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
+  (compact_constructor_declaration name: (identifier) @outline_name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
 `
