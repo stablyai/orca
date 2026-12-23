@@ -7,7 +7,10 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
-import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  failedContinueFence,
+  type HostUsageLimitCut
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   markAntigravityVaultAccountSignedOut,
@@ -41,7 +44,8 @@ export function buildOnwardSwitchCut(
     return undefined
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
-  const { accountId: failed, home } = usageLimitCutLaunch(record, cut.signedOut.fence)
+  const fence = failedContinueFence(record, cut)
+  const { accountId: failed, home } = usageLimitCutLaunch(record, fence)
   if (quota && failed === undefined) {
     return undefined
   }

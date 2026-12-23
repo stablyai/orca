@@ -154,6 +154,14 @@ export function agentSessionLeaseIsReleased(lease: AgentSessionLease): boolean {
   return !lease.unreconciled && lease.claimStatus === 'released' && lease.handoffStage === null
 }
 
+export function agentSessionLeaseReleasedFrom(lease: AgentSessionLease, fence: number): boolean {
+  return (
+    agentSessionLeaseIsReleased(lease) &&
+    lease.ownerProcess === null &&
+    lease.runtimeFence === nextAgentSessionFence({ ...lease, runtimeFence: fence })
+  )
+}
+
 /** False only for a lease restart adjudication would free unchanged: no owner, reservation or handoff. */
 export function agentSessionLeaseMayBeHeld(lease: AgentSessionLease): boolean {
   return (

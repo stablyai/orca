@@ -6,6 +6,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import {
+  failedContinueFence,
   switchFreeIdentity,
   type HostUsageLimitCut,
   type SwitchReset
@@ -252,7 +253,12 @@ export function followMove(
   ) {
     return false
   }
-  const source = usageLimitCutLaunch(record, cut.signedOut?.fence ?? cut.fence).accountId
+  const source = usageLimitCutLaunch(
+    record,
+    cut.signedOut?.cause === 'model-unavailable'
+      ? failedContinueFence(record, cut)
+      : (cut.signedOut?.fence ?? cut.fence)
+  ).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (
     !!source &&

@@ -2,7 +2,15 @@ import { createHash } from 'node:crypto'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionProvenUnwritten } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseReleasedFrom } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
@@ -38,13 +46,18 @@ export function usageLimitContinueMessageId(at: number, tag: string, random: str
   return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`
 }
 
-export type HostUsageLimitOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
+export type HostUsageLimitOnwardCause =
+  | 'signed-out'
+  | 'quota'
+  | 'prediction-denied'
+  | 'model-unavailable'
 
 export type HostUsageLimitFailedContinue = {
   at: number
   fence?: number
   /** Defaults to `'signed-out'` when omitted. */
   cause?: HostUsageLimitOnwardCause
+  model?: string
   /** Latest failure's quota reset time when `cause === 'quota'` reported one. */
   resetsAt?: number
   /** Latest failed continuation turn id when the onward failure ended a turn. */
@@ -62,6 +75,66 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   switchOnly?: true
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */
   signedOut?: HostUsageLimitFailedContinue
+}
+
+export function hostContinueRejectionCause(
+  input: AgentJournalSubmission
+): HostUsageLimitOnwardCause | undefined {
+  if (input.dispatchState !== 'rejected' || input.origin !== 'host') {
+    return undefined
+  }
+  const fact = readWholeAgentSessionFailureFact(input.rejection)
+  if (
+    fact?.kind === 'providerRejected' &&
+    fact.predictionPermissionDenied &&
+    !fact.neverReachedAgent
+  ) {
+    return 'prediction-denied'
+  }
+  if (
+    fact?.kind === 'modelUnavailable' &&
+    input.options?.model &&
+    !input.answeredInTurn &&
+    agentJournalSubmissionProvenUnwritten(input)
+  ) {
+    return 'model-unavailable'
+  }
+  return fact?.kind === 'notSignedIn' ? 'signed-out' : undefined
+}
+
+export function failedContinueFence(
+  record: AgentSessionRecord | null,
+  cut: Pick<HostUsageLimitCut, 'fence' | 'signedOut'>
+): number | undefined {
+  const failure = cut.signedOut
+  if (failure?.cause !== 'model-unavailable') {
+    return failure?.fence
+  }
+  if (
+    record?.provider !== 'antigravity' ||
+    !failure.model ||
+    record.options?.model !== failure.model
+  ) {
+    return undefined
+  }
+  // The host rejects a queued continue at the release fence, after its failed launch has exited.
+  const { lease, launchedAccount } = record
+  const owner = lease.deathEvidence?.ownerFence
+  if (
+    owner === undefined ||
+    cut.fence === undefined ||
+    owner <= cut.fence ||
+    lease.runtimeFence !== failure.fence ||
+    !agentSessionLeaseReleasedFrom(lease, owner)
+  ) {
+    return undefined
+  }
+  return launchedAccount?.fence === owner &&
+    launchedAccount.route === 'managed' &&
+    launchedAccount.accountId &&
+    !isUnnamedAgyLogin(record.provider, launchedAccount.accountId)
+    ? owner
+    : undefined
 }
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */
