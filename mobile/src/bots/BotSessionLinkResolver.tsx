@@ -1,3 +1,4 @@
+import { workspacePeerHref } from '../navigation/workspace-peer-route'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -231,13 +232,10 @@ export function BotSessionLinkResolver({
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})
             })
           } else if (opened.kind === 'room' && current()) {
+            const { pairedHostId: hostId, executionHost, peer } = computer
+            const href = botGroupRouteHref(hostId, opened.groupId, executionHost, opened.threadId)
             router.push(
-              botGroupRouteHref(
-                computer.pairedHostId,
-                opened.groupId,
-                computer.executionHost,
-                opened.threadId
-              )
+              workspacePeerHref(href, { hostId, executionHost, expectedPeerFingerprint: peer })
             )
           } else {
             unavailable(

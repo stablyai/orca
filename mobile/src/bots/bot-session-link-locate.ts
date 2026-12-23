@@ -158,7 +158,8 @@ function locateOnComputers(
               return { kind: 'failed', home, unverified: unverified || changed }
             }
             const install = hostDescriptor?.installationId
-            const checkRuntime = computer.separateRuntime || (computer.installationId && !install)
+            const checkRuntime =
+              unverified || computer.separateRuntime || (computer.installationId && !install)
             if (
               !capabilities ||
               (install && computer.installationId && install !== computer.installationId) ||

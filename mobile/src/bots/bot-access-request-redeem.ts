@@ -1,5 +1,4 @@
-import { sha256 } from '@noble/hashes/sha256'
-import { bytesToHex } from '@noble/hashes/utils'
+import { botAccessReceipt } from './bot-access-receipt'
 import * as z from 'zod'
 import { BOT_ACCESS_LINK_COPY } from '../../../src/shared/bots/bot-access-link-copy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -26,21 +25,6 @@ import {
 
 type Routes = Pick<BotLinkHostAnswers, 'computers' | 'clientFor'> & {
   replies: Map<string, RpcResponse>
-}
-
-// Reopening the last unresolved link may read the answering process again, never spend it again.
-let pending: { digest: string; runtime: string; botId: string; expires: number } | undefined
-
-export function confirmBotAccessOnOpen(token: string) {
-  const receipt = pending
-  if (receipt?.digest !== bytesToHex(sha256(token))) {
-    return
-  }
-  return () => {
-    if (pending === receipt) {
-      pending = undefined
-    }
-  }
 }
 
 const REFUSED_BEFORE_REDEMPTION = new Set([
@@ -159,16 +143,30 @@ export async function redeemBotAccessRequest(
   if (!original || (!original.valid() && !(await original.revalidate()))) {
     return { kind: 'failed' }
   }
-  if (pending && pending.expires > Date.now() && pending.digest === bytesToHex(sha256(token))) {
-    const { botId, runtime } = pending
-    if (verify(original) && !(await original.revalidate())) {
+  const receipt = botAccessReceipt(token)
+  if (receipt.pending) {
+    const { botId, runtime } = receipt.pending
+    if ((verify(original) && !(await original.revalidate())) || original.runtime() !== runtime) {
       return { kind: 'not-here' }
     }
-    const resolution = resolveBotLink(botId, [{ hostId: computer.key, answer: computer.answer }])
-    if (original.runtime() !== runtime || resolution.kind !== 'open') {
-      return { kind: 'not-here' }
+    let { runtimeId, answer } = computer
+    if (!runtimeId || original.runtime(runtimeId) !== runtime) {
+      const fresh = await readHostBots(original.client, computer.key, original.read, original.valid)
+      if (
+        fresh.kind !== 'bots' ||
+        fresh.listedInstallationId !== computer.installationId ||
+        !fresh.listedRuntimeId ||
+        original.runtime(fresh.listedRuntimeId) !== runtime
+      ) {
+        return { kind: 'not-here' }
+      }
+      runtimeId = fresh.listedRuntimeId
+      answer = fresh
     }
-    return { kind: 'redeemed', botId, resolution }
+    const resolution = resolveBotLink(botId, [{ hostId: computer.key, answer }])
+    return resolution.kind === 'open'
+      ? { kind: 'redeemed', botId, resolution, runtimeId }
+      : { kind: 'not-here' }
   }
   async function spend(route: Route) {
     const listed = route.runtime()
@@ -248,6 +246,9 @@ export async function redeemBotAccessRequest(
   const { botId } = reply.value
   const runtimeId = result._meta?.runtimeId
   const runtime = original.runtime(runtimeId)
+  if (runtime) {
+    receipt.save(runtime, botId)
+  }
 
   // The token is spent. Only the same installation can supply a missing bot.
   type Answer = BotLinkComputerAnswer['answer']
@@ -306,8 +307,5 @@ export async function redeemBotAccessRequest(
     answer = { kind: 'unreachable' }
   }
   const resolution = resolveBotLink(botId, [{ hostId: route.entry.key, answer }])
-  if (runtime) {
-    pending = { digest: bytesToHex(sha256(token)), runtime, botId, expires: Date.now() + 300_000 }
-  }
   return { kind: 'redeemed', botId, resolution, runtimeId }
 }

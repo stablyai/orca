@@ -140,18 +140,22 @@ export async function readBotComputerAnswers(
       }
     ]
   }
-  const bindsPeer = status?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY)
+  const bindPeer =
+    status?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY) === true
   const scoped = (id: ExecutionHostId) => scopeRpcClientToExecutionHost(client, id)
   const answers = await Promise.all(
     servers.map(async (server): Promise<BotComputerAnswer> => {
       const key = hostBotsKey(pairedHostId, server.hostId)
+      const relay = options?.signal
+        ? { installationId: server.installationId, bindPeer }
+        : undefined
       const answer: BotComputerRead =
         server.relay === 'ready'
-          ? await readHostBots(scoped(server.hostId), key, options, undefined, bindsPeer)
+          ? await readHostBots(scoped(server.hostId), key, options, undefined, relay)
           : server.relay === 'update-needed'
             ? { kind: 'no-capability' }
             : { kind: 'unreachable' }
-      const peer = bindsPeer && answer.kind === 'bots' && answer.listedPeer
+      const peer = bindPeer && answer.kind === 'bots' && answer.listedPeer
       return {
         key,
         pairedHostId,

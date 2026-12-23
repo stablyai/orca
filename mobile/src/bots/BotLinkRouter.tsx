@@ -17,7 +17,8 @@ import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { HostProfile } from '../host-catalog/host-profile'
-import { confirmBotAccessOnOpen, redeemBotAccessRequest } from './bot-access-request-redeem'
+import { botAccessReceipt } from './bot-access-receipt'
+import { redeemBotAccessRequest } from './bot-access-request-redeem'
 import {
   accessRequestRefusalLine,
   botItemLinkNotOwnerLine,
@@ -71,7 +72,7 @@ export function BotLinkRouter() {
       const current = (): boolean => opens.current === generation
       const target = readPendingBotLink()?.target
       const onChatOpen =
-        target?.kind === 'access-request' ? confirmBotAccessOnOpen(target.token) : undefined
+        target?.kind === 'access-request' ? botAccessReceipt(target.token).confirm : undefined
       openBotHome(computer, bot, { current, item: botItem, hostBots, onChatOpen })
     },
     [openBotHome]
