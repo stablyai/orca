@@ -1,7 +1,8 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { botHomeWorktreeId } from '../bots/host-bots-read'
 import { hostParamMatches } from '../navigation/host-stack-route-match'
-import type { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'
+import { readWorkspaceRouteExecutionHost } from '../navigation/route-param-reader'
+import { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'
 import type { ShortcutSendOutcome } from './attempt-shortcut-send'
 import type { ShortcutSend } from './pending-shortcut-sends'
 
@@ -9,6 +10,23 @@ type ShortcutHomeApp = {
   /** `current` false by the time the computer answers drops the open; `opened` says if it has a chat. */
   open: (send: ShortcutSend, current: () => boolean, opened: (chat: boolean) => void) => void
   onScreen: () => ReturnType<typeof workspaceOnScreen>
+}
+
+export type ShortcutRouteParams = {
+  hostId?: string
+  worktreeId?: string
+  executionHost?: string
+  open?: string
+  expectedPeerFingerprint?: string | string[]
+}
+
+/** The workspace the route shows; one reached through a relay alias may be another computer's. */
+export function shortcutScreenOf(
+  pathname: string,
+  params: ShortcutRouteParams
+): ReturnType<typeof workspaceOnScreen> {
+  const executionHost = readWorkspaceRouteExecutionHost(params.executionHost)
+  return workspaceOnScreen(pathname, { ...params, executionHost })
 }
 
 // Each leaves the user with the bot's chat to read: the message, or why it isn't there.

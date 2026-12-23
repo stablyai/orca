@@ -7,7 +7,7 @@ import {
   setHostDocumentSession,
   workspaceOnScreen
 } from '../notifications/delivery-policy/notification-viewing-policy'
-import { createShortcutHomeOpens } from './shortcut-home-opens'
+import { createShortcutHomeOpens, shortcutScreenOf } from './shortcut-home-opens'
 
 function send(id: string, createdAt: number): ShortcutSend {
   return {
@@ -171,6 +171,14 @@ it('should read the workspace a computer’s page shows when the route names onl
     hostId: 'mac',
     worktreeId: 'x'
   })
+})
+
+it('should not take a session reached through a relay alias as Home when the route names a peer', () => {
+  const route = '/h/mac/session/folder%3Afolder-ada'
+  const params = { ...ADA_HOME, executionHost: 'local' }
+  expect(shortcutScreenOf(route, params)).toEqual(params)
+  expect(shortcutScreenOf(route, { ...params, expectedPeerFingerprint: 'peer' })).toBeNull()
+  expect(shortcutScreenOf(route, { ...params, expectedPeerFingerprint: ['', 'peer'] })).toBeNull()
 })
 
 it('should wait for Home to come up before opening it again, when the message got there first', () => {

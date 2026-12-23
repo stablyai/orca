@@ -183,12 +183,17 @@ it('should keep bots not read since launch up to date when their computer is ren
 })
 
 it.each([
-  ['it is paired again', () => forgetHostBots('mac')],
-  ['its @ picker closes', () => void evictUnwatchedHostBots('mac\nlocal')]
+  ['it is paired again', () => forgetHostBots('mac'), false],
+  ['its @ picker closes', () => void evictUnwatchedHostBots('mac\nlocal'), false],
+  ['another screen read it first', () => forgetHostBots('mac'), true]
 ])(
   'should read a computer’s bots once more when its listing is dropped as %s',
-  async (_case, drop) => {
+  async (_case, drop, listedFirst) => {
     forgetHostBots('mac')
+    if (listedFirst) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list saves only fields ADA has.
+      publishHostBots('mac\nlocal', { bots: [ADA] as unknown as PhoneBot[], hideBotCreated: false })
+    }
     let reads = 0
     const client = createFakeRpcClient({ getState: () => 'connected', getLastConnectedAt: () => 1 })
     client.sendRequest = async (method: string) => {
@@ -205,13 +210,14 @@ it.each([
       subscribeHostState: () => () => {}
     })
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(reads).toBe(1)
+    const first = listedFirst ? 0 : 1
+    expect(reads).toBe(first)
 
     drop()
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(reads).toBe(2)
+    expect(reads).toBe(first + 1)
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(reads).toBe(2)
+    expect(reads).toBe(first + 1)
     stop()
   }
 )

@@ -76,6 +76,40 @@ export function startShortcutSendRunner(app: ShortcutSendRunnerApp): () => void 
       look()
     })
 
+  // Told only once its end is saved: a restart reads an unsaved one as never decided.
+  const savedAsFinished = async (id: string): Promise<boolean> => {
+    if (finishShortcutSend(id)) {
+      return true
+    }
+    if (stopping.signal.aborted) {
+      return false
+    }
+    return new Promise<boolean>((resolve) => {
+      let trying = false
+      const done = (saved: boolean) => {
+        clearInterval(timer)
+        unsubscribe()
+        stopping.signal.removeEventListener('abort', stopped)
+        resolve(saved)
+      }
+      const attempt = () => {
+        if (trying) {
+          return
+        }
+        trying = true
+        const saved = finishShortcutSend(id)
+        trying = false
+        if (saved) {
+          done(true)
+        }
+      }
+      const stopped = () => done(false)
+      const timer = setInterval(attempt, FIRST_RETRY_MS)
+      const unsubscribe = subscribeShortcutSends(attempt)
+      stopping.signal.addEventListener('abort', stopped)
+    })
+  }
+
   const run = async (botId: string, lane: { waiting: { reason?: string } | null }) => {
     let tries = 0
     let last: string | null = null
@@ -91,9 +125,10 @@ export function startShortcutSendRunner(app: ShortcutSendRunnerApp): () => void 
       )
       if (outcome.kind !== 'waiting') {
         // Even if stopped: what a computer has taken is done with.
-        finishShortcutSend(send.id)
-        const known = SETTLED.has(outcome.kind)
-        app.finished(send, send.triedSessionId && !known ? { kind: 'maybe-sent' } : outcome)
+        if (await savedAsFinished(send.id)) {
+          const known = SETTLED.has(outcome.kind)
+          app.finished(send, send.triedSessionId && !known ? { kind: 'maybe-sent' } : outcome)
+        }
       } else if (!stopping.signal.aborted) {
         lane.waiting = outcome
         app.waiting(queueOf(botId), outcome.reason)

@@ -20,12 +20,12 @@ export function loadConnectedHostBots(hosts: ConnectedHosts): () => void {
   const look = (hostId: string) => {
     const key = hostBotsKey(hostId)
     const client = hosts.getAllClients().find((entry) => entry.hostId === hostId)?.client
-    if (
-      !client ||
-      hosts.getKnownState(hostId) !== 'connected' ||
-      loaded.has(hostId) ||
-      readAllListedHostBots().has(key)
-    ) {
+    // Another screen's read counts too, so its list being dropped brings a read of our own.
+    if (readAllListedHostBots().has(key)) {
+      loaded.add(hostId)
+      return
+    }
+    if (!client || hosts.getKnownState(hostId) !== 'connected' || loaded.has(hostId)) {
       return
     }
     const epoch = hostConnectionEpoch(client)

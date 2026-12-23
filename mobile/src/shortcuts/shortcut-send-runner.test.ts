@@ -19,6 +19,9 @@ vi.mock('../../modules/orca-shortcuts/src/index', () => ({
       saved.sends = saved.sends.map((send) => (send.id === id ? { ...send, ...tried } : send))
     },
     finishSend: (id: string) => {
+      if (saved.locked) {
+        throw new Error('locked')
+      }
       saved.sends = saved.sends.filter((send) => send.id !== id)
     }
   }
@@ -156,7 +159,11 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
 
 let stop = () => {}
 
-function run(host: ReturnType<typeof computer>, homesOpened: string[] = []) {
+function run(
+  host: ReturnType<typeof computer>,
+  homesOpened: string[] = [],
+  start = startShortcutSendRunner
+) {
   const finished: string[] = []
   const homes = createShortcutHomeOpens({
     open: (send, _current, opened) => {
@@ -165,7 +172,7 @@ function run(host: ReturnType<typeof computer>, homesOpened: string[] = []) {
     },
     onScreen: () => null
   })
-  stop = startShortcutSendRunner({
+  stop = start({
     openHome: homes.open,
     client: () => host.client,
     isConnected: () => true,
@@ -193,6 +200,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: Date.UTC(2026, 11, 18) })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   saved.sends = []
+  saved.locked = false
   refreshShortcutSends()
   await mutateStoredHosts(() => [paired])
   listBots()
@@ -565,4 +573,53 @@ it('should not let a message go when its try cannot be saved first', async () =>
   await vi.advanceTimersByTimeAsync(60_000)
   expect(host.received).toHaveLength(1)
   expect(finished).toEqual(['hello: delivered'])
+})
+
+/** The next launch: what was held in memory goes, the saved queue and paired computers stay. */
+async function relaunch() {
+  stop()
+  vi.resetModules()
+  const [runner, pending, bots] = await Promise.all([
+    import('./shortcut-send-runner'),
+    import('./pending-shortcut-sends'),
+    import('../bots/host-bot-store')
+  ])
+  return {
+    start: runner.startShortcutSendRunner,
+    refresh: pending.refreshShortcutSends,
+    listBots: () => bots.publishHostBots('mac\nlocal', { bots: [...BOTS], hideBotCreated: false })
+  }
+}
+
+it('should not say a message was not sent until that is saved when the phone is locked', async () => {
+  const host = computer()
+  const finished = run(host)
+  publishHostBots('mac\nlocal', { bots: [BOTS[1]], hideBotCreated: false })
+  saved.locked = true
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(finished).toEqual([])
+  saved.locked = false
+  refreshShortcutSends()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(finished).toEqual(['hello: bot-gone'])
+  expect(saved.sends).toEqual([])
+  expect(host.received).toEqual([])
+})
+
+it('should not report a message as not sent when that is not saved before a restart', async () => {
+  const host = computer()
+  const before = run(host)
+  publishHostBots('mac\nlocal', { bots: [BOTS[1]], hideBotCreated: false })
+  saved.locked = true
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  const next = await relaunch()
+  saved.locked = false
+  next.listBots()
+  const after = run(host, [], next.start)
+  next.refresh()
+  await vi.advanceTimersByTimeAsync(0)
+  expect([...before, ...after]).not.toContain('hello: bot-gone')
+  expect(after).toEqual(['hello: delivered'])
 })

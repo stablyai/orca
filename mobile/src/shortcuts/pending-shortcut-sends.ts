@@ -18,8 +18,6 @@ export type ShortcutSend = z.output<typeof shortcutSendSchema>
 
 // Held outside React, so a send survives the router remounting.
 let sends: readonly ShortcutSend[] = []
-// Done with while the phone was locked, when the saved queue couldn't be changed.
-const finished = new Set<string>()
 const listeners = new Set<() => void>()
 
 function changed(next: readonly ShortcutSend[]): void {
@@ -36,12 +34,11 @@ export function pendingShortcutSends(): readonly ShortcutSend[] {
   return sends
 }
 
-function dropSaved(id: string): void {
+function dropUnreadable(id: string): void {
   try {
     OrcaShortcuts?.finishSend(id)
-    finished.delete(id)
   } catch {
-    finished.add(id)
+    // Locked: it is read, and dropped, again at the next refresh.
   }
 }
 
@@ -58,10 +55,10 @@ export function refreshShortcutSends(): void {
   for (const entry of Array.isArray(saved) ? saved : []) {
     const id = sendIdSchema.safeParse(entry).data?.id
     const send = shortcutSendSchema.safeParse(entry).data
-    if (send && !finished.has(send.id)) {
+    if (send) {
       next.push(send)
     } else if (id) {
-      dropSaved(id)
+      dropUnreadable(id)
     }
   }
   changed(next)
@@ -77,7 +74,13 @@ export function noteShortcutSendTried(
   changed(sends.map((send) => (send.id === id ? { ...send, ...noted } : send)))
 }
 
-export function finishShortcutSend(id: string): void {
-  dropSaved(id)
+/** False while the phone is locked: the send stays queued, and undecided, until its end is saved. */
+export function finishShortcutSend(id: string): boolean {
+  try {
+    OrcaShortcuts?.finishSend(id)
+  } catch {
+    return false
+  }
   changed(sends.filter((send) => send.id !== id))
+  return true
 }

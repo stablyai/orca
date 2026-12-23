@@ -4,14 +4,16 @@ import { Alert, AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { botPlaceClient, useOpenBotHome } from '../bots/use-open-bot-home'
 import { translate } from '../i18n/mobile-i18n'
-import { readWorkspaceRouteExecutionHost } from '../navigation/route-param-reader'
-import { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import { botPlaceOf, type ShortcutSendOutcome } from './attempt-shortcut-send'
 import { shortcutPairingKeptNow } from './deliver-shortcut-send'
 import { refreshShortcutSends, type ShortcutSend } from './pending-shortcut-sends'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
-import { createShortcutHomeOpens } from './shortcut-home-opens'
+import {
+  createShortcutHomeOpens,
+  shortcutScreenOf,
+  type ShortcutRouteParams
+} from './shortcut-home-opens'
 import { startShortcutSendRunner } from './shortcut-send-runner'
 
 function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string | null {
@@ -109,21 +111,18 @@ export function ShortcutSendRouter() {
   const openBotHome = useOpenBotHome()
   const clients = useRpcClientContext()
   const pathname = usePathname()
-  const { hostId, worktreeId, executionHost, open } = useGlobalSearchParams<{
-    hostId?: string
-    worktreeId?: string
-    executionHost?: string
-    open?: string
-  }>()
+  const { hostId, worktreeId, executionHost, open, expectedPeerFingerprint } =
+    useGlobalSearchParams<ShortcutRouteParams>()
   const onScreen = useCallback(
     () =>
-      workspaceOnScreen(pathname, {
+      shortcutScreenOf(pathname, {
         hostId,
         worktreeId,
-        executionHost: readWorkspaceRouteExecutionHost(executionHost),
-        open
+        executionHost,
+        open,
+        expectedPeerFingerprint
       }),
-    [pathname, hostId, worktreeId, executionHost, open]
+    [pathname, hostId, worktreeId, executionHost, open, expectedPeerFingerprint]
   )
   // The newest of each, so the sends under way don't restart when one changes.
   const app = useRef({ openBotHome, clients, onScreen })
