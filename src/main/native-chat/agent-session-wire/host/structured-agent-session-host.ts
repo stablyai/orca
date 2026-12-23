@@ -34,7 +34,7 @@ export class StructuredAgentSessionHost {
     delivery: () => this.conversationDelivery,
     opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
     workChanged: (id) => this.runtimeState.refreshActivity(id),
-    logger: () => this.deps.logger,
+    deps: () => this.deps,
     now: () => this.now(),
     observeRows: () =>
       this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)

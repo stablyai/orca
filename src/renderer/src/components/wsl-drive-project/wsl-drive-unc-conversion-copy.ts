@@ -14,7 +14,12 @@ export type WslDriveUncConversionProblem = Exclude<
 >
 
 /** `offline`: the project is offline, so only Remove (and a retry) can follow; never "keep using WSL". */
-export type WslDriveUncCopyContext = { distro: string; offline: boolean }
+export type WslDriveUncCopyContext = {
+  distro: string
+  offline: boolean
+  /** This computer's path of a repo; the id when it's gone. */
+  repoPath?: (repoId: string) => string
+}
 
 /** Before converting: these WSL Git worktrees get Windows-path records, as Repair words it. */
 export function wslDriveUncWorktreeLinksMessage(paths: readonly string[], t: Translate): string {
@@ -111,7 +116,7 @@ function singleMessage(
   context: WslDriveUncCopyContext
 ): string {
   return (
-    (context.offline ? offlineBlockerMessage(blocker, drivePath, context.distro) : null) ??
+    (context.offline ? offlineBlockerMessage(blocker, drivePath, context) : null) ??
     blockerMessage(blocker, drivePath, context.distro)
   )
 }
@@ -120,7 +125,7 @@ function singleMessage(
 function offlineBlockerMessage(
   blocker: WslDriveUncConversionBlocker,
   drivePath: string,
-  distro: string
+  { distro, repoPath }: WslDriveUncCopyContext
 ): string | null {
   if (blocker.kind === 'wsl-authored-worktrees') {
     return translate(
@@ -130,9 +135,18 @@ function offlineBlockerMessage(
     )
   }
   if (blocker.kind === 'state-conflict' && blocker.cause === 'project-split') {
+    if (blocker.repoIds?.length) {
+      // Paths, not names: a clone usually shares the project's name.
+      const paths = blocker.repoIds.map((id) => repoPath?.(id) ?? id).join(', ')
+      return translate(
+        'wslDriveUnc.offline.projectSplitNamed',
+        'Orca can’t open this whole project at {{drivePath}}. It also holds {{paths}}, which Orca doesn’t open through {{distro}}. Remove what’s listed from Orca first to open the rest at {{drivePath}}, or remove this project. Your files stay where they are.',
+        { paths, distro, drivePath }
+      )
+    }
     return translate(
       'wslDriveUnc.offline.projectSplit',
-      'This project also holds a repository that isn’t on a Windows drive, so Orca can’t open it at {{drivePath}}. You can remove it from Orca. Your files stay where they are.',
+      'This project also holds another repository Orca can’t open at {{drivePath}} together with it. You can remove the project from Orca. Your files stay where they are.',
       { drivePath }
     )
   }

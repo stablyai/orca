@@ -1,9 +1,14 @@
+import { readFile } from 'node:fs/promises'
 import {
   sameEndpointIdentity,
   type DaemonPidOwner
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import * as incarnationEvidence from '../endpoint/identity/daemon-incarnation-evidence'
-import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
+import {
+  hasErrorCode,
+  readProcessCommandLine
+} from '../endpoint/identity/daemon-process-inspection'
+import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { assertNoLiveGuardBeforeSpawn } from './daemon-preflight-guard'
@@ -58,6 +63,130 @@ export async function inspectGuardOwnerLiveness(
   }
   const argv = commandLine
   return DAEMON_ARGV_MARKERS.some((marker) => argv.includes(marker)) ? 'unverifiable' : 'exited'
+}
+
+/**
+ * Wait out a retiring daemon's short post-unlink exit drain while the endpoint stays proven dead.
+ * Returns the final liveness verdict; breaks immediately if the endpoint stops being proven dead
+ * or cancellation fires.
+ */
+export async function waitForDrainingOwnerExit(params: {
+  owner: DaemonPidOwner | null | undefined
+  socketPath: string
+  tokenPath: string
+  probeEndpoint: (socketPath: string) => Promise<endpointProbe.SocketProbeOutcome>
+  waitMs: number
+  pollMs: number
+  isCanceled?: () => boolean
+  allowDrainWait: boolean
+}): Promise<DaemonGuardLiveness> {
+  const {
+    owner,
+    socketPath,
+    tokenPath,
+    probeEndpoint,
+    waitMs,
+    pollMs,
+    isCanceled,
+    allowDrainWait
+  } = params
+  if (!owner) {
+    return 'exited'
+  }
+  let liveness = await inspectGuardOwnerLiveness(owner, socketPath, tokenPath)
+  if (!allowDrainWait || liveness !== 'live') {
+    return liveness
+  }
+  const deadline = Date.now() + waitMs
+  while (Date.now() < deadline && !isCanceled?.()) {
+    if (!endpointProbe.endpointIsProvenDead(await probeEndpoint(socketPath))) {
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs))
+    if (isCanceled?.()) {
+      break
+    }
+    const next = await inspectGuardOwnerLiveness(owner, socketPath, tokenPath)
+    if (next === 'exited') {
+      return 'exited'
+    }
+    // Preserve confirmed liveness across inconclusive ('unverifiable') polls until positive exit.
+  }
+  return 'live'
+}
+
+/** Only ESRCH proves exit; EPERM (Windows ERROR_ACCESS_DENIED included) or any other error leaves it unconfirmed. */
+export async function waitForProcessExit(
+  pid: number,
+  timeoutMs: number,
+  pollMs = GUARD_POLL_MS
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      process.kill(pid, 0)
+    } catch (error) {
+      return pidIdentity.isNoSuchProcessError(error)
+    }
+    if (Date.now() >= deadline) {
+      return false
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs))
+  }
+}
+
+async function isPidFileMissing(pidPath: string): Promise<boolean> {
+  try {
+    await readFile(pidPath, 'utf8')
+    return false
+  } catch (error) {
+    return hasErrorCode(error, 'ENOENT')
+  }
+}
+
+/**
+ * Non-destructive wait-only exit confirmation for an unattributed observed incumbent whose
+ * socket and PID file vanished mid-retire: never signals, never unlinks, and only returns true
+ * after positive owner exit with pidPath still ENOENT and endpoint still proven dead.
+ */
+export async function waitForUnattributedObservedExit(
+  incumbent: DaemonPidOwner | null,
+  owners: readonly (DaemonPidOwner | null | undefined)[],
+  paths: { pidPath: string; socketPath: string; tokenPath: string },
+  mayReplace: () => boolean,
+  isCanceled: () => boolean
+): Promise<boolean> {
+  if (
+    !incumbent ||
+    !mayReplace() ||
+    !owners.every((owner) => !owner || sameEndpointIdentity(incumbent, owner))
+  ) {
+    return false
+  }
+  const { pidPath, socketPath, tokenPath } = paths
+  if (
+    !(await isPidFileMissing(pidPath)) ||
+    !endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
+  ) {
+    return false
+  }
+  const liveness = await waitForDrainingOwnerExit({
+    owner: incumbent,
+    socketPath,
+    tokenPath,
+    probeEndpoint: endpointProbe.probeSocketConnect,
+    waitMs: 3_000,
+    pollMs: GUARD_POLL_MS,
+    isCanceled,
+    allowDrainWait: true
+  })
+  if (liveness !== 'exited' || isCanceled() || !mayReplace()) {
+    return false
+  }
+  return (
+    (await isPidFileMissing(pidPath)) &&
+    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
+  )
 }
 
 /** A timed-out exit wait may defer to the identity-based preflight only while nothing can serve the endpoint. */

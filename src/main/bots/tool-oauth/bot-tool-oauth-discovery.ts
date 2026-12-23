@@ -25,7 +25,7 @@ export type BotToolAuthNeed =
   /** The app answered an MCP request without a sign-in and names no authorization server. */
   | { kind: 'none' }
   | ({ kind: 'oauth' } & BotToolAuthServer)
-  /** It needs a sign-in Orca can't make yet: no dynamic registration. */
+  /** It needs a sign-in Orca can't make yet: no client ID metadata document, no registration. */
   | { kind: 'unsupported' }
   /** No answer to decide on: unreachable, a server error, or not an MCP server. Try again later. */
   | { kind: 'unavailable' }
@@ -190,6 +190,22 @@ export async function issuerMetadata(
   return metadata?.issuer === issuer ? metadata : undefined
 }
 
+/**
+ * Whether the server takes a client ID metadata document (MCP 2025-11-25) from a public client:
+ * Orca's names no secret, so the token endpoint must accept `none` (RFC 8414's default is a secret).
+ */
+export const takesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
+  metadata.client_id_metadata_document_supported === true &&
+  metadata.token_endpoint_auth_methods_supported?.includes('none') === true
+
+/**
+ * Whether Orca signs in with its client ID metadata document: only where the server can't register
+ * Orca. MCP (2025-11-25) prefers the document, but a server that registers Orca today keeps doing so
+ * until the document is known to be served.
+ */
+export const usesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
+  !metadata.registration_endpoint && takesClientMetadataDocument(metadata)
+
 /** Sorts an app's address into what it needs. Never registers, and never sends a credential. */
 export async function discoverBotToolAuth(
   url: string,
@@ -230,7 +246,10 @@ export async function discoverBotToolAuth(
     if (server === 'none') {
       return open ? { kind: 'none' } : { kind: 'unsupported' }
     }
-    if (server === 'unsupported' || !server.metadata.registration_endpoint) {
+    if (
+      server === 'unsupported' ||
+      (!server.metadata.registration_endpoint && !takesClientMetadataDocument(server.metadata))
+    ) {
       return { kind: 'unsupported' }
     }
     return { kind: 'oauth', ...server }

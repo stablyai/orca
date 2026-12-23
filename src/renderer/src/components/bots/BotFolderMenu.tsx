@@ -201,6 +201,8 @@ export type FolderAction =
 
 export const FolderMenuContext = createContext<{
   layout: FolderLayout
+  rootIds: readonly string[]
+  manualOrder?: readonly string[]
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
 } | null>(null)

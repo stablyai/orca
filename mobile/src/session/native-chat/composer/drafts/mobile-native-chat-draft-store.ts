@@ -194,27 +194,26 @@ function retireTabText(scope: string): boolean {
   return changed
 }
 
-/** Puts an unconfirmed saved send back in its box, chips included, then forgets it. */
-export function returnMobileNativeChatInFlightSend(id: string): void {
+/** Puts an unconfirmed saved send back, chips included, then forgets it; true when it went to the box, not the queue. */
+export function returnMobileNativeChatInFlightSend(id: string): boolean {
   const entry = readMobileNativeChatInFlightSend(id)
   if (!entry) {
-    return
+    return false
   }
-  const destination = mobileNativeChatDraftDestination(entry.scope)
   const { send } = entry
+  const { text, skills, images, files, command } = send
+  const destination = mobileNativeChatDraftDestination(entry.scope)
   if (returnMobileNativeChatInFlightToOfflineQueue(entry.scope, destination.active, send)) {
-    return settleMobileNativeChatInFlightSend(id)
+    settleMobileNativeChatInFlightSend(id)
+    return false
   }
   setMobileNativeChatDraftText(destination, (current) =>
-    appendReturnedDraftText(current, send.text, { preserveConversationCommands: send.command })
+    appendReturnedDraftText(current, text, { preserveConversationCommands: command })
   )
-  restoreMobileNativeChatPickedSkills(destination, send.skills)
-  returnMobileNativeChatDraftAttachments(
-    destination,
-    restoredImages(send.images),
-    restoredFiles(send.files)
-  )
+  restoreMobileNativeChatPickedSkills(destination, skills)
+  returnMobileNativeChatDraftAttachments(destination, restoredImages(images), restoredFiles(files))
   settleMobileNativeChatInFlightSend(id)
+  return true
 }
 
 function notifyDrafts(): void {
