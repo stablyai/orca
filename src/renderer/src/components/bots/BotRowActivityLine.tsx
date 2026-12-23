@@ -344,7 +344,7 @@ function BotRowPlaceLabel({
   place: BotRowPlace
   quiet: boolean
 }): React.JSX.Element {
-  const SourceIcon = place.source ? CONNECTOR_SOURCE_ICONS[place.source] : undefined
+  const SourceIcon = CONNECTOR_SOURCE_ICONS[place.source]
   return (
     <span className={cn('font-medium', !quiet && 'text-foreground')}>
       {SourceIcon ? <SourceIcon className="mr-1 inline-block size-3 align-[-2px]" /> : null}

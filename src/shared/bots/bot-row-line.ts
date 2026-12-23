@@ -11,8 +11,8 @@ import { newestBotActivity } from './bot-row-activity'
 import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
 import { chatPaneKey } from '../agent-session/view/chat-pane-address'
 
-/** Where a turn is: a thread's service and place as people name it, or (no service) a side chat's title. */
-export type BotRowPlace = { source: ConnectorSource | null; label: string }
+/** The thread a turn is in: its service and place as people name it. */
+export type BotRowPlace = { source: ConnectorSource; label: string }
 
 export type BotRowLine =
   | { kind: 'paused' }
@@ -22,7 +22,7 @@ export type BotRowLine =
   | { kind: 'reading' }
   /** A turn is under way and the bot has posted no status of its own yet; never the agent's name. */
   | { kind: 'replying'; place: BotRowPlace | null; paneKey?: string }
-  /** `place` names the thread when the thread began the latest turn, or the side chat; null in Home Chat. */
+  /** `place` names the thread when the thread began the latest turn; null in Home Chat and side chats. */
   | {
       kind: 'activity'
       place: BotRowPlace | null
@@ -43,7 +43,8 @@ export type BotRowLineLink = Pick<
   'source' | 'sessionId' | 'paneKey' | 'title' | 'place' | 'lastTurn'
 >
 
-/** One of the bot's own side chats, as its host classed it (`bots.chats.own`): its pane and title. */
+/** One of the bot's own side chats, as its host classed it (`bots.chats.own`). The line leaves out
+ *  `title`, often just the chat's first message; hosts still send it for older apps. */
 export type BotRowLineChat = { paneKey: string; title: string }
 
 /** How an app reads its own agent rows for the line. */
@@ -111,7 +112,7 @@ export function selectBotRowLine<R>(
   }
   const chatKey = input.chatSessionId ? chatPaneKey(input.chatSessionId) : null
   const linkByPaneKey = new Map(input.links.map((link) => [link.paneKey, link]))
-  const sideChatByPaneKey = new Map((input.chats ?? []).map((chat) => [chat.paneKey, chat]))
+  const sideChatPaneKeys = new Set((input.chats ?? []).map((chat) => chat.paneKey))
   const candidates: { row: R; place: BotRowPlace | null; paneKey: string }[] = []
   const others: R[] = []
   for (const row of input.rows) {
@@ -120,7 +121,6 @@ export function selectBotRowLine<R>(
     }
     const paneKey = read.paneKey(row)
     const link = linkByPaneKey.get(paneKey)
-    const sideChat = sideChatByPaneKey.get(paneKey)
     if (paneKey === chatKey) {
       // First, so Home Chat wins a tie.
       candidates.unshift({ row, place: null, paneKey })
@@ -131,8 +131,8 @@ export function selectBotRowLine<R>(
         place: link.lastTurn === 'conversation' ? threadPlace(link) : null,
         paneKey
       })
-    } else if (sideChat) {
-      candidates.push({ row, place: { source: null, label: sideChat.title }, paneKey })
+    } else if (sideChatPaneKeys.has(paneKey)) {
+      candidates.push({ row, place: null, paneKey })
     } else {
       others.push(row)
     }
@@ -230,7 +230,7 @@ type Translate = (key: string, fallback: string, values?: Record<string, unknown
 
 // Chat-like places are "in" a channel; issues and pull requests are "on" one.
 export function botRowReplyingAt(t: Translate, place: BotRowPlace, label = place.label): string {
-  return place.source === null || (place.source !== 'github' && place.source !== 'linear')
+  return place.source !== 'github' && place.source !== 'linear'
     ? t('bots.row.replyingIn', 'Replying in {{place}}', { place: label })
     : t('bots.row.replyingOn', 'Replying on {{place}}', { place: label })
 }
