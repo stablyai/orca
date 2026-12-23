@@ -13,8 +13,7 @@ import { pluginWorkspaceIdSchema } from '../workers/plugin-host-api-workspace-me
 import { pluginAgentSessionIdSchema } from '../workers/plugin-host-api-panel-methods'
 
 /**
- * Payload contracts for the v0 plugin event set (workspace lifecycle + agent
- * status only). Payloads are bounded projections — never raw runtime
+ * Plugin event payloads are bounded projections — never raw runtime
  * objects — so nothing sensitive (absolute repo paths beyond the worktree's
  * own, remotes, credentials) can leak through the event stream.
  */
@@ -100,6 +99,7 @@ export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
+  'agent.history.changed': lazyZodSchema(() => z.strictObject({})),
   'workspace.changed': workspaceChangedPayloadSchema,
   'editor.typography.changed': pluginEditorTypographySchema
 } satisfies Record<PluginEventName, z.ZodType>
@@ -110,6 +110,8 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
     'A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it.',
   'workspace.removed':
     'A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
+  'agent.history.changed':
+    'A request to delete a native chat or a Session History entry succeeded on this computer. A worker can refresh with `agent.listSessions`. The event carries no identifiers. A missing row in a limited list does not prove deletion.',
   'agent.status.changed':
     'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':

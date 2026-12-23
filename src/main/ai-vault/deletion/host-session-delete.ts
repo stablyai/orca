@@ -21,7 +21,9 @@ import type {
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { notifySessionHistoryDeletion } from './session-history-deletion'
 import { deleteHostCodexSession } from './codex-session-delete'
 import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import {
@@ -94,6 +96,13 @@ export async function deleteHostAiVaultSession(
         console.warn('[ai-vault] background cache invalidation failed:', error)
       }
     )
+    // Only CLI transcripts are visible without opting into Antigravity IDE history.
+    if (
+      agent !== 'antigravity' ||
+      antigravitySessionOrigin(resolve(filePath.trim())) === 'antigravity-cli'
+    ) {
+      notifySessionHistoryDeletion()
+    }
   }
 
   return result

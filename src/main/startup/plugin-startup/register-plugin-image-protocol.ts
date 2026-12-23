@@ -7,6 +7,7 @@ import type { CatalogImageLoader } from '../../plugins/catalog/plugin-catalog-im
 import type { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { onSessionHistoryDeletion } from '../../ai-vault/deletion/session-history-deletion'
 import { setAgentToolHookTerminalResolver } from '../../agent-hooks/tool-events/agent-tool-call-reader'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
@@ -117,5 +118,12 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     })
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
+  registerRollback(
+    onSessionHistoryDeletion(() => {
+      if (pluginService.wantsEvent('agent.history.changed')) {
+        pluginService.emitEvent('agent.history.changed', {})
+      }
+    })
+  )
   bindDesktopPluginNotices(pluginService, store)
 }

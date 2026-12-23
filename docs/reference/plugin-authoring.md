@@ -323,8 +323,16 @@ its Settings and checks every value against the declaration:
 `settings:own` capability, which is also how code reads it.
 
 Panels hear workspace and agent events the same way workers do, with the same capability:
-`on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
+`on('agent.status.changed', handler)` needs `agent:read`, `on('agent.history.changed', handler)`
+needs `history:watch` and workspace events need `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
+
+A worker with `history:read` can call `agent.listSessions` on activation and again on
+`agent.history.changed`. The notification alone grants no access to the list.
+Orca sends `{}` after an explicit local chat or history deletion succeeds. A panel can ask
+its worker for the refreshed list. Events are not replayed and do not cover background
+cleanup or external file changes. A missing row in a limited list alone is never enough
+to remove a saved bookmark.
 
 To show the workspace's agents, list them once with `agents.list` (`agent:read`), then follow
 `agent.status.changed`. Both name each agent's terminal with `terminalId`, the id
