@@ -150,11 +150,20 @@ function installFor(registryId: string, store: SettingsStore): Install {
     },
     // Custom-agent launches use the saved path, so its release outlives an update settings refused.
     retained: () => savedAgents(store).find((row) => row.id === agent)?.registry?.version ?? null,
-    // The saved row keeps launching this path, so the swap waits out its checks and chats, and
-    // happens only when settings will take the new row.
+    // The saved row keeps launching this path, so the swap waits out its checks and chats, happens
+    // only when settings will take the new row, and launches resume only once that row is saved.
     replacing: (swap) => {
-      installedAgents(store, registryId, { release: () => release, runtime })
-      return fence(swap)
+      const rows = () => installedAgents(store, registryId, { release: () => release, runtime })
+      rows()
+      return fence(async () => {
+        rows()
+        await swap()
+        try {
+          saveAgents(store, rows())
+        } catch {
+          // Files are published either way; settle saves again and reports the failure.
+        }
+      })
     }
   }
   const installation = new ManagedRuntimeInstallation(agent, runtime, {

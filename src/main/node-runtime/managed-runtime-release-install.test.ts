@@ -75,11 +75,12 @@ afterEach(async () => {
 function install(
   signal = new AbortController().signal,
   archive = bytes,
-  replacing?: (swap: () => Promise<void>) => Promise<void>
+  replacing?: (swap: () => Promise<void>) => Promise<void>,
+  retained?: () => string | null
 ) {
   return installRuntimeRelease({
     agent: 'server-agent',
-    runtime: { label: 'Server', replacing },
+    runtime: { label: 'Server', replacing, retained },
     root,
     pin: pinFor(archive),
     fetcher: async () => new Response(new Uint8Array(archive)),
@@ -101,8 +102,8 @@ it('keeps a release installed if cancelled after moving the copy being replaced'
   expect(await readdir(root)).toEqual(['1.5.2'])
 })
 
-it('swaps a same-version copy only inside the runtime fence, and a new one without it', async () => {
-  const served = () => readFile(join(root, '1.5.2', 'server'), 'utf8')
+it('swaps a same-version or saved copy only inside the runtime fence, and a new one without it', async () => {
+  const served = () => readFile(join(root, '1.5.2', 'server'), 'utf8').catch(() => 'missing')
   const fenced: string[] = []
   const replacing = async (swap: () => Promise<void>) => {
     fenced.push(await served())
@@ -111,8 +112,11 @@ it('swaps a same-version copy only inside the runtime fence, and a new one witho
   }
   await install(undefined, bytes, replacing)
   await install(undefined, Buffer.from('republished server'), replacing)
+  // A saved row still names the version, so restoring its missing folder is a replacement too.
+  await rm(join(root, '1.5.2'), { recursive: true })
+  await install(undefined, bytes, replacing, () => '1.5.2')
 
-  expect(fenced).toEqual(['server 1.5.2', 'republished server'])
+  expect(fenced).toEqual(['server 1.5.2', 'republished server', 'missing', 'server 1.5.2'])
 })
 
 it('publishes on Windows once a scanner releases the just-run copy', async () => {
