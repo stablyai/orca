@@ -14,7 +14,7 @@ export function useNativeChatSteerChordPreview(
     alternateSend?: NativeChatFollowUpBehavior
     hasDraft: boolean
     chordSteersHead: boolean
-    chordInterrupts: boolean
+    chordInterrupts?: boolean
   },
   steerHead: (() => boolean) | undefined,
   send: (intent?: NativeChatComposerSendIntent) => void,
