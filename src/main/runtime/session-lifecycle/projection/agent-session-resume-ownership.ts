@@ -28,6 +28,7 @@ import { claimSleepRecordForPane, isUnclaimedRunningSleepRecord } from './sleep-
 import {
   AgentSessionResumeClaims,
   type AgentSessionResumeClaim,
+  paneRowNamesSessionSince,
   type AgentSessionResumeHold,
   type ResumedAgentSession
 } from './agent-session-resume-claims'
@@ -211,12 +212,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
   /** The hook store names the held session in its pane, from a row since the claim. */
   private hookStoreReportsResumeHold(hold: AgentSessionResumeHold): boolean {
     // Why since the claim: the pane's earlier agent may have named the same session.
-    return this.getAgentRowsForProviderSession(hold.agent, hold.providerSession).some(
-      (row) =>
-        isEquivalentPaneKey(row.paneKey, hold.paneKey) &&
-        agentProviderSessionsEqual(hold.agent, row.providerSession, hold.providerSession) &&
-        (row.evidenceObservedAt ?? row.receivedAt) >= hold.claimedAt
-    )
+    return paneRowNamesSessionSince(this, hold, hold.paneKey, hold.claimedAt)
   }
 
   private readonly paneIdsByListing = new WeakMap<object, Map<string, string[]>>()
@@ -248,14 +244,17 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     return verdicts.some((verdict) => verdict !== 'exited')
   }
 
-  /** True once a pane that did not hold this conversation at the call holds it, read synchronously. */
+  /** True once another pane newly holds this conversation or renews its row for it, read synchronously. */
   protected providerSessionHolderWatch(
     session: ResumedAgentSession | null,
     ownPaneKey: string | null
   ): () => boolean {
+    const startedAt = Date.now()
     const holders = () => (session ? this.providerSessionHolderPaneKeys(session, ownPaneKey) : [])
     const before = new Set(holders())
-    return () => holders().some((key) => !before.has(key))
+    const renewed = (key: string) =>
+      session !== null && paneRowNamesSessionSince(this, session, key, startedAt)
+    return () => holders().some((key) => !before.has(key) || renewed(key))
   }
 
   /** Panes other than `ownPaneKey` whose hook rows hold this conversation, sampled synchronously. */
