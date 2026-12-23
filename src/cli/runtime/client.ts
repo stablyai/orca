@@ -183,7 +183,7 @@ export class RuntimeClient {
           signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection,
-          relayedStatusProbe: options?.relayedStatusProbe === true
+          statusProbe: options?.statusProbe === true
         })
       } catch (error) {
         throw recover(error, null)
@@ -218,7 +218,7 @@ export class RuntimeClient {
       const response = await this.call<RuntimeStatus>(
         'status.get',
         undefined,
-        options?.probe ? { relayedStatusProbe: true } : undefined
+        options?.probe ? { statusProbe: true } : undefined
       )
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
       const graphState = response.result.graphStatus

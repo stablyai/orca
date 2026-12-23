@@ -10,6 +10,8 @@ import { noteWslHostIdleStop } from './wsl-host-idle-stop'
 import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
 import { WslHostService } from './wsl-host-service'
 import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
+import { setWslHostPhoneGate } from './wsl-host-service-instance'
+import { WSL_HOST_RECONNECT_METHODS } from '../../runtime/rpc/methods/host-management/wsl-host-reconnect'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   markRuntimeEnvironmentManuallyDisconnected
@@ -112,7 +114,7 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
     )
   await ready()
   await crash()
-  return { created, connect, crash, ready, distro, environmentId, relayed, wsl }
+  return { created, connect, crash, ready, distro, environmentId, gate, relayed, wsl }
 }
 
 const UNAVAILABLE = { code: 'remote_runtime_unavailable' }
@@ -361,4 +363,28 @@ it('drops an attempt that hangs once the user connects, and never connects for i
   read.resolve()
   await expect(hung).resolves.toBe(false)
   expect(connect).toHaveBeenCalledTimes(2)
+})
+
+it('reconnects for this computer’s CLI within the same limits, unless the user disconnected it', async () => {
+  const { connect, crash, distro, environmentId, gate, relayed } = await crashedHost()
+  setWslHostPhoneGate(gate)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads no context.
+  const ask = async () => WSL_HOST_RECONNECT_METHODS[0]!.handler({ environmentId }, {} as never)
+  try {
+    markRuntimeEnvironmentManuallyDisconnected(environmentId)
+    await expect(ask()).resolves.toEqual({ reconnected: false })
+    expect(connect).not.toHaveBeenCalled()
+    clearRuntimeEnvironmentManualDisconnect(environmentId)
+    await expect(ask()).resolves.toEqual({ reconnected: true })
+    expect(connect.mock.calls).toEqual([[distro, NO_BOOT]])
+    await crash()
+    await relayed(true)
+    await crash()
+    await ask()
+    await crash()
+    await expect(ask()).rejects.toMatchObject(UNAVAILABLE)
+    expect(connect).toHaveBeenCalledTimes(3)
+  } finally {
+    setWslHostPhoneGate(null)
+  }
 })
