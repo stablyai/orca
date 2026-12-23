@@ -5,6 +5,7 @@ import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backen
 import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
@@ -43,6 +44,8 @@ vi.mock('electron', () => ({
 }))
 
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
+import { registerAppWindow } from '../../window/app-window-registry'
+import { setDefaultProxySessionResolver } from '../../network/electron-default-proxy-session'
 
 function nodePort(port: MessageChannel['port1']): BackendPort {
   return {
@@ -132,6 +135,30 @@ afterEach(() => {
 })
 
 describe('createBackendRuntimeForwarder', () => {
+  it("applies the backend's saved proxy to main's default session", async () => {
+    const applied: { mode?: string; proxyRules?: string }[] = []
+    setDefaultProxySessionResolver(() => ({
+      resolveProxy: async () => 'DIRECT',
+      setProxy: async (config) => {
+        applied.push(config)
+      },
+      closeAllConnections: async () => {}
+    }))
+    const pair = createRpcPair(async () => null)
+    try {
+      await pair.backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+        op: 'proxySettings',
+        httpProxyUrl: 'http://proxy.test:3128',
+        httpProxyBypassRules: ''
+      })
+      expect(applied.at(-1)).toMatchObject({ mode: 'fixed_servers' })
+      expect(applied.at(-1)?.proxyRules).toContain('proxy.test:3128')
+    } finally {
+      pair.closeAll()
+      setDefaultProxySessionResolver(null)
+    }
+  })
+
   it('forwards unary calls and settles mid-call backend death once with backend_unavailable and no replay', async () => {
     let callCount = 0
     let holdStarted!: () => void
@@ -190,6 +217,54 @@ describe('createBackendRuntimeForwarder', () => {
       callHandler({ sender, senderFrame: { id: 'subframe' } }, { method: 'status.get' })
     ).rejects.toThrow('current main frame')
     pair.closeAll()
+  })
+
+  it('forwards caller windowKey on runtime:call for registered windows and omits it for unregistered senders', async () => {
+    const receivedWindowKeys: (string | undefined)[] = []
+    const pair = createRpcPair(async (method, params) => {
+      if (method !== BACKEND_RUNTIME_CALL_METHOD) {
+        return null
+      }
+      const req = BackendRuntimeCallParamsSchema.parse(params)
+      receivedWindowKeys.push(req.windowKey)
+      return {
+        id: 'desktop-ipc',
+        ok: true,
+        result: { windowKey: req.windowKey ?? null },
+        _meta: { runtimeId: 'rt-1' }
+      } satisfies RuntimeRpcResponse<unknown>
+    })
+
+    const sender = new FakeWebContents(44)
+    const callHandler = ipcState.handlers.get('runtime:call')!
+    const fakeWindowRaw = Object.assign(new EventEmitter(), {
+      id: 440,
+      isDestroyed: () => sender.isDestroyed(),
+      isFocused: () => false,
+      webContents: sender
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal EventEmitter stub implementing only the BrowserWindow surface exercised by registerAppWindow.
+    const fakeWindow = fakeWindowRaw as unknown as Electron.BrowserWindow
+
+    try {
+      await callHandler(
+        { sender, senderFrame: sender.mainFrame },
+        { method: 'window.claim', params: {} }
+      )
+      registerAppWindow(fakeWindow, {
+        windowKey: 'workspace-win-2',
+        kind: 'workspace',
+        restore: 'window-list'
+      })
+      await callHandler(
+        { sender, senderFrame: sender.mainFrame },
+        { method: 'window.claim', params: {} }
+      )
+      expect(receivedWindowKeys).toEqual([undefined, 'workspace-win-2'])
+    } finally {
+      sender.destroy()
+      pair.closeAll()
+    }
   })
 
   it('forwards stream events, emits one backend_unavailable on crash, and cleans up on missed cancel reply or sender death', async () => {

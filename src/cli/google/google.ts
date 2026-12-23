@@ -17,8 +17,9 @@ import {
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -28,7 +29,9 @@ import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-in
 import { findBot } from '../bots/bot'
 import { driveHostSignIn } from '../accounts/host-sign-in-driver'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 export function prepare(ctx: HandlerContext, command: string): void {
   rejectRemoteSelectionFlags(
@@ -86,7 +89,7 @@ export function readAccounts(value: string | undefined): string[] | undefined {
   if (invalid.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--accounts takes Google account emails, comma-separated, not ${invalid.join(', ') || 'an empty one'}. \`orca google status\` lists the accounts here.`
+      `--accounts takes Google account emails, comma-separated, not ${invalid.join(', ') || 'an empty one'}. \`${resolveInvokedCliCommand()} google status\` lists the accounts here.`
     )
   }
   return emails
@@ -127,13 +130,14 @@ export async function runGoogleConnect(
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
   prepare(ctx, 'orca google connect')
-  const account = getOptionalStringFlag(ctx.flags, 'account')
-  const services = readServices(getOptionalStringFlag(ctx.flags, 'services'))
+  const account = getPresentNonBlankStringFlag(ctx.flags, 'account')
+  const services = readServices(getPresentNonBlankStringFlag(ctx.flags, 'services'))
   const started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
     ...caller(),
     ...(account ? { account } : {}),
     ...(services ? { services } : {})
   })
+  const cli = resolveInvokedCliCommand()
   const done = await driveHostSignIn(ctx, {
     flow: started.result,
     methods: { wait: 'google.signIn.wait', cancel: 'google.signIn.cancel' },
@@ -159,10 +163,8 @@ export async function runGoogleConnect(
       return relayPastes(ctx, flowId, input)
     },
     interrupted: {
-      finished:
-        'Interrupted, but Google had already connected. See it with `orca google status`; `orca google disconnect` undoes it.',
-      unconfirmed:
-        "Interrupted, and this computer didn't confirm the sign-in stopped. Run `orca google status` to check."
+      finished: `Interrupted, but Google had already connected. See it with \`${cli} google status\`; \`${cli} google disconnect\` undoes it.`,
+      unconfirmed: `Interrupted, and this computer didn't confirm the sign-in stopped. Run \`${cli} google status\` to check.`
     }
   })
   if (done.phase !== 'signedIn' || !done.account) {
@@ -206,7 +208,10 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
       file: decodeInputText(bytes, path)
     })
     printResult(result, ctx.json, ({ client }) =>
-      [`Saved. ${clientLine(client)}`, 'Next: `orca google connect`.'].join('\n')
+      [
+        `Saved. ${clientLine(client)}`,
+        `Next: \`${resolveInvokedCliCommand()} google connect\`.`
+      ].join('\n')
     )
   },
   'google client export': async (ctx) => {
@@ -218,13 +223,13 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
       { ...result, result: { path } },
       ctx.json,
       ({ path: saved }) =>
-        `Saved to ${saved}. A teammate adds it with \`orca google client import ${saved}\`.`
+        `Saved to ${saved}. A teammate adds it with \`${resolveInvokedCliCommand()} google client import ${quoteCliCommandArgument(saved)}\`.`
     )
   },
   'google connect': (ctx) => runGoogleConnect(ctx),
   'google disconnect': async (ctx) => {
     prepare(ctx, 'orca google disconnect')
-    const account = getOptionalStringFlag(ctx.flags, 'account')
+    const account = getPresentStringFlag(ctx.flags, 'account')
     const revoke = ctx.flags.get('revoke') === true
     const result = await ctx.client.call<{
       removed: string
@@ -276,7 +281,7 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
     if (accounts && result.result.bot.google && !result.result.bot.accounts) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        `This Orca didn't keep the account list: ${result.result.bot.name} now has every Google account. Run \`orca google bot --bot ${bot.id} --off\`, update Orca, then try again.`
+        `This Orca didn't keep the account list: ${result.result.bot.name} now has every Google account. Run \`${resolveInvokedCliCommand()} google bot --bot ${bot.id} --off\`, update Orca, then try again.`
       )
     }
     printResult(result, ctx.json, ({ bot: saved, warning }) =>

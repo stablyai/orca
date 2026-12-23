@@ -57,7 +57,7 @@ export async function attachSharedProviderRelay(
     }
     throw settled.attach || settled.notFound
       ? new KeptProviderRelayEndedError(launch.chatKey)
-      : new KeptProviderRelayUnreachableError(launch.chatKey)
+      : new KeptProviderRelayUnreachableError(launch.chatKey, 'attach-failed')
   }
   relayOf.set(child, relay)
   reattachedChildren.add(child)

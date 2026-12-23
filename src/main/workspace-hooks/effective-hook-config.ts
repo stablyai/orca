@@ -140,11 +140,13 @@ export function resolveUnattendedSetupDecision(
 
 /** Safely read persisted hook trust from a runtime service; fails closed when UI state is unavailable. */
 export function readUnattendedSetupTrustContext(runtime: {
+  getCommittedTrustedOrcaHooks?: () => PersistedTrustedOrcaHooks
   getUIState?: () => { trustedOrcaHooks?: PersistedTrustedOrcaHooks }
   listRepos?: () => readonly { id: string }[]
 }): UnattendedSetupTrustContext | undefined {
   try {
-    const trustedOrcaHooks = runtime.getUIState?.()?.trustedOrcaHooks
+    const trustedOrcaHooks =
+      runtime.getCommittedTrustedOrcaHooks?.() ?? runtime.getUIState?.()?.trustedOrcaHooks
     if (!trustedOrcaHooks) {
       return undefined
     }

@@ -62,7 +62,7 @@ export function settleCodexJournalSession(input: {
     }
   }
   for (const prompt of input.pendingPrompts.values()) {
-    const body = cancelledJournalPromptBody(prompt.body)
+    const body = cancelledJournalPromptBody(prompt.body, 'agentEnded')
     if (body) {
       mutations.push(settledRow(input.attributionFor, prompt, body))
     }
@@ -143,7 +143,7 @@ export function settleCodexJournalTurn(input: {
     if (prompt.threadId !== input.threadId || prompt.turnId !== input.turnId) {
       continue
     }
-    const body = cancelledJournalPromptBody(prompt.body)
+    const body = cancelledJournalPromptBody(prompt.body, 'turnEnded')
     if (body) {
       mutations.push(settledRow(input.attributionFor, prompt, body))
     }

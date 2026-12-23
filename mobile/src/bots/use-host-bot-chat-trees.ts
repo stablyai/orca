@@ -13,6 +13,7 @@ import { subscribeSharedClientEvents } from '../transport/connection/shared-clie
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { HostBotListing } from './host-bot-listing'
+import { hostBotFoldKey } from './host-bot-fold-key'
 import { useBotChatFolds } from './bot-chat-fold-store'
 import { useBotChatSteps } from './bot-chat-steps-store'
 import {
@@ -31,7 +32,9 @@ export function useHostBotChatListInputs(args: {
   pairedHostId: string | undefined
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
+  opens: ReadonlySet<string>
   pausedOpen: boolean
+  paused?: boolean
 }): Pick<HostBotSectionInputs, 'pairedHostId' | 'chatTrees' | 'chatFolds' | 'chatSteps'> {
   const chatTrees = useHostBotChatTrees(args)
   const chatFolds = useBotChatFolds()
@@ -43,16 +46,18 @@ export function useHostBotChatListInputs(args: {
   )
 }
 
-/** Each listed bot's chats, which a folded row counts; a paused bot's once the Paused section opens.
- *  The paired host's bots re-read on a botsChanged that names them, a reconnect and the foreground;
+/** The chats of each bot opened on this phone, which it lists; a paused bot's while the Paused section is open.
+ *  The paired host's bots re-read on relevant bot changes, read marks, reconnect and foreground;
  *  another server's, with each read of its listing (it sends the phone no notices). */
 export function useHostBotChatTrees(args: {
   client: RpcClient | null
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
+  opens: ReadonlySet<string>
   pausedOpen: boolean
+  paused?: boolean
 }): HostBotChatTrees {
-  const { client, hostCapabilities, listings, pausedOpen } = args
+  const { client, hostCapabilities, listings, opens, pausedOpen, paused = false } = args
   const [trees, setTrees] = useState<HostBotChatTrees>(NO_TREES)
   const [reads] = useState(() => startBotChatTreeReads(setTrees))
   // The listing each server's bots were last read for: its `bots` list is new only on a read.
@@ -61,6 +66,10 @@ export function useHostBotChatTrees(args: {
   useEffect(() => () => reads.stop(), [reads])
 
   useEffect(() => {
+    if (paused) {
+      reads.stop()
+      return
+    }
     const wanted = new Map<string, WantedBotChatTree>()
     const reread: ExecutionHostId[] = []
     for (const listing of listings) {
@@ -76,7 +85,10 @@ export function useHostBotChatTrees(args: {
         continue
       }
       for (const bot of listing.bots) {
-        if (!bot.paused || pausedOpen) {
+        if (
+          opens.has(hostBotFoldKey(hostId, bot.folderWorkspaceId)) &&
+          (!bot.paused || pausedOpen)
+        ) {
           wanted.set(hostBotTreeKey(hostId, bot.id), { hostId, botId: bot.id, client: hostClient })
         }
       }
@@ -87,10 +99,10 @@ export function useHostBotChatTrees(args: {
     }
     reads.want(wanted)
     reads.readWhere((bot) => reread.includes(bot.hostId))
-  }, [reads, client, hostCapabilities, listings, pausedOpen])
+  }, [reads, client, hostCapabilities, listings, opens, pausedOpen, paused])
 
   useEffect(() => {
-    if (!client) {
+    if (!client || paused) {
       return
     }
     const readPaired = (which: (botId: string) => boolean) =>
@@ -107,6 +119,13 @@ export function useHostBotChatTrees(args: {
       }
       if (event.type === 'ready' && 'replayed' in event) {
         readPaired(() => true)
+      } else if (event.type === 'agentListChanged') {
+        const botIds = readAgentListChangedBotIds(event)
+        if (!botIds) {
+          readPaired(() => true)
+        } else if (botIds.size > 0) {
+          readPaired((botId) => botIds.has(botId))
+        }
       } else if (event.type === 'botsChanged') {
         const scope = readBotChangeScope(event)
         readPaired((botId) => botChangeConcerns(scope, { botId, kinds: BOT_WORK_KINDS }))
@@ -116,7 +135,20 @@ export function useHostBotChatTrees(args: {
       foreground.remove()
       unsubscribe()
     }
-  }, [reads, client])
+  }, [reads, client, paused])
 
   return trees
+}
+
+function readAgentListChangedBotIds(event: unknown): ReadonlySet<string> | undefined {
+  if (
+    !event ||
+    typeof event !== 'object' ||
+    !('botIds' in event) ||
+    !Array.isArray(event.botIds) ||
+    !event.botIds.every((id): id is string => typeof id === 'string')
+  ) {
+    return undefined
+  }
+  return new Set(event.botIds)
 }

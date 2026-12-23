@@ -1,4 +1,4 @@
-import { botAutomationWhen } from '../../bots/bot-automation-when'
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { formatUiAutomationSchedule } from './automation-schedule-label'
+import { automationCadenceLabel } from './automation-when-label'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
@@ -50,6 +50,7 @@ type AutomationDetailProps = {
   runsNotice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void
   onOpenRun: (run: AutomationRun) => void
+  back: AutomationPageBack
   onShowAllRuns: () => void
   /** Moves a row its host's Orca server now serves onto that server. */
   onMigrate?: (automation: Automation) => void
@@ -136,6 +137,7 @@ export function AutomationDetail({
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
   onOpenRun,
+  back,
   onShowAllRuns,
   onMigrate,
   isMigrating
@@ -176,14 +178,14 @@ export function AutomationDetail({
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
 
-  const scheduleLabel = formatUiAutomationSchedule(automation.rrule, t, intlLocale)
+  const whenLabel = automationCadenceLabel(automation, t, intlLocale)
   const statusLabel = !automation.enabled
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
       : t('auto.components.automations.AutomationDetail.active', 'Active')
   const metaParts = [
-    { key: 'schedule', value: automation.bot ? botAutomationWhen(automation) : scheduleLabel },
+    { key: 'schedule', value: whenLabel },
     { key: 'project', value: projectName },
     { key: 'host', value: hostDisplay.label }
   ].filter((part) => Boolean(part.value))
@@ -192,7 +194,7 @@ export function AutomationDetail({
     {
       key: 'schedule',
       label: t('auto.components.automations.AutomationDetail.repeats', 'Repeats'),
-      value: automation.bot ? botAutomationWhen(automation) : scheduleLabel
+      value: whenLabel
     },
     {
       key: 'grace',
@@ -312,7 +314,9 @@ export function AutomationDetail({
     <div className="flex w-full flex-col gap-5 pt-5">
       <header className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
-          <AutomationsPageTitle title={automation.name}>{automation.name}</AutomationsPageTitle>
+          <AutomationsPageTitle back={back} title={automation.name}>
+            {automation.name}
+          </AutomationsPageTitle>
           <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
             {automation.enabled && !needsMigration ? (
               <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />

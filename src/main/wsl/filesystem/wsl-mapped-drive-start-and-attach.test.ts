@@ -66,9 +66,6 @@ vi.mock('../../ipc/worktrees/local-worktree-runtime-options', () => ({
   getLocalGitOptionsForRepo: () => ({ wslDistro: 'Ubuntu' })
 }))
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined } }))
-vi.mock('../../ipc/filesystem/source-control/filesystem-git-history-handlers', () => ({
-  registerFilesystemGitHistoryHandlers: () => undefined
-}))
 vi.mock('../../providers/execution-host-provider-dispatch', () => ({
   requireReachableGitRoute: () => undefined
 }))
@@ -200,7 +197,7 @@ describe('a Git status or diff the user opens on a WSL-mapped drive', () => {
       gitStatusCancellations: { begin: () => null, finish: () => undefined }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these.
-    await registerFilesystemGitStatusHandlers(context as never, {
+    registerFilesystemGitStatusHandlers(context as never, {
       handle: (channel, listener) => handlers.set(channel, listener)
     })
     const status = await handlers.get('git:status')?.(
@@ -216,8 +213,8 @@ describe('other sites on a WSL-mapped drive', () => {
   it("holds a folder workspace's launch restore, live shell or not, as a \\\\wsl.localhost one", async () => {
     const { assertFolderWorkspacePtyPathUsable } = await import('../../ipc/pty/host-env/spawn-cwd')
     const store = { getFolderWorkspaces: () => [], getProjectGroups: () => [], getRepos: () => [] }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolution is mocked.
     await expect(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolution is mocked.
       assertFolderWorkspacePtyPathUsable(store as never, 'folder:f1', true)
     ).rejects.toThrow(/orca-qa-own/)
     expect(state.folderStatus).not.toHaveBeenCalled()

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parsePathInput } from './remote-file-browser-entry-actions'
+import {
+  filterEntries,
+  parsePathInput,
+  resolveSegmentStep
+} from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
   it.each([
@@ -42,4 +46,30 @@ describe('parsePathInput', () => {
       expect.objectContaining({ base: 'home', committedSegments: [], trailingFilter: 'a\\b' })
     )
   })
+})
+
+describe('filterEntries', () => {
+  it('finds a decomposed remote name from composed text and keeps its spelling', () => {
+    const entries = [
+      { name: '한글폴더'.normalize('NFD'), isDirectory: true },
+      { name: 'Docs', isDirectory: true }
+    ]
+    expect(filterEntries(entries, ' 글폴 '.normalize('NFC'))).toEqual([entries[0]])
+    expect(filterEntries(entries, 'doc')).toEqual([entries[1]])
+  })
+})
+
+describe('resolveSegmentStep', () => {
+  it.each(['한글폴더', '한글'])(
+    'descends into a decomposed folder from the composed segment %s and keeps its spelling',
+    (segment) => {
+      const folder = { name: '한글폴더'.normalize('NFD'), isDirectory: true }
+      expect(
+        resolveSegmentStep(segment.normalize('NFC'), '/srv', [
+          folder,
+          { name: 'docs', isDirectory: true }
+        ])
+      ).toEqual({ type: 'descend', name: folder.name })
+    }
+  )
 })

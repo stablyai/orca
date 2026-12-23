@@ -12,7 +12,13 @@ import { watchHostDeviceKeyMigration } from './mobile-host-device-key-migration'
 
 vi.mock('expo-crypto', () => ({
   getRandomBytes: (length: number) =>
-    Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff)
+    Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff),
+  getRandomValues: <T extends Uint8Array>(array: T): T => {
+    for (let index = 0; index < array.length; index += 1) {
+      array[index] = (index * 37 + 11) & 0xff
+    }
+    return array
+  }
 }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -113,8 +119,11 @@ describe('mobile Ed25519 device key proofs and peer identity', () => {
     expect(isMigratedDeviceToken('raw-bearer-token')).toBe(false)
   })
 
-  it('falls back to iPad, iPhone, or Android model when Expo deviceName is generic', () => {
+  it('caps long names without splitting emoji and falls back when Expo deviceName is generic', () => {
     try {
+      mockExpoConstants.deviceName = `${'a'.repeat(63)}\u{1F600}tail`
+      expect(resolveMobileDeviceLabel()).toBe('a'.repeat(63))
+
       mockExpoConstants.deviceName = 'Unknown'
       mockPlatform.OS = 'ios'
       mockPlatform.constants = { interfaceIdiom: 'pad' }

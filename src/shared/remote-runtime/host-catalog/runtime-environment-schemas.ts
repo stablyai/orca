@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isHostPlatform } from '../../execution-host/host-platform-label'
 import { classifyRemotePairingHostname } from '../pairing/remote-pairing-address'
 import { RuntimeEnvironmentReconciliationRecordSchema } from './runtime-environment-reconciliation-record'
 import {
@@ -90,6 +91,9 @@ export const PersistedRuntimeEnvironmentSchema = lazyZodSchema(() =>
     updatedAt: z.number().finite(),
     pairingRevision: z.number().finite().optional(),
     pairedDeviceId: z.string().min(1).optional(),
+    installationId: z.string().min(1).optional(),
+    // A missing or unfamiliar display hint must never hide a pairing.
+    hostPlatform: z.custom<NodeJS.Platform>(isHostPlatform).optional().catch(undefined),
     lastUsedAt: z.number().finite().nullable(),
     runtimeId: z.string().min(1).nullable(),
     source: RuntimeEnvironmentSourceSchema.optional(),

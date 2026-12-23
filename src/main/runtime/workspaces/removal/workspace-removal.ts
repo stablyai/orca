@@ -11,6 +11,7 @@ import {
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import {
   getRuntimeWorktreeRemovalOptionsKey,
+  localRemovalBranchPolicy,
   worktreeRemovalTargetHost,
   type RemoveManagedWorktreeOptions,
   type RuntimeWorktreeRemovalTarget
@@ -57,6 +58,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
     const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
+    const removalPolicy = { force, allowUnverifiedPtyStop }
     const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(options.hostId)?.id
@@ -97,11 +99,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       worktreeId: removalTarget.id,
       hostId: cleanupHostId
     })
-    const optionsKey = getRuntimeWorktreeRemovalOptionsKey(options)
+    const key = options.beforeCallerStop ? null : getRuntimeWorktreeRemovalOptionsKey(options)
     const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
       cleanupScopeKey,
       removalTarget.id,
-      optionsKey
+      key
     )
     if (inFlightRemoval) {
       return options.waitForBackgroundRemoval
@@ -121,8 +123,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         this.assertNoLiveChildWorker(removalTarget.id, removalHostId)
         const purgeRemovedWorktree = (): Promise<void> =>
           this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, removalHostId)
-        const stopPtys = (worktreeId = removalTarget.id, allow = allowUnverifiedPtyStop) =>
-          this.stopPtysForDestructiveWorktreeRemoval(worktreeId, { allowUnverifiedStop: allow })
+        const stopPtys = this.removalPtyStop(removalTarget.id, options)
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
           runtime: this,
           store,
@@ -130,8 +131,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           cleanupHostId,
           removalHostId,
           repo,
-          force,
-          archive: { runHooks, allowFailedArchiveHook }
+          ...removalPolicy,
+          archive: { runHooks, allowFailedArchiveHook },
+          beforeCallerStop: options.beforeCallerStop
         })
         if (orphanOrFolderResult) {
           return orphanOrFolderResult
@@ -191,8 +193,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             registeredWorktrees,
             removedMeta,
             removedPushTarget,
-            force,
-            allowUnverifiedPtyStop,
+            ...removalPolicy,
             requireMissingCheckout: options.requireMissingCheckout,
             route,
             localOptions: localWorktreeGitOptions,
@@ -217,11 +218,14 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           removedPushTarget,
           removalHostId: removalHostId!,
           deleteBranch,
-          force,
+          ...removalPolicy,
           isArchive: Boolean(options.archive),
           requireMissingCheckout: options.requireMissingCheckout,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-          stopPtys: () => stopPtys(),
+          // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
+          stopPtys: options.requireMissingCheckout
+            ? this.removalPtyStop(removalTarget.id, { ...options, beforePtyStop: undefined })
+            : stopPtys,
           rememberPreservedBranch: (result) =>
             this.preservedBranchCleanup.remember(
               removalTarget.id,
@@ -241,7 +245,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           registeredWorktrees.includes(registeredWorktree) &&
           registeredWorktree.prunable !== true &&
           !(force && process.platform === 'win32') &&
-          !(!force && removedMeta?.taskFolderMembers)
+          !removedMeta?.taskFolderMembers
         return removeRuntimeRegisteredLocalWorktree({
           repo: repo!,
           target: removalTarget,
@@ -251,16 +255,14 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           store,
           localOptions: localWorktreeGitOptions,
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
-          force,
+          ...removalPolicy,
           runHooks,
           allowFailedArchiveHook,
-          allowUnverifiedPtyStop,
           deleteBranch,
-          verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch,
-          isArchive: Boolean(options.archive),
+          ...localRemovalBranchPolicy(options),
           requestedDeleteBranch: options.deleteBranch,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-          stopPtys: () => stopPtys(),
+          stopPtys: (accepted) => stopPtys(undefined, undefined, accepted),
           beforeCheckoutDelete: mods.archiveMarkStep(
             options,
             store,
@@ -288,7 +290,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           publish: () => this.publishWorktreeRemovalChange(repo!.id)
         })
       }))()
-    this.removeManagedWorktreeInFlight.track(cleanupScopeKey, optionsKey, removal)
+    this.removeManagedWorktreeInFlight.track(cleanupScopeKey, key, removal)
     try {
       const accepted = await removal
       // A background removal emits this when Git finishes instead.
