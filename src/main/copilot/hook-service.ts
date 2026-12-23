@@ -18,7 +18,8 @@ import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
-  COPILOT_EVENTS,
+  COPILOT_CONFIG_KEYS,
+  COPILOT_HOOKS,
   definitionHasCurrentCommand,
   definitionHasStaleManagedCommand,
   definitionsChanged,
@@ -60,26 +61,25 @@ export class CopilotHookService {
     const missing: string[] = []
     let presentCount = 0
     let staleManagedPresent = false
-    const managedEvents = new Set<string>(COPILOT_EVENTS)
-    for (const eventName of COPILOT_EVENTS) {
+    const commandByConfigKey = new Map<string, string>()
+    for (const { configKey, eventName } of COPILOT_HOOKS) {
       const command = getManagedCommand(scriptPath, eventName)
-      const definitions = Array.isArray(config.hooks?.[eventName]) ? config.hooks![eventName]! : []
+      commandByConfigKey.set(configKey, command)
+      const definitions = Array.isArray(config.hooks?.[configKey]) ? config.hooks![configKey]! : []
       const hasCurrentCommand = definitions.some((definition) =>
         definitionHasCurrentCommand(definition, command)
       )
       if (hasCurrentCommand) {
         presentCount += 1
       } else {
-        missing.push(eventName)
+        missing.push(configKey)
       }
     }
-    for (const [eventName, definitions] of Object.entries(config.hooks ?? {})) {
+    for (const [configKey, definitions] of Object.entries(config.hooks ?? {})) {
       if (!Array.isArray(definitions)) {
         continue
       }
-      const currentCommand = managedEvents.has(eventName)
-        ? getManagedCommand(scriptPath, eventName)
-        : null
+      const currentCommand = commandByConfigKey.get(configKey) ?? null
       staleManagedPresent =
         staleManagedPresent ||
         definitions.some((definition) =>
@@ -118,25 +118,24 @@ export class CopilotHookService {
     }
 
     const nextHooks = { ...config.hooks }
-    const managedEvents = new Set<string>(COPILOT_EVENTS)
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
 
-    for (const [eventName, definitions] of Object.entries(nextHooks)) {
-      if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
+    for (const [configKey, definitions] of Object.entries(nextHooks)) {
+      if (COPILOT_CONFIG_KEYS.has(configKey) || !Array.isArray(definitions)) {
         continue
       }
       const cleaned = removeManagedCommands(definitions, isManagedCommand)
       if (cleaned.length === 0) {
-        delete nextHooks[eventName]
+        delete nextHooks[configKey]
       } else {
-        nextHooks[eventName] = cleaned
+        nextHooks[configKey] = cleaned
       }
     }
 
-    for (const eventName of COPILOT_EVENTS) {
-      const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+    for (const { configKey, eventName } of COPILOT_HOOKS) {
+      const current = Array.isArray(nextHooks[configKey]) ? nextHooks[configKey] : []
       const cleaned = removeManagedCommands(current, isManagedCommand)
-      nextHooks[eventName] = [
+      nextHooks[configKey] = [
         ...cleaned,
         getManagedHookDefinition(getManagedCommand(scriptPath, eventName))
       ]

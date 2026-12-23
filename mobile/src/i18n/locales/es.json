@@ -402,8 +402,9 @@
   },
   "chat": {
     "botContext": {
-      "memory": "Memoria editada fuera de este chat",
-      "soul": "Se aplicó el alma actualizada"
+      "soulUpdated": "Alma actualizada",
+      "bothUpdated": "Alma y memoria actualizadas",
+      "memoryUpdated": "Memoria actualizada"
     },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
@@ -711,7 +712,9 @@
       "waitingFor": "Se enviará cuando {{host}} vuelva",
       "waiting": "Se enviará cuando el escritorio vuelva",
       "behind": "En espera: un mensaje anterior necesita atención",
-      "closed": "No se envió antes de cerrar Orca"
+      "closed": "No se envió antes de cerrar Orca",
+      "member": "Envía este mensaje en el chat de grupo.",
+      "unsent": "Sin enviar"
     },
     "receipt": {
       "cancelled": "Cancelado",
@@ -2046,12 +2049,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "Verificar de nuevo",
       "connectHint": "Añade tu sitio de Jira en Ajustes → Integraciones de Orca de escritorio y verifica de nuevo.",
-      "connectOnDesktop": "Conecta Jira en tu escritorio",
-      "credentialUnreadable": "La conexión de Jira está guardada, pero no se puede leer: {{credentialError}}",
-      "connectTitle": "Conecta tu cuenta de Jira",
-      "connectMessage": "Explora y empieza a trabajar en tus incidencias asignadas de Jira directamente desde Tareas.",
-      "connect": "Conectar Jira",
-      "needsNewerOrca": "Jira necesita una versión más reciente."
+      "credentialUnreadable": "La conexión de Jira está guardada, pero no se puede leer: {{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "Copiar código",
@@ -2542,6 +2540,9 @@
         "changes_other": "{{count}} cambios",
         "tidiedMemory": "Memoria ordenada",
         "changes_many": "{{count}} cambios"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Hora de restablecimiento desconocida."
       }
     },
     "hostOfflineBanner": {
@@ -2834,7 +2835,12 @@
       "sessionLimit": "Hay demasiados dispositivos dictando en este ordenador. Inténtalo de nuevo cuando termine uno.",
       "sessionLost": "El dictado perdió la conexión con el ordenador. Inténtalo de nuevo.",
       "updateFailed": "No se pudieron actualizar los ajustes de dictado",
-      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión."
+      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión.",
+      "modelInUse": "Este modelo de voz está ocupado. Espera un momento e inténtalo de nuevo.",
+      "modelNotDownloadable": "No se puede descargar este modelo de voz.",
+      "modelUnknown": "Este modelo de voz ya no está disponible.",
+      "modelNotDeletable": "No se puede eliminar este modelo de voz.",
+      "dictationUnavailable": "El dictado por voz no está disponible en este momento."
     },
     "controls": {
       "start": "Dictar",
@@ -2899,6 +2905,7 @@
     "fileExplorerPanel": {
       "backToSession": "Volver a la sesión",
       "closeFiles": "Cerrar archivos",
+      "contentSearchIncomplete": "Pueden faltar coincidencias dentro de los archivos.",
       "emptyState": "No se encontraron archivos",
       "loading": "Cargando archivos…",
       "searching": "Buscando…",
@@ -3364,6 +3371,7 @@
       "serverUpdateAnyway": "¿Actualizar {{server}} de todos modos?",
       "updateAnyway": "Actualizar de todos modos",
       "notNow": "Ahora no",
+      "updateAnywayLegacyChats": "Los chats y terminales actuales pueden seguir funcionando. Este servidor antiguo podría interrumpir la entrega de mensajes enviados durante la actualización. Espera a que termine antes de enviar más mensajes.",
       "updateAnywayUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán.",
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
@@ -4973,7 +4981,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "No se pudo encontrar ese mensaje.",
-      "loading": "Cargando conversación…"
+      "loading": "Cargando conversación…",
+      "sendInRoom": "Envía mensajes en el chat de grupo."
     },
     "tabsSheet": {
       "needsYou": "Requieren tu atención",
@@ -5081,7 +5090,8 @@
       "tryAgain": "Vuelve a intentarlo.",
       "unavailable": "Los chats de {{agent}} no están disponibles en este equipo.",
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
-      "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo."
+      "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo.",
+      "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine."
     },
     "textSizeSheet": {
       "chatTitle": "Texto del chat",
@@ -6020,7 +6030,6 @@
       "view": "Vista",
       "showOnRows": "Mostrar en las filas",
       "workspace": "Espacio de trabajo",
-      "layout": "Diseño",
       "groupBy": "Agrupar por",
       "orderBy": "Ordenar por",
       "title": "Filtrar y mostrar",
@@ -6034,11 +6043,17 @@
       "backToFilter": "Volver a «Filtrar y mostrar»",
       "which": "Cuáles",
       "show": "Mostrar",
-      "whichAfterSearch": "Cuáles (borra la búsqueda para cambiar)",
       "gitlabInbox": "Origen de la bandeja de entrada",
       "gitlabInboxDefault": "Copia local predeterminada",
       "gitlabInboxScope": "Todos los pendientes de la cuenta seleccionada",
-      "gitlabInboxUnavailable": "No disponible"
+      "gitlabInboxUnavailable": "No disponible",
+      "boards": "Tableros",
+      "connect": "Conectar una fuente",
+      "connectSources": "Conectar {{sources}}",
+      "jiraSite": "Sitio de Jira",
+      "linearTeams": "Equipos de Linear",
+      "linearWorkspace": "Espacio de trabajo de Linear",
+      "sources": "Fuentes"
     },
     "itemComments": {
       "noComments": "Aún no hay comentarios",
@@ -6077,11 +6092,14 @@
       "pullRequestsPlaceholder": "Buscar pull requests",
       "issuesPlaceholder": "Buscar issues",
       "sourcePlaceholder": "Buscar en {{provider}}",
-      "filter": "Filtrar"
+      "filter": "Filtrar",
+      "yourTasksPlaceholder": "Buscar en tus tareas"
     },
     "row": {
       "draft": "Borrador",
-      "approved": "Aprobado"
+      "approved": "Aprobado",
+      "needsYou": "Te necesita",
+      "workingIn": "Trabajando en {{project}}"
     },
     "providerItemList": {
       "results": "Resultados",
@@ -6090,7 +6108,10 @@
       "yourPullRequests": "Tus pull requests",
       "needsYourReview": "Necesitan tu revisión",
       "openIssues": "Issues abiertos",
-      "todos": "Pendientes"
+      "closedIssues": "Issues cerradas",
+      "closedPullRequests": "Pull requests cerradas",
+      "mergedPullRequests": "Pull requests fusionadas",
+      "showMore": "Mostrar más"
     },
     "itemDetailPage": {
       "checkPassed": "Aprobado",
@@ -6209,7 +6230,8 @@
       "updateGitLabItemFailed": "Error al actualizar el elemento de GitLab",
       "updateLinearIssueFailed": "Error al actualizar el problema de Linear",
       "updateReviewThreadFailed": "Error al actualizar el hilo de revisión",
-      "updateViewedStateFailed": "Error al actualizar el estado visto"
+      "updateViewedStateFailed": "Error al actualizar el estado visto",
+      "openWorkspace": "Abrir espacio de trabajo"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6280,65 +6302,33 @@
       "changeStatusFrom": "Cambiar el estado actual: {{status}}"
     },
     "listSurface": {
-      "connectLinearButton": "Conectar Linear",
       "needsNewerOrca": "La sección Tareas necesita una versión más reciente.",
-      "connectLinearMessage": "Consulta los issues de Linear que tienes asignados y empieza a trabajar en ellos directamente desde Tareas.",
-      "connectLinearTitle": "Conecta tu cuenta Linear",
       "jiraStatusFailed": "No se pudo leer el estado de Jira"
     },
     "options": {
       "all": "Todo",
-      "assignedToMe": "Asignado a mí",
       "assignee": "Asignado",
-      "board": "Tablero",
-      "boardDescription": "Columnas agrupadas",
       "closedState": "Cerrado",
       "completedState": "Completado",
       "createdState": "Creado",
-      "githubAssignedIssuesDescription": "Issues abiertos asignados a ti",
-      "githubDescription": "Issues y pull requests",
-      "githubIssuesDescription": "Issues de GitHub",
-      "githubOpenIssuesDescription": "Issues abiertos de GitHub",
-      "githubProjectsDescription": "Vistas de GitHub Projects",
-      "githubPullRequestsDescription": "Pull requests de GitHub",
-      "gitlabAllDescription": "Cualquier estado de GitLab",
-      "gitlabClosedDescription": "Issues y merge requests cerrados",
-      "gitlabDescription": "Issues y merge requests",
-      "gitlabMergedDescription": "Merge requests mergeados",
-      "gitlabOpenDescription": "Issues y merge requests abiertos",
       "identifier": "Identificador",
       "issues": "Issues",
-      "jiraDescription": "Issues asignados y reportados",
       "labels": "Etiquetas",
       "linearAllDescription": "Issues abiertos en los espacios de trabajo conectados",
       "linearAssignedDescription": "Issues que tienes asignados",
       "linearCompletedDescription": "Issues completados recientemente",
       "linearCreatedDescription": "Issues que has creado",
-      "linearDescription": "Issues asignados y del equipo",
-      "list": "Lista",
-      "listDescription": "Filas compactas de issues",
       "mergedState": "Mergeado",
-      "mine": "Mío",
       "myIssues": "Mis issues",
-      "myPullRequestsDescription": "Pull requests creadas por ti",
-      "myTodos": "Mis pendientes",
-      "myTodosDescription": "Tareas pendientes de GitLab",
-      "needsReview": "Necesita revisión",
       "noGrouping": "Sin agrupación",
-      "openPullRequestsDescription": "Pull requests abiertas",
       "openState": "Abierto",
       "priority": "Prioridad",
-      "projectMergeRequests": "MRs del proyecto",
-      "projectMergeRequestsDescription": "Solicitudes de fusión e issues por repositorio",
-      "projects": "Proyectos",
       "repository": "Repositorio",
-      "repositorySortDescription": "Agrupar por repositorio y luego por actividad más reciente",
-      "pullRequestsKind": "Pull requests",
-      "reviewRequestsDescription": "Solicitudes de revisión asignadas a ti",
       "status": "Estado",
       "team": "Equipo",
       "updated": "Actualizado",
-      "updatedSortDescription": "Actividad más reciente primero"
+      "newest": "Más recientes",
+      "pullRequests": "Pull requests"
     },
     "pickerProjection": {
       "allRepos": "Todos los repositorios",
@@ -6356,7 +6346,6 @@
       "sources_one": "{{count}} origen",
       "sources_other": "{{count}} orígenes",
       "unsupportedLayout": "Diseño no compatible en móviles",
-      "updatedSort": "Actualizado",
       "usesFieldAscending": "Usa {{field}} en orden ascendente",
       "usesFieldDescending": "Usa {{field}} en orden descendente",
       "usesGitHubRankOrder": "Usa el orden de clasificación de GitHub",
@@ -6462,15 +6451,10 @@
       "originSource": "Origen · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "Todo",
       "allSites": "Todos los sitios",
       "allTeams": "Todos los equipos",
       "allWorkspaces": "Todos los espacios de trabajo",
       "chooseProject": "Elige proyecto",
-      "default": "Predeterminado",
-      "issues": "Issues",
-      "openState": "Abierto",
-      "projects": "Proyectos",
       "pullRequests": "PRs",
       "teams_many": "{{count}} equipos",
       "teams_one": "{{count}} equipo",
@@ -6482,9 +6466,6 @@
       "unassigned": "Sin asignar"
     },
     "screenChrome": {
-      "newGitHubIssue": "Nuevo issue de GitHub",
-      "newLinearIssue": "Nuevo issue de Linear",
-      "more": "Más",
       "title": "Tareas"
     },
     "smartSourceModes": {
@@ -6501,14 +6482,13 @@
       "repoRelativeDirectoriesRequired": "Usa directorios relativos al repositorio, no la raíz, rutas absolutas ni segmentos padre."
     },
     "taskViewOptions": {
-      "allSubtitle": "Issues sin resolver en los sitios seleccionados",
-      "assignedSubtitle": "Issues sin resolver asignados a ti",
-      "doneSubtitle": "Tus issues resueltos recientemente",
-      "noGitHubTasks": "No hay tareas de GitHub",
-      "noGitLabTasks": "No hay tareas de GitLab",
-      "noJiraTasks": "No hay tareas de Jira",
       "noLinearTasks": "No hay tareas de Linear",
-      "reportedSubtitle": "Issues sin resolver que has reportado"
+      "noClosedIssues": "No hay issues cerradas",
+      "noClosedPullRequests": "No hay pull requests cerradas",
+      "noMergedPullRequests": "No hay pull requests fusionadas",
+      "noOpenIssues": "No hay issues abiertas",
+      "noOpenPullRequests": "No hay pull requests abiertas",
+      "nothingForYou": "No tienes nada asignado"
     },
     "tasksCreateDrawers": {
       "connect": "Conectar",
@@ -6526,7 +6506,8 @@
       "newIssue": "Nueva incidencia",
       "create": "Crear",
       "fileInRow": "Archivar en",
-      "connectLinear": "Conectar Linear"
+      "connectLinear": "Conectar Linear",
+      "source": "Crear en"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal en blanco"
@@ -6630,13 +6611,13 @@
       "createLinearIssueFailed": "Error al crear el problema de Linear",
       "createProviderIssueFailed": "Error al crear el problema de {{provider}}",
       "createTaskFailed": "Error al crear la tarea",
+      "gitlabInboxSourceUnavailable": "El origen de la bandeja de entrada seleccionado no está disponible.",
       "loadGitLabTasksFailed": "Error al cargar las tareas de GitLab",
       "loadGitHubTasksFailed": "Error al cargar las tareas de GitHub",
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
-      "updateIssueSourceFailed": "Error al actualizar el origen de problemas",
-      "gitlabInboxSourceUnavailable": "El origen de la bandeja de entrada seleccionado no está disponible."
+      "updateIssueSourceFailed": "Error al actualizar el origen de problemas"
     },
     "projectBoard": {
       "addProjectFailed": "Error al agregar el proyecto.",
@@ -6687,9 +6668,6 @@
       "reopenIssueTitle": "Reabrir problema",
       "reopenIssueConfirm": "¿Reabrir problema #{{number}}?"
     },
-    "jiraFilters": {
-      "reported": "Reportados"
-    },
     "repositories": {
       "count_one": "{{count}} repositorio",
       "count_other": "{{count}} repositorios",
@@ -6722,6 +6700,15 @@
       "target": {
         "gitlabTodo": "Pendiente de GitLab"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "Instala glab en tu ordenador e inicia sesión allí."
+    },
+    "tabs": {
+      "forYou": "Para ti"
     }
   },
   "terminal": {
@@ -6824,6 +6811,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Iniciar en el equipo",
+      "openOnComputer": "Abrir en el equipo"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "tu equipo",
       "distroHost": "la distribución de WSL {{distro}}",
@@ -7122,7 +7113,16 @@
       "agentCommandMissing": "El agente de automatización no se inició; este host no pudo ejecutar su comando ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} no informó de ningún resultado en un plazo de 6 horas. Abre el chat antes de volver a ejecutar.",
       "agentUnconfirmedAfterRestart": "{{agent}} no pudo confirmar esta ejecución tras el reinicio de Orca. Abre su espacio de trabajo antes de volver a ejecutar.",
-      "agentStoppedReporting": "{{agent}} dejó de informar el resultado de esta ejecución. Abre el chat antes de volver a ejecutar."
+      "agentStoppedReporting": "{{agent}} dejó de informar el resultado de esta ejecución. Abre el chat antes de volver a ejecutar.",
+      "blocked": {
+        "trustWorkspace": "El agente está esperando a que confíes en esta carpeta.",
+        "update": "El agente está esperando a que respondas a un aviso de actualización.",
+        "folder": "El agente pregunta en qué carpeta trabajar.",
+        "model": "El agente te pide que elijas un modelo.",
+        "approval": "El agente está esperando a que apruebes una acción.",
+        "signIn": "El agente está esperando a que inicies sesión.",
+        "prompt": "El agente se detuvo en un aviso que necesita tu respuesta."
+      }
     },
     "botTarget": {
       "fieldLabel": "Bot o proyecto",
@@ -7299,6 +7299,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "La clave de API de DeepSeek fue rechazada. Reemplázala en Ajustes."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Ejecuta Vibe para actualizar",
+                "message": "Ejecuta vibe en una terminal del equipo donde se ejecuta Orca. Espera a que se inicie y vuelve a consultar el uso."
               }
             }
           },
@@ -8536,7 +8542,14 @@
         "unsnoozedMany": "Se canceló el aplazamiento de {{count}} elementos",
         "snoozedMany": "Se pospusieron {{count}} elementos hasta {{when}}"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "commentWait": {
+        "working": "Trabajando en esto…",
+        "busy": "Terminando otra cosa…",
+        "compacting": "Compactando el chat…",
+        "starting": "Iniciando…",
+        "attention": "Te espera en el chat"
+      }
     },
     "needs": {
       "permission": "Se necesita permiso",
@@ -8642,7 +8655,16 @@
       "controlBriefIfAdded": "Cualquier persona que añadas puede actuar como tú aquí.",
       "controlBriefOnHost": "Pueden actuar como tú en {{computer}}.",
       "controlBriefIfAddedOnHost": "Cualquier persona que añadas puede actuar como tú en {{computer}}.",
-      "yourComputer": "tu equipo"
+      "yourComputer": "tu equipo",
+      "reachDiscord": "Publicar en Discord como {{name}}",
+      "reachTelegram": "Publicar en Telegram como {{name}}",
+      "reachLark": "Publicar en Feishu / Lark como {{name}}",
+      "titleManyGroups": "¿Dar a {{count}} grupos acceso a {{name}}?",
+      "titleManyRoles": "¿Dar a {{count}} roles acceso a {{name}}?",
+      "titleMixed": "¿Dar acceso a {{name}}?",
+      "confirmRoleScope": "Quienes tengan alguno de estos roles en {{server}} pueden preguntar a {{name}}, incluso si se añaden más adelante: {{roles}}.",
+      "confirmGroupScopeOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo, pero no por mensaje directo.",
+      "confirmGroupScopeMany": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en esos grupos, pero no por mensaje directo."
     },
     "accessDecide": {
       "expired": "Esta solicitud ya se respondió o ha caducado.",
@@ -9592,10 +9614,14 @@
       "needsSlack": "Añade {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "noMatchDetail": "Se pueden añadir miembros, invitados y personas de otras organizaciones del Slack de {{workspace}}. Cualquier otra persona recibe una nota privada para pedírtelo.",
       "add": "Añadir",
-      "allAdded": "Ya pueden preguntar"
+      "allAdded": "Ya pueden preguntar",
+      "noneYet": "Aún no hay nadie más que añadir",
+      "needsUpdate": "Para añadir personas de {{services}}"
     },
     "usageLimit": {
       "continuesAt": "Continúa a las {{time}}",
+      "reachedTitle": "Límite de uso alcanzado",
+      "resetsDetail": "Se restablece: {{time}}",
       "continues": "Continúa a las {{time}}",
       "hitLimit": "Límite alcanzado · se restablece a las {{time}}"
     },
@@ -9695,7 +9721,8 @@
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
         "notInstalled": "Primero añade este bot a Slack.",
-        "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo."
+        "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
+        "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "setup": {
         "checking": "Comprobando Slack…",
@@ -9777,6 +9804,14 @@
         "whyNeeded": "Orca no tiene ningún token de Slack válido para este espacio de trabajo.",
         "continue": "Continuar",
         "stopped": "Slack dejó de aceptar el token que usa {{host}}."
+      },
+      "orca": {
+        "only": "Conectar solo {{name}}",
+        "already": "{{workspace}} ya tiene Orca en Slack. Pulsa Permitir allí para añadir {{name}}.",
+        "waitingDetail": "Termina en Slack. Si un administrador tiene que aprobar Orca, vuelve aquí cuando lo haga.",
+        "continue": "Continuar en Slack",
+        "adding": "Añadiendo {{name}} a Slack…",
+        "ownApproval": "Slack pide aprobar {{name}} por separado."
       }
     },
     "cloudSignIn": {
@@ -9791,7 +9826,8 @@
       "backShort": "Atrás",
       "addGitHubAccess": "Añadir repositorios u organizaciones",
       "addBack": "Volver a añadir",
-      "addBackNamed": "Volver a añadir {{name}}"
+      "addBackNamed": "Volver a añadir {{name}}",
+      "manageOn": "Gestionar en {{host}}"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -10171,6 +10207,32 @@
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido.",
       "notSent": "No enviado; inténtalo de nuevo."
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "Buscar roles o personas",
+        "emptyHint": "Pídeles que primero mencionen a @Orca en {{server}}.",
+        "rolesHeading": "Roles de Discord",
+        "peopleIn": "Vistos en {{server}}",
+        "noMatch": "Ningún rol ni persona coincide con «{{query}}»"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "Pídeles que primero escriban a {{handle}}.",
+        "search": "Buscar personas en Telegram",
+        "heading": "Personas en Telegram",
+        "noMatch": "Ninguna persona coincide con «{{query}}»"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "Añade a {{name}} a un grupo de {{service}} o pídeles que primero le escriban.",
+        "searchInWithGroups": "Buscar grupos o personas en {{org}}",
+        "groupsHeading": "Grupos de {{service}}",
+        "peopleIn": "Personas en {{org}}",
+        "noMatchWithGroups": "Ningún grupo ni persona coincide con «{{query}}»"
+      }
     }
   },
   "hostMutation": {

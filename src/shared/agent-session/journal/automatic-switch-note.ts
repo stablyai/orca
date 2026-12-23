@@ -16,6 +16,7 @@ export function automaticSwitchMovedToSentence(accountLabel: string): string {
 
 export type AutomaticSwitchMove = { from?: string; to: string }
 
+// English only: hosts translate onward notes before writing them, so translated ones do not match.
 const ONWARD_MOVED = /^(.+) isn't signed in\. Switched to (.+)\.$/
 
 /** The move an Orca automatic-switch note reports; its notes on why a chat stayed are not moves. */
@@ -76,7 +77,7 @@ export function didLatestAutomaticSwitchMoveTo(
       identity?.provider === 'orca' &&
       identity.clientMessageId.startsWith(AUTOMATIC_SWITCH_NOTE_PREFIX)
     ) {
-      return item.body.text === automaticSwitchMovedToSentence(label)
+      return readAutomaticSwitchMove(item.itemId, item.body.text)?.to === label
     }
   }
   return false

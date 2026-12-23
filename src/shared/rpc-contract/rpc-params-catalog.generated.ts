@@ -101,6 +101,7 @@ import {
   AddDataAccountParams,
   BeginClaudeSignInParams,
   ConsumeCodexResetCreditParams,
+  ContinueLimitedAgentsParams,
   FinishClaudeSignInParams,
   HostAccountSignInCodeParams,
   HostAccountSignInFlowParams,
@@ -114,6 +115,7 @@ import {
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams,
+  UsageLimitedAgentsParams,
   UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
@@ -302,6 +304,7 @@ import {
   BotChatSearch,
   BotChatTreeRead,
   BotChats,
+  BotChatsClose,
   BotChatsOwn,
   BotChatsSeen,
   BotMemoryEdit,
@@ -608,7 +611,8 @@ import {
   WorkItemByOwnerRepo,
   WorkItemDetails,
   WorkItemsCount,
-  WorkItemsList
+  WorkItemsList,
+  WorkItemsListBatch
 } from './github/github-repo-work-item-params'
 import {
   DocsAppendParams,
@@ -1267,7 +1271,7 @@ import {
   WorktreeListParams,
   WorktreePreviewNestedRemoval,
   WorktreePsParams,
-  WorktreeRemove,
+  WorktreeRemoveRequest,
   WorktreeResolveCallerParent,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
@@ -1332,6 +1336,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
+  'accounts.continueLimitedAgents': ContinueLimitedAgentsParams,
   'accounts.deepseekClearApiKey': null,
   'accounts.deepseekCredentialsStatus': null,
   'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
@@ -1359,6 +1364,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.usageLimitedAgents': UsageLimitedAgentsParams,
   'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
@@ -1516,6 +1522,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
   'bots.chats.adoptContinuedHome': BotChatAdoptContinuedHome,
+  'bots.chats.close': BotChatsClose,
   'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
@@ -2011,6 +2018,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.listIssues': IssuesList,
   'github.listLabels': RepoLabelsParams,
   'github.listWorkItems': WorkItemsList,
+  'github.listWorkItemsBatch': WorkItemsListBatch,
   'github.markPRDraft': MarkPrDraft,
   'github.markPRReadyForReview': MarkPrReadyForReview,
   'github.mergePR': MergePr,
@@ -2674,7 +2682,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.resolveMrBase': WorktreeResolveMrBase,
   'worktree.resolvePrBase': WorktreeResolvePrBase,
   'worktree.restore': WorktreeRestore,
-  'worktree.rm': WorktreeRemove,
+  'worktree.rm': WorktreeRemoveRequest,
   'worktree.runApprovedSetup': WorktreeRunApprovedSetup,
   'worktree.set': WorktreeSet,
   'worktree.show': WorktreeShow,
