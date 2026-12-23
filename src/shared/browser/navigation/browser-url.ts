@@ -8,6 +8,7 @@ import {
 } from './http-default-local-host'
 import {
   classifySchemeLessDomainPortAddress,
+  isTypedNumberPair,
   isValidDnsName,
   normalizeCertificateHostname
 } from './scheme-less-host-port'
@@ -28,6 +29,9 @@ const SINGLE_LABEL_HOST_URL_PATTERN =
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
 const NUMERIC_FRACTION_PATTERN =
   /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
+
+// The URL parser accepts hosts no server can have, such as foo.bar(), *.ts or .gitignore. Real internal names may contain `_`.
+const POSSIBLE_HOST_PATTERN = /^(?:\[.+\]|[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?)$/
 
 export { isAbsoluteFilesystemPathInput }
 
@@ -218,6 +222,7 @@ export function looksLikeSearchQuery(input: string): boolean {
     input.includes(' ') ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
     NUMERIC_FRACTION_PATTERN.test(input) ||
+    isTypedNumberPair(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&
@@ -275,7 +280,10 @@ export function resolveBrowserNavigationTarget(
   } catch {
     try {
       const withScheme = new URL(`https://${trimmed}`)
-      if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
+      if (
+        !searchEnabled ||
+        (POSSIBLE_HOST_PATTERN.test(withScheme.hostname) && !looksLikeSearchQuery(trimmed))
+      ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
         const url =
           isValidDnsName(hostname) && isHttpDefaultLocalHostname(hostname)

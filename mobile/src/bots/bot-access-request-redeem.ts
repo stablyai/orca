@@ -1,11 +1,13 @@
 import * as z from 'zod'
 import type { BotLinkHostAnswers } from './use-bot-link-host-answers'
+import { readHostStatusReply } from '../query/host-status-query'
+import { readProbedHostStatus } from '../transport/connection/host-status-probe-operations'
 import { botPlaceClient } from './use-open-bot-home'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { liveAlternate, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
-import { botListEpoch, botRelayFeeds, readHostBots, relayInstall } from './host-bots-read'
+import { botListEpoch, botRelayFeed, readHostBots, relayInstall } from './host-bots-read'
 import {
   resolveBotLink,
   type BotLinkResolution,
@@ -58,10 +60,11 @@ export async function redeemBotAccessRequest(
       return
     }
     const client = botPlaceClient(paired, entry)
-    const feed = () => botRelayFeeds.get(client)
+    const feed = () => botRelayFeed(client)
     const epoch = () => botListEpoch(client, entry.executionHost, feed())
     const expected = entry.installationId ?? relayInstall(feed(), entry.executionHost)
-    const valid = () => {
+    let verifiedEpoch = entry.installationEpoch
+    const valid = (checking = false) => {
       if (
         signal.aborted ||
         routes.clientFor(entry.pairedHostId) !== paired ||
@@ -72,29 +75,48 @@ export async function redeemBotAccessRequest(
       // Disconnect clears the feed. Only a new snapshot can remove or replace this server.
       const current = feed()
       if (!current?.getAllSnapshot()) {
-        return !entry.installationEpoch || entry.installationEpoch === epoch()
+        return checking || !verifiedEpoch || verifiedEpoch === epoch()
       }
       const install = relayInstall(current, entry.executionHost)
       if (install === null && expected) {
         // Older relay inventories lack IDs. Trust the scoped status only for the same connection.
-        return entry.installationEpoch === epoch()
+        return checking || verifiedEpoch === epoch()
       }
       return install !== undefined && (!expected || expected === install)
     }
-    return {
-      entry,
-      paired,
-      client,
-      valid,
-      epoch
+    // Without live inventory, verify a new connection even after the token has been spent.
+    const revalidate = async () => {
+      if (!verifiedEpoch || !expected || !valid(true) || paired.getState() !== 'connected') {
+        return false
+      }
+      const current = epoch()
+      const status = await readHostStatusReply(client, {
+        signal,
+        timeoutMs: 5000,
+        failWhenDisconnected: true,
+        budgetSpansConnect: true
+      })
+        .then((reply) => readProbedHostStatus(reply)?.status)
+        .catch(() => null)
+      if (
+        status?.hostDescriptor?.installationId !== expected ||
+        (entry.separateRuntime && entry.runtimeId && entry.runtimeId !== status.runtimeId) ||
+        current !== epoch()
+      ) {
+        return false
+      }
+      verifiedEpoch = current
+      return valid()
     }
+    return { entry, paired, client, valid, epoch, revalidate }
   }
   type Route = NonNullable<ReturnType<typeof bind>>
   let original = bind(computer)
-  if (!original?.valid()) {
+  if (!original || (!original.valid() && !(await original.revalidate()))) {
     return { kind: 'failed' }
   }
   let sent = false
+  const firstEpoch = original.epoch()
   const spend = (route: Route) =>
     accessRequestRedeem.request(
       route.client,
@@ -117,7 +139,11 @@ export async function redeemBotAccessRequest(
       result = await spend(original)
     } catch {
       // Delivery is uncertain after beforeSend. Never spend the token twice on the same installation.
-      if (sent || !original.valid() || original.paired.getState() === 'connected') {
+      if (
+        sent ||
+        !original.valid(true) ||
+        (original.paired.getState() === 'connected' && original.epoch() === firstEpoch)
+      ) {
         return { kind: 'failed' }
       }
       const alternate = liveAlternate(computer, routes)
@@ -127,7 +153,7 @@ export async function redeemBotAccessRequest(
         computer = fallback.entry
       } else if (
         !(await waitForRpcClientReconnected(original.paired, 5000, signal)) ||
-        !original.valid()
+        (!original.valid() && !(await original.revalidate()))
       ) {
         return { kind: 'failed' }
       }
@@ -149,7 +175,13 @@ export async function redeemBotAccessRequest(
   type Answer = BotLinkComputerAnswer['answer']
   const hasBot = (answer: Answer) =>
     answer.kind === 'bots' && answer.bots.some((bot) => bot.id === botId)
-  const read = async ({ entry, client, valid }: Route, refresh = false): Promise<Answer> => {
+  const read = async (
+    { entry, client, valid, revalidate }: Route,
+    refresh = false
+  ): Promise<Answer> => {
+    if (!valid() && !(await revalidate())) {
+      return { kind: 'unreachable' }
+    }
     const current = () => valid() && client.getState() === 'connected'
     if (!refresh && valid() && hasBot(entry.answer)) {
       return entry.answer
@@ -197,7 +229,7 @@ export async function redeemBotAccessRequest(
     } else if (
       !absent &&
       !hasBot(answer) &&
-      original.valid() &&
+      original.valid(true) &&
       (offline || original.epoch() !== epoch) &&
       (await waitForRpcClientReconnected(original.paired, 5000, signal))
     ) {

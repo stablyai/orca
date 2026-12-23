@@ -227,7 +227,8 @@
         "gitBlameToggleDescription": "現在の行を最後に変更した人と日時を表示します。クリックでコミットを開きます。",
         "antigravityToggleDescription": "アクティブなワークスペースのサブスクリプション使用量。",
         "deepseekToggleDescription": "API のプリペイド残高。",
-        "copilotToggleDescription": "Copilot CLI アカウントの残り AI クレジット。"
+        "copilotToggleDescription": "Copilot CLI アカウントの残り AI クレジット。",
+        "mistralVibeToggleDescription": "Vibe CLI から取得した月間予算。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーから Orca を開き、アクティビティを確認します。",
@@ -4945,7 +4946,7 @@
         "46e08bc5c8": "このファイルには保存されていない変更が含まれています。",
         "61ed600d29": "「{{value0}}」には未保存の変更があります。閉じる前に保存しますか?",
         "5b2c1a9e44": "Agent CLI が検出されません。インストールするか、設定で既定の Agent を選択してください。",
-        "b7c1f0a934": "リモートホストに到達できなかったため、Orca はそこで作業がまだ実行されているかどうかを判断できません。とにかく窓を閉めますか？",
+        "b7c1f0a934": "リモートホストに到達できなかったため、Orca はそこで作業がまだ実行されているかどうかを判断できません。それでもウィンドウを閉じますか？",
         "quitSnapshotSaveFailed": "終了がキャンセルされました: セッションのスナップショットを保存できませんでした ({{value0}})。",
         "reloadSnapshotSaveFailed": "再読み込みをキャンセルしました: セッションのスナップショットを保存できませんでした ({{value0}})。",
         "heldInputRefusedDuringMove": "ウィンドウ移動中に一部のターミナル入力を送信できませんでした。"
@@ -6480,7 +6481,8 @@
             "claudeUseMultiKindTooltip_one": "リセット {{count}} 回のうち 1 回を使用します",
             "claudeUseMultiKindTooltip_other": "リセット {{count}} 回のうち 1 回を使用します",
             "claudeLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
-            "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能"
+            "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能",
+            "mistralVibeUsageMenu": "Mistral Vibe の使用状況"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -6696,7 +6698,13 @@
               }
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
-            "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。"
+            "remoteOwnerManagedByDesktop": "{{server}} のアカウントは、そのホストデスクトップで管理されています。",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe を実行して更新",
+                "message": "Orca が動作しているコンピューターのターミナルで vibe を実行してください。起動してから、使用状況を再度取得してください。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH ホスト"
@@ -8655,12 +8663,12 @@
             },
             "toast": {
               "1d0fa5c0a5": "ワークスペース {{value0}} の削除に失敗しました",
-              "ead7b8ee15": "ファイルが変更されました。とにかく削除するには、強制削除を使用してください。",
+              "ead7b8ee15": "変更されたファイルがあります。それでも削除するには、「強制削除」を使用してください。",
               "905fc8efac": "Git はこのワークスペースをすでに削除しています。 Orca から削除するには、強制削除を使用します。",
               "0899ebdb28": "Git はすでにこのワークスペースを忘れていますが、そのディレクトリはまだディスク上にあります。孤立したディレクトリを削除するには、強制削除を使用します。",
               "locked": "このワークスペースは Git によってロックされています。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。",
               "lockedReason": "このワークスペースは Git によってロックされています。Git の報告: {{value0}}。リポジトリで git worktree unlock <worktree-path> を実行してから、削除を再試行してください。",
-              "unstoppedPty": "Orca は、このワークスペース内のすべてのターミナルが終了したことを確認できなかったため、ファイルを削除する前に停止しました。いずれにせよ、強制削除を使用して削除してください。",
+              "unstoppedPty": "Orca は、このワークスペース内のすべてのターミナルが終了したことを確認できなかったため、ファイルを削除する前に停止しました。それでも削除するには、「強制削除」を使用してください。",
               "unstoppedPtyLive": "このワークスペースにはまだ実行中のターミナルがあるため、ファイルを削除する前に Orca が停止しました。強制削除はそれらを強制終了し、保持されているコミットされていない作業をすべて破棄します。",
               "runningAgentSession": "Orca は、このワークスペース内のすべての Agent セッションが終了したことを確認できませんでした。このまま削除するには「強制削除」を使用してください。",
               "runningAgentSessionLive": "このワークスペースには、Orca が閉じられなかった実行中の Agent セッションがまだあります。「強制削除」を実行すると、それらのセッションが保持している作業はすべて破棄されます。",
@@ -8668,7 +8676,7 @@
             },
             "failure": {
               "archive": {
-                "waiver": "とにかく削除"
+                "waiver": "それでも削除"
               }
             }
           }
@@ -11840,7 +11848,9 @@
             "deepseekTitle": "DeepSeek 残高",
             "deepseekDescription": "ステータスバーに DeepSeek API のプリペイド残高を表示します。",
             "deepseek": "deepseek",
-            "balance": "残高"
+            "balance": "残高",
+            "mistralVibeUsage": "Mistral Vibe の使用状況",
+            "mistralVibeUsageDescription": "Mistral Vibe の月間予算をステータスバーに表示します。"
           }
         },
         "auto": {
@@ -12139,7 +12149,7 @@
               "kanban": "かんばん",
               "popout": "ポップアウト",
               "board": "ボード",
-              "inWindow": "窓内",
+              "inWindow": "ウィンドウ内",
               "worktrees": "ワークツリー",
               "eaf17a7214": "Agent ダッシュボード"
             },
@@ -13712,7 +13722,7 @@
           "orcaCloudConnect": "プロファイルを接続",
           "orcaCloudRefresh": "ステータスを更新",
           "orcaCloudNotConfigured": "ORCA_CLOUD_API_URLとORCA_CLOUD_CLIENT_IDを設定して、この開発ビルドで Orca Cloudのサインインをプレビューします。",
-          "deleteAnywayClicked": "とにかく削除をクリックしました"
+          "deleteAnywayClicked": "「それでも削除」をクリックしました"
         },
         "EphemeralVmRecipeRow": {
           "useInWorkspace": "ワークスペースで使用",
@@ -17347,7 +17357,7 @@
           "CreateHostedReviewBasePicker": {
             "205ef284fa": "ベースブランチ",
             "bb4b41d563": "{{value0}}から",
-            "5a9315b61a": "「{{value0}}」に一致するブランチはありません。とにかく使用する場合は Enter を押してください。",
+            "5a9315b61a": "「{{value0}}」に一致するブランチはありません。それでも使用する場合は Enter を押してください。",
             "da4d57c9c2": "{{value0}} を使用するには、空のままにしておきます。"
           },
           "CreateHostedReviewComposerFields": {
@@ -22611,7 +22621,8 @@
         "terminalChanged": "{{agent}} を実行しているターミナルが閉じる前に変わったため、Orca はターミナルを開いたままにしました。もう一度お試しください。",
         "terminalExitUnproven": "{{agent}} のターミナルを閉じましたが、停止したことを確認できなかったため、チャットは開きませんでした。ホストの接続を確認してから、セッション履歴から会話を開いてください。",
         "resumeFailed": "{{agent}} はチャットで続行できませんでした。このターミナルとホストの接続を確認してから、もう一度お試しください。",
-        "exitUnconfirmed": "{{agent}} は別のターミナルでこの会話を実行しています。そちらで終了するか、そのターミナルを閉じてから、もう一度お試しください。"
+        "exitUnconfirmed": "{{agent}} は別のターミナルでこの会話を実行しています。そちらで終了するか、そのターミナルを閉じてから、もう一度お試しください。",
+        "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
       },
       "state": {
         "loading": {
@@ -24255,6 +24266,7 @@
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
         "atTime": "{{time}} 時点",
+        "copyToRecover": "「メモをコピー」を選択し、安全な場所に貼り付けてから、「破棄」を選択して閉じてください。",
         "captureFailed": "このフレームをキャプチャできませんでした。もう一度マークしてください。",
         "clear": "クリア",
         "close": "閉じる",
@@ -24420,6 +24432,9 @@
         "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
         "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
         "seconds": "{{seconds}}秒"
+      },
+      "groupMember": {
+        "sendInRoom": "メッセージはグループチャットで送信してください。"
       }
     },
     "tab": {
@@ -24479,7 +24494,7 @@
           "noWorkspaces": "ワークスペースが見つかりません。",
           "noMatches": "これらのフィルターに一致するワークスペースはありません。",
           "sortBy": "並べ替え",
-          "deleteAnyway": "とにかく削除する",
+          "deleteAnyway": "それでも削除",
           "workspaceCount_other": "{{count}} 件のワークスペース",
           "workspaceCount_one": "{{count}} 件のワークスペース"
         },
@@ -27314,6 +27329,9 @@
     },
     "pull": {
       "pending": "プル中…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "詳細なチェック結果とコメントは {{provider}} で確認できます。"
     }
   },
   "sourceControl": {
@@ -28295,6 +28313,26 @@
       "openBrowser": "ブラウザを開く",
       "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
       "googleCode": "Google のコードを入力"
+    },
+    "mistralVibe": {
+      "description": "vibe CLI と同じサインイン情報で Vibe Code の月間予算を表示します。",
+      "docs": "Vibe CLI のドキュメント",
+      "loading": "読み込み中…",
+      "signedIn": "サインイン済み",
+      "disabled": "使用状況の追跡がオフです。使用状況を表示するには、Mistral Vibe とそのステータスバー項目を有効にしてください。",
+      "notSignedIn": "Mistral Vibe にサインインしていません",
+      "signInHint": "ホストで vibe を実行してサインインするか、MISTRAL_API_KEY を設定してから、使用状況を更新してください。",
+      "refresh": "使用状況を更新",
+      "monthlyTitle": "月間予算の使用率",
+      "resets": "{{when}}にリセット",
+      "searchTitle": "Mistral Vibe の使用状況",
+      "searchDescription": "vibe CLI のサインイン情報または MISTRAL_API_KEY で取得した Vibe Code の月間予算。",
+      "source": {
+        "env": "MISTRAL_API_KEY の API キー",
+        "dotenv": "Vibe の .env ファイルの API キー",
+        "keyring": "Vibe がシステムのキーリングに保存した API キー",
+        "oidc": "ブラウザーでの Vibe へのサインイン"
+      }
     }
   },
   "osDocumentOpen": {
@@ -31966,6 +32004,7 @@
       "sortName": "名前",
       "sortManualDescription": "ボットをドラッグして並べ替えます。新規ボットは先頭に追加されます。",
       "sortSmartDescription": "対応が必要なボットを先頭に、続いてアクティビティが新しい順に並べます。",
+      "manualSortSwitchDescription": "「手動」では、ボットはドロップした位置に残ります。",
       "hidePaused": "一時停止中のボットを隠す",
       "hideSleepingWorkers": "スリープ中のワーカーを隠す",
       "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
@@ -33003,7 +33042,8 @@
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "handOffExpired": "その引き継ぎは期限切れか、すでに使用されています。もう一度お試しください。",
         "tripExpired": "このサインインの有効期限が切れました。後から開始したサインインに置き換わった可能性があります。もう一度お試しください。",
-        "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。"
+        "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。",
+        "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "howToAsk": "チャンネルで <code>@{{name}}</code> にメンションするか、ダイレクトメッセージを送ってください。",
       "handOff": {
@@ -33080,7 +33120,15 @@
       "connect": {
         "linked": "Slack を連携しました。"
       },
-      "setupTitle": "Slack をセットアップ"
+      "setupTitle": "Slack をセットアップ",
+      "orca": {
+        "only": "{{name}} だけを接続",
+        "already": "{{workspace}} の Slack にはすでに Orca があります。Slack で「許可する」を押すと {{name}} が追加されます。",
+        "waitingDetail": "Slack で完了してください。管理者による Orca の承認が必要な場合は、承認されたらここに戻ってください。",
+        "continue": "Slack で続ける",
+        "adding": "{{name}} を Slack に追加中…",
+        "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
+      }
     },
     "whoCanAsk": {
       "searching": "検索中…",

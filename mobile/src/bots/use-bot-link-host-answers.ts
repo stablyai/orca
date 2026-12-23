@@ -38,9 +38,13 @@ export type BotLinkHostAnswers = {
 export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
   const [hosts, setHosts] = useState<HostProfile[] | null>(null)
   const [answered, setAnswered] = useState<ReadonlyMap<string, BotLinkComputerAnswer[]>>(new Map())
-  const [waitOver, setWaitOver] = useState(false)
+  const [settled, setSettled] = useState(false)
+  const ready = hosts !== null && settled
   const discoveries = useRef(
-    new Map<string, { client: RpcClient; epoch: string; controller: AbortController } | null>()
+    new Map<
+      string,
+      { client: RpcClient; epoch: string; controller: AbortController | null } | null
+    >()
   )
   const deadlinePassed = useRef(false)
   const catalogLoaded = useRef(false)
@@ -54,7 +58,7 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
     const cancelDiscoveries = () => {
       for (const [hostId, discovery] of discoveries.current) {
         if (discovery) {
-          discovery.controller.abort()
+          discovery.controller?.abort()
           discoveries.current.delete(hostId)
         }
       }
@@ -77,7 +81,7 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
         catalogFailed.current = true
       }
       cancelDiscoveries()
-      setWaitOver(true)
+      setSettled(true)
       setHosts((known) => known ?? NO_HOSTS)
     }, BOT_LINK_HOST_WAIT_MS)
     return () => {
@@ -88,25 +92,28 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
   }, [])
 
   useEffect(() => {
-    const record = (hostId: string, answers: BotLinkComputerAnswer[]) => {
+    if (ready || deadlinePassed.current) {
+      return
+    }
+    const unreachableHost = (hostId: string) => {
       // A connection tick can arrive before React commits this answer.
       discoveries.current.set(hostId, null)
-      setAnswered((previous) => new Map(previous).set(hostId, answers))
+      setAnswered((previous) => new Map(previous).set(hostId, [unreachable(hostId)]))
     }
     for (const [hostId, pending] of discoveries.current) {
-      if (!pending || context.getRegisteredClient(hostId)) {
+      if (!pending?.controller || context.getExistingClient(hostId)) {
         continue
       }
       // A replacement can be between retries with no registered client or open promise.
       const state = context.getKnownState(hostId)
       if (state === 'disconnected' || (state === null && !context.hasPendingAcquisition(hostId))) {
         pending.controller.abort()
-        record(hostId, [unreachable(hostId)])
+        unreachableHost(hostId)
       }
     }
     for (const entry of clients) {
       const previous = discoveries.current.get(entry.hostId)
-      if (deadlinePassed.current || previous === null) {
+      if (previous === null) {
         continue
       }
       // A single Relay refusal can still recover on LAN. Only a confirmed rejection is terminal.
@@ -117,19 +124,27 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
         (context.isPairingRejected(entry.hostId) ||
           (entry.state === 'auth-failed' && entry.path !== 'relay'))
       ) {
-        previous?.controller.abort()
-        record(entry.hostId, [unreachable(entry.hostId)])
+        previous?.controller?.abort()
+        unreachableHost(entry.hostId)
       } else if (entry.state === 'connected') {
         // A transport handoff can replace the connection while the first list is still in flight.
         const epoch = hostConnectionEpoch(entry.client)
         if (
           previous?.client === entry.client &&
           previous.epoch === epoch &&
-          !previous.controller.signal.aborted
+          !previous.controller?.signal.aborted
         ) {
           continue
         }
-        previous?.controller.abort()
+        previous?.controller?.abort()
+        // A host can restart after answering while a second host is still loading.
+        if (previous?.controller === null) {
+          setAnswered((answers) => {
+            const next = new Map(answers)
+            next.delete(entry.hostId)
+            return next
+          })
+        }
         const controller = new AbortController()
         discoveries.current.set(entry.hostId, { client: entry.client, epoch, controller })
         void readBotLinkComputerAnswers(entry.client, entry.hostId, {
@@ -137,7 +152,7 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
         }).then((answers) => {
           if (
             controller.signal.aborted ||
-            context.getRegisteredClient(entry.hostId) !== entry.client ||
+            context.getExistingClient(entry.hostId) !== entry.client ||
             hostConnectionEpoch(entry.client) !== epoch
           ) {
             return
@@ -151,20 +166,42 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
             controller.abort()
             return
           }
-          record(entry.hostId, answers)
+          discoveries.current.set(entry.hostId, { client: entry.client, epoch, controller: null })
+          setAnswered((prior) => new Map(prior).set(entry.hostId, answers))
         })
       }
     }
-  }, [clients, context])
+    // A completed host may still be changing transports when the final answer arrives.
+    if (
+      hosts?.every(({ id }) => {
+        const item = discoveries.current.get(id)
+        return (
+          answered.has(id) &&
+          (item === null ||
+            (item?.controller === null &&
+              item.client === context.getExistingClient(id) &&
+              item.client.getState() === 'connected' &&
+              item.epoch === hostConnectionEpoch(item.client)))
+        )
+      })
+    ) {
+      setSettled(true)
+    }
+  }, [clients, context, ready, answered, hosts])
 
   const computers = useMemo(
     () =>
       botLinkComputerIndex(
-        (hosts ?? NO_HOSTS).flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)])
+        (hosts ?? NO_HOSTS).flatMap((host) => {
+          const result = answered.get(host.id)
+          return result &&
+            (!ready || context.getExistingClient(host.id)?.getState() === 'connected')
+            ? result
+            : [unreachable(host.id)]
+        })
       ),
-    [hosts, answered]
+    [hosts, answered, ready, context]
   )
-  const ready = hosts !== null && (waitOver || hosts.every((host) => answered.has(host.id)))
   // Keyed on readiness, not the deadline: a deadline passing after every host answered must not
   // hand the resolver new answers, which would abort its open and start it again.
   const answers = useMemo(
@@ -182,7 +219,7 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
     hosts: hosts ?? NO_HOSTS,
     answers,
     computers,
-    clientFor: context.getRegisteredClient,
+    clientFor: context.getExistingClient,
     failed: catalogFailed.current
   }
 }

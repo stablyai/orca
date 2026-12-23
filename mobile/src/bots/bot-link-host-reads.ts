@@ -71,10 +71,11 @@ export async function readBotLinkComputerAnswers(
             continue
           }
           const id = entry.answer.listedInstallationId
-          if (id && !entry.installationId) {
-            entry.installationId = id
+          entry.installationId ??= id ?? undefined
+          if (entry.installationId) {
             entry.installationEpoch = entry.answer.listedEpoch
-          } else if (id && id !== entry.installationId) {
+          }
+          if (id && id !== entry.installationId) {
             entry.answer = { kind: 'unreadable' }
           }
         }
