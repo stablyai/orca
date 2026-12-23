@@ -17,6 +17,7 @@ export function routingInputs(state: AppState, statuses: RuntimeStatuses): unkno
     state.projectGroups,
     state.restoredRuntimeHostIdByWorkspaceSessionKey,
     state.runtimeEnvironments,
+    state.wslMovedProjects,
     statuses
   ]
 }

@@ -8,6 +8,7 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
+import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -62,7 +63,9 @@ function openServerFrames(
   inherited: ReadonlySet<string>,
   onRefused: () => void
 ): ServerLayoutStreamHandle {
-  const translator = createServerLayoutFrameTranslator(environmentId)
+  const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
+    wslMovedLocalChatIds(store.getState().wslMovedProjects)
+  )
   const owns = (key: string): boolean =>
     mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
   let gated = inherited

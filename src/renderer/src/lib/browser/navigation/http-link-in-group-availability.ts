@@ -26,7 +26,7 @@ export function canOfferHttpLinkGroupAction(
     'managed-browser'
   ]
   const route =
-    getFixedWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId, state) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   const intent = captureLinkOpenIntent(state, request.workspaceId, request.sourceTabId, {
     explicitSourceGroup: true

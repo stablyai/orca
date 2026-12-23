@@ -1,3 +1,4 @@
+import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -25,6 +26,10 @@ export function workspaceRecordGone(
   hostId: ExecutionHostId
 ): boolean {
   if (isFloatingWorkspaceId(workspaceId)) {
+    return false
+  }
+  // A moved project's chats stay on this computer after its retained row goes.
+  if (rowlessWslMovedProjectForWorkspace(store, workspaceId)) {
     return false
   }
   const folderId = folderIdOfSelector(workspaceId)

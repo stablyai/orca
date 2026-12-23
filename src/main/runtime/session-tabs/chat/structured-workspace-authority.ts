@@ -31,7 +31,7 @@ import {
 } from '../../workspaces/catalog/runtime-folder-workspace'
 import { scanRuntimeWorktreesUntilNotOvertaken } from '../../workspaces/catalog/runtime-witnessed-worktree-scan'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { rowlessWslMovedWorkspacePath } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { RuntimeWorktreeScanResult } from '../../workspaces/catalog/repo-worktree-resolution-scan'
 
 export class StructuredWorkspaceUnavailable extends Error {
@@ -67,20 +67,13 @@ function rowlessMovedWorkspace(
   store: RuntimeStore,
   { executionHostId, workspaceId }: AgentSessionExecutionLocation
 ): { path: string; registered: () => boolean } | null {
-  const project =
+  const path =
     executionHostId === LOCAL_EXECUTION_HOST_ID
-      ? rowlessWslMovedProjectForWorkspace(store, workspaceId)
+      ? rowlessWslMovedWorkspacePath(store, workspaceId)
       : null
-  if (!project) {
-    return null
-  }
-  return {
-    path:
-      project.kind === 'folder'
-        ? project.path
-        : (splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? project.path),
-    registered: () => rowlessWslMovedProjectForWorkspace(store, workspaceId) !== null
-  }
+  return path === null
+    ? null
+    : { path, registered: () => rowlessWslMovedWorkspacePath(store, workspaceId) !== null }
 }
 
 // A retained record addresses a resource; only that resource's owner can admit publication.

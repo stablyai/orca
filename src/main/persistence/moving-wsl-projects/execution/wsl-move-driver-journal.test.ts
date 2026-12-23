@@ -50,6 +50,7 @@ describe('journalSleptWslMove', () => {
           manifest,
           blockers: [],
           inFlightAutomationRunIds,
+          chatCount: 0,
           workspaceIds: [],
           workspaceKeys: [],
           worktrees: [],

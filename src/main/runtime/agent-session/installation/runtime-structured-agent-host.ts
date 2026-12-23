@@ -1,3 +1,4 @@
+import { rowlessWslMovedWorkspacePath } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
@@ -98,7 +99,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
-      resolveWorkspacePath: (workspaceId) => this.resolveRuntimeWorkspacePath(workspaceId),
+      // A moved project's chat keeps its folder once the retained row is gone.
+      resolveWorkspacePath: async (workspaceId) =>
+        rowlessWslMovedWorkspacePath(this.store, workspaceId) ??
+        this.resolveRuntimeWorkspacePath(workspaceId),
       createWorkspacePathResolver: () => this.createRuntimeWorkspacePathResolver(),
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', getSettings(), options),

@@ -102,8 +102,8 @@ export function resolveOwner(
   state: WorktreeOperationRouteState,
   ref: WorkspaceOwnerRef
 ): ExecutionHostOwnerMatch<HostAuthority> {
-  // The floating workspace is this app's; a viewed teammate's, its view environment's.
-  const fixed = getFixedWorkspaceOperationRoute(ref.workspaceId)
+  // The floating workspace and a moved project's old one are this app's; a viewed teammate's, its view environment's.
+  const fixed = getFixedWorkspaceOperationRoute(ref.workspaceId, state)
   const fixedOwner = fixed && hostAuthorityFromOperationRoute(fixed)
   if (fixedOwner && fixedOwner !== 'contradictory') {
     return { kind: 'resolved', owner: fixedOwner }

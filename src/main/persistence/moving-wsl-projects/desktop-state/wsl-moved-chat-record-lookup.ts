@@ -60,11 +60,12 @@ export function isRecordedWslMovedRepo(repoId: string): boolean {
 
 /** Whether a repo's state must outlive its row: recorded or journaled moved, or unprovable. */
 export function mayBeWslMovedRepo(repoId: string): boolean {
-  return (
-    !canProveRepoIdsNotWslMoved() ||
-    isRecordedWslMovedRepo(repoId) ||
-    wslMoveHostDistro({ repoId }) !== null
-  )
+  return !canProveRepoIdsNotWslMoved() || isHostOwnedWslMovedRepo(repoId)
+}
+
+/** A repo the record or the journal names as moved, its local row retained or not. */
+export function isHostOwnedWslMovedRepo(repoId: string): boolean {
+  return isRecordedWslMovedRepo(repoId) || wslMoveHostDistro({ repoId }) !== null
 }
 
 /** A moved folder; its chats stay keyed `folder:<id>` under the same id. */
@@ -145,6 +146,20 @@ export function rowlessWslMovedProjectForWorkspace(
       )?.distro
     : undefined
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
+}
+
+/** Where a row-less moved project's workspace is on this computer; null for any other workspace. */
+export function rowlessWslMovedWorkspacePath(
+  store: RowStore | null | undefined,
+  workspaceId: string
+): string | null {
+  const project = rowlessWslMovedProjectForWorkspace(store, workspaceId)
+  if (!project) {
+    return null
+  }
+  return project.kind === 'folder'
+    ? project.path
+    : (splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? project.path)
 }
 
 /**

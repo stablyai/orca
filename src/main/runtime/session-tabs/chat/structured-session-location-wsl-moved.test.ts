@@ -23,6 +23,10 @@ class LocationProbe extends OrcaRuntimeService {
   location(selector: string) {
     return this.resolveStructuredAgentSessionLocation(selector)
   }
+
+  launchFolder(workspaceId: string) {
+    return this.structuredAgentCatalogDependencies().resolveWorkspacePath(workspaceId)
+  }
 }
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -61,6 +65,11 @@ it("gives a moved chat the same location with its retained row and after that ro
   resolve.mockRestore()
 
   await expect(runtime.location(`id:${MOVED_REPO_WORKTREE_ID}`)).resolves.toEqual(withRow)
+})
+
+it('continues a moved chat in its old folder once its row is gone', async () => {
+  const { runtime } = await movedRuntime()
+  await expect(runtime.launchFolder(MOVED_REPO_WORKTREE_ID)).resolves.toBe(MOVED_REPO_PATH)
 })
 
 it("never resolves the host's own workspaces, or any other path, to the moved local chat", async () => {
