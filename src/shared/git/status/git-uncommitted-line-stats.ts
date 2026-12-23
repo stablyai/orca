@@ -62,11 +62,11 @@ export function parseNumstat(
   let offset = 0
   while (offset < stdout.length) {
     const newline = stdout.indexOf('\n', offset)
-    const end = newline < 0 ? stdout.length : newline
-    const line = stdout.slice(offset, newline >= 0 && stdout[end - 1] === '\r' ? end - 1 : end)
+    const end = newline === -1 ? stdout.length : newline
+    const line = stdout.slice(offset, newline !== -1 && stdout[end - 1] === '\r' ? end - 1 : end)
     offset = end + 1
     const first = line.indexOf('\t')
-    const second = first < 0 ? -1 : line.indexOf('\t', first + 1)
+    const second = first === -1 ? -1 : line.indexOf('\t', first + 1)
     if (second < 0 || second === line.length - 1) {
       continue
     }
@@ -90,7 +90,7 @@ function parseNulDelimitedNumstat(
       continue
     }
     const first = record.indexOf('\t')
-    const second = first < 0 ? -1 : record.indexOf('\t', first + 1)
+    const second = first === -1 ? -1 : record.indexOf('\t', first + 1)
     let path = second < 0 ? '' : record.slice(second + 1)
     if (!path) {
       // Git -z emits rename paths as: "added<TAB>removed<TAB>\0old\0new\0".
@@ -105,9 +105,9 @@ function parseNulDelimitedNumstat(
       continue
     }
     stats.set(path, {
-      added: parseNumstatCount(first < 0 ? record : record.slice(0, first)),
+      added: parseNumstatCount(first === -1 ? record : record.slice(0, first)),
       removed: parseNumstatCount(
-        first < 0 ? '' : record.slice(first + 1, second < 0 ? undefined : second)
+        first === -1 ? '' : record.slice(first + 1, second < 0 ? undefined : second)
       )
     })
   }
