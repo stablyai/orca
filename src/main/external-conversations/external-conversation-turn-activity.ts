@@ -6,7 +6,8 @@ import {
 } from '../../shared/connectors/connector-turn-activity-contract'
 import {
   connectorTurnActivityLine,
-  connectorTurnActivityStepTitle
+  connectorTurnActivityStepTitle,
+  type ConnectorTurnCommand
 } from '../../shared/connectors/connector-turn-activity-line'
 import {
   nativeChatTaskListTool,
@@ -66,6 +67,8 @@ export class ConversationTurnActivity {
       /** The chat's running turn, once its conversation was told it started. */
       toldTurn: (paneKey: string) => number | null
       linkedFor: (paneKey: string) => ActivityLink | null
+      /** The command the row's tool runs; the row holds only its preview. */
+      turnCommand?: (sessionId: string) => ConnectorTurnCommand | undefined
       /** The plan the chat's running turn last wrote (its todo list); null with none. */
       turnPlan?: (sessionId: string) => Promise<NativeChatTaskList | null>
       now?: () => number
@@ -84,7 +87,8 @@ export class ConversationTurnActivity {
       return
     }
     this.readPlan(paneKey, turnId, linked.link.sessionId, row)
-    const text = connectorTurnActivityLine(row.toolName, row.toolInput)
+    const command = this.deps.turnCommand?.(linked.link.sessionId)
+    const text = connectorTurnActivityLine(row.toolName, row.toolInput, command)
     const last = this.told.get(paneKey)
     const sameTurn = last?.turnId === turnId
     const steps = sameTurn ? last.steps : undefined
@@ -114,6 +118,7 @@ export class ConversationTurnActivity {
       paneKey: linked.link.paneKey,
       turnId,
       ...(text === undefined ? {} : { text }),
+      ...(command ? { command: true } : {}),
       ...(steps ? { steps } : {})
     })
   }

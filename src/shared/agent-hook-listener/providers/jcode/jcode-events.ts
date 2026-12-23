@@ -53,6 +53,9 @@ export function normalizeJcodeEvent(
   const errorText = hookPayload.status === 'error' ? readString(hookPayload, 'error') : undefined
   // Mark tool errors so stderr does not render as assistant prose in native chat.
   const errorIsToolOutput = errorText !== undefined && eventName === 'post_tool'
+  // Why: session_end has no status, so it must keep both verdict forms from an errored or cancelled turn.
+  const inheritedVerdict =
+    eventName === 'session_end' ? previousDoneVerdict(state, paneKey, 'jcode') : {}
 
   return normalizeAgentStatusPayload({
     state: stateName,
@@ -67,12 +70,10 @@ export function normalizeJcodeEvent(
     lastAssistantMessageIsToolOutput: errorIsToolOutput
       ? true
       : snapshot.lastAssistantMessageIsToolOutput,
-    // Why: session_end has no status, so it must keep an errored turn_end's verdict.
+    interrupted: inheritedVerdict.interrupted,
     mainAgent:
       stateName === 'done' && hookPayload.status === 'error'
         ? failedMainAgentStatus()
-        : eventName === 'session_end'
-          ? previousDoneVerdict(state, paneKey, 'jcode').mainAgent
-          : undefined
+        : inheritedVerdict.mainAgent
   })
 }

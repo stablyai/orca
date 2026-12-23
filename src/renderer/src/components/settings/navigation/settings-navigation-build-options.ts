@@ -24,6 +24,7 @@ export type SettingsNavigationBuildOptions = {
   floatingWorkspaceShortcutsActive: boolean
   /** Frozen cohort: new profiles never see the Workspace board, so its shortcut row is gone too. */
   workspaceBoardAvailable?: boolean
+  skillsPageAvailable?: boolean
   isDev: boolean
   /** Opt-in-only experiments stay searchable only while the user has them on. */
   optInOnlyExperiments: OptInOnlyExperimentVisibility
@@ -40,8 +41,10 @@ export type SettingsNavigationBuildOptions = {
   showZcodeCliSetup?: boolean
   /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
   showLocalNotifications?: boolean
+  showLocalBrowserSettings?: boolean
   /** Update delay row is shown in General › Updates. */
   showUpdateDelay?: boolean
+  showSettingsFile?: boolean
   /** At least one paired remote server has an update entry in General › Updates. */
   showRemoteServerUpdates?: boolean
   projectGroups?: readonly ProjectGroupSettingsEntry[]

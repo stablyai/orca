@@ -614,4 +614,29 @@ describe('LarkRestClient', () => {
       warnSpy.mockRestore()
     }
   })
+
+  it('passes card_msg_content_type only when requested on listMessages', async () => {
+    const urls: string[] = []
+    const server = await startMockServer((req, _body, res) => {
+      if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
+        sendJson(res, 200, { code: 0, tenant_access_token: 'tok', expire: 7200 })
+        return
+      }
+      urls.push(req.url ?? '')
+      sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
+    })
+    closers.push(server.close)
+    const client = new LarkRestClient({
+      appId: 'cli_card_param',
+      appSecret: 'sec',
+      region: 'lark',
+      baseUrl: server.baseUrl
+    })
+    await client.listMessages({ containerId: 'oc_1' })
+    await client.listMessages({ containerId: 'oc_1', cardMsgContentType: 'user_card_content' })
+
+    const parsed = urls.map((u) => new URL(u, 'http://localhost').searchParams)
+    expect(parsed[0].get('card_msg_content_type')).toBeNull()
+    expect(parsed[1].get('card_msg_content_type')).toBe('user_card_content')
+  })
 })
