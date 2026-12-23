@@ -224,7 +224,8 @@ async function recoverPendingSkillTransactionsUnobserved(
         )
         report.recovered += 1
       }
-      if (placementJournal) {
+      // A committed delete discards the placement itself; recovering it first would only throw.
+      if (placementJournal && deleteJournal?.phase !== 'staged') {
         await recoverSkillPlacementTransaction(
           stateDirectory,
           pendingTransaction.canonicalPath,

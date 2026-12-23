@@ -6,7 +6,7 @@ import {
   nativeSkillInstallFilesystem,
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
-import { installLocalSkillPackage } from '../install/skill-install-transaction'
+import { installSharedSkill } from '../install/skill-installation'
 import { createSkillPackageArchive } from '../package-archive/skill-package-creation'
 import { readSkillInstallReceipt } from '../transaction-state/skill-install-provenance'
 import { recoverPendingSkillTransactions } from '../transaction-state/skill-transaction-startup-recovery'
@@ -25,17 +25,22 @@ async function fixture() {
   homes.push(home)
   const skillsRoot = join(home, '.agents', 'skills')
   await mkdir(skillsRoot, { recursive: true })
-  return { home, skillsRoot, skill: join(skillsRoot, 'demo'), stateDirectory: join(home, 'state') }
+  return {
+    home,
+    skillsRoot,
+    skill: join(skillsRoot, 'demo'),
+    stateDirectory: join(home, 'skill-installs')
+  }
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>
 
 /** Stands in for a file another program holds open, as antivirus does on Windows. */
-function filesystemKeeping(name: string): SkillInstallFilesystem {
+function filesystemKeeping(name: RegExp): SkillInstallFilesystem {
   return {
     ...nativeSkillInstallFilesystem,
     remove: async (path) => {
-      if (path.includes(name)) {
+      if (name.test(path)) {
         throw new Error('EBUSY')
       }
       await nativeSkillInstallFilesystem.remove(path)
@@ -57,11 +62,12 @@ async function install(at: Fixture, versionId: string, filesystem?: SkillInstall
     versionId,
     createdAt: '2026-08-11T12:00:00.000Z'
   })
-  return installLocalSkillPackage({
+  return installSharedSkill({
     operationId: versionId,
     archivePath: archive.archivePath,
-    destinationRoot: at.skillsRoot,
-    stateDirectory: at.stateDirectory,
+    homeDirectory: at.home,
+    orcaStateDirectory: at.home,
+    detectedProviders: ['claude'],
     scope: 'global',
     destinationIdentity: 'global:host',
     hostIdentity: 'host',
@@ -96,7 +102,7 @@ async function deleteDemo(at: Fixture, filesystem = nativeSkillInstallFilesystem
 it('keeps the record of a skill installed where an unfinished delete left its journal', async () => {
   const at = await fixture()
   await install(at, 'v1')
-  expect(await deleteDemo(at, filesystemKeeping('.orca-skill-delete-'))).toBe('partial')
+  expect(await deleteDemo(at, filesystemKeeping(/orca-skill-delete-/))).toBe('partial')
   await install(at, 'v2')
 
   await recoverPendingSkillTransactions(at.stateDirectory)
@@ -109,7 +115,10 @@ it('keeps the record of a skill installed where an unfinished delete left its jo
 it('does not bring a deleted skill back from an unfinished update', async () => {
   const at = await fixture()
   await install(at, 'v1')
-  await expect(install(at, 'v2', filesystemKeeping('.orca-backup-'))).rejects.toThrow('EBUSY')
+  await expect(
+    install(at, 'v2', filesystemKeeping(/orca-(placement-staging|backup)-/))
+  ).rejects.toThrow('EBUSY')
+  expect(await readdir(join(at.stateDirectory, 'placement-journals'))).toHaveLength(1)
   expect(await readFile(join(at.skill, 'SKILL.md'), 'utf8')).toContain('v2')
   expect(await deleteDemo(at)).toBe('deleted')
 
@@ -117,4 +126,5 @@ it('does not bring a deleted skill back from an unfinished update', async () => 
 
   expect(await readdir(at.skillsRoot)).toEqual([])
   expect(await readSkillInstallReceipt(at.stateDirectory, at.skill)).toBeNull()
+  expect((await install(at, 'v3')).status).toBe('installed')
 })

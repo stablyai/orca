@@ -14,10 +14,12 @@ import {
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
 import {
+  readSkillInstallReceipt,
   removeSkillInstallReceipt,
   skillInstallStateKey,
   writeSkillStateFile
 } from '../transaction-state/skill-install-provenance'
+import { discardSkillPlacementTransaction } from '../provider-placement/skill-placement-transaction'
 import { SKILL_FILE_NAME } from '../discovery/skill-root-file-walk'
 import { isSkillDeleteStagedName } from './skill-delete-staging-names'
 
@@ -41,6 +43,8 @@ export type SkillDeleteJournalV1 = {
   allowedRoots: string[]
   movedCount: number
   moves: SkillDeleteJournalMove[]
+  /** `installedAt` of the receipt this delete owns; null when it had none. */
+  receiptInstalledAt?: string | null
 }
 
 export function skillDeleteJournalPath(stateDirectory: string, canonicalPath: string): string {
@@ -85,7 +89,8 @@ function isDeleteJournal(value: unknown, canonicalPath: string): value is SkillD
     !Array.isArray(journal.allowedRoots) ||
     !journal.allowedRoots.every((root) => typeof root === 'string') ||
     !Array.isArray(journal.moves) ||
-    !Number.isInteger(journal.movedCount)
+    !Number.isInteger(journal.movedCount) ||
+    (journal.receiptInstalledAt != null && typeof journal.receiptInstalledAt !== 'string')
   ) {
     return false
   }
@@ -179,7 +184,7 @@ export async function readSkillDeleteJournalOrSetAsideUnparsable(
   return null
 }
 
-/** The staged delete moved its skill away, so one here now is newer and owns the receipt. */
+/** The staged delete moved its skill away, so one here now is newer. */
 async function skillReinstalledAt(
   canonicalPath: string,
   filesystem: SkillInstallFilesystem
@@ -190,6 +195,24 @@ async function skillReinstalledAt(
     throw new Error('skill-delete-recovery-uninspectable')
   }
   return inspection.kind !== 'missing'
+}
+
+/** Removes only the deleted install's state: a later install at this path keeps its own. */
+export async function removeDeletedSkillState(
+  stateDirectory: string,
+  journal: SkillDeleteJournalV1,
+  filesystem: SkillInstallFilesystem
+): Promise<void> {
+  const { canonicalPath, receiptInstalledAt } = journal
+  const reinstalled = await skillReinstalledAt(canonicalPath, filesystem)
+  if (!reinstalled) {
+    await discardSkillPlacementTransaction(stateDirectory, canonicalPath, filesystem)
+  }
+  const receipt = await readSkillInstallReceipt(stateDirectory, canonicalPath)
+  // Journals from older versions do not name their receipt.
+  if (!reinstalled || (receiptInstalledAt && receipt?.installedAt === receiptInstalledAt)) {
+    await removeSkillInstallReceipt(stateDirectory, canonicalPath)
+  }
 }
 
 export async function recoverSkillDeleteTransaction(
@@ -207,9 +230,7 @@ export async function recoverSkillDeleteTransaction(
       await filesystem.remove(move.stagedPath)
     }
     // Keep journal on receipt-cleanup failure so startup retries after idempotent staged removals.
-    if (!(await skillReinstalledAt(canonicalPath, filesystem))) {
-      await removeSkillInstallReceipt(stateDirectory, canonicalPath)
-    }
+    await removeDeletedSkillState(stateDirectory, journal, filesystem)
   } else {
     // Restore canonical before aliases by reversing staging; indexed iteration supports the Node 18 relay.
     let restoredEvery = true
