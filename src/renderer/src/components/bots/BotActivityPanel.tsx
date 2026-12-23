@@ -16,6 +16,7 @@ import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './BotPanelHeader'
+import { BotHomePins } from './pins/BotHomePins'
 import { BotProjectContextChip } from './BotProjectContextChip'
 import {
   BOT_PANEL_STICKY_HEADER_CLEARANCE,
@@ -374,6 +375,7 @@ function BotActivityTab({
         />
         {!search.searching ? (
           <>
+            {!readOnly ? <BotHomePins bot={bot} /> : null}
             <BotProjectContextChip
               bot={bot}
               readOnly={readOnly || offline}

@@ -1,3 +1,5 @@
+import { BotPinScope } from '../bots/pins/BotMessagePin'
+import type { Bot } from '../../../../shared/bot-types'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -23,9 +25,11 @@ export function NativeChatSurface({
   working,
   children,
   className,
+  pinScope,
   ...dataAttributes
 }: {
   surface: NativeChatSurfaceState
+  pinScope?: { bot: Bot | null; sessionId: string }
   working: boolean
   children: ReactNode
   /** Extra root classes, e.g. `relative` for panes with a sliding sheet layer. */
@@ -44,7 +48,7 @@ export function NativeChatSurface({
     closeLinkActions
   } = surface
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
-  return (
+  const content = (
     <div
       ref={rootRef}
       data-native-chat-root="true"
@@ -82,6 +86,7 @@ export function NativeChatSurface({
       <NativeChatVideoNotesHost root={rootRef} />
     </div>
   )
+  return pinScope ? <BotPinScope {...pinScope}>{content}</BotPinScope> : content
 }
 
 /** The surface's Find bar, placed by each screen over its transcript. */
