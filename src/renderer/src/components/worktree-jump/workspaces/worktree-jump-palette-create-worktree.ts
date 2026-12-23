@@ -259,6 +259,8 @@ export function createWorktreeJumpPaletteWorktreeHandler({
               ...(linkedWorkItem
                 ? {
                     linkedWorkItem,
+                    // Why: like the URL path, the item lets a PR start from its head, not the default branch.
+                    initialGitHubWorkItem: item,
                     prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
                   }
                 : { prefilledName: trimmed }),
