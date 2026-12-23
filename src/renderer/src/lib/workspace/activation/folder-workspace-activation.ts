@@ -132,6 +132,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   if (opts?.revealInSidebar !== false) {
     state.revealWorktreeInSidebar(workspaceKey, {
       executionHostId: folderWorkspaceHostId,
+      ...(opts?.keepFolds ? { keepFolds: true } : {}),
       ...(opts?.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {})
     })
   }
