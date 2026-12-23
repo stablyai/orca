@@ -73,6 +73,33 @@ function staleCachedHostedScopes(
   return result
 }
 
+function applyHostedScopeSync(
+  invalidate: (options?: InvalidateTaskStreamsOptions) => void,
+  clearFailures: (matches: (scope: StreamFailureScope) => boolean) => void,
+  scopes: { github?: boolean; gitlabProject?: boolean; gitlabTodos?: boolean }
+): void {
+  if (scopes.github !== undefined) {
+    invalidate({ provider: 'github', resetData: scopes.github })
+  }
+  if (scopes.gitlabProject !== undefined) {
+    invalidate({ provider: 'gitlab', gitlabView: 'project', resetData: scopes.gitlabProject })
+  }
+  if (scopes.gitlabTodos !== undefined) {
+    invalidate({ provider: 'gitlab', gitlabView: 'todos', resetData: scopes.gitlabTodos })
+  }
+  const clearGitHub = scopes.github === true
+  const clearGitLabProject = scopes.gitlabProject === true
+  const clearGitLabTodos = scopes.gitlabTodos !== undefined
+  if (clearGitHub || clearGitLabProject || clearGitLabTodos) {
+    clearFailures(
+      (scope) =>
+        (clearGitHub && scope.provider === 'github') ||
+        (clearGitLabProject && scope.provider === 'gitlab' && scope.gitlabView !== 'todos') ||
+        (clearGitLabTodos && scope.provider === 'gitlab' && scope.gitlabView === 'todos')
+    )
+  }
+}
+
 // Late server repos can narrow a widened fallback back to selected server projects or add new repos across tabs.
 export function useTaskStreamServerReposSync(
   model: ProviderLoadActionsModel,
@@ -117,25 +144,11 @@ export function useTaskStreamServerReposSync(
         selectedRepoIds,
         selectedGitLabTodoRepoId
       )
-      if (stale.resetGitHub) {
-        invalidateTaskStreams({ provider: 'github', resetData: true })
-      }
-      if (stale.resetGitLabProject) {
-        invalidateTaskStreams({ provider: 'gitlab', gitlabView: 'project', resetData: true })
-      }
-      if (stale.resetGitLabTodos) {
-        invalidateTaskStreams({ provider: 'gitlab', gitlabView: 'todos', resetData: true })
-      }
-      if (stale.resetGitHub || stale.resetGitLabProject || stale.resetGitLabTodos) {
-        clearMatchingFailures(
-          (scope) =>
-            (stale.resetGitHub && scope.provider === 'github') ||
-            (stale.resetGitLabProject &&
-              scope.provider === 'gitlab' &&
-              scope.gitlabView !== 'todos') ||
-            (stale.resetGitLabTodos && scope.provider === 'gitlab' && scope.gitlabView === 'todos')
-        )
-      }
+      applyHostedScopeSync(invalidateTaskStreams, clearMatchingFailures, {
+        ...(stale.resetGitHub ? { github: true } : {}),
+        ...(stale.resetGitLabProject ? { gitlabProject: true } : {}),
+        ...(stale.resetGitLabTodos ? { gitlabTodos: true } : {})
+      })
       return
     }
     if (prev.serverRepoList === serverRepoList) {
@@ -152,32 +165,10 @@ export function useTaskStreamServerReposSync(
     if (!applyRepoChange && !diff.gitlabTodoSourceChanged) {
       return
     }
-    const resetGitHub = applyRepoChange && diff.droppedRepos
-    const resetGitLabProject = applyRepoChange && diff.droppedRepos
-    const resetGitLabTodos = diff.gitlabTodoSourceChanged && diff.droppedGitlabTodoSource
-    if (applyRepoChange) {
-      invalidateTaskStreams({ provider: 'github', resetData: resetGitHub })
-      invalidateTaskStreams({
-        provider: 'gitlab',
-        gitlabView: 'project',
-        resetData: resetGitLabProject
-      })
-    }
-    if (diff.gitlabTodoSourceChanged) {
-      invalidateTaskStreams({
-        provider: 'gitlab',
-        gitlabView: 'todos',
-        resetData: resetGitLabTodos
-      })
-    }
-    if (resetGitHub || resetGitLabProject || resetGitLabTodos) {
-      clearMatchingFailures(
-        (scope) =>
-          (resetGitHub && scope.provider === 'github') ||
-          (resetGitLabProject && scope.provider === 'gitlab' && scope.gitlabView !== 'todos') ||
-          (resetGitLabTodos && scope.provider === 'gitlab' && scope.gitlabView === 'todos')
-      )
-    }
+    applyHostedScopeSync(invalidateTaskStreams, clearMatchingFailures, {
+      ...(applyRepoChange ? { github: diff.droppedRepos, gitlabProject: diff.droppedRepos } : {}),
+      ...(diff.gitlabTodoSourceChanged ? { gitlabTodos: diff.droppedGitlabTodoSource } : {})
+    })
     if (prev.readStreams === readStreams) {
       void readStreams({ join: true })
     }

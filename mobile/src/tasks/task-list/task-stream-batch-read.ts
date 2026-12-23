@@ -122,7 +122,7 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
         taskStreamSourceSignature(
           currentRepos,
           selectedRepoIds,
-          selectedGitLabTodoRepoId,
+          stream.gitlabView === 'todos' ? (stream.gitlabInbox ?? null) : selectedGitLabTodoRepoId,
           stream.gitlabView === 'todos'
         )
     const fresh =

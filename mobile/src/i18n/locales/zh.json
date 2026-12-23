@@ -6428,6 +6428,7 @@
       "createLinearIssueFailed": "创建 Linear 议题失败",
       "createProviderIssueFailed": "创建 {{provider}} 议题失败",
       "createTaskFailed": "创建任务失败",
+      "gitlabInboxSourceUnavailable": "所选收件箱来源不可用。",
       "loadGitLabTasksFailed": "加载 GitLab 任务失败",
       "loadGitHubTasksFailed": "加载 GitHub 任务失败",
       "loadLinearContextFailed": "加载 Linear 上下文失败",

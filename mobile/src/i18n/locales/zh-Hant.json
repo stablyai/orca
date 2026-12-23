@@ -6450,6 +6450,7 @@
       "createLinearIssueFailed": "建立 Linear 議題失敗",
       "createProviderIssueFailed": "建立 {{provider}} 議題失敗",
       "createTaskFailed": "建立任務失敗",
+      "gitlabInboxSourceUnavailable": "所選的收件匣來源無法使用。",
       "loadGitLabTasksFailed": "載入 GitLab 任務失敗",
       "loadGitHubTasksFailed": "載入 GitHub 任務失敗",
       "loadLinearContextFailed": "載入 Linear 資訊失敗",

@@ -34,6 +34,10 @@ export function readStreamSnapshotSource(
   return streamSnapshotSources.get(queryClient)?.get(queryHash)
 }
 
+export function clearStreamSnapshotSource(queryClient: QueryClient, queryHash: string): void {
+  streamSnapshotSources.get(queryClient)?.delete(queryHash)
+}
+
 export type InvalidateTaskStreamsOptions = {
   provider?: TaskProvider
   gitlabView?: GitLabView
