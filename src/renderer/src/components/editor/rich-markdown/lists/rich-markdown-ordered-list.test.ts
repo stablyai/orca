@@ -66,22 +66,22 @@ describe('blocks inside ordered list items', () => {
   })
 
   it.each([
-    ['yaml', '1. a\n   - [x] b\n  ```\n  a:\n   b: 1\n  ```', 'a:\n b: 1'],
-    ['yaml', '10. a\n    - [x] b\n   ```\n   a:\n    b: 1\n   ```', 'a:\n b: 1'],
-    ['diff', '1. a\n   - [x] b\n  ```\n   context\n  -old\n  ```', ' context\n-old'],
-    ['diff', '10. a\n    - [x] b\n   ```\n    context\n   -old\n   ```', ' context\n-old'],
-    ['blank-line', '1. a\n   - [ ] b\n   ```\n\n   x\n\n   y\n   ```', '\nx\n\ny'],
-    ['task-like', '1. a\n   - [ ] b\n   ~~~\n   - [ ] x\n\n   y\n   ~~~', '- [ ] x\n\ny'],
-    ['shallow', '1. a\n   - [ ] b\n     ```\n   npm i\n     ```', 'npm i'],
-    ['fence-like', '1. a\n   - [ ] b\n   ```\n         ```\n   x\n   ```', '      ```\nx']
+    ['yaml', '1. a\n   - [x] b\n  ```\n  a:\n   b: 1\n  ```', item, 'a:\n b: 1'],
+    ['yaml', '10. a\n    - [x] b\n   ```\n   a:\n    b: 1\n   ```', item, 'a:\n b: 1'],
+    ['diff', '1. a\n   - [x] b\n  ```\n   context\n  -old\n  ```', item, ' context\n-old'],
+    ['diff', '10. a\n    - [x] b\n   ```\n    context\n   -old\n   ```', item, ' context\n-old'],
+    ['blank-line', '1. a\n   - [ ] b\n   ```\n\n   x\n\n   y\n   ```', item, '\nx\n\ny'],
+    ['task-like', '1. a\n   - [ ] b\n   ~~~\n   - [ ] x\n\n   y\n   ~~~', item, '- [ ] x\n\ny'],
+    ['shallow', '1. a\n   - [ ] b\n     ```\n   npm i\n     ```', task, 'npm i'],
+    ['fence-like', '1. a\n   - [ ] b\n   ```\n         ```\n   x\n   ```', item, '      ```\nx']
   ])(
     'keeps %s code whole below a task and the next task a sibling: %j',
-    (_name, markdown, code) => {
+    (_name, markdown, parent, code) => {
       const indent = markdown.startsWith('10.') ? '    ' : '   '
       expectStableOutline(`${markdown}\n${indent}- [ ] c`, [
         `${item}paragraph: a`,
         `${task}paragraph: b`,
-        `${task}codeBlock: ${code}`,
+        `${parent}codeBlock: ${code}`,
         `${task}paragraph: c`
       ])
     }
@@ -152,7 +152,7 @@ describe('blocks inside ordered list items', () => {
     [
       'a task after an unclosed fence',
       '1. a\n   - [ ] b\n   ```\n   x\n   - [ ] c',
-      [`${item}paragraph: a`, `${task}paragraph: b`, `${task}codeBlock: x`, `${task}paragraph: c`]
+      [`${item}paragraph: a`, `${task}paragraph: b`, `${item}codeBlock: x\n- [ ] c`]
     ],
     [
       'a task with its own fence after an unclosed fence',
@@ -183,6 +183,26 @@ describe('blocks inside ordered list items', () => {
         `${task}paragraph: b`,
         `${task}paragraph: c`,
         `${item}paragraph: text`
+      ]
+    ],
+    [
+      'a plain bullet beside a task',
+      '1. Setup\n\t- [ ] clone\n\t- plain\n2. Done',
+      [
+        `${item}paragraph: Setup`,
+        `${task}paragraph: clone`,
+        `${item}bulletList>listItem>paragraph: plain`,
+        `${item}paragraph: Done`
+      ]
+    ],
+    [
+      'a fence beside a task after a blank line',
+      '1. Setup\n\t- [ ] clone\n\n\t```sh\n\tnpm i\n\t```\n2. Done',
+      [
+        `${item}paragraph: Setup`,
+        `${task}paragraph: clone`,
+        `${item}codeBlock: npm i`,
+        `${item}paragraph: Done`
       ]
     ],
     [
