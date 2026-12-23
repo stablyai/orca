@@ -8,10 +8,8 @@ import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import {
-  currentWindowProjectClaim,
-  focusWindowByKey
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { buildProjectWindowComposerModalData } from '@/lib/workspace/creation/project-window-create-target'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
@@ -62,9 +60,13 @@ export function openWorkspaceFromShortcut(asChild = false): void {
   }
   const data = getChildWorktreeComposerData(state, parent, null)
   if (data) {
+    const projectWindowData = buildProjectWindowComposerModalData(
+      { repos: state.repos, projectHostSetups: state.projectHostSetups },
+      'shortcut'
+    )
     state.openModal('new-workspace-composer', {
-      ...data,
-      ...(currentWindowProjectClaim() ? { lockProject: true } : {}),
+      ...(projectWindowData ?? data),
+      ...(projectWindowData ? { initialParentWorktreeId: data.initialParentWorktreeId } : {}),
       telemetrySource: 'shortcut'
     })
   }
