@@ -48,6 +48,7 @@ import {
 } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
+import { noModelsWithProxyHint } from '../../network/unreachable-proxy-hint'
 import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -284,7 +285,7 @@ export function createAcpModelCatalogProbe(
           gate.leave()
         }
         if (models.length === 0) {
-          throw new Error(`${spec.agent} listed no models`)
+          throw await noModelsWithProxyHint(spec.agent, { env, envToDelete })
         }
         notifyAcpAuthObserved(spec, true, resolved, authSnapshot)
         return discoveryPolicy.acpCatalogProbeResult(models, attemptedModels, configured, coverage)

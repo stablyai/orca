@@ -14,6 +14,7 @@ import { providerStderrDetail } from '../../provider-process/provider-stderr-tai
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
+import { withUnreachableProxyHint } from '../../network/unreachable-proxy-hint'
 
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
 export const AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS = 15_000
@@ -83,10 +84,21 @@ export async function runAgentModelCatalogListing(
       if (retry.ok) {
         return retry.output
       }
-      throw retry.error
+      throw await networkFailureWithProxyHint(retry.error, launch, options)
     }
   }
-  throw attempt.error
+  throw await networkFailureWithProxyHint(attempt.error, launch, options)
+}
+
+function networkFailureWithProxyHint(
+  error: unknown,
+  launch: AgentModelCatalogListingLaunch,
+  options: AgentModelCatalogRunnerOptions
+): Promise<unknown> {
+  const reason = error instanceof AgentModelCatalogProbeError ? error.reason : undefined
+  return reason === 'exit' || reason === 'timeout'
+    ? withUnreachableProxyHint(error, launch, options.inheritedEnv)
+    : Promise.resolve(error)
 }
 
 async function runAgentModelCatalogListingOnce(
