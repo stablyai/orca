@@ -239,8 +239,8 @@ export function useWorktreeSidebarHeaderDrag(args: {
     },
     [onScrollIntent, preview]
   )
-  // Drag applies only in manual order; still construct the controller inert for stable hook order.
   const repoDrag = useRepoHeaderDrag({
+    canReorder: canReorderRepoHeaders,
     orderedRepoIds: allRepoIds,
     sidebarRepoHeaderIdsByBucket,
     repoById: repoMap,

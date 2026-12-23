@@ -109,13 +109,13 @@ export function renderWorktreeSectionHeaderRow(
       ))
     : undefined
   const isDraggableRepoHeader = Boolean(
-    headerDrag.canReorderRepoHeaders &&
     projectIdForHeader &&
     repoHeaderBucketKey &&
     (window.api?.ownership?.dropTarget ||
-      (rootProjectHeaderCount !== undefined
-        ? rootProjectHeaderCount > 1
-        : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1))
+      (headerDrag.canReorderRepoHeaders &&
+        (rootProjectHeaderCount !== undefined
+          ? rootProjectHeaderCount > 1
+          : (headerDrag.sidebarRepoHeaderIdsByBucket.get(repoHeaderBucketKey)?.length ?? 0) > 1)))
   )
   const isDraggableProjectGroupHeader = Boolean(
     headerDrag.canReorderProjectGroupHeaders &&
@@ -127,9 +127,7 @@ export function renderWorktreeSectionHeaderRow(
         : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)
             ?.length ?? 0) > 1))
   )
-  const isDraggingThis =
-    headerDrag.canReorderRepoHeaders &&
-    headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
+  const isDraggingThis = headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
   const isDraggingThisProjectGroup =
     headerDrag.canReorderProjectGroupHeaders &&
     headerDrag.projectGroupDrag.state.draggingGroupId === projectGroupDragIdForHeader

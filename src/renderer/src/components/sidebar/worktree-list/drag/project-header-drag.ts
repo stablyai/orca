@@ -31,6 +31,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 // Virtualized rows can unmount during drag; pointer events and cached header geometry avoid stale drop targets.
 
 export function useRepoHeaderDrag({
+  canReorder,
   orderedRepoIds,
   sidebarRepoHeaderIdsByBucket,
   repoById,
@@ -46,6 +47,7 @@ export function useRepoHeaderDrag({
   const [sessionArmed, setSessionArmed] = useState(false)
   const latestDropIndexRef = useRef<number | null>(null)
   latestDropIndexRef.current = state.dropIndex
+  const canReorderRef = useRef(canReorder)
   const orderedIdsRef = useRef(orderedRepoIds)
   orderedIdsRef.current = orderedRepoIds
   const sidebarRepoHeaderIdsByBucketRef = useRef(sidebarRepoHeaderIdsByBucket)
@@ -62,8 +64,9 @@ export function useRepoHeaderDrag({
   onCommitProjectGroupOrderRef.current = onCommitProjectGroupOrder
   const rootDragRef = useRef({ rootProjectHeaderKeys, onCommitRootProjectOrder })
   useLayoutEffect(() => {
+    canReorderRef.current = canReorder
     rootDragRef.current = { rootProjectHeaderKeys, onCommitRootProjectOrder }
-  }, [rootProjectHeaderKeys, onCommitRootProjectOrder])
+  }, [canReorder, rootProjectHeaderKeys, onCommitRootProjectOrder])
   const getContainerRef = useRef(getScrollContainer)
   getContainerRef.current = getScrollContainer
   const autoscrollLastFrameTimeRef = useRef<number | null>(null)
@@ -249,6 +252,9 @@ export function useRepoHeaderDrag({
           setState({ draggingRepoId: session.repo.id, dropIndex: null, dropIndicatorY: null })
         }
         dropHighlight.update(e, projectWindowDrop.getWindowDropSource(session.repo), session)
+        if (!canReorderRef.current) {
+          return
+        }
         refreshHeaderRects()
         applyDrop(session.repo.id, computeDrop(e.clientY))
         ensureAutoscroll()
@@ -287,6 +293,7 @@ export function useRepoHeaderDrag({
     const session = createProjectHeaderDragSession({
       event,
       repo,
+      canReorder: canReorderRef.current,
       rootProjectHeaderKeys: rootDragRef.current.rootProjectHeaderKeys,
       sidebarRepoHeaderIdsByBucket: sidebarRepoHeaderIdsByBucketRef.current,
       getScrollContainer: getContainerRef.current
