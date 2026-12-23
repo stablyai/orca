@@ -94,6 +94,10 @@ impl FlushWindow {
 /// Git holds this lock while it rewrites a worktree, and an early message would make hosts look twice.
 pub(crate) fn git_is_writing_files(root: &Path) -> bool {
     let dot_git = root.join(".git");
+    // A linked worktree's Git folder can sit in a privacy-protected place, so macOS assumes a write.
+    if cfg!(target_os = "macos") && dot_git.symlink_metadata().is_ok_and(|git| !git.is_dir()) {
+        return true;
+    }
     if dot_git.join("index.lock").exists() {
         return true;
     }
@@ -180,12 +184,13 @@ mod tests {
                 git_is_writing_files(&linked),
             )
         };
-        assert_eq!(locked(), (false, false));
+        let linked_unknown = cfg!(target_os = "macos");
+        assert_eq!(locked(), (false, linked_unknown));
         std::fs::write(linked_git_dir.join("index.lock"), "").unwrap();
         assert_eq!(locked(), (false, true));
         std::fs::remove_file(linked_git_dir.join("index.lock")).unwrap();
         std::fs::write(primary.join(".git/index.lock"), "").unwrap();
-        assert_eq!(locked(), (true, false));
+        assert_eq!(locked(), (true, linked_unknown));
         std::fs::remove_dir_all(&base).unwrap();
     }
 }
