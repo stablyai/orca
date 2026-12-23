@@ -74,6 +74,7 @@ describe('orca-cli guide contract', () => {
     const prose = [...core.matchAll(/`([a-z-]+)` page/g)].map((match) => match[1]!)
     const named = new Set([...rows, ...inline, ...prose])
     expect([...named].sort()).toEqual([
+      'api-keys',
       'artifacts',
       'automations',
       'bots',
