@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botAvatarRead, type ListedBot } from './host-bots-operations'
@@ -7,6 +8,8 @@ import { botAvatarRead, type ListedBot } from './host-bots-operations'
 // drawn go first past this many base64 characters (bytes, as Hermes stores them).
 const UNDRAWN_PICTURES_BUDGET = 8 * 1024 * 1024
 
+// Every map below is keyed by uploadId(hostKey, botId): two hosts may list the same bot id and upload
+// version, and each must draw only its own picture.
 // The client and listing key that last listed each bot, so a drawn upload reads from that bot's host.
 const listedBy = new Map<string, { client: RpcClient; key: string }>()
 // A drawn upload whose host has not listed it yet: read once it does.
@@ -16,13 +19,12 @@ const waiting = new Map<string, string>()
 const uploads = new Map<string, { uri: string | null; asked: Set<string> }>()
 // How many mounted avatars draw each bot: a drawn picture is never dropped.
 const drawn = new Map<string, number>()
-const listeners = new Set<() => void>()
+const listeners = createKeyedUpdateListeners()
 let trimQueued = false
 let readsInTurn: Promise<void> = Promise.resolve()
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+function uploadId(hostKey: string, botId: string): string {
+  return `${hostKey}\0${botId}`
 }
 
 /** Notes which host listed these bots under `key`, its whole list; nothing is read until a screen draws one. */
@@ -31,18 +33,19 @@ export function noteListedBots(
   key: string,
   bots: readonly Pick<ListedBot, 'id' | 'avatar'>[]
 ): void {
-  const listed = new Set(bots.map((bot) => bot.id))
+  const listed = new Set(bots.map((bot) => uploadId(key, bot.id)))
   for (const [id, by] of listedBy) {
     // Gone from its host's list: nothing reads it there again. A wait stays, for a list that brings it back.
     if (by.key === key && !listed.has(id)) {
       listedBy.delete(id)
     }
   }
-  for (const { id, avatar } of bots) {
+  for (const { id: botId, avatar } of bots) {
+    const id = uploadId(key, botId)
     listedBy.set(id, { client, key })
     if (avatar && waiting.get(id) === avatar) {
       waiting.delete(id)
-      readUpload(id, avatar)
+      readUpload(id, botId, avatar)
     }
   }
 }
@@ -83,37 +86,37 @@ function dropUndrawnPastBudget(): void {
   }
 }
 
-function draw(botId: string): () => void {
-  drawn.set(botId, (drawn.get(botId) ?? 0) + 1)
+function draw(id: string): () => void {
+  drawn.set(id, (drawn.get(id) ?? 0) + 1)
   return () => {
-    const count = (drawn.get(botId) ?? 1) - 1
+    const count = (drawn.get(id) ?? 1) - 1
     if (count > 0) {
-      drawn.set(botId, count)
+      drawn.set(id, count)
       return
     }
-    drawn.delete(botId)
-    const upload = uploads.get(botId)
+    drawn.delete(id)
+    const upload = uploads.get(id)
     if (upload) {
       // Now the most recently drawn.
-      uploads.delete(botId)
-      uploads.set(botId, upload)
+      uploads.delete(id)
+      uploads.set(id, upload)
     }
     dropUndrawnPastBudgetSoon()
   }
 }
 
-function readUpload(botId: string, avatar: string): void {
-  const upload = uploads.get(botId) ?? { uri: null, asked: new Set<string>() }
+function readUpload(id: string, botId: string, avatar: string): void {
+  const upload = uploads.get(id) ?? { uri: null, asked: new Set<string>() }
   if (upload.asked.has(avatar)) {
     return
   }
-  const client = listedBy.get(botId)?.client
+  const client = listedBy.get(id)?.client
   if (!client) {
-    waiting.set(botId, avatar)
+    waiting.set(id, avatar)
     return
   }
   upload.asked.add(avatar)
-  uploads.set(botId, upload)
+  uploads.set(id, upload)
   // One read at a time: a long list must not pull every multi-MB picture over the link at once.
   readsInTurn = readsInTurn
     .then(() => botAvatarRead.request(client, { botId }))
@@ -123,28 +126,39 @@ function readUpload(botId: string, avatar: string): void {
       if (read?.kind !== 'answered') {
         // Asked again once the host lists the bot again.
         upload.asked.delete(avatar)
-        if (uploads.get(botId) === upload) {
-          waiting.set(botId, avatar)
+        if (uploads.get(id) === upload) {
+          waiting.set(id, avatar)
         }
         return
       }
       upload.uri = read.value.png ? `data:image/png;base64,${read.value.png}` : null
-      // Its avatar may have gone while it was read.
-      dropUndrawnPastBudgetSoon()
-      listeners.forEach((listener) => listener())
+      // Only undrawn pictures count against the budget.
+      if (!drawn.has(id)) {
+        dropUndrawnPastBudgetSoon()
+      }
+      listeners.notify([id])
     })
 }
 
-/** The bot's uploaded picture, read once per upload when first drawn; null until then or when unreadable. */
-export function useBotAvatarUpload(botId: string | null, avatar: string | null): string | null {
-  const drawing = botId !== null && avatar !== null
+/** The bot's uploaded picture from the host listed under `hostKey`, read once per upload when first drawn;
+ *  null until then, when unreadable, or without `hostKey` (it could be another host's same-id bot). */
+export function useBotAvatarUpload(
+  botId: string | null,
+  avatar: string | null,
+  hostKey?: string | null
+): string | null {
+  const id = botId && avatar && hostKey ? uploadId(hostKey, botId) : null
   // Apart from the read, so a new upload version never lets go of the picture it replaces.
-  useEffect(() => (drawing && botId ? draw(botId) : undefined), [botId, drawing])
+  useEffect(() => (id ? draw(id) : undefined), [id])
   useEffect(() => {
-    if (botId && avatar) {
-      readUpload(botId, avatar)
+    if (id && botId && avatar) {
+      readUpload(id, botId, avatar)
     }
-  }, [botId, avatar])
-  const read = () => (botId && avatar ? (uploads.get(botId)?.uri ?? null) : null)
+  }, [id, botId, avatar])
+  const subscribe = useCallback(
+    (listener: () => void) => (id ? listeners.subscribeKey(id, listener) : () => {}),
+    [id]
+  )
+  const read = () => (id ? (uploads.get(id)?.uri ?? null) : null)
   return useSyncExternalStore(subscribe, read, read)
 }

@@ -10,7 +10,7 @@ import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/exec
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
 import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
 import { acpTextTaskLaunch } from './acp-text-task-launch'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import {
   acpTextTaskCompletion,
   acpTextTaskArgs,
@@ -160,7 +160,7 @@ export class AcpTextTasks {
             envToDelete: [...launch.envToDelete, ...TASK_ENV_TO_DELETE]
           },
           {
-            clientInfo: acpClientInfo(launch.spec, NAMING_CLIENT_INFO),
+            ...acpConnectionProtocolOptions(launch.spec, NAMING_CLIENT_INFO),
             signIn: spec.signIn,
             onPermission: (request) =>
               spec.agent === 'antigravity' ? denyAcpTextTaskPermission(request) : reject(),

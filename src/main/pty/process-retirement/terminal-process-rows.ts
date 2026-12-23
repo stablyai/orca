@@ -1,7 +1,14 @@
 /** Limit ps to the pane's terminal so launch paste avoids whole-machine scans that take seconds on loaded hosts. */
 
 import { runProcess } from '@orca/process-host'
-import { runPsInProcess } from '../../../shared/process-observation/darwin/libproc-process-table'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
+import { hasNativeReadSlot } from '../../../shared/process-observation/darwin/libproc-native-reads'
+import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import {
+  inProcessSliceMs,
+  runPsInProcess
+} from '../../../shared/process-observation/darwin/libproc-process-table'
 import {
   parseShellForegroundRows,
   type ProcessTableRow
@@ -12,24 +19,48 @@ const PS_TIMEOUT_MS = 3_000
 const PS_MAX_OUTPUT_BYTES = 256 * 1024
 export async function readTerminalPs(
   args: readonly string[],
-  timeoutMs = PS_TIMEOUT_MS
+  timeoutMs = PS_TIMEOUT_MS,
+  shutdown?: {
+    deadline: number
+    maxOutputBytes: number
+    prepareLaunch: (deadline: number) => Promise<ProcessSpec['launch'] | null>
+  }
 ): Promise<string | null> {
   try {
     const env = psLocaleEnvironment()
-    const result =
-      (await runPsInProcess(args, {
-        env,
-        freshArgv: true,
-        timeoutMs,
-        maxOutputBytes: PS_MAX_OUTPUT_BYTES
-      })) ??
-      (await runProcess({
+    const maxOutputBytes = shutdown?.maxOutputBytes ?? PS_MAX_OUTPUT_BYTES
+    if (shutdown && !hasNativeReadSlot() && loadLibprocAddon()?.isOutOfProcessHelper) {
+      return null
+    }
+    // A short shutdown deadline must not start a pool-wide cooldown during a burst.
+    let result =
+      shutdown && !hasNativeReadSlot()
+        ? null
+        : await runPsInProcess(args, {
+            env,
+            freshArgv: true,
+            timeoutMs: shutdown ? inProcessSliceMs(timeoutMs) : timeoutMs,
+            callerRunsPs: !!shutdown,
+            maxOutputBytes
+          })
+    if (result?.stalled) {
+      return null
+    }
+    if (!result || (shutdown && result.timedOut)) {
+      const launch = shutdown ? await shutdown.prepareLaunch(shutdown.deadline) : undefined
+      const remaining = shutdown ? Math.ceil(shutdown.deadline - monotonicNow()) : timeoutMs
+      if (launch === null || (shutdown && remaining <= 0)) {
+        return null
+      }
+      result = await runProcess({
         program: 'ps',
         args,
         env,
-        timeoutMs,
-        maxOutputBytes: PS_MAX_OUTPUT_BYTES
-      }))
+        timeoutMs: remaining,
+        launch,
+        maxOutputBytes
+      })
+    }
     return result.code === 0 && !result.timedOut && !result.outputTruncated && !result.signal
       ? result.stdout
       : null
