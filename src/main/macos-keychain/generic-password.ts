@@ -29,18 +29,28 @@ export function execSecurityCommand(
   return new Promise((resolve, reject) => {
     let settled = false
     let child: ReturnType<typeof execFile> | undefined
+    // execFile's completion can report empty buffers for a child that exited during an
+    // event-loop stall, so the streamed chunks back up the callback arguments.
+    const streamed = { stdout: '', stderr: '' }
     const timer = setTimeout(() => {
       if (settled) {
         return
       }
-      settled = true
-      child?.kill()
-      reject(
-        Object.assign(new Error(`security timed out after ${keychainCommandTimeoutMs}ms`), {
-          code: 'ETIMEDOUT',
-          stderr: ''
-        })
-      )
+      // A stalled loop can expire this timer before the finished child's queued exit callback
+      // runs; yield one turn of the loop so the completed read settles before we kill it.
+      setImmediate(() => {
+        if (settled) {
+          return
+        }
+        settled = true
+        child?.kill()
+        reject(
+          Object.assign(new Error(`security timed out after ${keychainCommandTimeoutMs}ms`), {
+            code: 'ETIMEDOUT',
+            stderr: streamed.stderr
+          })
+        )
+      })
     }, keychainCommandTimeoutMs)
 
     const settle = (callback: () => void): void => {
@@ -52,27 +62,39 @@ export function execSecurityCommand(
       callback()
     }
 
-    // execFile timeout signals the child; the outer timer also settles a callback that never returns.
+    const text = (fromCallback: string | Buffer, fromStream: string): string => {
+      const callbackText = String(fromCallback)
+      return callbackText.length > 0 ? callbackText : fromStream
+    }
+
     try {
       child = execFile(
         'security',
         args,
         { timeout: keychainCommandTimeoutMs },
         (error, stdout, stderr) => {
+          const stdoutText = text(stdout, streamed.stdout)
+          const stderrText = text(stderr, streamed.stderr)
           if (error) {
             settle(() =>
               reject(
                 Object.assign(error, {
-                  stdout: String(stdout),
-                  stderr: String(stderr)
+                  stdout: stdoutText,
+                  stderr: stderrText
                 })
               )
             )
             return
           }
-          settle(() => resolve({ stdout: String(stdout), stderr: String(stderr) }))
+          settle(() => resolve({ stdout: stdoutText, stderr: stderrText }))
         }
       )
+      child.stdout?.on('data', (chunk: Buffer) => {
+        streamed.stdout += String(chunk)
+      })
+      child.stderr?.on('data', (chunk: Buffer) => {
+        streamed.stderr += String(chunk)
+      })
       connect?.(child)
     } catch (error) {
       child?.kill()
