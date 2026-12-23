@@ -26,8 +26,9 @@ import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
-/** Orders of the replies whose own call still waits for `placed`; recovery leaves them to it. */
-const unplaced = new WeakMap<BotGroupRuntime, Set<number>>()
+/** Turns whose own call still waits for `placed`; recovery leaves their replies to it. */
+const unplaced = new WeakMap<BotGroupRuntime, Set<string>>()
+const turnKey = (sessionId: string, turnId: string) => JSON.stringify([sessionId, turnId])
 
 function current(groups: BotGroupRuntime): boolean {
   return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
@@ -47,15 +48,21 @@ export async function noteBotGroupMemberReply(
     return
   }
   const groups = runtimeBotGroups(runtime)
-  const intent = await reserveLiveReply(groups, sessionId, turnId, verified)
-  if (!intent) {
-    return
-  }
+  const waiting = unplaced.get(groups) ?? new Set()
+  const turn = turnKey(sessionId, turnId)
   if (placed) {
-    const waiting = unplaced.get(groups) ?? new Set()
-    unplaced.set(groups, waiting.add(intent.reply))
+    // Before the intent is saved: from then on recovery can read it.
+    unplaced.set(groups, waiting.add(turn))
+  }
+  let intent: BotGroupReplyIntent | undefined
+  try {
+    intent = await reserveLiveReply(groups, sessionId, turnId, verified)
+    if (!intent) {
+      return
+    }
     await placed
-    waiting.delete(intent.reply)
+  } finally {
+    waiting.delete(turn)
   }
   const settle = async (retry: boolean): Promise<void> => {
     const allowed = botWorkAllowed(runtime, () => settle(true))
@@ -138,7 +145,7 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
       }
       afterOrder = candidate.reply
       if (
-        unplaced.get(groups)?.has(candidate.reply) ||
+        unplaced.get(groups)?.has(turnKey(candidate.sessionId, candidate.turnId)) ||
         groups.pendingHomes.has(candidate.groupId) ||
         groups.db.readBotGroupRecord(candidate.groupId) === 'unreadable'
       ) {

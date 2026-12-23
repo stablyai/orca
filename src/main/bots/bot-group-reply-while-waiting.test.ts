@@ -112,14 +112,22 @@ async function answering() {
 it('saves an answer that ended while a follow-up waited, in its own place, and wakes who it names', async () => {
   const { rig, groups, store, asked, post, turn, flush, settled } = await answering()
   const latest = () => store.listing()[0]!.latest?.text
+  // Another reply's failed save starts recovery as soon as this one's place is saved.
+  const recoveries: Promise<void>[] = []
+  const reserve = groups.store.reserveReplyIntent.bind(groups.store)
+  vi.spyOn(groups.store, 'reserveReplyIntent').mockImplementation((...args) => {
+    const intent = reserve(...args)
+    recoveries.push(resumeBotGroupReplies(groups, () => true, false))
+    return intent
+  })
   const followUp = await post('@Scout And the tests?')
   await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
   turn('answer', asked.id, true)
   await flush()
   await eventually(() => expect(settled).toHaveLength(1))
   await post('@Scout And the docs?')
-  // Another reply's failed save starts recovery meanwhile.
-  await resumeBotGroupReplies(groups, () => true)
+  await eventually(() => expect(recoveries).toHaveLength(1))
+  await Promise.all(recoveries)
   // The follow-up may still join this turn, which would make the answer its own.
   expect(asked.read()).not.toHaveProperty('handedOff')
 
