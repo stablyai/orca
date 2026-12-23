@@ -233,7 +233,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           </div>
           <ActionRow
             action={request.primary}
-            shortcut="primary"
+            shortcut={request.kind === 'app-link' ? null : 'primary'}
             onRun={() => runAction(request.primary)}
           />
           {request.alternate ? (
