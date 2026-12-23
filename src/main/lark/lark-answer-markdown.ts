@@ -88,7 +88,7 @@ export async function withoutInlineCode(answer: LarkMentionText): Promise<LarkMe
     const message = await quoteInlineCode(answer.message)
     const file = await quoteInlineCode(answer.file, escapeCardMarkdown)
     const sameMentions =
-      mentionTags(markdown + message) === mentionTags(answer.markdown + answer.message)
+      mentionTags(`${markdown}>${message}`) === mentionTags(`${answer.markdown}>${answer.message}`)
     return markdown !== answer.markdown && sameMentions
       ? { ...answer, markdown, message, file }
       : null

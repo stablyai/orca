@@ -335,6 +335,7 @@ describe('an answer whose words Lark refuses', () => {
     ['[`a](b`](https://x.test)', '[“a\\]\\(b”](https://x.test)'],
     ['| a |\n| - |\n| `x \\| y` |', '| a |\n| - |\n| “x \\| y” |'],
     ['``a `sleep 70` b``', "“a 'sleep 70' b”"],
+    ['t `x` <a', 't “x” <a'],
     ['`x` and a lone ` tick', '“x” and a lone ` tick']
   ])('quotes %j without making markup of it', async (text, quoted) => {
     const bare = await withoutInlineCode({ markdown: text, message: text, plain: text, file: text })
