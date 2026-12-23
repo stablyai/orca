@@ -78,8 +78,8 @@ async function probePage(
     return {
       kind: 'page',
       title: metadata?.title ?? null,
-      ...(!metadata || favicon === undefined ? { metadataUnavailable: true as const } : {}),
-      faviconDataUrl: favicon ?? null
+      ...favicon,
+      ...(!metadata ? { metadataUnavailable: true as const } : {})
     }
   }
   return NOT_PAGE
@@ -154,32 +154,37 @@ function fetchLoopback(
   })
 }
 
+type Favicon = { faviconDataUrl: string | null; metadataUnavailable?: true }
+const NO_ICON: Favicon = { faviconDataUrl: null }
+const RETRY_ICON: Favicon = { faviconDataUrl: null, metadataUnavailable: true }
+
 async function fetchFaviconDataUrl(
   href: string,
   pageUrl: URL,
   agent: http.Agent,
   page: ProbeResponse,
   title: string | null | undefined
-): Promise<string | null | undefined> {
+): Promise<Favicon> {
   if (href.startsWith('data:image/')) {
-    return href.length <= MAX_FAVICON_BYTES * 2 ? href : null
+    return { faviconDataUrl: href.length <= MAX_FAVICON_BYTES * 2 ? href : null }
   }
   let iconUrl: URL
   try {
     iconUrl = new URL(href, pageUrl)
   } catch {
-    return null
+    return NO_ICON
   }
   if (iconUrl.origin !== pageUrl.origin) {
-    return null
+    return NO_ICON
   }
   const fetchIcon = (socket: Socket | null) =>
     fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket)
   const started = performance.now()
+  let unverified = false
   let response = await fetchIcon(page.socket)
   if (!response && page.socket) {
     if (!page.socket.destroyed || performance.now() - started >= PROBE_TIMEOUT_MS) {
-      return undefined
+      return RETRY_ICON
     }
     // A short-lived server may close during parsing or as we send the icon request.
     const current = await fetchLoopback(pageUrl, MAX_PAGE_BYTES, agent)
@@ -188,22 +193,23 @@ async function fetchFaviconDataUrl(
       current.status !== page.status ||
       current.contentType !== page.contentType
     ) {
-      return undefined
+      return RETRY_ICON
     }
     if (!current.body.equals(page.body)) {
       const updated = await readPageMetadata(current.body)
       if (!updated || updated.title !== title || updated.iconHref !== href) {
-        return undefined
+        return RETRY_ICON
       }
     }
     const retried = performance.now()
     response = await fetchIcon(current.socket)
     // Two immediate closes despite keep-alive have the same effect as an explicit close.
     if (!response && current.socket.destroyed && performance.now() - retried < PROBE_TIMEOUT_MS) {
+      unverified = true
       response = await fetchIcon(null)
     }
     if (!response) {
-      return undefined
+      return RETRY_ICON
     }
   }
   if (
@@ -212,7 +218,7 @@ async function fetchFaviconDataUrl(
     response.body.length === 0 ||
     response.body.length > MAX_FAVICON_BYTES
   ) {
-    return null
+    return unverified ? RETRY_ICON : NO_ICON
   }
   const contentType = response.contentType.split(';')[0].trim().toLowerCase()
   // SPA fallback HTML must not become an icon based only on its URL extension.
@@ -222,5 +228,8 @@ async function fetchFaviconDataUrl(
     : untyped && iconUrl.pathname.toLowerCase().endsWith('.ico')
       ? 'image/x-icon'
       : null
-  return imageType ? `data:${imageType};base64,${response.body.toString('base64')}` : null
+  const faviconDataUrl = imageType
+    ? `data:${imageType};base64,${response.body.toString('base64')}`
+    : null
+  return unverified ? { faviconDataUrl, metadataUnavailable: true } : { faviconDataUrl }
 }

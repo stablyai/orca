@@ -5,6 +5,7 @@ import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-p
 import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
 import { refreshWorkspacePortScanForTarget } from '@/lib/workspace-ports/workspace-port-scan-refresh'
 import { probeWorkspacePortPageForTarget } from '@/lib/workspace-ports/workspace-port-scan-client'
+import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
@@ -117,16 +118,19 @@ export function useBrowserNewTabServers(
       return
     }
     let cancelled = false
-    for (const port of ports) {
+    // Leave room in the shared metadata worker for a second scan.
+    void forEachWithConcurrency(ports, 32, async (port) => {
+      if (cancelled) {
+        return
+      }
       const key = probeKey(runtimeTarget, port)
-      void probePortPage(runtimeTarget, port).then((result) => {
-        if (!cancelled) {
-          setProbes((previous) =>
-            previous.get(key) === result ? previous : new Map(previous).set(key, result)
-          )
-        }
-      })
-    }
+      const result = await probePortPage(runtimeTarget, port)
+      if (!cancelled) {
+        setProbes((previous) =>
+          previous.get(key) === result ? previous : new Map(previous).set(key, result)
+        )
+      }
+    })
     return () => {
       cancelled = true
     }

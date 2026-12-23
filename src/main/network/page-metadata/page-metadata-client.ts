@@ -10,7 +10,7 @@ type LinkPage = { url: string; contentType: string }
 export type PageMetadataRequest = { id: number; body: Uint8Array; link?: LinkPage }
 export type PageMetadataResponse = { id: number; metadata: LinkPreviewPageMetadata | null }
 
-// One scan sends all workspace listeners at once. Limit retained payloads as well as call count.
+// Multiple workspaces can share a worker. Limit retained payloads as well as call count.
 const MAX_PENDING_BYTES = 16 * 1024 * 1024
 
 export const PAGE_METADATA_TIMEOUT_MS = 1500
