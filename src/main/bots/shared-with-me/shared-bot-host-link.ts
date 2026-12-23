@@ -35,7 +35,8 @@ export type SharedBotHostLink = {
   connect: () => Promise<Settled>
   /** The user wants it now: a wait after Relay's refusal ends, 2 s after that refusal at the earliest. */
   dialHeldNow: () => void
-  /** Orca Cloud's word on the host: off, it no longer reads as at its limit. */
+  /** Orca Cloud's word on the host: off, it no longer reads as at its limit; back on, a held dial goes
+   *  out as if the user asked. */
   noteHostOnline: (online: boolean) => void
   /** The dial in flight, or how the link stands now. */
   settled: () => Promise<Settled>
@@ -53,6 +54,7 @@ export function sharedBotHostLink(deps: {
   const { environmentId } = deps
   let closed = false
   let hostFull = false
+  let hostOnline: boolean | null = null
   // Ready is live, and a closed connection away (unpaired once its credential is gone). The link
   // reads as connecting only until the host first answers or is found away: a redial behind a drop,
   // or inside Relay's host-offline hold (one open channel the whole outage), stays away until it
@@ -198,22 +200,28 @@ export function sharedBotHostLink(deps: {
     }
     return settledDial
   }
+  const dialHeldNow = (): void => {
+    if (sharedHostFull(environmentId).heldMs > 0) {
+      clearRelayDialHolds(environmentId)
+      if (sharedHostFull(environmentId).heldMs > 0) {
+        // Refused just now: this only sets its next dial for the shorter wait.
+        reconnectRemoteRuntimeSharedControlConnection(environmentId)
+      } else {
+        void connect()
+      }
+    }
+  }
   return {
     current: () => link,
     hostFull: () => hostFull && deps.hasCredential(),
     connect,
-    dialHeldNow: () => {
-      if (sharedHostFull(environmentId).heldMs > 0) {
-        clearRelayDialHolds(environmentId)
-        if (sharedHostFull(environmentId).heldMs > 0) {
-          // Refused just now: this only sets its next dial for the shorter wait.
-          reconnectRemoteRuntimeSharedControlConnection(environmentId)
-        } else {
-          void connect()
-        }
-      }
-    },
+    dialHeldNow,
     noteHostOnline: (online) => {
+      const back = online && hostOnline === false
+      hostOnline = online
+      if (back) {
+        dialHeldNow()
+      }
       if (online) {
         return
       }

@@ -169,6 +169,8 @@ function openRelayRuntimeChannel(
         events.onTransportOpen()
       },
       onHello: (hello) => {
+        // It let this dial in, whichever credential it took.
+        memory.hostFull.clear()
         if (
           dial.kind === 'resume' &&
           (hello.credentialKind !== 'resume' || hello.acceptedCredentialVersion !== dial.version)
@@ -186,7 +188,6 @@ function openRelayRuntimeChannel(
           )
           return
         }
-        memory.hostFull.clear()
         takeDial()?.({ ok: true })
         events.onAuthenticating()
       },

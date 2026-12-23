@@ -8,7 +8,12 @@ import type { RelayClientPlatform } from '../../../shared/remote-runtime/relay/c
 import type { SharedHostLinkEntry } from '../../../shared/remote-runtime/relay/client/shared-host-relay-link'
 import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 
-const cell = vi.hoisted(() => ({ dials: 0 }))
+type Answer = { hello: object; close?: number }
+const FULL: Answer = { hello: { type: 'relay-hello', ok: false, code: 4429 }, close: 4429 }
+const cell = vi.hoisted((): { dials: number; answer: Answer | null } => ({
+  dials: 0,
+  answer: null
+}))
 
 vi.mock(
   '../../../shared/remote-runtime/relay/client/node/node-relay-client-platform',
@@ -24,8 +29,11 @@ vi.mock(
         close: () => {},
         send: () =>
           void setTimeout(() => {
-            events.onMessage(JSON.stringify({ type: 'relay-hello', ok: false, code: 4429 }))
-            events.onClose(4429, 'relay connection rejected')
+            const { hello, close } = cell.answer ?? FULL
+            events.onMessage(JSON.stringify(hello))
+            if (close) {
+              events.onClose(close, 'relay connection rejected')
+            }
           }, 40)
       }
     }
@@ -33,6 +41,8 @@ vi.mock(
   }
 )
 
+const { sharedHostFull } =
+  await import('../../ipc/runtime-environments/connections/runtime-environment-relay-link')
 const { sharedBotHostLink } = await import('./shared-bot-host-link')
 
 const SECOND = 1_000
@@ -46,6 +56,7 @@ beforeEach(() => {
   // Half of the jitter's range: each wait is exactly its nominal length.
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
   cell.dials = 0
+  cell.answer = null
   const key = nacl.sign.keyPair()
   const offer = {
     v: 1 as const,
@@ -141,4 +152,53 @@ it.each([
   expect(await pass((byThenS - notYetS) * SECOND)).toBe(1)
   // The wait goes on growing from there.
   expect(await pass(4 * MINUTE)).toBe(0)
+})
+
+/** Refused six times: its next dial is due 160 s after the last, at about 315 s. */
+async function refusedToALongWait(): Promise<void> {
+  link.noteHostOnline(true)
+  void link.connect()
+  expect(await pass(156 * SECOND)).toBe(6)
+}
+
+it('is dialed on the first read that finds the computer back, not at the end of its wait', async () => {
+  await refusedToALongWait()
+  // Away for 60 s: two reads say so.
+  expect(await pass(60 * SECOND, () => link.noteHostOnline(false))).toBe(0)
+  link.noteHostOnline(true)
+  expect(await pass(SECOND)).toBe(1)
+  // Still full: the wait has grown to 300 s, and it staying online ends none of it.
+  expect(await pass(4.5 * MINUTE, () => link.noteHostOnline(true))).toBe(0)
+})
+
+it('is dialed at most once a minute while each read finds it gone, then back', async () => {
+  await refusedToALongWait()
+  let online = true
+  const flap = (): void => {
+    online = !online
+    link.noteHostOnline(online)
+    void link.connect()
+  }
+  expect(await pass(30 * MINUTE, flap)).toBe(30)
+})
+
+it('is not known to be full once it lets a dial in, even on another credential', async () => {
+  void link.connect()
+  await pass(6 * SECOND)
+  expect(sharedHostFull('env-1').full).toBe(true)
+  cell.answer = {
+    hello: {
+      type: 'relay-hello',
+      ok: true,
+      credentialKind: 'resume',
+      acceptedCredentialVersion: 2,
+      acceptedAs: 'current',
+      resumeExpiresAt: 4_102_444_800_000,
+      leaseExpiresAt: 4_102_444_800_000
+    }
+  }
+  await pass(15 * SECOND)
+  expect(cell.dials).toBe(3)
+  expect(entry.resume).toBeUndefined()
+  expect(sharedHostFull('env-1').full).toBe(false)
 })
