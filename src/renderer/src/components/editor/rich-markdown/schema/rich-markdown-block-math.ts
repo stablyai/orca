@@ -4,6 +4,7 @@ import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-
 
 const FORMULA = /\$\$([^$]+)\$\$/y
 const BLANK_LINE = /\n[ \t]*\n/
+const INDENT = /^ {1,3}(?=\$\$)/
 
 /**
  * Where display math ends the paragraph before it. Marked cuts the paragraph at this position, so a `$$` that opens
@@ -14,9 +15,15 @@ function findBlockMathStart(source: string): number {
   while (position !== -1) {
     FORMULA.lastIndex = position
     const latex = FORMULA.exec(source)?.[1]
-    // Mid-line, both markers belong to one paragraph; two paragraphs that each mention `$$` hold no formula.
-    if (latex !== undefined && (source[position - 1] === '\n' || !BLANK_LINE.test(latex))) {
-      return position
+    if (latex !== undefined) {
+      const lineBreak = source.lastIndexOf('\n', position)
+      if (lineBreak !== -1 && /^ {0,3}$/.test(source.slice(lineBreak + 1, position))) {
+        return lineBreak + 1
+      }
+      // Mid-line, both markers belong to one paragraph; two paragraphs that each mention `$$` hold no formula.
+      if (!BLANK_LINE.test(latex)) {
+        return position
+      }
     }
     position = source.indexOf('$$', position + 2)
   }
@@ -30,7 +37,12 @@ export const RichMarkdownBlockMath = BlockMath.extend({
     tokenizer && typeof tokenizer !== 'function'
       ? {
           ...tokenizer,
-          start: registerMarkdownLookbehindTokenizerStart('$$', findBlockMathStart, 1)
+          start: registerMarkdownLookbehindTokenizerStart('$$', findBlockMathStart, 1),
+          tokenize: (source, tokens, lexer) => {
+            const indent = INDENT.exec(source)?.[0] ?? ''
+            const token = tokenizer.tokenize(source.slice(indent.length), tokens, lexer)
+            return token && { ...token, raw: indent + token.raw }
+          }
         }
       : tokenizer
 }).configure({

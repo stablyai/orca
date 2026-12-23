@@ -60,5 +60,7 @@ it.each([
 
 it('still reads display math after prose', () => {
   expect(openAndSave('Energy:\n$$\nE = mc^2\n$$').saved).toBe('Energy:\n\n$$\nE = mc^2\n$$')
+  expect(openAndSave('Rows:\n  $$\na\n\nb\n  $$').saved).toBe('Rows:\n\n$$\na\n\nb\n$$')
+  expect(openAndSave('  $$\na\n\nb\n  $$').saved).toBe('$$\na\n\nb\n$$')
   expect(openAndSave('Energy $$E = mc^2$$').saved).toBe('Energy \n\n$$\nE = mc^2\n$$')
 })
