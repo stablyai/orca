@@ -53,7 +53,7 @@ export function TaskPageGitLabFilters({
     gitLabMRFilters,
     setGitlabFilter,
     gitlabLoading,
-    setGitlabRefreshNonce,
+    setGitlabReloads,
     gitlabView,
     setGitlabView,
     gitlabTodosLoading,
@@ -77,7 +77,7 @@ export function TaskPageGitLabFilters({
           : t('auto.components.TaskPage.d4c2830063', 'Refresh GitLab work items')
       }
       busy={gitlabLoading || gitlabTodosLoading}
-      onRefresh={() => setGitlabRefreshNonce((n) => n + 1)}
+      onRefresh={() => setGitlabReloads((n) => ({ ...n, user: n.user + 1 }))}
     />
   )
   const controls =
@@ -102,7 +102,7 @@ export function TaskPageGitLabFilters({
                     active={activeGitlabFilter === id}
                     onSelect={() => {
                       setGitlabFilter(id)
-                      setGitlabRefreshNonce((n) => n + 1)
+                      setGitlabReloads((n) => ({ ...n, user: n.user + 1 }))
                     }}
                   />
                 )
@@ -119,7 +119,7 @@ export function TaskPageGitLabFilters({
                       active={gitlabMRInvolvement === id}
                       onSelect={() => {
                         setGitlabMRInvolvement(id)
-                        setGitlabRefreshNonce((n) => n + 1)
+                        setGitlabReloads((n) => ({ ...n, user: n.user + 1 }))
                       }}
                     />
                   ))}
@@ -154,7 +154,7 @@ export function TaskPageGitLabFilters({
             const trimmed = gitlabSearchInput.trim()
             setGitlabSearchInput(trimmed)
             setAppliedGitlabSearch(trimmed)
-            setGitlabRefreshNonce((n) => n + 1)
+            setGitlabReloads((n) => ({ ...n, user: n.user + 1 }))
           }}
           placeholder={t('auto.components.TaskPage.eec0c5c079', 'Search...')}
           aria-label={gitlabSearchLabel}

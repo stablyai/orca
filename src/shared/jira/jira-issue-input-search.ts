@@ -1,5 +1,11 @@
 import type { JiraIssue } from './jira-types'
-import { buildJiraIssueKeyJql, buildJiraTextMatchJql, mayBeJql } from './jira-search-input-jql'
+import {
+  buildJiraIssueKeysJql,
+  buildJiraTextMatchJql,
+  isBareJiraIssueNumber,
+  listJiraIssueKeyCandidates,
+  mayBeJql
+} from './jira-search-input-jql'
 import { parseJiraStatusError } from './jira-status-error'
 
 export type JiraJqlRejection = {
@@ -21,24 +27,55 @@ export function getJiraBadRequestReason(error: unknown): string | null {
   return status?.code === 400 ? status.details : null
 }
 
+const MAX_KEY_LOOKUPS = 5
+
 export async function searchJiraIssuesByKeyOrText(
   input: string,
+  search: (jql: string) => Promise<JiraIssue[]>,
+  projectKeys?: readonly string[]
+): Promise<JiraIssue[]> {
+  const issues = await searchJiraIssueKeys(listJiraIssueKeyCandidates(input, projectKeys), search)
+  return includeJiraTextMatches(input, search, issues)
+}
+
+export async function searchJiraIssueKeys(
+  keys: string[],
   search: (jql: string) => Promise<JiraIssue[]>
 ): Promise<JiraIssue[]> {
-  const keyJql = buildJiraIssueKeyJql(input)
-  if (keyJql) {
-    // Key-shaped text such as utf-8 can yield an empty result or 400; neither rules out a text match.
-    const issues = await search(keyJql).catch((error: unknown) => {
-      if (getJiraBadRequestReason(error) === null) {
+  for (let lookup = 0; lookup < MAX_KEY_LOOKUPS && keys.length > 0; lookup += 1) {
+    try {
+      return await search(buildJiraIssueKeysJql(keys))
+    } catch (error) {
+      // Key-shaped text such as utf-8 can yield a 400; it doesn't rule out a text match.
+      const reason = getJiraBadRequestReason(error)
+      if (reason === null) {
         throw error
       }
-      return []
-    })
-    if (issues.length > 0) {
-      return issues
+      // Why: Server/DC rejects all of `key in (…)` over one missing key, naming it; retry the rest.
+      const remaining = keys.filter((key) => !reason.includes(`'${key}'`))
+      if (remaining.length === keys.length) {
+        break
+      }
+      keys = remaining
     }
   }
+  return []
+}
+
+export async function includeJiraTextMatches(
+  input: string,
+  search: (jql: string) => Promise<JiraIssue[]>,
+  issues: JiraIssue[]
+): Promise<JiraIssue[]> {
   const textJql = buildJiraTextMatchJql(input)
+  if (issues.length) {
+    if (!isBareJiraIssueNumber(input)) {
+      return issues
+    }
+    const textIssues = await search(textJql).catch(() => [])
+    const found = new Set(issues.map((issue) => issue.url))
+    return [...issues, ...textIssues.filter((issue) => !found.has(issue.url))]
+  }
   // Why: the runtime RPC rejects empty JQL.
   return textJql ? search(textJql) : []
 }
@@ -47,14 +84,18 @@ export async function searchJiraIssuesByKeyOrText(
 export async function searchJiraIssuesByInput(
   query: string,
   search: (jql: string) => Promise<JiraIssue[]>,
-  mode: 'input' | 'jql' = 'input'
+  mode: 'input' | 'jql' = 'input',
+  projectKeys?: readonly string[]
 ): Promise<JiraInputSearchResult> {
   const trimmed = query.trim()
   if (mode === 'jql') {
     return { issues: await search(trimmed), jqlRejection: null }
   }
   if (!mayBeJql(trimmed)) {
-    return { issues: await searchJiraIssuesByKeyOrText(trimmed, search), jqlRejection: null }
+    return {
+      issues: await searchJiraIssuesByKeyOrText(trimmed, search, projectKeys),
+      jqlRejection: null
+    }
   }
   try {
     return { issues: await search(trimmed), jqlRejection: null }

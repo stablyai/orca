@@ -66,6 +66,12 @@ export async function deliverToChat(
               delivery.images?.length ?? 0
             )
           : NOTHING_CARRIED
+      if (
+        delivery.answerAsyncQuestionId &&
+        isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+      ) {
+        return refused('prompt_not_pending')
+      }
       const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
       if (
         outcome.kind === 'refused' &&
@@ -98,9 +104,12 @@ export async function deliverToChat(
         ? { outcome: 'unknown', reason: 'writer_failed' }
         : { outcome: 'accepted' }
     }
-  } catch {
+  } catch (error) {
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
+    }
+    if (error instanceof Error && error.message === 'prompt_not_pending') {
+      return refused('prompt_not_pending')
     }
     return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
   }
@@ -108,6 +117,16 @@ export async function deliverToChat(
 
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
+
+/** Rejects when in-memory status shows the question already closed; at-rest reads were checked upfront. */
+function isAsyncQuestionStale(
+  chat: ConversationChat,
+  sessionId: string,
+  questionId: string
+): boolean {
+  const summary = chat.readStatusSummary?.(sessionId)
+  return summary !== undefined && summary?.awaitsQuestion?.itemId !== questionId
+}
 
 async function sendConnectorTurn(
   chat: ConversationChat,
@@ -187,6 +206,12 @@ async function sendConnectorTurn(
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        if (
+          delivery.answerAsyncQuestionId &&
+          isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+        ) {
+          throw new Error('prompt_not_pending')
         }
         admit()
       }

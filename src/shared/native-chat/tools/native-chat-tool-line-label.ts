@@ -254,13 +254,13 @@ export function nativeChatToolLineLabel(
   const input = normalizeToolInput(call.input)
   const display = createNormalizedToolInputDisplay(input)
   const phase = { running, completed, failed }
-  let described = false
   let fullCommand: string | null = null
   let commandDetail: string | null = null
   let commandLanguage: string | null = null
   let verb: NativeChatToolRowVerb | null = null
   const quiet = category === 'subAgentActivity' || isCodexCollabToolRowName(call.name)
   let target = withoutSerializedInput(display.label, input, quiet)
+  let described = command && target !== '' && target !== display.label
   let title = display.filePath ?? target
   // Only reads/edits target files; Codex Diff’s N files summary names no openable path.
   const filePath =

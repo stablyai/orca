@@ -43,7 +43,8 @@ const MAIN_OWNED_UI_KEYS: readonly (keyof PersistedUIState)[] = [
   'windowMaximized',
   'windowFullScreen',
   'windowBounds',
-  'dashboardPopoutBounds'
+  'dashboardPopoutBounds',
+  'petWindowAnchor'
 ]
 
 function resolveSecondaryBaseChrome(

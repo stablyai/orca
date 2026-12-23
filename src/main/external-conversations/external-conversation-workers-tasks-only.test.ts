@@ -154,6 +154,7 @@ describe('tasks-only worker polling and idle status checks', () => {
       workLinks: async () => [],
       promptsAudience: () => false,
       turnOpener: () => null,
+      asyncQuestionOpener: () => null,
       keepAdoptedTurn: () => {}
     })
 

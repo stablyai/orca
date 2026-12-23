@@ -1,6 +1,8 @@
+import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weight-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getTerminalImageSearchEntries } from './terminal-image-search'
 
 const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
   {
@@ -97,7 +99,8 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
         'font features'
       )
     ]
-  }
+  },
+  ...getTerminalBoldFontWeightSearchEntry()
 ])
 
 export const getTerminalTypographySearchEntries = createLocalizedCatalog(() => [
@@ -178,7 +181,8 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
-  ...getTerminalBoldBrightSearchEntry()
+  ...getTerminalBoldBrightSearchEntry(),
+  ...getTerminalImageSearchEntries()
 ])
 
 export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
