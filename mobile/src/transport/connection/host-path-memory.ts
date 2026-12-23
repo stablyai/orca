@@ -39,7 +39,7 @@ export async function readLocalNetworkFingerprint(): Promise<string | null> {
   return (await readNetwork())?.local ?? null
 }
 
-async function readNetworkFingerprint(): Promise<string | null> {
+export async function readNetworkFingerprint(): Promise<string | null> {
   const network = await readNetwork()
   return network ? (network.local ?? network.type) : null
 }

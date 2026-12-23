@@ -161,6 +161,16 @@ async function main(): Promise<void> {
   if (failed.length) { process.exitCode = 1 }
 }
 
+async function echoes(origin: string, relayHostId: string, credential: string): Promise<boolean> {
+  const { ws, state } = await phoneHello(origin, relayHostId, credential)
+  if (state.hello?.ok !== true) { return false }
+  const sent = randomBytes(64 * 1024)
+  ws.send(sent)
+  await waitFor(() => state.frames.length > 0, 5000)
+  ws.close()
+  return state.frames[0]?.equals(sent) ?? false
+}
+
 async function scenarios(key: KeyLike, proxy: ReturnType<typeof startProxy>): Promise<ReturnType<typeof startProxy>> {
   const host = newHost()
   const id = host.relayHostId
@@ -171,6 +181,8 @@ async function scenarios(key: KeyLike, proxy: ReturnType<typeof startProxy>): Pr
   const direct = desktop(EDGE, host, jwt)
   const directAck = await direct.connect().catch((e: Error) => e)
   record('direct to the edge (no ingress header): host proof ok, as today', !(directAck instanceof Error), directAck instanceof Error ? directAck.message : `generation=${directAck.generation}`)
+  const crossInvite = await direct.client.createInvite('phone-cross')
+  record('desktop on the edge, phone through the ingress: admitted, frames echo', await echoes(INGRESS, id, crossInvite.inviteToken))
   direct.client.closeNow()
   const unsigned = desktop(`https://localhost:${PROXY_PORT + 10}`, host, jwt)
   const unsignedAck = await unsigned.connect().catch((e: Error) => e)
@@ -206,6 +218,7 @@ async function scenarios(key: KeyLike, proxy: ReturnType<typeof startProxy>): Pr
   )
   invitePhone.ws.close(4000, 'phone done')
   await waitFor(() => invitePhone.state.closed !== null, 3000)
+  record('desktop through the ingress, phone on the edge: resume admitted, frames echo', await echoes(EDGE, id, resumeToken))
 
   // 3. Close codes from the edge reach the client unchanged.
   const unknown = await phoneHello(INGRESS, id, randomBytes(32).toString('base64url'))
