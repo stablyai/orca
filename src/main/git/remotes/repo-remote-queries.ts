@@ -1,6 +1,11 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
-import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
+import {
+  buildHostedRemoteCommitUrl,
+  buildHostedRemoteFileUrl,
+  parseHostedRemote
+} from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
@@ -165,7 +170,7 @@ export async function getRemoteFileUrl(
   const target = await getRemoteFileTarget(repoPath, options)
   return target
     ? buildHostedRemoteFileUrl(
-        target.remoteUrl,
+        target.remote,
         gitReportedPath(relativePath, repoPath, options),
         target.ref,
         line,
@@ -177,5 +182,10 @@ export async function getRemoteFileUrl(
 
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
   const remoteUrl = await getRemoteUrl(repoPath)
-  return remoteUrl ? buildHostedRemoteCommitUrl(remoteUrl, sha) : null
+  if (!remoteUrl) {
+    return null
+  }
+  const remote =
+    parseHostedRemote(remoteUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, remoteUrl))
+  return buildHostedRemoteCommitUrl(remote, sha)
 }
