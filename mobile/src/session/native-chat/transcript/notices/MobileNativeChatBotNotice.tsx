@@ -1,5 +1,5 @@
-// A bot's own notes in its chat: soul and memory changes as one plain capsule apart from its words, and a
-// look or tidy-up that switched itself off as a card that opens the setting.
+// A bot's own notes in its chat, a line each: soul and memory changes, and a look or tidy-up that
+// switched itself off, with a link to the setting.
 import { Text } from 'react-native'
 import { Brain, EyeOff } from 'lucide-react-native'
 import { botCodedText } from '../../../../../../src/shared/bots/bot-failure-copy'
@@ -7,12 +7,14 @@ import type { NativeChatTextBlock } from '../../../../../../src/shared/native-ch
 import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 import type { SettingsRootPage } from '../../../../bots/MobileBotSettingsRoot'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatCapsule, MobileNativeChatCapsules } from '../kit/MobileNativeChatCapsule'
 import {
   MobileNativeChatDetailsSheet,
   useMobileNativeChatDetailsSheet
 } from '../kit/MobileNativeChatDetailsSheet'
+import { NOTIFICATION_MARK } from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { botContextWords } from './native-chat-notice-line-text'
@@ -31,6 +33,8 @@ export function MobileNativeChatBotNotice({
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const brain = <Brain size={NOTIFICATION_MARK} strokeWidth={2} color={colors.textMuted} />
   const botId =
     notice.botContext?.botId ??
     notice.tidyUp?.botId ??
@@ -43,24 +47,26 @@ export function MobileNativeChatBotNotice({
   if (notice.botContext) {
     const { changed } = notice.botContext
     return (
-      <MobileNativeChatCapsules>
-        <MobileNativeChatCapsule
-          label={botContextWords(changed, t)}
-          onPress={openSettings(changed.includes('soul') ? 'soul' : 'memory')}
-          fontScale={fontScale}
-        />
-      </MobileNativeChatCapsules>
+      <MobileNativeChatSettledLine
+        icon={brain}
+        label={botContextWords(changed, t)}
+        onPress={openSettings(changed.includes('soul') ? 'soul' : 'memory')}
+        fontScale={fontScale}
+      />
     )
   }
   if (notice.tidyUp) {
     return (
-      <MobileNativeChatCapsules>
-        <MobileNativeChatCapsule
-          label={`${t('chat.tidyUp.tidiedMemory', 'Tidied memory')} · ${t('chat.tidyUp.changes', '{{count}} changes', { count: notice.tidyUp.changes, defaultValue_one: '{{count}} change' })}`}
-          onPress={openSettings('tidy-up')}
-          fontScale={fontScale}
-        />
-      </MobileNativeChatCapsules>
+      <MobileNativeChatSettledLine
+        icon={brain}
+        label={t('chat.tidyUp.tidiedMemory', 'Tidied memory')}
+        detail={t('chat.tidyUp.changes', '{{count}} changes', {
+          count: notice.tidyUp.changes,
+          defaultValue_one: '{{count}} change'
+        })}
+        onPress={openSettings('tidy-up')}
+        fontScale={fontScale}
+      />
     )
   }
   const off = notice.lookAroundOff ?? notice.tidyUpOff
@@ -93,7 +99,7 @@ export function MobileNativeChatBotNotice({
                 defaultValue_one: 'The last tidy-up failed'
               })
         }
-        action={
+        link={
           opener
             ? {
                 label: t('chat.botNotice.settings', 'Settings'),

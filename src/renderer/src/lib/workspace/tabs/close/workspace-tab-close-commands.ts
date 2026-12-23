@@ -66,7 +66,7 @@ export function createWorkspaceTabCloseCommands({
         if (isBotChatTab(live ?? item, state)) {
           return
         }
-        if (state.closeUnifiedTab(item.id)) {
+        if (state.closeUnifiedTab(item.id, { recordClose: 'user' })) {
           whenEmptied?.()
         }
       }

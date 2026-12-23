@@ -56,6 +56,20 @@ it('leaves the wait once Slack answered: added by Orca, or approved by itself', 
 
 type Answer = [status: number, body: { [field: string]: unknown; error?: string; message?: string }]
 
+it('says so when Slack’s answer to adding the bot got lost, but not while Orca still adds it', () => {
+  const lost = { kind: 'uncertain', teamId: 'T1' }
+  // grant_expired: the same for a colleague, who has no token to renew.
+  for (const own of [
+    { state: 'uncertain', teamId: 'T1' },
+    { state: 'grant_expired', teamId: 'T1' }
+  ]) {
+    expect(slackOrcaShown(waiting, at('ready', own))).toEqual(lost)
+    expect(slackOrcaStart(at('ready', own), 'T1')).toEqual(lost)
+    expect(slackOrcaShown(waiting, at('adding', own))).toBe(waiting)
+    expect(slackOrcaShown(waiting, at('waiting', own))).toBe(waiting)
+  }
+})
+
 async function settle(answers: Answer[], unasked?: true) {
   const onAdding = vi.fn()
   const settled = settleSlackSetup(

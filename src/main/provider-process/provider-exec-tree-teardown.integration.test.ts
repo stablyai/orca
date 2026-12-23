@@ -67,7 +67,6 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [
         '-std=c11',
         '-O2',
-        '-pthread',
         SOURCE,
         '-o',
         binary
@@ -132,7 +131,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       async () => {
         dir = await mkdtemp(join(tmpdir(), 'provider-exec-fds-'))
         const binary = join(dir, 'orca-provider-exec')
-        execFileSync('cc', ['-std=c11', '-O2', '-pthread', SOURCE, '-o', binary])
+        execFileSync('cc', ['-std=c11', '-O2', SOURCE, '-o', binary])
         const leakedPath = join(dir, 'profile-lock.db')
         writeFileSync(leakedPath, 'lock')
         const leakedFd = openSync(leakedPath, 'r')

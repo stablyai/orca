@@ -50,6 +50,7 @@ import type {
 
 export type ActivateWorktreeContext = {
   hostId?: ExecutionHostId
+  allowRuntimeEnvironment?: true
   fromCreate?: true
   creatorWindowKey?: string
 }
