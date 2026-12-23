@@ -13,7 +13,7 @@ import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overl
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { hasFullTrustWindow, registerAppWindow } from './app-window-registry'
+import { appWindowOfKind, hasFullTrustWindow, registerAppWindow } from './app-window-registry'
 import { appWindowList } from './window-list/app-window-list-coordinator'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -261,6 +261,7 @@ export function createMainWindow(
       cancelDictationForwarding()
       getLoadedBrowserHub()?.browserManager.setDictationShortcutForwardingPredicate(null)
     }
+    appWindowOfKind('about')?.close()
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()

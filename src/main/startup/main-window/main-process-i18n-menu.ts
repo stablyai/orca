@@ -1,6 +1,8 @@
 import { app, BrowserWindow } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { setMainUiLanguage } from '../../i18n/main-i18n'
+import { openAppWindow } from '../../window/app-window-factory'
+import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
+import { translateMain, setMainUiLanguage } from '../../i18n/main-i18n'
 import {
   registerAppMenu,
   rebuildAppMenu,
@@ -118,6 +120,30 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
         state.expectedRendererReload.mark(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
+    },
+    onOpenAbout: () => {
+      const panel = createGpuAccelerationAboutPanelOptions({
+        appName: app.name,
+        appVersion: app.getVersion(),
+        platform: process.platform,
+        gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
+        gpuFeatureStatus: state.gpuFeatureStatus
+      })
+      openAppWindow({
+        kind: 'about',
+        html: 'popout.html',
+        query: {
+          name: app.name,
+          version: app.getVersion(),
+          gpu: panel.credits ?? panel.copyright ?? ''
+        },
+        partition: 'orca-about',
+        restore: 'none',
+        title: () => translateMain('menu.about', 'About Orca'),
+        size: { width: 360, height: 300, minWidth: 280, minHeight: 240 },
+        nativeSettings: state.nativeSettings,
+        getKeybindings: () => state.core.keybindings?.getOverrides()
+      })
     },
     onOpenSettings: openSettingsFromSystemMenu,
     onOpenWorktreePalette: (targetWindow) =>

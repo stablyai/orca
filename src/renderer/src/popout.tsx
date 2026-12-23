@@ -4,6 +4,8 @@ import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/renderer.css'
 
 import { StrictMode, useEffect } from 'react'
+import { getBuiltInAppIconUrl } from './components/settings/appearance/app-icon-urls'
+import { useDashboardPopoutCloseShortcut } from './components/dashboard-popout/use-dashboard-popout-close-shortcut'
 import { DashboardPopoutRoot } from './components/dashboard-popout/DashboardPopoutRoot'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
@@ -99,6 +101,27 @@ function PopoutSettingsSync(): null {
   return null
 }
 
+const about = new URLSearchParams(window.location.search)
+
+function AboutRoot(): React.JSX.Element {
+  const t = useTranslate()
+  const appIcon = useAppStoreKey('settings', (settings) => settings?.appIcon)
+  useDashboardPopoutCloseShortcut()
+  useEffect(() => {
+    document.title = t('menu.about', 'About Orca')
+  }, [t])
+  return (
+    <main className="flex h-screen flex-col overflow-auto scrollbar-sleek bg-background p-6 text-center text-foreground">
+      <div className="my-auto flex flex-col items-center gap-2">
+        <img className="size-20" src={getBuiltInAppIconUrl(appIcon)} alt="" />
+        <h1 className="text-lg font-semibold">{about.get('name')}</h1>
+        <p className="select-text text-sm text-muted-foreground">{about.get('version')}</p>
+        <p className="select-text text-sm">{about.get('gpu')}</p>
+      </div>
+    </main>
+  )
+}
+
 function PopoutRoot(): React.JSX.Element {
   const t = useTranslate()
   useEffect(() => {
@@ -123,7 +146,7 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
   <StrictMode>
     <I18nProvider>
       <PopoutSettingsSync />
-      <PopoutRoot />
+      {window.api.ownership?.windowKind === 'about' ? <AboutRoot /> : <PopoutRoot />}
     </I18nProvider>
   </StrictMode>
 )
