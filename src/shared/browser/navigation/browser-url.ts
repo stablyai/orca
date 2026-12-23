@@ -20,6 +20,9 @@ export const LOCAL_DOMAIN_PATTERN =
 // URL accepts punctuation in hosts like console.log(). Internal names can include underscores.
 const INVALID_BARE_HOST = /^\.|\.\.|[^a-z0-9._-]/
 const URL_COMPONENT = /[/:?#@\\]/
+// No TLD mixes a non-Latin script with digits or Latin letters, so 6.25전쟁 and node.js란 are queries; 네이버.한국 still opens.
+const MIXED_SCRIPT_TLD =
+  /(?:^|[.。．｡])(?=[^.。．｡]*[\p{Nd}\p{Script=Latin}])(?=[^.。．｡]*(?!\p{Script=Latin})\p{L})[^.。．｡%]+[.。．｡]?$/u
 
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
@@ -294,7 +297,8 @@ export function resolveBrowserNavigationTarget(
       if (
         !searchEnabled ||
         (!looksLikeSearchQuery(trimmed) &&
-          (URL_COMPONENT.test(trimmed) || !INVALID_BARE_HOST.test(withScheme.hostname)))
+          (URL_COMPONENT.test(trimmed) ||
+            !(INVALID_BARE_HOST.test(withScheme.hostname) || MIXED_SCRIPT_TLD.test(trimmed))))
       ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
         const url =

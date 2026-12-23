@@ -1,4 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -206,6 +207,8 @@ export async function admitStructuredAgentSessionSend(
         )
       : undefined
   const deliveryMode = steering?.needsNewTurn ? 'queue' : requested
+  // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
+  assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -247,6 +250,7 @@ export async function admitStructuredAgentSessionSend(
       },
       () => {
         try {
+          assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
           params.admitting?.()
         } catch (error) {
           refused = { error }

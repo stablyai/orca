@@ -1,4 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
+import { bindOrcadStopTerminalAdmission } from '../../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+import { TerminalUpdateAdmission } from '../../../../runtime/terminal/stop/terminal-update-admission'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -203,6 +205,38 @@ async function runningSpeedTurn(owed = false) {
   rig = current
   return { current, turn, finish: await openBatchTurn(current, 'running-turn', owed) }
 }
+
+it('keeps the card retryable and restores speed when an update blocks Send now mid-change', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const { id, result } = current.send('correction', 'queue-if-active', {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true })
+  const admission = new TerminalUpdateAdmission()
+  bindOrcadStopTerminalAdmission(admission)
+  const changes: string[] = []
+  turn.duringChange = async () => {
+    changes.push(turn.tier)
+    admission.close(60_000, 'update')
+  }
+  try {
+    const blocked = { ok: false, refusal: { code: 'execution_owner_reconciling' } }
+    expect(await current.sendNow(id)).toMatchObject(blocked)
+    expect(turn.tier).toBe('priority')
+    expect(await current.sendNow(id)).toMatchObject(blocked)
+    expect(changes).toEqual(['default'])
+    await expectWaitingCard(current, id)
+    expect(await current.handoff(id)).toBeUndefined()
+  } finally {
+    admission.close(0, 'update')
+  }
+  turn.duringChange = undefined
+  expect(await current.sendNow(id)).toMatchObject({ ok: true })
+  expect(turn.tier).toBe('default')
+  expect(
+    (await current.journal().reads.input({ kind: 'linked-to', messageId: id })).submissions
+  ).toHaveLength(1)
+})
 
 it('restores the running speed when the card is withdrawn during Send now', async () => {
   const { current, turn } = await runningSpeedTurn()

@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { trackCodexTierChange } from './structured-agent-session-tier-rollback'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
+import { updateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
@@ -137,6 +141,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
     const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
       ? (card) => {
           try {
+            const switchesAgent =
+              !!card.targetSelection &&
+              (this.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
+              structuredAgentSessionSendSwitchesAgent(
+                card.targetSelection.agent,
+                this.deps.getRecord(sessionId)?.provider
+              )
+            if (!updateAllowsSend(this.deps, sessionId, switchesAgent)) {
+              throw new QueuedMessageAdmissionUnavailableError(
+                new TerminalUpdateAdmissionClosedError()
+              )
+            }
             admitQueuedMessage(this.deps, sessionId, card.messageId, card.body)
             return true
           } catch (error) {

@@ -2762,7 +2762,12 @@
       "sessionLimit": "이 컴퓨터에서 받아쓰기 중인 기기가 너무 많습니다. 하나가 끝나면 다시 시도하세요.",
       "sessionLost": "받아쓰기 중 컴퓨터와의 연결이 끊어졌습니다. 다시 시도하세요.",
       "updateFailed": "받아쓰기 설정을 업데이트하지 못했습니다.",
-      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요."
+      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요.",
+      "modelInUse": "이 음성 모델이 현재 처리 중입니다. 잠시 후 다시 시도하세요.",
+      "modelNotDownloadable": "이 음성 모델은 다운로드할 수 없습니다.",
+      "modelUnknown": "이 음성 모델은 더 이상 사용할 수 없습니다.",
+      "modelNotDeletable": "이 음성 모델은 삭제할 수 없습니다.",
+      "dictationUnavailable": "지금은 음성 받아쓰기를 사용할 수 없습니다."
     },
     "controls": {
       "start": "받아쓰기",
@@ -3282,6 +3287,7 @@
       "serverUpdateAnyway": "그래도 {{server}} 업데이트를 진행할까요?",
       "updateAnyway": "그래도 업데이트",
       "notNow": "나중에",
+      "updateAnywayLegacyChats": "현재 채팅과 터미널은 계속 실행될 수 있습니다. 이 서버는 이전 버전이므로 업데이트 중에 보낸 메시지의 전달이 중단될 수 있습니다. 업데이트가 끝난 후에 다음 메시지를 보내세요.",
       "updateAnywayUncounted": "Orca가 이 호스트의 터미널 수를 확인하지 못했습니다. 이 호스트에서 터미널 데몬이 실행 중이지 않을 때만 업데이트가 진행되며, Orca 서버가 직접 실행하는 터미널은 종료됩니다.",
       "updateAnywayCounted": "이 호스트에서 터미널이 실행 중입니다. 터미널은 업데이트 중에도 계속 실행되고, Orca 서버가 다시 시작되면 해당 창이 다시 연결됩니다.",
       "serverUpdatedTo": "{{server}}: {{version}}(으)로 업데이트됨",
@@ -5947,7 +5953,8 @@
       "openIssues": "열린 이슈",
       "closedIssues": "닫힌 이슈",
       "closedPullRequests": "닫힌 풀 리퀘스트",
-      "mergedPullRequests": "병합된 풀 리퀘스트"
+      "mergedPullRequests": "병합된 풀 리퀘스트",
+      "showMore": "더 보기"
     },
     "itemDetailPage": {
       "checkPassed": "통과",

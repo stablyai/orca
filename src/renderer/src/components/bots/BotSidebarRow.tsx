@@ -58,8 +58,8 @@ export type BotSidebarRowProps = {
   age: React.ReactNode
   /** The second line, under the name. */
   line: React.ReactNode
-  /** The second line ends in a button, which the row's controls must leave free. */
-  lineHasButton?: boolean
+  /** At the end of the second line, such as new suggestions. */
+  lineEnd?: React.ReactNode
   /** What stands in the time's place; left out, the row's own working state does. */
   mark?: BotRowMark | null
   /** Set for a row that folds. */
@@ -131,7 +131,7 @@ export function BotSidebarRow({
   onBeginRenameConsumed,
   age,
   line,
-  lineHasButton = false,
+  lineEnd = null,
   mark,
   fold = null,
   hoverDetails,
@@ -248,7 +248,7 @@ export function BotSidebarRow({
               >
                 <BotRowText
                   secondLine={line}
-                  controlsOnNameLine={lineHasButton}
+                  secondLineEnd={lineEnd}
                   {...(renaming
                     ? null
                     : {

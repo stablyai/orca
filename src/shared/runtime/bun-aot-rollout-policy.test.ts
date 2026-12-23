@@ -8,6 +8,7 @@ import {
 import {
   evaluateBunAotRolloutDecision,
   parseBunAotRolloutPolicy,
+  parseBunAotStagedHelperPolicy,
   resolveBunAotEffectiveRolloutPercent
 } from './bun-aot-rollout-policy'
 
@@ -71,6 +72,33 @@ describe('parseBunAotRolloutPolicy', () => {
     )
     const ramp = { platforms: { darwin: 50, 'darwin-pre-14.6': 5 } }
     expect(validate('v2/stable', ramp)).toEqual({ revision: 7, ...ramp })
+  })
+
+  it('lets apps skip staged-helper names they do not know, while CI rejects them', () => {
+    const later = {
+      revision: 4,
+      helpers: { 'macos-daemon': { rolloutPercent: 5, later: 1 }, later: 'x' }
+    }
+    expect(parseBunAotStagedHelperPolicy(JSON.stringify(later))).toEqual({
+      ok: true,
+      policy: { revision: 4, helpers: { 'macos-daemon': { rolloutPercent: 5 } } }
+    })
+    const validate = (revision: number, helpers: object) =>
+      validateBunAotPolicyChange({
+        channel: 'staged-helpers/stable',
+        baseRaw: JSON.stringify({
+          revision: 1,
+          helpers: { 'macos-daemon': { rolloutPercent: 0 } }
+        }),
+        candidateRaw: JSON.stringify({ revision, helpers })
+      })
+    expect(() => validate(2, { 'macos-daemon': { killswitch: true } })).toThrow(/would ignore/)
+    expect(() => validate(2, { 'mac-daemon': { rolloutPercent: 5 } })).toThrow(/would ignore/)
+    expect(() => validate(2, { 'macos-daemon': { rolloutPercent: 101 } })).toThrow(/is invalid/)
+    expect(() => validate(1, { 'macos-daemon': { rolloutPercent: 5 } })).toThrow(
+      /without incrementing revision/
+    )
+    expect(validate(2, { 'macos-daemon': { killSwitch: true } }).revision).toBe(2)
   })
 
   it('requires incrementing revision whenever policy behavior changes', () => {

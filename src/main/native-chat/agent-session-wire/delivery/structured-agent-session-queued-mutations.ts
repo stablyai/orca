@@ -27,6 +27,7 @@ import {
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
@@ -171,7 +172,8 @@ export async function sendQueuedStructuredAgentMessage(
             handoverRecorded: true
           },
           { messageId, expect: row.state, ...(owed && { owed }) },
-          ctx.operationReceipt
+          ctx.operationReceipt,
+          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
         )
       } catch (error) {
         if (rollback && !ctx.operationReceipt?.isCommitted()) {
