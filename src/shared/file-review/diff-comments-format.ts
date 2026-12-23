@@ -17,14 +17,11 @@ export function formatDiffComment(c: DiffComment): string {
       : c.startLine !== undefined && c.startLine !== c.lineNumber
         ? `Lines: ${c.startLine}-${c.lineNumber}`
         : `Line: ${c.lineNumber}`
-  if (!isMarkdownComment(c)) {
-    return [`File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join('\n')
-  }
   // Line numbers go stale once the file is edited; the text the note was left on still locates it.
-  const excerpt = c.selectedText?.trim()
+  const excerpt = c.selectedText?.trimEnd()
   return [
     `File: ${c.filePath}`,
-    'Source: markdown',
+    ...(isMarkdownComment(c) ? ['Source: markdown'] : []),
     locationLabel,
     ...(excerpt ? [`Excerpt:\n${quoteMarkdownNoteExcerpt(excerpt)}`] : []),
     `User comment: "${escaped}"`

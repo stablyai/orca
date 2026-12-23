@@ -1,5 +1,6 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
+import type { DiffComment } from '../../../../shared/file-review/diff-comment-types'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 
 export type ZoneEntry = {
@@ -14,6 +15,11 @@ export type ZoneEntry = {
   laidOut: boolean
 }
 
+export type SubmittedDiffComment = Pick<
+  DiffComment,
+  'body' | 'lineNumber' | 'selectedText' | 'startLine'
+>
+
 export type DraftZoneEntry = {
   editor: monacoEditor.ICodeEditor
   zoneId: string
@@ -25,11 +31,7 @@ export type DraftZoneEntry = {
   // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
   baseLines: string[]
   body: string
-  createComment: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  createComment: (args: SubmittedDiffComment) => Promise<boolean>
   // A save is in flight: the body must not be carried to another card, or the note could post twice.
   submitting: boolean
   disposeMouseDownStopper: () => void

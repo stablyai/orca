@@ -2,6 +2,9 @@
 import { act, renderHook } from '@testing-library/react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { DiffComment } from '../../../../shared/file-review/diff-comment-types'
+import { formatDiffComments } from '../../../../shared/file-review/diff-comments-format'
+import { normalizeDiffComment } from '@/store/slices/diff-comments/diff-comment-persistence'
 import {
   useDiffCommentDraftZone,
   type UseDiffCommentDraftZoneArgs
@@ -166,4 +169,52 @@ it('keeps a draft visible at its carried position when its anchor line was edite
 
   expect(lastDraftCard().draft).toEqual({ startLine: 2, lineNumber: 2 })
   expect(lastDraftCard().context.initialBody).toBe('carried note')
+})
+
+it('sends each note with the code it was left on, wherever later edits move that code', async () => {
+  const oldNote: DiffComment = {
+    id: 'saved-without-code',
+    worktreeId: 'w',
+    filePath: 'src/app.ts',
+    source: 'diff',
+    lineNumber: 9,
+    body: 'Drop this',
+    createdAt: 1,
+    side: 'modified'
+  }
+  const notes = [oldNote]
+  const lines = ['    if (open) {', '        count += 1', '    }', '', 'const LIMIT = 5000']
+  const initialProps: UseDiffCommentDraftZoneArgs = {
+    editor: createFakeEditor(lines),
+    onCreateComment: async (submitted) => {
+      notes.push(normalizeDiffComment({ ...oldNote, ...submitted, id: `note-${notes.length}` }))
+      return true
+    }
+  }
+  const { result, rerender } = renderHook(useDiffCommentDraftZone, { initialProps })
+
+  act(() => result.current.onAddCommentClickRef.current({ lineNumber: 5, top: 0 }))
+  await act(() => lastDraftCard().context.onSubmit('Make this a named constant'))
+  act(() => result.current.onAddCommentClickRef.current({ startLine: 1, lineNumber: 3, top: 0 }))
+  rerender({ ...initialProps, editor: createFakeEditor(['// header', '', ...lines]) })
+  act(runFrames)
+  await act(() => lastDraftCard().context.onSubmit('Extract this'))
+
+  expect(formatDiffComments(notes)).toBe(`File: src/app.ts
+Line: 9
+User comment: "Drop this"
+
+File: src/app.ts
+Line: 5
+Excerpt:
+> const LIMIT = 5000
+User comment: "Make this a named constant"
+
+File: src/app.ts
+Lines: 3-5
+Excerpt:
+>     if (open) {
+>         count += 1
+>     }
+User comment: "Extract this"`)
 })

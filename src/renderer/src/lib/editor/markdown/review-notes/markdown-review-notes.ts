@@ -28,23 +28,26 @@ export function sortMarkdownReviewNotes(
   })
 }
 
+/** The noted lines; a long range keeps its first and last ones. */
+export function getReviewExcerptLines(
+  content: string,
+  note: Pick<DiffComment, 'lineNumber' | 'startLine'>
+): string[] {
+  const startLine = Math.max(1, note.startLine ?? note.lineNumber)
+  const endLine = Math.max(startLine, note.lineNumber)
+  const selected = getMarkdownReviewSelectedLines(content, startLine, endLine)
+  return selected.count <= MAX_EXCERPT_LINES
+    ? selected.lines
+    : [...selected.headLines, '...', ...selected.tailLines]
+}
+
 export function getMarkdownReviewExcerpt(
   content: string,
   note: Pick<DiffComment, 'lineNumber' | 'startLine'>
 ): string {
-  const startLine = Math.max(1, note.startLine ?? note.lineNumber)
-  const endLine = Math.max(startLine, note.lineNumber)
-  const selected = getMarkdownReviewSelectedLines(content, startLine, endLine)
-  if (selected.count === 0) {
-    return ''
-  }
-
-  const excerpt =
-    selected.count <= MAX_EXCERPT_LINES
-      ? selected.lines
-      : [...selected.headLines, '...', ...selected.tailLines]
-
-  return excerpt.map((line) => `> ${line}`).join('\n')
+  return getReviewExcerptLines(content, note)
+    .map((line) => `> ${line}`)
+    .join('\n')
 }
 
 function getMarkdownReviewSelectedLines(

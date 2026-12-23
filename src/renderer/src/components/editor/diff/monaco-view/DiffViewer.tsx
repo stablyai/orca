@@ -8,6 +8,7 @@ import type { IDisposable, editor } from 'monaco-editor'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useContextualCopySetup } from '../../contextual-copy/useContextualCopySetup'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
+import type { SubmittedDiffComment } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -148,12 +149,9 @@ export default function DiffViewer({
     async ({
       lineNumber,
       startLine,
-      body
-    }: {
-      lineNumber: number
-      startLine?: number
-      body: string
-    }): Promise<boolean> => {
+      body,
+      selectedText
+    }: SubmittedDiffComment): Promise<boolean> => {
       if (onAddLineComment) {
         return onAddLineComment({ lineNumber, startLine, body })
       }
@@ -165,6 +163,7 @@ export default function DiffViewer({
             worktreeId,
             filePath: propsRef.current.relativePath,
             source: 'diff',
+            selectedText,
             startLine,
             lineNumber,
             body,

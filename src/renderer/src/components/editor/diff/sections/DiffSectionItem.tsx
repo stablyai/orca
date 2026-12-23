@@ -10,6 +10,7 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
+import type { SubmittedDiffComment } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { applyDiffEditorLineNumberOptions } from '../monaco-view/diff-editor-line-number-options'
 import { DiffSectionHeader } from './DiffSectionHeader'
 import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
@@ -121,21 +122,13 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   }, [scrollToDiffCommentId, diffComments])
 
   const handleCreateComment = useCallback(
-    async ({
-      lineNumber,
-      startLine,
-      body
-    }: {
-      lineNumber: number
-      startLine?: number
-      body: string
-    }): Promise<boolean> => {
+    async ({ body, ...target }: SubmittedDiffComment): Promise<boolean> => {
       return submitDiffSectionComment({
         owner: commentOwner,
         addDiffComment,
         body,
         onAddLineComment,
-        target: { lineNumber, startLine },
+        target,
         section,
         worktreeId
       })

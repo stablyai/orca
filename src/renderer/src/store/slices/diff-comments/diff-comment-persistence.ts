@@ -30,7 +30,9 @@ export function normalizeDiffComment(comment: DiffComment): DiffComment {
   const rawSelectedText = (comment as { selectedText?: unknown }).selectedText
   const selectedText =
     typeof rawSelectedText === 'string' && rawSelectedText.trim().length > 0
-      ? rawSelectedText.trim()
+      ? source === 'diff'
+        ? rawSelectedText.trimEnd()
+        : rawSelectedText.trim()
       : undefined
   const rawSentAt = (comment as { sentAt?: unknown }).sentAt
   const sentAt =
