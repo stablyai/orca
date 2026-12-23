@@ -1,18 +1,14 @@
 /** Resume after complete JSONL lines using raw byte offsets; readline hides terminators and would miscount CRLF transcripts. */
 import { createReadStream } from 'node:fs'
-import { isResumablePrefixLength, type JsonlFileReader } from './jsonl-file-checkpoint'
+import type { JsonlFileReader } from './jsonl-file-checkpoint'
 import { readJsonlSnapshotRange, releaseJsonlReadStream } from './jsonl-file-snapshot'
 
+const READ_CHUNK_BYTES = 64 * 1024
 const LINE_FEED = 0x0a
 const CARRIAGE_RETURN = 0x0d
 
-export type JsonlLineAtOffset = {
-  line: string
-  /** Absolute byte offset just past this line, terminator included. */
-  endOffset: number
-  /** False when the file ended before a newline; the line may still grow. */
-  terminated: boolean
-}
+// endOffset includes the terminator. An unterminated final line may still grow.
+type JsonlLineVisitor = (line: string, endOffset: number, terminated: boolean) => undefined
 
 function decodeLine(pieces: Buffer[]): string {
   const raw = pieces.length === 1 ? pieces[0] : Buffer.concat(pieces)
@@ -20,52 +16,13 @@ function decodeLine(pieces: Buffer[]): string {
   return raw.toString('utf-8', 0, end)
 }
 
-async function* readJsonlChunks(
+export async function visitJsonlLinesFromOffset(
   filePath: string,
   startOffset: number,
-  reader?: Pick<JsonlFileReader, 'handle' | 'stats'>
-): AsyncGenerator<Buffer> {
-  if (reader && !isResumablePrefixLength(reader.stats.size)) {
-    // Tiny snapshots avoid stream setup while keeping the same pinned-range proof.
-    const chunk = await readJsonlSnapshotRange(
-      filePath,
-      reader.handle,
-      reader.stats,
-      startOffset,
-      reader.stats.size
-    )
-    if (chunk) {
-      yield chunk
-    }
-    return
-  }
-  const stream = reader
-    ? reader.handle.createReadStream({
-        start: startOffset,
-        end: reader.stats.size - 1,
-        autoClose: false
-      })
-    : createReadStream(filePath, { start: startOffset })
-  try {
-    for await (const chunk of stream) {
-      yield Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    }
-  } finally {
-    if (!reader) {
-      await releaseJsonlReadStream(stream)
-    }
-  }
-}
-
-export async function* readJsonlLinesFromOffset(
-  filePath: string,
-  startOffset: number,
-  reader?: Pick<JsonlFileReader, 'handle' | 'stats'> & {
-    onChunk?: JsonlFileReader['onChunk']
-    prepareRead?: JsonlFileReader['prepareRead']
-  }
-): AsyncGenerator<JsonlLineAtOffset> {
-  await reader?.prepareRead?.(startOffset)
+  visit: JsonlLineVisitor,
+  reader?: JsonlFileReader
+): Promise<void> {
+  await reader?.prepareRead(startOffset)
   if (reader && reader.stats.size <= startOffset) {
     return
   }
@@ -73,32 +30,70 @@ export async function* readJsonlLinesFromOffset(
   let pendingBytes = 0
   let endOffset = startOffset
 
-  for await (const chunk of readJsonlChunks(filePath, startOffset, reader)) {
-    reader?.onChunk?.(chunk)
+  const consume = (chunk: Buffer, allowReuse = false): Buffer | undefined => {
     let searchFrom = 0
     for (;;) {
       const lineFeedIndex = chunk.indexOf(LINE_FEED, searchFrom)
       if (lineFeedIndex === -1) {
         break
       }
-      const segment = chunk.subarray(searchFrom, lineFeedIndex)
-      pending.push(segment)
-      pendingBytes += segment.length
-      endOffset += pendingBytes + 1
-      const line = decodeLine(pending)
-      pending.length = 0
-      pendingBytes = 0
+      endOffset += pendingBytes + (lineFeedIndex - searchFrom) + 1
+      let line: string
+      if (pendingBytes === 0) {
+        const crlf = lineFeedIndex > searchFrom && chunk[lineFeedIndex - 1] === CARRIAGE_RETURN
+        line = chunk.toString('utf-8', searchFrom, crlf ? lineFeedIndex - 1 : lineFeedIndex)
+      } else {
+        pending.push(chunk.subarray(searchFrom, lineFeedIndex))
+        line = decodeLine(pending)
+        pending.length = 0
+        pendingBytes = 0
+      }
       searchFrom = lineFeedIndex + 1
-      yield { line, endOffset, terminated: true }
+      visit(line, endOffset, true)
     }
+    // Copy a short suffix before reusing its buffer. Long lines keep the chunk instead.
+    const reuse = allowReuse && searchFrom >= chunk.length / 2
     if (searchFrom < chunk.length) {
       const remainder = chunk.subarray(searchFrom)
-      pending.push(remainder)
+      pending.push(reuse ? Buffer.from(remainder) : remainder)
       pendingBytes += remainder.length
+    }
+    return reuse ? chunk : undefined
+  }
+
+  if (reader) {
+    let scratch: Buffer | undefined
+    let start = startOffset
+    while (start < reader.stats.size) {
+      const end = Math.min(reader.stats.size, start + READ_CHUNK_BYTES)
+      const chunk = await readJsonlSnapshotRange(
+        filePath,
+        reader.handle,
+        reader.stats,
+        start,
+        end,
+        scratch
+      )
+      if (!chunk) {
+        // An invalidated snapshot can leave a partial line that isn't the file's tail.
+        return
+      }
+      reader.onChunk(chunk)
+      scratch = consume(chunk, !reader.snapshotChunks && end < reader.stats.size)
+      start = end
+    }
+  } else {
+    const stream = createReadStream(filePath, { start: startOffset })
+    try {
+      for await (const chunk of stream) {
+        consume(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+      }
+    } finally {
+      await releaseJsonlReadStream(stream)
     }
   }
 
   if (pendingBytes > 0) {
-    yield { line: decodeLine(pending), endOffset: endOffset + pendingBytes, terminated: false }
+    visit(decodeLine(pending), endOffset + pendingBytes, false)
   }
 }

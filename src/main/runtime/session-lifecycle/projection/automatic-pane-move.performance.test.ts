@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -6,11 +6,14 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { TerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit'
-import { AutomaticPaneMover } from './automatic-pane-move'
+import { AutomaticPaneMover, type AutomaticPaneMoveDeps } from './automatic-pane-move'
 import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
 
 const makePty = (ptyId: string, connected = true): RuntimePtyWorktreeRecord =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal PTY fixture for scan-count contract
@@ -33,6 +36,20 @@ const makePane = (
   paneKey,
   session: { key: 'session_id', id: sessionId }
 })
+
+const restartIfCurrent: AutomaticPaneMoveDeps['restartAgentPaneInPlace'] = async (id, _, current) =>
+  (await current()) ? { ok: true, ptyId: `${id}-next` } : { ok: false, reason: 'busy' }
+
+function createMover(deps: AutomaticPaneMoveDeps) {
+  const instance = new AutomaticPaneMover(deps)
+  return {
+    instance,
+    movePane: async (...args: Parameters<AutomaticPaneMover['movePane']>) =>
+      (await instance.movePane(...args)).moved,
+    clearHolderSnapshots: instance.clearHolderSnapshots,
+    notePtyExited: instance.notePtyExited
+  }
+}
 
 it('scans once per switch across N=50 and N=300 tracked panes while preserving idle and turn-end moves', async () => {
   const runScale = async (totalPanes: number, completions: number) => {
@@ -147,7 +164,7 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
     }
 
     const restarted: string[] = []
-    const mover = new AutomaticPaneMover({
+    const mover = createMover({
       isSwitchingEnabled: () => true,
       phaseOf: (key) => phases.get(key) ?? 'working',
       restartRefusalBeforeStop: () => null,
@@ -180,7 +197,9 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
       }
     })
 
-    await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+    // #69135 shares the first inventory scan across simultaneous per-pane moves.
+    const first = [...panesByKey.values()].slice(0, 5)
+    await Promise.all(first.map((pane) => mover.movePane('claude', adapter, pane)))
     expect(restarted).toHaveLength(5)
     expect(scans).toBe(1)
     expect(claudePaneOfCalls).toBe(totalPanes)
@@ -193,8 +212,7 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
     }
     expect(restarted).toHaveLength(5 + completions)
     expect(scans).toBe(1)
-    // 1 full scan visits all N panes; each movePane calls paneForKey once for itself.
-    expect(claudePaneOfCalls).toBe(totalPanes + completions)
+    expect(claudePaneOfCalls).toBe(totalPanes)
   }
 
   await runScale(50, 45)
@@ -242,7 +260,7 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
     }
   }
   const restarted: string[] = []
-  const mover = new AutomaticPaneMover({
+  const mover = createMover({
     isSwitchingEnabled: () => switchingEnabled,
     phaseOf: (key) => phases.get(key) ?? 'working',
     restartRefusalBeforeStop: () => null,
@@ -252,11 +270,10 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
     }
   })
 
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
-  expect(scans).toBe(1)
-
   // Repeated shared-session refusals confirm in O(1) via paneForKey with zero rescans or PTY traversals.
   phases.set('t:1', 'done')
+  expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
+  expect(scans).toBe(1)
   const traversalsBeforeRefusals = ptyIdTraversals
   for (let i = 0; i < 100; i += 1) {
     expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
@@ -280,6 +297,10 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   expect(await mover.movePane('claude', adapter, panes[1])).toBe(false)
   expect(scans).toBe(3)
 
+  const p6 = makePane('p6', 't:6', 's-6')
+  panes.push(p6)
+  livePtyIds.add('p6')
+  accounts.set('p6', 'acct-a')
   // A hook moves an existing pane onto s-4: exactly one rescan, p4 does not move.
   rowPaneKeysBySession.set('s-4', ['t:hook'])
   panes.push(makePane('p-hook', 't:hook', 's-4'))
@@ -298,20 +319,13 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   const limit = new TerminalUsageLimit({
     isSwitchingEnabled: () => switchingEnabled,
     adapters: () => new Map(),
-    paneMover: () => mover,
+    paneMover: () => mover.instance,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     readHookRow: () => null,
     phaseOf: () => 'done',
     readCooldowns: () => undefined,
     now: () => 0
   })
-  const p6 = makePane('p6', 't:6', 's-6')
-  panes.push(p6)
-  livePtyIds.add('p6')
-  accounts.set('p6', 'acct-a')
-  phases.set('t:6', 'working')
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
-  expect(scans).toBe(5)
   // Observe once while enabled so TerminalUsageLimit tracks that switching was active.
   limit.observe({
     kind: 'moved',
@@ -335,7 +349,7 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   switchingEnabled = true
   phases.set('t:6', 'done')
   expect(await mover.movePane('claude', adapter, p6)).toBe(true)
-  expect(scans).toBe(6)
+  expect(scans).toBe(5)
 
   // Retiring every PTY in the snapshot drops it so the next movePane rescans cleanly.
   for (const id of livePtyIds) {
@@ -347,7 +361,7 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   accounts.set('p7', 'acct-a')
   phases.set('t:7', 'done')
   expect(await mover.movePane('claude', adapter, p7)).toBe(true)
-  expect(scans).toBe(7)
+  expect(scans).toBe(6)
 })
 
 it('fails closed and rescans when optional live guards are absent on an adapter', async () => {
@@ -364,18 +378,18 @@ it('fails closed and rescans when optional live guards are absent on an adapter'
     },
     paneAccount: () => 'acct-a'
   }
-  const mover = new AutomaticPaneMover({
+  const mover = createMover({
     isSwitchingEnabled: () => true,
     phaseOf: () => phase,
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
   })
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+  phase = 'done'
+  expect(await mover.movePane('claude', adapter, panes[0])).toBe(true)
   expect(scans).toBe(1)
 
   // A second pane shares s-1 after the switch; without live guards, movePane must rescan and refuse.
   panes.push(makePane('p2', 't:2', 's-1'))
-  phase = 'done'
   expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
   expect(scans).toBe(2)
 })
@@ -402,13 +416,13 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
     },
     paneAccount: () => 'acct-a'
   }
-  const mover = new AutomaticPaneMover({
+  const mover = createMover({
     isSwitchingEnabled: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
+    restartAgentPaneInPlace: restartIfCurrent
   })
-  await mover.moveAfterSwitch('claude', { ...adapter, paneAccount: () => 'acct-b' }, 'acct-a')
+  expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
   for (let i = 1; i < 99; i += 1) {
     byKey.set(`t:${i}`, makePane(`p-${i}`, `t:${i}`, `other-${i}`))
   }
@@ -427,7 +441,6 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
   const clearGatedAdapter: AutomaticSwitchTerminalAdapter = {
     ...adapter,
     ptyIds: () => [lone.pty.ptyId],
-    paneAccount: () => 'acct-b',
     panes: async () => {
       scans += 1
       await new Promise<void>((resolve) => {
@@ -436,7 +449,7 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
       return [lone]
     }
   }
-  const pendingClear = mover.moveAfterSwitch('antigravity', clearGatedAdapter, 'acct-a')
+  const pendingClear = mover.movePane('antigravity', clearGatedAdapter, lone)
   await Promise.resolve()
   mover.clearHolderSnapshots('antigravity')
   resolveClearGate()
@@ -466,7 +479,7 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
   const exitGatedAdapter: AutomaticSwitchTerminalAdapter = {
     ...adapter,
     ptyIds: () => [survivorA.pty.ptyId, exitingB.pty.ptyId],
-    paneAccount: () => 'acct-b',
+    paneStillMoves: () => false,
     panes: async () => {
       scans += 1
       await new Promise<void>((resolve) => {
@@ -475,7 +488,7 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
       return [survivorA, exitingB]
     }
   }
-  const pendingExit = mover.moveAfterSwitch('antigravity', exitGatedAdapter, 'acct-a')
+  const pendingExit = mover.movePane('antigravity', exitGatedAdapter, survivorA)
   await Promise.resolve()
   mover.notePtyExited(exitingB.pty.ptyId)
   resolveExitGate()

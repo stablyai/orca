@@ -6,12 +6,14 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
-import {
-  deliverLocalMessage,
-  localSenderRole
-} from '../external-conversations/local-connector-admission'
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
+import { LocalConnectorAdmission } from '../local-connectors/admission'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { sendIMessageFiles } from './imessage-bridge-files'
 import {
   drainLocalReplies,
+  isLocalDirectDeliveryId,
+  LOCAL_POST_DELIVERY_PREFIX,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
@@ -71,14 +73,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let after: string | null = null
   let active = true
   let pending: ReturnType<typeof choice> = null
-  const current = () => {
+  const admission = new LocalConnectorAdmission('imessage', { ownerOnly: true, now })
+  const bound = () => {
     const bot = deps.bot()
-    if (!active || seam.signal.aborted || !bot || bot.id !== botId || bot.paused) {
-      return
-    }
-    return bot
+    return active && !seam.signal.aborted && bot?.id === botId ? bot : undefined
   }
-  const signature = () => (dedicated ? '' : `[${current()?.name ?? 'Scout'}]`)
+  const current = () => {
+    const bot = bound()
+    return bot?.paused ? undefined : bot
+  }
+  const signature = () => (dedicated ? '' : `[${bound()?.name ?? 'Scout'}]`)
   const same = (c: { source: string; externalId: string }) =>
     c.source === key.source && c.externalId === key.externalId
   const watch: ConversationWatchListener = (event) => {
@@ -92,6 +96,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
       pending = null
+      if (item.kind === 'turn-ended') {
+        void drain().catch(() => undefined)
+      }
     }
     if (!('prompt' in item)) {
       return
@@ -102,49 +109,66 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       pending = choice(item.prompt)
     }
   }
-  const release = seam.watch(deps.host(), watch)
-  const post = async (request: string, id: string, body: string) => {
+  // A local bridge: it routes prompts by who raised them (asLocalBridge).
+  const release = seam.watch({ ...deps.host(), localBridge: true }, watch)
+  const post = async (request: string | undefined, id: string, body: string) => {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
     }
+    return reply(request, id, body)
+  }
+  const reply = async (request: string | undefined, id: string, body: string) => {
     const clean = body.replace(/(?!\t|\r|\n)\p{Cc}/gu, '')
     const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
   async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
-    const bot = current()
+    const bot = bound()
     if (!bot) {
       return
     }
     const sender = canonicalPeer(row.sender)
-    if (
-      !sender ||
-      localSenderRole(bot, 'imessage', generation, owner, sender) !== 'owner' ||
-      (dedicated && row.fromMe)
-    ) {
+    if (!sender || (dedicated && row.fromMe)) {
+      return
+    }
+    const decision = admission.evaluate(bot, owner, {
+      accountId: generation,
+      place: { kind: 'dm', chatId: account },
+      author: { id: sender },
+      text: row.text
+    })
+    if (decision.kind === 'ignore' && decision.noticeKind !== 'bot_paused') {
       return
     }
     const host = deps.host()
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
-    if (control) {
-      const p = pending
-      if (
-        p &&
-        p.code === control[2].toUpperCase() &&
-        p.expires > now() &&
-        row.created >= p.expires - 300_000
-      ) {
+    const open =
+      pending && pending.expires > now() && row.created >= pending.expires - 300_000
+        ? pending
+        : null
+    if (decision.kind === 'notice') {
+      // Dropped even when the notice fails; a notice held back by the send limit retries next message.
+      const sent = await reply(row.key, `paused:${row.key}`, decision.text).catch((e: unknown) =>
+        console.warn('[imessage] paused notice failed', e)
+      )
+      if (sent === 'deferred') {
+        decision.releaseNotice()
+      }
+    } else if (decision.kind !== 'admit') {
+      // Rate-limited paused message: still acknowledged below so resume never replays it.
+    } else if (control) {
+      if (open && open.code === control[2].toUpperCase()) {
         const result = await seam.answer(
           host,
           key,
-          p.prompt.promptId,
-          p.prompt.options[Number(control[1]) - 1].id
+          open.prompt.promptId,
+          open.prompt.options[Number(control[1]) - 1].id
         )
         if (result.outcome === 'refused') {
           return 'retry'
         }
-        if (pending === p) {
+        if (pending === open) {
           pending = null
         }
       }
@@ -152,7 +176,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
-    } else if (!/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+    } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
       const asker = {
         userId: generation,
         role: 'owner' as const,
@@ -163,7 +187,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const reply = { account }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
-        target: { kind: 'bot-chat', botId },
+        target: { kind: 'bot', botId },
         prompt: text,
         asker,
         reply
@@ -178,14 +202,34 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       blocked.length = 0
     }
   }
-  async function drain() {
+  let draining: Promise<void> | null = null
+  let drainAgain = false
+  function drain(): Promise<void> {
+    if (draining) {
+      drainAgain = true
+      return draining
+    }
+    draining = (async () => {
+      try {
+        do {
+          drainAgain = false
+          await drainOnce()
+        } while (drainAgain && active)
+      } finally {
+        draining = null
+        drainAgain = false
+      }
+    })()
+    return draining
+  }
+  async function drainOnce() {
     const journal = deps.journal()
-    const chat = seam.linkedChat(key, botId)
-    if (!current() || !journal || !chat) {
+    if (!current() || !journal) {
       return
     }
+    const chat = seam.linkedChat(key, botId)
     const p = pending
-    if (p && !p.expires) {
+    if (p && !p.expires && chat) {
       const owed = (await journal.read(chat.sessionId)).find(
         (row) => row.account === account && same(row.conversation) && !row.fill
       )
@@ -202,16 +246,23 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const page = await journal.readOwed(account, after, 50)
     after = page.length === 50 ? page[49].deliveryId : null
     await drainLocalReplies(journal, account, key.source, page, async (row) => {
-      if (!current() || !same(row.conversation) || row.sessionId !== chat.sessionId) {
+      if (!current() || !same(row.conversation)) {
         return false
       }
-      const text = localReplyText(row.fill)
+      const text = localReplyText(row.fill, current()?.name)
       if (text === null) {
         return true
       }
       const id = row.fill.answerDeliveryId
-      const result = await post(id, `answer:${id}`, text)
-      return result === 'submitted' || result === 'already-attempted'
+      const isPost = id.startsWith(LOCAL_POST_DELIVERY_PREFIX)
+      const request = isLocalDirectDeliveryId(id) ? undefined : id
+      const result = isPost
+        ? await reply(undefined, `answer:${id}`, text)
+        : await post(request, `answer:${id}`, text)
+      // 'unknown-request' is permanent (pruned request); 'not-ready' is transient (Messages signed out / -600).
+      return (
+        result === 'submitted' || result === 'already-attempted' || result === 'unknown-request'
+      )
     })
   }
   function stop() {
@@ -219,14 +270,19 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     pending = null
     release()
   }
+  const canSend = (id: string) =>
+    Boolean(current() && id === account && seam.linkedChat(key, botId))
   return {
     stop,
+    drain,
+    sendFiles: (id: string, replyId: string, files: readonly OutboundFileItem[]) =>
+      sendIMessageFiles({ generation, canSend: () => canSend(id), drain, call }, replyId, files),
     async disconnect() {
       stop()
       await call({ kind: 'disconnect', generation })
     },
     async poll() {
-      if (!current()) {
+      if (!bound()) {
         return
       }
       const { rows } = await call({ kind: 'scan', generation, signature: signature() })

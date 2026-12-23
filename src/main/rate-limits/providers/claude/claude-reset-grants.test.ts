@@ -284,22 +284,25 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
 
     // Unknown CLI version skips grant read and logs a warn.
     requests.length = 0
+    clearClaudeResetGrantBackoffForTests()
     cliVersionHook.value = null
     const unknownVer = await fetchActiveClaudeRateLimits({ authPreparation: auth })
     expect(requests.map((r) => r.url)).toEqual(['https://api.anthropic.com/api/oauth/usage'])
     expect(unknownVer.claudeResetGrants).toBeUndefined()
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('version unknown'))
 
-    // Known CLI version sends claude-cli/<v> (external, cli) without x-app, while routine poll keeps claude-code/2.1.0.
+    // Known CLI version sends claude-cli/<v> (external, cli) without x-app, while base GET omits explicit UA.
     requests.length = 0
     warnSpy.mockClear()
+    clearClaudeResetGrantBackoffForTests()
     cliVersionHook.value = '2.1.337'
     const active = await fetchActiveClaudeRateLimits({ authPreparation: auth })
     expect(requests.map((r) => r.url)).toEqual([
       'https://api.anthropic.com/api/oauth/usage',
       'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1'
     ])
-    expect(requests[0].headers['user-agent']).toBe('claude-code/2.1.0')
+    expect(requests[0].headers['user-agent']).toBeUndefined()
+    expect(requests[0].headers['accept']).toBe('application/json')
     expect(requests[1].headers['user-agent']).toBe('claude-cli/2.1.337 (external, cli)')
     expect(requests[1].headers['x-app']).toBeUndefined()
     expect(active.claudeResetGrants?.atLimit).toBe(true)
@@ -308,6 +311,7 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
 
     // Ineligible response logs sanitized reason code and redacts free-form text containing emails/tokens.
     warnSpy.mockClear()
+    clearClaudeResetGrantBackoffForTests()
     grantBody = { cedar_ember: { eligible: false, ineligible_reason: 'surface', grants: [] } }
     const ineligible = await fetchActiveClaudeRateLimits({ authPreparation: auth })
     expect(ineligible.claudeResetGrants).toBeUndefined()
@@ -316,6 +320,7 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
       expect.objectContaining({ reason: 'surface' })
     )
     warnSpy.mockClear()
+    clearClaudeResetGrantBackoffForTests()
     grantBody = {
       cedar_ember: {
         eligible: false,
@@ -334,6 +339,7 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
 
     // Unknown hex-token-like reason strings are also rejected by the allowlist.
     warnSpy.mockClear()
+    clearClaudeResetGrantBackoffForTests()
     grantBody = {
       cedar_ember: {
         eligible: false,
@@ -365,6 +371,7 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
 
     // Non-OK response logs status without leaking token.
     warnSpy.mockClear()
+    clearClaudeResetGrantBackoffForTests()
     grantStatus = 502
     await fetchActiveClaudeRateLimits({ authPreparation: auth })
     expect(warnSpy).toHaveBeenCalledWith(
@@ -372,8 +379,9 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
       expect.objectContaining({ status: 502 })
     )
 
-    // 429 on grant discovery records Retry-After backoff while keeping main usage ok, even past 64 scopes.
+    // 429 on grant discovery keeps initial base ok and holds subsequent reads across endpoints past 64 scopes.
     requests.length = 0
+    clearClaudeResetGrantBackoffForTests()
     grantStatus = 429
     percent = 100
     for (let pass = 0; pass < 2; pass += 1) {
@@ -381,7 +389,7 @@ describe('fetchActiveClaudeRateLimits grant read gating, headers, logging, and 4
         const res = await fetchActiveClaudeRateLimits({
           authPreparation: { ...auth, configDir: `${tempDir}/scope-${i}` }
         })
-        expect(res.status).toBe('ok')
+        expect(res.status).toBe(pass === 0 ? 'ok' : 'error')
       }
     }
     expect(requests.filter((r) => r.url.includes('cedar_ember=1'))).toHaveLength(65)
@@ -533,6 +541,7 @@ describe('claimClaudeResetGrant and org UUID folder isolation', () => {
       ]
     ]
     for (const [responder, expected, retryable] of cases) {
+      clearClaudeResetGrantBackoffForTests()
       nextResponse = responder
       const outcome = await claimClaudeResetGrant({
         token: 'tok',
@@ -705,6 +714,7 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
     // Static 0% session window does not wipe atLimit: true when weekly is still at limit.
     pct = 0
     exhaustedList = []
+    clearClaudeResetGrantBackoffForTests()
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     service.ingestLiveClaudeRateLimits({
       configDir: tempDir,
@@ -716,6 +726,7 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
 
     // Live reset to 0% also clears atLimit when server sent { at_limit: true, exhausted: [] }.
     exhaustedList = []
+    clearClaudeResetGrantBackoffForTests()
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     service.ingestLiveClaudeRateLimits({
       configDir: tempDir,
@@ -749,6 +760,7 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
       { id: 'acct-1', home: tempDir },
       { id: 'acct-2', home: `${tempDir}/b` }
     ])
+    clearClaudeResetGrantBackoffForTests()
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     const switchInFlight = service.useClaudeResetGrant({
       accountId: 'acct-1',
@@ -789,6 +801,7 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
 
     // Stop during in-flight POST blocks post-stop refresh.
     pct = 100
+    clearClaudeResetGrantBackoffForTests()
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     const getsBeforeStop = counts().getCount
     const stopInFlight = service.useClaudeResetGrant({
