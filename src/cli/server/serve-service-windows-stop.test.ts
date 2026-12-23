@@ -28,17 +28,20 @@ const rows = [
 
 describe('windowsServeTaskProcesses', () => {
   it("takes the task's script, launcher, supervisor and server, parents first, not the terminal daemon or another profile's task", () => {
-    expect(windowsServeTaskProcesses(rows, SCRIPT, 13)).toEqual([10, 11, 12, 13])
+    expect(windowsServeTaskProcesses(rows, SCRIPT, 13)).toEqual({
+      task: [10, 11, 12, 13],
+      orphaned: []
+    })
   })
 
-  it("finds the supervisors of a server whose script is gone through the profile's runtime metadata", () => {
+  it('only asks, never ends, what nothing but the runtime metadata ties to the task', () => {
     expect(
       windowsServeTaskProcesses(
         rows.filter((row) => row.pid !== 10),
         SCRIPT,
         13
       )
-    ).toEqual([11, 12, 13])
+    ).toEqual({ task: [], orphaned: [11, 12, 13] })
   })
 
   it("leaves the profile's server when no supervisor started it", () => {
@@ -48,6 +51,6 @@ describe('windowsServeTaskProcesses', () => {
         SCRIPT,
         13
       )
-    ).toEqual([])
+    ).toEqual({ task: [], orphaned: [] })
   })
 })

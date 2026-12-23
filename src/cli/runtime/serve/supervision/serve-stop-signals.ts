@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const POLL_MS = 1_000
+/** How long whoever asks waits before ending the server itself; an older request has nobody behind it. */
+export const SERVE_STOP_ASK_WAIT_MS = 30_000
 
 type SetRepeating = (callback: () => void, ms: number) => () => void
 
@@ -25,14 +27,17 @@ export function clearServeStopRequest(userDataPath: string): void {
   rmSync(serveStopRequestPath(userDataPath), { force: true })
 }
 
-/** Calls `onStop` once when a stop is asked for; a request left from before this supervisor started is not for it. */
+/** Calls `onStop` once when a stop is asked for, including one made while this supervisor was still starting. */
 export function watchServeStopRequest(
   userDataPath: string,
   onStop: () => void,
   setRepeating: SetRepeating
 ): () => void {
   const path = serveStopRequestPath(userDataPath)
-  rmSync(path, { force: true })
+  const written = statSync(path, { throwIfNoEntry: false })?.mtimeMs
+  if (written !== undefined && Date.now() - written >= SERVE_STOP_ASK_WAIT_MS) {
+    rmSync(path, { force: true })
+  }
   let asked = false
   return setRepeating(() => {
     if (asked || !existsSync(path)) {

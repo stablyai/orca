@@ -29,7 +29,7 @@ describe('the Windows serve task', () => {
       `call "C:\\Program Files\\Orca\\resources\\bin\\orca.exe" serve --supervise --no-pairing > "%LOG%" 2>&1`
     )
     expect(spec.launchScript.content.split('\r\n')).toContain(
-      `set "LOG=${PROFILE}\\serve-service\\OrcaServe.log"`
+      `set "LOG=${PROFILE}\\serve-service\\OrcaServe-7434471b.log"`
     )
   })
 

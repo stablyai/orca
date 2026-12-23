@@ -3,7 +3,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { tryReadMetadata } from '../runtime/profile/metadata'
 import {
   clearServeStopRequest,
-  requestServeStop
+  requestServeStop,
+  SERVE_STOP_ASK_WAIT_MS
 } from '../runtime/serve/supervision/serve-stop-signals'
 import {
   readWindowsProcessRowsWithCim,
@@ -13,7 +14,6 @@ import { isProcessAlive } from '../../shared/remote-runtime/serve-supervisor/ser
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import type { WindowsServeTaskSpec } from './serve-service-windows'
 
-const ASK_WAIT_MS = 30_000
 const KILL_WAIT_MS = 10_000
 const POLL_MS = 500
 
@@ -23,14 +23,16 @@ function isSupervising(row: WindowsCimProcessRow): boolean {
 }
 
 /**
- * The processes of one profile's task, parents first: the script's cmd.exe, the launcher and supervisor under it,
- * and the server the profile's runtime metadata names. Not the terminal daemon, which is meant to outlive the server.
+ * `task`: the processes of one profile's task, parents first: the script's cmd.exe, the launcher and supervisor under
+ * it, and the server the profile's runtime metadata names. Not the terminal daemon, which is meant to outlive the server.
+ * `orphaned`: a supervisor whose script is gone, found through that metadata alone. It is only ever asked to stop,
+ * never ended: the metadata can be stale and its process number taken by another profile's server.
  */
 export function windowsServeTaskProcesses(
   rows: WindowsCimProcessRow[],
   scriptPath: string,
   serverPid: number | null
-): number[] {
+): { task: number[]; orphaned: number[] } {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   const script = scriptPath.toLowerCase()
   const scripts = rows.filter(
@@ -46,21 +48,22 @@ export function windowsServeTaskProcesses(
     chain.push(...level)
   }
   const server = serverPid === null ? undefined : byPid.get(serverPid)
-  // A supervisor whose script is gone is found from the server the profile's runtime metadata names.
+  const owned = server && chain.some((row) => row.pid === server.ppid) ? [server] : []
+  const task = [...new Set([...scripts, ...chain, ...owned].map((row) => row.pid))]
+  const orphaned: number[] = []
   let up = server && chain.length === 0 ? byPid.get(server.ppid) : undefined
-  while (up && isSupervising(up) && !chain.includes(up)) {
-    chain.unshift(up)
+  while (server && up && isSupervising(up) && !orphaned.includes(up.pid)) {
+    orphaned.unshift(up.pid)
     up = byPid.get(up.ppid)
   }
-  const owned =
-    server && !chain.includes(server) && chain.some((row) => row.pid === server.ppid)
-      ? [server]
-      : []
-  return [...scripts, ...chain, ...owned].map((row) => row.pid)
+  return { task, orphaned: server && orphaned.length > 0 ? [...orphaned, server.pid] : [] }
 }
 
 /** The built CLI cannot load the app's process-table reader under src/main, which electron-vite bundles. */
-async function taskProcesses(spec: WindowsServeTaskSpec, userDataPath: string): Promise<number[]> {
+async function taskProcesses(
+  spec: WindowsServeTaskSpec,
+  userDataPath: string
+): Promise<ReturnType<typeof windowsServeTaskProcesses>> {
   let rows: WindowsCimProcessRow[]
   try {
     rows = await readWindowsProcessRowsWithCim()
@@ -87,8 +90,8 @@ async function waitUntilGone(pids: number[], waitMs: number): Promise<number[]> 
 
 /**
  * Stops the server a task started, which `schtasks /End` does not: it ends only the task's console host. The
- * supervisor is asked first and stops its server as on SIGTERM; what is left after 30 s is ended by process number,
- * parents first. The task is disabled meanwhile so its five-minute trigger starts no copy.
+ * supervisor is asked first and stops its server as on SIGTERM; what is left of the task after 30 s is ended by
+ * process number, parents first.
  */
 export async function stopWindowsServeTask(
   spec: WindowsServeTaskSpec,
@@ -96,18 +99,20 @@ export async function stopWindowsServeTask(
   userDataPath: string
 ): Promise<void> {
   const schtasks = windowsSystem32Binary('schtasks.exe')
-  const running = await taskProcesses(spec, userDataPath)
+  // Disabled before the process table is read, so the five-minute trigger cannot start a copy the read misses.
   await run(schtasks, ['/Change', '/TN', spec.name, '/DISABLE'])
   try {
-    if (running.length === 0) {
+    const running = await taskProcesses(spec, userDataPath)
+    const asked = [...running.task, ...running.orphaned]
+    if (asked.length === 0) {
       return
     }
     requestServeStop(userDataPath)
-    if ((await waitUntilGone(running, ASK_WAIT_MS)).length === 0) {
+    if ((await waitUntilGone(asked, SERVE_STOP_ASK_WAIT_MS)).length === 0) {
       return
     }
     // Read again so only what still matches is ended, never a process that took a freed number.
-    const left = await taskProcesses(spec, userDataPath)
+    const left = (await taskProcesses(spec, userDataPath)).task
     for (const pid of left) {
       await run(windowsSystem32Binary('taskkill.exe'), ['/PID', String(pid), '/F'])
     }
@@ -118,6 +123,10 @@ export async function stopWindowsServeTask(
         `The server of ${spec.name} did not stop (process ${stuck.join(', ')}).`
       )
     }
+  } catch (error) {
+    // The old server may still be wanted: leave its task able to start it again.
+    await run(schtasks, ['/Change', '/TN', spec.name, '/ENABLE'])
+    throw error
   } finally {
     clearServeStopRequest(userDataPath)
     await run(schtasks, ['/End', '/TN', spec.name])

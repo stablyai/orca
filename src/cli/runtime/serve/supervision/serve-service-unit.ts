@@ -61,10 +61,12 @@ export function serveServiceArgs(
   ]
 }
 
+function profileId(userDataPath: string): string {
+  return createHash('sha256').update(userDataPath).digest('hex').slice(0, 8)
+}
+
 function profileSuffix(input: ServeServiceInput): string {
-  return input.userDataPath === input.defaultUserDataPath
-    ? ''
-    : createHash('sha256').update(input.userDataPath).digest('hex').slice(0, 8)
+  return input.userDataPath === input.defaultUserDataPath ? '' : profileId(input.userDataPath)
 }
 
 const SERVICE_MANAGERS: Partial<Record<NodeJS.Platform, ServeServiceManager>> = {
@@ -82,10 +84,10 @@ export function renderServeService(input: ServeServiceInput): ServeServiceSpec {
   if (!manager) {
     throw new Error(`No service manager support on ${input.platform}`)
   }
-  const suffix = profileSuffix(input)
   if (manager === 'schtasks') {
-    return renderWindowsTask(input, suffix)
+    return renderWindowsTask(input)
   }
+  const suffix = profileSuffix(input)
   // The manager’s environment may resolve a different default profile.
   const env: Record<string, string> = { PATH: input.path, ORCA_USER_DATA_PATH: input.userDataPath }
   const argv = [input.command, ...serveServiceArgs(input)]
@@ -241,11 +243,12 @@ function renderWindowsLaunchScript(input: ServeServiceInput, logPath: string): s
   ].join('\r\n')
 }
 
-function renderWindowsTask(input: ServeServiceInput, suffix: string): ServeServiceSpec {
+function renderWindowsTask(input: ServeServiceInput): ServeServiceSpec {
   if (!input.windowsUser) {
     throw new Error('The Windows task needs the user it runs as.')
   }
-  const name = suffix ? `OrcaServe-${suffix}` : 'OrcaServe'
+  // Task names are shared by every account on the machine, so even the default profile's carries its path's hash.
+  const name = `OrcaServe-${profileId(win32.resolve(input.userDataPath).toLowerCase())}`
   const directory = win32.join(input.userDataPath, 'serve-service')
   const scriptPath = win32.join(directory, `${name}.cmd`)
   const logPath = win32.join(directory, `${name}.log`)

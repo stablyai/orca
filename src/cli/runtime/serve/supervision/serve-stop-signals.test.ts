@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,12 +20,22 @@ describe('watchServeStopRequest', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('ignores a request left from before the supervisor started', () => {
+  it('ignores a request nobody is still waiting on', () => {
     requestServeStop(userDataPath)
+    const longAgo = new Date('2026-01-01T00:00:00Z')
+    utimesSync(join(userDataPath, 'serve-service', 'stop-request'), longAgo, longAgo)
     const onStop = vi.fn()
     watch(onStop)
     tick()
     expect(onStop).not.toHaveBeenCalled()
+  })
+
+  it('keeps a request made while the supervisor was still starting', () => {
+    requestServeStop(userDataPath)
+    const onStop = vi.fn()
+    watch(onStop)
+    tick()
+    expect(onStop).toHaveBeenCalledTimes(1)
   })
 
   it('stops once on a request made after it started', () => {

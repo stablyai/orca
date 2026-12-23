@@ -158,7 +158,8 @@ export async function removeWindowsServeTask(
   await stopWindowsServeTask(spec, run, userDataPath)
   const schtasksPath = windowsSystem32Binary('schtasks.exe')
   const deleted = await run(schtasksPath, ['/Delete', '/TN', spec.name, '/F'])
-  if (deleted.code !== 0 && (await run(schtasksPath, ['/Query', '/TN', spec.name])).code === 0) {
+  // The files go only once the task is known to be gone: an unanswered query leaves that unknown.
+  if (deleted.code !== 0 && (await readTaskState(run, spec.name)) !== 'not registered') {
     throw new RuntimeClientError(
       'service_manager_failed',
       `\`schtasks /Delete /TN ${spec.name} /F\` failed: ${deleted.out.trim() || `exit ${String(deleted.code)}`}`
