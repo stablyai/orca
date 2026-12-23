@@ -1,6 +1,14 @@
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
@@ -198,15 +206,19 @@ export function NativeChatResolvedView({
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
-  // The card unmounts while its agent is gone; its picks and typed text come back with it. A card that ends
-  // while the agent runs (answered, cancelled, moved on) leaves nothing, so the same question asked again starts clear.
+  // The memory belongs to the shown occurrence. Hidden by an exit or a phone, it is kept for the card's return; ended or
+  // replaced while this window can answer, it is cleared, so the same question asked again starts clear.
   const [promptCardMemory] = useState(() => new Map<string, unknown>())
-  const promptCardShown = mountedPromptCard !== null
-  useEffect(() => {
-    if (!promptCardShown && !agentPresence.exited) {
+  const promptCardOwner = mountedPromptCard === null ? null : promptCardPresentation.occurrenceKey
+  const promptCardOwnerRef = useRef<string | null>(null)
+  const promptCardOwnerSettled = canSend && !agentPresence.exited
+  // Layout effect: clear before the new card's form saves its first state.
+  useLayoutEffect(() => {
+    if (promptCardOwnerSettled && promptCardOwnerRef.current !== promptCardOwner) {
+      promptCardOwnerRef.current = promptCardOwner
       promptCardMemory.clear()
     }
-  }, [promptCardShown, agentPresence.exited, promptCardMemory])
+  }, [promptCardOwnerSettled, promptCardOwner, promptCardMemory])
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
     () => pendingSendsAsMessages(pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch),
