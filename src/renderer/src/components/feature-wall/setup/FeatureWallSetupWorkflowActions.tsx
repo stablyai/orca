@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
@@ -114,8 +115,16 @@ export function SetupScriptAction(): React.JSX.Element {
   const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
   const [saving, setSaving] = useState(false)
   const scriptField = useRequiredField(setupScript)
-  const [seededFromRepo, setSeededFromRepo] = useState<typeof repo | undefined>(undefined)
-  if (seededFromRepo !== repo) {
+  const [seededFromRepo, setSeededFromRepo] = useState<Repo | null>(null)
+  if (
+    seededFromRepo !== repo &&
+    (!seededFromRepo ||
+      !repo ||
+      !isSameRepoRow(seededFromRepo, repo) ||
+      seededFromRepo.path !== repo.path ||
+      seededFromRepo.addedAt !== repo.addedAt ||
+      seededFromRepo.hookSettings?.scripts?.setup !== repo.hookSettings?.scripts?.setup)
+  ) {
     setSeededFromRepo(repo)
     setSetupScript(repo?.hookSettings?.scripts?.setup?.trim() || 'pnpm install')
   }
