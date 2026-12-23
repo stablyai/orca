@@ -60,7 +60,7 @@ export async function runTeamHost(runtime: OrcaRuntimeService, path: string, sig
             ? runtime.bots
                 .list()
                 .filter((bot) => allowed.has(bot.id))
-                .map((bot) => ({ localBotId: bot.id, displayName: bot.name }))
+                .map((bot) => ({ localBotId: bot.id, displayName: bot.name, provider: bot.agent }))
             : [],
         execute: async (job, scope, progress) => {
           const result = await runTeamTurn(runtime, ledger, job, scope, progress)

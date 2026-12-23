@@ -6,7 +6,7 @@ import type { Job } from '../../shared/team/contracts'
 import { request, TeamHttpError } from './http'
 import type { Receipt } from './ledger'
 
-type BotListing = { localBotId: string; displayName: string }
+type BotListing = { localBotId: string; displayName: string; provider?: string }
 type Phase = 'renew' | 'running' | 'needs_review'
 export type Progress = (phase: Phase) => Promise<void>
 export type WorkerOptions = {

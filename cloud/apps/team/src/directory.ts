@@ -7,7 +7,11 @@ export const runner = z.object({ hostId: z.string().min(1).max(64), instanceId: 
 export const heartbeat = runner.extend({
   bots: z
     .array(
-      z.object({ localBotId: z.string().min(1).max(128), displayName: z.string().min(1).max(80) })
+      z.object({
+        localBotId: z.string().min(1).max(128),
+        provider: z.string().min(1).max(64).optional(),
+        displayName: z.string().min(1).max(80)
+      })
     )
     .max(200)
 })
@@ -24,7 +28,7 @@ export async function directory(db: Db, maintainer: boolean) {
   ).rows
   const agents = (
     await db.query(
-      `SELECT a.id AS "actorId",a.name AS "displayName",b.published,b.revision,
+      `SELECT a.id AS "actorId",a.name AS "displayName",b.published,b.revision,b.provider,
     h.seen>now()-interval '30 seconds' AS online FROM agents b JOIN actors a ON a.id=b.id JOIN hosts h ON b.host=h.id
     WHERE b.present AND ($1 OR b.published) ORDER BY a.name`,
       [maintainer]
@@ -75,8 +79,9 @@ export async function register(db: Db, body: z.infer<typeof heartbeat>) {
       [actor, bot.displayName]
     )
     await db.query(
-      `INSERT INTO agents(id,host,bot) VALUES ($1,$2,$3) ON CONFLICT(id) DO UPDATE SET present=true`,
-      [actor, hostId, bot.localBotId]
+      `INSERT INTO agents(id,host,bot,provider) VALUES ($1,$2,$3,$4)
+       ON CONFLICT(id) DO UPDATE SET present=true,provider=EXCLUDED.provider`,
+      [actor, hostId, bot.localBotId, bot.provider ?? null]
     )
   }
   return { serverTime: new Date().toISOString(), nextHeartbeatSeconds: 10 }

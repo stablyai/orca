@@ -65,7 +65,51 @@ pnpm dev
 
 仅执行机设置 `ORCA_TEAM_HOST_ID` 和 `ORCA_TEAM_BOT_IDS`。主机 ID 保持稳定，Bot 白名单以逗号分隔。不要同时运行两个同名执行实例。更换主机进程后，旧实例的在线标记最多保留约 30 秒。真实 Bot 需重新发布并加入群聊，再重复上面的验收步骤。模型配置和工具权限由执行机承担。
 
-## 5. 行为与故障处理
+## 5. Codex 和 Claude Code 联调
+
+在运行 Bot 的同一台机器、同一系统账号下执行。两种验收都会发起真实模型请求，按各自账号计费或占用额度。建议使用测试成员和只读 Bot，避免使用包含业务数据的工作区。密钥、登录码、授权链接和配置文件都保留在本机。
+
+```powershell
+codex --version
+codex login status
+claude --version
+claude auth status
+```
+
+若有一方未登录，在该终端执行 `codex login` 或 `claude auth login`，再检查状态。桌面程序启动后才修改的环境变量需要重启才能生效。
+
+### 已发布两个 Orca Bot 时，运行桌面执行器验收
+
+按第 2 和第 4 节启动团队服务及执行机。升级旧版时两者都需重启。分别发布一个以 Codex 为运行时、一个以 Claude Code 为运行时的 Bot，确认团队目录里能看到 `codex` 和 `claude` 标识。仅改显示名不会改变运行时。使用第 2 节的两个示例测试成员，在新终端运行以下命令。
+
+```powershell
+$env:ORCA_TEAM_URL='http://127.0.0.1:8787'
+$env:ORCA_TEAM_MEMBER_ID='11111111-1111-4111-8111-111111111111'
+$env:ORCA_TEAM_PEER_ID='22222222-2222-4222-8222-222222222222'
+pnpm -C cloud --filter @orca-cloud/team verify:live
+```
+
+同类 Bot 超过一个时，分别设置 `TEAM_CODEX_ACTOR_ID` 和 `TEAM_CLAUDE_ACTOR_ID`，使用目录显示的六位 ID 或完整团队 Agent UUID。脚本只选择已发布且在线的 Bot，不会代你发布。脚本会以指定的两个测试成员身份新建一个保留历史的群，真实运行经过 Orca 的后台会话和回复日志。打开「我的会话」可以检查回复。两个成员由脚本分别调用接口，无需两个人同时操作桌面。
+
+### 只安装了两款 CLI 时，运行隔离验收
+
+先完成第 1 节的依赖安装。准备一个全新的空 PostgreSQL 测试库，确保本机 8787 和 8788 空闲，关掉本机其他团队服务及执行器。替换连接信息后执行以下命令。
+
+```powershell
+$env:TEAM_TEST_DATABASE_URL='postgresql://USER:PASSWORD@127.0.0.1:5432/orca_live_disposable'
+pnpm -C cloud --filter @orca-cloud/team verify:cli
+```
+
+此命令在本机临时启动团队 API、执行器和两名测试成员，使用公共的提示词、任务领取和回帖逻辑，直接调用 `codex exec` 与 `claude -p`。它不会启动 Electron 或创建桌面 Bot。测试只传递本轮随机校验码及固定指令，分别在空临时目录中执行。结束时关闭监听，数据库保留本次测试数据。为保护已有成员，若数据库已有 `orca_team` schema，脚本会拒绝运行。每次请换新测试库。
+
+### 判定结果
+
+1. 成员 A 发送一条包含随机校验码的普通消息，应产生零任务。
+2. 成员 B 同时点选两个 Agent，重复提交同一消息以检查去重。应只生成两个任务，当前指令中不含校验码。
+3. 两个 Agent 分别从群历史读出校验码并回帖。脚本检查两位成员收到相同的四条消息、两个任务与回复逐一对应，且没有触发下一轮。
+4. 只有看到 `PASS Both members` 且进程退出码为 0 才算双 Agent 通过。`LOGIN_REQUIRED` 表示相应 CLI 需要登录，`CLI_NOT_INSTALLED` 表示无法在执行机找到命令。`UNEXPECTED_REPLY` 表示回复格式不符。超时或「待核对」时先核对原任务，重复执行会创建新群并可能再次消耗额度。
+
+## 6. 行为与故障处理
 
 - **没有入口**。核对 URL 和成员 UUID，重启桌面应用。URL 只填协议、主机和端口。未配置客户端变量时默认隐藏入口。
 - **没有候选 Agent**。确认当前成员是维护人，服务与执行器同机，Bots 已启用，白名单填的是本地 Bot ID。普通成员只看到已共享的 Agent。
@@ -79,7 +123,7 @@ $body=@{resolutionId=[guid]::NewGuid().ToString(); decision='verified_stopped'; 
 Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8788/internal/v1/runs/$runId/resolve" -ContentType 'application/json; charset=utf-8' -Body $body
 ```
 
-## 6. 开发验证
+## 7. 开发验证
 
 测试会写入成员、会话与任务，并停用清单外的成员。**每次都使用全新的临时测试数据库**。未设置连接串时数据库测试会跳过。
 

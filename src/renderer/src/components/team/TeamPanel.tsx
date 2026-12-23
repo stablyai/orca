@@ -164,7 +164,9 @@ export default function TeamPanel({ config, onClose }: PanelProps) {
                       <p className="truncate text-sm font-medium">{agent.displayName}</p>
                       <p className="text-xs text-muted-foreground">
                         {agent.published ? copy.shared : copy.privateBot} ·{' '}
-                        {agent.online ? copy.online : copy.queued} · {agent.actorId.slice(0, 6)}
+                        {agent.online ? copy.online : copy.queued} ·{' '}
+                        {agent.provider && `${agent.provider} · `}
+                        {agent.actorId.slice(0, 6)}
                       </p>
                     </div>
                     {directory.maintainer && (

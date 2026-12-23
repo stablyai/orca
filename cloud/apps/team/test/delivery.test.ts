@@ -30,6 +30,12 @@ test(
       { actorId: peer, displayName: 'Dev' },
       { actorId: third, displayName: 'QA' }
     ])
+    await assert.rejects(
+      initialize(pool, [{ actorId: randomUUID(), displayName: 'Other', maintainer: true }], {
+        freshOnly: true
+      }),
+      /already contains orca_team/
+    )
     const clients = desktop(pool),
       worker = internal(pool)
     const hostId = randomUUID(),
@@ -57,12 +63,18 @@ test(
     const host = {
       hostId,
       instanceId,
-      bots: ['A', 'B'].map((displayName) => ({ displayName, localBotId: displayName }))
+      bots: [
+        { displayName: 'A', localBotId: 'A', provider: 'codex' },
+        { displayName: 'B', localBotId: 'B', provider: 'claude' }
+      ]
     }
     await api('/internal/v1/heartbeat', host)
-    const ids: string[] = (await api<Directory>('/v1/directory')).agents.map(
-      (a: { actorId: string }) => a.actorId
+    const { agents } = await api<Directory>('/v1/directory')
+    assert.deepEqual(
+      agents.map((agent) => agent.provider),
+      ['codex', 'claude']
     )
+    const ids = agents.map((agent) => agent.actorId)
     assert.equal(ids.length, 2)
     const a = ids[0]!,
       b = ids[1]!

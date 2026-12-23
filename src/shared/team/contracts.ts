@@ -1,5 +1,10 @@
 export type Person = { actorId: string; displayName: string }
-export type Agent = Person & { published: boolean; online: boolean; revision: number }
+export type Agent = Person & {
+  provider?: string | null
+  published: boolean
+  online: boolean
+  revision: number
+}
 export type Directory = { humans: Person[]; agents: Agent[]; maintainer: boolean }
 export type Room = {
   roomId: string

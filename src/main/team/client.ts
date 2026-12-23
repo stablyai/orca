@@ -9,7 +9,12 @@ const directoryResult = lazyZodSchema(() => {
   return z.object({
     humans: z.array(person),
     agents: z.array(
-      person.extend({ published: z.boolean(), online: z.boolean(), revision: z.number().int() })
+      person.extend({
+        provider: z.string().nullish(),
+        published: z.boolean(),
+        online: z.boolean(),
+        revision: z.number().int()
+      })
     )
   })
 })

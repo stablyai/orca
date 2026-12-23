@@ -37,7 +37,7 @@ export const human = z.object({
   maintainer: z.boolean().default(false)
 })
 
-export async function initialize(pool: Pool, input: unknown) {
+export async function initialize(pool: Pool, input: unknown, options?: { freshOnly: boolean }) {
   const people = z.array(human).min(1).parse(input)
   if (
     !people.some((p) => p.maintainer) ||
@@ -46,6 +46,12 @@ export async function initialize(pool: Pool, input: unknown) {
     throw new Error('Configure distinct team members and at least one maintainer')
   const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8')
   await transaction(pool, async (db) => {
+    if (
+      options?.freshOnly &&
+      (await db.query("SELECT to_regnamespace('orca_team')")).rows[0].to_regnamespace
+    ) {
+      throw new Error('Use a new test database. This database already contains orca_team.')
+    }
     await db.query(schema)
     await db.query("UPDATE actors SET active=false WHERE kind='human'")
     for (const person of people) {

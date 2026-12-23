@@ -6,6 +6,8 @@
   "scripts": {
     "start": "node --import tsx src/index.ts",
     "demo": "node --import tsx scripts/demo.cjs",
+    "verify:cli": "node --import tsx scripts/verify-cli.cjs",
+    "verify:live": "node --import tsx scripts/verify-live.cjs",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
   },

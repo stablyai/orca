@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS agents (
   published boolean NOT NULL DEFAULT false, present boolean NOT NULL DEFAULT true,
   revision int NOT NULL DEFAULT 0, UNIQUE (host,bot)
 );
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS provider text;
 CREATE TABLE IF NOT EXISTS rooms (
   id uuid PRIMARY KEY, owner uuid NOT NULL REFERENCES actors, title text NOT NULL,
   direct uuid REFERENCES agents, seq int NOT NULL DEFAULT 0, UNIQUE(owner,direct)
