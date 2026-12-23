@@ -15,6 +15,7 @@ import {
 
 const originalPlatform = process.platform
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   Object.defineProperty(process, 'platform', { value: originalPlatform })
 })
@@ -33,6 +34,8 @@ it('detects agents in the WSL runtime for a local folder workspace that spans se
 })
 
 it('skips host cache retirement and refresh notifications on unchanged background revalidation, and notifies when a CLI changes', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
   Object.defineProperty(process, 'platform', { value: 'linux' })
   const captureShell = vi
     .spyOn(structuredShellEnv, 'captureHostShellEnvironment')
@@ -62,6 +65,7 @@ it('skips host cache retirement and refresh notifications on unchanged backgroun
       pathSource: 'shell_hydrate',
       pathFailureReason: 'none'
     })
+    vi.advanceTimersByTime(60_000)
     await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {
       previousAgents: ['claude', 'codex']
     })

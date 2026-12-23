@@ -1,6 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useShallow } from '@/store/shallow'
 import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
@@ -75,6 +76,12 @@ function useStableStores(
   return same ? stable : stores
 }
 
+/** A server resuming its own agents stays quiet until it reports what it left. */
+function shownRun(store: NativeChatRestartStore): ResumeRun | null {
+  const run = store.getNativeChatRestartRun()
+  return run?.startedBy === 'launch' && run.inFlight ? null : run
+}
+
 function useRestartStoreSnapshots(
   stores: readonly NativeChatRestartStore[]
 ): readonly StoreSnapshot[] {
@@ -92,14 +99,14 @@ function useRestartStoreSnapshots(
           previous.every(
             (entry, i) =>
               entry.offer === stores[i]!.getNativeChatRestartOffer() &&
-              entry.run === stores[i]!.getNativeChatRestartRun()
+              entry.run === shownRun(stores[i]!)
           )
         ) {
           return previous
         }
         const next = stores.map((store) => ({
           offer: store.getNativeChatRestartOffer(),
-          run: store.getNativeChatRestartRun()
+          run: shownRun(store)
         }))
         snapshotCache.set(stores, next)
         return next
@@ -120,9 +127,9 @@ export function useStatusBarAttention(): StatusBarAttention {
   const runtimes = useNativeChatRestartRuntimes()
   const remote = useRestartStoreSnapshots(useStableStores(runtimes.map((runtime) => runtime.store)))
 
-  const updateStatus = useAppStore((state) => state.updateStatus)
+  const updateStatus = useAppStoreKey('updateStatus')
   const serverUpdates = useRemoteServerUpdates()
-  const serversRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
+  const serversRunning = useAppStoreKey('remoteServerUpdatesRunning')
   const wslPendingHostIds = useAppStore(
     useShallow((state) => pendingWslRuntimeUpdateHostIds(state, wslHostsAvailable()))
   )

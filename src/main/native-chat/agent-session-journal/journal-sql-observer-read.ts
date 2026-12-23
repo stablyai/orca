@@ -50,7 +50,19 @@ export function readJournalSqlObserver(
       input.firstInputSubmissionKey
     ),
     usageLimitCut,
-    signedOutContinue: usageLimitCut ? null : readJournalSqlSignedOutContinue(context, 0, latest),
-    work: readJournalSqlWorkState(context, work, input.authority)
+    signedOutContinue: readJournalSqlSignedOutContinue(context, 0, latest, usageLimitCut),
+    ...(input.includeLatestRequestTurnId
+      ? { latestRequestTurnItemId: latest.kind === 'turn' ? latest.item.itemId : null }
+      : {}),
+    work: {
+      ...readJournalSqlWorkState(
+        context,
+        work,
+        input.authority,
+        state.summary.openAsyncQuestion?.itemId ?? null
+      ),
+      ...(state.toolCommand ? { toolCommand: state.toolCommand } : {}),
+      ...(state.planWrite ? { planWrite: state.planWrite } : {})
+    }
   }
 }

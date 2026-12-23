@@ -24,6 +24,7 @@ import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remot
 import type {
   BrowserClientHostPlacementPreparationRequest,
   BrowserPageCreationPlacement,
+  BrowserClientHostLostEvent,
   BrowserClientHostViewer,
   BrowserClientHostViewerChangedEvent
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
@@ -165,6 +166,7 @@ export type RuntimeApi = {
     onBrowserClientHostViewerChanged?: (
       callback: (event: BrowserClientHostViewerChangedEvent) => void
     ) => () => void
+    onBrowserClientHostLost?: (callback: (event: BrowserClientHostLostEvent) => void) => () => void
     // Resume/online events advance only pending shared-control reconnect timers.
     retryConnectionsNow?: () => Promise<void>
     call: (args: {
@@ -180,6 +182,9 @@ export type RuntimeApi = {
       background?: boolean
       /** The user asked for it: it may wake a WSL host Orca stopped idle. */
       wake?: boolean
+      /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+      personAsked?: boolean
+      directSendQueuedAt?: number
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>
@@ -195,6 +200,7 @@ export type RuntimeApi = {
         expectedEnvironmentRuntimeId?: string
         background?: boolean
         wake?: boolean
+        personAsked?: boolean
       },
       callbacks: {
         onResponse: (response: RuntimeRpcResponse<unknown>) => void
