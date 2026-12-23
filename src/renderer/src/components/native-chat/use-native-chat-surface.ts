@@ -156,6 +156,7 @@ export function useNativeChatSurface({
   }
   return {
     rootRef,
+    focusedRoot: active ? rootRef : null,
     rootProps,
     appearance,
     find,

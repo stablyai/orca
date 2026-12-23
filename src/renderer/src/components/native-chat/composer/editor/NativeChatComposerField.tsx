@@ -23,6 +23,7 @@ import {
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
+import { usePetPerchComposerColumn } from '../../../pet/use-pet-perch-composer-column'
 
 function noop(): void {}
 
@@ -224,6 +225,7 @@ export function NativeChatComposerField({
   const card = useRef<HTMLDivElement>(null)
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
+  const column = usePetPerchComposerColumn(docked, draftScopeKey)
 
   return (
     <div
@@ -232,6 +234,7 @@ export function NativeChatComposerField({
     >
       <div className={docked ? 'native-chat-composer-gutter pt-2 pb-4' : undefined}>
         <div
+          ref={column}
           className={cn('relative w-full', docked && 'mx-auto max-w-(--chat-content-max-width)')}
         >
           <NativeChatComposerMenus

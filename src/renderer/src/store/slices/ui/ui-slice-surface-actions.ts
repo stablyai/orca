@@ -114,6 +114,34 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
       set({ petSize: clamped })
     },
 
+    petPerchOnComposer: false,
+    setPetPerchOnComposer: (on) => {
+      window.api.ui.set({ petPerchOnComposer: on }).catch(console.error)
+      set({ petPerchOnComposer: on })
+    },
+
+    petPerchComposerRects: {},
+    setPetPerchComposerRect: (paneKey, rect) =>
+      set((state) => {
+        const current = state.petPerchComposerRects[paneKey]
+        if (rect === null) {
+          if (!current) {
+            return state
+          }
+          const { [paneKey]: _removed, ...rest } = state.petPerchComposerRects
+          return { petPerchComposerRects: rest }
+        }
+        if (
+          current &&
+          current.left === rect.left &&
+          current.top === rect.top &&
+          current.width === rect.width
+        ) {
+          return state
+        }
+        return { petPerchComposerRects: { ...state.petPerchComposerRects, [paneKey]: rect } }
+      }),
+
     customPets: [],
     addCustomPet: (model) =>
       set((s) => {

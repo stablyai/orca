@@ -1,5 +1,6 @@
 import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
+import type { PetPerchRect } from '../../../components/pet/pet-composer-perch'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
@@ -201,6 +202,12 @@ export type UISliceSurfaces = {
   /** Square CSS-pixel size so imported sprites can be resized. */
   petSize: number
   setPetSize: (size: number) => void
+  /** Persisted: the pet stands on the focused chat composer instead of its dropped position. */
+  petPerchOnComposer: boolean
+  setPetPerchOnComposer: (on: boolean) => void
+  /** Top edges of focused, visible chat composers by pane key; each composer adds its own entry and removes it on unmount. */
+  petPerchComposerRects: Readonly<Record<string, PetPerchRect>>
+  setPetPerchComposerRect: (paneKey: string, rect: PetPerchRect | null) => void
   pendingRevealWorktree: UISliceCore['pendingRevealWorktree']
   pendingRevealSidebarRow: UISliceCore['pendingRevealSidebarRow']
   revealWorktreeInSidebar: UISliceCore['revealWorktreeInSidebar']

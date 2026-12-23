@@ -281,6 +281,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       petId: z.string().optional(),
       customPets: UnknownRecordArray.optional(),
       petSize: z.number().finite().optional(),
+      petPerchOnComposer: z.boolean().optional(),
       sidekickVisible: z.boolean().optional(),
       sidekickId: z.string().optional(),
       customSidekicks: UnknownRecordArray.optional(),
