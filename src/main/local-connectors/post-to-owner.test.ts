@@ -393,4 +393,58 @@ describe('postToOwner across desktop adapters', () => {
     }
     expect(readJournalConnectorReplies(db)).toHaveLength(4)
   })
+
+  it('refuses connector.postOwner from a look-around session without queuing an outbox row', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: calling connector.postOwner handler directly.
+    const postOwnerHandler = CONNECTOR_METHODS.find((m) => m.name === 'connector.postOwner')!
+      .handler as (params: unknown, context: unknown) => Promise<unknown>
+    const LOOK_SESSION = '22222222-2222-4222-8222-222222222222'
+    const HOME_CHAT = '11111111-1111-4111-8111-111111111111'
+    let woken = 0
+    const runtime = {
+      bots: { enabled: () => true, assertEnabled: () => {}, list: () => [BOT] },
+      lookAround: {
+        botOfLook: (id: string) => (id === LOOK_SESSION ? BOT.id : null),
+        botOfTidyUp: () => null
+      },
+      larkHost: {
+        ownerPlace: async () => ({
+          source: 'lark' as const,
+          externalId: 'cli_rpc:open_id:ou_rpc',
+          label: 'your Feishu / Lark DM',
+          lastUsedAt: 100
+        }),
+        repliesFilled: () => {
+          woken += 1
+        }
+      }
+    }
+    await expect(
+      postOwnerHandler(
+        { botId: BOT.id, callerSessionId: HOME_CHAT, postId: 'look-1', text: 'Should not send' },
+        {
+          runtime,
+          pairedDeviceId: undefined,
+          orchestrationCaller: {
+            address: `orca_session_id:${LOOK_SESSION}`,
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: LOOK_SESSION,
+            sessionId: LOOK_SESSION,
+            workspaceId: 'w'
+          }
+        }
+      )
+    ).rejects.toThrow('Looking around can only read. Suggest this as a next step instead.')
+
+    await expect(
+      postOwnerHandler(
+        { botId: BOT.id, callerSessionId: LOOK_SESSION, postId: 'look-2', text: 'Should not send' },
+        { runtime, pairedDeviceId: undefined }
+      )
+    ).rejects.toThrow('Looking around can only read. Suggest this as a next step instead.')
+
+    expect(woken).toBe(0)
+    expect(readJournalConnectorReplies(db)).toHaveLength(0)
+  })
 })

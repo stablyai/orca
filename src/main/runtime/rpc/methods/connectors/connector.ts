@@ -14,7 +14,8 @@ import {
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { defineMethod, InvalidArgumentError } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/bot-wake-reply-place'
 import { botTurnFor } from '../../../../bots/bot-turn-for'
@@ -26,7 +27,10 @@ import {
   observeSlackAction
 } from '../../../../external-conversations/connector-acknowledgement'
 import { CONNECTOR_REACT_METHOD } from '../connector-react'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  chatPaneKey,
+  chatPaneKeySessionId
+} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
@@ -55,6 +59,25 @@ export function requireSeam(
   return seam
 }
 
+function assertNotReadOnlyConnectorCaller(
+  context: Pick<RpcContext, 'runtime' | 'pairedDeviceId' | 'orchestrationCaller'>,
+  declaredSessionId: string | null | undefined
+): void {
+  if (context.pairedDeviceId !== undefined) {
+    return
+  }
+  const verified = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const ids = [verified, declaredSessionId].filter(
+    (id): id is string => typeof id === 'string' && id.length > 0
+  )
+  if (ids.some((id) => context.runtime.lookAround?.botOfTidyUp(id))) {
+    throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
+  }
+  if (ids.some((id) => context.runtime.lookAround?.botOfLook(id))) {
+    throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+  }
+}
+
 export const CONNECTOR_METHODS = [
   // `orca bot reply`: the calling pane names its cloud conversation and turn; Orca Cloud posts it.
   defineMethod({
@@ -63,6 +86,10 @@ export const CONNECTOR_METHODS = [
     share: 'not-shared',
     params: ConnectorReply,
     handler: async (params, context) => {
+      assertNotReadOnlyConnectorCaller(
+        context,
+        'sessionId' in params ? params.sessionId : chatPaneKeySessionId(params.paneKey)
+      )
       const { replyId, text, review, files } = params
       const paneKey = 'paneKey' in params ? params.paneKey : chatPaneKey(params.sessionId)
       const target = requireSeam(context.runtime).replyTarget(paneKey)
@@ -228,6 +255,7 @@ export const CONNECTOR_METHODS = [
     share: 'not-shared',
     params: ConnectorPostOwner,
     handler: async (params, context) => {
+      assertNotReadOnlyConnectorCaller(context, params.callerSessionId)
       const { bot, caller } = namedOrCallerBot(params, context)
       const posted = await postToOwner(context.runtime, {
         botId: bot.id,
