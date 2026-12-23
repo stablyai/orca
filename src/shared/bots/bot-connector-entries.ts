@@ -20,8 +20,8 @@ import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
 import { composioAppName } from '../composio/composio-curated-apps'
 import type { ConnectorGitHubInstallation } from '../connector-bot-github-contract'
-import { BOT_MCP_APPS, type BotMcpApp } from './bot-mcp-apps'
-import { botToolSubtitle, botToolTitle, isBotUrlTool } from './bot-tool-labels'
+import { botMcpAppAt, type BotMcpApp } from './bot-mcp-apps'
+import { botToolAppTitle, botToolSubtitle, isBotUrlTool } from './bot-tool-labels'
 import {
   botConnectorTitles,
   type BotConnectorTitle,
@@ -156,7 +156,7 @@ export function botToolAppsOf<Tool extends AppTool>(
 ): BotToolApp<Tool>[] {
   return own.filter(isBotAppTool).map((tool) => ({
     tool,
-    app: BOT_MCP_APPS.find((app) => app.id === tool.name) ?? null,
+    app: botMcpAppAt(tool.detail),
     problem: problems[tool.name]
   }))
 }
@@ -329,7 +329,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: botToolAppNeedsOwner(app)
       },
       {
-        service: app.app?.name ?? botToolTitle(app.tool.name),
+        service: botToolAppTitle(app),
         hints: [botToolSubtitle(app.tool)]
       }
     )

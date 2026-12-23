@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
+import { freeBotToolName } from '../../../../../shared/bot-tools'
 import type { Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
@@ -41,14 +42,14 @@ import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
 import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/bot-mcp-apps'
+import { botMcpAppUrlTag, botToolOfApp } from '../../../../../shared/bots/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
 import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
 
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
 export type BotAppsStep =
   | { kind: 'webhooks' }
-  | { kind: 'mcp'; app: Extract<BotDirectApp, { route: 'mcp' }> }
+  | { kind: 'mcp'; app: Extract<BotDirectApp, { route: 'mcp' }>; name: string }
   | { kind: 'custom' }
   | { kind: 'composio-account'; app?: ComposioPick; replacing?: ComposioKeyScope }
   | {
@@ -99,11 +100,12 @@ export function BotAppsCatalog({
   const manage = onManage
   const webhooks = state.catalog.find((connector) => connector.id === 'webhooks')
   // Which apps the bot has, from its tools alone: no check starts its servers.
-  const toolApps = botToolApps(useBotTools(bot, 'none').view)
+  const tools = useBotTools(bot, 'none').view
+  const toolApps = botToolApps(tools)
   // A connector shows once it can be added or when the bot already has it.
   const direct: DirectRow[] = DIRECT_APPS.flatMap((app): DirectRow[] => {
     if (app.route === 'mcp') {
-      const tool = toolApps.find((entry) => entry.app?.id === app.id)?.tool
+      const tool = botToolOfApp(toolApps, app.id)
       const tag = tool && botMcpAppUrlTag(app, tool.detail)
       return [{ app, name: app.name, added: tool !== undefined, tag: tag ?? undefined }]
     }
@@ -127,7 +129,15 @@ export function BotAppsCatalog({
   })
   const signedIn = composioSignedIn(composio)
   const mineDirect = direct.filter((row) => row.added)
-  const byUrl = toolApps.filter((entry) => entry.app === null)
+  const byUrl = toolApps.filter(
+    ({ tool, app }) => app === null || botToolOfApp(toolApps, app.id) !== tool
+  )
+  // Another tool can hold the app's name; the app is then added beside it, as name-2.
+  const addMcp = (app: Extract<BotDirectApp, { route: 'mcp' }>): void => {
+    const own = tools.status === 'ready' && 'own' in tools.tools ? tools.tools.own : []
+    const name = freeBotToolName(app.id, new Set(own.map((tool) => tool.name)))
+    setStep({ kind: 'mcp', app, name })
+  }
   const webhooksAdded = webhooks !== undefined && state.added(webhooks)
   const categories = BOT_APP_CATEGORIES.filter((category) =>
     direct.some((row) => row.app.category === category)
@@ -196,12 +206,12 @@ export function BotAppsCatalog({
     )
   }
   if (step?.kind === 'mcp') {
-    const { app } = step
+    const { app, name } = step
     return (
       <CustomAppStep
         bot={bot}
         preset={{
-          name: app.id,
+          name,
           title: app.name,
           line: botMcpAppLine(app, t),
           url: app.url,
@@ -265,11 +275,7 @@ export function BotAppsCatalog({
       key={row.name}
       bot={bot}
       row={row}
-      onAdd={(picked) =>
-        'connector' in picked
-          ? onAdd(picked.connector.id)
-          : setStep({ kind: 'mcp', app: picked.app })
-      }
+      onAdd={(picked) => ('connector' in picked ? onAdd(picked.connector.id) : addMcp(picked.app))}
       onAnother={onAdd}
       onManage={manage}
     />

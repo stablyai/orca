@@ -1,8 +1,8 @@
 // Connectors › Add a connector: what Connectors knows of the bot, as the Add page's options.
 import type { ReactNode } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
-import { isBotAppTool } from '../../../../src/shared/bots/bot-connector-entries'
-import { botMcpAppUrl } from '../../../../src/shared/bots/bot-mcp-apps'
+import { botToolAppsOf } from '../../../../src/shared/bots/bot-connector-entries'
+import { botMcpAppUrl, botToolOfApp } from '../../../../src/shared/bots/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../src/shared/composio/composio-curated-apps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
@@ -34,8 +34,8 @@ export function MobileBotConnectorsAddPage(props: {
     // A sign-in still under way finishes in the browser.
     (connection) => connection.status !== 'pending'
   )
-  // As the desktop's Add to <bot>: only a URL server counts as the app, never a command of its name.
-  const appTools = (props.tools.tools?.own ?? []).filter(isBotAppTool)
+  // As the desktop's Add to <bot>: only a server at the app's address counts, never one of its name.
+  const toolApps = botToolAppsOf(props.tools.tools?.own ?? [], {})
   const setUpSlack = (teamId: string | undefined) =>
     props.setPage({ kind: 'slack-setup', teamId, from: props.page })
   const askInChat = props.onAskInChat
@@ -109,13 +109,13 @@ export function MobileBotConnectorsAddPage(props: {
         }
       }}
       apps={{
-        added: new Set(appTools.map((tool) => tool.name)),
+        added: new Set(toolApps.flatMap((entry) => entry.app?.id ?? [])),
         onPick: (app) => {
-          const onBot = appTools.some((tool) => tool.name === app.id)
+          const onBot = botToolOfApp(toolApps, app.id)
           // Its address shows before Add; a blank in it (a site or host) starts at its default.
           props.setPage(
             onBot
-              ? { kind: 'tool', name: app.id, signIn: false }
+              ? { kind: 'tool', name: onBot.name, signIn: false }
               : {
                   kind: 'add-tool',
                   preset: { source: botMcpAppUrl(app), name: app.id },
