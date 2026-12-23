@@ -181,7 +181,8 @@ export async function adoptLiveWorkspacePtySurfaces(
   getState: () => LiveSurfaceAdoptionStore,
   worktreeId: string,
   livePtyIds: readonly string[],
-  listSurfaceOwners: (worktreeId: string) => Promise<LiveTerminalSurfaceOwnerIndex | null>
+  listSurfaceOwners: (worktreeId: string) => Promise<LiveTerminalSurfaceOwnerIndex | null>,
+  isCurrent: () => boolean
 ): Promise<{ surfaced: boolean; declinedPtyIds: string[] }> {
   // Include persisted layout/tab.ptyId bindings; mounted-only ptyIdsByTabId misses dormant surfaces.
   const unbound = livePtyIds.filter(
@@ -205,6 +206,9 @@ export async function adoptLiveWorkspacePtySurfaces(
     return Boolean(owner && 'unowned' in owner)
   }
   for (const ptyId of [...unbound.filter((id) => !isUnowned(id)), ...unbound.filter(isUnowned)]) {
+    if (!isCurrent()) {
+      return { surfaced, declinedPtyIds }
+    }
     // Recheck after RPC: panes can mount and bind while census is in flight.
     if (resolveTerminalTabPtyOwnership(getState(), worktreeId, ptyId).kind !== 'none') {
       surfaced = true

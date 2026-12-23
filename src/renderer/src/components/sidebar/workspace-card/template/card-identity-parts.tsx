@@ -16,6 +16,7 @@ import {
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeCardWslBridgeOfflineBadge } from '../identity/WorktreeCardWslBridgeOfflineBadge'
+import { WorkspaceChatSplitBadge } from '@/components/native-chat/workspace-split/WorkspaceChatSplitBadge'
 import { Badge } from '@/components/ui/badge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -352,6 +353,12 @@ export const CARD_IDENTITY_PARTS = {
   )),
   WslBridgeOffline: part([], (_props, _children, card) => (
     <WorktreeCardWslBridgeOfflineBadge repo={card.repo} path={card.worktree.path} />
+  )),
+  ChatSplit: part([], (_props, _children, { worktree, repo }) => (
+    <WorkspaceChatSplitBadge
+      worktreeId={worktree.id}
+      owner={getWorktreeExecutionHostId(worktree, repo)}
+    />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

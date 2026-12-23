@@ -1,3 +1,4 @@
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
@@ -74,7 +75,14 @@ export function createInitialTerminalSeeder(
       isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
       hasSplitLandingGroup(state, worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||
-      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
+      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId, (hostId) => {
+        // An SSH checkout can be served by this runtime even when its host ID names the SSH target.
+        const owner = runtimeEnvironmentIdForWorkspaceOwner(state, {
+          workspaceId: worktreeId,
+          hostId
+        })
+        return owner.kind === 'ambiguous' || owner.environmentId === environmentId
+      }) !== null ||
       hasStructuredAgentLaunchInWorktree(worktreeId) ||
       awaitsWorktreeDeleteRetry(worktreeId)
     ) {

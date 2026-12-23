@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useReducer, useRef } from 'react'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
@@ -31,17 +32,23 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     reconcileWorktreeTabModel,
     createTab
   } = controller
-  const startupActivationGateWorktreeIdsRef = useRef(new Set<string>())
+  const startupActivationKeysRef = useRef(new Set<string>())
+  const [retryGeneration, retryStartup] = useReducer((count: number) => count + 1, 0)
   // Subscribe so host answers rerun the passes; retain owner resolution to avoid repeating catalog walks on every store write (STA-3363).
   const hostAuthoritySelector = useMemo(
     () => createWorkspaceTerminalHostAuthoritySelector(activeWorktreeId),
     [activeWorktreeId]
   )
   const activeWorktreeHostAuthority = useAppStore(hostAuthoritySelector)
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const activeWorktreeCreationPending = useAppStoreKey(
     'pendingWorktreeCreations',
     (pendingWorktreeCreations) =>
-      findPendingWorktreeCreationId(pendingWorktreeCreations, activeWorktreeId) !== null
+      findPendingWorktreeCreationId(
+        pendingWorktreeCreations,
+        activeWorktreeId,
+        activeHostId ?? undefined
+      ) !== null
   )
 
   useEffect(() => {
@@ -57,15 +64,20 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     if (activeWorktreeHostAuthority !== 'none') {
       return
     }
-    if (startupActivationGateWorktreeIdsRef.current.has(activeWorktreeId)) {
+    const key = activeHostId
+      ? workspaceIdentityOf(activeHostId, activeWorktreeId)
+      : activeWorktreeId
+    if (startupActivationKeysRef.current.has(key)) {
       return
     }
     let cancelled = false
     void gateWorktreeAgentActivation(activeWorktreeId).then((outcome) => {
+      const state = useAppStore.getState()
       if (
         cancelled ||
         outcome === 'blocked' ||
-        useAppStore.getState().activeWorktreeId !== activeWorktreeId
+        state.activeWorktreeId !== activeWorktreeId ||
+        state.activeWorkspaceExecutionHostId !== activeHostId
       ) {
         return
       }
@@ -74,7 +86,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
         return
       }
       // Only applied decisions consume the gate; canceled/blocked checks stay retryable and reruns share the in-flight promise.
-      startupActivationGateWorktreeIdsRef.current.add(activeWorktreeId)
+      startupActivationKeysRef.current.add(key)
       if (outcome !== 'empty') {
         return
       }
@@ -90,15 +102,29 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
         activeWorktreeId
       )
       if (shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)) {
-        if (
-          createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
-            createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
-          )
-        ) {
-          return
+        // Initial tabs must not count as user activity and reorder the sidebar.
+        const createInitialTab = () =>
+          createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
+        const requested = createInitialTerminalThroughLayoutOwner(
+          useAppStore.getState,
+          activeWorktreeId,
+          createInitialTab,
+          () => {
+            startupActivationKeysRef.current.delete(key)
+            // A return before the refusal skipped this key. Never loop on a refusal in the same activation.
+            const current = useAppStore.getState()
+            if (
+              cancelled &&
+              current.activeWorktreeId === activeWorktreeId &&
+              current.activeWorkspaceExecutionHostId === activeHostId
+            ) {
+              retryStartup()
+            }
+          }
+        )
+        if (!requested) {
+          createInitialTab()
         }
-        // Initial default tabs must not count as user activity and reorder the sidebar; explicit New Tab still does.
-        createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
       }
     })
     return () => {
@@ -108,6 +134,8 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     activeWorktreeId,
     activeWorktreeHostAuthority,
     activeWorktreeCreationPending,
+    activeHostId,
+    retryGeneration,
     createTab,
     reconcileWorktreeTabModel,
     terminalStartupRestorationReady,

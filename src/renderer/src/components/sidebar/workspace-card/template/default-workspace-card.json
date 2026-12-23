@@ -111,6 +111,7 @@
                 },
                 { "el": "NotificationsMuted", "when": "!vars.hasWindowMarker" },
                 { "el": "WslBridgeOffline", "when": "!vars.hasWindowMarker" },
+                { "el": "ChatSplit", "when": "!vars.hasWindowMarker" },
                 {
                   "el": "HostBadge",
                   "when": "vars.v1 && !vars.metaRow && vars.hostBadge",

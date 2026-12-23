@@ -3,9 +3,10 @@ import { replayAppKeyDown } from '@/lib/keyboard/app-keyboard-router'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { blocksWorkspaceTabShortcut } from '@/lib/keyboard/workspace-tab-shortcut-focus'
 
 export function switchRecentTabFromShortcut(): void {
-  if (isModalBackdropShown()) {
+  if (blocksWorkspaceTabShortcut() || isModalBackdropShown()) {
     return
   }
   dispatchWorkspaceTabCommand({ type: 'previous-recent' })
@@ -36,7 +37,7 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onCloseActiveTab((payload) => {
       // Why: main already consumed the guest's key, so drop it while a modal covers the tabs.
-      if (isModalBackdropShown()) {
+      if ((!payload?.sourceId && blocksWorkspaceTabShortcut()) || isModalBackdropShown()) {
         return
       }
       dispatchWorkspaceTabCommand({

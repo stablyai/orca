@@ -161,9 +161,12 @@ export function recordCreatedTerminalTabInLayoutOwner(
 export function createInitialTerminalThroughLayoutOwner(
   getState: () => AppState,
   worktreeId: string,
-  create: () => void
+  create: () => void,
+  onDeferred?: () => void
 ): boolean {
-  if (runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) !== null) {
+  const initial = getState()
+  const executionHostId = initial.activeWorkspaceExecutionHostId
+  if (runtimeEnvironmentIdUnlessTwin(initial, worktreeId) !== null) {
     return false
   }
   const tabId = createBrowserUuid()
@@ -173,10 +176,21 @@ export function createInitialTerminalThroughLayoutOwner(
     const state = getState()
     if (
       state.activeWorktreeId !== worktreeId ||
+      state.activeWorkspaceExecutionHostId !== executionHostId ||
+      findPendingWorktreeCreationId(
+        state.pendingWorktreeCreations,
+        worktreeId,
+        executionHostId ?? undefined
+      ) !== null
+    ) {
+      // Let the next activation or checkout completion retry the original workspace.
+      onDeferred?.()
+      return
+    }
+    if (
       state.tabsByWorktree[worktreeId]?.length ||
       isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||
-      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
       hasStructuredAgentLaunchInWorktree(worktreeId)
     ) {
       return
@@ -222,6 +236,8 @@ export function createInitialTerminalThroughLayoutOwner(
           if (!reply.ok && reply.code === 'host_not_owned') {
             createAsToday()
           } else if (!reply.ok) {
+            // A refusal created no tab. Retry through main on reactivation, never in this window.
+            onDeferred?.()
             console.warn('[layout-owner] initial createTerminalTab refused:', reply.code)
           }
         }),
