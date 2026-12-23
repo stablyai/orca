@@ -5,12 +5,14 @@ import type {
   BrowserWorkspace
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { closePersistentBrowserPage } from '../../../../components/browser-pane/host-guest/browser-webview-disposal'
+import { forgetBrowserPasswordPage } from '../../../../components/browser-pane/passwords/browser-password-page-store'
 import { releaseBrowserPageMount } from '../../../../components/browser-pane/host-guest/retention/browser-page-mount-admission'
 
 // Release admission with guest destruction on close, purge, conversion or eviction.
 export function destroyRemovedBrowserWebview(browserPageId: string): void {
   discardKagiPrivateInitialNavigation(browserPageId)
   discardBrowserPageInitialReferrer(browserPageId)
+  forgetBrowserPasswordPage(browserPageId)
   releaseBrowserPageMount(browserPageId)
   void closePersistentBrowserPage(browserPageId)
 }

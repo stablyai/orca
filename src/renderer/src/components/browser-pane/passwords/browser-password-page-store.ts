@@ -79,6 +79,13 @@ export function clearBrowserPasswordSavePrompt(browserPageId: string): void {
   update(browserPageId, { savePrompt: null })
 }
 
+/** Only for a closed page: a save offer must survive webview replacement and pane remounts. */
+export function forgetBrowserPasswordPage(browserPageId: string): void {
+  if (pages.has(browserPageId)) {
+    update(browserPageId, EMPTY_PAGE_STATE)
+  }
+}
+
 // Chrome ignores clicks on its fill popup for this long after it appears, against clickjacking.
 const FILL_CLICK_GUARD_MS = 500
 
