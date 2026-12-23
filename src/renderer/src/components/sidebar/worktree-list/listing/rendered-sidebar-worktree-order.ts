@@ -20,10 +20,15 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
   getLocalExecutionHostLabel,
-  getSettingsFocusedExecutionHostId
+  getSettingsFocusedExecutionHostId,
+  getWorktreeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  getIndexedAllWorktrees,
+  getIndexedWorktreeMap
+} from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { withoutBotListedWorktrees } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
@@ -57,6 +62,7 @@ import {
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import {
   withoutPoppedOutFolderWorkspaces,
+  withoutPoppedOutProjectGroups,
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
@@ -118,10 +124,22 @@ export function computeRenderedSidebarRows(
     visibleHostIdSet,
     defaultHostId
   )
+  const pendingCreations = toPendingCreationRefs(
+    selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
+  )
   const visibleRepos =
     !projectWindowScope && visibility
       ? withoutPoppedOutRepos(
           hostVisibleRepos,
+          () => ({
+            worktrees: withoutBotListedWorktrees(
+              getIndexedAllWorktrees(worktreesByRepo),
+              visibility.botListedWorktreeIdentities
+            ),
+            worktreeHostIdOf: (worktree) =>
+              getWorktreeExecutionHostId(worktree, repoMap.get(worktree.repoId), defaultHostId),
+            creations: pendingCreations
+          }),
           visibility.hidePoppedOutWorkspaces,
           visibility.windowOwnership,
           defaultHostId,
@@ -148,17 +166,16 @@ export function computeRenderedSidebarRows(
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds
       })
   const importedWorktreesByRepo = buildImportedWorktreesCardCandidates(noticeInputs)
+  const hostFolders = visibleSidebarFolders(
+    scopedFolderWorkspaces,
+    projectGroups,
+    visibleHostIdSet,
+    defaultHostId,
+    visibility?.botListedWorktreeIdentities,
+    visibility?.hideWorkspacesFromOtherDevices ? visibility.pairedDeviceIdsByEnvironment : undefined
+  )
   const folderWorkspaces = withoutPoppedOutFolderWorkspaces(
-    visibleSidebarFolders(
-      scopedFolderWorkspaces,
-      projectGroups,
-      visibleHostIdSet,
-      defaultHostId,
-      visibility?.botListedWorktreeIdentities,
-      visibility?.hideWorkspacesFromOtherDevices
-        ? visibility.pairedDeviceIdsByEnvironment
-        : undefined
-    ),
+    hostFolders,
     visibility?.hidePoppedOutWorkspaces,
     visibility?.windowOwnership,
     visibility?.thisWindowKey
@@ -191,13 +208,15 @@ export function computeRenderedSidebarRows(
     nestLineage: true,
     projectGroups: projectWindowScope
       ? scopedProjectGroups
-      : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+      : withoutPoppedOutProjectGroups(
+          filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+          { repos: hostVisibleRepos, folderWorkspaces: hostFolders },
+          { repos: visibleRepos, folderWorkspaces }
+        ),
     placeholderRepoIds,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
-    pendingCreations: toPendingCreationRefs(
-      selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
-    ),
+    pendingCreations,
     projectGrouping: {
       projects: projection.projects,
       projectHostSetups: projection.setups,

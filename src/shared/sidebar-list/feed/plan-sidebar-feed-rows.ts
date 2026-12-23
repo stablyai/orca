@@ -33,6 +33,7 @@ import { orderHostSectionOptions } from '../hosts/host-section-order'
 import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
+import { feedPendingCreations } from './feed-pending-creations'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
 import {
@@ -48,7 +49,10 @@ import {
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from '../project-window-scope'
-import { createPoppedOutOwnershipFilter } from '../windows/popped-out-workspace-filter'
+import {
+  createPoppedOutOwnershipFilter,
+  withoutPoppedOutProjectGroups
+} from '../windows/popped-out-workspace-filter'
 
 /** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
 export type SidebarFeedView = {
@@ -163,13 +167,11 @@ export function planSidebarFeedRows(
   const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
     feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
 
+  const projectWorktrees = skipBotHiddenFilter
+    ? scopedWorktrees
+    : withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities)
   const visibleWorktrees = selectVisibleSidebarWorktrees({
-    rows: ownershipFilter.filterWorktrees(
-      skipBotHiddenFilter
-        ? scopedWorktrees
-        : withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities),
-      resolveWorktreeHostId
-    ),
+    rows: ownershipFilter.filterWorktrees(projectWorktrees, resolveWorktreeHostId),
     ancestorByIdentity: ownershipFilter.filterAncestors(
       scopedAncestorByIdentity,
       resolveWorktreeHostId
@@ -213,10 +215,17 @@ export function planSidebarFeedRows(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   )
+  const pendingCreations = feedPendingCreations(domains, index, projectWindowScope)
+  const scopedRepos = projectWindowScope
+    ? filterReposForProjectWindow(repos, projectWindowScope)
+    : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
   const visibleRepos = ownershipFilter.filterRepos(
-    projectWindowScope
-      ? filterReposForProjectWindow(repos, projectWindowScope)
-      : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
+    scopedRepos,
+    () => ({
+      worktrees: projectWorktrees,
+      worktreeHostIdOf: resolveWorktreeHostId,
+      creations: pendingCreations
+    }),
     defaultHostId
   )
   const folderScope = resolveFeedFolderScope({
@@ -231,17 +240,11 @@ export function planSidebarFeedRows(
     pairedDeviceIdsByEnvironment
   })
   const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
-  const { visibleProjectGroups } = folderScope
-  const listed = new Set(workspaces.map((entry) => entry.worktree.id))
-  const pendingCreations =
-    projectWindowScope?.kind === 'pending'
-      ? []
-      : [...domains.creations].flatMap(([creationId, creation]) =>
-          (creation.worktreeId !== undefined && listed.has(creation.worktreeId)) ||
-          (projectWindowScope?.kind === 'project' && creation.repoId !== projectWindowScope.repoId)
-            ? []
-            : [{ creationId, repoId: creation.repoId }]
-        )
+  const visibleProjectGroups = withoutPoppedOutProjectGroups(
+    folderScope.visibleProjectGroups,
+    { repos: scopedRepos, folderWorkspaces: folderScope.visibleFolderWorkspaces },
+    { repos: visibleRepos, folderWorkspaces: visibleFolderWorkspaces }
+  )
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = projectWindowScope
     ? new Set<string>()

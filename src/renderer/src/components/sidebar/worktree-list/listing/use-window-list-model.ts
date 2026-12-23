@@ -93,6 +93,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     filterState: effectiveFilterState,
     defaultHostId,
     repos: scopedRepos,
+    repoMap,
+    worktrees: args.allWorktrees,
     projectGroups: scopedProjectGroups,
     folderWorkspaces: scopedFolderWorkspaces,
     pairedDeviceIdsByEnvironment,
