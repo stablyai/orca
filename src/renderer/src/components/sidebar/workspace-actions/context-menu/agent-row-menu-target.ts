@@ -5,7 +5,10 @@ import type { TabReference } from '@/components/tab-bar/pane-actions/tab-referen
 import type { NativeChatTabSession } from '@/components/tab-bar/session-actions/tab-session-history-switch'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 
 /** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
 export type AgentRowMenuTarget = {
@@ -45,6 +48,8 @@ export function useAgentRowMenuTrigger(
 export type AgentRowMenuTab = {
   reference: TabReference
   localChat: { tab: { id: string; worktreeId: string }; nativeChat: NativeChatTabSession } | null
+  /** The Orca chat its host deletes; null for a terminal or a chat whose host is unknown. */
+  chat: { hostId: ExecutionHostId; sessionId: string } | null
 }
 
 /** The tab behind an agent row, or null when the row has no tab of its own (a sub-agent) or it is gone. */
@@ -60,9 +65,11 @@ export function resolveAgentRowMenuTab(
     agent.paneKey
   )
   if (chat?.worktreeId === worktreeId) {
-    const local = structuredAgentSessionOwnerForTab(state, chat) === LOCAL_EXECUTION_HOST_ID
+    const owner = structuredAgentSessionOwnerForTab(state, chat)
+    const local = owner === LOCAL_EXECUTION_HOST_ID
     return {
       reference: { unifiedTabId: chat.id, kind: 'chat', orcaSessionId: chat.entityId },
+      chat: owner ? { hostId: owner, sessionId: chat.entityId } : null,
       localChat: local
         ? {
             tab: { id: chat.id, worktreeId },
@@ -77,7 +84,8 @@ export function resolveAgentRowMenuTab(
   return terminal
     ? {
         reference: { unifiedTabId: terminal.id, kind: 'terminal', terminalTabId: agent.tab.id },
-        localChat: null
+        localChat: null,
+        chat: null
       }
     : null
 }

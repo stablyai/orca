@@ -17,7 +17,7 @@ function resolve(tabs: Tab[], agent: Parameters<typeof resolveAgentRowMenuTab>[2
 
 beforeEach(() => useAppStore.setState(useAppStore.getInitialState(), true))
 
-it('resolves the tab behind an agent row and offers the fork only for a local chat', () => {
+it('resolves the tab behind an agent row, offers the fork only for a local chat and the delete for any chat', () => {
   const terminal = makeUnifiedTab({
     id: 'u-1',
     entityId: 'term-1',
@@ -27,13 +27,17 @@ it('resolves the tab behind an agent row and offers the fork only for a local ch
   })
   expect(resolve([terminal], term)).toEqual({
     reference: { unifiedTabId: 'u-1', kind: 'terminal', terminalTabId: 'term-1' },
-    localChat: null
+    localChat: null,
+    chat: null
   })
   const local = resolve([{ ...chat, executionHostId: 'local' }], chatRow)
   expect(local?.reference).toEqual({ unifiedTabId: 'chat-1', kind: 'chat', orcaSessionId: 's-1' })
   expect(local?.localChat?.nativeChat).toEqual({ sessionId: 's-1', agent: 'codex' })
-  const remote = { ...chat, executionHostId: toRuntimeExecutionHostId('env-1') }
-  expect(resolve([remote], chatRow)?.localChat).toBeNull()
+  expect(local?.chat).toEqual({ hostId: 'local', sessionId: 's-1' })
+  const remoteHost = toRuntimeExecutionHostId('env-1')
+  const remote = resolve([{ ...chat, executionHostId: remoteHost }], chatRow)
+  expect(remote?.localChat).toBeNull()
+  expect(remote?.chat).toEqual({ hostId: remoteHost, sessionId: 's-1' })
   expect(resolve([terminal], { ...term, rowSource: 'subagent' })).toBeNull()
   expect(resolve([], term)).toBeNull()
 })

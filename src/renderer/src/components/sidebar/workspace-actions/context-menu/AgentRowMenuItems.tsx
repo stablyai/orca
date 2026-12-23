@@ -15,6 +15,7 @@ import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activit
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
+import { AgentRowDeleteChatItem } from './AgentRowDeleteChatItem'
 
 export function AgentRowAwareMenuContent({
   agentRow,
@@ -142,6 +143,7 @@ function AgentRowMenuItems({
           }}
         />
       ) : null}
+      {tab?.chat ? <AgentRowDeleteChatItem chat={tab.chat} /> : null}
     </>
   )
 }

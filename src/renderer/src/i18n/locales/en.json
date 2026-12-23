@@ -27108,7 +27108,8 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Open",
-        "copyId": "Copy ID"
+        "copyId": "Copy ID",
+        "deleteChat": "Delete chat"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Remove {{name}} from Orca?",
