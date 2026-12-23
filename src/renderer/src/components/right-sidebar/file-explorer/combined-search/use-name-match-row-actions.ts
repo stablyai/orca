@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import {
   writeWorkspaceFileDragPaths,
@@ -11,6 +11,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '../tree/file-explorer-types'
+import { getRevealTarget } from '../navigation/file-explorer-paths'
 import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
@@ -74,9 +75,19 @@ export function useNameMatchRowActions({
 }): NameMatchRowActions {
   const revealInExplorer = appStoreActions.revealInExplorer
   const actionOwner = useId()
+  const folderReveal = useRef<{ path: string; collapsed: string[] } | null>(null)
   const cancelTreeAction = useCallback(() => {
     const state = useAppStore.getState()
     if (state.pendingExplorerReveal?.inlineAction?.owner === actionOwner) {
+      const { worktreeId, filePath } = state.pendingExplorerReveal
+      const reveal = folderReveal.current
+      if (reveal?.path === filePath && reveal.collapsed.length) {
+        const expanded = new Set(state.expandedDirs[worktreeId])
+        for (const path of reveal.collapsed) {
+          expanded.delete(path)
+        }
+        useAppStore.setState({ expandedDirs: { ...state.expandedDirs, [worktreeId]: expanded } })
+      }
       state.clearPendingExplorerReveal(state.pendingExplorerReveal)
     }
   }, [actionOwner])
@@ -113,14 +124,26 @@ export function useNameMatchRowActions({
     [openNode, pinNode]
   )
   const revealFolder = useCallback(
-    (path: string) =>
+    (path: string) => {
+      const expanded = activeWorktreeId
+        ? useAppStore.getState().expandedDirs[activeWorktreeId]
+        : undefined
+      const ancestors = displayRootPath
+        ? getRevealTarget(displayRootPath, path)?.ancestorDirs
+        : undefined
+      folderReveal.current = {
+        path,
+        collapsed: ancestors?.filter((dir) => !expanded?.has(dir)) ?? []
+      }
       revealThen(path, (row) => {
+        folderReveal.current = null
         const worktreeId = activeWorktreeId
         if (worktreeId && !useAppStore.getState().expandedDirs[worktreeId]?.has(row.path)) {
           appStoreActions.toggleDir(worktreeId, row.path)
         }
-      }),
-    [activeWorktreeId, revealThen]
+      })
+    },
+    [activeWorktreeId, displayRootPath, revealThen]
   )
   const copyPaths = useCallback(
     (node: TreeNode, pathKind: 'absolute' | 'relative') => {

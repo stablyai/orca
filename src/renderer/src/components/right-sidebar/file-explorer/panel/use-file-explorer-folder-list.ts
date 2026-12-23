@@ -166,17 +166,21 @@ export function useFileExplorerFolderList({
         rootPath,
         showDotfiles,
         signal,
-        async readDirectory(path) {
-          return readListedFolderEntries(async (after: DirEntryCursor | undefined) => {
-            signal.throwIfAborted()
-            guard.assertCurrent()
-            return readRuntimeDirectoryPage(
-              context,
-              path,
-              { ...(after ? { after } : {}), limit: FILE_READ_DIR_MAX_PAGE_ENTRIES },
-              { followSymlinks: false, wakeWslDistro: false }
-            )
-          }, signal)
+        async readDirectory(path, budget) {
+          return readListedFolderEntries(
+            async (after: DirEntryCursor | undefined) => {
+              signal.throwIfAborted()
+              guard.assertCurrent()
+              return readRuntimeDirectoryPage(
+                context,
+                path,
+                { ...(after ? { after } : {}), limit: FILE_READ_DIR_MAX_PAGE_ENTRIES },
+                { followSymlinks: false, wakeWslDistro: false }
+              )
+            },
+            signal,
+            budget
+          )
         },
         filterIgnored: hideGitIgnored
           ? async (paths) => {

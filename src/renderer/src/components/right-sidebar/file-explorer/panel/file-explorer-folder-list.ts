@@ -13,6 +13,8 @@ import {
 const MAX_FOLDERS = 10_000
 const READ_BATCH_SIZE = 8
 
+type FolderReadBudget = { remaining: number }
+
 function isListedFolderName(name: string, windowsPaths: boolean): boolean {
   return (
     name.length > 0 &&
@@ -32,12 +34,16 @@ export async function readListedFolderEntries(
   readPage: (
     after: DirEntryCursor | undefined
   ) => Promise<Pick<DirEntryPage, 'entries' | 'hasMore'>>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  budget: FolderReadBudget = { remaining: MAX_FOLDERS }
 ): Promise<DirEntry[]> {
   const entries: DirEntry[] = []
   let after: DirEntryCursor | undefined
   do {
     signal.throwIfAborted()
+    if (budget.remaining === 0) {
+      break
+    }
     const page = await readPage(after)
     let reachedFile = false
     for (const entry of page.entries) {
@@ -45,6 +51,10 @@ export async function readListedFolderEntries(
         reachedFile = true
         break
       }
+      if (budget.remaining === 0) {
+        break
+      }
+      budget.remaining--
       entries.push(entry)
     }
     const last = page.entries.at(-1)
@@ -73,7 +83,7 @@ export async function listFileExplorerFolders({
   rootPath: string
   showDotfiles: boolean
   signal: AbortSignal
-  readDirectory: (path: string) => Promise<readonly DirEntry[]>
+  readDirectory: (path: string, budget: FolderReadBudget) => Promise<readonly DirEntry[]>
   filterIgnored?: (paths: string[]) => Promise<string[]>
 }): Promise<{ paths: string[]; truncated: boolean }> {
   const relativeRoot = getRelativePathInsideRoot(rootPath, worktreePath)
@@ -85,13 +95,15 @@ export async function listFileExplorerFolders({
   const paths: string[] = []
   const seen = new Set<string>([relativeRoot])
   let frontier = [relativeRoot]
+  // Count directories before filtering, across all concurrent readers and pages.
+  const budget = { remaining: MAX_FOLDERS }
   let truncated = false
 
   while (frontier.length > 0 && paths.length < MAX_FOLDERS) {
     const next: string[] = []
     for (
       let offset = 0;
-      offset < frontier.length && paths.length < MAX_FOLDERS;
+      offset < frontier.length && paths.length < MAX_FOLDERS && budget.remaining > 0;
       offset += READ_BATCH_SIZE
     ) {
       signal.throwIfAborted()
@@ -101,7 +113,7 @@ export async function listFileExplorerFolders({
           try {
             return {
               parent,
-              entries: await readDirectory(joinPath(worktreePath, parent))
+              entries: await readDirectory(joinPath(worktreePath, parent), budget)
             }
           } catch (error) {
             return { parent, error }
@@ -159,7 +171,7 @@ export async function listFileExplorerFolders({
     frontier = next
   }
 
-  if (paths.length >= MAX_FOLDERS) {
+  if (paths.length >= MAX_FOLDERS || budget.remaining === 0) {
     truncated = true
   }
   return { paths, truncated }

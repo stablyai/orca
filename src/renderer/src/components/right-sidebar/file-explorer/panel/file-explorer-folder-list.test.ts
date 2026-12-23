@@ -14,6 +14,19 @@ function file(name: string): DirEntry {
 }
 
 describe('readListedFolderEntries', () => {
+  it('shares a directory budget across pages and siblings before filtering', async () => {
+    const budget = { remaining: 2 }
+    const signal = new AbortController().signal
+    let calls = 0
+    const read = async () => {
+      calls++
+      return { entries: [dir('a'), dir('b'), dir('c')], hasMore: true }
+    }
+    expect(await readListedFolderEntries(read, signal, budget)).toHaveLength(2)
+    expect(await readListedFolderEntries(read, signal, budget)).toEqual([])
+    expect(calls).toBe(1)
+  })
+
   it('stops at the first file because directories are listed first', async () => {
     const calls: (string | undefined)[] = []
     const entries = await readListedFolderEntries(async (after) => {
