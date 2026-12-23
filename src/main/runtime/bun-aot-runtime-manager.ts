@@ -240,6 +240,7 @@ export class BunAotRuntimeManager {
       await runManagedBunAotDownload({
         url: bunAotRuntimeDownloadUrl(this.appVersion, target.platform, target.arch),
         installPath: bunAotRuntimeInstallPath(this.userDataPath, this.appVersion),
+        platform: target.platform,
         signal: controller.signal,
         stallTimeoutMs: BUN_AOT_STALL_TIMEOUT_MS,
         progressIntervalMs: PROGRESS_BROADCAST_INTERVAL_MS,

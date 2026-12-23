@@ -74,13 +74,14 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
   // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
-  const agents = [...(item.agents ?? []), ...(item.emptyChats ?? [])].sort(
-    (a, b) => b.updatedAt - a.updatedAt
-  )
+  const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
   const agentKinds = [
-    ...new Set(agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])))
+    ...new Set([
+      ...agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])),
+      ...(item.emptyChatAgentTypes ?? [])
+    ])
   ]
-  const latest = agents.find((agent) => 'paneKey' in agent)
+  const latest = agents[0]
   const latestTitle = latest ? agentListTitle(latest) : null
   const session =
     props.showChat &&

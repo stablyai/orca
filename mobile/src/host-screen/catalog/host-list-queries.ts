@@ -57,13 +57,12 @@ const storedWorktreeRowSchema = z.looseObject({
   hasAttachedPty: z.boolean(),
   unread: z.boolean(),
   isPinned: z.boolean(),
-  linkedPR: z.looseObject({ number: z.number(), state: z.string() }).nullable(),
-  // A saved chat target can outlive its tab. Discard any cache that already contains one.
-  emptyChats: z.never().optional()
+  linkedPR: z.looseObject({ number: z.number(), state: z.string() }).nullable()
 })
-const storedWorktreeRow = z.custom<Worktree>(
-  (row) => storedWorktreeRowSchema.safeParse(row).success
-)
+// Older clients can persist new host fields. Drop stale chat icons without losing the offline list.
+const storedWorktreeRow = z
+  .custom<Worktree>((row) => storedWorktreeRowSchema.safeParse(row).success)
+  .transform((row) => (row.emptyChatAgentTypes === undefined ? row : withoutAgentState(row)))
 const storedRelayHostSchema = z.looseObject({
   hostId: z.string().startsWith('runtime:'),
   label: z.string(),
@@ -79,7 +78,7 @@ function withoutAgentState(row: Worktree): Worktree {
     sidebarStatus: _sidebarStatus,
     hasHostSidebarActivity: _hasHostSidebarActivity,
     agents: _agents,
-    emptyChats: _emptyChats,
+    emptyChatAgentTypes: _emptyChatAgentTypes,
     // Terminal output: never stored, and nothing on the page draws it.
     preview: _preview,
     lastOutputAt: _lastOutputAt,

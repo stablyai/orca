@@ -73,7 +73,9 @@ export function buildPrimaryCommitMessageAgentSpecs({
         {
           // Use provider/account aliases; Bedrock/Vertex may reject hardcoded version IDs.
           id: 'haiku',
-          label: 'Haiku'
+          label: 'Haiku',
+          // No default level: dictation cleanup starts on Haiku, so only a picked level is sent.
+          thinkingLevels: CLAUDE_THINKING_LEVELS
         },
         {
           id: 'sonnet',

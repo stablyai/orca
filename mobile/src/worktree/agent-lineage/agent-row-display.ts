@@ -1,5 +1,3 @@
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
-import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { isAgentStatusFresh } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
 import { agentVerdictDisplayMark } from '../../../../src/shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -16,47 +14,12 @@ type AgentRowVerdictSource = Pick<RuntimeWorktreeAgentRow, 'state' | 'mainAgent'
   interrupted?: boolean
 }
 
-type WorkspaceAgentRow = RuntimeWorktreeAgentRow & { emptyChat?: true }
-
-export function workspaceAgentRows({
-  agents,
-  emptyChats
-}: Worktree): WorkspaceAgentRow[] | undefined {
-  if (!emptyChats?.length) {
-    return agents
-  }
-  const rows: WorkspaceAgentRow[] = [...(agents ?? [])]
-  for (const chat of emptyChats) {
-    rows.push({
-      paneKey: chatPaneKey(chat.sessionId),
-      agentType: chat.agentType,
-      conversationName: chat.conversationName,
-      emptyChat: true,
-      state: 'done',
-      stateStartedAt: chat.updatedAt,
-      updatedAt: chat.updatedAt,
-      parentPaneKey: null,
-      prompt: '',
-      taskTitle: null,
-      displayName: null,
-      lastAssistantMessage: null,
-      toolName: null,
-      toolInput: null,
-      interrupted: false
-    })
-  }
-  return rows
-}
-
 export function agentDotState(
   row: AgentRowVerdictSource &
-    Pick<WorkspaceAgentRow, 'workingMode' | 'hasLivePty' | 'emptyChat'> &
+    Pick<RuntimeWorktreeAgentRow, 'workingMode' | 'hasLivePty'> &
     Parameters<typeof isAgentStatusFresh>[0],
   now: number
 ): AgentDotState {
-  if (row.emptyChat) {
-    return 'idle'
-  }
   const mark = agentVerdictDisplayMark(row)
   if (mark) {
     return mark
@@ -144,12 +107,25 @@ export function agentRowTimeAt(
   return row.stateStartedAt
 }
 
+function elapsedMinutes(ts: number, now: number): number {
+  return Math.max(0, Math.floor((now - ts) / 60_000))
+}
+
+// Round to the displayed unit so a clock tick can skip both translation and rendering.
+export function displayedAgeMinutes(ts: number, now: number): number {
+  const minutes = elapsedMinutes(ts, now)
+  const unit = minutes < 60 ? 1 : minutes < 1440 ? 60 : 1440
+  return Math.floor(minutes / unit) * unit
+}
+
 export function formatTimeAgo(ts: number, now: number, t: Translate): string {
-  const delta = now - ts
-  if (delta < 60_000) {
+  return formatElapsedMinutes(elapsedMinutes(ts, now), t)
+}
+
+export function formatElapsedMinutes(minutes: number, t: Translate): string {
+  if (minutes === 0) {
     return t('worktree.agentRowDisplay.justNow', 'just now')
   }
-  const minutes = Math.max(0, Math.floor(delta / 60_000))
   if (minutes < 60) {
     const count = minutes
     return count === 1

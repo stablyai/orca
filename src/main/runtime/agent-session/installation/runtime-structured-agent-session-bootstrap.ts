@@ -77,9 +77,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   resolveStructuredAgentSwitchAccountHome: NonNullable<
     StructuredHostDeps['resolveSwitchAccountHome']
   >
-  prepareStructuredAgentLaunchAccountHome: NonNullable<
-    StructuredHostDeps['prepareLaunchAccountHome']
-  >
+  prepareLaunchAccountHome: NonNullable<StructuredHostDeps['prepareLaunchAccountHome']>
   prepareSelectedCodexHomeForChat: NonNullable<
     StructuredHostDeps['prepareSelectedCodexHomeForChat']
   >
@@ -96,6 +94,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   ) => void
   firstWorkRenameRuntime: FirstWorkRenameRuntime
   structuredAgentStatusSinkFn: StructuredAgentSessionStatusSink | null
+  onSessionTabsChanged?: () => void
   onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
   structuredChatMailOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
@@ -187,8 +186,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           record,
           context.requireStore().getSettings().antigravityChatAuth
         ),
-      prepareLaunchAccountHome: (record, launchDirectory, accountFence) =>
-        context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory, accountFence),
+      prepareLaunchAccountHome: (...args) => context.prepareLaunchAccountHome(...args),
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
@@ -214,6 +212,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
+      onSessionTabsChanged: context.onSessionTabsChanged,
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
       queuedAgentMessageOwed: (sessionId, from) => context.structuredChatMailOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),

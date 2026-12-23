@@ -31,11 +31,9 @@ import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
 import { MobileBotWorkerLine } from '../../bots/MobileBotChatRows'
-import { botWorkspaceLineAgent } from '../../../../src/shared/bots/bot-sidebar-workspaces'
+import { groupBotLineAgents } from '../../../../src/shared/bots/bot-sidebar-workspaces'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { BotLineAgentLogos } from './BotLineAgentLogos'
-import { agentDotState, workspaceAgentRows } from '../agent-lineage/agent-row-display'
-import { useNow } from '../../hooks/use-now'
 import { BotLineAgentMore } from './BotLineAgentMore'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { HostContextPill } from './HostContextPill'
@@ -102,12 +100,8 @@ function WorktreeListRowComponent({
   const colors = useMobileColors()
   const styles = useThemedStyles(worktreeListRowStylesSheet)
   const t = useMobileTranslation()
-  // Only a bot's worker line reads the clock here; other rows leave ticking to their agent list.
-  const now = useNow(30_000, Boolean(view.botWorkspace))
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
-  const agents =
-    !view.botWorkspace && cardDetails.inlineAgents ? workspaceAgentRows(item) : undefined
   const isSleeping = status !== null && !isWorktreeActive(item)
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
@@ -133,19 +127,11 @@ function WorktreeListRowComponent({
   const showHostBadge = view.botWorkspace
     ? Boolean(view.hostContextLabel)
     : cardDetails.host && Boolean(view.hostContextLabel || view.hostContextHealthLabel)
-  // A bot's worker line has no agent list, so one logo says who works there, as on the desktop.
-  const lineAgent = view.botWorkspace
-    ? botWorkspaceLineAgent(
-        // Each host row is a pane of its own; provider subagents nest inside it, and parentPaneKey
-        // is orchestration lineage (a bot's worker points at the bot's chat), not a subagent mark.
-        // The state the row's agent list shows, so a stale "blocked" decays as it does there.
-        (item.agents ?? []).map((agent) => ({
-          agentType: agent.agentType,
-          subagent: false,
-          state: agentDotState(agent, now)
-        }))
-      )
-    : null
+  // Each host row is a pane. Provider subagents nest inside it.
+  const lineAgent =
+    view.botWorkspace && !view.botChatLine && !view.botFacts
+      ? groupBotLineAgents(item.agents ?? [])
+      : null
   // Why: like the desktop, skip a blank meta lane when every part of it is off.
   const showMetaRow =
     cardDetails.metaRow &&
@@ -289,8 +275,8 @@ function WorktreeListRowComponent({
                   ringColor={item.isActive ? colors.bgPanel : colors.bgBase}
                 />
               ) : null}
-              {lineAgent && lineAgent.others > 0 ? (
-                <BotLineAgentMore others={lineAgent.others} needsYou={lineAgent.othersNeedYou} />
+              {lineAgent && lineAgent.others.length > 0 ? (
+                <BotLineAgentMore agents={lineAgent.others} />
               ) : null}
               <Text
                 style={[
@@ -364,9 +350,12 @@ function WorktreeListRowComponent({
             )}
             {unsavedName ? <WorktreeUnsavedName name={unsavedName} /> : null}
             {/* Match desktop agent activity only; plain terminal shell-output tails stay hidden. */}
-            {agents && agents.length > 0 ? (
+            {!view.botWorkspace &&
+            cardDetails.inlineAgents &&
+            item.agents &&
+            item.agents.length > 0 ? (
               <WorktreeAgentList
-                agents={agents}
+                agents={item.agents}
                 unvisited={item.unread}
                 statusLive={statusLive}
                 isReadOnly={isReadOnly}

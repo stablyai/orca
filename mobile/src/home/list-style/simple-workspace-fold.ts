@@ -31,7 +31,7 @@ function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
     row.unread ||
     row.liveTerminalCount > 0 ||
     (row.agents?.length ?? 0) > 0 ||
-    (row.emptyChats?.length ?? 0) > 0
+    (row.emptyChatAgentTypes?.length ?? 0) > 0
   )
 }
 

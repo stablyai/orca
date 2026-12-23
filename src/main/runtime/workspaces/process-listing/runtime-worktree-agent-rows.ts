@@ -215,27 +215,29 @@ export function attachRuntimeWorktreeAgentRows(args: {
   // A visible tab can precede its first turn. Keep it out of unread, completion and agent counts.
   const { chatHost } = args
   if (chatHost) {
+    const emptyByWorkspace = new Map<RuntimeWorktreePsSummary, Set<string>>()
     for (const sessionId of chatHost.deps.store.listVisibleSessionIds()) {
       const chat = chatHost.readStatusSummary(sessionId)
       if (
         chat?.status !== null ||
-        chat.sessionId !== sessionId ||
         agentSessionStatusSleptAt(chat) !== null ||
         listedChats.has(structuredAgentSessionTabId(sessionId))
       ) {
         continue
       }
       const summary = args.getSummary(chat.workspaceId, connectionEvidenceHostId(null))
-      if (!summary || summary.botHome || summary.botOwner) {
+      if (!summary || summary.botHome || summary.botOwner || summary.bot) {
         continue
       }
-      summary.emptyChats ??= []
-      summary.emptyChats.push({
-        sessionId,
-        agentType: chat.agent,
-        updatedAt: chat.updatedAt,
-        ...(chat.conversationName ? { conversationName: chat.conversationName } : {})
-      })
+      const kinds = emptyByWorkspace.get(summary)
+      if (kinds) {
+        kinds.add(chat.agent)
+      } else {
+        emptyByWorkspace.set(summary, new Set([chat.agent]))
+      }
+    }
+    for (const [summary, kinds] of emptyByWorkspace) {
+      summary.emptyChatAgentTypes = [...kinds]
     }
   }
   for (const [summary, rows] of rowsBySummary) {
