@@ -353,10 +353,11 @@
       "moveToWindow": "移至視窗",
       "showWindow": "顯示視窗",
       "mainWindow": "主視窗",
-      "moveBackToMainWindow": "移回主視窗",
-      "moveCountBackToMainWindow": "將 {{count}} 個移回主視窗",
+      "moveBackToMainWindow": "移至主視窗",
+      "moveAllBackToMainWindow": "將全部 {{count}} 個移至主視窗",
+      "moveCountBackToMainWindow": "將 {{count}} 個移至主視窗",
       "showHostWindow": "{{host}}（顯示視窗）",
-      "moveHostBackToMain": "{{host}}（移回主視窗）",
+      "moveHostBackToMain": "{{host}}（移至主視窗）",
       "floatingTerminal": "浮動終端機",
       "busy": "工作區正在視窗間移動。",
       "archived": "已封存的工作區無法在新視窗中開啟。",
@@ -3530,7 +3531,7 @@
     "mainWindow": "主視窗",
     "moveWorkspaceToNewWindow": "將工作區移至新視窗",
     "moveTabToNewWindow": "將分頁移至新視窗",
-    "moveBackToMainWindow": "移回主視窗",
+    "moveBackToMainWindow": "移至主視窗",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -34502,7 +34503,6 @@
       "notFound": "bot 已無法使用。",
       "failed": "無法在新視窗中開啟 bot。",
       "moveBackFailed": "無法將 bot 移回主視窗。",
-      "moveBackToMainWindow": "移回主視窗",
       "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個 bot",
       "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個 bot"
     },
@@ -35793,7 +35793,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "移回",
-      "moveBackToMain": "移回主視窗",
       "moveBackToProject": "移回專案視窗",
       "moveBackToBot": "移回 bot 視窗"
     },
@@ -35810,6 +35809,14 @@
       "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
       "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
       "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
+    },
+    "dropHighlight": {
+      "dropHere": "拖放到此處",
+      "dropNamed": "將 {{name}} 拖放到此處",
+      "dropBots": "將 {{count}} 個 bot 拖放到此處",
+      "dropWorkspaces": "將 {{count}} 個工作區拖放到此處",
+      "dropItems": "將 {{count}} 個項目拖放到此處",
+      "cannotDropHere": "無法拖放到此處"
     }
   },
   "ownership": {
