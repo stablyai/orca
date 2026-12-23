@@ -17,8 +17,12 @@ import { getManagedOrcadRuntimeStatus } from '../../../managed-server/lifecycle/
 import { recoverManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-recovery'
 import { rollbackManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-rollback'
 import { updateManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-runtime-maintenance'
-import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getOrcadSshDeployment,
+  getPreferredPairedRuntimeConnection
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { sharedControlReachedRuntime } from '../connections/runtime-environment-connection-caches'
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import type {
   OrcadManagedRestartResult,
@@ -182,9 +186,13 @@ export async function applyManagedOrcadUpdate(
 ) {
   const userDataPath = options.getUserDataPath()
   const releaseBrowserAdmission = new Map<string, () => void>()
+  let verifiedRuntimeId: string | undefined
   try {
     const result = await updateManagedOrcadEnvironment(userDataPath, {
       ...args,
+      onVerifiedRuntime: (runtimeId) => {
+        verifiedRuntimeId = runtimeId
+      },
       prepareTransportRepair: (id) => {
         if (!releaseBrowserAdmission.has(id)) {
           releaseBrowserAdmission.set(id, holdRuntimeEnvironmentBrowserAdmission(id))
@@ -208,7 +216,20 @@ export async function applyManagedOrcadUpdate(
             }
           }
         }
-        await (repair.generation === getRuntimeEnvironmentTransportGeneration(id)
+        const current = await resolveEnvironment(userDataPath, id)
+        const successor = verifiedRuntimeId
+          ? sharedControlReachedRuntime(
+              id,
+              getPreferredPairedRuntimeConnection(current),
+              verifiedRuntimeId
+            )
+          : undefined
+        const invalidate =
+          getOrcadUpdateTransportRepair(userDataPath, id) === repair &&
+          (successor === false ||
+            (successor === undefined &&
+              repair.generation === getRuntimeEnvironmentTransportGeneration(id)))
+        await (invalidate
           ? options.invalidateTransport(id, retireBrowserRoutes)
           : retireBrowserRoutes())
         finishOrcadUpdateTransportRepair(userDataPath, id, repair)

@@ -59,6 +59,15 @@ export function observeSharedControlStatusResponse<TResult>(
   })
 }
 
+export function peekVerifiedSharedControlRuntime(
+  shared: VerifiableSharedControlConnection
+): VerifiedSharedControlRuntime | undefined {
+  const cached = verifiedByConn.get(shared)
+  return cached && shared.isReady() && cached.socketGeneration === shared.socketGeneration.peek()
+    ? cached
+    : undefined
+}
+
 /** Verify runtime identity once per live socketGeneration; re-probes after reconnect or when not ready. */
 export async function resolveVerifiedSharedControlRuntime(
   shared: VerifiableSharedControlConnection,
@@ -67,12 +76,9 @@ export async function resolveVerifiedSharedControlRuntime(
   if (options.signal?.aborted) {
     throw abortSignalReason(options.signal)
   }
-  const currentGeneration = shared.socketGeneration.peek()
-  if (shared.isReady() && currentGeneration > 0) {
-    const cached = verifiedByConn.get(shared)
-    if (cached?.socketGeneration === currentGeneration) {
-      return cached
-    }
+  const cached = peekVerifiedSharedControlRuntime(shared)
+  if (cached) {
+    return cached
   }
   let statusSocket: number | undefined
   const status = await shared.request(

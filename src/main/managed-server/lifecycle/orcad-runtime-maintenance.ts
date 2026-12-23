@@ -58,6 +58,7 @@ export async function updateManagedOrcadEnvironment(
     force?: boolean
     offer?: OrcadManagedUpdateOffer
     prepareTransportRepair?: PrepareOrcadUpdateTransportRepair
+    onVerifiedRuntime?: (runtimeId: string) => void
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
   }
@@ -115,7 +116,8 @@ export async function updateManagedOrcadEnvironment(
       admitRecord,
       offer,
       checkConnection,
-      prepareTransportRepair: args.prepareTransportRepair
+      prepareTransportRepair: args.prepareTransportRepair,
+      onVerifiedRuntime: args.onVerifiedRuntime
     })
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
     if (result.outcome !== 'deferred') {
@@ -137,6 +139,7 @@ export async function runManagedOrcadUpdate(
     offer?: OrcadManagedUpdateOffer
     checkConnection?: () => void
     prepareTransportRepair?: PrepareOrcadUpdateTransportRepair
+    onVerifiedRuntime?: (runtimeId: string) => void
   }
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
@@ -173,6 +176,7 @@ export async function runManagedOrcadUpdate(
       force: args.force,
       appVersion: getAppEnvironment().getVersion(),
       admitRecord: args.admitRecord,
+      // Census can refresh the pairing for this same pinned server after offer admission.
       beforeIncumbentStop: args.checkConnection,
       beforeActivationMutation: () => {
         noteTransportRepair = args.prepareTransportRepair?.(environment.id)
@@ -248,6 +252,7 @@ export async function runManagedOrcadUpdate(
       args.checkConnection?.()
       await followLaunchedServerPort(userDataPath, environment.id)
     }
+    args.onVerifiedRuntime?.(readiness.runtimeId)
     return {
       outcome: result.outcome === 'already-active' ? 'already-current' : 'updated',
       environment: redactRuntimeEnvironment(updated),

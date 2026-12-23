@@ -1,4 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { runtimeEnvironmentConnectionPairingKey } from './runtime-environment-capability-evidence'
+import {
+  sharedControlConnections,
+  sharedControlReachedRuntime,
+  type CachedSharedControlConnection
+} from './runtime-environment-connection-caches'
 import {
   observeSharedControlStatusResponse,
   resolveVerifiedSharedControlRuntime,
@@ -34,6 +41,37 @@ function createFakeSharedControl(initial: {
     }
   }
 }
+
+it('trusts a replacement control socket only after it proves the activated runtime', async () => {
+  const id = 'managed-server'
+  const pairing = pairedRuntimeConnectionFromOffer({
+    endpoint: 'ws://localhost:5555',
+    deviceToken: 'test-token',
+    publicKeyB64: 'test-key'
+  })
+  const fake = createFakeSharedControl({ generation: 1, ready: true, runtimeId: 'incumbent' })
+  expect(sharedControlReachedRuntime(id, pairing, 'candidate')).toBeUndefined()
+  sharedControlConnections.set(id, {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: identity verification uses only readiness, socket generation, and status.get.
+    connection: fake.connection as unknown as CachedSharedControlConnection['connection'],
+    pairingKey: runtimeEnvironmentConnectionPairingKey(pairing),
+    answeredAt: () => 1
+  })
+  try {
+    await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
+    expect(sharedControlReachedRuntime(id, pairing, 'candidate')).toBe(false)
+
+    fake.setHost({ generation: 2, runtimeId: 'candidate' })
+    expect(sharedControlReachedRuntime(id, pairing, 'candidate')).toBe(false)
+    await resolveVerifiedSharedControlRuntime(fake.connection, { timeoutMs: 5_000 })
+    expect(sharedControlReachedRuntime(id, pairing, 'candidate')).toBe(true)
+    expect(
+      sharedControlReachedRuntime(id, { ...pairing, endpoint: 'ws://localhost:7777' }, 'candidate')
+    ).toBe(false)
+  } finally {
+    sharedControlConnections.delete(id)
+  }
+})
 
 describe('resolveVerifiedSharedControlRuntime', () => {
   it('returns the new host identity after a socketGeneration bump', async () => {
