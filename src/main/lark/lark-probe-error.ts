@@ -1,6 +1,7 @@
 import { LARK_CONNECT_ERRORS, type LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
 import { startSpan } from '../observability/tracer'
+import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
 import {
   isLarkAuthError,
@@ -40,7 +41,9 @@ export function reportLarkConnectError(region: LarkRegion, error: unknown, appSe
       ? message
         ? `${message} (${api.code})`
         : String(api.code)
-      : undefined
+      : error instanceof LarkEndpointOverrideError
+        ? error.message
+        : undefined
   const entry = {
     region,
     step: api?.path ?? 'connect',

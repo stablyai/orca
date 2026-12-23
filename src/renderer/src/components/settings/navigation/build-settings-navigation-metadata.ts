@@ -42,6 +42,7 @@ export function buildSettingsNavigationMetadata(
     floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
     workspaceBoardAvailable = true,
+    skillsPageAvailable = false,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
     isLinearConnected = false,
@@ -51,7 +52,9 @@ export function buildSettingsNavigationMetadata(
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
     showLocalNotifications = !isWebClient,
+    showLocalBrowserSettings = !isWebClient,
     showUpdateDelay = true,
+    showSettingsFile = false,
     showRemoteServerUpdates = false,
     repos,
     bots = [],
@@ -94,6 +97,7 @@ export function buildSettingsNavigationMetadata(
     floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
     workspaceBoardAvailable,
+    skillsPageAvailable,
     isDev,
     optInOnlyExperiments: {
       agentDashboard: showAgentDashboardExperiment
@@ -105,7 +109,9 @@ export function buildSettingsNavigationMetadata(
     promptCacheTimerEnabled,
     showZcodeCliSetup,
     showLocalNotifications,
+    showLocalBrowserSettings,
     showUpdateDelay,
+    showSettingsFile,
     showRemoteServerUpdates,
     repos,
     bots,
@@ -125,7 +131,10 @@ export function buildSettingsNavigationMetadata(
     ...buildProjectSettingsSections(options, reposById, t)
   ].map((section) => {
     const page = getSettingsPageDefinition(section.id)
-    const pageTitle = page && t(page.titleKey, page.titleDefault)
+    const pageTitle =
+      page &&
+      (page.id !== 'skills-mcp' || skillsPageAvailable) &&
+      t(page.titleKey, page.titleDefault)
     return pageTitle && pageTitle !== section.title
       ? { ...section, searchKeywords: [...(section.searchKeywords ?? []), pageTitle] }
       : section

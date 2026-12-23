@@ -48,7 +48,9 @@ export async function withoutRemovedWslMovedProjects(
   userDataPath: string
 ): Promise<WslMovedProject[]> {
   const records =
-    currentWslMoveOrchestrator()?.list() ?? (await readWslMoveOrchestratorRecords(userDataPath))
+    currentWslMoveOrchestrator()?.list() ??
+    (await readWslMoveOrchestratorRecords(userDataPath)) ??
+    []
   return filterRemovedWslMovedProjects(projects, records)
 }
 
@@ -94,11 +96,7 @@ type NewHostStore = Pick<
   | 'updateAutomations'
   | 'advanceAutomationNextRuns'
   | 'flushPendingOrThrowAsync'
->
-
-type AutomationsHere = Pick<
-  WslMoveHostAutomationPorts,
-  'listHere' | 'setHere' | 'advanceHere' | 'flushHere'
+  | 'setHostRepoCatalogSnapshot'
 >
 
 /**
@@ -117,8 +115,8 @@ export async function turnOnWslMoveRetakeAutomations(
   })
 }
 
-/** The automation writes undo used. */
-export function wslMoveAutomationsHere(store: NewHostStore): AutomationsHere {
+/** This profile's automation writes, as a re-take turns its dropped moves' copies back on. */
+export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomationPorts {
   return {
     listHere: () => store.listAutomations(),
     setHere: (updates) => {
@@ -179,8 +177,11 @@ export function releaseWslMovesForNewHostNow(
       }),
     readRegistrations: () => readWslDistroRegistrations(),
     foldersPresent: (environmentId, paths) => readWslFoldersPresent(environmentId, distro, paths),
-    adoptDistroGuid: (environmentId, distroGuid) =>
-      setWslHostDistroId(userDataPath, environmentId, distroGuid),
+    adoptDistroGuid: async (environmentId, distroGuid) => {
+      await setWslHostDistroId(userDataPath, environmentId, distroGuid)
+      // The saved catalog was the replaced distro's; the new one's next answer saves its own.
+      store.setHostRepoCatalogSnapshot(environmentId, null)
+    },
     localRowKeys: () =>
       new Set([
         ...store

@@ -68,15 +68,11 @@ function searchResultRow(path: string, cache?: DirectoryCache): TreeNode | undef
   const cachedEntry = cache
     ? getDirectoryCacheState(cache, folder)?.entries.find((entry) => entry.name === name)
     : undefined
-  return {
-    id: `${isDirectory ? 'dir' : 'file'}:${relativePath}`,
-    name,
-    relativePath,
-    depth: 0,
-    kind: isDirectory ? 'directory' : getMobileFileKind(name),
-    ...(cachedEntry?.isSymlink ? { isSymlink: true } : {}),
-    folder
-  }
+  const id = `${isDirectory ? 'dir' : 'file'}:${relativePath}`
+  const kind = isDirectory ? 'directory' : getMobileFileKind(name)
+  return cachedEntry?.isSymlink
+    ? { id, name, relativePath, depth: 0, kind, isSymlink: true, folder }
+    : { id, name, relativePath, depth: 0, kind, folder }
 }
 
 /** A workspace search's paths as rows, each naming its folder; `dir/` paths are folders. */

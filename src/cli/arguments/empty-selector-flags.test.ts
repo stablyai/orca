@@ -4,7 +4,8 @@ import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 
-// An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
+// An empty selector used to read as "flag omitted": --parent created a root item, linear create --team
+// used the parent's team while --project/--assignee left the issue without them, linear --workspace
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
@@ -39,6 +40,17 @@ describe('empty selector flags', () => {
   it.each([
     ['linear create', 'parent', ['linear', 'create'], [['title', 'Follow-up']]],
     ['linear create', 'workspace', ['linear', 'create'], [['title', 'Follow-up']]],
+    [
+      'linear create (under a parent)',
+      'team',
+      ['linear', 'create'],
+      [
+        ['title', 'Follow-up'],
+        ['parent', 'ENG-1']
+      ]
+    ],
+    ['linear create', 'project', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'assignee', ['linear', 'create'], [['title', 'Follow-up']]],
     [
       'linear status set',
       'workspace',
@@ -140,7 +152,7 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'domain',
-      ['cookie', 'set'],
+      ['browser', 'cookie', 'set'],
       [
         ['name', 'n'],
         ['value', 'v']
@@ -149,7 +161,7 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'path',
-      ['cookie', 'set'],
+      ['browser', 'cookie', 'set'],
       [
         ['name', 'n'],
         ['value', 'v']
@@ -158,24 +170,24 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'sameSite',
-      ['cookie', 'set'],
+      ['browser', 'cookie', 'set'],
       [
         ['name', 'n'],
         ['value', 'v']
       ]
     ],
-    ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
-    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    ['cookie delete', 'domain', ['browser', 'cookie', 'delete'], [['name', 'n']]],
+    ['cookie delete', 'url', ['browser', 'cookie', 'delete'], [['name', 'n']]],
     // A blank entry among --domain values used to import fewer sites than named.
-    ['cookie import', 'domain', ['cookie', 'import'], [['from', 'chrome']]],
+    ['cookie import', 'domain', ['browser', 'cookie', 'import'], [['from', 'chrome']]],
     [
       'cookie import (blank among domains)',
       'domain',
-      ['cookie', 'import'],
+      ['browser', 'cookie', 'import'],
       [['from', 'chrome']],
       `github.com${REPEATED_FLAG_SEPARATOR}`
     ],
-    ['set offline', 'state', ['set', 'offline'], []],
+    ['set offline', 'state', ['browser', 'set', 'offline'], []],
     ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']]],
     ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']], '   '],
     [
@@ -344,11 +356,11 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
-    ['snapshot', 'selector', ['snapshot'], [['page', 'page-1']]],
+    ['snapshot', 'selector', ['browser', 'snapshot'], [['page', 'page-1']]],
     [
       'wait',
       'selector',
-      ['wait'],
+      ['browser', 'wait'],
       [
         ['page', 'page-1'],
         ['timeout', '5000']
@@ -532,7 +544,7 @@ describe('empty selector flags', () => {
   it('set offline without --state still toggles', async () => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([['page', 'page-1']])
-    await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
+    await dispatch(['browser', 'set', 'offline'], { flags, client, cwd: '/tmp', json: true })
     expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
   })
 
