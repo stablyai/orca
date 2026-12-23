@@ -178,6 +178,15 @@ jobs:
         continue-on-error: true
         with: *android-native-cache
 
+      # Without its seed the app still works; the first open just downloads these files from the computer.
+      - name: Check the packaged bundle seed
+        run: |
+          expected="$(find modules/orca-mobile-web-shell/android/src/main/assets/mobile-web-seed -type f | wc -l)"
+          packaged="$(unzip -l android/app/build/outputs/bundle/release/app-release.aab | grep -c ' base/assets/mobile-web-seed/' || true)"
+          if [ "$packaged" -ne "$expected" ] || [ "$expected" -eq 0 ]; then
+            echo "::warning title=Mobile web seed::The app carries $packaged of $expected seed files."
+          fi
+
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v7
         with:

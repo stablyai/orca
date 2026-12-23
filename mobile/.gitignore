@@ -7,6 +7,8 @@ src/terminal/document/terminal-webview-document-script.generated.ts
 src/components/mermaid/mermaid-page-engine.generated.ts
 src/components/markdown/math/katex-page-style.generated.ts
 src/i18n/locales-compressed/
+modules/orca-mobile-web-shell/ios/mobile-web-seed/
+modules/orca-mobile-web-shell/android/src/main/assets/mobile-web-seed/
 .expo/
 dist/
 /android/

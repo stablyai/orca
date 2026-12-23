@@ -104,6 +104,7 @@ on:
       - '.github/workflows/mobile.yml'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
+      - 'config/scripts/build/mobile-web-app/check-mobile-web-seed.mjs'
       # Mobile typechecks run through the root compiler selection.
       - 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
       - 'config/scripts/typecheck/project-execution/bun-typecheck-cache.mjs'
@@ -374,6 +375,10 @@ jobs:
 
       - name: Check formatting
         run: pnpm format:check
+
+      # A font or image missing from the app's seed is downloaded from the computer on first open.
+      - name: Check the bundle seed the app ships
+        run: node ../config/scripts/build/mobile-web-app/check-mobile-web-seed.mjs
 
       # Run bridged recording corpus unconditionally: reject growing/unclassified divergence and changed verdicts among 103 C1 goldens. Share worker time instead of a separate skippable env-gated step.
       - name: Detect mobile test inputs

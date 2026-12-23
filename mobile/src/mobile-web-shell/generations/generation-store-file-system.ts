@@ -28,6 +28,8 @@ export type GenerationFileSystem = {
   readBytes(uri: string): Promise<Uint8Array | null>
   fileExists(uri: string): Promise<boolean>
   fileSize(uri: string): Promise<number | null>
+  // Lowercase hex, computed natively from the file so its bytes never enter JS; throws for a missing file.
+  sha256(uri: string): Promise<string>
   // Files only, with the size and mtime the listing already holds (a stat per file costs a JSI object each).
   listFiles(uri: string): Promise<readonly GenerationFileListing[]>
   // One native call: total bytes under the directory and its entry count, with no JSI object per file.
@@ -92,6 +94,9 @@ export function createExpoGenerationFileSystem(rootUri: string): GenerationFileS
     async fileSize(uri) {
       const file = new File(uri)
       return file.exists ? file.size : null
+    },
+    async sha256(uri) {
+      return new File(uri).digest('SHA-256')
     },
     async listFiles(uri) {
       const directory = new Directory(uri)

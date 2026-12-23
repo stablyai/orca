@@ -3,6 +3,7 @@ import type { MobileWebBundleAssetRead } from '../../transport/web-bundle/mobile
 import { requireStorablePath } from './generation-asset-path'
 import { joinUri } from './generation-cache-uri'
 import { listGenerationHostDirectories } from './generation-host-directories'
+import type { GenerationSeed } from './generation-seed'
 import type { ActiveGeneration } from './generation-store'
 import type { GenerationFileSystem } from './generation-store-file-system'
 
@@ -10,12 +11,13 @@ type ReusableGenerationAssets = MobileWebBundleReusableAssets & {
   copyTo(asset: MobileWebBundleAssetRead, target: string): Promise<void>
 }
 
-// This host's build first, then every other cached host's.
+// This host's build first, then every other cached host's, then the app's seed.
 export async function reusableAssetsOfHosts(
   fs: GenerationFileSystem,
   hostKey: string,
   readGeneration: (hostKey: string) => Promise<ActiveGeneration | null>,
-  kept?: ActiveGeneration
+  kept?: ActiveGeneration,
+  seed?: GenerationSeed | null
 ): Promise<ReusableGenerationAssets> {
   const others = (await listGenerationHostDirectories(fs))
     .map((host) => host.name)
@@ -27,13 +29,14 @@ export async function reusableAssetsOfHosts(
       generations.push(active)
     }
   }
-  return reusableAssetsOf(fs, generations)
+  return reusableAssetsOf(fs, generations, seed)
 }
 
 // Copy immutable, previously hash-verified assets without reading them into JS; match content so renamed assets remain reusable.
 export function reusableAssetsOf(
   fs: GenerationFileSystem,
-  generations: readonly ActiveGeneration[]
+  generations: readonly ActiveGeneration[],
+  seed?: GenerationSeed | null
 ): ReusableGenerationAssets {
   const byHash = new Map<string, { directory: string; asset: MobileWebBundleAssetRead }[]>()
   for (const generation of generations) {
@@ -68,26 +71,32 @@ export function reusableAssetsOf(
     return sources
   }
   return {
-    has: (asset) => cachedFilesOf(asset).length > 0,
+    has: (asset) => cachedFilesOf(asset).length > 0 || seed?.has(asset) === true,
     check: async (asset) => {
       for (const source of cachedFilesOf(asset)) {
         if ((await fs.fileSize(source).catch(() => null)) === asset.byteLength) {
           return true
         }
       }
-      return false
+      return (await seed?.check(asset)) === true
     },
     // Copy from this offer's snapshot while the store queue protects its surviving sources.
     copyTo: async (asset, target) => {
       let failure = new Error(
         `the cached generation no longer holds the reused asset ${asset.path}`
       )
-      for (const source of cachedFilesOf(asset)) {
+      const copies = cachedFilesOf(asset).map((source) => async () => {
+        await fs.copyFile(source, target)
+        if ((await fs.fileSize(target)) !== asset.byteLength) {
+          throw new Error(`the reused asset ${asset.path} did not copy whole`)
+        }
+      })
+      if (seed?.has(asset) === true) {
+        copies.push(() => seed.copyTo(asset, target))
+      }
+      for (const copy of copies) {
         try {
-          await fs.copyFile(source, target)
-          if ((await fs.fileSize(target)) !== asset.byteLength) {
-            throw new Error(`the reused asset ${asset.path} did not copy whole`)
-          }
+          await copy()
           return
         } catch (error) {
           await fs.delete(target)

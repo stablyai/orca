@@ -166,6 +166,15 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: bundle exec fastlane ios build_and_upload
 
+      # Without its seed the app still works; the first open just downloads these files from the computer.
+      - name: Check the packaged bundle seed
+        run: |
+          expected="$(find modules/orca-mobile-web-shell/ios/mobile-web-seed -type f | wc -l | tr -d ' ')"
+          packaged="$(unzip -l build/*.ipa | grep -cE '/OrcaMobileWebSeed\.bundle/mobile-web-seed/([0-9a-f]{64}|seed\.json)$' || true)"
+          if [ "$packaged" -ne "$expected" ] || [ "$expected" -eq 0 ]; then
+            echo "::warning title=Mobile web seed::The app carries $packaged of $expected seed files."
+          fi
+
       - name: Upload .ipa artifact
         if: always()
         uses: actions/upload-artifact@v7

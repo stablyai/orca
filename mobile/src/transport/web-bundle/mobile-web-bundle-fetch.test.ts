@@ -136,6 +136,76 @@ async function refusalOf(failed: Promise<unknown>): Promise<string | null> {
   return error instanceof MobileWebBundleFetchError ? error.refusal : null
 }
 
+const HOST_KEY = deriveHostCacheKey('host-a')
+
+/** A phone whose app ships `seed`; each entry's bytes can differ from what its name promises. */
+async function phoneWithSeed(seed: readonly { sha256: string; bytes: Uint8Array }[] | null) {
+  const fs = createFakeGenerationFileSystem()
+  const seedUri = `${fs.rootUri}/app-seed`
+  if (seed !== null) {
+    const assets = seed.map(({ sha256: hash, bytes }) => ({
+      sha256: hash,
+      byteLength: bytes.byteLength
+    }))
+    await fs.writeText(`${seedUri}/seed.json`, JSON.stringify({ assets }))
+    for (const { sha256: hash, bytes } of seed) {
+      await fs.writeBytes(`${seedUri}/${hash}`, bytes)
+    }
+  }
+  return { fs, seedUri, store: createGenerationStore({ fileSystem: fs, seedUri }) }
+}
+
+const seedEntry = (promised: string, actual = promised) => ({
+  sha256: toHex(sha256(bytesOf(promised))),
+  bytes: bytesOf(actual)
+})
+
+const windowsRead = (calls: readonly HostCall[]): string[] =>
+  calls
+    .filter((call) => call.method === 'mobileWeb.bundle.chunk')
+    .map(
+      (call) =>
+        `${String(paramField(call.params, 'path'))}@${String(paramField(call.params, 'offset'))}`
+    )
+
+// These hosts serve raw chunks and no range grid, as the oldest supported desktops do.
+describe('the seed the app ships', () => {
+  const files = { 'font.woff2': 'FONT', 'index.html': 'page' }
+  const everything = ['font.woff2@0', 'index.html@0']
+
+  it.each([
+    ['supplies an asset the manifest lists', [seedEntry('FONT')], ['index.html@0']],
+    ['is ignored for a hash the manifest does not list', [seedEntry('OLD!')], everything],
+    ['is not used when its bytes are damaged', [seedEntry('FONT', 'BAD!')], everything],
+    ['may be missing', null, everything]
+  ])('%s', async (_name, seed, expected) => {
+    const { fs, store } = await phoneWithSeed(seed)
+    const host = bundleHost(files)
+    const reusable = await store.openReusableAssets(HOST_KEY, host.manifest)
+    const fetched = await fetchMobileWebBundle({ client: host.client, reusable })
+    const active = await store.commitGeneration(
+      await store.stageGeneration(HOST_KEY, fetched, undefined, reusable)
+    )
+
+    expect(windowsRead(host.calls).sort()).toEqual(expected)
+    expect(await fs.readText(`${active.directory}/font.woff2`)).toBe('FONT')
+    expect(await fs.readText(`${active.directory}/index.html`)).toBe('page')
+  })
+
+  it('stages nothing when a seed file changes after its check', async () => {
+    const { fs, seedUri, store } = await phoneWithSeed([seedEntry('FONT')])
+    const host = bundleHost(files)
+    const reusable = await store.openReusableAssets(HOST_KEY, host.manifest)
+    const fetched = await fetchMobileWebBundle({ client: host.client, reusable })
+    await fs.writeBytes(`${seedUri}/${seedEntry('FONT').sha256}`, bytesOf('EVIL'))
+
+    await expect(store.stageGeneration(HOST_KEY, fetched, undefined, reusable)).rejects.toThrow(
+      'does not match the manifest'
+    )
+    expect(await store.readActiveGeneration(HOST_KEY)).toBeNull()
+  })
+})
+
 describe('fetchMobileWebBundle', () => {
   it('fails when a reassembled asset does not hash to the manifest entry', async () => {
     const host = bundleHost(
@@ -167,7 +237,7 @@ describe('fetchMobileWebBundle', () => {
     const hostKey = deriveHostCacheKey('host-a')
     let linkUp = false
     const host = bundleHost(
-      { 'a.txt': 'aaaaaaaa', 'b.txt': 'bb' },
+      { 'a.txt': 'aa', 'b.txt': 'bbbb' },
       {
         intercept: (call) =>
           !linkUp && paramField(call.params, 'path') === 'b.txt' ? new Error('link cut') : undefined
@@ -189,5 +259,53 @@ describe('fetchMobileWebBundle', () => {
       'mobileWeb.bundle.manifest',
       'b.txt'
     ])
+  })
+
+  it('resumes an unfinished asset by window, and refetches it whole when it does not hash', async () => {
+    const store = createGenerationStore({ fileSystem: createFakeGenerationFileSystem() })
+    const text = 'aaaabbbbccccddddeeeeffff'
+    let link: 'cut' | 'corrupt' | 'up' = 'cut'
+    const host = bundleHost(
+      { 'big.js': text },
+      {
+        intercept: (call) => {
+          if (link === 'up' || paramField(call.params, 'offset') !== 20) {
+            return undefined
+          }
+          return link === 'cut'
+            ? new Error('link cut')
+            : {
+                buildId: host.manifest.buildId,
+                path: 'big.js',
+                offset: 20,
+                assetByteLength: 24,
+                sha256: toHex(sha256(bytesOf(text))),
+                dataBase64: encodeBase64(bytesOf('XXXX')),
+                eof: true
+              }
+        }
+      }
+    )
+    const progress: { receivedBytes: number; totalBytes: number }[] = []
+    const fetchBuild = async () => {
+      host.calls.length = 0
+      progress.length = 0
+      return fetchMobileWebBundle({
+        client: host.client,
+        onProgress: (step) => progress.push(step),
+        reusable: await store.openReusableAssets(HOST_KEY, host.manifest)
+      })
+    }
+
+    await expect(fetchBuild()).rejects.toThrow('link cut')
+    link = 'corrupt'
+    expect(await refusalOf(fetchBuild())).toBe('asset-checksum-mismatch')
+    expect(windowsRead(host.calls)).toEqual(['big.js@20'])
+    expect(progress.at(0)).toMatchObject({ receivedBytes: 0, totalBytes: 4 })
+
+    link = 'up'
+    const fetched = await fetchBuild()
+    expect(windowsRead(host.calls)).toHaveLength(6)
+    expect(new TextDecoder().decode(fetched.assets.get('big.js'))).toBe(text)
   })
 })
