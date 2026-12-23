@@ -321,7 +321,8 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
         return row.loading
       },
       tryEarlySave: () => {
-        if (!row.steps) {
+        // An oversized draft can still block a reload without needing another snapshot.
+        if (!row.steps && (row.timer !== null || row.writeFailed)) {
           // A lost early reply must not block the scheduled save or next edit.
           row.backend?.startEarlyWrite?.(key, (claim) => write(row, claim))
         }

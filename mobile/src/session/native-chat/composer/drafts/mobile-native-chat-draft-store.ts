@@ -117,10 +117,10 @@ function subscribe(listener: () => void): () => void {
   return () => void listeners.delete(listener)
 }
 
-function writeDraft(
+export function setMobileNativeChatDraftText(
   target: string | MobileNativeChatDraftDestination,
   update: SetStateAction<string>,
-  kind: 'edit' | 'set' | 'seed'
+  kind: 'edit' | 'set' | 'seed' = 'set'
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   if (!destination.active) {
@@ -151,16 +151,8 @@ function writeDraft(
   }
 }
 
-export function setMobileNativeChatDraftText(
-  draftKey: string | MobileNativeChatDraftDestination,
-  update: SetStateAction<string>,
-  kind: 'set' | 'seed' = 'set'
-): void {
-  writeDraft(draftKey, update, kind)
-}
-
 export function editMobileNativeChatDraft(draftKey: string, update: SetStateAction<string>): void {
-  writeDraft(draftKey, update, 'edit')
+  setMobileNativeChatDraftText(draftKey, update, 'edit')
 }
 
 export function readMobileNativeChatDraftText(draftKey: string): string {
@@ -188,10 +180,14 @@ export function clearMobileNativeChatDraftForSend(
 }
 
 function retireTabText(scope: string): boolean {
+  const hadText = userText(scope) !== ''
   const changed = drafts.delete(scope)
   mobileNativeChatLaunchDraftSeeds.delete(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
+  if (hadText) {
+    saveMobileNativeChatDraft(scope, 'immediate', true)
+  }
   return changed
 }
 

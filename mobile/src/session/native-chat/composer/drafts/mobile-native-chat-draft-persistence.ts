@@ -161,11 +161,21 @@ function tabOf(scope: string): { workspace: Workspace; tabId: string } | null {
     : null
 }
 
+function markTextPending(workspace: Workspace, tabId: string): void {
+  if (!workspace.editedTabs.has(tabId)) {
+    workspace.editedTabs.add(tabId)
+    emitPendingInactiveWork()
+  }
+}
+
 function restore(workspace: Workspace, value: unknown): void {
   for (const [tabId, draft] of parseSavedDrafts(value)) {
     const live = workspace.retainedTabs?.has(tabId) ?? true
     if (live && !workspace.closedTabs.has(tabId)) {
       source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, draft)
+    } else if (draft.text) {
+      // A late read found text that the queued retirement still needs to remove.
+      markTextPending(workspace, tabId)
     }
   }
   workspace.retainedTabs = null
@@ -202,9 +212,8 @@ export function saveMobileNativeChatDraft(
 ): void {
   const tab = source ? tabOf(scope) : null
   if (tab) {
-    if (editedText && !tab.workspace.editedTabs.has(tab.tabId)) {
-      tab.workspace.editedTabs.add(tab.tabId)
-      emitPendingInactiveWork()
+    if (editedText) {
+      markTextPending(tab.workspace, tab.tabId)
     }
     tab.workspace.row.save(timing, editedText)
   }
@@ -227,16 +236,8 @@ export function retainSavedMobileNativeChatDrafts(
   tabIds: readonly string[]
 ): void {
   const workspace = workspaceFor(hostId, worktreeId)
-  if (workspace.row.state() === 'pending' || workspace.editedTabs.size) {
-    const retained = new Set(tabIds)
-    if (workspace.row.state() === 'pending') {
-      workspace.retainedTabs = retained
-    }
-    for (const id of workspace.editedTabs) {
-      if (!retained.has(id)) {
-        workspace.editedTabs.delete(id)
-      }
-    }
+  if (workspace.row.state() === 'pending') {
+    workspace.retainedTabs = new Set(tabIds)
   }
   workspace.row.save('immediate')
 }
@@ -244,7 +245,6 @@ export function retainSavedMobileNativeChatDrafts(
 export function closeSavedMobileNativeChatDraft(scope: string): void {
   const tab = tabOf(scope)
   if (tab) {
-    tab.workspace.editedTabs.delete(tab.tabId)
     if (tab.workspace.row.state() === 'pending') {
       tab.workspace.closedTabs.add(tab.tabId)
     }
