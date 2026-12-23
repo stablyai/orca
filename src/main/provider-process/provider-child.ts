@@ -24,6 +24,7 @@ export type ProviderChild = Pick<
     readonly watcherPid?: number
     /** Bounded Linux scope discovery before the supervised owner starts. */
     readonly ownerScopeReady?: Promise<void>
+    waitForClaudeRefresh?: () => Promise<void> | undefined
     ready?: Promise<void>
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict
