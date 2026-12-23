@@ -67,7 +67,11 @@ function answer(command: string, flags: Flags): Answer {
       const limit = Number(text(flags, 'limit') ?? world.psLimit ?? 200)
       return {
         worktrees: shown.slice(0, limit).map((row) => ({
-          ...worktreeRow(row),
+          ...worktreeRow(
+            command === 'worktree ps'
+              ? { ...row, taskFolderRoot: undefined, taskFolderMembers: undefined }
+              : row
+          ),
           agents: onHost(world.agents)
             .filter((agent) => agent.worktreeId === row.id)
             .map((agent) => ({

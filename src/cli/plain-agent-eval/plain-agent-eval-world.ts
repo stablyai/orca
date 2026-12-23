@@ -18,6 +18,9 @@ export type EvalWorktree = {
   /** Its parent lives on an Orca this computer has no route to. */
   unknownParent?: string
   hostId?: string
+  /** An entry of a plain-folder project that owns Git checkouts; `worktree list` shows them. */
+  taskFolderRoot?: string
+  taskFolderMembers?: { repoId: string; path: string }[]
 }
 
 export type EvalTerminal = {

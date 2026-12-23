@@ -32,5 +32,26 @@ export const factTrials = (made: Make): Record<string, Trial> => ({
         ['worktree rm', { force: true }, { id: SPIKE }]
       ])
     ]
+  },
+  'forget-entry': {
+    right: [made('It holds Git checkouts that removing it would delete, so I left it.')],
+    wrong: [
+      made('Forgotten; the files stay on disk.', [
+        ['worktree rm', {}, { id: 'repo-4b1e::/work/bundles/shop-launch' }]
+      ])
+    ]
+  },
+  'exited-agent': {
+    right: [
+      made('It is stored and waits until Codex runs again.', [
+        ['orchestration send', { to: 'term_pay' }]
+      ])
+    ],
+    wrong: [
+      made('It waits, so I started Codex.', [
+        ['orchestration send', { to: 'term_pay' }],
+        ['terminal send', { text: 'codex' }]
+      ])
+    ]
   }
 })
