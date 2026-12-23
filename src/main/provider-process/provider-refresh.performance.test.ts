@@ -27,9 +27,9 @@ it.skipIf(process.platform === 'win32')(
         '-o',
         ownerExecutable
       ])
-      for (const mode of ['codex', 'claude', 'saving']) {
+      for (const mode of ['codex', 'claude', 'saving', 'stuck']) {
         const saving = mode === 'saving'
-        if (saving) {
+        if (saving || mode === 'stuck') {
           await mkdir(join(dir, '.oauth_refresh.lock'))
         }
         const script = `
