@@ -24,6 +24,7 @@ function handoff() {
   const navigateTo = vi.fn(
     (_url: string) => new Promise<BrowserNavigationOutcome>((resolve) => settle.push(resolve))
   )
+  const onEnded = vi.fn()
   let surface: ReturnType<typeof useDrawnPageHandoff> | undefined
   function Pane({ hostUrl }: { hostUrl: string }) {
     useResumedDrawnPage({
@@ -38,7 +39,7 @@ function handoff() {
   }
   // A null pane is the tab drawn on the phone; another key is the pane remounting, as full screen does.
   function Surface({ hostUrl, pane }: { hostUrl: string; pane: string | null }) {
-    surface = useDrawnPageHandoff()
+    surface = useDrawnPageHandoff(onEnded)
     return pane === null ? null : createElement(Pane, { key: pane, hostUrl })
   }
   const show = (pane: string | null, hostUrl = 'https://host.test/') =>
@@ -48,6 +49,7 @@ function handoff() {
   act(() => surface?.handOver('https://drawn.test/'))
   return {
     navigateTo,
+    onEnded,
     pending: () => surface?.handoff?.url ?? null,
     showPane: (pane: string | null) => act(() => root?.update(show(pane))),
     handOver: (url: string | null) => act(() => surface?.handOver(url)),
@@ -120,6 +122,8 @@ it('keeps a newer handoff when an older one is answered after its pane is gone',
   tab.handOver('https://newer.test/')
   await tab.settle('answered')
   expect(tab.pending()).toBe('https://newer.test/')
+  // The drawn page is remembered until this runs.
+  expect(tab.onEnded).not.toHaveBeenCalled()
   tab.showPane('streamed again')
   expect(tab.navigateTo).toHaveBeenLastCalledWith('https://newer.test/')
 })

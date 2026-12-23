@@ -56,7 +56,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   }
   const { page: resume, setPage: setResume, forget: forgetDrawnPage } = useDrawnTabPage(drawnTab)
   // The drawn tab's page when the tab switched to streaming; the streamed pane sends the host page there.
-  const { handoff, handOver, endHandoff } = useDrawnPageHandoff()
+  // Until the host is there, the tab keeps its drawn page, so a tab switch in between does not lose it.
+  const { handoff, handOver, endHandoff } = useDrawnPageHandoff(forgetDrawnPage)
   // Host files, custom schemes and local addresses (which WebKit loads past the proxy) stay streamed.
   const drawable = isPhoneDrawableBrowserUrl(tab.url) && !isProxyBypassedBrowserUrl(tab.url)
   // An undrawable page streams with no drawing menu, and the menu holds the only way out of full screen.
@@ -79,7 +80,6 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const choose = (next: MobileBrowserDrawing): void => {
     if (next === 'stream' && mode !== 'stream') {
       handOver(resume.url)
-      forgetDrawnPage()
     }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
       // The streamed page is where the drawn tab picks up, and a handoff that never reached the host is out of date.
@@ -94,7 +94,6 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   // The drawn tab refused a local address; the host's page opens there instead. That page cannot be drawn, so the
   // stream has no drawing menu and with it no full-screen toggle: leave full screen rather than strand the user.
   const streamAt = (url: string): void => {
-    forgetDrawnPage()
     setResume((current) => ({ ...current, url }))
     handOver(url)
     setPicked('stream')
@@ -111,12 +110,11 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const drawnUrl = resume.url
   const onHostTunnelFailed = useCallback(
     (reason: string) => {
-      forgetDrawnPage()
       handOver(drawnUrl)
       setPicked('stream')
       onToast(failureMessage(reason))
     },
-    [drawnUrl, forgetDrawnPage, handOver, onToast]
+    [drawnUrl, handOver, onToast]
   )
   const inFullScreen = (content: React.JSX.Element): React.JSX.Element =>
     fullScreen ? (

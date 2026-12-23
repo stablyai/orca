@@ -31,25 +31,31 @@ export type DrawnPageHandoff = {
 }
 
 /** The surface's current handoff. An answer ends only the handoff it belongs to, never a newer one. */
-export function useDrawnPageHandoff(): {
+export function useDrawnPageHandoff(onEnded: () => void): {
   handoff: DrawnPageHandoff | null
   handOver: (url: string | null) => void
   endHandoff: (ended: DrawnPageHandoff) => void
 } {
   const [handoff, setHandoff] = useState<DrawnPageHandoff | null>(null)
-  const handOver = useCallback(
-    (url: string | null) =>
-      setHandoff((current) => {
-        if (url === null || current?.url === url) {
-          return url === null ? null : current
-        }
-        return { url, progress: { from: null, request: null, over: false } }
-      }),
-    []
-  )
+  // Read by answers, which can arrive between renders or after them.
+  const current = useRef<DrawnPageHandoff | null>(null)
+  const handOver = useCallback((url: string | null) => {
+    if (url === null) {
+      current.current = null
+    } else if (current.current?.url !== url) {
+      current.current = { url, progress: { from: null, request: null, over: false } }
+    }
+    setHandoff(current.current)
+  }, [])
   const endHandoff = useCallback(
-    (ended: DrawnPageHandoff) => setHandoff((current) => (current === ended ? null : current)),
-    []
+    (ended: DrawnPageHandoff) => {
+      if (current.current === ended) {
+        current.current = null
+        setHandoff(null)
+        onEnded()
+      }
+    },
+    [onEnded]
   )
   return { handoff, handOver, endHandoff }
 }
