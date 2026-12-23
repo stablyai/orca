@@ -23803,7 +23803,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Geçici hata · {{duration}} sonra yeniden deneniyor (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Geçici hata · yeniden deneniyor ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Geçici hata · yeniden deneniyor (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} kullanım sınırına ulaştı · hesap değiştiriliyor…"
+        "switchingAccounts": "{{agent}} kullanım sınırına ulaştı · hesap değiştiriliyor…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Akış boşta kalma zaman aşımı",
+        "retryReasonRequestTimedOut": "İstek zaman aşımına uğradı",
+        "retryReasonConnectionRefused": "Bağlantı reddedildi",
+        "retryReasonConnectionClosed": "Bağlantı kapatıldı",
+        "retryReasonNetworkError": "Ağ hatası"
       },
       "backgroundTasks": {
         "monitoring": "Arka plan görevleri izleniyor",
@@ -25088,9 +25094,12 @@
         "alwaysAllow": "Her zaman izin ver",
         "thisServer": "bu sunucu",
         "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
-        "notNow": "Şimdi değil",
-        "serverTitle": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
-        "serverTitlePills": "<server>{{server}}</server> üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"
+        "accessTitle": "{{server}} üzerinden botlarınıza mesaj gönderilmesine izin verilsin mi?",
+        "about": "Bu istek hakkında",
+        "aboutBody": "{{server}} üzerindeki bir ajan botlarınızdan birine mesaj gönderdi. Kararınızı bekliyor.",
+        "onceEffect": "Bu mesajı teslim et",
+        "alwaysAllowEffect": "{{server}} üzerinden gelen tüm mesajları teslim et",
+        "denyEffect": "Bu mesajı sil"
       },
       "clientAsk": {
         "declined": "Reddedildi",

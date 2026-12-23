@@ -22596,7 +22596,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…"
+        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "ストリームのアイドルタイムアウト",
+        "retryReasonRequestTimedOut": "リクエストがタイムアウトしました",
+        "retryReasonConnectionRefused": "接続が拒否されました",
+        "retryReasonConnectionClosed": "接続が閉じられました",
+        "retryReasonNetworkError": "ネットワークエラー"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",
@@ -24129,9 +24135,12 @@
         "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "notNow": "今はしない",
-        "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
-        "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
+        "accessTitle": "{{server}} からあなたのボットへのメッセージを許可しますか？",
+        "about": "このリクエストについて",
+        "aboutBody": "{{server}} の Agent があなたのボットの 1 つにメッセージを送りました。あなたの確認を待っています。",
+        "onceEffect": "このメッセージを配信",
+        "alwaysAllowEffect": "{{server}} からのメッセージをすべて配信",
+        "denyEffect": "このメッセージを破棄"
       },
       "clientAsk": {
         "declined": "拒否しました",
