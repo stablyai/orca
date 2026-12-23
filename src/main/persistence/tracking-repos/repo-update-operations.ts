@@ -24,7 +24,7 @@ import {
 
 export type RepoUpdateMutationOperations = {
   state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
-    Partial<Pick<PersistedState, 'settings' | 'projects'>>
+    Partial<Pick<PersistedState, 'settings' | 'projects' | 'projectHostSetups'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
   scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
@@ -294,7 +294,8 @@ export class RepoUpdatePersistenceOperations {
     }
     Object.assign(repo, sanitizedUpdates)
     if (becomesGit) {
-      markRepoProjectMembersAsGit(this.operations.state.projects, repo)
+      const { projects, projectHostSetups } = this.operations.state
+      markRepoProjectMembersAsGit(projects, projectHostSetups, repo)
     }
     const preservesRoutingCatalog =
       getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind

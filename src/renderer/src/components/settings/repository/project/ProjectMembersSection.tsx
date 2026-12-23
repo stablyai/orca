@@ -46,6 +46,17 @@ function defaultMemberForRepo(repo: Repo): ProjectMember {
   }
 }
 
+function currentMembers(saved: ProjectMember[] | undefined, repo: Repo): ProjectMember[] {
+  // Why: a conversion updates the repo row before the project row, and a save in between must not write Folder back.
+  return saved?.length
+    ? saved.map((member) =>
+        member.repoId === repo.id && member.kind === 'folder' && !isFolderRepo(repo)
+          ? { ...member, kind: 'git' }
+          : member
+      )
+    : [defaultMemberForRepo(repo)]
+}
+
 export function ProjectMembersSection({
   repo,
   project,
@@ -57,12 +68,7 @@ export function ProjectMembersSection({
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
-  const members = useMemo<ProjectMember[]>(() => {
-    if (project?.members && project.members.length > 0) {
-      return project.members
-    }
-    return [defaultMemberForRepo(repo)]
-  }, [project?.members, repo])
+  const members = useMemo(() => currentMembers(project?.members, repo), [project?.members, repo])
 
   const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
 
@@ -142,6 +148,7 @@ export function ProjectMembersSection({
 
   const handleBrowseFromDisk = (): void => {
     setErrorText(null)
+    setSaving(true)
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
@@ -174,6 +181,7 @@ export function ProjectMembersSection({
       .catch((error: unknown) => {
         setErrorText(errorMessage(error))
       })
+      .finally(() => setSaving(false))
   }
 
   const handleRefreshFolderRepositories = (): void => {
