@@ -255,6 +255,35 @@ it("never lets the result's limit line override a login failure the turn already
   expect(row).toBeNull()
 })
 
+it('does not unwrap a remainder that is no quota line, even behind the CLI prefix', () => {
+  // The question mark turns the rest into prose; the legacy meter has no end anchor, so
+  // only validating the whole remainder as a line keeps this from reading as a five-hour quota.
+  const row = new ClaudeUsageLimits().result(
+    {
+      ...pooledResult,
+      result:
+        "API Error: Request rejected (429) · You've hit your 5-hour limit? No, this request was overloaded."
+    },
+    JAN,
+    true,
+    null
+  )
+  expect(row).toBeNull()
+})
+
+it("reads an older gateway-labelled CLI's limit line with its reset epoch", () => {
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant(
+      'API Error: Request rejected (429) · Example Gateway: Claude Code: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)'
+    ),
+    Date.parse('2026-01-15T12:00:00.000Z')
+  )
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { resetsAt: 1768483800 * 1000 }
+  })
+})
+
 it("reads an older CLI's limit line with its reset epoch", () => {
   const row = new ClaudeUsageLimits().assistant(
     limitAssistant(`Claude AI usage limit reached|${NOW / 1000 + 7200}`),

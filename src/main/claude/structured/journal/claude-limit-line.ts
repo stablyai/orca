@@ -11,6 +11,9 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+// The whole sentence, not just its leading words: after the meter phrase the line ends or
+// states its reset. Prose like "…limit? No, this request was overloaded." must not pass.
+const HIT_LINE = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit(?: ?· ?resets .+)?$/i
 const LIMIT_METERS = new Map([
   ['session', 'five_hour'],
   ['weekly', 'seven_day'],
@@ -26,6 +29,9 @@ const LIMIT_METERS = new Map([
 const CLI_REJECTED_PREFIX = /^API Error: Request rejected \(429\) · ?/
 const LABELS_BEFORE_LINE = /^(?:[^:\n]{1,64}: ){1,3}(?=You(?:'|\u2019)ve hit your )/
 const GATEWAY_TRAILER = / \(HTTP \d{3}(?:, [^()]+)?\)$/
+// Gateway labels before a legacy quota line: the label colon run sits where the
+// "You've hit your" lookahead of LABELS_BEFORE_LINE sits for that sentence.
+const LABELS_BEFORE_LEGACY = /^(?:[^:\n]{1,64}: ){1,3}(?=Claude AI usage limit reached\|)/
 type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
 export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
   ['five_hour', '5h'],
@@ -75,22 +81,30 @@ function unwrappedLimitLine(text: string): string {
     !(
       CLI_REJECTED_PREFIX.test(trimmed) ||
       LABELS_BEFORE_LINE.test(trimmed) ||
+      LABELS_BEFORE_LEGACY.test(trimmed) ||
       GATEWAY_TRAILER.test(trimmed)
     )
   ) {
     return trimmed
   }
   const stripped = GATEWAY_TRAILER[Symbol.replace](
-    trimmed.replace(CLI_REJECTED_PREFIX, '').replace(LABELS_BEFORE_LINE, ''),
+    trimmed
+      .replace(CLI_REJECTED_PREFIX, '')
+      .replace(LABELS_BEFORE_LINE, '')
+      .replace(LABELS_BEFORE_LEGACY, ''),
     ''
   )
   return LEGACY_LIMIT.test(stripped) || hitLimitMeter(stripped) !== null ? stripped.trim() : trimmed
 }
 
-/** The meter a "You've hit your … limit" line names; null when the text is no such line. */
+/** The meter a "You've hit your … limit" line names; null when the text is no such line.
+ *  The whole text must read as the sentence: its tail is either the reset clause or nothing. */
 function hitLimitMeter(trimmed: string): string | undefined | null {
   const hit = HIT_LIMIT.exec(trimmed)?.[1]
-  return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
+  if (hit === undefined || !HIT_LINE.test(trimmed)) {
+    return null
+  }
+  return LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
