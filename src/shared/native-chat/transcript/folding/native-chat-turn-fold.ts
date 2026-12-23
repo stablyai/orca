@@ -8,7 +8,8 @@ import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/th
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
-import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
+import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
+import * as reply from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
@@ -55,6 +56,7 @@ export type NativeChatTurnFoldRow = {
   asks: boolean
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
+  replyBoundary?: boolean
   botReply?: NativeChatMessage
   quietMarker?: boolean
   /** A hook failed; it reports on the turn without ending it. */
@@ -153,12 +155,13 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
+    replyBoundary: message.blocks.length === 1 && reply.isAgentSessionReplyBoundary(message),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
       (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
       message.blocks.some(
         (block) =>
-          isAgentSessionReplyBoundaryBlock(block) ||
+          reply.isAgentSessionReplyBoundaryBlock(block) ||
           (block.type === 'text' &&
             (block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
               block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION))
@@ -327,7 +330,10 @@ export function nativeChatTurnFold({
       continue
     }
     // No-prose turns fold wholly behind the status anchor instead of leaving every command expanded.
-    if (answers.has(index) || (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))) {
+    if (
+      (answers.has(index) && !repeatedAfterBoundary(rows, index, answers)) ||
+      (row.failedHook && index > (lastWorkByTurn.get(turnKey) ?? -1))
+    ) {
       continue
     }
     foldableTurnKeys.add(turnKey)
