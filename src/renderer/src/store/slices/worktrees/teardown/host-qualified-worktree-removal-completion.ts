@@ -26,6 +26,7 @@ import { completePreservedBranchCleanup } from './complete-preserved-branch-clea
 import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
+import { PairedServerUpdateRequiredRemovalError } from '../../../../../../shared/worktree/removal/removal'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
 type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
@@ -39,11 +40,31 @@ export function remoteHostCollisionError(): Error {
   )
 }
 
+export function pairedServerUpdateRequiredForHostCollisionError(serverName?: string): Error {
+  const trimmedName = serverName?.trim()
+  return new PairedServerUpdateRequiredRemovalError(
+    trimmedName
+      ? translate(
+          'auto.store.slices.workspace.cleanup.hostCollisionUpdateNamedServer',
+          'This workspace exists on multiple hosts at the same path. Update Orca on {{server}} to remove it safely.',
+          { server: trimmedName }
+        )
+      : translate(
+          'auto.store.slices.workspace.cleanup.hostCollisionUpdateServer',
+          'This workspace exists on multiple hosts at the same path. Update Orca on the paired server to remove it safely.'
+        )
+  )
+}
+
 export async function capturePairedRemoval(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   hostId: ExecutionHostId | null,
-  worktreeId: string
+  worktreeId: string,
+  get?: WorktreeSliceGet
 ) {
+  if (!hostId) {
+    throw remoteHostCollisionError()
+  }
   const id = target.environmentId
   const registration = getRuntimeEnvironmentRegistration(id)
   const proof = await runtimeEnvironmentCapabilityProof(
@@ -54,13 +75,15 @@ export async function capturePairedRemoval(
   )
   const { pairingRevision } = proof
   if (
-    !hostId ||
-    !proof.supported ||
     pairingRevision === undefined ||
     typeof proof.runtimeId !== 'string' ||
     !proof.runtimeId.trim()
   ) {
     throw remoteHostCollisionError()
+  }
+  if (!proof.supported) {
+    const serverName = get?.().runtimeEnvironments.find((entry) => entry.id === id)?.name
+    throw pairedServerUpdateRequiredForHostCollisionError(serverName)
   }
   const revision = () =>
     resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision) ?? pairingRevision
