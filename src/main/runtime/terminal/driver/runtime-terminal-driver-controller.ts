@@ -23,6 +23,7 @@ export class RuntimeTerminalDriverController {
   private readonly current = new Map<string, RuntimeTerminalDriverState>()
   private readonly listeners = new Map<string, Set<(driver: RuntimeTerminalDriverState) => void>>()
   private readonly inputFloorClaims = new Map<string, MobileInputFloorState>()
+  private readonly desktopReclaims = new Map<string, symbol>()
 
   constructor(private readonly deps: RuntimeTerminalDriverDependencies) {}
 
@@ -62,11 +63,29 @@ export class RuntimeTerminalDriverController {
 
   clear(ptyId: string): boolean {
     this.inputFloorClaims.delete(ptyId)
+    this.desktopReclaims.delete(ptyId)
     if (!this.current.delete(ptyId)) {
       return false
     }
     this.deps.notifyChanged(ptyId, { kind: 'idle' })
     return true
+  }
+
+  cancelDesktopReclaim(ptyId: string): void {
+    this.desktopReclaims.delete(ptyId)
+  }
+
+  beginDesktopReclaim(ptyId: string): { isCurrent: () => boolean; finish: () => void } {
+    const token = Symbol('desktop-reclaim')
+    this.desktopReclaims.set(ptyId, token)
+    return {
+      isCurrent: () => this.desktopReclaims.get(ptyId) === token,
+      finish: () => {
+        if (this.desktopReclaims.get(ptyId) === token) {
+          this.desktopReclaims.delete(ptyId)
+        }
+      }
+    }
   }
 
   subscribe(ptyId: string, listener: (driver: RuntimeTerminalDriverState) => void): () => void {
@@ -115,6 +134,7 @@ export class RuntimeTerminalDriverController {
         const previousFloor = state.base
         state.committedGeneration = generation
         state.base = { kind: 'mobile', clientId }
+        this.desktopReclaims.delete(ptyId)
         await this.deps.commitMobileFloor(
           ptyId,
           clientId,

@@ -22,7 +22,7 @@ import { museSessionIdFromFilePath } from './session-scanner-muse-paths'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { readJsonObjectMembers } from '../../parsing/session-json-object'
-import { timestampMs } from '../../parsing/session-record-time'
+import { isDateTimestamp, timestampMs } from '../../parsing/session-record-time'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
 
@@ -31,15 +31,15 @@ type ParserSessionOptions = {
   executionHostPlatform?: NodeJS.Platform | null
 }
 
-type MuseDedupeState = { text: string | null; ms: number | null }
+type MuseDedupeState = { text: string | null; ms: number | null; pendingIntent: boolean }
 
 const MUSE_ENVELOPE_FIELDS = new Set(['payload_type', 'recorded_at', 'payload', 'children'])
 const MUSE_INTENT_FIELDS = new Set(['refill_blocks', 'model_messages'])
 const MUSE_SESSION_PAYLOAD_FIELDS = new Set(['event'])
 const MUSE_EVENT_FIELDS = new Set(['kind', 'prompt', 'text', 'usage', 'model'])
 
-// Convert microsecond recorded_at values to milliseconds; preserve shared parsing for smaller values and ISO strings.
-function museTimestampMs(value: unknown): number | null {
+// Keep numeric ordering for intent matching. Only calendar dates belong on the timeline.
+function museOrderingMs(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 1e14) {
     return Math.floor(value / 1000)
   }
@@ -73,20 +73,24 @@ function foldUserTurn(
   if (!text) {
     return
   }
+  const dated = timestamp !== null && isDateTimestamp(timestamp)
   if (
     skipIfDuplicate &&
     dedupe.text === text &&
     dedupe.ms !== null &&
     timestamp !== null &&
+    (dedupe.pendingIntent || (dated && isDateTimestamp(dedupe.ms))) &&
     Math.abs(timestamp - dedupe.ms) < 60_000
   ) {
+    dedupe.pendingIntent = false
     return
   }
+  dedupe.pendingIntent = !skipIfDuplicate
   dedupe.text = text
   dedupe.ms = timestamp
   accumulator.messageCount++
   accumulator.title ??= normalizeTitleText(text)
-  addSessionContent(accumulator, 'user', text, timestamp ?? undefined)
+  addSessionContent(accumulator, 'user', text, dated ? timestamp : undefined)
 }
 
 function consumeMuseIntentMembers(
@@ -134,14 +138,17 @@ function consumeMuseSessionEventMembers(
       )
       break
     case 'assistant_message_committed': {
+      dedupe.pendingIntent = false
       const text = extractString(parseOptionalMember(eventMembers, 'text'))
       if (text) {
         accumulator.messageCount++
-        addSessionContent(accumulator, 'assistant', text, recordedAtMs ?? undefined)
+        const dated = recordedAtMs !== null && isDateTimestamp(recordedAtMs)
+        addSessionContent(accumulator, 'assistant', text, dated ? recordedAtMs : undefined)
       }
       break
     }
     case 'model_completed': {
+      dedupe.pendingIntent = false
       const usage = asRecord(parseOptionalMember(eventMembers, 'usage'))
       accumulator.totalTokens +=
         numberValue(usage?.input_tokens) + numberValue(usage?.output_tokens)
@@ -182,12 +189,12 @@ function consumeMuseRecordJson(
       }
       return
     }
-    recordedAtMs = museTimestampMs(parseOptionalMember(members, 'recorded_at'))
+    recordedAtMs = museOrderingMs(parseOptionalMember(members, 'recorded_at'))
     payloadType = extractString(parseOptionalMember(members, 'payload_type'))
   } catch {
     return
   }
-  if (recordedAtMs !== null) {
+  if (recordedAtMs !== null && isDateTimestamp(recordedAtMs)) {
     updateTimeline(accumulator, recordedAtMs)
   }
   const payloadRaw = members.get('payload')
@@ -234,7 +241,7 @@ function isOversizedMuseLine(line: string): boolean {
 }
 
 function createMuseLineConsumer(accumulator: SessionAccumulator): (rawLine: string) => void {
-  const dedupe: MuseDedupeState = { text: null, ms: null }
+  const dedupe: MuseDedupeState = { text: null, ms: null, pendingIntent: false }
   let stripLeadingBom = true
   return (rawLine: string): void => {
     const line = stripLeadingBom ? withoutByteOrderMark(rawLine) : rawLine

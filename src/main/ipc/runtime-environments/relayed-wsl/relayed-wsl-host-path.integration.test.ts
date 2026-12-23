@@ -110,6 +110,7 @@ async function clientOfDesktopRelayingToItsWslHost() {
   const host = await startServer('wsl-host')
   const desktop = await startServer('windows-desktop')
   const hostPairing = pair(host, 'runtime', 'Windows desktop')
+  const openedForPerson: boolean[] = []
   const hosts: MobileDesktopRelayHosts = {
     list: () => ({
       environments: [],
@@ -118,10 +119,12 @@ async function clientOfDesktopRelayingToItsWslHost() {
       sshConnectionStates: new Map()
     }),
     isOwnWslHost: async (environmentId) => environmentId === TARGET.hostEnvironmentId,
-    resolve: async (environmentId) =>
-      environmentId === TARGET.hostEnvironmentId
+    resolve: async (environmentId, _method, _signal, _background, _audience, personAsked) => {
+      openedForPerson.push(personAsked === true)
+      return environmentId === TARGET.hostEnvironmentId
         ? { environmentId, fence: hostPairing.endpoint, pairing: hostPairing }
-        : null,
+        : null
+    },
     call: (_host, method, params) =>
       sendRemoteRuntimeRequestOnOwnSocket(
         pairedRuntimeConnectionFromOffer(hostPairing),
@@ -139,7 +142,7 @@ async function clientOfDesktopRelayingToItsWslHost() {
   const paired = pairedRuntimeConnectionFromOffer(pair(desktop, 'runtime', 'Laptop'))
   const client = relayedWslHostConnection('windows', paired)
   cleanups.push(() => closeRelayedWslHostConnection('windows'))
-  return { client, paired }
+  return { client, paired, openedForPerson }
 }
 
 it('relays a call and a stream that name the WSL host, and runs the rest on the desktop', async () => {
@@ -175,6 +178,37 @@ it('relays a call and a stream that name the WSL host, and runs the rest on the 
   await expect(streamed.promise).resolves.toBe('wsl-host')
   // It rides a binary channel, the only route a relayed terminal's input has.
   expect(watch.sendRequest).toBeDefined()
+})
+
+it.each([
+  ['a call', true],
+  ['a call', false],
+  ['a stream', true],
+  ['a stream', false]
+])('tells the desktop whether a person asked for %s: %s', async (kind, personAsked) => {
+  const { client, paired, openedForPerson } = await clientOfDesktopRelayingToItsWslHost()
+  const executionHost = relayedWslExecutionHost(TARGET)
+  if (kind === 'a call') {
+    await client.request('test.whoAnswers', undefined, 10_000, {
+      executionHost,
+      ...(personAsked ? { personAsked: true } : {})
+    })
+  } else {
+    const answered = Promise.withResolvers<void>()
+    const watch = await subscribeRelayedWslHost(paired, 'windows', executionHost, {
+      method: 'test.watchWho',
+      params: undefined,
+      timeoutMs: 10_000,
+      personAsked,
+      callbacks: {
+        onResponse: () => answered.resolve(),
+        onError: (error) => answered.reject(new Error(error.message))
+      }
+    })
+    cleanups.push(() => watch.close())
+    await answered.promise
+  }
+  expect(openedForPerson).toEqual([personAsked])
 })
 
 it('carries a relayed terminal lane both ways on a direct pairing: input up, output back', async () => {

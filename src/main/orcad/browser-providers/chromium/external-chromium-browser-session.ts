@@ -7,8 +7,10 @@ import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-tex
 import { BrowserError } from '../../../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
+  type AgentBrowserRunOptions,
   agentBrowserBatchInput,
   isAgentBrowserStaleRefError,
+  UnreadableAgentBrowserReply,
   parseAgentBrowserJsonOutput
 } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -19,8 +21,11 @@ import {
 } from '../../../browser/agent-browser/observation/agent-browser-screenshot-arguments'
 import { AGENT_BROWSER_EXEC_TIMEOUT_MS as COMMAND_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
 import { runProcess } from '@orca/process-host'
+import type { ExternalChromiumCommandBudgetOptions } from './external-chromium-command-budget'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
+
+type RunOptions = ExternalChromiumCommandBudgetOptions & AgentBrowserRunOptions
 
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const CLOSE_TIMEOUT_MS = 5_000
@@ -104,7 +109,8 @@ export class ExternalChromiumBrowserSession {
   constructor(
     private readonly agentBrowserPath: string,
     private readonly launch: ExternalChromiumLaunch,
-    private readonly statePath: string
+    private readonly statePath: string,
+    private readonly onLaunch?: (relaunched: boolean) => void
   ) {
     this.identity = createHash('sha256')
       .update(`${statePath}:${launch.provider}`)
@@ -203,16 +209,6 @@ export class ExternalChromiumBrowserSession {
     }
   }
 
-  async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
-    const tab = (await this.readTabs()).find((candidate) => candidate.tabId === agentPageId)
-    // Selecting any tab, even the active one, discards the refs of the last snapshot.
-    if (tab?.active) {
-      return { switched: false, tab }
-    }
-    await this.run(['tab', agentPageId])
-    return { switched: true, tab }
-  }
-
   async readTabs(signal?: AbortSignal): Promise<AgentBrowserTab[]> {
     return parseAgentBrowserTabs(await this.run(['tab'], { signal }))
   }
@@ -238,18 +234,14 @@ export class ExternalChromiumBrowserSession {
 
   async run(
     command: readonly string[],
-    options: {
-      timeoutMs?: number
-      signal?: AbortSignal
-      /** Raw CLI tokens: global options apply, so only for Orca-authored or passthrough lines. */
-      cliArgv?: boolean
-    } = {}
+    // Raw CLI tokens permit global options. Use only for Orca-authored or passthrough lines.
+    options: RunOptions = {}
   ): Promise<unknown> {
     const { envelope, stderr } = await this.execute(
       options.cliArgv ? [...command, '--json'] : AGENT_BROWSER_BATCH_ARGS,
       options.cliArgv ? undefined : agentBrowserBatchInput(command),
       options,
-      (stdout) => AgentBrowserEnvelope.parse(parseAgentBrowserJsonOutput(stdout, options))
+      (reply) => AgentBrowserEnvelope.parse(reply)
     )
     if (!envelope.success) {
       throw agentBrowserError(envelope.error ?? stderr)
@@ -265,8 +257,8 @@ export class ExternalChromiumBrowserSession {
     const { envelope, stderr } = await this.execute(
       [...AGENT_BROWSER_BATCH_ARGS, ...(options.bail ? ['--bail'] : [])],
       agentBrowserBatchInput(...commands),
-      options,
-      (stdout) => AgentBrowserBatch.parse(parseAgentBrowserJsonOutput(stdout, { cliArgv: true }))
+      { ...options, cliArgv: true },
+      (reply) => AgentBrowserBatch.parse(reply)
     )
     // A launch or daemon failure answers the whole batch with one envelope.
     if (!envelope.success || !envelope.data) {
@@ -278,9 +270,10 @@ export class ExternalChromiumBrowserSession {
   private async execute<T>(
     command: readonly string[],
     input: string | undefined,
-    { timeoutMs = COMMAND_TIMEOUT_MS, signal }: { timeoutMs?: number; signal?: AbortSignal },
-    read: (stdout: string) => T
+    options: RunOptions,
+    read: (reply: unknown) => T
   ): Promise<{ envelope: T; stderr: string }> {
+    const { timeoutMs = COMMAND_TIMEOUT_MS, signal, onDispatch } = options
     signal?.throwIfAborted()
     const profilePath = await this.profilePath()
     signal?.throwIfAborted()
@@ -300,6 +293,7 @@ export class ExternalChromiumBrowserSession {
       configPath,
       browserArgs: this.launch.browserArgs
     })
+    onDispatch?.()
     const result = await runProcess({
       program: this.agentBrowserPath,
       args,
@@ -313,11 +307,15 @@ export class ExternalChromiumBrowserSession {
     if (result.timedOut) {
       throw new BrowserError('browser_timeout', 'Browser command timed out.')
     }
+    if (result.stdoutTruncated) {
+      throw new UnreadableAgentBrowserReply('Browser command output exceeded the capture limit.')
+    }
     try {
-      return { envelope: read(result.stdout), stderr: result.stderr }
+      const reply = parseAgentBrowserJsonOutput(result.stdout, options, this.onLaunch)
+      return { envelope: read(reply), stderr: result.stderr }
     } catch {
       const detail = sliceAtCodeUnitLimit(result.stderr.trim() || `exit ${result.code}`, 1000)
-      throw new BrowserError('browser_error', `Browser command failed: ${detail}`)
+      throw new UnreadableAgentBrowserReply(`Browser command failed: ${detail}`)
     }
   }
 }

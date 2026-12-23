@@ -16,7 +16,10 @@ import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isAgentCapabilitiesDone } from '../feature-wall-setup-progress'
-import { useComputerUsePermissionStatus } from './use-computer-use-permission-status'
+import {
+  useComputerUsePermissionStatus,
+  type ComputerUsePermissionSetupStatus
+} from './use-computer-use-permission-status'
 
 export type AgentCapabilityInstallStatusTone =
   | 'ready'
@@ -216,11 +219,7 @@ function getComputerUseInstallStatus(
     loading: boolean
     error: string | null
   },
-  permissions: {
-    ready: boolean
-    checking: boolean
-    unavailableReason: string | null
-  },
+  permissions: ComputerUsePermissionSetupStatus,
   t: Translate = translate
 ): AgentCapabilityInstallStatus {
   const skillStatus = getSkillInstallStatus(skill, t)
@@ -234,6 +233,16 @@ function getComputerUseInstallStatus(
         'checking app access'
       ),
       tone: 'checking',
+      installed: true
+    }
+  }
+  if (permissions.failed) {
+    return {
+      label: t(
+        'auto.components.settings.ComputerUsePane.2168fa5ab0',
+        'Could not load Computer Use permissions'
+      ),
+      tone: 'error',
       installed: true
     }
   }

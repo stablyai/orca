@@ -3,6 +3,7 @@ import type {
   HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
 } from '@/lib/browser/navigation/http-link-destinations'
 import { resolveFileLinkPath } from './files/terminal-file-link-target'
+import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost } from '../../../../../shared/file-access/unc-host'
 import {
   isWindowsFileLinkHost,
@@ -50,6 +51,8 @@ type OscLinkDeps = Pick<LinkHandlerDeps, 'worktreeId' | 'worktreePath'> &
     requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
     linkActionContext?: TerminalLinkActionContext | null
     actionDestinations?: TerminalHttpLinkActionDestinations
+    /** The program on screen runs on the pane's host and puts that host's name in its file links. */
+    fileLinksNamePaneHost?: boolean
   }
 
 export function handleOscLink(
@@ -77,12 +80,15 @@ export function handleOscLink(
   const isWindows = isWindowsUserAgent()
   const workspaceUncHost =
     isWindows && !deps.runtimeEnvironmentId ? extractUncShareHost(deps.worktreePath) : null
+  const paneHostname = deps.fileLinksNamePaneHost
+    ? paneHostnameFor(linkText, deps, isWindows)
+    : null
   const target = classifyTerminalOscLinkTarget(linkText, {
     windowsPathsFirst: isWindowsFileLinkHost(cwd, deps.worktreePath),
     // Permit only the workspace's own non-WSL SMB host; WSL paths are always allowed.
     allowUncHost: false,
     allowedUncHost: workspaceUncHost,
-    localHostname: localHostnameFor(deps, isWindows)
+    localHostname: paneHostname ?? localHostnameFor(deps, isWindows)
   })
   if (target?.kind === 'url') {
     return finish(
@@ -119,6 +125,14 @@ export function handleOscLink(
   if (!file) {
     return false
   }
+  const relativeLinkPath =
+    target?.kind === 'path' &&
+    !target.link.pathText.startsWith('/') &&
+    !target.link.pathText.startsWith('\\') &&
+    !target.link.pathText.startsWith('~') &&
+    !isWindowsAbsolutePathLike(target.link.pathText)
+      ? target.link.pathText
+      : null
   return finish(
     handleTerminalFileLink(
       file.absolutePath,
@@ -127,6 +141,8 @@ export function handleOscLink(
       mouseEvent,
       {
         ...deps,
+        ...(relativeLinkPath ? { relativeLinkPath, relativeLinkCwd: cwd } : {}),
+        ...(paneHostname ? { hostFileOnly: true } : {}),
         onOpenFailure: (failure) => showFileLinkOpenFailureToast(file.absolutePath, failure)
       },
       deps.linkActionContext,
@@ -135,19 +151,29 @@ export function handleOscLink(
   )
 }
 
+// Why the link's own name: Codex keeps the hostname it started with, and SSH hosts name themselves.
+function paneHostnameFor(uri: string, deps: OscLinkDeps, isWindows: boolean): string | null {
+  const hostname = /^file:/i.test(uri) && URL.canParse(uri) ? new URL(uri).hostname : ''
+  return hostname && !isNativeWindowsPane(deps, isWindows) ? hostname : null
+}
+
 // rg and GNU ls name this machine in file URLs; SSH and runtime hosts name themselves.
 function localHostnameFor(deps: OscLinkDeps, isWindows: boolean): string | null {
   const hostname = getCachedLocalHostname()
-  if (
-    !hostname ||
-    // Why: native Windows reads file://<this PC>/share as its own SMB share, not a local root path.
-    (isWindows && !terminalPathWslDistro(deps.worktreePath, deps.wslDistro))
-  ) {
-    return null
-  }
+  return hostname && isLocalFilePane(deps) && !isNativeWindowsPane(deps, isWindows)
+    ? hostname
+    : null
+}
+
+function isLocalFilePane(deps: OscLinkDeps): boolean {
   return shouldOpenTerminalFileWithSystemDefault(
     getTerminalFileContext(deps.worktreeId, deps.worktreePath, deps.runtimeEnvironmentId)
   )
-    ? hostname
-    : null
+}
+
+// Why: native Windows reads file://<this PC>/share as its own SMB share, not a local root path.
+function isNativeWindowsPane(deps: OscLinkDeps, isWindows: boolean): boolean {
+  return (
+    isWindows && !terminalPathWslDistro(deps.worktreePath, deps.wslDistro) && isLocalFilePane(deps)
+  )
 }

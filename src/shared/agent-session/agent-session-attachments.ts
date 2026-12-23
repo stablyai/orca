@@ -42,7 +42,10 @@ export function* agentSessionAttachmentAppends(
   } while (charOffset < contentBase64.length)
 }
 
-export type AgentSessionAttachmentUploadStartResult = { uploadId: string }
+export type AgentSessionAttachmentUploadStartResult = {
+  uploadId: string
+  committed?: AgentSessionAttachmentUploadCommitResult
+}
 export type AgentSessionAttachmentUploadCommitResult = {
   path: string
   name: string
@@ -59,11 +62,11 @@ const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 /** The store's own `<upload id>/<name>` layout, whose files never change once committed. */
 export function isCommittedAgentSessionAttachmentPath(filePath: string): boolean {
   const segments = filePath.split(/[\\/]/)
-  const store = segments.lastIndexOf(AGENT_SESSION_ATTACHMENTS_DIR_NAME)
+  const store = segments.length - 3
   const name = segments[store + 2]
   return (
-    store !== -1 &&
-    store === segments.length - 3 &&
+    store >= 0 &&
+    segments[store] === AGENT_SESSION_ATTACHMENTS_DIR_NAME &&
     UPLOAD_ID.test(segments[store + 1] ?? '') &&
     !!name &&
     name !== '.upload.part'
