@@ -31,7 +31,7 @@ export const LEAF_B = '22222222-2222-4222-8222-222222222222'
 export const PTY_A = 'pty-a'
 export const PTY_B = 'pty-b'
 
-function session(split: boolean, pinned: boolean): WorkspaceSessionState {
+export function mainOwnedWorkspaceSession(split: boolean, pinned = false): WorkspaceSessionState {
   const root: TerminalPaneLayoutNode = split
     ? {
         type: 'split',
@@ -77,7 +77,8 @@ export async function setupMainOwnedWorkspace(
     awaitLocalPtyProviderStartup?: () => Promise<void>
   } = {}
 ) {
-  let current = session(opts.split === true, opts.pinned === true)
+  let mobileAutoRestoreFitMs = opts.mobileAutoRestoreFitMs ?? null
+  let current = mainOwnedWorkspaceSession(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
     current = next
@@ -91,6 +92,7 @@ export async function setupMainOwnedWorkspace(
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
+      getAllWorkspaceSessionPartitionIds: () => ['local'],
       onWorkspaceSessionWritten: (listener: (hostId: string | null) => void) => {
         written.add(listener)
         return () => written.delete(listener)
@@ -138,7 +140,12 @@ export async function setupMainOwnedWorkspace(
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({ mobileAutoRestoreFitMs: opts.mobileAutoRestoreFitMs ?? null }),
+      getSettings: () => ({ mobileAutoRestoreFitMs }),
+      updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
+        if (updates.mobileAutoRestoreFitMs !== undefined) {
+          mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
+        }
+      },
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })

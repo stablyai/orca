@@ -2,6 +2,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import {
   reviewCreatedTerminalSchema,
+  reviewTerminalAwaitsAnswerSchema,
   reviewTerminalSendAcceptedSchema,
   reviewTerminalTabsSchema
 } from './review-terminal-reply-schema'
@@ -27,6 +28,37 @@ export const reviewTerminalSendRun = bindDeferredRpcOperation(
     read: rpcResultVariant('terminal-send-accepted', reviewTerminalSendAcceptedSchema)
   })
 )
+
+// Outlasts the host's own 2 s screen read, so a slow answer still counts.
+const AWAITS_ANSWER_TIMEOUT_MS = 5_000
+
+const reviewTerminalAwaitsAnswerRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.review-agent-awaits-answer',
+    method: 'terminal.agentStatus',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-awaits-answer', reviewTerminalAwaitsAnswerSchema)
+  })
+)
+
+/** Only the host's word holds a send back: a refusal, timeout or unreadable reply lets it go. */
+export async function reviewTerminalAwaitsAnswer(
+  client: Parameters<typeof reviewTerminalAwaitsAnswerRead.request>[0],
+  terminal: string
+): Promise<boolean> {
+  try {
+    const response = await reviewTerminalAwaitsAnswerRead.request(
+      client,
+      { terminal, retryForegroundWrappers: false },
+      { timeoutMs: AWAITS_ANSWER_TIMEOUT_MS, budgetSpansConnect: true }
+    )
+    const read = reviewTerminalAwaitsAnswerRead.interpret(response)
+    return read.accepted && read.value
+  } catch {
+    return false
+  }
+}
 
 // This reader needs sendable terminal tabs; file-only and whole-snapshot readers cannot replace it.
 export const reviewTerminalListRead = bindDeferredRpcOperation(

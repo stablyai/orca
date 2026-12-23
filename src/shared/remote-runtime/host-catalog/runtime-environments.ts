@@ -88,6 +88,7 @@ export function createEnvironmentFromPairingOffer(args: {
   now: number
   offer: PairingOffer
   runtimeId?: string | null
+  hostPlatform?: NodeJS.Platform
   source?: RuntimeEnvironmentSource
   connectionDependency?: 'ssh-tunnel'
 }): KnownRuntimeEnvironment {
@@ -101,6 +102,7 @@ export function createEnvironmentFromPairingOffer(args: {
     ...(args.offer.pairedDeviceId ? { pairedDeviceId: args.offer.pairedDeviceId } : {}),
     lastUsedAt: null,
     runtimeId: args.runtimeId ?? null,
+    ...(args.hostPlatform ? { hostPlatform: args.hostPlatform } : {}),
     ...(args.source ? { source: args.source } : {}),
     ...(args.connectionDependency ? { connectionDependency: args.connectionDependency } : {}),
     endpoints: [
@@ -162,6 +164,13 @@ export function isDirectUserPairedRuntimeEnvironment(
     environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
     environment.endpoints[0]
   return endpoint !== undefined && !isRuntimeRelayEndpoint(endpoint.endpoint)
+}
+
+export function canRecheckPairedRuntimeOnSend(environment: PublicKnownRuntimeEnvironment): boolean {
+  return (
+    environment.connectionDependency !== 'ssh-tunnel' &&
+    isDirectUserPairedRuntimeEnvironment(environment)
+  )
 }
 
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */

@@ -1,45 +1,26 @@
-import { useContext } from 'react'
-import {
-  waitRowLabel,
-  waitRowState,
-  waitRowTime
-} from '../../../../../../src/shared/automations/automation-chat-row'
-import { sayAutomationRunEnglish } from '../../../../../../src/shared/automations/automation-run-row-words'
-import { useNow } from '../../../../hooks/use-now'
-import {
-  MobileNativeChatBotIdentityContext,
-  MobileNativeChatBotWaitsContext
-} from '../../mobile-native-chat-bot-identity'
-import { Pressable, Text, View, StyleSheet } from 'react-native'
-import {
-  Bot,
-  Brain,
-  ChevronRight,
-  ListTodo,
-  Notebook,
-  Send,
-  Wrench,
-  Zap
-} from 'lucide-react-native'
+import { useState, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { Bot, Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react-native'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
 } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileBotUpdateGroup } from '../projection/mobile-bot-update-groups'
-import {
-  chatMetaType,
-  chatRowType,
-  scaledTranscriptGlyphSize,
-  TRANSCRIPT_GLYPH_SLOT,
-  PREVIEW_MAX_SCALE,
-  TRANSCRIPT_TEXT_INDENT,
-  TRANSCRIPT_CHEVRON_SIZE
-} from './mobile-native-chat-message-styles'
-import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
+import { mobileBotUpdateSummary } from '../projection/mobile-bot-update-summary'
+import { MobileAgentMessageSenderMark } from '../agent-messages/MobileAgentMessageSenderMark'
+import { useMobileAgentMessageView } from '../agent-messages/mobile-agent-message-context'
+import { MAIL_TILE_LOGO } from '../agent-messages/MobileAgentMailRow'
+import { MobileAutomationMark } from '../MobileAutomationMark'
+import { MobileNativeChatNotificationRow } from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatEventSheet } from './MobileNativeChatEventSheet'
+import { MobileBotRunsSheet } from './MobileBotRunsSheet'
 import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTime'
 
 const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
@@ -52,91 +33,141 @@ const icons: Record<NativeChatBotUpdateMark, typeof Bot> = {
   tool: Wrench
 }
 
+/** The group's one glyph: what its updates have in common, else the newest one's. */
+function leadMark(group: MobileBotUpdateGroup, t: Translate): NativeChatBotUpdateMark {
+  const marks = new Set(group.updates.map((row) => nativeChatBotUpdateLine(row, t).mark))
+  return marks.size === 1 ? [...marks][0]! : nativeChatBotUpdateLine(group.updates.at(-1)!, t).mark
+}
+
+function UpdateMark({ row, mark }: { row: NativeChatMessage; mark: NativeChatBotUpdateMark }) {
+  const colors = useMobileColors()
+  const sender = mark === 'agent' && row.from ? agentMessagePrimarySender(row.from) : undefined
+  const view = useMobileAgentMessageView(sender, sender ? row.agentStartDispatchId : undefined)
+  if (sender) {
+    return (
+      <MobileAgentMessageSenderMark
+        agentType={view.agentType}
+        sender={sender}
+        dispatchId={row.agentStartDispatchId}
+      />
+    )
+  }
+  const Icon = icons[mark]
+  return <Icon size={MAIL_TILE_LOGO} color={colors.textMuted} strokeWidth={2} />
+}
+
+/** Updates that arrived together, on one line: who they came from, how many, and whether
+ *  any run didn't finish. Tapping opens them in a sheet, so the chat never grows under the reader. */
 export function MobileBotUpdateGroupRow({
   group,
-  open,
-  onToggle,
+  renderMember,
   fontScale
 }: {
   group: MobileBotUpdateGroup
-  open: boolean
-  onToggle: () => void
+  /** A member as the chat draws it, for a sheet of updates that aren't an automation's runs. */
+  renderMember: (row: NativeChatMessage, stamped: boolean) => ReactNode
   fontScale: number
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const latest = group.updates.at(-1)!
-  const bot = useContext(MobileNativeChatBotIdentityContext)
-  const waits = useContext(MobileNativeChatBotWaitsContext)
-  const now = useNow(
-    60_000,
-    !latest.savedWaitEnded && latest.automationSaved?.automation.once?.by !== undefined
-  )
-  const wait = waitRowState(latest, bot?.cancelledWaits, now, waits)
-  const time = useMobileNativeChatMessageTimeLabel(
-    wait ? waitRowTime(wait, latest.timestamp) : latest.timestamp,
-    true
-  )
-  const { sender, line, mark } = nativeChatBotUpdateLine(latest, t)
-  const Icon = icons[mark]
-  const preview = (wait ? [waitRowLabel(wait, sayAutomationRunEnglish), sender] : [sender, line])
-    .filter(Boolean)
-    .join(' · ')
-  const count = group.updates.reduce((n, row) => n + 1 + (row.mergedEvents?.length ?? 0), 0)
-  const label = t('components.native-chat.botFold.count', '{{count}} updates', { count })
-  const words = chatRowType(fontScale)
+  const styles = useThemedStyles(stylesSheet)
+  const [open, setOpen] = useState(false)
+  const newest = group.updates.at(-1)!
+  const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
+  const time = useMobileNativeChatMessageTimeLabel(newest.timestamp, true)
+  const summary = mobileBotUpdateSummary(group, t)
+  const line =
+    summary.kind === 'automation'
+      ? {
+          leading: <MobileAutomationMark mark={summary.mark} />,
+          title: summary.name,
+          preview: t('components.native-chat.botFold.ranTimes', 'Ran {{count}} times', {
+            count: summary.runs
+          })
+        }
+      : summary.kind === 'agent'
+        ? {
+            leading: <UpdateMark row={newest} mark="agent" />,
+            title: summary.name,
+            preview: t('components.native-chat.botFold.messages', '{{count}} messages', {
+              count: summary.count
+            })
+          }
+        : {
+            leading: <UpdateMark row={newest} mark={leadMark(group, t)} />,
+            title: t('components.native-chat.botFold.count', '{{count}} updates', {
+              count: summary.count
+            })
+          }
+  const warning =
+    summary.kind !== 'agent' && summary.unfinished > 0
+      ? t('components.native-chat.botFold.didNotFinish', "{{count}} didn't finish", {
+          count: summary.unfinished
+        })
+      : null
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={[label, !open && preview, time?.full].filter(Boolean).join(', ')}
-      onPress={onToggle}
-      style={({ pressed }) => [styles.header, pressed && pressedStyle]}
-    >
-      <View style={styles.icon}>
-        <Icon size={scaledTranscriptGlyphSize(fontScale)} color={colors.textMuted} />
-      </View>
-      <Text numberOfLines={1} style={[styles.title, words]}>
-        {label}
-      </Text>
-      <View style={open ? styles.open : undefined}>
-        <ChevronRight size={TRANSCRIPT_CHEVRON_SIZE * fontScale} color={colors.textMuted} />
-      </View>
-      <Text numberOfLines={1} style={[styles.preview, words]}>
-        {open || fontScale >= PREVIEW_MAX_SCALE ? null : preview}
-      </Text>
-      {time ? <Text style={[styles.time, chatMetaType(fontScale)]}>{time.short}</Text> : null}
-    </Pressable>
+    <View style={styles.row}>
+      <MobileNativeChatNotificationRow
+        {...line}
+        warning={warning}
+        onPress={() => setOpen(true)}
+        accessibilityLabel={[line.title, line.preview, warning, since?.full, time?.full]
+          .filter(Boolean)
+          .join(', ')}
+        fontScale={fontScale}
+        testID="bot-update-group"
+      />
+      {open && summary.kind === 'automation' ? (
+        <MobileBotRunsSheet
+          group={group}
+          name={summary.name}
+          renderMember={(row) => renderMember(row, false)}
+          onClose={() => setOpen(false)}
+          fontScale={fontScale}
+        />
+      ) : open ? (
+        <MobileBotUpdateSheet group={group} title={line.title} onClose={() => setOpen(false)}>
+          {group.updates.map((member) => (
+            <View key={member.id}>{renderMember(member, true)}</View>
+          ))}
+        </MobileBotUpdateSheet>
+      ) : null}
+    </View>
   )
 }
 
-export const stylesSheet = themedStyleSheet((colors) => ({
-  header: {
-    paddingHorizontal: spacing.lg,
-    // A 44 pt target that still lays out on the rows' 32 pt pitch.
-    paddingVertical: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP / 2 + spacing.xsm,
-    marginVertical: -spacing.xsm,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xsm
-  },
-  icon: {
-    width: TRANSCRIPT_GLYPH_SLOT,
-    alignItems: 'center',
-    marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
-  },
-  title: { flexShrink: 1, color: colors.textPrimary, fontWeight: '500' },
-  preview: { flex: 1, minWidth: 0, color: colors.textMuted },
-  time: { fontVariant: ['tabular-nums'], color: colors.textMuted },
-  open: { transform: [{ rotate: '90deg' }] },
-  rail: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: spacing.sm,
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: colors.textMuted
-  }
+/** Every update in the group, in a sheet that scrolls, so a long group never fills the chat. */
+function MobileBotUpdateSheet({
+  group,
+  title,
+  onClose,
+  children
+}: {
+  group: MobileBotUpdateGroup
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const t = useMobileTranslation()
+  const [visible, setVisible] = useState(true)
+  const time = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
+  return (
+    <MobileNativeChatEventSheet
+      visible={visible}
+      onClose={() => setVisible(false)}
+      onAfterClose={onClose}
+      title={title}
+      subtitle={
+        time
+          ? t('components.native-chat.botFold.since', 'since {{time}}', { time: time.short })
+          : undefined
+      }
+    >
+      {/* Rows bring the transcript's own 16 pt edge; the sheet's is already there. */}
+      <View style={{ marginHorizontal: -spacing.lg, gap: spacing.md }}>{children}</View>
+    </MobileNativeChatEventSheet>
+  )
+}
+
+const stylesSheet = themedStyleSheet(() => ({
+  row: { paddingHorizontal: spacing.lg }
 }))

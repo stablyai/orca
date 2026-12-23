@@ -19,6 +19,8 @@ export type IpynbCell = {
   source: string
   executionCount: number | null
   outputs: IpynbOutput[]
+  editable: boolean
+  deletable: boolean
   /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
   attachments?: Record<string, unknown>
 }
@@ -53,6 +55,15 @@ const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
+export function collapseCarriageReturns(text: string): string {
+  if (!text.includes('\r')) {
+    return text
+  }
+  // Why: the lookbehinds keep both passes linear; `^` with `m` would also restart after every U+2028/U+2029.
+  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
 }
 
 export function isVisibleIpynbCell(
@@ -136,7 +147,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: concatIpynbMultilineString(rawOutput.text)
+      text: collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
     }
   }
 
@@ -168,6 +179,7 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
         .map(parseIpynbOutput)
         .filter((output): output is IpynbOutput => output !== null)
     : []
+  const metadata = isRecord(rawCell.metadata) ? rawCell.metadata : null
 
   return {
     id: typeof rawCell.id === 'string' ? rawCell.id : null,
@@ -176,6 +188,8 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     source: concatIpynbMultilineString(rawCell.source),
     executionCount: typeof rawCell.execution_count === 'number' ? rawCell.execution_count : null,
     outputs,
+    editable: metadata?.editable !== false,
+    deletable: metadata?.deletable !== false,
     ...(isRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
   }
 }

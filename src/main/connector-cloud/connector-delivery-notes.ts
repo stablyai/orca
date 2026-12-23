@@ -1,6 +1,6 @@
 // Orca's note after a delivered message: a bare mention's or a mention's and its thread's, and the
 // turn's automations.
-import { isThreadPost } from '../../shared/connector-asker-prompt'
+import { isThreadPost, type ConnectorMessageTiming } from '../../shared/connector-asker-prompt'
 import type { RequestDelivery } from './connector-deliveries'
 import type { TurnAutomations } from './connector-turn-automations'
 import { byPerson } from './connector-thread-mute'
@@ -48,4 +48,17 @@ export function deliveryNote(
     inTurn?.note ?? null
   ].filter((note): note is string => note !== null)
   return notes.length === 0 ? {} : { note: notes.join('\n\n') }
+}
+
+export function sentTiming(
+  delivery: { askedAt?: number; expiresAt: number },
+  msLeft: (expiresAt: number) => number
+): { sent?: ConnectorMessageTiming } {
+  if (delivery.askedAt === undefined) {
+    return {}
+  }
+  const cloudNow = delivery.expiresAt - msLeft(delivery.expiresAt)
+  return {
+    sent: { askedAt: delivery.askedAt, waitedMs: Math.max(0, cloudNow - delivery.askedAt) }
+  }
 }
