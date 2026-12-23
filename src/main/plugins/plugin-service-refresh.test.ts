@@ -111,14 +111,18 @@ function createRuntimeDelegate(): PluginRuntimeDelegate {
 
 function createFakeWorkerFactory(): {
   factory: PluginWorkerFactory
-  deliverEvent: ReturnType<typeof vi.fn>
+  deliveries: unknown[]
 } {
-  const deliverEvent = vi.fn()
+  const deliveries: unknown[] = []
   const factory: PluginWorkerFactory = async () => {
     const handle: PluginWorkerHandle = {
       commands: [],
       invokeCommand: async () => undefined,
-      deliverEvent,
+      deliverEvent(event, payload, canDeliver) {
+        if (canDeliver()) {
+          deliveries.push({ event, payload })
+        }
+      },
       requestFromPanel: async () => undefined,
       runHook: async () => undefined,
       notifyDataChanged: () => undefined,
@@ -130,7 +134,7 @@ function createFakeWorkerFactory(): {
     }
     return handle
   }
-  return { factory, deliverEvent }
+  return { factory, deliveries }
 }
 
 function pauseNextContentPackReconcile(service: PluginService): {
@@ -224,7 +228,7 @@ describe('PluginService refresh approval continuity', () => {
   ] as const)(
     'keeps an already-reconciled approved %s plugin active during %s()',
     async (kind, trigger) => {
-      const { factory, deliverEvent } = createFakeWorkerFactory()
+      const { factory, deliveries } = createFakeWorkerFactory()
       const { service, pluginKey } = await approvedServiceFactories[kind](factory)
 
       const { entered, release } = pauseNextContentPackReconcile(service)
@@ -234,7 +238,9 @@ describe('PluginService refresh approval continuity', () => {
         expect(await storageGet(service, pluginKey)).toEqual({ ok: true, value: { value: null } })
         service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
         await vi.waitFor(() =>
-          expect(deliverEvent).toHaveBeenCalledWith('agent.status.changed', AGENT_STATUS_PAYLOAD)
+          expect(deliveries).toEqual([
+            { event: 'agent.status.changed', payload: AGENT_STATUS_PAYLOAD }
+          ])
         )
       } finally {
         release()

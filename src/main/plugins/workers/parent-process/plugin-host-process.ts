@@ -267,12 +267,12 @@ export async function startPluginWorker(
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))
       }
     },
-    deliverEvent(event, payload) {
+    deliverEvent(event, payload, canDeliver) {
       if (exited || disposed) {
         return
       }
       lastActivityAt = Date.now()
-      events.deliver(event, payload)
+      events.deliver(event, payload, canDeliver)
     },
     lastActivityAt: () => lastActivityAt,
     inFlightCount: () => pendingCommands.size + events.inFlightCount(),

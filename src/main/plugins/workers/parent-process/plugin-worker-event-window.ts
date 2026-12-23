@@ -14,9 +14,13 @@ export function createPluginWorkerEventWindow(options: {
   kill: (reason: string) => void
 }) {
   const inFlight = new Map<number, ReturnType<typeof setTimeout>>()
-  const queued: { event: PluginEventName; payload: unknown }[] = []
+  const queued: { event: PluginEventName; payload: unknown; canDeliver: () => boolean }[] = []
 
-  function send(event: PluginEventName, payload: unknown): void {
+  function send(event: PluginEventName, payload: unknown, canDeliver: () => boolean): void {
+    // Consent can change during activation or while waiting for an acknowledgement.
+    if (!canDeliver()) {
+      return
+    }
     const id = options.nextId()
     const timer = setTimeout(() => {
       inFlight.delete(id)
@@ -32,16 +36,16 @@ export function createPluginWorkerEventWindow(options: {
       if (!next) {
         return
       }
-      send(next.event, next.payload)
+      send(next.event, next.payload, next.canDeliver)
     }
   }
 
   return {
-    deliver(event: PluginEventName, payload: unknown): void {
+    deliver(event: PluginEventName, payload: unknown, canDeliver: () => boolean): void {
       if (queued.length === 0 && inFlight.size < PLUGIN_WORKER_MAX_IN_FLIGHT_EVENTS) {
-        send(event, payload)
+        send(event, payload, canDeliver)
       } else if (queued.length < PLUGIN_WORKER_MAX_QUEUED_EVENTS) {
-        queued.push({ event, payload })
+        queued.push({ event, payload, canDeliver })
       } else {
         options.kill('exceeded the pending event limit')
       }

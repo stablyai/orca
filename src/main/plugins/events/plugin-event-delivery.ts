@@ -68,10 +68,18 @@ export async function deliverPluginEventToWorker(
   plugin: ValidDiscoveredPlugin,
   event: PluginEventName,
   projectedPayload: unknown,
-  context: Pick<PluginEventDeliveryContext, 'ensureWorker'>
+  context: Pick<
+    PluginEventDeliveryContext,
+    'ensureWorker' | 'isRuntimeApproved' | 'grantedCapabilities'
+  >
 ): Promise<void> {
   const handle = await context.ensureWorker(plugin)
-  handle.deliverEvent(event, projectedPayload)
+  const { isRuntimeApproved, grantedCapabilities } = context
+  handle.deliverEvent(
+    event,
+    projectedPayload,
+    () => pluginEventSkipReason(plugin, event, { isRuntimeApproved, grantedCapabilities }) === null
+  )
 }
 
 /** Delivers only to plugins whose manifest subscribes and whose grant covers the event's domain. */

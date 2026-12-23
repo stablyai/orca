@@ -63,7 +63,7 @@ describe('startPluginWorker event delivery', () => {
     const { handle, child, deliveries } = await startReadyWorker()
     // IPC acks arrive on a later turn, so a synchronous burst is fully sent before any can land.
     for (let index = 0; index < 300; index++) {
-      handle.deliverEvent('agent.status.changed', index)
+      handle.deliverEvent('agent.status.changed', index, () => true)
     }
     for (let acked = 0; acked < deliveries().length; acked++) {
       child.emit('message', pluginResult(deliveries()[acked].id, null))
@@ -76,11 +76,32 @@ describe('startPluginWorker event delivery', () => {
     expect(handle.inFlightCount()).toBe(0)
   })
 
+  it('skips a revoked notice without blocking the next authorized event', async () => {
+    const { handle, child, deliveries } = await startReadyWorker()
+    for (let index = 0; index < 100; index++) {
+      handle.deliverEvent('agent.status.changed', index, () => true)
+    }
+    let approved = true
+    handle.deliverEvent('agent.history.changed', {}, () => approved)
+    handle.deliverEvent('agent.status.changed', 'next', () => true)
+    approved = false
+
+    for (let index = 0; index < deliveries().length; index++) {
+      child.emit('message', pluginResult(deliveries()[index].id, null))
+    }
+    expect(
+      deliveries()
+        .slice(100)
+        .map((request) => request.params)
+    ).toEqual([{ event: 'agent.status.changed', payload: 'next' }])
+    expect(handle.inFlightCount()).toBe(0)
+  })
+
   it('drops queued events once dispose starts, so none runs after shutdown', async () => {
     const { handle, child, deliveries } = await startReadyWorker()
     // Fill the in-flight window and leave the rest queued.
     for (let index = 0; index < 100; index++) {
-      handle.deliverEvent('agent.status.changed', index)
+      handle.deliverEvent('agent.status.changed', index, () => true)
     }
     const sentBeforeDispose = child.sent.length
     const disposing = handle.dispose()
@@ -100,7 +121,7 @@ describe('startPluginWorker event delivery', () => {
   it('kills a worker whose unacknowledged backlog passes the queue bound', async () => {
     const { handle, child, lines } = await startReadyWorker()
     for (let index = 0; index < 2_000; index++) {
-      handle.deliverEvent('agent.status.changed', index)
+      handle.deliverEvent('agent.status.changed', index, () => true)
     }
 
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
