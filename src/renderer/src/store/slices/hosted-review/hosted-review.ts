@@ -174,7 +174,13 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           const args = hostedReviewBranchLookupArgs(branch, options)
           const { review, readOutcome } = await requestHostedReviewForBranch(
             target,
-            { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
+            {
+              repo: repo?.id ?? options?.repoId ?? repoPath,
+              repoPath,
+              ...args,
+              // The user's Refresh may start the host's stopped WSL distro; a poll never does (E9).
+              ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+            },
             { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
             options?.background
           )

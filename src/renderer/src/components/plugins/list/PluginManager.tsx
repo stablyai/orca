@@ -5,7 +5,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { PluginCatalogLayout, type PluginCatalogFilter } from './PluginCatalogLayout'
 import { PluginListGroup } from './PluginListGroup'
-import { matchesPluginSearch, type PluginListEntry } from './plugin-list-entries'
+import { isCatalogInstall, matchesPluginSearch, type PluginListEntry } from './plugin-list-entries'
 import { usePluginManagerEntries } from './use-plugin-manager-entries'
 import type { InstalledRowHandlers } from './PluginManagerRows'
 import { PluginMarketplaceSourceDialog } from '../dialogs/PluginMarketplaceSourceDialog'
@@ -138,7 +138,7 @@ export function PluginManager({
   const filterSize = pluginFilterSize(listFilter)
   const narrowed = Boolean(query) || filterSize > 0
   const matches = (entry: PluginListEntry): boolean =>
-    matchesPluginSearch(entry, query) && matchesPluginFilter(entry, listFilter)
+    matchesPluginSearch(entry, query, t) && matchesPluginFilter(entry, listFilter)
   const installed = entries.installed.filter(matches)
   const updates = entries.installed.filter((entry) => entry.updateVersion)
   // Why: once the last update lands the Updates filter is gone, so the list falls back to Installed.
@@ -147,8 +147,11 @@ export function PluginManager({
   const visibleInstalled = filter === 'updates' ? updates.filter(matches) : installed
   const listedInCatalog = (entry: PluginListEntry): boolean =>
     catalog.sources.some((source) => source.id === entry.listing?.marketplaceSourceId)
-  // Why: dev folders, local installs and bundled plugins have no catalog card to carry their switch.
-  const uncataloged = catalog.loading ? [] : installed.filter((entry) => !listedInCatalog(entry))
+  // Why: dev folders and local installs have no catalog card to carry their switch; catalog and
+  // bundled installs wait for the catalog to load, so none moves from here into a card later.
+  const uncataloged = installed.filter((entry) =>
+    catalog.loading ? !isCatalogInstall(entry) : !listedInCatalog(entry)
+  )
   const browsing = !openKey && (filter === 'all' || filter === 'available')
   const updateDialog = usePluginUpdateDialog()
   const rowHandlers: InstalledRowHandlers = {
@@ -191,7 +194,7 @@ export function PluginManager({
   const everythingInstalled =
     filter === 'available' &&
     !narrowed &&
-    !browse.onlyNew &&
+    !browse.highlight &&
     resultsReady &&
     !catalog.error &&
     catalog.sources.length > 0 &&
@@ -377,18 +380,17 @@ export function PluginManager({
           <PluginAllInstalled onShowInstalled={() => setTab('installed')} />
         ) : browsing ? (
           <div className="@container/plugin-catalog space-y-8">
-            {!narrowed && !browse.onlyNew && !catalog.loading && installedReady ? (
+            {!narrowed && !browse.highlight && !catalog.loading && installedReady ? (
               <PluginCatalogHighlights
                 entries={allEntries}
                 orcaVersion={orcaVersion}
                 cardHandlers={cardHandlers}
                 onSeeAll={browse.seeAll}
                 onSeeThemes={browse.seeThemes}
-                onSeeNew={browse.seeNew}
               />
             ) : null}
             {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
-            {(filter === 'all' && !browse.onlyNew) || !installedReady ? installedGroup : null}
+            {(filter === 'all' && !browse.highlight) || !installedReady ? installedGroup : null}
             {filter === 'available' && !installedReady ? null : (
               <PluginBrowseAll
                 browse={browse}

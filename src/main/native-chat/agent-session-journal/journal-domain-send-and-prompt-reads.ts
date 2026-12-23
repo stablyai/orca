@@ -146,9 +146,11 @@ export function readJournalDomainOperationSent(
 ): boolean {
   return (
     scope.db
-      .prepare(`SELECT 1 FROM journal_submission_attempts WHERE session_id=? AND epoch=? AND current=1
-      AND (message_id=? OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.queuedMessageId') END)=?) LIMIT 1`)
-      .get(...scope.prefix, operationId, operationId) !== undefined
+      .prepare(`SELECT 1 FROM journal_submission_attempts
+      WHERE session_id=? AND epoch=? AND current=1 AND message_id=?
+      UNION ALL SELECT 1 FROM journal_submission_attempts
+      WHERE session_id=? AND epoch=? AND current=1 AND ${SEND_QUEUED_CARD_SQL}=? LIMIT 1`)
+      .get(...scope.prefix, operationId, ...scope.prefix, operationId) !== undefined
   )
 }
 

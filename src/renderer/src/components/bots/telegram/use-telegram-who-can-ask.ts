@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import { botMemberSource, type Bot, type BotTelegramLink } from '../../../../../shared/bot-types'
+import { telegramPeopleFound } from '../../../../../shared/bots/bot-people-found'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { telegramCardFace } from './bot-telegram-card-face'
@@ -32,20 +33,7 @@ export function useTelegramWhoCanAsk(bot: Bot, link: BotTelegramLink): BotWhoCan
           telegramBotId: link.telegramBotId,
           query
         })
-        if (!res.ok) {
-          return res
-        }
-        return {
-          ok: true,
-          value: {
-            members: res.value.people.map((p) => ({
-              id: p.userId,
-              name: p.name,
-              ...(p.username ? { handle: `@${p.username.replace(/^@+/, '')}` } : {})
-            })),
-            complete: true
-          }
-        }
+        return res.ok ? { ok: true, value: telegramPeopleFound(res.value) } : res
       },
       errorMessage: () =>
         t('bots.telegram.whoCanAsk.loadFailed', 'Could not load people from Telegram. Try again.'),

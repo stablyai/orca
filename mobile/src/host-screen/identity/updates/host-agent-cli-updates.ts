@@ -15,6 +15,7 @@ import {
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
 import {
+  checkUnansweredRun,
   clearHostUpdateEventState,
   dropActiveOwnRun,
   followLostRuns,
@@ -116,10 +117,10 @@ function checkEntry(
   entry: HostEntry,
   client: RpcClient,
   force: boolean,
-  queuedAttempt?: CheckAttempt
+  attempt: CheckAttempt = { phase: 'queued' }
 ): InFlightCheck {
   if (entries.get(hostId) !== entry) {
-    return { promise: Promise.resolve(), attempt: queuedAttempt ?? { failed: false } }
+    return { promise: Promise.resolve(), attempt }
   }
   entry.client = client
   if (entry.events.unanswered.size > 0) {
@@ -135,7 +136,6 @@ function checkEntry(
       return entry.check
     }
     if (!entry.forced) {
-      const attempt = queuedAttempt ?? { failed: false }
       const promise = entry.check.promise.then(() => {
         entry.forced = null
         return checkEntry(hostId, entry, entry.client ?? client, true, attempt).promise
@@ -145,9 +145,9 @@ function checkEntry(
     return entry.forced
   }
   if (!force && Date.now() - entry.checkedAt < CHECK_REUSE_MS) {
-    return { promise: Promise.resolve(), attempt: queuedAttempt ?? { failed: false } }
+    return { promise: Promise.resolve(), attempt }
   }
-  const attempt = queuedAttempt ?? { failed: false }
+  attempt.phase = 'reading'
   const sentClock = Date.now()
   entry.checkedAt = sentClock
   const sentAt = entry.revision
@@ -160,6 +160,7 @@ function checkEntry(
     )
     .then((reply) => {
       const answer = agentCliUpdatesCheck.interpret(reply)
+      attempt.phase = 'succeeded'
       const { updates, channelLags } = filterStaleCheckAnswer(answer, entry.updatedAt, sentAt)
       if (settleLostRunsAfterCheck(entry.events.unanswered, lost, answer.current, sentClock)) {
         stopFollowingLostRuns(entry.events)
@@ -170,7 +171,10 @@ function checkEntry(
     })
     .catch(() => {
       entry.checkedAt = 0
-      attempt.failed = true
+      attempt.phase = 'failed'
+      if (attempt.retryOnFailure) {
+        attempt.retry = checkEntry(hostId, entry, entry.client ?? client, true).attempt
+      }
     })
     .finally(() => {
       entry.check = null
@@ -184,16 +188,22 @@ function settleRun(
   entry: HostEntry,
   agent: AgentCliUpdateAgent,
   result: AgentCliUpdateRunResult,
-  target: string
+  target: string,
+  initial: CheckAttempt | null
 ): AgentCliUpdateRun | null {
   const failed = agentCliUpdateRunAfter(result, Date.now())
   if (failed) {
     writeRun(hostId, entry, agent, failed)
     return failed
   }
-  entry.revision += 1
-  entry.updatedAt.set(agent, entry.revision)
-  write(hostId, entry, (host) => applyHostCliRunSuccess(host, agent, target))
+  const finishCheck = initial?.retry ?? initial
+  entry.updatedAt.set(agent, {
+    revision: ++entry.revision,
+    finishTarget: finishCheck?.phase === 'reading' ? target : undefined
+  })
+  write(hostId, entry, (host) =>
+    applyHostCliRunSuccess(host, agent, target, finishCheck?.phase === 'succeeded')
+  )
   return null
 }
 
@@ -234,9 +244,9 @@ export async function runHostAgentCliUpdate(
     dropActiveOwnRun(entry.events, agent, activeRun)
     return false
   }
-  const settled = settleRun(hostId, entry, agent, result, target)
+  const settled = settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
   if (late && settled) {
-    markUnanswered(hostId, entry, client, agent, settled, activeRun.finishEventCheck !== null)
+    markUnanswered(hostId, entry, client, agent, settled, activeRun)
     void late.then((answer) => {
       const stillSameRun =
         entries.get(hostId) === entry && entry.events.activeOwnRuns.get(agent) === activeRun
@@ -251,7 +261,7 @@ export async function runHostAgentCliUpdate(
     })
   } else if (!answered && settled) {
     dropActiveOwnRun(entry.events, agent, activeRun)
-    markUnanswered(hostId, entry, client, agent, settled, activeRun.finishEventCheck !== null)
+    markUnanswered(hostId, entry, client, agent, settled, activeRun)
   } else {
     dropActiveOwnRun(entry.events, agent, activeRun)
     recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
@@ -269,7 +279,7 @@ function settleAnswer(
   activeRun: ActiveOwnRun
 ): void {
   forgetUnansweredRun(entry.events, agent)
-  settleRun(hostId, entry, agent, answer.result, target)
+  settleRun(hostId, entry, agent, answer.result, target, activeRun.finishEventCheck)
   recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
 }
 
@@ -279,14 +289,13 @@ function markUnanswered(
   client: RpcClient,
   agent: AgentCliUpdateAgent,
   row: AgentCliUpdateRun,
-  finished: boolean
+  activeRun: ActiveOwnRun
 ): void {
   if (entries.get(hostId) !== entry) {
     return
   }
-  entry.events.unanswered.set(agent, { row, markedAt: Date.now(), finished })
   const recheck = forceCheckFor(hostId, entry, client)
-  const initialCheck = recheck()
+  const initialCheck = checkUnansweredRun(entry.events, agent, row, activeRun, recheck)
   followLostRuns(entry.events, client, recheck, isCurrentEntry(hostId, entry), initialCheck)
 }
 

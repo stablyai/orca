@@ -40,6 +40,12 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+// @xterm/headless and the emulators built on it load with the first terminal; in node-daemon they would also load its relay code.
+export const TERMINAL_EMULATION_CHUNK = 'node-daemon-emulation'
+export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
+  '/src/main/daemon/emulation/headless-emulator-entry.ts'
+] as const
+
 // Desktop IPC and commands that statically use the hub, outside the browser directory.
 export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/browser-passwords/',
@@ -172,6 +178,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
+  // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
+  '/src/main/bots/bot-chat-status-line.ts',
+  // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
+  '/src/shared/markdown/markdown-glob-stars.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',
