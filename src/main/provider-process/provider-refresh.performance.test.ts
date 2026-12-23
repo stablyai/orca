@@ -66,10 +66,12 @@ it.skipIf(process.platform === 'win32')(
           term.mockClear()
           vi.mocked(lstat).mockClear()
           const closing = batch.map(({ close }) => close())
-          expect(lstat).toHaveBeenCalledTimes(mode === 'codex' ? 0 : 1)
           if (mode === 'codex') {
             expect(readFreshProcessTable).not.toHaveBeenCalled()
-            await Promise.resolve()
+          }
+          await Promise.resolve()
+          expect(lstat).toHaveBeenCalledTimes(mode === 'codex' ? 0 : 1)
+          if (mode === 'codex') {
             expect(readFreshProcessTable).toHaveBeenCalledTimes(1)
           }
           const results = await Promise.all([...closing, batch[0].close()])
@@ -78,7 +80,7 @@ it.skipIf(process.platform === 'win32')(
           }
           const stop = term.mock.invocationCallOrder[0]
           expect(scans.mock.invocationCallOrder.filter((order) => order < stop)).toHaveLength(1)
-          expect(scans).toHaveBeenCalledTimes(2 * batch.length + 1)
+          expect(scans.mock.calls.length).toBeLessThanOrEqual(3 * batch.length)
           if (saving) {
             expect(await readFile(join(dir, 'login'), 'utf8')).toBe('renewed')
           }

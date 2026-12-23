@@ -26,24 +26,34 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
   }
 }
 
-const waiting = new Map<string, { stops: Set<() => void>; deadline: number }>()
-let checking = false
+type Stops = Set<() => void>
+type Group = { stops: Stops; checked?: Stops; deadline: number }
+const waiting = new Map<string, Group>()
+let passDeadline = 0
 let expiry: NodeJS.Timeout | undefined
 let timer: NodeJS.Timeout | undefined
 
 function waitForRelease(child: ProviderChild, lock: string): Promise<void> {
   // A timed-out lookup still occupies a filesystem worker until it returns.
-  if (checking && !waiting.size) {
+  if (passDeadline && performance.now() >= passDeadline) {
     return Promise.resolve()
   }
   return new Promise((done) => {
-    const stops = waiting.get(lock)?.stops ?? new Set<() => void>()
+    const group: Group = waiting.get(lock) ?? {
+      stops: new Set(),
+      deadline: Math.floor(performance.now()) + CLAUDE_REFRESH_WAIT_MS
+    }
+    const { stops } = group
     if (!stops.size) {
-      waiting.set(lock, { stops, deadline: Math.floor(performance.now()) + CLAUDE_REFRESH_WAIT_MS })
+      if (passDeadline && !waiting.size) {
+        timer = setTimeout(expire, Math.ceil(passDeadline - performance.now()), Infinity)
+      }
+      waiting.set(lock, group)
       expiry ??= setTimeout(expire, CLAUDE_REFRESH_WAIT_MS)
     }
     function finish(): void {
       child.off('exit', finish)
+      group.checked?.delete(finish)
       stops.delete(finish)
       if (!stops.size) {
         waiting.delete(lock)
@@ -57,7 +67,7 @@ function waitForRelease(child: ProviderChild, lock: string): Promise<void> {
     }
     child.once('exit', finish)
     stops.add(finish)
-    if (!checking && stops.size === 1) {
+    if (!passDeadline && stops.size === 1) {
       void poll()
     }
   })
@@ -76,20 +86,30 @@ function expire(now = Math.floor(performance.now())): void {
 
 async function poll(): Promise<void> {
   clearTimeout(timer)
-  checking = true
+  passDeadline = performance.now() + 250
   timer = setTimeout(expire, 250, Infinity)
-  const free: Set<() => void>[] = []
-  for (const [lock, { stops }] of waiting) {
+  // Collect simultaneous stops before taking the first folder's snapshot.
+  await Promise.resolve()
+  const free: Stops[] = []
+  for (const [lock, group] of waiting) {
+    group.checked = new Set(group.stops)
     const stat = await lstat(lock).catch(() => undefined)
     const held = stat && (stat.isDirectory() || stat.isFile()) && Date.now() - stat.mtimeMs < 60_000
     if (!held) {
-      free.push(stops)
+      free.push(group.checked)
     }
   }
   clearTimeout(timer)
-  checking = false
+  passDeadline = 0
   free.forEach((stops) => stops.forEach((finish) => finish()))
-  if (waiting.size) {
+  let again = false
+  for (const group of waiting.values()) {
+    again ||= group.checked?.size !== group.stops.size
+    group.checked = undefined
+  }
+  if (again) {
+    void poll()
+  } else if (waiting.size) {
     timer = setTimeout(() => void poll(), 100)
   }
 }
