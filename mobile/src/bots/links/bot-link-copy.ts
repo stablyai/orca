@@ -3,6 +3,7 @@ import { formatList } from '../../i18n/list-format'
 import type { StructuredSessionOpenFailure } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { BOT_ACCESS_LINK_COPY } from '../../../../src/shared/bots/bot-access-link-copy'
 import type { AccessRequestRedemption } from '../../../../src/shared/bots/bot-link-resolution'
+import { mobileStructuredSessionOpenMessage } from '../../session/native-chat/agent-session/mobile-structured-session-open-message'
 
 export const BOT_LINK_UPDATE_NOTICE = 'bots-update'
 
@@ -134,6 +135,18 @@ export function botLinkOpenFailureLine(
   return t('bots.link.chatOpenFailed', '{{name}} couldn’t open this chat. Try the link again.', {
     name
   })
+}
+
+/** Why a group member's room didn't open from its link, in the words other opens of that chat use;
+ *  an Orca too old to list its groups gets the link's update notice instead. */
+export function botLinkRoomOpenFailureLine(
+  t: Translate,
+  name: string | undefined,
+  failure: StructuredSessionOpenFailure
+): string {
+  return failure.reason === 'gone' || failure.reason === 'unreachable'
+    ? mobileStructuredSessionOpenMessage(failure.reason)
+    : botLinkOpenFailureLine(t, name, failure)
 }
 
 export function accessRequestRefusalLine(

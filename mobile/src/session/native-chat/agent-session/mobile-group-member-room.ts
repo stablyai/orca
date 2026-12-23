@@ -28,16 +28,23 @@ export function groupMemberSessionOfSource(source: StructuredSessionOpenSource):
   return isBotGroupMemberSession(sessionId) ? sessionId : null
 }
 
+/** A member chat whose room could not be found; `room` lets a caller say why in the room's terms. */
+export type MobileGroupRoomFailure = {
+  kind: 'failed'
+  failure: StructuredSessionOpenFailure
+  room: true
+}
+
 /** Where a member session is answered, from the host's `bots.groups.list` reply. */
 export function groupRoomOfMemberSession(
   reply: Awaited<ReturnType<typeof groupList.request>>,
   sessionId: string
-): MobileGroupRoomTarget | { kind: 'failed'; failure: StructuredSessionOpenFailure } {
+): MobileGroupRoomTarget | MobileGroupRoomFailure {
   if (!reply.ok) {
-    return { kind: 'failed', failure: structuredSessionOpenFailure(reply.error) }
+    return { kind: 'failed', failure: structuredSessionOpenFailure(reply.error), room: true }
   }
   const room = findBotGroupRoomOfSession(groupList.interpret(reply).groups, sessionId)
   return room
     ? { kind: 'room', groupId: room.group.id, threadId: room.threadId }
-    : { kind: 'failed', failure: { reason: 'gone', beforeEffects: true } }
+    : { kind: 'failed', failure: { reason: 'gone', beforeEffects: true }, room: true }
 }

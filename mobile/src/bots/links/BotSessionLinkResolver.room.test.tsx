@@ -6,7 +6,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { BotSessionLinkResolver } from './BotSessionLinkResolver'
 
-// A link to a group member's chat opens its room over the computer's screen, as a chat's link does.
+// A link to a group member's chat opens its room: over the computer's screen, as a chat's link does,
+// and when the room can't be found the reason is the one other opens of that chat give.
 
 const mocks = vi.hoisted(() => ({
   alert: vi.fn(),
@@ -102,4 +103,33 @@ it('opens the room over the computer’s screen, not as a bare push', async () =
   })
   expect(mocks.push).not.toHaveBeenCalled()
   expect(onDone).toHaveBeenCalled()
+})
+
+it('says why a member’s room could not be found, as other opens of that chat do', async () => {
+  await resolve({ kind: 'failed', failure: { reason: 'gone', beforeEffects: true }, room: true })
+  expect(mocks.alert).toHaveBeenLastCalledWith(
+    'Couldn’t open this link',
+    "Agent's chat is no longer on this host, so it cannot be reopened here."
+  )
+  await resolve({ kind: 'failed', failure: { reason: 'unreachable', beforeEffects: false }, room: true })
+  expect(mocks.alert).toHaveBeenLastCalledWith(
+    'Couldn’t open this link',
+    "Agent's chat is not available yet. Retry in a moment."
+  )
+  // Too old to list its groups: the link's own update notice.
+  await resolve({ kind: 'failed', failure: { reason: 'unsupported', beforeEffects: true, code: 'method_not_found' }, room: true })
+  expect(mocks.alert.mock.lastCall?.[1]).toBe('Opening this link needs a newer version.')
+})
+
+it('keeps the lines for a chat that is not a member’s', async () => {
+  await resolve({ kind: 'failed', failure: { reason: 'gone', beforeEffects: true } })
+  expect(mocks.alert).toHaveBeenLastCalledWith(
+    'Couldn’t open this link',
+    'Studio Mac couldn’t open this chat. Try the link again.'
+  )
+  await resolve({ kind: 'failed', failure: { reason: 'workspace-missing', beforeEffects: true } })
+  expect(mocks.alert).toHaveBeenLastCalledWith(
+    'Couldn’t open this link',
+    'This chat’s workspace is no longer available on Studio Mac.'
+  )
 })

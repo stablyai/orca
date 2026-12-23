@@ -128,9 +128,11 @@ describe('openMobileStructuredSession', () => {
       ['the host is too old to list groups', refused('method_not_found'), 'unsupported']
     ])('is refused, never revealed, when %s', async (_name, reply, reason) => {
       for (const source of [named, foundByLookup]) {
+        // Marked as the room's, so a bot link says why in the room's terms.
         await expect(open(source, reply)).resolves.toMatchObject({
           kind: 'failed',
-          failure: { reason }
+          failure: { reason },
+          room: true
         })
       }
     })

@@ -20,7 +20,8 @@ import {
   botLinkAmbiguousLine,
   botLinkMissingLine,
   botLinkOfflineLine,
-  botLinkOpenFailureLine
+  botLinkOpenFailureLine,
+  botLinkRoomOpenFailureLine
 } from './bot-link-copy'
 import {
   botLinkComputerName,
@@ -247,15 +248,25 @@ export function BotSessionLinkResolver({
                 ? { ...room, params: { ...room.params, expectedPeerFingerprint: peer } }
                 : room
             )
+          } else if (
+            opened.kind === 'failed' &&
+            'room' in opened &&
+            opened.failure.reason === 'unsupported' &&
+            readClients(computer.pairedHostId)?.getState() === 'connected'
+          ) {
+            // Too old to list its groups: the same update notice as a link this computer can't open.
+            updateNeeded([nameOf(computer)], botLinkUpdateHostId(computer, false))
           } else {
             unavailable(
               readClients(computer.pairedHostId)?.getState() !== 'connected'
                 ? botLinkOfflineLine(t, nameOf(computer))
-                : botLinkOpenFailureLine(
-                    t,
-                    nameOf(computer),
-                    opened.kind === 'failed' ? opened.failure : undefined
-                  )
+                : opened.kind === 'failed' && 'room' in opened
+                  ? botLinkRoomOpenFailureLine(t, nameOf(computer), opened.failure)
+                  : botLinkOpenFailureLine(
+                      t,
+                      nameOf(computer),
+                      opened.kind === 'failed' ? opened.failure : undefined
+                    )
             )
           }
         } else {
