@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
+import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays } from 'diff'
 import { extractAbsorbedBlankLines } from '@tiptap/markdown'
@@ -18,6 +19,8 @@ type SourceDocument = { source: string; leading: string; blocks: SourceBlock[] }
 type SourceContext = {
   codec: RichMarkdownEditorCodec
   htmlSuperscriptLinks: boolean
+  /** The editor shows each line of a paragraph as its own paragraph, like `normalizeSoftBreaks`. */
+  splitSoftBreaks: boolean
   baseline?: SourceDocument
 }
 
@@ -26,15 +29,31 @@ const contexts = new WeakMap<Editor, SourceContext>()
 export function registerRichMarkdownBlockSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
-  htmlSuperscriptLinks: boolean
+  htmlSuperscriptLinks: boolean,
+  splitSoftBreaks = false
 ): void {
-  contexts.set(editor, { codec, htmlSuperscriptLinks })
+  contexts.set(editor, { codec, htmlSuperscriptLinks, splitSoftBreaks })
+}
+
+/** Whether `source` opens as the document `editor` shows, or as `edited`, its serialization. */
+export function isRichMarkdownSourceOf(editor: Editor, source: string, edited: string): boolean {
+  const context = contexts.get(editor)
+  if (!context) {
+    return false
+  }
+  const document = parse(editor, context, source)
+  const shown = getRichMarkdownSerializationDocument(editor)
+  return (
+    document.eq(context.splitSoftBreaks ? splitSoftBreakParagraphs(shown) : shown) ||
+    document.eq(parse(editor, context, edited))
+  )
 }
 
 function parse(editor: Editor, context: SourceContext, source: string): ProseMirrorNode {
-  return editor.schema.nodeFromJSON(
+  const document = editor.schema.nodeFromJSON(
     editor.markdown!.parse(encodeRawMarkdownHtmlForRichEditor(source, context.codec, context))
   )
+  return context.splitSoftBreaks ? splitSoftBreakParagraphs(document) : document
 }
 
 function readSourceDocument(
@@ -127,15 +146,20 @@ function readSourceDocument(
       leading += gap
     }
     const text = body.replace(/\n+$/, '')
-    if (blocks.length >= document.childCount) {
-      return null
-    }
+    // A hard break keeps the next line in the same paragraph.
+    const lines =
+      context.splitSoftBreaks && token.type === 'paragraph' ? text.split(/(?<!\\| {2})\n/) : [text]
     // These spans are provisional; the assembled document must pass the full parse proof below.
-    blocks.push({
-      node: document.child(blocks.length),
-      source: text,
-      separator: body.slice(text.length)
-    })
+    for (const [lineIndex, line] of lines.entries()) {
+      if (blocks.length >= document.childCount) {
+        return null
+      }
+      blocks.push({
+        node: document.child(blocks.length),
+        source: line,
+        separator: lineIndex < lines.length - 1 ? '\n' : body.slice(text.length)
+      })
+    }
   }
   if (
     document.childCount !== blocks.length ||
@@ -167,12 +191,20 @@ export function reconcileRichMarkdownBlockSource(
     }
     context.baseline = baseline
     const document = getRichMarkdownSerializationDocument(editor)
-    const current = readSourceDocument(editor, context, edited, document)
+    let current = readSourceDocument(editor, context, edited, document)?.blocks
+    if (!current && context.splitSoftBreaks && edited) {
+      // Not every serialization splits back into its blocks, e.g. one ending in an empty list item.
+      current = document.children.map((node) => ({
+        node,
+        source: editor.markdown!.serialize(node.toJSON()),
+        separator: '\n\n'
+      }))
+    }
     if (!current) {
       return null
     }
     // Bound replacement-heavy diffs; ordinary single-block edits remain linear in document size.
-    const changes = diffArrays(baseline.blocks, current.blocks, {
+    const changes = diffArrays(baseline.blocks, current, {
       comparator: (before, after) => before.node.eq(after.node),
       maxEditLength: 256
     })

@@ -17,13 +17,14 @@ import {
 } from '@/components/editor/rich-markdown/links/RichMarkdownLinkBubble'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+import { RECONCILE_SIZE_CAP_CODE_UNITS } from '@/components/editor/rich-markdown/document/rich-markdown-source-reconcile'
 import {
   createEditableMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble
 } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
 import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-editor-shortcut'
 import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBubble'
-import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
+import { createGitHubComposerMarkdown } from './github-composer-markdown'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
 import {
@@ -57,7 +58,9 @@ type GitHubMarkdownComposerProps = GitHubMarkdownSourceComposerProps & {
 export function GitHubMarkdownComposer(props: GitHubMarkdownComposerProps): React.JSX.Element {
   // Why: as Markdown files open in code mode, text the rich editor would rewrite (footnotes, HTML it can't keep) stays source.
   const [sourceOnly] = useState(
-    () => getMarkdownRichModeUnsupportedReason(props.value, { frontMatter: false }) !== null
+    () =>
+      props.value.length > RECONCILE_SIZE_CAP_CODE_UNITS ||
+      getMarkdownRichModeUnsupportedReason(props.value, { frontMatter: false }) !== null
   )
   const Composer = sourceOnly ? GitHubMarkdownSourceComposer : GitHubRichMarkdownComposer
   return <Composer {...props} />
@@ -81,8 +84,6 @@ function GitHubRichMarkdownComposer({
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
-  const applyingExternalValueRef = useRef(false)
-  const lastSyncedMarkdownRef = useRef(value)
   const onChangeRef = useRef(onChange)
   const onSubmitShortcutRef = useRef(onSubmitShortcut)
   const disabledRef = useRef(disabled)
@@ -98,6 +99,7 @@ function GitHubRichMarkdownComposer({
   const [isEditingLink, setIsEditingLink] = useState(false)
   const isTabbed = layout === 'tabbed'
   const codec = useMemo(() => createRichMarkdownEditorCodec(), [])
+  const [markdown] = useState(() => createGitHubComposerMarkdown(value, codec))
   const images = useGitHubImagePaste(
     rootRef,
     editorRef,
@@ -236,8 +238,7 @@ function GitHubRichMarkdownComposer({
     editorProps,
     onCreate: ({ editor: nextEditor }) => {
       editorRef.current = nextEditor
-      normalizeSoftBreaks(nextEditor)
-      lastSyncedMarkdownRef.current = value
+      markdown.open(nextEditor, value)
       if (autoFocus) {
         requestAnimationFrame(() => nextEditor.commands.focus('end'))
       }
@@ -252,12 +253,10 @@ function GitHubRichMarkdownComposer({
       }
     },
     onUpdate: ({ editor: nextEditor }) => {
-      if (applyingExternalValueRef.current) {
-        return
+      const edited = markdown.read(nextEditor)
+      if (edited !== null) {
+        onChangeRef.current(edited)
       }
-      const markdown = nextEditor.getMarkdown()
-      lastSyncedMarkdownRef.current = markdown
-      onChangeRef.current(markdown)
     },
     onSelectionUpdate: () => {
       if (isEditingLinkRef.current) {
@@ -288,41 +287,10 @@ function GitHubRichMarkdownComposer({
   }, [disabled, editor])
 
   useEffect(() => {
-    if (!editor) {
-      return
+    if (editor) {
+      markdown.sync(editor, value)
     }
-    // Reset on the parent’s post-submit empty value so a successfully posted draft cannot linger.
-    if (!value.trim()) {
-      if (editor.getMarkdown().trim()) {
-        applyingExternalValueRef.current = true
-        try {
-          editor.commands.clearContent(true)
-          normalizeSoftBreaks(editor)
-          lastSyncedMarkdownRef.current = ''
-        } finally {
-          applyingExternalValueRef.current = false
-        }
-      } else {
-        lastSyncedMarkdownRef.current = ''
-      }
-      return
-    }
-    if (value === lastSyncedMarkdownRef.current || value === editor.getMarkdown()) {
-      lastSyncedMarkdownRef.current = value
-      return
-    }
-    applyingExternalValueRef.current = true
-    try {
-      editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
-        contentType: 'markdown',
-        emitUpdate: false
-      })
-      normalizeSoftBreaks(editor)
-      lastSyncedMarkdownRef.current = value
-    } finally {
-      applyingExternalValueRef.current = false
-    }
-  }, [codec, editor, value])
+  }, [editor, markdown, value])
 
   const toolbar = (
     <RichMarkdownToolbar

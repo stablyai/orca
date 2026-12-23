@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { Fragment, type Node as PmNode } from '@tiptap/pm/model'
+import { Transform } from '@tiptap/pm/transform'
 
 type NormalizeOptions = {
   splitSoftBreakParagraphs: boolean
@@ -13,9 +14,26 @@ export function normalizeSoftBreaks(editor: Editor): void {
   normalizeRichMarkdownDocument(editor, { splitSoftBreakParagraphs: true })
 }
 
+/** The document as `normalizeSoftBreaks` leaves it in an editor. */
+export function splitSoftBreakParagraphs(document: PmNode): PmNode {
+  const transform = new Transform(document)
+  normalizeNodes(transform, { splitSoftBreakParagraphs: true })
+  return transform.doc
+}
+
 function normalizeRichMarkdownDocument(editor: Editor, options: NormalizeOptions): void {
   // Use view.state for both traversal and transaction; editor.state can lag after setContent until React rerenders.
-  const { doc, schema } = editor.view.state
+  const { tr } = editor.view.state
+  normalizeNodes(tr, options)
+  if (tr.docChanged) {
+    // Structural load normalization must not become a user undo step.
+    editor.view.dispatch(tr.setMeta('addToHistory', false))
+  }
+}
+
+function normalizeNodes(tr: Transform, options: NormalizeOptions): void {
+  const { doc } = tr
+  const { schema } = doc.type
   const paragraphType = schema.nodes.paragraph
   if (!paragraphType) {
     return
@@ -93,12 +111,6 @@ function normalizeRichMarkdownDocument(editor: Editor, options: NormalizeOptions
     return false // paragraph's inline children don't need further traversal
   })
 
-  if (replacements.length === 0) {
-    return
-  }
-
-  const tr = editor.view.state.tr
-
   // Apply replacements in reverse document order to preserve positions.
   replacements.sort((a, b) => b.from - a.from)
   for (const replacement of replacements) {
@@ -110,7 +122,4 @@ function normalizeRichMarkdownDocument(editor: Editor, options: NormalizeOptions
     const newNodes = replacement.paragraphs.map((content) => paragraphType.create(null, content))
     tr.replaceWith(replacement.from, replacement.to, newNodes)
   }
-
-  // Structural load normalization must not become a user undo step.
-  editor.view.dispatch(tr.setMeta('addToHistory', false))
 }

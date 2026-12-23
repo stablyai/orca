@@ -23,6 +23,7 @@ async function typeAtStart(body: string, typed: string) {
     <GitHubMarkdownComposer value={body} onChange={onChange} placeholder="Description" />
   )
   await act(async () => {})
+  const changedOnOpen = onChange.mock.calls.length > 0
   const textarea = container.querySelector('textarea')
   const rich = container.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')
   act(() => {
@@ -32,7 +33,7 @@ async function typeAtStart(body: string, typed: string) {
       rich?.editor?.commands.insertContentAt(1, typed)
     }
   })
-  return { value: onChange.mock.calls.at(-1)?.[0], textarea, rich }
+  return { value: onChange.mock.calls.at(-1)?.[0], changedOnOpen, textarea, rich }
 }
 
 it('keeps footnotes intact when a description with them is edited', async () => {
@@ -69,6 +70,25 @@ it('still edits a plain description in the rich editor', async () => {
   expect(textarea).toBeNull()
   expect(rich).not.toBeNull()
   expect(value).toBe('Now A **plain** description.')
+})
+
+it('changes only the edited line of a description', async () => {
+  const body = [
+    'Browser: Firefox',
+    'Error: profile[0].first_name',
+    '',
+    '1. ```bash',
+    '   curl -X POST https://example.com/v1 \\',
+    '     -d @profile.json',
+    '   ```',
+    '2. Look at the answer',
+    ''
+  ].join('\r\n')
+  const { value, changedOnOpen, rich } = await typeAtStart(body, 'My ')
+
+  expect(rich).not.toBeNull()
+  expect(changedOnOpen).toBe(false)
+  expect(value).toBe(`My ${body}`)
 })
 
 it('submits once when the source composer sits inside a form that also handles the shortcut', async () => {

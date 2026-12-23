@@ -26,7 +26,7 @@ export type RichMarkdownSerializationCommit = {
 export function commitRichMarkdownSerialization(
   editor: Editor | null,
   refs: RichMarkdownReconcileRefs,
-  roundTrip: (markdown: string) => string | null
+  roundTrip: (markdown: string, edited: string) => string | null
 ): RichMarkdownSerializationCommit {
   let edited: string | undefined
   try {
@@ -38,6 +38,8 @@ export function commitRichMarkdownSerialization(
   if (edited === undefined) {
     return { markdown: refs.lastCommittedMarkdownRef.current, didSerialize: false }
   }
+  const canonical = edited
+  const roundTripEdited = (markdown: string): string | null => roundTrip(markdown, canonical)
 
   let reconciled: string
   try {
@@ -45,7 +47,7 @@ export function commitRichMarkdownSerialization(
       originalSource: refs.originalSourceRef.current,
       baseCanonical: refs.baseCanonicalRef.current,
       edited,
-      roundTrip
+      roundTrip: roundTripEdited
     })
   } catch (error) {
     // Why: style reconciliation is best-effort; preserve content and source EOL when it fails.
@@ -62,7 +64,7 @@ export function commitRichMarkdownSerialization(
       editor,
       refs.originalSourceRef.current,
       edited,
-      roundTrip
+      roundTripEdited
     )
     if (preserved !== null) {
       reconciled = preserved
