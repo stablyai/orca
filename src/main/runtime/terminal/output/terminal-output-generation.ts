@@ -2,6 +2,7 @@ import { OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector } from './te
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { findLastCompleteOscTitleRange } from './terminal-osc-title-range'
+import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { extractLastOscTitle } from '../../../../shared/agent-status/title/osc-title-extraction'
 import type { RuntimeTerminalDataMeta } from './runtime-terminal-stream-consumers'
 import { TerminalPublishedOutputRings } from './terminal-published-output-ring'
@@ -303,7 +304,8 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     if (pty && recent) {
       pty.lastExitOutput = {
         incarnationId: pty.incarnationId,
-        text: readLaunchCommandOutput(recent.read(), { ptyExited: true })
+        // Own it: a slice would keep the whole recent-output buffer alive.
+        text: ownRetainedString(readLaunchCommandOutput(recent.read(), { ptyExited: true }))
       }
     }
     this.recentPtyOutputById.delete(ptyId)
