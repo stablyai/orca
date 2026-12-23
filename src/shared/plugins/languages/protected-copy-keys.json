@@ -2317,6 +2317,7 @@
     "settings.browser.extensions.reviewAccess",
     "settings.browser.extensions.sourceUnpacked",
     "settings.browser.extensions.sourceWebStore",
+    "settings.browser.extensions.teamDisabled",
     "settings.browser.extensions.title",
     "settings.browser.extensions.toggleLabel",
     "settings.browser.extensions.webStore.add",
