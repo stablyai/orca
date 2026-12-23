@@ -34,8 +34,9 @@ vi.mock('@orca/process-host', async (original) => {
   }
 })
 
-// agy's login before the sign-in, then the one it signs in to; each save is recorded.
-const vault = vi.hoisted((): { saves: unknown[] } => ({ saves: [] }))
+// agy's login before the sign-in, then the one it signs in to; each save is recorded, and ends
+// once `hold` settles.
+const vault = vi.hoisted((): { saves: unknown[]; hold?: Promise<void> } => ({ saves: [] }))
 vi.mock('@orca/test-host/main/antigravity/native-account-host', async (original) => {
   const state = (id: string) => ({
     accounts: [{ id, email: `${id}@example.com`, subject: id, authMethod: 'oauth' }],
@@ -50,7 +51,9 @@ vi.mock('@orca/test-host/main/antigravity/native-account-host', async (original)
       listAccounts: async () => state('before'),
       addCurrentAccount: async (options: unknown) => {
         vault.saves.push(options)
-        return state(vault.saves.length === 1 ? 'before' : 'added')
+        const saved = state(vault.saves.length === 1 ? 'before' : 'added')
+        await vault.hold
+        return saved
       }
     })
   }
@@ -93,6 +96,7 @@ afterEach(async () => {
   }
   agy.spawned.length = 0
   vault.saves.length = 0
+  vault.hold = undefined
 })
 
 /** Starts the desktop's RPC server; each `pair` is another phone paired with it. */
@@ -224,5 +228,29 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
 
     await run.cancel()
     await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
+  })
+
+  it("saves nothing for a second phone's add that arrives while the first phone's add saves agy's login", async () => {
+    const host = await startHost()
+    const [first, second] = [await host.pair(), await host.pair()]
+    let saveEnds = (): void => {}
+    vault.hold = new Promise((resolve) => (saveEnds = resolve))
+    const add = { intent: 'changeAccount' }
+
+    const firstAnswer = first.sendRequest('accounts.antigravityChatSignInStart', add)
+    await vi.waitFor(() => expect(vault.saves).toHaveLength(1))
+    const secondAnswer = second.sendRequest('accounts.antigravityChatSignInStart', add)
+    // The computer has read the second phone's Start once it answers that phone's later request.
+    await second.sendRequest('status.get', { probe: true })
+    saveEnds()
+
+    const [started, refused] = await Promise.all([firstAnswer, secondAnswer])
+    const { flowId } = (started as { result: { flowId: string } }).result
+    await first.sendRequest('accounts.antigravityChatSignInCancel', { flowId })
+    expect(refused).toMatchObject({
+      ok: false,
+      error: { message: 'Antigravity sign-in is already in progress in another client.' }
+    })
+    expect(vault.saves).toEqual([{ keepUnidentified: true }])
   })
 })
