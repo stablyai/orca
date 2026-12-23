@@ -1,5 +1,6 @@
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import { resolveHiddenProbeCwdAsync } from '../../../lib/hidden-probe-cwd'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
@@ -38,13 +39,20 @@ export async function readMistralVibeAccountViaAppServer(options: {
   const deadline = abortSignalWithTimeout(options.signal, TIMEOUT_MS)
   let child: ReturnType<typeof spawnProcessOnWorkerThread>
   try {
-    const command = await resolveCliCommandAsync('vibe-app-server', { signal: deadline })
+    // The lookups can't cancel a stalled filesystem call, so stop waiting for them at the deadline.
+    const command = await waitForPromiseWithSignal(
+      resolveCliCommandAsync('vibe-app-server', { signal: deadline }),
+      deadline
+    )
     if (deadline.aborted) {
       return { status: 'failed' }
     }
     const [cwd, runtimeEnv] = await Promise.all([
-      resolveHiddenProbeCwdAsync(),
-      withCliRuntimeOnPathAsync(command, process.env, { signal: deadline })
+      waitForPromiseWithSignal(resolveHiddenProbeCwdAsync(), deadline),
+      waitForPromiseWithSignal(
+        withCliRuntimeOnPathAsync(command, process.env, { signal: deadline }),
+        deadline
+      )
     ])
     if (deadline.aborted) {
       return { status: 'failed' }
@@ -77,6 +85,7 @@ export async function readMistralVibeAccountViaAppServer(options: {
   child.stdout.on('data', (chunk: Buffer | string) => {
     buffered += chunk.toString()
     if (buffered.length > MAX_BUFFERED_CHARS) {
+      buffered = ''
       failAll(new RpcError('output-limit'))
       return
     }
