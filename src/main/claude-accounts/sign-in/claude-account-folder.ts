@@ -282,7 +282,7 @@ export async function removeClaudeAccountFolder(
   const left = await deleteItems(home)
   const folder = dirname(home)
   if (process.platform === 'darwin') {
-    for (const name of await readdir(folder).catch(() => [])) {
+    for (const name of await readdirUnlessAbsent(folder)) {
       if (name.startsWith('.reauth-')) {
         left.push(...(await deleteItems(join(folder, name))))
       }
@@ -293,18 +293,13 @@ export async function removeClaudeAccountFolder(
   return left
 }
 
+/** Only a missing folder lists nothing; any other failure throws before anything is deleted. */
+const readdirUnlessAbsent = (dir: string): Promise<string[]> =>
+  readdir(dir).catch((error: unknown) => (isDefinitiveAbsence(error) ? [] : Promise.reject(error)))
+
 // Unlink shared history before recursive deletion can follow Windows junctions.
 async function unlinkLinks(dir: string): Promise<void> {
-  let names: string[]
-  try {
-    names = await readdir(dir)
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return
-    }
-    throw error
-  }
-  for (const name of names) {
+  for (const name of await readdirUnlessAbsent(dir)) {
     const path = join(dir, name)
     // Entries may vanish after listing; non-absence errors must abort before recursive rm.
     let entry
