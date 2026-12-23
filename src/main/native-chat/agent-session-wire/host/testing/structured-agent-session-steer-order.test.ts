@@ -155,12 +155,12 @@ it.each([
   [
     "the bot group guard's refusal",
     () => new BotFailureError('groupTurnInactive'),
-    "Your earlier queued messages were sent, but this one wasn't. This group request or member is no longer active."
+    "Some earlier queued messages were sent, but this one wasn't. This group request or member is no longer active."
   ],
   [
     'a card that changed',
     (id: string) => new QueuedMessageNotConsumableError(id, 'waiting'),
-    "Your earlier queued messages were sent, but this one wasn't. Try again."
+    "Some earlier queued messages were sent, but this one wasn't. Try again."
   ]
 ] as const)(
   'says the earlier steers went when the pressed card meets %s after them',
@@ -223,8 +223,48 @@ it('says the earlier steers went and removes pressed mail no longer owed at its 
     throw new Error('expected a refusal')
   }
   expect(agentSessionRefusalNotice(result.refusal, 'send')).toBe(
-    "Your earlier queued messages were sent, but this one wasn't. It no longer applies, so it was removed."
+    "Some earlier queued messages were sent, but this one wasn't. It no longer applies, so it was removed."
   )
+})
+
+it('says the earlier steers went and keeps the rest queued when a steer ahead of them breaks', async () => {
+  // The queue's own drain asks the same guard, so the test reads what was handed over, never how
+  // often the guard was asked.
+  const broken: { id?: string } = {}
+  const current = await runningTurn({
+    hostDeps: {
+      assertQueuedMessageAllowed: (_session, id) => {
+        if (id === broken.id) {
+          throw new Error('the guard broke')
+        }
+      }
+    }
+  })
+  await current.send('first').result
+  await eventually(() => expect(texts(current)).toContain('first'))
+  await current.send('second').result
+  await current.send('third').result
+  const waiting = (await current.drafts()).map((draft) => draft.messageId)
+  expect(waiting).toHaveLength(2)
+  const third = waiting[1]
+  const next = await queue(current, 'next')
+  // The first steer ahead of the Send goes; the second breaks at its hand-off.
+  broken.id = third
+  const result = await current.sendNow(next)
+  expect(result).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'earlierQueuedMessagesSent' }
+    }
+  })
+  await eventually(() => expect(texts(current)).toContain('second'))
+  expect(texts(current)).not.toContain('third')
+  expect(texts(current)).not.toContain('next')
+  expect(await current.drafts()).toEqual([
+    { messageId: third, state: 'waiting' },
+    { messageId: next, state: 'waiting' }
+  ])
 })
 
 it('keeps the plain notice when the pressed card is refused with no steer ahead of it', async () => {

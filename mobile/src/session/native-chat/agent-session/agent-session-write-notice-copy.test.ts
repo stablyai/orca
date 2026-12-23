@@ -49,11 +49,11 @@ describe('mobileAgentSessionWriteNoticeText earlierQueuedMessagesSent', () => {
   it.each([
     [
       { queuedCardRefusal: 'mailOwnerUnconfirmed' },
-      "Your earlier queued messages were sent, but this one wasn't. Orca couldn't confirm this message is still meant for this chat. Try again."
+      "Some earlier queued messages were sent, but this one wasn't. Orca couldn't confirm this message is still meant for this chat. Try again."
     ],
     [
       { botFailure: { code: 'groupTurnInactive' } },
-      "Your earlier queued messages were sent, but this one wasn't. This group request or member is no longer active."
+      "Some earlier queued messages were sent, but this one wasn't. This group request or member is no longer active."
     ]
   ])('says the earlier ones went and why this one did not: %o', (facts, text) => {
     const failure = agentSessionRefusalFailure({

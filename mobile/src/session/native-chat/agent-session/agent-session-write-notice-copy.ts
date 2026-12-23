@@ -280,7 +280,7 @@ function baseWriteNoticeSentences(
     earlierQueuedMessagesSent: () =>
       t(
         'session.writeNotice.earlierQueuedMessagesSent',
-        "Your earlier queued messages were sent, but this one wasn't."
+        "Some earlier queued messages were sent, but this one wasn't."
       ),
     queuedCardRemoved: () =>
       t('session.writeNotice.queuedCardRemoved', 'It no longer applies, so it was removed.'),

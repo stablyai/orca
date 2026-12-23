@@ -57,14 +57,14 @@ function refusedCardDetails(error: unknown): Omit<EarlierQueuedMessagesSentDetai
   return {}
 }
 
-/** The pressed card was refused after steers ahead of it were handed over: that they went, and why
- *  this one did not. An older client, which does not know the reason, falls back to the code's
- *  words: that the message was not sent. */
+/** The pressed card was refused after steers ahead of it were handed over: that some of them went,
+ *  and why this one did not. An older client, which does not know the reason, falls back to the
+ *  code's words: that the message was not sent. */
 export function earlierQueuedMessagesSentRefusal(refusal?: unknown): AgentSessionWireRefusal {
   return refuse(
     'agent_session_operation_invalid',
     { reason: 'earlierQueuedMessagesSent', ...refusedCardDetails(refusal) },
-    'The earlier queued messages were sent ahead of this Send, but this message was not.'
+    'Some earlier queued messages were sent ahead of this Send, but this message was not.'
   )
 }
 

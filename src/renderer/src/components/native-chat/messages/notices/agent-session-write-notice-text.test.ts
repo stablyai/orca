@@ -40,18 +40,18 @@ describe('agentSessionWriteFailureText pickUnavailable', () => {
 
 describe('agentSessionWriteFailureText earlierQueuedMessagesSent', () => {
   it.each([
-    [{}, "Your earlier queued messages were sent, but this one wasn't."],
+    [{}, "Some earlier queued messages were sent, but this one wasn't."],
     [
       { queuedCardRefusal: 'continuationSuperseded' },
-      "Your earlier queued messages were sent, but this one wasn't. It no longer applies, so it was removed."
+      "Some earlier queued messages were sent, but this one wasn't. It no longer applies, so it was removed."
     ],
     [
       { queuedCardRefusal: 'verificationUnavailable' },
-      "Your earlier queued messages were sent, but this one wasn't. Wait a moment. Try again."
+      "Some earlier queued messages were sent, but this one wasn't. Wait a moment. Try again."
     ],
     [
       { botFailure: { code: 'groupTurnInactive' } },
-      "Your earlier queued messages were sent, but this one wasn't. This group request or member is no longer active."
+      "Some earlier queued messages were sent, but this one wasn't. This group request or member is no longer active."
     ]
   ])('says the earlier ones went and why this one did not: %o', (facts, text) => {
     const failure = agentSessionRefusalFailure({
