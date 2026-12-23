@@ -1,3 +1,4 @@
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionWorkScope } from '../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import {
@@ -18,6 +19,7 @@ import {
 } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../../shared/agent-status/contracts/agent-status-types'
 import { describeToolInput } from '../../../shared/native-chat/tools/native-chat-tool-summary'
+import { connectorTurnCommand } from '../../../shared/connectors/connector-turn-activity-line'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlOrcaStopCut } from './journal-sql-status-cuts'
 import {
@@ -30,6 +32,7 @@ import { agentSessionCurrentContextBody } from '../../../shared/agent-session/co
 
 export type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusState } from './journal-status-state'
+import { journalPlanWrite } from './journal-writer-changes'
 
 /** Compose named facts in one snapshot; scope remains the caller's live execution authority. */
 export function readJournalSqlStatusState(
@@ -94,6 +97,7 @@ export function readJournalSqlStatusState(
   const toolInput = block
     ? normalizeOptionalField(describeToolInput(block.input), AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
     : undefined
+  const toolCommand = block ? connectorTurnCommand(block.name, block.input) : undefined
   const request = status === 'idle' ? requests.latestRequest : null
   // Status words only an interrupted request by its cause; a finished one needs no cut read.
   const turnOutcome = nativeChatStatusRequestOutcome(
@@ -130,6 +134,10 @@ export function readJournalSqlStatusState(
   return {
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
+    ...(toolCommand ? { toolCommand } : {}),
+    ...(tool && toolName && nativeChatTaskListTool(toolName)
+      ? { planWrite: journalPlanWrite(tool, state.epoch) }
+      : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
     owesWork: status !== 'idle' && owesWork,
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],

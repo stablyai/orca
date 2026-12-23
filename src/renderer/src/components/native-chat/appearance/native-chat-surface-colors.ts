@@ -62,6 +62,7 @@ export function chatSchemeMixes(light: boolean): Record<`--${string}`, string> {
     '--chat-inline-code-mix': light ? '4%' : '6%',
     '--chat-inline-code-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-inline-code-border-mix': light ? '9%' : '8%',
+    '--chat-inline-code-fill-mix': light ? '6%' : '10%',
     '--chat-composer-mix': light ? '0%' : '4%',
     '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-composer-border-mix': light ? '11%' : '9%',

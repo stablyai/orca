@@ -8,7 +8,9 @@ import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-lef
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   isBotWindow,
-  isSingleWorkspaceWindow
+  isSecondarySidebarWindow,
+  isSingleWorkspaceWindow,
+  useWindowSupportsStatusBar
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -31,6 +33,8 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 export function useAppChromeLayout() {
   const workspaceWindowMode = isSingleWorkspaceWindow()
   const botWindowMode = isBotWindow()
+  const secondarySidebarMode = isSecondarySidebarWindow()
+  const supportsStatusBar = useWindowSupportsStatusBar()
   const activeView = useAppStoreKey('activeView')
   const savedSidebarOpen = useAppStoreKey('sidebarOpen')
   const sidebarWidth = useAppStoreKey('sidebarWidth')
@@ -168,7 +172,7 @@ export function useAppChromeLayout() {
   )
   const showRightSidebarControls = canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
-  const statusBarShown = statusBarVisible && !workspaceWindowMode
+  const statusBarShown = statusBarVisible && supportsStatusBar
 
   return useMemo(
     () => ({
@@ -188,7 +192,7 @@ export function useAppChromeLayout() {
         !hasActiveWorktree &&
         !creationLayoutActive &&
         !workspaceWindowMode &&
-        !botWindowMode,
+        !secondarySidebarMode,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
@@ -233,6 +237,7 @@ export function useAppChromeLayout() {
       rightSidebarOpen,
       rightSidebarTab,
       savedSidebarOpen,
+      secondarySidebarMode,
       shouldMountTerminalWorkbench,
       showRightSidebarControls,
       showSidebar,

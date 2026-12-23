@@ -1,7 +1,8 @@
 import { app, ipcMain, type WebContents } from 'electron'
 import type {
   PrepareDroppedPathsRequest,
-  PreparedDroppedPaths
+  PreparedDroppedPaths,
+  StoreLocalChatImageResult
 } from '../../../shared/file-import/native-file-drop-preparation'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -59,19 +60,22 @@ export function registerDroppedPathPreparation(store: RuntimeStore, load: LoadCh
   }
   installed = true
   ipcMain.removeHandler('fs:storeLocalChatImage')
-  ipcMain.handle('fs:storeLocalChatImage', async (event, path: string, remainingMs: number) => {
-    if (!isFullTrustWindowSender(event.sender)) {
-      throw new Error('Chat images must come from a full app window')
+  ipcMain.handle(
+    'fs:storeLocalChatImage',
+    async (event, path: string, remainingMs: number): Promise<StoreLocalChatImageResult> => {
+      if (!isFullTrustWindowSender(event.sender)) {
+        throw new Error('Chat images must come from a full app window')
+      }
+      const { store, load } = active
+      const lifetime = abortWhenRendererGone(event.sender)
+      try {
+        const { storeLocalChatImage } = await import('./local-chat-image')
+        return await storeLocalChatImage(path, store, load, lifetime.signal, remainingMs)
+      } finally {
+        lifetime.dispose()
+      }
     }
-    const { store, load } = active
-    const lifetime = abortWhenRendererGone(event.sender)
-    try {
-      const { storeLocalChatImage } = await import('./local-chat-image')
-      return await storeLocalChatImage(path, store, load, lifetime.signal, remainingMs)
-    } finally {
-      lifetime.dispose()
-    }
-  })
+  )
   const prepareChannel = 'fs:prepareDroppedPaths'
   ipcMain.removeHandler(prepareChannel)
   ipcMain.handle(

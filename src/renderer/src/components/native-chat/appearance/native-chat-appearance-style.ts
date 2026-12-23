@@ -65,7 +65,6 @@ export type NativeChatAppearanceStyle = CSSProperties &
     '--chat-prose-line-height': string
     '--chat-code-font-size': string
     '--chat-content-max-width': string
-    '--chat-inline-code-ratio': string
     '--chat-estimated-line-height': number
     '--chat-estimated-chars-per-line': number
     '--chat-estimated-spacing-scale': number
@@ -168,7 +167,10 @@ function applyTerminalChatColors(
     style.color = 'var(--foreground)'
     Object.assign(style, chatSurfaceColors({ foreground, background }, mode))
   }
-  Object.assign(style, chatSchemeMixes(light))
+  Object.assign(style, chatSchemeMixes(light), {
+    // The sentence is in the terminal font too, so code needs no size correction.
+    '--chat-inline-code-size': '1em'
+  })
 }
 
 export function nativeChatAppearanceStyle(
@@ -208,7 +210,6 @@ export function nativeChatAppearanceStyle(
     '--chat-prose-line-height': `${proseLineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
     '--chat-content-max-width': width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem',
-    '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
     '--chat-estimated-line-height':
       ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
     '--chat-estimated-chars-per-line': Math.max(

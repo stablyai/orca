@@ -106,8 +106,11 @@ export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspa
       if (!isCurrent()) {
         return
       }
-      return linearWorkspaceSelect.request(target, { workspaceId }).then(() => {
+      return linearWorkspaceSelect.request(target, { workspaceId }).then((reply) => {
         if (isCurrent()) {
+          if (linearWorkspaceSelect.interpret(reply).accepted) {
+            model.keepLinearWorkspace?.(workspaceId)
+          }
           return loadLinearContext()
         }
       })

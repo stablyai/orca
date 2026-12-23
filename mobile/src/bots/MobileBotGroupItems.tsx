@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
@@ -33,9 +34,10 @@ import { MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
+import { createWorkerApprovalScope } from './items/worker-approval-stream-store'
 import { HeldWorkerApprovalStreams } from './items/MobileBotWorkerApprovalAnswers'
 import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-you-held-answers'
-import { needsYouItemKey, openPhoneAsk } from './items/phone-needs-you-asks'
+import { needsYouItemKey, openPhoneAsk, type PhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
 import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
@@ -88,6 +90,7 @@ export function MobileBotGroupItems({
   const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
   const { message, action, showToast } = useTransientToast()
   useNeedsYouAnswersOwner(visible, showToast)
+  const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, visible)
@@ -112,7 +115,8 @@ export function MobileBotGroupItems({
     memberIds,
     now
   })
-  const { group, members, scope, botIds, needsYouOnly, groups, ownerOf, asks, isUnseen } = read
+  const { group, members, scope, botIds, needsYouOnly, groups, ownerOf, asks, askBots, isUnseen } =
+    read
   const { allRead, failed, fresh, filterOn, clearFilter, closedTotal, moreClosed, retry } = read
   const working = groups.working.length
   // Only while the drawer shows: a closed one stays mounted under the room.
@@ -144,8 +148,26 @@ export function MobileBotGroupItems({
     const target = itemChatTarget(item, chatId)
     open.chat(ownerOf.get(item.uid), target.chatId, target.home)
   }
-  const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
   const { itemSourceOf, askSourceOf } = useMobileGroupSources(read, t)
+
+  const ownerOfAsk = (ask: PhoneAsk) => {
+    const bot = askBots.get(ask.key)
+    return mobileGroupOwnerBadge(bot, bot ? askSourceOf(ask, bot) : undefined)
+  }
+  const openAsk = useCallback(
+    (ask: PhoneAsk) => {
+      const bot = askBots.get(ask.key)
+      openPhoneAsk(ask, {
+        chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
+        // Opening an item or closing the drawer meanwhile drops a late lookup.
+        worker: (worker) =>
+          open.worker(worker, () => showing.current.visible && showing.current.item === null),
+        // The group lists no access requests.
+        access: () => {}
+      })
+    },
+    [askBots, open]
+  )
 
   let body: ReactNode
   if (!online) {
@@ -231,31 +253,16 @@ export function MobileBotGroupItems({
         {BOT_ITEM_GROUP_IDS.map((id) =>
           id === 'needs_you' ? (
             <MobileBotNeedsYouGroup
+              workerApprovals={workerApprovals}
               key={id}
               botName={group?.name ?? ''}
               asks={asks.map(({ ask }) => ask)}
-              ownerOf={(ask) => {
-                const bot = askBots.get(ask.key)
-                return mobileGroupOwnerBadge(bot, bot ? askSourceOf(ask, bot) : undefined)
-              }}
+              ownerOf={ownerOfAsk}
               items={visibleGroups.needs_you}
               now={now}
               disabled={failed}
               renderItem={(item, answers) => row(item, id, answers)}
-              onOpenAsk={(ask) => {
-                const bot = askBots.get(ask.key)
-                openPhoneAsk(ask, {
-                  chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
-                  // Opening an item or closing the drawer meanwhile drops a late lookup.
-                  worker: (worker) =>
-                    open.worker(
-                      worker,
-                      () => showing.current.visible && showing.current.item === null
-                    ),
-                  // The group lists no access requests.
-                  access: () => {}
-                })
-              }}
+              onOpenAsk={openAsk}
               client={client}
               hostName={hostName}
               showToast={showToast}
@@ -371,7 +378,9 @@ export function MobileBotGroupItems({
     <>
       {/* Outside the drawer and its modal host, which remount their children: the last reads stay. */}
       {read.readers}
-      {visible ? <HeldWorkerApprovalStreams client={client} disabled={!online || failed} /> : null}
+      {visible ? (
+        <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online || failed} />
+      ) : null}
       <GroupItemsDictationHost dictation={dictation}>
         <BottomDrawer
           visible={visible}
