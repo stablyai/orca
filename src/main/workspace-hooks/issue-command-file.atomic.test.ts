@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -40,7 +41,7 @@ describe('issue-command atomic write', () => {
 
   beforeEach(() => {
     repoDir = mkdtempSync(join(tmpdir(), 'orca-issue-cmd-atomic-'))
-    failure.repoRoot = repoDir
+    failure.repoRoot = realpathSync(repoDir)
     writeFileSync(join(repoDir, '.gitignore'), '.orca\n', 'utf8')
     mkdirSync(join(repoDir, '.orca'))
   })

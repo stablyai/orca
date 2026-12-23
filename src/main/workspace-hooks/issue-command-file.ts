@@ -283,9 +283,10 @@ async function ensureOrcaDirIgnored(repoPath: string): Promise<void> {
     }
     const separator = current && !content.endsWith('\n') ? '\n' : ''
     // A partial in-place write would truncate the repo's .gitignore; swap a complete temp file in instead.
-    await replaceLocalFileBytesIfUnchanged(
+    const written = await replaceLocalFileBytesIfUnchanged(
       gitignorePath,
-      (tempPath) => writeFile(tempPath, `${content}${separator}.orca\n`, 'utf8'),
+      (tempPath, createOptions) =>
+        writeFile(tempPath, `${content}${separator}.orca\n`, createOptions),
       {
         expectedSha256: createHash('sha256')
           .update(current ?? '')
@@ -293,6 +294,9 @@ async function ensureOrcaDirIgnored(repoPath: string): Promise<void> {
         allowMissing: true
       }
     )
+    if (!written.ok) {
+      throw new Error('.gitignore changed while adding the .orca rule')
+    }
   } catch {
     console.warn('[hooks] Could not update .gitignore to exclude .orca')
   }
