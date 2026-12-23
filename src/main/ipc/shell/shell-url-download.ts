@@ -51,6 +51,12 @@ function imageExtension(name: string): string | undefined {
     .replace('tiff', 'tif')
 }
 
+// Why octet-stream and empty: servers often send images untyped; only a named non-image type is refused.
+function isImageResponse(mimeType: string): boolean {
+  const type = mimeType.split(';')[0].trim().toLowerCase()
+  return !type || type.startsWith('image/') || type === 'application/octet-stream'
+}
+
 function countWaiting(key: string, delta: number): void {
   const count = (waitingCallers.get(key) ?? 0) + delta
   if (count > 0) {
@@ -147,6 +153,12 @@ export async function downloadUrlThroughElectron(
       // An item that fails before its response starts may never emit done.
       if (item.getState() === 'interrupted') {
         reject(new Error('The download was interrupted'))
+        return
+      }
+      // A URL that now answers with a page (a login, an error) must not be saved as the image.
+      if (!isImageResponse(item.getMimeType())) {
+        item.cancel()
+        reject(new Error('The server did not return an image'))
         return
       }
       const name = typeof suggestedName === 'string' ? saveDialogName(suggestedName, item) : null
