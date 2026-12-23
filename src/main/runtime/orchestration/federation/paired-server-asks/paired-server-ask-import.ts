@@ -217,7 +217,8 @@ function decideAsk(
       reason
     )
   const access = getPairedServerAccess(db, asks.serverKey)?.state
-  if (!bot || bot.paused || !runtime.bots.enabled()) {
+  // A bot in a move is paused but still answers its counterpart: its move rule decides at admission.
+  if (!bot || (bot.paused && !bot.move) || !runtime.bots.enabled()) {
     decline({ kind: 'no_active_bot' })
   } else if (access === 'allowed') {
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'admit' })

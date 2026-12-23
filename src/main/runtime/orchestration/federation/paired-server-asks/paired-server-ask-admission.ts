@@ -87,6 +87,10 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
           if (dropped) {
             return
           }
+          // Checked as it commits: a bot gone since the check above may have been reached by name.
+          if (!runtime.bots.list().some((bot) => bot.id === row.bot_id)) {
+            throw new OrchestrationError('bot_not_found', 'The bot this ask was for is gone.')
+          }
           // Reheld on switch off, declined, or settled before commit: roll back this delivery atomically.
           if (!dropPairedServerAsk(db, row.message_id, 'admit')) {
             throw new AskNoLongerAdmitted()

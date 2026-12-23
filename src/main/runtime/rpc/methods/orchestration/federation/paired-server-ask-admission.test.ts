@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import { getPairedServerAsk } from '../../../../orchestration/db/federation/paired-server-asks-store'
 import { admitPairedServerAsks } from '../../../../orchestration/federation/paired-server-asks/paired-server-ask-admission'
+import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import { DOCS_HOME, usePairedServerRig } from './paired-server-rig.test-fixture'
 
 vi.mock(
@@ -190,5 +191,45 @@ describe('paired-server ask admission and Off races', () => {
     ).toEqual([first.message.id, second.message.id].sort())
     expect(await cards()).toEqual([])
     expect(askerMail()).toEqual([])
+  })
+
+  it('lets a moved bot’s move rule answer an ask instead of declining it as paused', async () => {
+    vi.mocked(rig.computer.runtime.bots.list).mockReturnValue([
+      makeTestBot({
+        id: 'docs',
+        name: 'Docs (old)',
+        paused: true,
+        move: {
+          id: 'move-1',
+          role: 'old',
+          peer: 'Build Box',
+          peerBot: 'Docs',
+          startedAt: 0,
+          before: { name: 'Docs', paused: false },
+          packedAt: 0
+        }
+      })
+    ])
+    await allowed()
+    await ask({ type: 'handoff', subject: 'Take this over' })
+    await vi.waitFor(() => expect(askerMail().join('\n')).toContain('moved to Build Box'))
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+  })
+
+  it('declines a held ask whose bot is gone rather than deliver it to a bot by that name', async () => {
+    await allowed()
+    const { atLookup, release } = pauseNextServerNameLookup()
+    const sent = await ask({ subject: 'For the bot with id docs' })
+    await atLookup
+    // The stored bot is deleted while the server's name is read; another bot is named like its id.
+    vi.mocked(rig.computer.runtime.bots.list).mockReturnValue([
+      makeTestBot({ id: 'other', name: 'docs' })
+    ])
+    release()
+    await vi.waitFor(() =>
+      expect(getPairedServerAsk(rig.computer.db, sent.message.id)).toBeUndefined()
+    )
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(rig.computer.db.getMessageById(sent.message.id)).toBeUndefined()
   })
 })
