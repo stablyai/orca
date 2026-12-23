@@ -17,6 +17,8 @@ export class RelayRecoveryFailureCount {
   readonly handoffs = new RelayConnectivityHandoff()
   /** The last recorded failure was of a dial from before the newest handoff: it was not counted. */
   staleDial = false
+  // When the backoff redials anyway, while a 'host-returning' try runs ahead of it.
+  private ordinaryAt: number | null = null
 
   constructor(private readonly stableConnectionMs: number) {}
 
@@ -27,6 +29,7 @@ export class RelayRecoveryFailureCount {
 
   noteSession(): void {
     this.spareFailures = 0
+    this.ordinaryAt = null
     this.sessionSinceHostOffline = true
   }
 
@@ -93,14 +96,36 @@ export class RelayRecoveryFailureCount {
 
   recordAfterConnection(connectedAt: number | null, now: number): number {
     this.staleDial = this.handoffs.takeStaleDial()
-    return this.staleDial
+    return this.staleDial || this.ordinaryAt !== null
       ? this.count
       : this.record(connectedAt != null && now - connectedAt >= this.stableConnectionMs)
+  }
+
+  // A failed 'host-returning' try costs nothing: it is not counted, and the ordinary redial keeps its time.
+  nextDelayMs(
+    now: number,
+    floorMs: number,
+    redial: RelayRedial | null,
+    backoffMs: (redial: RelayRedial | null) => number
+  ): number {
+    const dueAt = this.staleDial ? now : redial ? null : this.ordinaryAt
+    this.ordinaryAt = null
+    if (dueAt !== null) {
+      return Math.max(0, floorMs, dueAt - now)
+    }
+    const delay = backoffMs(redial)
+    const ordinary = redial === 'host-returning' ? backoffMs(null) : delay
+    if (ordinary <= delay) {
+      return ordinary
+    }
+    this.ordinaryAt = now + ordinary
+    return delay
   }
 
   // A restarted streak redials now, which covers every handoff reported before it.
   reset(): void {
     this.hostOfflineRedialSpent = this.goingAwayRedialSpent = false
+    this.ordinaryAt = null
     this.update(0)
     this.handoffs.cover()
   }

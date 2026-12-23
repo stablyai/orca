@@ -16,8 +16,8 @@ export const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 60_000
 // relay restart, spread so phones do not arrive together after a cell-wide event.
 const RELAY_QUICK_REDIAL_MIN_MS = 1_000
 const RELAY_QUICK_REDIAL_MAX_MS = 2_000
-// A desktop that lost its control redials within 3 s (RECONNECT_SPREAD_MS); the one early dial goes out after that.
-const RELAY_HOST_RETURNING_MIN_MS = 3_000
+// A desktop whose network was gone for 2 s misses its own first redial too and is back after 6-7 s.
+const RELAY_HOST_RETURNING_MIN_MS = 7_000
 // Spare dials (foreground hedge, lease rotation) back off on their own streak, apart from the live
 // session's: each wait lands in [ceiling/2, ceiling] as the ceiling doubles from 5 s (15 s when the
 // host is offline or the cell is draining) to 60 s.

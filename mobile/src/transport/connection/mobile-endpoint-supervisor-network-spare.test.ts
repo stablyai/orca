@@ -100,7 +100,11 @@ it.each([
     logical,
     host.id,
     relay,
-    dependencies({ openRelay, directUnavailable: true })
+    dependencies({
+      openRelay,
+      directUnavailable: true,
+      randomBytes: (length) => new Uint8Array(length).fill(0xff)
+    })
   )
   await supervisor.start()
   try {
@@ -111,8 +115,8 @@ it.each([
     supervisor.setForeground(true)
     logical.publishState('disconnected')
     await vi.advanceTimersByTimeAsync(20_000)
-    // The ordinary wait after "computer offline" is 5-10 s; the early one is 3-4 s.
-    expect(dialedAt[2]! - dialedAt[1]!).toBeGreaterThanOrEqual(5_000)
+    // At full jitter the ordinary wait after "computer offline" is 10 s; the early one is 8 s.
+    expect(dialedAt[2]! - dialedAt[1]!).toBeGreaterThanOrEqual(9_000)
   } finally {
     supervisor.stop()
   }
