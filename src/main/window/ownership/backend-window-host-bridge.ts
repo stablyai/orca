@@ -193,7 +193,7 @@ export function createBackendWindowHostBridge(
       return row ? { ok: true, row } : { ok: true }
     }
     if (a.type === 'openMain') {
-      return (await w.openMainWindow?.()) === true
+      return (await w.openMainWindow?.({ inBackground: a.inBackground })) === true
     }
     if (a.type === 'release') {
       const rendererId = w.getRendererId?.(a.windowKey) ?? null

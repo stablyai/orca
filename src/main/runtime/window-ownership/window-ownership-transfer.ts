@@ -28,7 +28,12 @@ import { commitOwnershipTransferSync, type CommitMutationFn } from './window-own
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'
 import type { WindowGroupOwnership } from './window-group-service'
-import { movedFrontWorkspace, selectArrival } from './window-arrival-front'
+import {
+  movedFrontWorkspace,
+  presentArrival,
+  selectArrival,
+  showsArrival
+} from './window-arrival-front'
 import { waitForInitialRowsBounded } from './window-ownership-initial-rows'
 import type { WindowOwnershipState } from './window-ownership-state'
 import {
@@ -86,12 +91,10 @@ export async function executeWindowClaim(params: {
 
   const existingOwner = state.claimByItem.get(claimItemIdentity(claim))
   if (target !== 'new-window' && existingOwner === target.windowKey) {
-    if (opts.select !== false) {
+    if (showsArrival(opts)) {
       selectArrival(ports, target.windowKey, [claim], null)
     }
-    if (!state.frozenForQuit) {
-      ports.windows.focusWindow(target.windowKey, opts.cause === 'user' ? 'focus' : 'show-inactive')
-    }
+    presentArrival(state, ports, target.windowKey, opts)
     return { ok: true, windowKey: target.windowKey }
   }
 
@@ -278,14 +281,12 @@ export async function transferClaimsToWindow(params: {
       return committed
     }
 
-    if (opts.select !== false) {
+    if (showsArrival(opts, isNewWindow)) {
       selectArrival(ports, targetWindowKey, livePlan.claims, front)
     }
 
-    // Step 5: focus policy (§4.5); never steal focus if quit began mid-move.
-    if (!state.frozenForQuit) {
-      ports.windows.focusWindow(targetWindowKey, opts.cause === 'user' ? 'focus' : 'show-inactive')
-    }
+    // Step 5: focus policy (§4.5).
+    presentArrival(state, ports, targetWindowKey, opts)
     return { ok: true, windowKey: targetWindowKey }
   } finally {
     state.unlockWorkspaces(locked)

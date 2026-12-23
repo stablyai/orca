@@ -31,6 +31,7 @@ import {
   type GroupTransferContext,
   type HeldInput
 } from './window-group-commit'
+import { presentArrival, showsArrival } from './window-arrival-front'
 import { groupOfTab, ownerOfTab } from './window-group-ownership'
 import { joinGroup, moveIntoTabWindow } from './window-group-join'
 import { moveBack } from './window-group-release'
@@ -180,11 +181,11 @@ export async function executeTabsMove(
     if (!committed.ok) {
       return failMove(ctx, windowKey, createdWindow, committed.code)
     }
-    if (opts.cause === 'user') {
+    if (showsArrival(opts, targetKey === null)) {
       showInFront(ctx, { hostId, workspaceKey }, receiver, front)
     }
-    if (!state.frozenForQuit && state.claimsByWindow.has(receiver)) {
-      ports.windows.focusWindow(receiver, opts.cause === 'user' ? 'focus' : 'show-inactive')
+    if (state.claimsByWindow.has(receiver)) {
+      presentArrival(state, ports, receiver, opts)
     }
     return { ok: true, windowKey: receiver }
   } finally {

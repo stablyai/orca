@@ -482,6 +482,18 @@ describe('where a moved tab lands', () => {
     expect(strips(h)).toEqual([[h.c], [last, h.b]])
   })
 
+  it.each([
+    { cause: 'agent', select: undefined, shown: 0 },
+    { cause: 'agent', select: true, shown: 1 },
+    { cause: 'user', select: undefined, shown: 1 }
+  ] as const)('moving a tab window back by $cause, select $select, shows $shown', async (move) => {
+    const h = harness()
+    const tabWindow = await h.popOut(h.b)
+    h.fronted.length = 0
+    await h.service.release(tabWindow, undefined, { cause: move.cause, select: move.select })
+    expect(h.fronted).toHaveLength(move.shown)
+  })
+
   it('neither an agent’s move nor closing a tab window changes the tab in front', async () => {
     const h = harness()
     const tabWindow = await h.popOut(h.b)

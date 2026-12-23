@@ -110,7 +110,8 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       }
       return true
     },
-    openMainWindow: async () => (await ask({ type: 'openMain' }).catch(() => false)) === true,
+    openMainWindow: async (options) =>
+      (await ask({ type: 'openMain', ...options }).catch(() => false)) === true,
     waitUntilReady,
     destroyWindow: (windowKey) => send({ type: 'destroy', windowKey }),
     closeWindow: (windowKey) => send({ type: 'close', windowKey }),

@@ -4,9 +4,30 @@ import {
   type WindowClaim,
   type WindowWorkspaceRef
 } from '../../../shared/window-ownership/window-claims'
+import type { ClaimCause } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
+
+/** A move without a cause comes from the user's own menus. */
+export type MoveRequest = { readonly cause?: ClaimCause; readonly select?: boolean }
+
+/** Whether a move changes what its window shows: the caller's choice, else only a user's move does. A new window has nothing of its own to keep. */
+export function showsArrival({ cause, select }: MoveRequest, isNewWindow = false): boolean {
+  return select ?? (isNewWindow || cause !== 'agent')
+}
+
+/** Bring the window a move ended in forward; only a user's move takes the keyboard, and none does once quitting. */
+export function presentArrival(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string,
+  { cause }: MoveRequest
+): void {
+  if (!state.frozenForQuit) {
+    ports.windows.focusWindow(windowKey, cause === 'agent' ? 'show-inactive' : 'focus')
+  }
+}
 
 /** The moving workspace that is in front in its window, which picks another once it is gone. */
 export function movedFrontWorkspace(

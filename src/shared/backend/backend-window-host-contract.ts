@@ -140,7 +140,7 @@ export type BackendWindowRestoreResult = z.infer<typeof BackendWindowRestoreResu
 export const BackendWindowHostActionSchema = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
     z.object({ type: z.literal('open'), request: cz(isOpen), title: z.string().nullable() }),
-    z.object({ type: z.literal('openMain') }),
+    z.object({ type: z.literal('openMain'), inBackground: z.boolean().optional() }),
     z.object({
       type: z.literal('focus'),
       windowKey: s(),

@@ -7,12 +7,18 @@ import {
 } from '../../../../../shared/rpc-contract/window-ownership/window-ownership-params'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseWindowClaim } from '../../../../../shared/window-ownership/window-claims'
+import type { ClaimCause } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { defineMethod, type RpcContext } from '../../core'
 
 function assertLocalCaller(ctx: Pick<RpcContext, 'pairedDeviceId'>): void {
   if (ctx.pairedDeviceId !== undefined) {
     throw new Error('Window ownership RPCs are restricted to local callers')
   }
+}
+
+/** A window sends for its user; a caller without one is the CLI or an agent. */
+function causeOf(ctx: Pick<RpcContext, 'windowKey'>): ClaimCause {
+  return ctx.windowKey ? 'user' : 'agent'
 }
 
 export const WINDOW_OWNERSHIP_METHODS = [
@@ -43,7 +49,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowClaimParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
-      const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
+      const cause = params.cause ?? causeOf(ctx)
       const opts = {
         cause,
         ...(params.dropPoint ? { dropPoint: params.dropPoint } : {}),
@@ -89,7 +95,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
       }
       return ctx.runtime.windowOwnership.groups.moveTabs(
         { ...params, hostId },
-        { cause: ctx.windowKey ? 'user' : 'agent' }
+        { cause: causeOf(ctx) }
       )
     }
   }),
@@ -100,16 +106,12 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowReleaseParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
-      const releaseOptions =
-        params.targetWindowKey !== undefined ||
-        params.sourceWindowKey !== undefined ||
-        params.select !== undefined
-          ? {
-              ...(params.targetWindowKey ? { targetWindowKey: params.targetWindowKey } : {}),
-              ...(params.sourceWindowKey ? { sourceWindowKey: params.sourceWindowKey } : {}),
-              ...(params.select !== undefined ? { select: params.select } : {})
-            }
-          : undefined
+      const releaseOptions = {
+        cause: causeOf(ctx),
+        targetWindowKey: params.targetWindowKey,
+        sourceWindowKey: params.sourceWindowKey,
+        select: params.select
+      }
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))

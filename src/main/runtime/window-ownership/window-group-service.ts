@@ -48,6 +48,7 @@ import {
   editorTabOfFile,
   fileTabElsewhere
 } from '../../../shared/window-ownership/window-group-layout-moves'
+import type { MoveRequest } from './window-arrival-front'
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
 import { executeTabsMove } from './window-group-transfer'
@@ -212,7 +213,8 @@ export class WindowGroupOwnership {
     item: WindowClaim | undefined,
     reason: TransferReason,
     skipQuiesce: boolean,
-    beforeCommit?: () => boolean
+    beforeCommit?: () => boolean,
+    move?: MoveRequest
   ): Promise<boolean> {
     if (item && item.kind !== 'group') {
       return false
@@ -222,7 +224,8 @@ export class WindowGroupOwnership {
       item,
       reason,
       skipQuiesce,
-      beforeCommit
+      beforeCommit,
+      move
     })
   }
 

@@ -1,5 +1,6 @@
 // Tabs going back to the window that draws their workspace (§6.2): Move back, release, or closing a tab window.
 
+import { showsArrival, type MoveRequest } from './window-arrival-front'
 import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   workspaceIdentityOf,
@@ -189,6 +190,7 @@ export async function executeGroupRelease(
     readonly reason: TransferReason
     readonly skipQuiesce?: boolean
     readonly beforeCommit?: () => boolean
+    readonly move?: MoveRequest
   }
 ): Promise<boolean> {
   const { state, ports } = ctx
@@ -269,7 +271,7 @@ export async function executeGroupRelease(
     } finally {
       finishHeld(ctx, held, held.transfers, committed.ok)
     }
-    if (committed.ok && params.reason === 'release') {
+    if (committed.ok && params.reason === 'release' && showsArrival(params.move ?? {})) {
       showInFront(ctx, first, ownerOfWorkspace(state, ws), front)
     }
     return committed.ok

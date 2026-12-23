@@ -115,9 +115,9 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       return entry ? entry.window.isFocused() : false
     },
     getWindowId: (windowKey) => appWindowByKey(windowKey)?.window.id ?? null,
-    openMainWindow: async () => {
+    openMainWindow: async (options) => {
       try {
-        return await openMainWindowIfAvailable()
+        return await openMainWindowIfAvailable(options)
       } catch (error) {
         console.warn('[window-ownership] Failed to reopen main window:', error)
         return false
