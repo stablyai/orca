@@ -13,6 +13,7 @@ const estimateFileExplorerRowHeight = (): number => 26
 type UseFileExplorerRowScrollingParams = {
   visibleRowCount: number
   inlineInputIndex: number
+  renamePath?: string
   rowProjection: FileExplorerRowProjection
   scrollRef: RefObject<HTMLDivElement | null>
   onRevealOutsideRoot?: () => void
@@ -44,6 +45,7 @@ export function useFileExplorerRowScrolling({
   onRevealOutsideRoot,
   visibleRowCount,
   inlineInputIndex,
+  renamePath,
   rowProjection,
   scrollRef,
   activeWorktreeId,
@@ -71,14 +73,12 @@ export function useFileExplorerRowScrolling({
   const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
   const getItemKey = useCallback(
     (index: number) => {
-      if (inlineInputIndex >= 0) {
-        if (index === inlineInputIndex) {
-          return '__inline_input__'
-        }
-        const rowIndex = index > inlineInputIndex ? index - 1 : index
-        return rowProjection.getRowAtIndex(rowIndex)?.path ?? `__fallback_${index}`
+      if (index === inlineInputIndex) {
+        return '__inline_input__'
       }
-      return rowProjection.getRowAtIndex(index)?.path ?? `__fallback_${index}`
+      const rowIndex = inlineInputIndex >= 0 && index > inlineInputIndex ? index - 1 : index
+      const row = rowProjection.getRowAtIndex(rowIndex)
+      return row?.segments?.[0].path ?? row?.path ?? `__fallback_${index}`
     },
     [inlineInputIndex, rowProjection]
   )
@@ -87,8 +87,9 @@ export function useFileExplorerRowScrolling({
     count: totalCount,
     getScrollElement,
     estimateSize: estimateFileExplorerRowHeight,
-    overscan: 20,
-    getItemKey
+    overscan: 10,
+    getItemKey,
+    useFlushSync: false
   })
 
   const cancelRevealTimers = useFileExplorerReveal({
@@ -135,11 +136,13 @@ export function useFileExplorerRowScrolling({
     virtualizer
   })
 
+  // Splitting a compact path can move the rename field below the viewport.
+  const editIndex = renamePath ? (rowProjection.getIndexByPath(renamePath) ?? -1) : inlineInputIndex
   useEffect(() => {
-    if (inlineInputIndex >= 0) {
-      virtualizer.scrollToIndex(inlineInputIndex, { align: 'auto' })
+    if (editIndex >= 0) {
+      virtualizer.scrollToIndex(editIndex, { align: 'auto' })
     }
-  }, [inlineInputIndex, virtualizer])
+  }, [editIndex, virtualizer])
 
   const scrollToIndex = useCallback(
     (index: number) => {

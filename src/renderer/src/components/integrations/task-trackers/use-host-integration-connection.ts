@@ -31,8 +31,6 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   /** Changes when the picked host does; state made for one host must not outlive it. */
   hostKey: string
   hostLabel: string
-  /** The saved server's name, for the scope row; null for this computer. */
-  serverName: string | null
   remote: boolean
   status: Status
   checking: boolean
@@ -266,7 +264,6 @@ export function useHostIntegrationConnection<
   return {
     hostKey,
     hostLabel,
-    serverName,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
     status:

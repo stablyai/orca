@@ -1,4 +1,8 @@
+import { Copy } from 'lucide-react-native'
+import { Alert } from 'react-native'
+import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { useContext, useMemo } from 'react'
+import { isBotGroupMemberSession } from '../../../../../../src/shared/bots/bot-group'
 import { queuedMessageCardLine } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -12,13 +16,17 @@ const PAUSED = { reason: 'failed' } as const
 /** Messages sent while the desktop was out, drawn as today's queued box: they go when it's back. */
 export function MobileNativeChatOfflineQueue({
   queue,
-  agent
+  agent,
+  sessionId
 }: {
   queue: Queue
   agent?: string | null
+  sessionId: string | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
+  const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
+  const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
   const { offline } = queue.composerLock
   const cards = useMemo(() => {
@@ -67,33 +75,51 @@ export function MobileNativeChatOfflineQueue({
         position: built.length,
         text: send.text,
         ...(images.length > 0 ? { images } : {}),
-        ...(switchesTo ? { switchesTo } : {}),
+        ...(!member && switchesTo ? { switchesTo } : {}),
         state: 'waiting',
         hold: send.paused ? 'paused' : 'turn',
         // Its own Send can't reach the desktop yet.
-        ...(ready ? {} : { waitsForAgent: true as const }),
-        // A goal can't be taken back into the composer as a goal, so it offers no Edit.
+        ...(!member && ready ? {} : { waitsForAgent: true as const }),
+        // Goals are commands and use a different submission path.
         ...(send.goal ? { command: true as const } : {}),
         line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-        needsAttention: send.paused === 'failed',
-        caption
+        needsAttention: member || send.paused === 'failed',
+        caption: member
+          ? t('chat.offlineQueue.member', 'Send this message in the group chat.')
+          : caption
       })
     }
     return built
-  }, [agent, hostName, offline, queue.sends, ready, t])
+  }, [agent, hostName, member, offline, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }
   return (
     <MobileNativeChatQueuedMessages
       cards={cards}
-      onSend={queue.sendNow}
+      unsentCopy={
+        member
+          ? (text) => ({
+              id: 'copyMessage',
+              label: t('chat.message.copyMessage', 'Copy message'),
+              icon: Copy,
+              onPress: () =>
+                void clipboard
+                  .writeText(text)
+                  .catch(() => Alert.alert(t('chat.messageActionsSheet.copyFailed', 'Copy failed')))
+            })
+          : undefined
+      }
       onDelete={(id) => queue.remove([id])}
       onClearAll={queue.remove}
       clearable
       onEdit={queue.edit}
-      pause={cards.some((card) => card.hold === 'paused') ? PAUSED : null}
-      onResume={queue.resume}
+      editor={queue.editor && { ...queue.editor, sessionId }}
+      {...(!member && {
+        onSend: queue.sendNow,
+        pause: cards.some((card) => card.hold === 'paused') ? PAUSED : null,
+        onResume: queue.resume
+      })}
     />
   )
 }
