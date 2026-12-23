@@ -23,7 +23,10 @@ function checkedChat(rows: readonly BotChatRow[] | null, chatId: string): BotMen
     return { refused: 'unverifiable' }
   }
   if (chatId === BOT_HOME_CHAT_TARGET) {
-    return rows.some((entry) => entry.home && entry.self)
+    return rows.some(
+      (entry) =>
+        entry.home && (entry.homeOf === undefined || entry.homeOf === 'owner') && entry.self
+    )
       ? { refused: 'self' }
       : { id: BOT_HOME_CHAT_TARGET, title: 'Home Chat' }
   }

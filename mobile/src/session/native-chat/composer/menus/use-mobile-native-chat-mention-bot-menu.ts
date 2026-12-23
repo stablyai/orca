@@ -11,7 +11,9 @@ import {
   rankNativeChatRoomMembers,
   type RankableMember
 } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
+import { botDefaultChatRouting } from '../../../../../../src/shared/bot-types'
 import {
+  BOT_HOME_CHAT_TARGET,
   botMentionChatsMatching,
   botMentionToken
 } from '../../../../../../src/shared/bots/bot-mention-context'
@@ -166,9 +168,13 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
         if (row.bot.paused) {
           return null
         }
-        // Another bot's Home Chat is the bot alone; the chat's own bot's is picked by id.
+        // Another bot's Home Chat follows the bot alone when Home is default; under a non-Home
+        // default it uses the explicit `home` sentinel so the owner's policy cannot override it.
         return row.chat.home && !row.bot.own
-          ? botMentionToken(row.bot)
+          ? botMentionToken(
+              row.bot,
+              botDefaultChatRouting(row.bot) === 'home' ? undefined : BOT_HOME_CHAT_TARGET
+            )
           : botMentionToken(row.bot, row.chat.id)
       case 'bot-chats-state':
         if (row.state === 'error') {

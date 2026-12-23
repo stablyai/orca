@@ -14,7 +14,10 @@ import {
   botMentionOffersChat,
   botMentionToken
 } from '../../../../shared/bots/bot-mention-context'
-import { BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
+  BOTS_DEFAULT_CHAT_ROUTING_RUNTIME_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -32,9 +35,9 @@ import { useBotChatMentionTitle } from './BotChatMentionTitle'
 import {
   requestBotMentionChats,
   useBotMentionChatsReads,
-  useBotMentionChatsWatch,
-  type BotMentionChatsRead
+  useBotMentionChatsWatch
 } from './bot-mention-chats-read'
+import { chatPick } from './bot-chat-picker-pick'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { useBotHostLabel } from './use-bot-host-label'
 
@@ -59,6 +62,10 @@ export function useBotChatPicker(
   const hostHasChatPicks = useBotHostHas(
     hostId ?? LOCAL_EXECUTION_HOST_ID,
     BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY
+  )
+  const hostHasDefaultChatRouting = useBotHostHas(
+    hostId ?? LOCAL_EXECUTION_HOST_ID,
+    BOTS_DEFAULT_CHAT_ROUTING_RUNTIME_CAPABILITY
   )
   const hostVerified = useBotHostVerified(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const capable = hostId !== null && hostHasChatPicks
@@ -162,11 +169,39 @@ export function useBotChatPicker(
               )
         }
       }
+      if (chatId === BOT_HOME_CHAT_TARGET && !hostHasDefaultChatRouting) {
+        return {
+          state: 'unavailable',
+          why: hostLabel
+            ? t(
+                'bots.chat.mentionChatOlderHost',
+                "The Orca on {{host}} can't send to a specific chat yet.",
+                {
+                  host: hostLabel
+                }
+              )
+            : t(
+                'bots.chat.mentionChatOlderHostHere',
+                "This Orca can't send to a specific chat yet."
+              )
+        }
+      }
       return chatPick(reads(bot), bot, chatId, unreachable(bot), t, () =>
         requestBotMentionChats(bot, caller)
       )
     },
-    [botOf, capable, hostId, hostLabel, hostVerified, reads, unreachable, t, caller]
+    [
+      botOf,
+      capable,
+      hostHasDefaultChatRouting,
+      hostId,
+      hostLabel,
+      hostVerified,
+      reads,
+      unreachable,
+      t,
+      caller
+    ]
   )
 
   return useMemo(() => {
@@ -335,89 +370,4 @@ function mailableChats(
     home: true
   }
   return [defaultOption, homeOption, ...items.filter((item) => !item.home)]
-}
-
-/** A picked chat by the bot's latest read: checking until read, and never fine when in doubt. */
-function chatPick(
-  read: BotMentionChatsRead | null,
-  bot: Bot,
-  chatId: string,
-  unreachable: string,
-  t: Translate,
-  retry: () => void
-): NativeChatBotChatPick {
-  if (read === null || read.status === 'loading') {
-    return { state: 'checking' }
-  }
-  if (read.status === 'error') {
-    return { state: 'unavailable', why: unreachable, retry }
-  }
-  if (chatId === BOT_HOME_CHAT_TARGET) {
-    if (read.rows.some((entry) => entry.home && entry.self)) {
-      return {
-        state: 'unavailable',
-        why: t(
-          'bots.chat.mentionChatSelf',
-          '{{name}}\'s chat "{{chat}}" is this chat, so it can\'t take messages from it.',
-          { name: bot.name, chat: t('bots.chats.home', 'Home Chat') }
-        )
-      }
-    }
-    return { state: 'ok' }
-  }
-  const row = read.rows.find((entry) => entry.id === chatId)
-  if (!row) {
-    return {
-      state: 'unavailable',
-      why: t('bots.chat.mentionChatNotItsChat', "That chat isn't one of {{name}}'s.", {
-        name: bot.name
-      })
-    }
-  }
-  const chat = row.home
-    ? t('bots.chats.home', 'Home Chat')
-    : row.title || t('bots.chats.untitled', 'New chat')
-  const values = { name: bot.name, chat }
-  if (row.self) {
-    return {
-      state: 'unavailable',
-      why: t(
-        'bots.chat.mentionChatSelf',
-        '{{name}}\'s chat "{{chat}}" is this chat, so it can\'t take messages from it.',
-        values
-      )
-    }
-  }
-  if (!row.closed) {
-    return { state: 'ok' }
-  }
-  switch (row.reason) {
-    case 'ended':
-      return {
-        state: 'unavailable',
-        why: t(
-          'bots.chat.mentionChatClosed',
-          '{{name}}\'s chat "{{chat}}" was closed, so it can\'t take messages.',
-          values
-        )
-      }
-    case 'other-host':
-      return {
-        state: 'unavailable',
-        why: t(
-          'bots.chat.mentionChatElsewhere',
-          '{{name}}\'s chat "{{chat}}" now runs on another computer, so it can\'t take messages from this chat.',
-          values
-        )
-      }
-    case 'unverifiable':
-    case undefined:
-      return {
-        state: 'unavailable',
-        why: t(
-          'bots.chat.mentionChatUnverifiable',
-          "Orca can't confirm this chat can take messages."
-        )
-      }
-  }
 }

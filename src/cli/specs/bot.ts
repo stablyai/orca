@@ -78,7 +78,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
       'Closed chats, such as earlier Home Chats and chats Orca closed once finished or quiet, take no mail and are hidden; --all shows them too.',
-      "`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the default target, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, --chat home targets Home Chat, and with no --chat it follows the bot's Default chat routing setting; only the chat you send from is refused."
+      "`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the default target, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, --chat home targets Home Chat, and with no --chat it follows the bot's Default chat routing setting (except sends to your own bot, which still target Home Chat); only the chat you send from is refused."
     ]
   },
   {

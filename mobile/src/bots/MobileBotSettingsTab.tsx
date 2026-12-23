@@ -79,9 +79,8 @@ export function MobileBotSettingsTab(props: {
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
-  const supportsDefaultChatRouting = useRouteCapability(
-    BOTS_DEFAULT_CHAT_ROUTING_RUNTIME_CAPABILITY
-  )
+  const supportsDefaultChatRouting =
+    useRouteCapability(BOTS_DEFAULT_CHAT_ROUTING_RUNTIME_CAPABILITY) && !bot.shareViewer
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const [saving, setSaving] = useState(false)
   const locked = saving || !props.online

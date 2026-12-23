@@ -281,7 +281,8 @@ async function admitBotRequestMail(
           undefined,
           onAdmittedAddress ? () => onAdmittedAddress(address) : undefined
         ),
-      release: () => db.releaseBotRequest(messageId)
+      release: () => db.releaseBotRequest(messageId),
+      hasMessage: () => Boolean(db.getMessageById(messageId))
     })
   }
   if (groupScope) {

@@ -71,12 +71,25 @@ describe('createBotSessionMentions explicit home target', () => {
   it('refuses the explicit home target when the message is written in Home Chat itself', async () => {
     const mentions = createBotSessionMentions({
       botById: (id) => (id === BOT.id ? BOT : undefined),
-      botChats: async () => [chatRow({ self: true })]
+      botChats: async () => [chatRow({ homeOf: 'owner', self: true })]
     })
 
     const ctx = await mentions('home-session-1', userMentionMessage(BOT_HOME_CHAT_TARGET))
     expect(ctx).toContain('it is this chat')
     expect(ctx).not.toContain('--chat home')
+  })
+
+  it('allows the explicit home target from a teammate Home Chat since it targets the owner Home', async () => {
+    const mentions = createBotSessionMentions({
+      botById: (id) => (id === BOT.id ? BOT : undefined),
+      botChats: async () => [
+        chatRow({ id: 'teammate-home-1', homeOf: { accountId: 'acc-1' }, self: true }),
+        chatRow({ id: 'home-session-1', homeOf: 'owner', self: false })
+      ]
+    })
+
+    const ctx = await mentions('teammate-home-1', userMentionMessage(BOT_HOME_CHAT_TARGET))
+    expect(ctx).toContain('--chat home')
   })
 
   it('refuses the explicit home target when the bot chats list cannot be read', async () => {

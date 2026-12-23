@@ -58,6 +58,8 @@ export async function admitInNewChat(
   reservation: {
     admit: (address: string) => { sent: boolean; receipt: unknown }
     release: () => void
+    /** True once the request message is committed, so a post-commit error must not close the chat. */
+    hasMessage?: () => boolean
   }
 ): Promise<unknown> {
   let sessionId: string
@@ -76,7 +78,9 @@ export async function admitInNewChat(
     admitted = reservation.admit(sessionAddress(sessionId))
   } catch (error) {
     reservation.release()
-    await close()
+    if (!reservation.hasMessage?.()) {
+      await close()
+    }
     throw error
   }
   if (!admitted.sent) {

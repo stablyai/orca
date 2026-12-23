@@ -35,7 +35,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       ...ITEM_NOTES,
       'Before adding an item about a PR, issue or thread, run `orca bot item list --link <it>`; if one already covers it, update that item.',
       'For work already underway, --link its workers (dispatch:<ctx_id>) and its PR by full URL when known; workers started later with `worker-start --item <n>` link themselves.',
-      '--for bot:<name> makes the item for another bot, following its default chat routing unless --chat <id|home> is passed; --chat alone makes it in another of your own chats. Either is sent as a request, carrying whom your turn is for, and a refused request makes no item.'
+      "--for bot:<name> makes the item for another bot, following its default chat routing unless --chat <id|home> is passed; --chat alone makes it in another of your own chats. Inside a Bot Group, --for stays in the group's chats and refuses --chat home. Either is sent as a request, carrying whom your turn is for, and a refused request makes no item."
     ]
   },
   {
