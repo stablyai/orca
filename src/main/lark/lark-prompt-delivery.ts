@@ -4,12 +4,18 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
-import { buildNoteCard, buildPromptCard, buildResolvedPromptCard } from './lark-cards'
+import {
+  buildNoteCard,
+  buildPromptCard,
+  buildResolvedPromptCard,
+  larkPlainWords
+} from './lark-cards'
 import {
   deliverLarkMessage,
   resolveLarkDeliveryTarget,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
+import { larkMentionText } from './lark-mentions'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -37,7 +43,10 @@ export async function postLarkPromptCard(
   }
   const rawTitle =
     prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
-  const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
+  const body =
+    prompt.kind === 'approval'
+      ? (prompt.summary ?? '')
+      : (await larkMentionText(client, target, prompt.question)).plain
   const card = buildPromptCard({
     promptId: prompt.promptId,
     kind: prompt.kind,
@@ -71,7 +80,7 @@ export async function postLarkPromptCard(
       client,
       target,
       'text',
-      { text: fallbackText },
+      { text: larkPlainWords(fallbackText) },
       { replyInThreadDisabled }
     )
     return null
@@ -159,9 +168,15 @@ export function handleLarkPromptSeamEvent(input: {
   const { externalId } = event.conversation
   return input.router.promptCards.handle(event, {
     post: async (prompt) => {
-      const target =
-        input.activeTarget ??
-        resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, appId, externalId)
+      const saved = resolveLarkDeliveryTarget(
+        input.stateStore,
+        input.getBotNameForApp,
+        appId,
+        externalId
+      )
+      // The running card's target names the message it opened on; the topic may hold a newer one by now.
+      const latestMessageId = saved?.latestMessageId ?? input.activeTarget?.latestMessageId
+      const target = input.activeTarget ? { ...input.activeTarget, latestMessageId } : saved
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }

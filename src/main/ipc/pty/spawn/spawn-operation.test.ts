@@ -167,3 +167,37 @@ it('drops the first provider’s minted binding even if retry preparation fails'
   ).rejects.toBe(retry)
   expect(windowOwnership.hasPtyBinding('orphan')).toBe(false)
 })
+
+it('applies team rules after the worktree lease, right before the provider starts', async () => {
+  const order: string[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start is refused at the provider boundary.
+  const deps = {
+    runtime: {
+      acquireWorktreeTerminalSpawn: async () => {
+        order.push('lease')
+        return () => {}
+      }
+    },
+    getLocalPtyStartupPromise: () => undefined,
+    resolvePtySpawnStartupCwd: () => '/'
+  } as unknown as PtyRuntimeControllerDeps
+  const state = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, worktreeId: 'folder:f-1' })
+  // Not the registered local provider, which a start on this computer must match.
+  state.args.connectionId = 'ssh-1'
+  state.applyTeamRules = () => void order.push('rules')
+  state.provider.spawn = async () => {
+    order.push('spawn')
+    throw LEASED
+  }
+  await expect(
+    runPtySpawn({
+      state,
+      prepare: async () => {},
+      facts: () => ({ sessionId: undefined, paneKey: null }),
+      commit: async () => {
+        throw new Error('unreachable')
+      }
+    })
+  ).rejects.toThrow('leased')
+  expect(order).toEqual(['lease', 'rules', 'spawn'])
+})

@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { sanitizeRepoIcon, type RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import { movingKeys } from './bot-folder-drop-plan'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
 
 export type FolderIcon = string | Exclude<RepoIcon, { type: 'lucide' }>
@@ -25,7 +26,7 @@ export type BotFolder = {
 }
 // loose stores the manual order starting at the first ungrouped entry. Older writers retain unknown row keys.
 export type FolderLayout = { folders: BotFolder[]; loose: string[] }
-type FolderPlacement = { folder: string | null; relativeTo?: string; after?: boolean }
+export type FolderPlacement = { folder: string | null; relativeTo?: string; after?: boolean }
 
 export function folderNameKey(name: string): string {
   return name.trim().normalize('NFKC').toLowerCase()
@@ -73,12 +74,12 @@ export function deleteBotFolder(layout: FolderLayout, id: string): FolderLayout 
   )
 }
 
-function isFolderKey(key: string): boolean {
+export function isFolderKey(key: string): boolean {
   return key.startsWith('folder:')
 }
 
 // The folder list owns relative folder order, including after a reorder in an older client.
-function withFolderSlots(folders: BotFolder[], order: string[]): FolderLayout {
+export function withFolderSlots(folders: BotFolder[], order: string[]): FolderLayout {
   const first = order.findIndex((key) => !isFolderKey(key))
   if (first === -1) {
     return { folders, loose: [] }
@@ -89,13 +90,48 @@ function withFolderSlots(folders: BotFolder[], order: string[]): FolderLayout {
   return { folders, loose }
 }
 
-function rootOrder(layout: FolderLayout, unplaced: readonly string[]): string[] {
+export function rootOrder(layout: FolderLayout, unplaced: readonly string[]): string[] {
   const leading = layout.folders.length - layout.loose.filter(isFolderKey).length
   return [
     ...layout.folders.slice(0, leading).map((folder) => `folder:${folder.id}`),
     ...unplaced,
     ...layout.loose
   ]
+}
+
+// Seed manual order from the current non-Manual display order before applying a positional drop.
+export function snapshotVisibleOrder(
+  layout: FolderLayout,
+  visibleOrder: readonly string[]
+): FolderLayout {
+  const rank = new Map(visibleOrder.map((key, index) => [key, index]))
+  const sortVisible = (keys: readonly string[]): string[] => {
+    const visible: string[] = []
+    const hidden: string[] = []
+    for (const key of keys) {
+      if (rank.has(key)) {
+        visible.push(key)
+      } else {
+        hidden.push(key)
+      }
+    }
+    visible.sort((left, right) => rank.get(left)! - rank.get(right)!)
+    return [...visible, ...hidden]
+  }
+  const folders = layout.folders.map((folder) => ({
+    ...folder,
+    keys: sortVisible(folder.keys)
+  }))
+  const filed = new Set(folders.flatMap((folder) => folder.keys))
+  const visibleLoose = visibleOrder.filter((key) => !filed.has(key))
+  const hiddenLoose = layout.loose.filter(
+    (key) => !isFolderKey(key) && !filed.has(key) && !rank.has(key)
+  )
+  return withFolderSlots(folders, [
+    ...folders.map((folder) => `folder:${folder.id}`),
+    ...visibleLoose,
+    ...hiddenLoose
+  ])
 }
 
 // Only explicit moves remove keys. A missing entry may be filtered or on an offline host.
@@ -110,13 +146,8 @@ export function moveToFolder(
     return layout
   }
   const anchor = place.relativeTo
-  const existing = new Set(dest?.keys ?? [])
   const filed = new Set(layout.folders.flatMap((f) => f.keys))
-  const moving = new Set(
-    keys.filter(
-      (key) => place.relativeTo !== undefined || (dest ? !existing.has(key) : filed.has(key))
-    )
-  )
+  const moving = movingKeys(layout, keys, place)
   if (!moving.size || (place.relativeTo && moving.has(place.relativeTo))) {
     return layout
   }
