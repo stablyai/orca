@@ -51,6 +51,20 @@ function formatMobileRetryStatusLabel(
   remainingSeconds: number,
   t: Translate
 ): string {
+  const label = localizedMobileRetryStatus(retry, remainingSeconds, t)
+  return typeof retry.attempt === 'number' && retry.attempt > 0 && retry.maxAttempts === undefined
+    ? t('chat.turnStatus.retryWithAttemptNumber', '{{label}} (#{{attempt}})', {
+        label,
+        attempt: retry.attempt
+      })
+    : label
+}
+
+function localizedMobileRetryStatus(
+  retry: AgentSessionTurnRetryActivity,
+  remainingSeconds: number,
+  t: Translate
+): string {
   const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds, (seconds) =>
     formatMobileNativeChatDuration(seconds, t)
   )
