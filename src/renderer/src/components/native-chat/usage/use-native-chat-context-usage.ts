@@ -28,7 +28,7 @@ export function useNativeChatContextUsage(
     return addressed === null || 'error' in addressed ? null : addressed
   }, [structuredTransport])
   const onCompact = useCallback(() => {
-    if (!structuredTransport || command === null || unavailableHint !== undefined) {
+    if (!structuredTransport || command === null) {
       return
     }
     // As a typed `/compact`: a held host takes no conversation command, and says why.
@@ -78,6 +78,10 @@ export function useNativeChatContextUsage(
         const notice = nativeChatStructuredSendFailureNotice(agent, hostCommand, error)
         structuredTransport.onError(notice.text, { errorText: notice.errorText })
       })
-  }, [agent, command, structuredTransport, unavailableHint])
-  return { contextUsage, onCompact: command === null ? undefined : onCompact }
+  }, [agent, command, structuredTransport])
+  // A composer that cannot send shows the readout only, so its ring names no action either.
+  return {
+    contextUsage,
+    onCompact: command === null || unavailableHint !== undefined ? undefined : onCompact
+  }
 }
