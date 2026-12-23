@@ -5945,7 +5945,8 @@
       "openIssues": "Offene Issues",
       "closedIssues": "Geschlossene Issues",
       "closedPullRequests": "Geschlossene Pull Requests",
-      "mergedPullRequests": "Gemergte Pull Requests"
+      "mergedPullRequests": "Gemergte Pull Requests",
+      "showMore": "Mehr anzeigen"
     },
     "itemDetailPage": {
       "checkPassed": "Bestanden",

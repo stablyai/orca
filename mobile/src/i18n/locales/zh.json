@@ -6148,7 +6148,8 @@
       "openIssues": "未完成的议题",
       "closedIssues": "已关闭的议题",
       "closedPullRequests": "已关闭的拉取请求",
-      "mergedPullRequests": "已合并的拉取请求"
+      "mergedPullRequests": "已合并的拉取请求",
+      "showMore": "显示更多"
     },
     "itemDetailPage": {
       "checkPassed": "已通过",
