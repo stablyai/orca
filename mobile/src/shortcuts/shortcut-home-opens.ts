@@ -34,6 +34,8 @@ export function createShortcutHomeOpens(app: ShortcutHomeApp) {
     const shown = app.onScreen()
     return (
       shown !== null &&
+      // A shared session is never a bot's Home.
+      'worktreeId' in shown &&
       hostParamMatches(shown.hostId, send.bot.pairedHostId) &&
       hostParamMatches(shown.worktreeId, botHomeWorktreeId(send.bot)) &&
       (shown.executionHost ?? LOCAL_EXECUTION_HOST_ID) === send.bot.executionHostId
