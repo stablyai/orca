@@ -6701,7 +6701,7 @@
             "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다.",
             "mistralVibe": {
               "refresh": {
-                "label": "Vibe를 실행하여 새로 고침",
+                "label": "Vibe를 실행하여 새로고침",
                 "message": "Orca가 실행 중인 컴퓨터의 터미널에서 vibe를 실행하세요. 시작될 때까지 기다린 다음 사용량을 다시 확인하세요."
               }
             }
@@ -28322,7 +28322,7 @@
       "disabled": "사용량 추적이 꺼져 있습니다. 사용량을 보려면 Mistral Vibe와 해당 상태 표시줄 항목을 켜세요.",
       "notSignedIn": "Mistral Vibe에 로그인하지 않았습니다",
       "signInHint": "호스트에서 vibe를 실행하고 로그인하거나 MISTRAL_API_KEY를 설정한 다음 사용량을 새로 고치세요.",
-      "refresh": "사용량 새로 고침",
+      "refresh": "사용량 새로고침",
       "monthlyTitle": "월간 예산 사용률",
       "resets": "{{when}} 초기화",
       "searchTitle": "Mistral Vibe 사용량",

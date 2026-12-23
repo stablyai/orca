@@ -719,7 +719,7 @@
       "waiting": "Sera envoyé au retour de l'ordinateur",
       "behind": "En attente — un message précédent requiert votre attention",
       "closed": "Non envoyé avant la fermeture d'Orca",
-      "member": "Envoyez ce message dans la discussion de groupe.",
+      "member": "Envoyez ce message dans le chat de groupe.",
       "unsent": "Non envoyé"
     },
     "receipt": {
@@ -4975,7 +4975,7 @@
     "nativeChatView": {
       "loading": "Chargement de la conversation…",
       "linkedMessageMissing": "Ce message est introuvable.",
-      "sendInRoom": "Envoyez vos messages dans la discussion de groupe."
+      "sendInRoom": "Envoyez vos messages dans le chat de groupe."
     },
     "contentState": {
       "connectingTo": "Connexion à {{host}}…",

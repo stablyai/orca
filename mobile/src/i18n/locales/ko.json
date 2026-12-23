@@ -7123,7 +7123,7 @@
             },
             "mistralVibe": {
               "refresh": {
-                "label": "Vibe를 실행하여 새로 고침",
+                "label": "Vibe를 실행하여 새로고침",
                 "message": "Orca가 실행 중인 컴퓨터의 터미널에서 vibe를 실행하세요. 시작될 때까지 기다린 다음 사용량을 다시 확인하세요."
               }
             }

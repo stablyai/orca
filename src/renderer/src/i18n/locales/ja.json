@@ -28315,23 +28315,23 @@
       "googleCode": "Google のコードを入力"
     },
     "mistralVibe": {
-      "description": "vibe CLI と同じログイン情報で Vibe Code の月間予算を表示します。",
+      "description": "vibe CLI と同じサインイン情報で Vibe Code の月間予算を表示します。",
       "docs": "Vibe CLI のドキュメント",
       "loading": "読み込み中…",
-      "signedIn": "ログイン済み",
+      "signedIn": "サインイン済み",
       "disabled": "使用状況の追跡がオフです。使用状況を表示するには、Mistral Vibe とそのステータスバー項目を有効にしてください。",
-      "notSignedIn": "Mistral Vibe にログインしていません",
-      "signInHint": "ホストで vibe を実行してログインするか、MISTRAL_API_KEY を設定してから、使用状況を更新してください。",
+      "notSignedIn": "Mistral Vibe にサインインしていません",
+      "signInHint": "ホストで vibe を実行してサインインするか、MISTRAL_API_KEY を設定してから、使用状況を更新してください。",
       "refresh": "使用状況を更新",
       "monthlyTitle": "月間予算の使用率",
       "resets": "{{when}}にリセット",
       "searchTitle": "Mistral Vibe の使用状況",
-      "searchDescription": "vibe CLI のログイン情報または MISTRAL_API_KEY で取得した Vibe Code の月間予算。",
+      "searchDescription": "vibe CLI のサインイン情報または MISTRAL_API_KEY で取得した Vibe Code の月間予算。",
       "source": {
         "env": "MISTRAL_API_KEY の API キー",
         "dotenv": "Vibe の .env ファイルの API キー",
         "keyring": "Vibe がシステムのキーリングに保存した API キー",
-        "oidc": "ブラウザーでの Vibe へのログイン"
+        "oidc": "ブラウザーでの Vibe へのサインイン"
       }
     }
   },

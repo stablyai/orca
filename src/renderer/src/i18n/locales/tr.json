@@ -28579,7 +28579,7 @@
       "notSignedIn": "Mistral Vibe oturumu açılmadı",
       "signInHint": "Ana bilgisayarda vibe komutunu çalıştırıp oturum açın veya MISTRAL_API_KEY değerini ayarlayın. Ardından kullanımı yenileyin.",
       "refresh": "Kullanımı yenile",
-      "monthlyTitle": "Aylık bütçeden kullanılan tutar",
+      "monthlyTitle": "Aylık bütçe kullanımı",
       "resets": "Sıfırlanma zamanı: {{when}}",
       "searchTitle": "Mistral Vibe Kullanımı",
       "searchDescription": "vibe CLI oturumu veya MISTRAL_API_KEY ile alınan aylık Vibe Code bütçesi.",

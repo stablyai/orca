@@ -25401,7 +25401,7 @@
         "seconds": "{{seconds}} s"
       },
       "groupMember": {
-        "sendInRoom": "Envoyez vos messages dans la discussion de groupe."
+        "sendInRoom": "Envoyez vos messages dans le chat de groupe."
       }
     },
     "tab": {

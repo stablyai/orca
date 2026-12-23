@@ -10411,7 +10411,7 @@
     "uiErrorNotesPlaceholder": "Optional: Welche Aktionen wurden vor diesem Fehler in der Benutzeroberfläche ausgeführt?",
     "closedNotesQuestion": "Was hast du gerade gemacht? (optional)",
     "notSent": "Absturzbericht nicht gesendet. Prüfe deine Verbindung und versuche es erneut.",
-    "details": "Einzelheiten",
+    "details": "Details",
     "sendReport": "Bericht senden",
     "test": {
       "title": "Absturztest",
