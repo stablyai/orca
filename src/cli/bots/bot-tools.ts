@@ -52,6 +52,10 @@ const problemText = (problem: BotToolProblem): string =>
       ? 'native connection not confirmed'
       : `won't start${problem.detail ? `: ${problem.detail}` : ''}`
 
+// Bots name their agent as the product does.
+const botAgentName = (agent: BotTools['agent']): string =>
+  agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agent)
+
 export function formatBotTools(
   tools: BotTools,
   problems: Readonly<Record<string, BotToolProblem>> = {}
@@ -60,14 +64,13 @@ export function formatBotTools(
     const problem = problems[tool.name]
     return `${tool.name}  ${tool.detail}${problem ? `  (${problemText(problem)})` : ''}`
   })
-  // Bots name their agent as the product does; show the inherited line whenever Orca reads it.
+  // Show the inherited line whenever Orca reads it.
   const showInherited = tools.inherited.length > 0 || INHERITED_CONFIG_AGENTS.has(tools.agent)
-  const agent = tools.agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(tools.agent)
   return [
     ...(own.length > 0 ? own : ['No tools of its own yet.']),
     ...(showInherited
       ? [
-          `${tools.inherited.length} more from your ${agent}${
+          `${tools.inherited.length} more from your ${botAgentName(tools.agent)}${
             tools.inherited.length > 0
               ? `: ${tools.inherited.map((tool) => tool.name).join(', ')}`
               : ''
@@ -248,11 +251,10 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     const { result: tools } = await callBots<BotTools>(client, 'bots.tools.list', params)
     if (!tools.own.some((tool) => tool.name === name)) {
       const inherited = tools.inherited.some((tool) => tool.name === name)
-      const agent = AGENT_NAMES[tools.agent] ?? 'agent'
       throw new RuntimeClientError(
         'not_found',
         inherited
-          ? `${name} comes from your ${agent}'s own config, not this bot's tools; remove it there.`
+          ? `${name} comes from your ${botAgentName(tools.agent)}'s own config, not this bot's tools; remove it there.`
           : `This bot has no tool named ${name}. Run \`orca bot tools\` to see its tools.`
       )
     }
