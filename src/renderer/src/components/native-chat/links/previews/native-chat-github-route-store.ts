@@ -1,3 +1,4 @@
+import { waitForPendingRepoSlugs } from '@/lib/workspace/catalog/repo-slug-index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
 import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
@@ -26,7 +27,8 @@ export type GitHubPreviewRouteStore = ReturnType<typeof createGitHubPreviewRoute
 export function createGitHubPreviewRouteStore(
   repos: readonly Repo[],
   authority: HostAuthorityKey,
-  link: GitHubIssueOrPRLink
+  link: GitHubIssueOrPRLink,
+  routing?: 'known'
 ) {
   const linkKey = githubRepoIdentityKey(link.slug)
   const linkHost = githubHostFromIdentityKey(linkKey)
@@ -50,7 +52,7 @@ export function createGitHubPreviewRouteStore(
   let retainers = 0
   let version = -1
   let selected: Candidate | null = null
-  let resolving: Promise<Repo | null> | null = null
+  let resolving: Promise<unknown> | null = null
   let resolved = false
   let retryAt = Number.POSITIVE_INFINITY
   let notificationPending = false
@@ -154,6 +156,13 @@ export function createGitHubPreviewRouteStore(
     }
   }
   const find = async (): Promise<Repo | null> => {
+    if (routing === 'known') {
+      resolving ??= waitForPendingRepoSlugs(byCacheKey).finally(() => {
+        resolving = null
+      })
+      await resolving
+      return read()
+    }
     const repo = read()
     if (resolved && Date.now() < retryAt) {
       return repo
@@ -172,5 +181,5 @@ export function createGitHubPreviewRouteStore(
     await resolving
     return read()
   }
-  return { repos, identities, read, subscribe, retain, find }
+  return { repos, routing, identities, read, subscribe, retain, find }
 }

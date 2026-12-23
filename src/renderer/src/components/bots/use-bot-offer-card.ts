@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTabById } from '@/lib/bot-catalog'
@@ -45,7 +45,9 @@ function useBotOfferAcceptance(
   type Answer = { key: string; value?: BotOfferSourceState | null; failed?: true }
   const [answer, setAnswer] = useState<Answer>()
   const routing = Boolean(read || editing || answer?.value)
-  const environments = useAppStore((state) => (routing ? state.runtimeEnvironments : null))
+  const environments = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    routing ? runtimeEnvironments : null
+  )
   const statuses = useRuntimeStatusByEnvironmentId()
   const installationId = useOwnInstallation()
   const routes = useMemo(
@@ -223,6 +225,7 @@ export function useBotOfferCard({
     explicit: Boolean(explicit),
     initial: (explicit ? destination : source) ?? {
       hostId: explicit ? UNRESOLVED_OWNER_HOST_ID : proposer.hostId,
+      installationId: explicit?.installationId,
       label: explicit?.label ?? proposer.name
     },
     routes: acceptance.routes,

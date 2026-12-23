@@ -13,7 +13,7 @@ const { inspectFolderToGitConversion } = vi.hoisted(() => ({
 vi.mock('../../../workspaces/catalog/folder-repo-git-conversion', () => ({
   inspectFolderToGitConversion
 }))
-vi.mock('../worktree-remote', () => ({ notifyWorktreesChanged: vi.fn() }))
+vi.mock('../worktree-change-notifications', () => ({ notifyWorktreesChanged: vi.fn() }))
 vi.mock('../../repos/repos-changed-notification', () => ({ notifyReposChanged: vi.fn() }))
 vi.mock('../removal/registered-worktree-roots-cache', () => ({
   invalidateAuthorizedRootsCache: vi.fn()
