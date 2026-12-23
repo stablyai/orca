@@ -50,7 +50,9 @@ it.each<[string, string[], number]>([
   ['https://a.com/x中文"v1.0"', ['https://a.com/x', '', '中文"v1.0"'], 15],
   ['https://a.com/x中文www.jpg.', ['https://a.com/x中文www.jpg.'], -1],
   ['https://a.com/README中文.md', ['https://a.com/README中文.md'], -1],
-  ['https://a.com/API文档/index.html', ['https://a.com/API文档/index.html'], -1]
+  ['https://a.com/API文档/index.html', ['https://a.com/API文档/index.html'], -1],
+  ['http://localhost:3000查看/v1.0', ['http://localhost:3000', '', '查看/v1.0'], 21],
+  ['http://user:123中文@host.com', ['http://user:123中文@host.com'], -1]
 ])('keeps CJK prose boundaries consistent for %s', (text, pieces, end) => {
   expect(splitAtProseUrlTerminators(text)).toEqual(pieces)
   expect(findProseUrlEnd(text)).toBe(end)
