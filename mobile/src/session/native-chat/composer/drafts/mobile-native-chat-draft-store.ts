@@ -48,6 +48,7 @@ type Draft = {
   text: string
   editGeneration: number
   skillOrigin?: string
+  prefill?: string
 }
 
 const drafts = new Map<string, Draft>()
@@ -120,7 +121,7 @@ function subscribe(listener: () => void): () => void {
 export function setMobileNativeChatDraftText(
   target: string | MobileNativeChatDraftDestination,
   update: SetStateAction<string>,
-  kind: 'edit' | 'set' | 'seed' = 'set'
+  kind: 'edit' | 'set' | 'seed' | 'launch' = 'set'
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   if (!destination.active) {
@@ -129,6 +130,10 @@ export function setMobileNativeChatDraftText(
   const draftKey = destination.scope
   const current = drafts.get(draftKey)
   const text = current?.text ?? ''
+  // Transcript history can settle after the user has already typed the same text.
+  if (kind === 'launch' && userDraft(current)?.text) {
+    return
+  }
   const next = typeof update === 'function' ? update(text) : update
   if (next === text && kind !== 'edit') {
     return
@@ -138,15 +143,18 @@ export function setMobileNativeChatDraftText(
     pruneMobileNativeChatDraftSkills(draftKey, next)
   }
   const origin = current?.skillOrigin
-  const skillOrigin =
-    kind === 'edit' && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
+  // An adopted prompt can return after an undo or a rejected send.
+  const parked = current?.prefill && mobileNativeChatLaunchDraftSeeds.get(draftKey)
+  const prefill = next === text || parked ? current?.prefill : undefined
   drafts.set(draftKey, {
     text: next,
+    prefill: kind === 'launch' ? next : prefill,
     editGeneration: (current?.editGeneration ?? 0) + 1,
-    skillOrigin
+    skillOrigin: kind === 'edit' && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
   })
   if (next !== text) {
-    saveMobileNativeChatDraft(draftKey, next === '' ? 'immediate' : 'deferred', kind !== 'seed')
+    const edited = kind === 'edit' || kind === 'set'
+    saveMobileNativeChatDraft(draftKey, next === '' ? 'immediate' : 'deferred', edited)
     notifyDrafts()
   }
 }
@@ -180,12 +188,12 @@ export function clearMobileNativeChatDraftForSend(
 }
 
 function retireTabText(scope: string): boolean {
-  const hadText = userText(scope) !== ''
+  const text = userDraft(drafts.get(scope))?.text
   const changed = drafts.delete(scope)
   mobileNativeChatLaunchDraftSeeds.delete(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
-  if (hadText) {
+  if (text) {
     saveMobileNativeChatDraft(scope, 'immediate', true)
   }
   return changed
@@ -242,10 +250,8 @@ export function pruneMobileNativeChatTabDrafts(
   }
 }
 
-// Launch-seed text is prefill, not the user's draft, so it is never saved (desktop's unsavedText rule).
-function userText(scope: string): string {
-  const text = drafts.get(scope)?.text ?? ''
-  return text === mobileNativeChatLaunchDraftSeeds.get(scope)?.text ? '' : text
+function userDraft(draft?: Draft): Draft | undefined {
+  return draft?.text === draft?.prefill ? undefined : draft
 }
 
 setMobileNativeChatDraftSource({
@@ -265,11 +271,12 @@ setMobileNativeChatDraftSource({
         inFlight.flatMap((send) => [...send.images, ...send.files]).map((chip) => chip.path)
       )
       const inputs = readMobileNativeChatDraftInputs(scope)
-      const text = userText(scope)
+      const current = userDraft(drafts.get(scope))
+      const text = current?.text ?? ''
       const draft: MobileNativeChatSavedDraft = {
         text,
         skills: text === '' ? [] : inputs.skills,
-        skillOrigin: text === '' ? undefined : drafts.get(scope)?.skillOrigin,
+        skillOrigin: text === '' ? undefined : current?.skillOrigin,
         // A photo still uploading (no path yet) is saved once it lands.
         images: inputs.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
@@ -295,11 +302,7 @@ setMobileNativeChatDraftSource({
       }))
     }
     // Any write before the load finished, a clear or send included, outranks the saved draft; only untouched prefill yields.
-    if (
-      (current && current.text !== mobileNativeChatLaunchDraftSeeds.get(scope)?.text) ||
-      inputs.images.length > 0 ||
-      inputs.files.length > 0
-    ) {
+    if (userDraft(current) || inputs.images.length > 0 || inputs.files.length > 0) {
       return
     }
     updateMobileNativeChatDraftInputs(scope, (held) => ({
