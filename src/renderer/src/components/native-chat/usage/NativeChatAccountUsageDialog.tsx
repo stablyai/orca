@@ -4,7 +4,6 @@ import { X } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatAccountUsageCard } from './NativeChatAccountUsageCard'
 import {
@@ -46,13 +45,12 @@ function UsageDialog({
         aria-describedby={undefined}
         surface="panel"
         className="top-[max(2rem,calc(50%-320px))] flex max-h-[min(640px,calc(100vh-4rem))] translate-y-0 flex-col overflow-hidden sm:max-w-[560px]"
-        onCloseAutoFocus={(event) =>
-          restoreFocusOnClose(event, () => {
-            if (returnFocusTo?.isConnected) {
-              returnFocusTo.focus({ preventScroll: true })
-            }
-          })
-        }
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (returnFocusTo?.isConnected) {
+            returnFocusTo.focus({ preventScroll: true })
+          }
+        }}
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-3 py-2">
           <DialogTitle size="compact">{title}</DialogTitle>

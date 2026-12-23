@@ -107,12 +107,16 @@ export function botMemoryUpdateText(had: string | null, now: string | null): str
   const current = now?.trim() ?? ''
   const { lines, omitted } = loadedBotMemoryLines(current)
   const loaded = lines.join('\n')
-  const facts = had !== null && onlyBotMemoryFactsChanged(had, loaded)
-  // A fact pushed past the loaded lines is still in the file, so it is not told as removed.
-  const told = facts && {
-    added: botMemoryChange(had, loaded).added,
-    removed: botMemoryChange(had, current).removed
-  }
+  const facts = had !== null && (had === loaded || onlyBotMemoryFactsChanged(had, loaded))
+  // A fact past the loaded lines is still in the file, so it is not told as removed.
+  const told =
+    facts &&
+    (loaded === current
+      ? botMemoryChange(had, loaded)
+      : {
+          added: botMemoryChange(had, loaded).added,
+          removed: botMemoryChange(had, current).removed
+        })
   if (told && isEmptyBotMemoryChange(told)) {
     return null
   }

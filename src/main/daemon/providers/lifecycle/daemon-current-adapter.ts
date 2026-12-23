@@ -234,6 +234,8 @@ export function createCurrentDaemonRespawnHandler(
           // Ownership refusal means an incumbent could not be confirmed stopped; only proven abnormal exits may flush.
           if (isNormalFailure && !(error instanceof DaemonEndpointOwnershipError)) {
             reconcile.markPendingEligibleForFlush(tracker)
+          } else if (isNormalFailure) {
+            order.noteRespawnOutcome(tracker, true)
           }
           if (spawner.getShutdownGeneration() === entryShutdownGen) {
             flushOrDeferEligibleTelemetry(tracker)
@@ -252,6 +254,7 @@ export function createCurrentDaemonRespawnHandler(
         }
         const nextInc = match.incarnationFromHandle(nextHandle)
         tracker.completedRecoverySeq++
+        order.noteRespawnOutcome(tracker, false)
         death.dropReadoptedSurvivor(tracker, nextHandle, nextInc)
         reconcile.promoteConfirmedUncertainPredecessors(tracker)
         reconcile.recheckAbnormalIncarnations(

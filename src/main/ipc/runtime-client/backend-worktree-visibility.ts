@@ -1,9 +1,10 @@
 import { powerMonitor, type BrowserWindow, type WebContents } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
 import type {
   BackendWindowTableRow,
   BackendWindowVisibilityState
 } from '../../../shared/backend/backend-window-host-contract'
+import { mainI18n, translateMain } from '../../i18n/main-i18n'
 import {
   fullAppWindows,
   isAppWindowRendererCrashed,
@@ -44,7 +45,8 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
         `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}`
     )
     .join('|')
-  return `${+state.live}|${+state.visible}|${+state.battery}|${rows}`
+  const labels = `${state.labels?.mainWindow ?? ''}\0${state.labels?.floatingTerminal ?? ''}`
+  return `${+state.live}|${+state.visible}|${+state.battery}|${labels}|${rows}`
 }
 
 export function installBackendWorktreeVisibility(backend: BackendRuntimeControlClient) {
@@ -72,6 +74,10 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
       focused: focusedEvent || rows.some((row) => row.focused),
       battery,
       ...(reconnected ? { reconnected: true } : {}),
+      labels: {
+        mainWindow: translateMain('menu.mainWindow', 'Main Window'),
+        floatingTerminal: translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal')
+      },
       windows: rows
     }
     const serialized = serializeVisibilityState(state)
@@ -80,7 +86,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
     }
     lastSerialized = serialized
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: 'window:visibility',
         senderId: 0,
         args: [state]
@@ -133,7 +139,9 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
   })
   powerMonitor.on('on-battery', refresh)
   powerMonitor.on('on-ac', refresh)
+  mainI18n.on('languageChanged', refresh)
   return {
+    refresh,
     connectionChanged(next: boolean, reconnected = false) {
       connected = next
       if (!next) {
@@ -148,6 +156,7 @@ export function installBackendWorktreeVisibility(backend: BackendRuntimeControlC
       unsubscribe()
       powerMonitor.off('on-battery', refresh)
       powerMonitor.off('on-ac', refresh)
+      mainI18n.off('languageChanged', refresh)
       for (const { window } of fullAppWindows()) {
         unwatch(window)
       }

@@ -461,4 +461,71 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       expect(details).not.toContain('idx_inbox')
     }
   })
+  it('warns and arms the stranded bounce for an answer a held worker has not taken, but not one a waiter took', async () => {
+    vi.useFakeTimers()
+    const s = harness.setup()
+    const workerPane = 'tab_worker:11111111-1111-4111-8111-111111111111'
+    const panes: Record<string, string> = {
+      term_coord: harness.coordinatorPaneKey,
+      term_worker: workerPane
+    }
+    vi.spyOn(s.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+    vi.spyOn(s.runtime, 'getLiveTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+    const worker = createRootDispatch(
+      s.db,
+      s.db.createTask({ spec: 'devin worker', runId: s.activeRunId! }).id,
+      'term_worker'
+    )
+    const workerMailbox = `dispatch:${worker.id}`
+    vi.spyOn(s.runtime, 'readTerminalMailHold').mockImplementation((mailbox, o) =>
+      !o?.ownershipOnly && mailbox === workerMailbox
+        ? { kind: 'unverified', terminal: 'term_worker' }
+        : null
+    )
+    const answer = async (question: string, wait?: (messageId: string) => Promise<unknown>) => {
+      const ask = s.db.createQuestion({
+        runId: s.activeRunId!,
+        dispatchId: worker.id,
+        askerHandle: 'term_worker',
+        question
+      }).question
+      const waiting = wait?.(ask.message_id)
+      const reply = await harness.call(
+        'orchestration.reply',
+        { from: 'term_coord', id: ask.message_id, body: 'Yes' },
+        s.ctx
+      )
+      expect(await waiting).not.toBe('timed_out')
+      return reply
+    }
+    const held = expect.objectContaining({ code: 'recipient_delivery_held' })
+    const stranded = () => bouncesFor(s, 'Queued mail has not reached the worker')
+
+    const askWaiter = await answer('Ready?', (id) =>
+      s.runtime.waitForMessage(`question:${worker.id}:${id}`, {
+        timeoutMs: 60_000,
+        questionDispatchId: worker.id
+      })
+    )
+    const checkWaiter = await answer('Format?', () =>
+      s.runtime.waitForMessage(workerMailbox, { timeoutMs: 60_000 })
+    )
+    expect(askWaiter).not.toMatchObject({ warnings: expect.arrayContaining([held]) })
+    expect(checkWaiter).not.toMatchObject({ warnings: expect.arrayContaining([held]) })
+    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+    expect(stranded()).toHaveLength(0)
+    s.db.markAsRead(
+      s.db.getUnreadMessages(workerMailbox).map((m) => m.id),
+      { kind: 'orca' }
+    )
+
+    expect(await answer('Ship?')).toMatchObject({
+      warnings: [
+        expect.objectContaining({ code: 'recipient_delivery_held', recipient: workerMailbox })
+      ]
+    })
+    await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
+    expect(stranded().some((m) => m.body.includes(worker.id))).toBe(true)
+    disposeStrandedWorkerMailMonitor(s.runtime)
+  })
 })

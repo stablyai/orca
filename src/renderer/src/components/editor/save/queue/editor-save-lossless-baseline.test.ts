@@ -35,7 +35,7 @@ it('pauses autosave once for a non-UTF-8 file until a confirmed explicit save co
     expect(disk.files.get(GUARDED_PATH)).toBe(latin1)
     expect(await queue.queueSave(file(), `${latin1}!`, 'convert')).toBe('written')
     expect(disk.files.get(GUARDED_PATH)).toBe(`${latin1}!`)
-    expect(isAutosaveSuspendedForFile(file())).toBe(false)
+    expect(isAutosaveSuspendedForFile(file(), store.getState())).toBe(false)
   } finally {
     queue.dispose()
   }
