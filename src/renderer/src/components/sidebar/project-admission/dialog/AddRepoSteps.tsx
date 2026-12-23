@@ -17,6 +17,7 @@ import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-stor
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useRemoteRepo(
   fetchWorktrees: (
@@ -30,7 +31,8 @@ export function useRemoteRepo(
   closeModal: () => void,
   onGitRepoReady: (repoId: string, executionHostId?: ExecutionHostId) => void | Promise<void>,
   /** A paired server: its own SSH hosts are listed, browsed and added by that server only. */
-  serverEnvironmentId: string | null
+  serverEnvironmentId: string | null,
+  folderHandoff?: FolderHandoff
 ) {
   const [sshTargets, setSshTargets] = useState<RemoteRepoTarget[]>([])
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
@@ -161,20 +163,22 @@ export function useRemoteRepo(
           }
           await onGitRepoReady(repo.id, ownerOptions.executionHostId)
         } catch (err) {
+          if (!mountedRef.current || gen !== remoteGenRef.current) {
+            return
+          }
           const message = extractIpcErrorMessage(err, String(err))
           if (message.includes('Not a valid git repository')) {
             // Match local adds: confirm non-git feature limits before handing off to a folder workspace.
             closeModal()
             useAppStore.getState().openModal('confirm-non-git-folder', {
+              folderHandoff,
               folderPath: trimmedRemotePath,
               connectionId: selectedTargetId,
               runtimeEnvironmentId: serverEnvironmentId
             })
             return
           }
-          if (mountedRef.current && gen === remoteGenRef.current) {
-            setRemoteError(message)
-          }
+          setRemoteError(message)
         }
       },
       () => {
@@ -188,6 +192,7 @@ export function useRemoteRepo(
     selectedTargetId,
     remotePath,
     fetchWorktrees,
+    folderHandoff,
     mountedRef,
     closeModal,
     onGitRepoReady

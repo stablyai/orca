@@ -4,6 +4,8 @@ import type { NestedRepoScanResult } from '../../../../../../shared/project/grou
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { CapturedRuntimeOwner } from '../host-selection/add-repo-runtime-owner'
 import { trackNestedFolderOpen } from './track-nested-folder-open'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export async function completeNestedFolderOpen(args: {
   scan: NestedRepoScanResult
@@ -17,6 +19,7 @@ export async function completeNestedFolderOpen(args: {
   owner: CapturedRuntimeOwner
   /** User-entered project name; falls back to the host's basename naming when absent. */
   displayName?: string
+  folderHandoff?: FolderHandoff
   closeModal: () => void
   /** Settles the add that opened this review; must run before close resets it with null. */
   reportProject: (added: Repo) => void
@@ -29,6 +32,7 @@ export async function completeNestedFolderOpen(args: {
     if (args.connectionId) {
       args.closeModal()
       state.openModal('confirm-non-git-folder', {
+        folderHandoff: args.folderHandoff,
         folderPath: args.scan.selectedPath,
         connectionId: args.connectionId,
         runtimeEnvironmentId: args.owner,
@@ -38,6 +42,7 @@ export async function completeNestedFolderOpen(args: {
     }
     const repo = await state.addNonGitFolder(args.scan.selectedPath, {
       runtimeEnvironmentId: args.owner ?? null,
+      activateFolder: !args.folderHandoff,
       ...(args.displayName ? { displayName: args.displayName } : {})
     })
     if (args.generation !== args.currentGeneration()) {
@@ -46,6 +51,7 @@ export async function completeNestedFolderOpen(args: {
     if (repo) {
       args.reportProject(repo)
       args.closeModal()
+      await args.folderHandoff?.onProjectAdded(repo.id, getRepoExecutionHostId(repo))
     }
   } catch (err) {
     if (args.generation === args.currentGeneration()) {

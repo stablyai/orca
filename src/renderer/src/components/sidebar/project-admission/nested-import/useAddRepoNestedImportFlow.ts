@@ -27,6 +27,7 @@ import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add
 import type { NestedProjectReporter } from './useAddRepoNestedReviewState'
 import { reportAfterGitRepoReady } from './report-after-git-repo-ready'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useAddRepoNestedImportFlow({
   nestedAttemptId,
@@ -39,6 +40,7 @@ export function useAddRepoNestedImportFlow({
   nestedRuntimeEnvironmentId,
   activeRuntimeEnvironmentId,
   closeModal,
+  folderHandoff,
   fetchWorktrees,
   importNestedRepos,
   getNestedRepoRuntimeKind,
@@ -55,6 +57,7 @@ export function useAddRepoNestedImportFlow({
   nestedImportScanId: string | null
   nestedRuntimeEnvironmentId: string | null
   activeRuntimeEnvironmentId: string | null | undefined
+  folderHandoff?: FolderHandoff
   closeModal: () => void
   fetchWorktrees: (repoId: string, options?: WorktreeFetchOptions) => Promise<unknown>
   importNestedRepos: RepoSlice['importNestedRepos']
@@ -118,19 +121,13 @@ export function useAddRepoNestedImportFlow({
       const runtimeKind = nestedRuntimeKind ?? getNestedRepoRuntimeKind(nestedConnectionId)
       const gen = ++nestedImportGenRef.current
       setIsAdding(true)
-      const action =
-        mode === 'project'
-          ? 'import_project'
-          : mode === 'group'
-            ? 'import_group'
-            : 'import_separate'
       track(
         'add_repo_nested_import_action',
         buildNestedRepoImportActionTelemetry({
           attemptId,
           surface: 'sidebar',
           runtimeKind,
-          action,
+          action: `import_${mode}`,
           foundCount,
           selectedCount
         })
@@ -179,14 +176,12 @@ export function useAddRepoNestedImportFlow({
               }
               return
             }
-            const completionOwner =
-              nestedConnectionId === null ? nestedRuntimeEnvironmentId : undefined
-            const completionOwnerOptions = worktreeRefreshOptions(
-              completionOwner,
+            const ownerOptions = worktreeRefreshOptions(
+              nestedRuntimeEnvironmentId,
               nestedConnectionId
             )
             for (const projectId of importedRepoIds) {
-              await fetchWorktrees(projectId, completionOwnerOptions)
+              await fetchWorktrees(projectId, ownerOptions)
             }
             if (gen !== nestedImportGenRef.current) {
               return
@@ -199,6 +194,7 @@ export function useAddRepoNestedImportFlow({
               const reporter = takeNestedProjectReporter()
               closeModal()
               reporter?.({ repo })
+              await folderHandoff?.onProjectAdded(repo.id, ownerOptions.executionHostId)
             } else if (repo) {
               const source: AddRepoExistingWorkspaceSource = nestedConnectionId
                 ? 'ssh_remote_path'
@@ -213,7 +209,7 @@ export function useAddRepoNestedImportFlow({
                   onGitRepoReady(
                     repo.id,
                     source,
-                    completionOwnerOptions.executionHostId,
+                    ownerOptions.executionHostId,
                     mode === 'group' && result.group
                       ? { importedProjectGroupId: result.group.id }
                       : undefined
@@ -242,6 +238,7 @@ export function useAddRepoNestedImportFlow({
       activeRuntimeEnvironmentId,
       closeModal,
       fetchWorktrees,
+      folderHandoff,
       importNestedRepos,
       nestedAttemptId,
       nestedConnectionId,
@@ -280,11 +277,13 @@ export function useAddRepoNestedImportFlow({
       owner: nestedRuntimeEnvironmentId,
       ...(displayName ? { displayName } : {}),
       closeModal,
+      folderHandoff,
       reportProject: (repo) => takeNestedProjectReporter()?.({ repo }),
       setIsAdding
     })
   }, [
     closeModal,
+    folderHandoff,
     getNestedRepoRuntimeKind,
     nestedAttemptId,
     nestedConnectionId,

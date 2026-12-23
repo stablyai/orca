@@ -13,6 +13,7 @@ import {
   showWslHostWindowsDriveFolderUpdateRequired,
   wslHostServesWindowsDriveFolders
 } from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export type WslHostWindowsDriveFolderAdd = {
   distro: string
@@ -29,7 +30,7 @@ export function useWslHostWindowsDriveFolderAdd({
 }: {
   selectedHostId: ExecutionHostId | null
   onRefused: (refusal: WslHostWindowsDriveRefusal) => void
-  onAdded: () => void
+  onAdded: (repo: Repo) => void
 }): WslHostWindowsDriveFolderAdd | null {
   const parsed = parseExecutionHostId(selectedHostId)
   const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
@@ -60,7 +61,7 @@ export function useWslHostWindowsDriveFolderAdd({
       )
         .then((repo) => {
           if (repo) {
-            onAdded()
+            onAdded(repo)
           }
         })
         .finally(() => setBusy(false))

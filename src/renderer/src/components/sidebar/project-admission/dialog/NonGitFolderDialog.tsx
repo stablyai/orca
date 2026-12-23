@@ -26,6 +26,8 @@ import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-manage
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 // Only the paired server can add folder projects on its own SSH host.
 async function addSshFolderProject(args: {
@@ -60,6 +62,18 @@ async function addSshFolderProject(args: {
   }
 }
 
+function isFolderHandoff(value: unknown): value is FolderHandoff {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'onProjectAdded' in value &&
+    typeof value.onProjectAdded === 'function' &&
+    (!('onCloseAutoFocus' in value) ||
+      value.onCloseAutoFocus === undefined ||
+      typeof value.onCloseAutoFocus === 'function')
+  )
+}
+
 const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -70,6 +84,9 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
   const isOpen = activeModal === 'confirm-non-git-folder'
+  const folderHandoff = isFolderHandoff(modalData.folderHandoff)
+    ? modalData.folderHandoff
+    : undefined
   const folderPath = typeof modalData.folderPath === 'string' ? modalData.folderPath : ''
   const connectionId = typeof modalData.connectionId === 'string' ? modalData.connectionId : ''
   const runtimeEnvironmentId =
@@ -107,6 +124,10 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
           const hadProjectBeforeAdd = stateBeforeAdd.repos.length > 0
           const onboardingBeforeAdd = await markOnboardingProjectAdded('addedFolder')
           await state.fetchWorktrees(repo.id, ownerOptions)
+          if (folderHandoff) {
+            await folderHandoff.onProjectAdded(repo.id, ownerOptions.executionHostId)
+            return
+          }
           // Reveal the synthetic folder workspace so successful adds show a visible result, matching local folders.
           const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
             (worktree) => worktree.hostId === ownerOptions.executionHostId
@@ -140,13 +161,19 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
       })()
     } else if (folderPath) {
       // Reported before closeModal, whose eviction would otherwise settle the waiting add as none.
-      reportNonGitFolderAdd(
-        modalData,
-        addNonGitFolder(folderPath, {
-          runtimeEnvironmentId: runtimeEnvironmentId || null,
-          ...(displayName ? { displayName } : {})
+      const added = addNonGitFolder(folderPath, {
+        runtimeEnvironmentId: runtimeEnvironmentId || null,
+        activateFolder: !folderHandoff,
+        ...(displayName ? { displayName } : {})
+      })
+      reportNonGitFolderAdd(modalData, added)
+      if (folderHandoff) {
+        void added.then((repo) => {
+          if (repo) {
+            return folderHandoff.onProjectAdded(repo.id, getRepoExecutionHostId(repo))
+          }
         })
-      )
+      }
     }
     closeModal()
   }, [
@@ -154,6 +181,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
     closeModal,
     displayName,
     folderPath,
+    folderHandoff,
     connectionId,
     runtimeEnvironmentId,
     modalData
@@ -173,6 +201,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
       <DialogContent
         className="max-w-sm sm:max-w-sm"
         showCloseButton={false}
+        onCloseAutoFocus={folderHandoff?.onCloseAutoFocus}
         onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
