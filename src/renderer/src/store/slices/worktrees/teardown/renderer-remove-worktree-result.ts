@@ -13,4 +13,4 @@ export type RendererRemoveWorktreeResult = Omit<RemoveWorktreeResult, 'preserved
 
 export type WorktreeRemovalOutcome =
   | ({ ok: true } & RendererRemoveWorktreeResult)
-  | { ok: false; error: string; superseded?: true }
+  | { ok: false; error: string; reasonCode?: 'paired-server-update-required'; superseded?: true }

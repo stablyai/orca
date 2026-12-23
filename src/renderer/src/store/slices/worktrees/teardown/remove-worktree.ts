@@ -2,7 +2,8 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { beginHostQualifiedRemoval } from './host-qualified-worktree-removal'
 import {
   classifyWorktreeRemovalFailure,
-  getLockedWorktreeRemovalReason
+  getLockedWorktreeRemovalReason,
+  PairedServerUpdateRequiredRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
@@ -83,8 +84,12 @@ export function createRemoveWorktree(
         },
         sessionRefusal
       )
+      const failureReason =
+        err instanceof PairedServerUpdateRequiredRemovalError
+          ? { reasonCode: 'paired-server-update-required' as const }
+          : {}
       if (get().deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
-        return { ok: false, error, superseded: true }
+        return { ok: false, error, ...failureReason, superseded: true }
       }
       set((s) => ({
         deleteStateByWorktreeId: {
@@ -101,7 +106,7 @@ export function createRemoveWorktree(
           }
         }
       }))
-      return { ok: false as const, error }
+      return { ok: false as const, error, ...failureReason }
     }
   }
 }
