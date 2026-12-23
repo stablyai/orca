@@ -23,7 +23,7 @@ const local = (id: string) => hostWorktreeTarget({ id, hostId: 'local' })
 const chatTab = (id: string, worktreeId: string, groupId: string): Tab => ({
   ...unifiedTab(id, worktreeId, groupId),
   contentType: 'agent-session',
-  entityId: id.slice('agent-session:'.length)
+  entityId: id.replace('structured-agent-session-', '').replace(':history-1', '')
 })
 
 beforeEach(() => {
@@ -57,6 +57,8 @@ function exported(store: ReturnType<typeof createStore>) {
 
 describe('exporting a project saved under two spellings of its folder', () => {
   it('moves a chat listed under both once, with the terminals of either', () => {
+    // The window's name for a chat tab whose usual id is taken.
+    const secondTab = 'structured-agent-session-chat-1:history-1'
     const store = profile({
       tabsByWorktree: {
         [listed]: [terminalTab('tab-1', listed, null, null)],
@@ -65,17 +67,17 @@ describe('exporting a project saved under two spellings of its folder', () => {
       unifiedTabs: {
         [listed]: [
           unifiedTab('tab-1', listed, 'g1'),
-          chatTab('agent-session:chat-1', listed, 'g1')
+          chatTab('structured-agent-session-chat-1', listed, 'g1')
         ],
         [saved]: [
-          chatTab('agent-session:chat-1', saved, 'g2'),
-          chatTab('agent-session:chat-2', saved, 'g2'),
+          chatTab(secondTab, saved, 'g2'),
+          chatTab('structured-agent-session-chat-2', saved, 'g2'),
           unifiedTab('tab-2', saved, 'g2')
         ]
       },
       tabGroups: {
-        [listed]: [tabGroup('g1', listed, ['tab-1', 'agent-session:chat-1'])],
-        [saved]: [tabGroup('g2', saved, ['agent-session:chat-1', 'agent-session:chat-2', 'tab-2'])]
+        [listed]: [tabGroup('g1', listed, ['tab-1', 'structured-agent-session-chat-1'])],
+        [saved]: [tabGroup('g2', saved, [secondTab, 'structured-agent-session-chat-2', 'tab-2'])]
       },
       tabGroupLayouts: {
         [listed]: { type: 'leaf', groupId: 'g1' },
@@ -96,13 +98,18 @@ describe('exporting a project saved under two spellings of its folder', () => {
         id: 'g1',
         worktreeId: moved,
         activeTabId: 'tab-1',
-        tabOrder: ['tab-1', 'agent-session:chat-1', 'agent-session:chat-2', 'tab-2']
+        tabOrder: [
+          'tab-1',
+          'structured-agent-session-chat-1',
+          'structured-agent-session-chat-2',
+          'tab-2'
+        ]
       }
     ])
     expect(session.unifiedTabs?.[moved].map((tab) => [tab.id, tab.groupId])).toEqual([
       ['tab-1', 'g1'],
-      ['agent-session:chat-1', 'g1'],
-      ['agent-session:chat-2', 'g1'],
+      ['structured-agent-session-chat-1', 'g1'],
+      ['structured-agent-session-chat-2', 'g1'],
       ['tab-2', 'g1']
     ])
     // Sleep and shell history still ask for both: a terminal can run under either.

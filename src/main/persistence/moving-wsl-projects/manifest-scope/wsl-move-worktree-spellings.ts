@@ -70,7 +70,9 @@ export function foldWslMoveWorktreeSpellings(
     if (id !== shareId) {
       foldWorktreeId(copy, id, shareId, (session) =>
         // The first fold respells the whole session.
-        folded.length === 0 ? respelledSession(session, share) : session
+        folded.length === 0
+          ? withOneTabPerChat(respelledSession(session, share), shareIds)
+          : session
       )
       folded.push(id)
     }
@@ -123,6 +125,64 @@ function respelledSession(
     }
   }
   return session
+}
+
+/** The window can name a chat's second tab differently, so the merge would keep both: name it alike. */
+function withOneTabPerChat(
+  session: WorkspaceSessionState,
+  shareIds: ReadonlyMap<string, string>
+): WorkspaceSessionState {
+  const keptIds = new Map<string, string>()
+  // The share's rows are the ones the merge keeps, so they name the tab.
+  const shareFirst = [...new Set([...shareIds.values(), ...shareIds.keys()])]
+  for (const id of shareFirst) {
+    const renamed = new Map<string, string>()
+    const named: [string, string][] = []
+    for (const tab of session.unifiedTabs?.[id] ?? []) {
+      if (tab.contentType !== 'agent-session') {
+        continue
+      }
+      const chat = JSON.stringify([shareIds.get(id) ?? id, tab.entityId])
+      const kept = keptIds.get(chat)
+      if (kept === undefined) {
+        named.push([chat, tab.id])
+      } else {
+        renamed.set(tab.id, kept)
+        tab.id = kept
+      }
+    }
+    // Two tabs of one chat under a single spelling are the user's; only another spelling's fold in.
+    for (const [chat, tabId] of named) {
+      if (!keptIds.has(chat)) {
+        keptIds.set(chat, tabId)
+      }
+    }
+    if (renamed.size > 0) {
+      renameTabReferences(session, id, (tabId) => renamed.get(tabId) ?? tabId)
+    }
+  }
+  return session
+}
+
+function renameTabReferences(
+  session: WorkspaceSessionState,
+  worktreeId: string,
+  rename: (tabId: string) => string
+): void {
+  for (const group of session.tabGroups?.[worktreeId] ?? []) {
+    group.tabOrder = [...new Set(group.tabOrder.map(rename))]
+    group.activeTabId = group.activeTabId && rename(group.activeTabId)
+    if (group.recentTabIds) {
+      group.recentTabIds = [...new Set(group.recentTabIds.map(rename))]
+    }
+  }
+  const active = session.activeTabIdByWorktree?.[worktreeId]
+  if (active) {
+    session.activeTabIdByWorktree = {
+      ...session.activeTabIdByWorktree,
+      [worktreeId]: rename(active)
+    }
+  }
 }
 
 /** Only what the fold edits in place is copied; sessions are replaced, never edited. */
