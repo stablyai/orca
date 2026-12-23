@@ -8,6 +8,7 @@ import {
 } from './http-default-local-host'
 import {
   classifySchemeLessDomainPortAddress,
+  isTypedNumberPair,
   isValidDnsName,
   normalizeCertificateHostname
 } from './scheme-less-host-port'
@@ -18,6 +19,10 @@ import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-compone
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])(?::\d+)?(?:[/?#].*)?$/i
 
+// URL accepts punctuation in hosts like console.log(). Internal names can include underscores.
+const INVALID_BARE_HOST = /^\.|\.\.|[^a-z0-9._-]/
+const URL_COMPONENT = /[/:?#@\\]/
+
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
@@ -26,6 +31,8 @@ const SINGLE_LABEL_HOST_URL_PATTERN =
 
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
+const NUMERIC_FRACTION_PATTERN =
+  /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 
 export { isAbsoluteFilesystemPathInput }
 
@@ -215,6 +222,8 @@ export function looksLikeSearchQuery(input: string): boolean {
   return (
     input.includes(' ') ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
+    NUMERIC_FRACTION_PATTERN.test(input) ||
+    isTypedNumberPair(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&
@@ -272,7 +281,12 @@ export function resolveBrowserNavigationTarget(
   } catch {
     try {
       const withScheme = new URL(`https://${trimmed}`)
-      if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
+      // Keep URL components out of the bare-host search fallback.
+      if (
+        !searchEnabled ||
+        (!looksLikeSearchQuery(trimmed) &&
+          (URL_COMPONENT.test(trimmed) || !INVALID_BARE_HOST.test(withScheme.hostname)))
+      ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
         const url =
           isValidDnsName(hostname) && isHttpDefaultLocalHostname(hostname)

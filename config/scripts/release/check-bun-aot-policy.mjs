@@ -5,13 +5,16 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
-  parseBunAotRolloutPolicy
+  BUN_AOT_ROLLOUT_PLATFORMS,
+  parseBunAotRolloutPolicy,
+  resolveBunAotEffectiveRolloutPercent
 } from '../../../src/shared/runtime/bun-aot-rollout-policy.ts'
 
-export const BUN_AOT_POLICY_CHANNELS = ['next', 'stable']
+// Apps up to 1.4.319 read the unversioned files; later ones read v2.
+export const BUN_AOT_POLICY_CHANNELS = ['next', 'stable', 'v2/next', 'v2/stable']
 
 function platformsEqual(left, right) {
-  for (const platform of ['darwin', 'linux', 'win32']) {
+  for (const platform of BUN_AOT_ROLLOUT_PLATFORMS) {
     if (left?.[platform] !== right?.[platform]) {
       return false
     }
@@ -42,6 +45,16 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   const candidateParsed = parseBunAotRolloutPolicy(candidateRaw)
   if (!candidateParsed.ok) {
     throw new Error(`${relPath} is invalid: ${candidateParsed.error}`)
+  }
+  if (!channel.startsWith('v2/')) {
+    if (candidateParsed.policy.platforms?.['darwin-pre-14.6'] !== undefined) {
+      throw new Error(`${relPath} is read by apps that reject the darwin-pre-14.6 platform`)
+    }
+    if (resolveBunAotEffectiveRolloutPercent(candidateParsed.policy, 'darwin') !== 0) {
+      throw new Error(
+        `${relPath} must keep darwin at 0: the apps that read it cannot load chats on older macOS (#78037). Ramp macOS in config/bun-aot-policy/v2/.`
+      )
+    }
   }
   if (baseRaw === null) {
     return candidateParsed.policy

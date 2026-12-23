@@ -17,6 +17,7 @@ export type TaskStream = {
   query: string
   gitlabView?: GitLabView
   gitlabFilter?: GitLabFilter
+  gitlabInbox?: string | null
   linearFilter?: LinearFilter
   jiraFilter?: JiraIssueFilter
 }
@@ -61,7 +62,7 @@ function forYouStreams(input: StreamInput): TaskStream[] {
             section: 'assigned' as const,
             query: '',
             linearFilter: 'assigned' as const,
-            params: { provider: 'linear', filter: 'assigned' }
+            params: { provider: 'linear', filter: 'assigned', workspace: input.linearWorkspace }
           }
         ]
       : []),
@@ -82,6 +83,7 @@ function forYouStreams(input: StreamInput): TaskStream[] {
             provider: 'gitlab' as const,
             query: '',
             gitlabView: 'todos' as const,
+            gitlabInbox: input.gitlabInbox,
             params: { provider: 'gitlab', view: 'todos', inboxSource: input.gitlabInbox ?? '' }
           }
         ]

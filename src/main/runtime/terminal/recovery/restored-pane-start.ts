@@ -1,5 +1,11 @@
 // Share one main-owned restored-pane start across CLI, mobile and orchestration triggers; resume only from this workspace's stored terminal/agent.
 
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { ResumedAgentSession } from '../../session-lifecycle/projection/agent-session-resume-claims'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -18,6 +24,19 @@ export type RestoredPaneStartPlan = {
   /** The terminal it restores from, kept so the service restores its screen or holds it. */
   sessionId?: string
 }
+
+export type PreKillPaneResumeLaunchConfig = {
+  agent: AgentStatusIpcPayload['agentType']
+  providerSession: AgentProviderSessionMetadata
+  config: SleepingAgentLaunchConfig
+}
+
+export type PreKillPaneResume =
+  | { refused: true }
+  | {
+      rows: readonly AgentStatusIpcPayload[]
+      launchConfig?: PreKillPaneResumeLaunchConfig
+    }
 
 /** Who asked, which the start keeps: an automatic probe is refused for a slept worktree. */
 export type RestoredPaneTrigger = {
@@ -38,6 +57,10 @@ export type RestoredPaneTrigger = {
   replacesPtyId?: string
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
+  /** Resume facts captured before restartPane killed the old PTY (whose exit clears live hook rows). */
+  preKillResume?: PreKillPaneResume
+  /** Fresh agent to launch when a restarted plain-shell pane has no recorded session to resume. */
+  fallbackLaunchAgent?: TuiAgent
 }
 
 export type RestoredPaneStartPorts = {
