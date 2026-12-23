@@ -41,4 +41,10 @@ describe('detectTerminalWaitBlockedReason', () => {
     })
     expect(detectTerminalWaitBlockedReason(text)).toBe('agent-update-prompt')
   })
+
+  it('does not take a reply quoting the Vibe update menu for the menu', () => {
+    expect(
+      detectTerminalWaitBlockedReason('The menu says "A new Vibe release" and "Update now".\n>')
+    ).toBeNull()
+  })
 })
