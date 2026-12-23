@@ -1,10 +1,8 @@
-import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
-import { DismissableLayer } from 'radix-ui/internal'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import type { OrcaProfileCloudSummary } from '../../../../shared/orca-profiles/orca-profiles'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,18 +13,16 @@ import type {
   SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { createSharedChunkLoad } from '@/app-shell/startup/shared-chunk-load'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-toggle-ref'
 import { APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH, AppRailButton } from './AppRailButton'
-import type { AppRailAccountMenuContent } from './AppRailAccountMenuContent'
 
-const requestAccountMenuContent = createSharedChunkLoad(
+const LazyAppRailAccountMenuContent = lazyWithRetry(
   () =>
     import('./AppRailAccountMenuContent').then((module) => ({
       default: module.AppRailAccountMenuContent
     })),
-  'app-rail-account-menu-content'
+  { reloadKey: 'app-rail-account-menu-content' }
 )
 
 const LazyOrcaProfileSignOutConfirmDialog = lazyWithRetry(
@@ -95,35 +91,10 @@ export function AppRailAccountMenu({
   const signOutReturnTarget = (): HTMLElement | null =>
     triggerRef.current?.isConnected ? triggerRef.current : getTitlebarSidebarToggle()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [MenuContent, setMenuContent] = useState<typeof AppRailAccountMenuContent | null>(null)
+  const hasOpenedMenu = useLatchedOpen(menuOpen)
   const [signOutOpen, setSignOutOpen] = useState(false)
   const hasOpenedSignOut = useLatchedOpen(signOutOpen)
   const [signingOut, setSigningOut] = useState(false)
-
-  useLayoutEffect(() => {
-    if (!menuOpen || MenuContent) {
-      return
-    }
-    let current = true
-    const request = requestAccountMenuContent()
-    void request.loaded
-      .then(({ default: content }) => {
-        if (current) {
-          setMenuContent(() => content)
-        }
-      })
-      .catch((error: unknown) => {
-        if (current) {
-          setMenuOpen(false)
-          console.warn('[app-rail] Account menu failed to load:', error)
-        }
-      })
-    return () => {
-      // Withdraw reload recovery as soon as the pending menu closes or unmounts.
-      current = false
-      request.release()
-    }
-  }, [menuOpen, MenuContent])
 
   const settingsLabel = t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')
   const label = account ? t('appRail.account', 'Account') : settingsLabel
@@ -177,15 +148,6 @@ export function AppRailAccountMenu({
                 ref={triggerRef}
                 itemId="account"
                 label={label}
-                onKeyDownCapture={(event) => {
-                  // Escape can reach the trigger before the pending layer starts listening.
-                  if (menuOpen && !MenuContent && event.key === 'Escape') {
-                    handleImeOverlayEscape(event.nativeEvent, () => {
-                      event.preventDefault()
-                      setMenuOpen(false)
-                    })
-                  }
-                }}
                 // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
                 aria-describedby={milestones ? setupDescriptionId : undefined}
                 active={settingsActive}
@@ -206,24 +168,20 @@ export function AppRailAccountMenu({
             </span>
           </TooltipContent>
         </Tooltip>
-        {MenuContent ? (
-          <MenuContent
-            account={account}
-            help={help}
-            milestones={milestones}
-            settingsActive={settingsActive}
-            settingsLabel={settingsLabel}
-            onOpenSettings={onOpenSettings}
-            onRequestSignOut={() => setSignOutOpen(true)}
-            triggerRef={triggerRef}
-            viewAtOpenRef={viewAtOpenRef}
-          />
-        ) : menuOpen ? (
-          <DismissableLayer.Root
-            hidden
-            onEscapeKeyDown={handleImeOverlayEscape}
-            onDismiss={() => setMenuOpen(false)}
-          />
+        {hasOpenedMenu ? (
+          <React.Suspense fallback={null}>
+            <LazyAppRailAccountMenuContent
+              account={account}
+              help={help}
+              milestones={milestones}
+              settingsActive={settingsActive}
+              settingsLabel={settingsLabel}
+              onOpenSettings={onOpenSettings}
+              onRequestSignOut={() => setSignOutOpen(true)}
+              triggerRef={triggerRef}
+              viewAtOpenRef={viewAtOpenRef}
+            />
+          </React.Suspense>
         ) : null}
       </DropdownMenu>
       {milestones ? (
