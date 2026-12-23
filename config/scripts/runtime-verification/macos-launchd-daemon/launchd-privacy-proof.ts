@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   getMacDaemonBundleRoot,
   releaseMacDaemonCopy
@@ -33,12 +34,12 @@ function registeredHelpers(): string[] {
 }
 
 /** What the privacy services logged about the helper, such as an access check or a Local Network lookup. */
-function privacyLogSince(startedAt: Date): string[] {
+function privacyLogBetween(startedAt: Date, endedAt = new Date()): string[] {
   const predicate =
     '(process == "tccd" OR process == "nehelper" OR process == "nesessionmanager") AND eventMessage CONTAINS "Orca Agents"'
   return run('/bin/sh', [
     '-c',
-    `/usr/bin/log show --start @${Math.floor(startedAt.getTime() / 1000)} --info --debug --style compact --predicate '${predicate}' | grep "Orca Agents" || true`
+    `/usr/bin/log show --start @${Math.floor(startedAt.getTime() / 1000)} --end @${Math.ceil(endedAt.getTime() / 1000)} --info --debug --style compact --predicate '${predicate}' | grep "Orca Agents" || true`
   ])
     .split('\n')
     .filter(Boolean)
@@ -51,13 +52,14 @@ export async function recordPrivacy(state: 'node' | 'bun-aot' | 'fallback'): Pro
   freshProfile(`privacy-${state}`)
   selectRuntime(state === 'node' ? 'node' : 'bun-aot')
   const helpers: Record<string, string[]> = { before: registeredHelpers() }
+  let firstRun: [Date, Date] | undefined
   if (state === 'fallback') {
     plantBrokenBunCopy('exits')
     helpers.firstRun = registeredHelpers()
   } else {
     const startedAt = new Date()
     await prepareCopy(state)
-    report.firstRunPrivacyLog = privacyLogSince(startedAt)
+    firstRun = [startedAt, new Date()]
     helpers.firstRun = registeredHelpers()
   }
   const { session } = await launch()
@@ -70,10 +72,14 @@ export async function recordPrivacy(state: 'node' | 'bun-aot' | 'fallback'): Pro
   const askedAt = new Date()
   const status = await session.shell('privacy', `"${probe}" > "${answer}"; echo $?`)
   check(status === '0', `the terminal's probe ran (${status})`)
-  check(
-    privacyLogSince(askedAt).length > 0,
-    'the privacy log names the helper once it is asked about'
-  )
+  let asked = privacyLogBetween(askedAt)
+  for (let attempt = 0; asked.length === 0 && attempt < 30; attempt++) {
+    await delay(1000)
+    asked = privacyLogBetween(askedAt)
+  }
+  check(asked.length > 0, 'the privacy log names the helper once it is asked about')
+  // The log lags, so an empty first run means something only once a later entry is visible.
+  report.firstRunPrivacyLog = firstRun ? privacyLogBetween(...firstRun) : undefined
   const script = join(profile.userData, 'ask.cjs')
   writeFileSync(
     script,
