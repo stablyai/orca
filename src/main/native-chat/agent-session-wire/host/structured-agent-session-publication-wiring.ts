@@ -7,10 +7,7 @@ import { StructuredAgentSessionConversations } from './structured-agent-session-
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionConversationDelivery } from '../delivery/structured-agent-session-host-delivery'
-import {
-  deferredStructuredAgentSessionLogger,
-  type StructuredAgentSessionLogger
-} from './structured-agent-session-logger'
+import { deferredStructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 /** Resolve collaborators only when called: host fields are wired before constructor initialization. */
 export function createStructuredAgentSessionPublicationWiring(input: {
@@ -18,13 +15,15 @@ export function createStructuredAgentSessionPublicationWiring(input: {
   delivery: () => StructuredAgentSessionConversationDelivery
   opened: (id: string) => void
   workChanged?: (id: string) => void
-  logger: () => StructuredAgentSessionLogger
+  deps: () => StructuredAgentSessionHostDeps
   now: () => number
   observeRows: () => StructuredAgentSessionHostDeps['observeCommittedRows']
 }): StructuredAgentSessionConversations {
   return new StructuredAgentSessionConversations({
+    agents: () => input.deps().agents,
     observe: (id, journal, rows) => {
       input.client().requestFailures.observe(id, journal, rows)
+      input.client().turnCompletionFeed.replyEnds.noteCommit(id, rows)
       input.observeRows()?.(id, journal, rows)
       observeNativeChatPromptSubmissions(journal, rows)
       const delivery = input.delivery()
@@ -54,7 +53,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
       }
     },
     deliverSettleEdge: (id, journal) => input.delivery().afterSettleEdge(id, journal),
-    logger: deferredStructuredAgentSessionLogger(input.logger),
+    logger: deferredStructuredAgentSessionLogger(() => input.deps().logger),
     onOpened: input.opened,
     workChanged: input.workChanged,
     now: input.now

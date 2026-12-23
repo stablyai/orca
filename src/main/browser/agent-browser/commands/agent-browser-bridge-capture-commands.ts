@@ -54,7 +54,7 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
       const wc = this.requireTargetWebContents(target)
       try {
         return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-          this.browserManager.holdPaintForCapture(target.webContentsId)
+          this.browserManager.holdPaintForScreenshot(target.webContentsId)
         )
       } catch (error) {
         throw new BrowserError('browser_error', (error as Error).message)

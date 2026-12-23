@@ -35,7 +35,7 @@ export default function TerminalUrlCard({
 
 function Card({ preview }: { preview: TerminalUrlPreview }): React.ReactNode {
   const { left, top, height, href, contentRef } = preview
-  const body = useUrlPeekBody(href)
+  const body = useUrlPeekBody(href, { githubRouting: 'known' })
   if (!body) {
     return null
   }

@@ -43,7 +43,7 @@ export function NativeChatLinkPeek({
   children: ReactNode
 }): ReactNode {
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
-  const body = useUrlPeekBody(href, githubFallback, githubFailedFallback)
+  const body = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
   if (!body && !imageFile) {
     return children
   }

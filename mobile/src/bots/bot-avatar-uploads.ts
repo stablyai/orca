@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botAvatarRead, type ListedBot } from './host-bots-operations'
@@ -18,19 +19,12 @@ const waiting = new Map<string, string>()
 const uploads = new Map<string, { uri: string | null; asked: Set<string> }>()
 // How many mounted avatars draw each bot: a drawn picture is never dropped.
 const drawn = new Map<string, number>()
-const listeners = new Set<() => void>()
+const listeners = createKeyedUpdateListeners()
 let trimQueued = false
 let readsInTurn: Promise<void> = Promise.resolve()
 
 function uploadId(hostKey: string, botId: string): string {
   return `${hostKey}\0${botId}`
-}
-
-const subscribeToNothing = (): (() => void) => () => {}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 /** Notes which host listed these bots under `key`, its whole list; nothing is read until a screen draws one. */
@@ -138,9 +132,11 @@ function readUpload(id: string, botId: string, avatar: string): void {
         return
       }
       upload.uri = read.value.png ? `data:image/png;base64,${read.value.png}` : null
-      // Its avatar may have gone while it was read.
-      dropUndrawnPastBudgetSoon()
-      listeners.forEach((listener) => listener())
+      // Only undrawn pictures count against the budget.
+      if (!drawn.has(id)) {
+        dropUndrawnPastBudgetSoon()
+      }
+      listeners.notify([id])
     })
 }
 
@@ -159,6 +155,10 @@ export function useBotAvatarUpload(
       readUpload(id, botId, avatar)
     }
   }, [id, botId, avatar])
+  const subscribe = useCallback(
+    (listener: () => void) => (id ? listeners.subscribeKey(id, listener) : () => {}),
+    [id]
+  )
   const read = () => (id ? (uploads.get(id)?.uri ?? null) : null)
-  return useSyncExternalStore(id ? subscribe : subscribeToNothing, read, read)
+  return useSyncExternalStore(subscribe, read, read)
 }
