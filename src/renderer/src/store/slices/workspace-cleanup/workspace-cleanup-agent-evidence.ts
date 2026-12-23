@@ -5,6 +5,7 @@ import {
   canonicalExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { activeDispatchesByTab, resolveDispatchOwner } from './workspace-cleanup-dispatches'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -139,6 +140,7 @@ export function getWorkspaceCleanupAgentEvidence(
               .filter((host) => host !== null)
           ])
           const key = makePaneKey(tab.id, leafId)
+          const connectionId = owners.get(key)?.entry.connectionId
           const owner = resolveDispatchOwner(
             state,
             worktreeId,
@@ -148,12 +150,21 @@ export function getWorkspaceCleanupAgentEvidence(
             ptyId,
             producer,
             server,
-            owners.get(key)?.entry.connectionId
+            connectionId
           )
           if (!owner) {
             continue
           }
-          panes.add(key)
+          // An unstamped live status can still belong to a different checkout of the same ID.
+          if (
+            !owner.unresolved &&
+            (tabHost ||
+              connectionId !== undefined ||
+              ownerHosts.size < 2 ||
+              getPtyExecutionHost(ptyId))
+          ) {
+            panes.add(key)
+          }
           if (!owner.hosts.size) {
             recordAgent(undefined, true, true)
           }
@@ -222,7 +233,7 @@ export function getWorkspaceCleanupAgentEvidence(
             )
           if (
             isExecutionHostAliasForWorktree(hostId, owner ?? { hostId: candidateHost }) ||
-            canonicalExecutionHostId(hostId) === canonicalExecutionHostId(candidateHost)
+            (canonicalExecutionHostId(hostId) ?? hostId) === canonicalExecutionHostId(candidateHost)
           ) {
             if (unresolvedDispatch) {
               facts.status = 'unknown'

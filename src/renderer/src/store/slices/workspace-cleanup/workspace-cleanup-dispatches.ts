@@ -135,6 +135,10 @@ export function resolveDispatchOwner(
     }
     possible.add(hook)
   }
+  const aliases = () => [
+    ...findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId),
+    ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId)
+  ]
   if (ptyHost === 'foreign') {
     const kind = ptyId.startsWith('ssh:') ? 'ssh' : 'runtime'
     for (const host of owners) {
@@ -146,11 +150,22 @@ export function resolveDispatchOwner(
       return undefined
     }
     const remote = parseRemoteRuntimePtyId(ptyId)
-    if (remote?.environmentId === null && remote.handle.trim() && possible.size === 1) {
+    if (remote?.environmentId === null && remote.handle.trim() && possible.size <= 2) {
       // Legacy IDs follow the same unambiguous owner as terminal retirement.
       const owner = resolveTerminalPtyOwner(state, worktreeId, 'spawn')
       if (owner.kind === 'runtime' && possible.has(toRuntimeExecutionHostId(owner.environmentId))) {
-        return { hosts: possible }
+        if (
+          possible.size === 1 ||
+          aliases().some(
+            ({ hostId, runtimeOwnerEnvironmentId }) =>
+              hostId &&
+              parseExecutionHostId(hostId)?.kind === 'ssh' &&
+              possible.has(hostId) &&
+              runtimeOwnerEnvironmentId === owner.environmentId
+          )
+        ) {
+          return { hosts: possible }
+        }
       }
     }
     return { hosts: possible.size ? possible : owners, unresolved: true }
@@ -178,11 +193,7 @@ export function resolveDispatchOwner(
   }
   // A detected-only refresh may stamp the paired owner before the visible catalog catches up.
   if (producer !== LOCAL_EXECUTION_HOST_ID) {
-    const aliases = [
-      ...findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId),
-      ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId)
-    ]
-    for (const { hostId, runtimeOwnerEnvironmentId } of aliases) {
+    for (const { hostId, runtimeOwnerEnvironmentId } of aliases()) {
       if (
         hostId &&
         parseExecutionHostId(hostId)?.kind === 'ssh' &&
