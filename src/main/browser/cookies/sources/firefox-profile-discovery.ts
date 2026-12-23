@@ -233,7 +233,7 @@ export async function discoverFirefoxProfilesWithFs(
   const canonical = new Map<string, string>()
   for (const { stat, realFolder } of probed) {
     const inode = inodeKey(stat)
-    if (inode && realFolder) {
+    if (inode && realFolder && !canonical.has(inode)) {
       canonical.set(inode, realFolder)
     }
   }
@@ -267,9 +267,14 @@ export async function discoverFirefoxProfilesWithFs(
 
     // A junction must not displace the registration that owns the saved directory ID.
     const direct = directByPath.get(realKey)
-    if (direct && direct !== entry) {
+    if (
+      direct &&
+      direct !== entry &&
+      (direct.stat || spelling(direct.profile.folder) !== spelling(realFolder))
+    ) {
       if (
         entry.label &&
+        !(direct.label && spelling(direct.profile.folder) === spelling(realFolder)) &&
         entry.label.rank < (direct.label?.rank ?? Infinity) &&
         direct.stat &&
         (direct.realFolder === realFolder || (entryInode && inodeKey(direct.stat) === entryInode))

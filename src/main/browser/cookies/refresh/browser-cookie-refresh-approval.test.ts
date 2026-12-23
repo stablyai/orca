@@ -6,9 +6,10 @@ import { forgetCookieImportRecord } from './browser-cookie-import-record'
 import { prepareCookieRefresh, recordBrowserCookieImport } from './browser-cookie-refresh'
 
 let directory: string
+const jar: { domain: string; name: string; value: string; httpOnly: boolean }[] = []
 vi.mock('electron', () => ({
   app: { getPath: () => directory },
-  session: { fromPartition: () => ({ cookies: { get: async () => [] } }) }
+  session: { fromPartition: () => ({ cookies: { get: async () => jar } }) }
 }))
 
 it('limits a refresh approval to the original sites and lifetime of the jar', async ({
@@ -23,15 +24,17 @@ it('limits a refresh approval to the original sites and lifetime of the jar', as
     profiles: [],
     cookiesPath: ''
   }
-  const refresh = () =>
+  const refresh = (includeChanged = true) =>
     prepareCookieRefresh(source, 'jar', {
-      includeChanged: true,
+      includeChanged,
       approval: { sites: new Set(['example.com']), generation: 0 }
     })
   await recordBrowserCookieImport(source, 'jar', {}, ['example.com'])
   expect(await refresh()).toMatchObject({ targets: ['example.com'] })
   await recordBrowserCookieImport(source, 'jar', { sites: ['example.org'] }, ['example.org'])
-  expect(await refresh()).toMatchObject({ result: { ok: false } })
+  jar.push({ domain: 'example.org', name: 'session', value: 'new', httpOnly: true })
+  expect(await refresh()).toMatchObject({ targets: ['example.com'] })
+  expect(await refresh(false)).toMatchObject({ targets: ['example.com'], keptChangedSites: [] })
   await forgetCookieImportRecord('jar')
   await recordBrowserCookieImport(source, 'jar', {}, ['example.com'])
   expect(await refresh()).toMatchObject({ result: { ok: false } })

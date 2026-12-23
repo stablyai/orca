@@ -9,7 +9,10 @@ import {
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
-import { firefoxDisplayLabel } from '../../../browser/cookies/sources/firefox-profiles-ini'
+import {
+  firefoxDisplayLabel,
+  isFirefoxCustomProfileId
+} from '../../../browser/cookies/sources/firefox-profiles-ini'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
@@ -109,6 +112,19 @@ export async function importCookiesIntoRuntimeProfile(
   return { ...result, profileId: params.profileId, executorRuntimeId: runtimeId }
 }
 
+// The saved name can move to another profile. Keep the directory visible until discovery is approved.
+function firefoxRefreshLabel(directory: string, savedName: string): string {
+  const id = firefoxDisplayLabel(directory)
+  if (!isFirefoxCustomProfileId(directory)) {
+    return id
+  }
+  const name = firefoxDisplayLabel(savedName).trim()
+  if (!name || name === id) {
+    return id
+  }
+  return name.replace(/^\d+\. /, '').startsWith(`${id} · `) ? name : `${id} · ${name}`
+}
+
 const formatSourceLabel = (family: string, profileName: string | undefined, fallback?: string) => {
   const label = BROWSER_FAMILY_LABELS[family] ?? fallback ?? family
   return profileName ? `${label} (${profileName})` : label
@@ -142,11 +158,10 @@ export async function refreshCookiesInRuntimeProfile(
             browserPageId: params.browserPageId,
             sites,
             sourceKey: `${source.browserFamily}\0${source.profileDirectory}`,
-            // A Firefox name can move to a different profile. Discovery must wait for consent.
             sourceLabel: formatSourceLabel(
               source.browserFamily,
               source.browserFamily === 'firefox'
-                ? firefoxDisplayLabel(source.profileDirectory)
+                ? firefoxRefreshLabel(source.profileDirectory, source.profileName)
                 : source.profileName
             )
           })
