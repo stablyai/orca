@@ -206,7 +206,8 @@ async function readActiveClaudeRateLimits(
   }
   const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
   emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
-  // Optional profile request: same proxy, and never sent once cancelled or while rate limited.
+  // Optional profile request: same proxy, and never sent once cancelled, while rate limited, or
+  // once a 401 or 403 holds this token.
   // It runs after this read settles, so it only asks whether to stop and never marks the caller stopped.
   const skipProfile = options?.shouldSkipBackgroundSend
   // The refresh token names the login, so an access token refresh keeps the plan already confirmed.
@@ -216,7 +217,7 @@ async function readActiveClaudeRateLimits(
       proxy,
       credentials.planType,
       sig,
-      () => Boolean(skipProfile?.() || H.checkClaudeRateLimitHold(home)),
+      () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, 'base', true)),
       credentials.refreshTokenHash
     ) ?? credentials.planType
   return {
