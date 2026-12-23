@@ -60,6 +60,7 @@ import { BotItemPane } from './items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
+import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
 import { useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
@@ -173,6 +174,7 @@ function BotActivityTab({
         pick,
         onPick: (next) => {
           setReturnTo(null)
+          hold()
           setPicked(next)
         }
       }
@@ -183,13 +185,27 @@ function BotActivityTab({
   // Read above the list/item switch: an open item walks this list, and Back finds its row in it. One
   // source for the list: its own read (the person's or chats' when scoped) gives its rows, seen mark,
   // failures and filter controls.
-  const shown = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
+  const latest = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
+  // A person's first read keeps the last person's list up, named as theirs, until it lands.
+  const {
+    view: { shown, shownPick },
+    isHeld,
+    hold
+  } = useBotItemsHeldView(
+    { shown: latest, shownPick: pick },
+    botItemsShownReadState(latest, items).state === 'loading'
+  )
   const shownRead = botItemsShownReadState(shown, items)
   const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const canSearch = Boolean(list.read && list.items.length > 0)
-  const search = useBotItemsSearch({ groups: list.groups, panelRef: scroll, enabled: canSearch })
+  const search = useBotItemsSearch({
+    groups: list.groups,
+    panelRef: scroll,
+    enabled: canSearch,
+    onOpen: offline ? undefined : (item) => openItem(item.uid)
+  })
   const walkList = useMemo(
     () =>
       search.result
@@ -206,10 +222,10 @@ function BotActivityTab({
   const ownerFallback = t('bots.items.filter.owner', 'Owner')
   const personMark = useMemo(
     () =>
-      entries && pick.kind === 'everyone'
+      entries && shownPick.kind === 'everyone'
         ? (item: BotItem) => botItemPersonMark(item, bot.shareViewer, ownerFallback)
         : null,
-    [entries, pick.kind, bot.shareViewer, ownerFallback]
+    [entries, shownPick.kind, bot.shareViewer, ownerFallback]
   )
   const walk = useBotItemWalk(walkList, botRefKey(bot))
   useMarkBotItemsOpened(
@@ -323,7 +339,11 @@ function BotActivityTab({
         className={`contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
       >
         {list.read ? (
-          <BotItemsFilterChips filter={filter} onFilter={setFilter} people={personPick} />
+          <BotItemsFilterChips
+            filter={filter}
+            onFilter={setFilter}
+            people={personPick && { ...personPick, pick: shownPick }}
+          />
         ) : null}
         {list.read && shownRead.refreshFailed ? (
           <BotItemsReadFailed stale onRetry={shownRead.retry} />
@@ -331,7 +351,7 @@ function BotActivityTab({
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}
-          list={list}
+          list={isHeld ? { ...list, loadMoreClosed: null } : list}
           seenEventId={seenAtOpen}
           filter={filter}
           onFilter={setFilter}
@@ -344,10 +364,11 @@ function BotActivityTab({
           focusFallback={scroll}
           scroller={scroll}
           personMark={personMark}
-          teammate={botPickedOther(pick, entries)?.label ?? null}
+          teammate={botPickedOther(shownPick, entries)?.label ?? null}
           search={{
             query: search.query,
             result: search.result,
+            enterTargetUid: search.firstMatch?.uid ?? null,
             onClear: () => search.dismiss(true)
           }}
         />

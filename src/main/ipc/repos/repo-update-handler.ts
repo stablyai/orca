@@ -81,6 +81,7 @@ export function registerRepoUpdateHandler(
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
           importedExternalWorktreePathsBase?: string[]
+          forgottenWorktreePathsRestore?: string[]
         }
       }
     ): Promise<Repo | null> => {
@@ -240,7 +241,8 @@ export function registerRepoUpdateHandler(
       }
       for (const key of [
         'importedExternalWorktreePaths',
-        'importedExternalWorktreePathsBase'
+        'importedExternalWorktreePathsBase',
+        'forgottenWorktreePathsRestore'
       ] as const) {
         const value: unknown = updates[key]
         if (

@@ -213,7 +213,7 @@ it('keeps a permission-mode cancel a stop while mail waits to be injected', asyn
     turns.dispatch({ clientMessageId: 'work', requestedAt: 1, prompt: [] }, 'cancel')
     turns.dispatch({ clientMessageId: 'mail', requestedAt: 2, prompt: [] }, 'mail')
     await vi.waitFor(() => expect(requestExtension).toHaveBeenCalledTimes(1))
-    expect(turns.holdsSteers).toBe(true)
+    expect(turns.holdsSteers()).toBe(true)
     turns.interruptForPermissionTransition()
     expect(cancel).toHaveBeenCalledTimes(1)
     first.resolve({ stopReason: 'cancelled' })
