@@ -975,7 +975,6 @@
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Otomatik devam et",
-      "autoContinueAt": "Otomatik devam zamanı: {{time}}",
       "autoContinueFailed": "Otomatik devam ayarı değiştirilemedi. Yeniden deneyin.",
       "providerAccounts": "{{agent}} hesabı",
       "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
@@ -2342,7 +2341,6 @@
         "via": "{{name}} · {{bot}} aracılığıyla"
       },
       "slackMirror": {
-        "retry": "Yeniden dene",
         "switch": "Bu sohbeti Slack’te paylaş",
         "delete": "Slack’ten sil",
         "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",
@@ -9085,8 +9083,6 @@
       "stepCreate": "Bot oluştur",
       "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
-      "subtitle": "Yeni botunuz · {{agent}} ile çalışır",
-      "setup": "Kurulum",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
       "reading": "Kurulumunuz tanınıyor…",

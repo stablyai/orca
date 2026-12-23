@@ -55,6 +55,15 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
+export function collapseCarriageReturns(text: string): string {
+  if (!text.includes('\r')) {
+    return text
+  }
+  // Why: the lookbehinds keep both passes linear; `^` with `m` would also restart after every U+2028/U+2029.
+  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
+}
+
 export function isVisibleIpynbCell(
   value: unknown
 ): value is Record<string, unknown> & { cell_type: IpynbCellKind } {
@@ -136,7 +145,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: concatIpynbMultilineString(rawOutput.text)
+      text: collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
     }
   }
 

@@ -978,7 +978,6 @@
       "metaResets": "{{time}} 重設",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自動繼續",
-      "autoContinueAt": "於 {{time}} 自動繼續",
       "autoContinueFailed": "無法變更自動繼續設定。請再試一次。",
       "providerAccounts": "{{agent}} 帳戶",
       "providerAccountsNote": "這會變更此電腦上所有 {{agent}} 聊天使用的帳戶。",
@@ -2401,7 +2400,6 @@
         "unavailable": "狀態未知"
       },
       "slackMirror": {
-        "retry": "重試",
         "switch": "將此聊天張貼到 Slack",
         "delete": "從 Slack 刪除",
         "channel": "同時張貼到 {{channel}} 討論串",
@@ -8752,8 +8750,6 @@
       "stepCreate": "建立 bot",
       "stepReply": "第一則訊息",
       "retryFailed": "無法重試。請稍後再試。",
-      "subtitle": "你的新 bot · 執行你的 {{agent}}",
-      "setup": "設定",
       "failed": "無法完成設定",
       "tryAgain": "重試",
       "reading": "正在瞭解你的環境…",

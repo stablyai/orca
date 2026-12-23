@@ -1005,7 +1005,6 @@
       "metaResets": "Se restablece: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuar automáticamente",
-      "autoContinueAt": "Continuar automáticamente: {{time}}",
       "autoContinueFailed": "No se pudo cambiar la opción de continuar automáticamente. Vuelve a intentarlo.",
       "providerAccounts": "Cuenta de {{agent}}",
       "providerAccountsNote": "Cambia la cuenta de todos los chats de {{agent}} en este equipo.",
@@ -2429,7 +2428,6 @@
         "via": "{{name}} mediante {{bot}}"
       },
       "slackMirror": {
-        "retry": "Reintentar",
         "switch": "Publicar este chat en Slack",
         "delete": "Eliminar de Slack",
         "channel": "También se publica en el hilo de {{channel}}",
@@ -8843,8 +8841,6 @@
       "stepCreate": "Crear bot",
       "stepReply": "Primer mensaje",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
-      "subtitle": "Tu nuevo bot · usa tu {{agent}}",
-      "setup": "Configuración",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Probar de nuevo",
       "reading": "Conociendo tu configuración…",

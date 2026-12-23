@@ -353,10 +353,11 @@
       "moveToWindow": "移至視窗",
       "showWindow": "顯示視窗",
       "mainWindow": "主視窗",
-      "moveBackToMainWindow": "移回主視窗",
-      "moveCountBackToMainWindow": "將 {{count}} 個移回主視窗",
+      "moveBackToMainWindow": "移至主視窗",
+      "moveAllBackToMainWindow": "將全部 {{count}} 個移至主視窗",
+      "moveCountBackToMainWindow": "將 {{count}} 個移至主視窗",
       "showHostWindow": "{{host}}（顯示視窗）",
-      "moveHostBackToMain": "{{host}}（移回主視窗）",
+      "moveHostBackToMain": "{{host}}（移至主視窗）",
       "floatingTerminal": "浮動終端機",
       "busy": "工作區正在視窗間移動。",
       "archived": "已封存的工作區無法在新視窗中開啟。",
@@ -391,6 +392,16 @@
     },
     "threadsSplit": {
       "resize": "調整討論串區域的高度"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "合併請求 {{reference}}",
+      "issue": "議題 {{reference}}",
+      "startedByAutomation": "由自動化啟動",
+      "startedBy": "由 {{name}} 啟動",
+      "madeWithCli": "使用 Orca CLI 建立",
+      "stopPort": "停止",
+      "stopNamedPort": "停止 {{name}}"
     }
   },
   "app": {
@@ -1345,7 +1356,7 @@
         "textSize": "文字大小",
         "textSizeDescription": "適用於訊息、活動與輸入。在聊天中可用 {{increase}} 或 {{decrease}} 調整。",
         "codeTextSize": "程式碼文字大小",
-        "codeTextSizeDescription": "程式碼區塊、行內程式碼、命令和工具輸出。",
+        "codeTextSizeDescription": "程式碼區塊、命令和工具輸出。",
         "lineHeight": "行高",
         "lineHeightDescription": "訊息段落與清單的行距。",
         "lineHeightKeywordLineHeight": "行高",
@@ -2236,7 +2247,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost 指的是這個 bot 所在的電腦。",
           "headers": "標頭",
-          "authHint": "如果伺服器需要透過瀏覽器登入，原生檢查完成後會顯示「登入」。",
+          "authHint": "如果需要透過瀏覽器登入，Orca 檢查伺服器後會顯示「登入」按鈕。",
           "executable": "執行檔",
           "commandPlaceholder": "npx",
           "args": "引數",
@@ -2256,7 +2267,7 @@
           "disclosure": "編輯詳細資料",
           "nameTaken": "名為 {{name}} 的工具已存在。請換一個名稱。",
           "useName": "使用 {{name}}",
-          "commandWarning": "此命令會在這台電腦上這個 bot 的主資料夾中執行。新增或儲存時，可能會在原生檢查期間啟動它。請只新增你信任的軟體。",
+          "commandWarning": "此命令會在這台電腦上這個 bot 的主資料夾中執行。新增或儲存工具時，Orca 也可能會執行它，確認工具能否正常運作。請只新增你信任的軟體。",
           "cancel": "取消",
           "saving": "儲存中…",
           "save": "儲存變更",
@@ -2275,7 +2286,7 @@
           "unconfirmed": "未確認",
           "checkAgain": "重新檢查",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "此命令會在 {{host}} 上這個 bot 的主資料夾中執行。新增或儲存時，可能會在原生檢查期間啟動它。請只新增你信任的軟體。",
+          "commandWarningOnHost": "此命令會在 {{host}} 上這個 bot 的主資料夾中執行。新增或儲存工具時，Orca 也可能會執行它，確認工具能否正常運作。請只新增你信任的軟體。",
           "hideValue": "隱藏值",
           "showValue": "顯示值"
         },
@@ -3520,7 +3531,7 @@
     "mainWindow": "主視窗",
     "moveWorkspaceToNewWindow": "將工作區移至新視窗",
     "moveTabToNewWindow": "將分頁移至新視窗",
-    "moveBackToMainWindow": "移回主視窗",
+    "moveBackToMainWindow": "移至主視窗",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -14506,11 +14517,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "用戶端預設值",
-          "2b3c4d5e6f": "套用於",
-          "3c4d5e6f7a": "覆寫用戶端預設值",
-          "4d5e6f7a8b": "繼承用戶端預設值",
-          "5e6f7a8b9c": "重設",
           "6f7a8b9cad": "使用 .orca/worktrees 等相對路徑讓各專案使用獨立位置，或使用絕對路徑共用資料夾。"
         },
         "agent-awake-copy": {
@@ -14656,8 +14662,6 @@
           "projectOnThisHost": "此主機上的專案",
           "repositorySourceControlAi": "在你覆寫前，此專案會沿用此裝置的原始碼控制 AI 預設值。",
           "agentLaunchDefaults": "所選主機會儲存代理程式預設值、命令、引數與啟動變數。",
-          "hostOverride": "主機覆寫",
-          "workspaceDirectory": "在主機需要自己的工作樹目錄之前，繼承用戶端預設值。",
           "providerHost": "供應商主機",
           "providerAccounts": "管理各整合的主機會儲存其憑證並檢查其帳戶。",
           "hostCollectionProjectScopes": "命令範圍",
@@ -28840,9 +28844,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub 傳回的項目中，沒有任何項目與 Orca 中選取的存放庫相符。"
-    },
     "layout": {
       "board": "看板",
       "roadmap": "路線圖",
@@ -29906,6 +29907,7 @@
     "leaveDefault": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
   },
   "wslDriveUnc": {
+    "chatsBusy": "此專案中的部分聊天正在工作。請等待其完成或將其停止，然後重試。",
     "label": "位置",
     "description": "Orca 目前透過 WSL 開啟此專案。請改在 {{drivePath}} 開啟：Git 會在 Windows 上執行，在這裡快得多，終端機與代理程式仍會留在 {{distro}} 中。",
     "convert": "在 {{drivePath}} 開啟",
@@ -30282,6 +30284,10 @@
       "done": "完成"
     },
     "blocker": {
+      "chatWorking": "有聊天正在工作或等待回答",
+      "chatWorkingNamed": "正在工作或等待回答的聊天：{{names}}",
+      "chatUnverifiable": "Orca 目前無法檢查某個聊天",
+      "chatUnverifiableNamed": "Orca 目前無法檢查這些聊天：{{names}}",
       "agentWorkingOne": "有一個代理程式正在工作或等待回覆",
       "agentWorkingMany": "有 {{n}} 個代理程式正在工作或等待回覆",
       "processRunningOne": "有一個終端機正在執行程式",
@@ -30298,6 +30304,7 @@
       "scrollbackTooLargeMany": "有 {{n}} 個終端機的輸出記錄過多，無法移動"
     },
     "blockerHint": {
+      "chatWorking": "等待其完成，或在聊天中將其停止，然後重新檢查。",
       "agentWorking": "等它完成，或在其終端機中停止它，然後重新檢查。",
       "processRunning": "停止該程式（例如開發伺服器或編輯器），然後重新檢查。",
       "agentNotResumable": "在其終端機中結束該代理程式，然後重新檢查。",
@@ -30321,6 +30328,8 @@
       "title": "重新載入以完成移動"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca 無法開啟該聊天。請重新檢查以重新整理。",
+      "showChat": "顯示聊天",
       "showTerminal": "顯示終端機",
       "moveAgain": "再次移動",
       "move": "移動",
@@ -31077,7 +31086,6 @@
       "hideBotWorkspaces": "隱藏 bot 的工作區",
       "hideBotWorkspacesAria": "bot 建立或接手的工作區只列在該 bot 底下，不列在其專案中",
       "madeBy": "由 {{name}} 建立",
-      "botHeader": "Bot",
       "moveToProject": "移至專案",
       "heading": "工作區 · {{total}}"
     },
@@ -34499,7 +34507,6 @@
       "notFound": "bot 已無法使用。",
       "failed": "無法在新視窗中開啟 bot。",
       "moveBackFailed": "無法將 bot 移回主視窗。",
-      "moveBackToMainWindow": "移回主視窗",
       "openCountInNewWindow_one": "在新視窗中開啟 {{count}} 個 bot",
       "openCountInNewWindow_other": "在新視窗中開啟 {{count}} 個 bot"
     },
@@ -35790,7 +35797,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "移回",
-      "moveBackToMain": "移回主視窗",
       "moveBackToProject": "移回專案視窗",
       "moveBackToBot": "移回 bot 視窗"
     },
@@ -35807,6 +35813,14 @@
       "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
       "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
       "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
+    },
+    "dropHighlight": {
+      "dropHere": "拖放到此處",
+      "dropNamed": "將 {{name}} 拖放到此處",
+      "dropBots": "將 {{count}} 個 bot 拖放到此處",
+      "dropWorkspaces": "將 {{count}} 個工作區拖放到此處",
+      "dropItems": "將 {{count}} 個項目拖放到此處",
+      "cannotDropHere": "無法拖放到此處"
     }
   },
   "ownership": {
