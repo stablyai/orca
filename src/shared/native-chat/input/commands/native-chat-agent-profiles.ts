@@ -9,6 +9,8 @@ import {
 
 export type NativeChatAgentProfile = {
   skillPrefix: '$' | '/'
+  /** The chat picker inserts slash skill references while the agent still accepts its own sigil. */
+  slashSkillPicker?: true
   /** OpenClaude reads Claude-owned roots, so this can differ from the agent. */
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
@@ -46,6 +48,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   Partial<Record<AgentType, NativeChatAgentProfile | null>> = {
   codex: {
     skillPrefix: '$',
+    slashSkillPicker: true,
     skillSourceOwner: 'codex',
     // App-server has no slash parser; the model owns goal tools and receives /goal objectives as prose.
     textDrivenCommands: ['goal']

@@ -1,3 +1,4 @@
+import { resolveNativeChatSkillOrigin } from '../pickers/native-chat-picked-skill-origin'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -241,7 +242,12 @@ export function useNativeChatComposerSubmit(args: {
       if (nativeChatImagesHoldSend(imageAttachments)) {
         return
       }
-      if (threadGoal && structuredTransport && isBareStructuredAgentSessionGoalCommand(draft)) {
+      if (
+        threadGoal &&
+        structuredTransport &&
+        isBareStructuredAgentSessionGoalCommand(draft) &&
+        !resolveNativeChatSkillOrigin(draftScopeKey, draft, null)
+      ) {
         // Bare /goal always enters goal mode; even there it must not become an objective.
         setDraft('')
         setCaret(0)

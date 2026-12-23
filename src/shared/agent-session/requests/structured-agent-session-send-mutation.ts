@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../text/regex-escaping'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -139,13 +140,13 @@ export function structuredAgentSessionStoredText(text: string): string {
   return text.trimEnd()
 }
 
-/** Text then images, retaining only picked skills still mentioned by $name. */
+/** Text then images, retaining only picked skills still mentioned in the draft. */
 export function structuredAgentSessionSendBody(
   text: string,
   attachments: readonly StructuredAgentSessionAttachment[],
   skills: readonly AgentJournalSkillRef[] = []
 ): z.infer<typeof SendBody> {
-  const picked = pickedSkillsInText(text, skills)
+  const picked = pickedSkillsInText(text, skills, ['$', '/'])
   if (picked.length > MAX_SKILL_REFS) {
     throw new SkillRefLimitError()
   }
@@ -175,6 +176,19 @@ export function pickedSkillsInText(
     seen.add(skill.path)
     return true
   })
+}
+
+/** Preserve Codex's wire syntax for explicit picks, including hosts predating slash picks. */
+export function codexPickedSkillText(
+  text: string,
+  skills: readonly AgentJournalSkillRef[]
+): string {
+  if (!text.includes('/') || skills.length === 0) {
+    return text
+  }
+  const names = [...new Set(skills.map((skill) => skill.name))]
+  const token = new RegExp(`(^|\\s)/(${names.map(escapeRegex).join('|')})(?![\\w:-])`, 'gu')
+  return text.replace(token, (_, prefix: string, name: string) => `${prefix}$${name}`)
 }
 
 function textNamesSkill(text: string, name: string, sigil: '$' | '/'): boolean {

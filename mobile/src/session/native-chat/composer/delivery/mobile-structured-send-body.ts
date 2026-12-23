@@ -1,6 +1,7 @@
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import {
+  codexPickedSkillText,
   SkillRefLimitError,
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
@@ -30,6 +31,18 @@ export type PreparedMobileStructuredSendBody =
       reason: 'too-large'
       error: string
     }
+
+export function mobileStructuredMessageText(
+  agent: string | null,
+  text: string,
+  objective: string | null,
+  skills: readonly AgentJournalSkillRef[] = []
+): string {
+  if (objective !== null) {
+    return `/goal ${objective}`
+  }
+  return agent === 'codex' ? codexPickedSkillText(text, skills) : text
+}
 
 export function prepareMobileStructuredSendBody(
   text: string,

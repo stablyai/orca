@@ -1,4 +1,7 @@
-import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  codexPickedSkillText,
+  pickedSkillsInText
+} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
@@ -190,11 +193,15 @@ export function turnInputFor(
   const input: Record<string, unknown>[] = mcpAppContext
     ? [{ type: 'text', text: mcpAppContext }]
     : []
-  let text = ''
-  for (const block of body.blocks as NativeChatBlock[]) {
+  const blocks = body.blocks as NativeChatBlock[]
+  const text = blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  const picked = pickedSkillsInText(text, body.skills ?? [], ['$', '/'])
+  for (const block of blocks) {
     if (block.type === 'text' && block.text.length > 0) {
-      input.push({ type: 'text', text: block.text })
-      text += `${block.text}\n`
+      input.push({
+        type: 'text',
+        text: codexPickedSkillText(block.text, picked)
+      })
     } else if (block.type === 'image-ref' && block.path) {
       input.push({ type: 'localImage', path: block.path })
     } else if (block.type === 'image-ref' && block.url) {
@@ -202,7 +209,7 @@ export function turnInputFor(
     }
   }
   // Unknown skill paths suppress plain $name resolution, so send only loaded files when known.
-  for (const skill of pickedSkillsInText(text, body.skills ?? [])) {
+  for (const skill of picked) {
     if (host.skillReport?.hasSkillPath(skill.path) !== false) {
       input.push({ type: 'skill', name: skill.name, path: skill.path })
     }

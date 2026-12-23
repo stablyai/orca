@@ -17,6 +17,7 @@ import {
   structuredAgentSessionBlocksTooLarge
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
+  codexPickedSkillText,
   SkillRefLimitError,
   structuredAgentSessionSendBody,
   structuredAgentSessionStoredText
@@ -29,6 +30,13 @@ import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
+
+import { projectNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
+import {
+  promptHasInteractionModeSkill,
+  promptSkillRefs
+} from '../editor/native-chat-prompt-document'
+import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 
 /** The prompt a structured send carries: image chips become `[Image #N]`, numbered by their
  *  attachment order in this message. */
@@ -50,17 +58,30 @@ export function nativeChatStructuredStoredPrompt(
   return structuredAgentSessionStoredText(nativeChatStructuredPrompt(draftText, attachments))
 }
 
-export function classifyNativeChatStructuredSubmission(
+export function prepareNativeChatStructuredSubmission(
   agent: AgentType,
-  text: string,
-  pickedModeSkill: boolean,
+  input: string,
+  draft: NativeChatComposerDraft,
   transport: NativeChatStructuredComposerTransport
-): { hostCommand: boolean; interactionPrefix: AgentSessionInteractionCommand | null } {
+): {
+  text: string
+  pickedModeSkill: boolean
+  hostCommand: boolean
+  interactionPrefix: AgentSessionInteractionCommand | null
+} {
+  const projected = projectNativeChatPastedText(input, draft.pastedTextFiles)
+  const pickedModeSkill = promptHasInteractionModeSkill(agent, projected, draft.document)
+  const text =
+    agent === 'codex' && !pickedModeSkill
+      ? codexPickedSkillText(projected, promptSkillRefs(draft.document))
+      : projected
   const parsed =
     !pickedModeSkill && transport.optionSnapshot.some((entry) => entry.id === 'interactionMode')
       ? parseAgentSessionInteractionCommand(agent, text)
       : null
   return {
+    text,
+    pickedModeSkill,
     interactionPrefix: parsed !== null && parsed.prompt !== '' ? parsed : null,
     hostCommand:
       !pickedModeSkill &&

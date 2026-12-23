@@ -13,10 +13,7 @@ import {
   captureNativeChatStagedInput
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
-import {
-  promptHasInteractionModeSkill,
-  promptSkillRefs
-} from '../editor/native-chat-prompt-document'
+import { promptSkillRefs } from '../editor/native-chat-prompt-document'
 import { useCallback, useRef } from 'react'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -26,7 +23,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
-  classifyNativeChatStructuredSubmission,
+  prepareNativeChatStructuredSubmission,
   dispatchNativeChatStructuredComposerText,
   nativeChatStructuredSendFailureNotice
 } from './native-chat-structured-composer-dispatch'
@@ -45,10 +42,7 @@ import {
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { nativeChatComposerDraftLeftAfterSend } from '../../drafts/native-chat-composer-draft-comparison'
-import {
-  admitNativeChatPastedText,
-  projectNativeChatPastedText
-} from '../../paste/native-chat-composer-pasted-text-references'
+import { admitNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 
 export type UseNativeChatStructuredComposerSendArgs = {
   agent: AgentType
@@ -93,14 +87,14 @@ export function useNativeChatStructuredComposerSend({
       }
       const submitted = readNativeChatComposerDraft(draftScopeKey)
       const submittedText = text
-      text = projectNativeChatPastedText(text, submitted.pastedTextFiles)
-      const pickedModeSkill = promptHasInteractionModeSkill(agent, text, submitted.document)
-      const { hostCommand, interactionPrefix } = classifyNativeChatStructuredSubmission(
+      const prepared = prepareNativeChatStructuredSubmission(
         agent,
         text,
-        pickedModeSkill,
+        submitted,
         structuredTransport
       )
+      const { hostCommand, interactionPrefix, pickedModeSkill } = prepared
+      text = prepared.text
       if (interactionPrefix && pendingModeScopeRef.current === draftScopeKey) {
         return false
       }

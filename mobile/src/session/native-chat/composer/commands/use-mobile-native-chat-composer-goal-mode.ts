@@ -1,3 +1,4 @@
+import { readMobileNativeChatSkillOrigin } from '../drafts/mobile-native-chat-draft-store'
 import { createElement, useState, type ReactNode } from 'react'
 import { Goal } from 'lucide-react-native'
 import type { NativeChatSendFollowUp } from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -47,7 +48,11 @@ export function useMobileNativeChatComposerGoalMode(
         }
       : undefined,
     consumeBareGoal: (draft, clearDraft) => {
-      if (!hostSetsGoals || !isBareStructuredAgentSessionGoalCommand(draft)) {
+      if (
+        !hostSetsGoals ||
+        !isBareStructuredAgentSessionGoalCommand(draft) ||
+        readMobileNativeChatSkillOrigin(sendSurfaceId) === '/goal'
+      ) {
         return false
       }
       clearDraft()

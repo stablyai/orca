@@ -292,7 +292,7 @@ export function useMobileComposerFocus(scope: string | null | undefined): {
 export function pruneMobileNativeChatDraftSkills(
   scope: string,
   text: string,
-  sigil: '$' | '/' | readonly ('$' | '/')[] = '$'
+  sigil: '$' | '/' | readonly ('$' | '/')[] = ['$', '/']
 ): void {
   const current = readMobileNativeChatDraftInputs(scope)
   const skills = pickedSkillsInText(

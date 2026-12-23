@@ -52,7 +52,7 @@ export function isSkillPickerTriggered(
   return (
     LEADING_SLASH_TRIGGER.test(before) ||
     MID_PROMPT_SLASH_TRIGGER.test(before) ||
-    (profile.skillPrefix === '$' && matchSkillSigil(before) !== null)
+    (profile.skillPrefix === '$' && !profile.slashSkillPicker && matchSkillSigil(before) !== null)
   )
 }
 
@@ -84,7 +84,8 @@ export function deriveComposerAutocomplete(
     )
   }
   // Mid-prompt slash tokens use the command menu without dispatch; dollar tokens open the agent’s skills-only menu.
-  const sigilQuery = profile?.skillPrefix === '$' ? matchSkillSigil(before) : null
+  const sigilQuery =
+    profile?.skillPrefix === '$' && !profile.slashSkillPicker ? matchSkillSigil(before) : null
   const midQuery =
     sigilQuery ??
     (profile || (sessionSkills?.length ?? 0) > 0
@@ -149,11 +150,11 @@ function deriveSlashAutocomplete(
     agentCommands,
     nativeChatPickerScannedSkills(profile, discovery.skills),
     query,
-    profile?.skillPrefix ?? '/',
+    profile?.slashSkillPicker ? '/' : (profile?.skillPrefix ?? '/'),
     triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
     undefined,
     prefix,
-    commandAvailable
+    { commandAvailable, slashSkillPicker: profile?.slashSkillPicker }
   )
   return {
     mode: 'slash',

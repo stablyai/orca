@@ -37,6 +37,7 @@ import { structuredSessionOperationId } from '../../agent-session/structured-ses
 import * as sendCopy from './use-mobile-native-chat-unconfirmed-sends'
 import { timeoutForDeadline } from '../../agent-session/mobile-structured-agent-session-rpc'
 import {
+  mobileStructuredMessageText,
   prepareMobileStructuredSendBody,
   type StructuredMobileSendAttachment
 } from './mobile-structured-send-body'
@@ -150,8 +151,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         onSendError(sendCopy.messageNotSentText())
         return 'rejected'
       }
-      const sendAttachments = attachments ?? []
-      const hasAttachments = Boolean(sendAttachments.length || images?.length)
+      const hasAttachments = Boolean(attachments?.length || images?.length)
       // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
       const objective = intent?.goal ? structuredAgentSessionGoalObjective(text) : null
       if (objective === '') {
@@ -170,7 +170,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         }
         return goalOutcome === 'accepted' ? 'accepted' : 'rejected'
       }
-      const messageText = objective === null ? text : `/goal ${objective}`
+      const messageText = mobileStructuredMessageText(agent, text, objective, pickedSkills)
       const parsedInteraction =
         objective === null && !intent?.message && !willSwitchAgent && currentFence !== null
           ? parseAgentSessionInteractionCommand(agent ?? '', messageText)
@@ -230,7 +230,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       const skills = a.hostSupport?.sendSkills === true ? (pickedSkills ?? []) : []
       const prepared = prepareMobileStructuredSendBody(
         interactionModePrefix ? interactionModePrefix.prompt : messageText,
-        sendAttachments,
+        attachments ?? [],
         skills
       )
       if (!prepared.ok) {

@@ -172,9 +172,11 @@ export function mobileComposerSkillTokens(catalog: MobileComposerCatalog): Reado
       catalog.commands,
       nativeChatPickerScannedSkills(catalog.profile, catalog.discovery.skills),
       '',
-      catalog.profile?.skillPrefix ?? '/',
+      catalog.profile?.slashSkillPicker ? '/' : (catalog.profile?.skillPrefix ?? '/'),
       catalog.sessionSkills,
-      Infinity
+      Infinity,
+      '/',
+      { slashSkillPicker: catalog.profile?.slashSkillPicker }
     ).flatMap((item) => (item.kind === 'skill' ? [item.token] : []))
   )
 }
