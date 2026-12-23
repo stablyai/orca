@@ -55,6 +55,7 @@ export const AGENT_KIND_VALUES = [
   'trae',
   'muse',
   'dsh',
+  'areal',
   'reasonix',
   'zcode',
   'other'

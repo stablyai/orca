@@ -341,3 +341,27 @@ describe('installs this account cannot write', () => {
     expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
   })
 })
+
+describe('AReaL Harness install ownership', () => {
+  const { plan } = agentCliUpdateDefinition('areal')
+
+  it.each(['areal', 'areal-beta'])('leaves the %s formula to Homebrew', (keg) => {
+    expect(plan('0.1.29', `/opt/homebrew/Cellar/${keg}/0.1.29/bin/areal-harness`)).toEqual({
+      runnable: false,
+      command: `brew upgrade --formula areal-project/tap/${keg}`
+    })
+  })
+
+  it('only runs the updater inside a standalone bundle', () => {
+    expect(
+      plan('0.1.29', '/home/a/.local/lib/areal/0.1.29-linux-x86_64/bin/areal-harness')
+    ).toEqual({
+      runnable: true,
+      args: ['upgrade']
+    })
+    expect(plan('0.1.29', '/src/target/debug/areal-harness')).toEqual({
+      runnable: false,
+      command: 'https://github.com/areal-project/AReaL-Harness/releases'
+    })
+  })
+})

@@ -294,6 +294,20 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
   },
+  areal: {
+    latest: () => ({ kind: 'github', repo: 'areal-project/AReaL-Harness', tagPrefix: 'v' }),
+    plan: (_installed, realPath) => {
+      const normalized = realPath.replaceAll('\\', '/')
+      const owner = homebrewOwner(normalized)
+      if (owner && !owner.cask && (owner.keg === 'areal' || owner.keg === 'areal-beta')) {
+        return { runnable: false, command: `brew upgrade --formula areal-project/tap/${owner.keg}` }
+      }
+      if (/\/\.local\/lib\/areal\/[^/]+\/bin\/areal(?:-harness)?$/.test(normalized)) {
+        return { runnable: true, args: ['upgrade'] }
+      }
+      return { runnable: false, command: 'https://github.com/areal-project/AReaL-Harness/releases' }
+    }
+  },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
     latest: (installed, realPath) =>

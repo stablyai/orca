@@ -26,6 +26,7 @@ export const AGENT_CLI_UPDATE_AGENTS = [
   'devin',
   'codebuddy',
   'antigravity',
+  'areal',
   'dsh'
 ] as const
 export type AgentCliUpdateAgent = (typeof AGENT_CLI_UPDATE_AGENTS)[number]
