@@ -43,10 +43,18 @@ const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\
 
 const CJK_LETTER_SOURCE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]`
 const CJK_LETTER = new RegExp(CJK_LETTER_SOURCE, 'u')
-const CJK_BOUNDARY_OR_PAREN = new RegExp(`([A-Za-z0-9])(?=${CJK_LETTER_SOURCE})|[()]`, 'gu')
-const CJK_URL_START = new RegExp(
-  String.raw`${CJK_LETTER_SOURCE}(https?:\/\/|www\.(?=[\p{L}\p{N}-]+\.[\p{L}\p{N}]))`,
-  'giu'
+const CJK_BOUNDARY_OR_PAREN = new RegExp(`([A-Za-z0-9*])(?=${CJK_LETTER_SOURCE})|[()]`, 'gu')
+const BOLD_BEFORE_CJK = new RegExp(String.raw`\*\*(?=${CJK_LETTER_SOURCE})`, 'u')
+const CJK_URL_START_SOURCE = String.raw`${CJK_LETTER_SOURCE}(\*{0,3}(?:https?:\/\/|www\.(?=[\p{L}\p{N}-]+\.[\p{L}\p{N}])))`
+const CJK_URL_START = new RegExp(CJK_URL_START_SOURCE, 'giu')
+const PROSE_URL_END_OR_NEXT_START = new RegExp(
+  String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}|${CJK_URL_START_SOURCE}`,
+  'iu'
+)
+// Only digits can follow a port (RFC 3986): CJK there is prose, or a password if an `@` follows.
+const PORT_BEFORE_CJK_PROSE = new RegExp(
+  String.raw`^[^\/?#\u0080-\u{10FFFF}]*:\d+(?=${CJK_LETTER_SOURCE})(?![^\/?#]*@)`,
+  'u'
 )
 
 export function isProseUrlTerminator(char: string): boolean {
@@ -55,7 +63,20 @@ export function isProseUrlTerminator(char: string): boolean {
 
 // Bare URLs need a heuristic; explicit Markdown links retain their complete destination.
 function cjkProseCutIndex(text: string, hostStart: number): number {
+  if (!CJK_LETTER.test(text)) {
+    return -1
+  }
+  const port = PORT_BEFORE_CJK_PROSE.exec(text.slice(hostStart))
+  if (port) {
+    return hostStart + port[0].length
+  }
   const body = text.slice(hostStart).split(/[?#]/, 1)[0]
+  // `**` before a CJK letter is bold markup, even in a query; one `*` can be a search wildcard.
+  const bold = text.search(BOLD_BEFORE_CJK)
+  if (bold !== -1) {
+    const cut = cjkProseCutIndex(text.slice(0, bold), hostStart)
+    return cut === -1 ? bold + 2 : cut
+  }
   if (/[^?#]/.test(text.slice(hostStart + body.length))) {
     return -1
   }
@@ -75,9 +96,9 @@ function cjkProseCutIndex(text: string, hostStart: number): number {
     } else if (depth === 0) {
       // A following path segment, extension or DNS label establishes that CJK belongs to the URL.
       const boundary =
-        slash === -1
+        slash === -1 && match[1] !== '*'
           ? lastDot > lastAt && match.index > lastDot
-          : match.index > Math.max(slash, lastDot) && /[A-Za-z]/.test(match[1])
+          : match.index > Math.max(slash, lastDot) && /[A-Za-z*]/.test(match[1])
       if (boundary) {
         return hostStart + match.index + 1
       }
@@ -151,11 +172,26 @@ function cutAfterUnbalancedClosers(text: string): string[] {
   return pieces
 }
 
+/** Where the first cut in text without terminators is, or -1. */
+function firstCutIndex(text: string): number {
+  const [beforeCloser, closerCut] = cutAfterUnbalancedClosers(text)
+  const [url, cjkCut] = cutBeforeCjkProse(beforeCloser)
+  return (cjkCut ?? closerCut) === undefined ? -1 : url.length
+}
+
 /** Index of the first whitespace, terminator, unbalanced glued `)` or glued CJK prose, or -1. */
 export function findProseUrlEnd(text: string): number {
-  const end = text.search(PROSE_URL_END)
-  const [url, cut] = splitAtProseUrlTerminators(end === -1 ? text : text.slice(0, end))
-  return cut === undefined ? end : url.length
+  // Linkify asks this per url, so try up to the next glued url before cutting all the text after it.
+  const stop = PROSE_URL_END_OR_NEXT_START.exec(text)
+  if (stop?.[1]) {
+    const cut = firstCutIndex(text.slice(0, stop.index + stop[0].length - stop[1].length))
+    if (cut !== -1) {
+      return cut
+    }
+  }
+  const end = stop?.[1] ? text.search(PROSE_URL_END) : (stop?.index ?? -1)
+  const cut = firstCutIndex(end === -1 ? text : text.slice(0, end))
+  return cut === -1 ? end : cut
 }
 
 /** The text cut around each run of terminators and glued CJK prose; odd entries are the runs, empty after a cut. */

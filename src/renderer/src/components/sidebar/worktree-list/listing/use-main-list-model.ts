@@ -7,6 +7,7 @@ import {
   currentWindowKey
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
 import {
@@ -46,7 +47,6 @@ import { withoutPoppedOutRepos } from '../../../../../../shared/sidebar-list/win
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { withWindowCreations } from './window-worktree-creations'
-export { withWindowCreations } from './window-worktree-creations'
 import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
@@ -177,6 +177,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   // The window-model list leaves these out too (compute-visible-worktrees.ts).
   const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
   const forcedVisible = useForcedVisibleSidebarRows(args.agentSendTargetWorktreeId)
+  const relayedWslCopies = useRelayedWslCopies()
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
   const thisWindowKeyForPlan = needsWindowOwnership ? thisWindowKey : undefined
@@ -185,6 +186,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
         ...forcedVisible,
         botListedWorktreeIdentities,
+        relayedWslCopies,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         projectWindowScope: args.projectWindowScope,
@@ -200,6 +202,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       rankedIds,
       forcedVisible,
       botListedWorktreeIdentities,
+      relayedWslCopies,
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
       args.projectWindowScope,
@@ -270,17 +273,16 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
-  const { orderedHostOptions } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
       setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
-          orderedHostOptions.map((host) => host.id)
+          planned.orderedHostOptions.map((host) => host.id)
         )
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [planned.orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
   )
 
   return {

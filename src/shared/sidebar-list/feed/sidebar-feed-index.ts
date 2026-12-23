@@ -16,6 +16,7 @@ import {
 import type { Worktree } from '../../worktree/types'
 import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
+import type { ProjectWindowScope } from '../project-window-scope'
 import type { SidebarFeedView } from './sidebar-feed-rows'
 import {
   readFeedPairedServerRow,
@@ -225,4 +226,22 @@ export function withHeldProjectRecency(
     return { ...worktree, lastActivityAt }
   })
   return changed ? { ...live, worktrees } : live
+}
+
+/** Creations the feed has no row for yet, scoped like the window. */
+export function feedPendingCreations(
+  domains: SidebarFeedDomains,
+  workspaces: SidebarFeedIndex['workspaces'],
+  projectWindowScope: ProjectWindowScope | undefined
+): { creationId: string; repoId: string }[] {
+  if (projectWindowScope?.kind === 'pending') {
+    return []
+  }
+  const listed = new Set(workspaces.map((entry) => entry.worktree.id))
+  return [...domains.creations].flatMap(([creationId, creation]) =>
+    (creation.worktreeId !== undefined && listed.has(creation.worktreeId)) ||
+    (projectWindowScope?.kind === 'project' && creation.repoId !== projectWindowScope.repoId)
+      ? []
+      : [{ creationId, repoId: creation.repoId }]
+  )
 }

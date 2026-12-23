@@ -60,6 +60,7 @@ export function RpcClientProvider({
       getState: () => client.getState(),
       // Nothing mounts before `init`, so the page's state is never the unknown this answers null for.
       getKnownState: () => client.getState(),
+      getExistingClient: (hostId) => (acquiredRef.current.has(hostId) ? client : null),
       /** A placeholder the shell swaps for this device's real identity, never the credential. */
       getClientId: () => BRIDGE_PAGE_CLIENT_ID,
       getReconnectAttempt: () => client.getReconnectAttempt(),

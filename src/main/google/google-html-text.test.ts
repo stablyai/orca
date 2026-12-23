@@ -94,6 +94,50 @@ describe('htmlToText tag boundaries', () => {
   })
 })
 
+describe('htmlToText links', () => {
+  it('keeps the address of a link beside its words, unless its words are the address', () => {
+    expect(
+      htmlToText(
+        '<a href="https://acme.test"><img src="logo.png" alt="Acme"></a>' +
+          '<p>Confirm your address to finish signing up.</p>' +
+          '<table><tr><td class="button">\n' +
+          '<a class="btn" title="a > b" data-href="#" target=_blank\n' +
+          ' HREF="https://acme.test/confirm?user=42&amp;token=a%2Fb">&nbsp;Confirm email&nbsp;</a>' +
+          '</td></tr></table>' +
+          '<p>Or open <a href="https://acme.test/confirm/">acme.test/confirm</a>.</p>' +
+          "<p>Questions? <a href='mailto:help@acme.test?subject=Sign up'>Write to us</a> or " +
+          '<a href="mailto:help@acme.test">help@acme.test</a>. <a href="#top">Back to top</a></p>'
+      )
+    ).toBe(
+      'Confirm your address to finish signing up.\n\n' +
+        ' Confirm email (https://acme.test/confirm?user=42&token=a%2Fb)\n' +
+        'Or open acme.test/confirm.\n' +
+        'Questions? Write to us (mailto:help@acme.test?subject=Sign%20up) or help@acme.test. Back to top'
+    )
+  })
+
+  it('writes a hostile address as one visible token of bounded length', () => {
+    const href =
+      ' https://\nacme.test/a&nbsp;b&#8232;c&#x2029;d&#x202e;e&#x2066;f\u200bg\u001b[2Jh\u0000i\u0085j k?t='
+    const visible =
+      'https://acme.test/a%C2%A0b%E2%80%A8c%E2%80%A9d%E2%80%AEe%E2%81%A6f%E2%80%8Bg%1B[2Jh%00i%C2%85j%20k?t='
+    expect(htmlToText(`<a href="${href}">Confirm</a> now`)).toBe(`Confirm (${visible}) now`)
+
+    const link = (length: number): string => 'https://acme.test/'.padEnd(length, 'x')
+    expect(htmlToText(`<a href="${link(4096)}">Confirm</a>`)).toBe(`Confirm (${link(4096)})`)
+    expect(htmlToText(`<a href="${link(4097)}">Confirm</a>`)).toBe(`Confirm (${link(4096)}…)`)
+  })
+
+  it('shows where a link leads when its label names another host', () => {
+    expect(
+      htmlToText('<a href="https://acme.test@evil.test/login">https://acme.test/login</a>')
+    ).toBe('https://acme.test/login (https://acme.test@evil.test/login)')
+    expect(
+      htmlToText('<a href="https://evil.test" HREF="https://acme.test">https://acme.test</a>')
+    ).toBe('https://acme.test (https://evil.test)')
+  })
+})
+
 describe('htmlToText table cells', () => {
   it('spaces cells apart only between their visible text', () => {
     expect(

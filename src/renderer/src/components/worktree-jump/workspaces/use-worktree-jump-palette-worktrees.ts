@@ -13,6 +13,7 @@ import {
   resolvePaletteWorktree
 } from '@/lib/workspace/search/palette-repo-resolution'
 import { indexHiddenProjects } from '../../../../../shared/project/catalog/hidden-projects'
+import { useWithoutRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { EMPTY_SORTED_WORKTREES } from '../worktree-jump-palette-model'
 import { buildWorktreeJumpPaletteDocumentIndex } from '../tabs/worktree-jump-palette-document-index'
@@ -68,28 +69,30 @@ export function useWorktreeJumpPaletteWorktrees({
     () => indexHiddenProjects(repos, defaultHostId),
     [repos, defaultHostId]
   )
-  const { emptyQueryVisibleWorktrees, filterHiddenIdentities } = useWorktreeJumpPaletteRowFilters({
-    workspaces,
-    filterPredicate,
-    agentStatusByPaneKey,
-    tabsByWorktree,
-    hideDefaultBranchWorkspace,
-    hideAutomationGeneratedWorkspaces,
-    hideCliCreatedWorkspaces,
-    hideDetachedHeadWorkspaces,
-    hideWorkspacesFromOtherDevices,
-    showSleepingWorkspaces,
-    alwaysShowDefaultBranchWorkspace,
-    ptyIdsByTabId,
-    browserTabsByWorktree,
-    unifiedTabsByWorktree,
-    structuredChatSleptAtByPaneKey,
-    runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
-    repoMap,
-    defaultHostId,
-    hiddenProjects
-  })
+  const { emptyQueryVisibleWorktrees: emptyQueryRows, filterHiddenIdentities } =
+    useWorktreeJumpPaletteRowFilters({
+      workspaces,
+      filterPredicate,
+      agentStatusByPaneKey,
+      tabsByWorktree,
+      hideDefaultBranchWorkspace,
+      hideAutomationGeneratedWorkspaces,
+      hideCliCreatedWorkspaces,
+      hideDetachedHeadWorkspaces,
+      hideWorkspacesFromOtherDevices,
+      showSleepingWorkspaces,
+      alwaysShowDefaultBranchWorkspace,
+      ptyIdsByTabId,
+      browserTabsByWorktree,
+      unifiedTabsByWorktree,
+      structuredChatSleptAtByPaneKey,
+      runtimeEnvironments,
+      runtimeStatusByEnvironmentId,
+      repoMap,
+      defaultHostId,
+      hiddenProjects
+    })
+  const emptyQueryVisibleWorktrees = useWithoutRelayedWslCopies(emptyQueryRows)
   const { visibleWorktreesForState, switchableWorktreesForRows } = useMemo(
     () =>
       orderEmptyQueryWorktrees({
@@ -145,7 +148,7 @@ export function useWorktreeJumpPaletteWorktrees({
     migrationUnsupportedByPtyId,
     terminalLayoutsByTabId
   ])
-  const sortedWorktrees = useMemo(
+  const matchableWorktrees = useMemo(
     () =>
       hasQuery
         ? browserSortedWorktrees.filter((worktree) =>
@@ -154,6 +157,7 @@ export function useWorktreeJumpPaletteWorktrees({
         : searchScopeWorktrees,
     [hasQuery, browserSortedWorktrees, searchScopeWorktrees, hiddenProjects]
   )
+  const sortedWorktrees = useWithoutRelayedWslCopies(matchableWorktrees)
   const paletteWorktreeIndex = useMemo(
     () => buildPaletteWorktreeIndex(browserSortedWorktrees),
     [browserSortedWorktrees]

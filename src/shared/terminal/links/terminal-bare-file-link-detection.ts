@@ -7,7 +7,7 @@ import {
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import { readFortranColumnSuffix } from './terminal-file-link-line-suffix'
-import { createLsListingTokenChecker } from './terminal-ls-listing-line'
+import { createLsListingMarkClassifier } from './terminal-ls-listing-line'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
@@ -109,7 +109,7 @@ export function detectBareFilenameLinks(
 ): Pick<TerminalFileLinkReadings, 'links' | 'guesses'> {
   const links: ParsedTerminalFileLink[] = []
   const guesses: ParsedTerminalFileLink[] = []
-  const isLsListingToken = allowLsExtensionless ? createLsListingTokenChecker(sourceLineText) : null
+  const classifyLsMark = createLsListingMarkClassifier(sourceLineText, allowLsExtensionless)
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
     const claimed = terminalFileLinkRangesOverlap(range, claimedRanges)
     // A claim from the token's first character also covers any grep location prefix.
@@ -123,12 +123,11 @@ export function detectBareFilenameLinks(
     if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
       const unglued = trimGluedNonAsciiProse(range)
       const marked = unglued ? null : withoutLsMark(range)
+      const markStatus = marked ? classifyLsMark(range) : 'allow-known'
+      const candidate = unglued ?? (markStatus === 'reject' ? null : marked) ?? range
       const link = readBareFilenameLink(
-        unglued ?? marked ?? range,
-        marked !== null &&
-          !marked.text.includes('.') &&
-          isLsListingToken !== null &&
-          isLsListingToken(range)
+        candidate,
+        marked !== null && !marked.text.includes('.') && markStatus === 'allow-extensionless'
       )
       if (link) {
         // `console.log를` and `$` names are ambiguous; only the host's existence check may make them links.

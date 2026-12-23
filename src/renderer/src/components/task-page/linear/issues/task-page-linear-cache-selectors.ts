@@ -2,7 +2,7 @@ import type { LinearCollectionResult } from '../../../../../../shared/linear/wor
 import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-read-limits'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 
-function linearIssueKey(issue: LinearIssue): string {
+export function linearIssueKey(issue: LinearIssue): string {
   return JSON.stringify([issue.workspaceId, issue.id])
 }
 
