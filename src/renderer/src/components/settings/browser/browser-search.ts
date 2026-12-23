@@ -36,7 +36,7 @@ export function getBrowserPaneSearchEntries(
       title: t('auto.components.settings.browser.search.1c2aff8f82', 'Default home page'),
       description: t(
         'auto.components.settings.browser.search.a942905148',
-        'URL opened when creating a new browser tab. Leave empty to open a blank tab.'
+        'Leave blank to open an empty tab.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
@@ -53,7 +53,7 @@ export function getBrowserPaneSearchEntries(
       title: t('auto.components.settings.browser.search.5a70844e54', 'Default search engine'),
       description: t(
         'auto.components.settings.browser.search.0628d5943b',
-        'Search engine used when typing non-URL text in the address bar.'
+        'Search from the address bar when you enter text instead of a URL.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
@@ -158,7 +158,7 @@ export function getBrowserPaneSearchEntries(
       ),
       description: t(
         'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
-        'Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.'
+        'Choose how links and file paths open in terminals and chats.'
       ),
       keywords: getTerminalLinkActionSearchKeywords(platform, t)
     },
@@ -166,7 +166,7 @@ export function getBrowserPaneSearchEntries(
       title: t('auto.components.settings.browser.search.e2e32ba6da', 'Localhost worktree labels'),
       description: t(
         'auto.components.settings.browser.search.4e0fdf0a3f',
-        'Open workspace ports as worktree-specific Orca localhost URLs so browser tabs are easier to tell apart.'
+        'Give each worktree its own localhost URLs to distinguish tabs.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
@@ -185,7 +185,7 @@ export function getBrowserPaneSearchEntries(
       title: t('auto.components.settings.browser.search.f1da035bcb', 'Session & cookies'),
       description: t(
         'auto.components.settings.browser.search.060ac1fcba',
-        'Import cookies from Chrome, Edge, or other browsers to use existing logins inside Orca.'
+        'Import cookies to reuse logins from Chrome, Edge or other browsers.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.8a489aab8d', 'google'),

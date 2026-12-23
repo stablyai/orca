@@ -21,54 +21,6 @@
   outline: none;
 }
 
-.pane-manager-root .xterm {
-  height: 100%;
-  width: 100%;
-}
-
-/* xterm 6 uses .xterm-scrollable-element's DOM scrollbar; suppress xterm.css's legacy native
-   scrollbar on the unused .xterm-viewport so Linux classic scrollbars cannot allocate a wider gutter (#61189). */
-.xterm .xterm-viewport {
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-
-.xterm .xterm-viewport::-webkit-scrollbar {
-  display: none;
-}
-
-/* Override xterm.css’s black viewport layer, which leaks 1px lines on light terminals at fractional positions.
-   Reuse the themed xterm background and main.css scrollbar rules, including outside the pane manager. */
-.xterm:not(.allow-transparency) .xterm-viewport {
-  background-color: transparent;
-}
-
-/* Why: under forced colors the theme already paints OS colors; opting out keeps the DOM renderer's
-   ANSI colors and cursor, matching the WebGL canvas the browser cannot recolor. */
-.xterm .xterm-screen {
-  forced-color-adjust: none;
-}
-
-/* Round DOM scrollbar thumbs; xterm’s square default has no configuration option. */
-.xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
-  border-radius: 4px;
-}
-
-/* Set left:0 explicitly: xterm’s left:auto lets Blink offset IME candidates from the cursor. */
-.pane-manager-root .xterm .xterm-helpers {
-  left: 0;
-}
-
-.pane-manager-root .xterm .xterm-helper-textarea {
-  /* Why: Chromium can still paint the native caret for xterm's hidden helper
-     textarea on Windows, which shows up as a stale cursor during redraws. */
-  caret-color: transparent;
-}
-
-.xterm.orca-ime-composer-placeholder .xterm-composition-remainder {
-  visibility: hidden;
-}
-
 /* Divider (pre-E′ look): a line between split terminal panes, drawn by ::after so that setting
    `background` on the element never hides it. Settings own the color (--orca-terminal-divider-color, set on
    the terminal container) and thickness (--orca-terminal-divider-thickness, set on the pane root); the values
@@ -241,6 +193,14 @@
   margin-left: -1px;
 }
 
+/* Split panes clear the root's fill, which also painted its top border; paint that row over a see-through backdrop.
+   Not a margin: that would resize terminals. A chat's root paints its own (native-chat-appearance.css). */
+:root:is([data-theme-background], [data-window-material])
+  [data-flush-edges]
+  .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed], [data-terminal-chat-pane]) {
+  border-top-color: var(--orca-pane-surface);
+}
+
 /* Activity is a full app page: its portaled terminal sits flush, not in a pane card. */
 [data-activity-terminal-slot-id] .terminal-pane-root:not([data-pane-zoomed]) {
   padding: 0;
@@ -348,6 +308,12 @@
   background: var(--chart-2);
   border: 0;
   border-radius: 0;
+}
+
+[data-tab-id][data-pane-drop-tab] {
+  outline: 2px solid var(--chart-2);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
 }
 
 .tab-drop-overlay__label {
@@ -562,16 +528,28 @@
   justify-content: center;
   cursor: grab;
   opacity: 0;
-  background: color-mix(in srgb, var(--orca-pane-title-fg) 36%, transparent);
   transform: translateX(-50%);
   transition: opacity 150ms ease;
 }
 
+.pane-title-drag-handle::before {
+  content: '';
+  position: absolute;
+  width: 30px;
+  height: 16px;
+  border: 1px solid var(--orca-pane-title-fg);
+  border-radius: 9999px;
+}
+
 .pane-title-drag-handle::after {
-  content: '...';
-  font-size: 10px;
-  line-height: 1;
-  letter-spacing: 0;
+  content: '';
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow:
+    -4px 0 currentColor,
+    4px 0 currentColor;
   color: var(--orca-pane-title-button-hover-fg);
 }
 
@@ -826,7 +804,7 @@
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
   )
-  .pane-top-banner {
+  :is(.pane-top-banner, [data-terminal-search-root]) {
   top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-offset, 0px));
 }
 
@@ -862,7 +840,8 @@
   color: var(--orca-pane-title-button-hover-fg);
 }
 
-.pane:has(> .pane-top-banner) .xterm-container {
+/* Match banner siblings on the terminal so chat row changes leave the rest of the pane alone. */
+.pane > .xterm-container:is(:has(~ .pane-top-banner), .pane-top-banner ~ *) {
   margin-top: calc(var(--pane-padding-y, 4px) + var(--orca-pane-top-banner-height, 0px));
   height: calc(100% - 2 * var(--pane-padding-y, 4px) - var(--orca-pane-top-banner-height, 0px));
 }
@@ -872,8 +851,8 @@
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
-  ):has(> .pane-top-banner)
-  .xterm-container {
+  )
+  > .xterm-container:is(:has(~ .pane-top-banner), .pane-top-banner ~ *) {
   margin-top: calc(
     var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px) +
       max(var(--pane-padding-y, 4px), 1px)

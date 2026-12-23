@@ -12,6 +12,8 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as codexHomePaths from '../../configuration/homes/codex-home-paths'
+import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
 import { codexConnectionOpener } from './codex-structured-connection-opener'
 import { chat, fakeCodex } from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
 import {
@@ -22,14 +24,43 @@ import { failedAcquisitionSettlement } from '../../../native-chat/agent-session-
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 // Folder checks can be held, to land a change between the check's own observations.
-const statHook: { run: ((path: string) => unknown) | null } = vi.hoisted(() => ({ run: null }))
+type FsOverride = {
+  lstat?: (path: string) => Promise<{ isDirectory: () => boolean }>
+  realpath?: (path: string) => Promise<string>
+  stat?: (path: string) => Promise<{ isDirectory: () => boolean; dev: number; ino: number }>
+  access?: (path: string) => Promise<void>
+}
+const fsHooks: {
+  statHook: ((path: string) => unknown) | null
+  override: FsOverride | null
+} = vi.hoisted(() => ({ statHook: null, override: null }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   async function stat(...args: Parameters<typeof actual.stat>) {
-    await statHook.run?.(String(args[0]))
-    return actual.stat(...args)
+    await fsHooks.statHook?.(String(args[0]))
+    return fsHooks.override?.stat ? fsHooks.override.stat(String(args[0])) : actual.stat(...args)
   }
-  return { ...actual, stat, default: { ...actual, stat } }
+  async function lstat(...args: Parameters<typeof actual.lstat>) {
+    return fsHooks.override?.lstat ? fsHooks.override.lstat(String(args[0])) : actual.lstat(...args)
+  }
+  async function realpath(...args: Parameters<typeof actual.realpath>) {
+    return fsHooks.override?.realpath
+      ? fsHooks.override.realpath(String(args[0]))
+      : actual.realpath(...args)
+  }
+  async function access(...args: Parameters<typeof actual.access>) {
+    return fsHooks.override?.access
+      ? fsHooks.override.access(String(args[0]))
+      : actual.access(...args)
+  }
+  return {
+    ...actual,
+    stat,
+    lstat,
+    realpath,
+    access,
+    default: { ...actual, stat, lstat, realpath, access }
+  }
 })
 
 let root: string
@@ -89,7 +120,8 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
   })
 
   afterEach(() => {
-    statHook.run = null
+    fsHooks.statHook = null
+    fsHooks.override = null
     vi.unstubAllEnvs()
     chmodSync(home, 0o755)
     rmSync(root, { recursive: true, force: true })
@@ -182,7 +214,7 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
     await open()
     rmSync(systemHome, { recursive: true })
     const inspected: string[] = []
-    statHook.run = (path) => {
+    fsHooks.statHook = (path) => {
       if (path === workspace) {
         inspected.push(path)
       }
@@ -193,7 +225,7 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
 
     codex = fakeCodex()
     let started = false
-    statHook.run = async (path) => {
+    fsHooks.statHook = async (path) => {
       if (path === workspace && !started) {
         started = true
         const arrived = {
@@ -214,7 +246,7 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
   })
 
   it('sees ~/.codex again after the folder check: one made meanwhile starts', async () => {
-    statHook.run = (path) => {
+    fsHooks.statHook = (path) => {
       if (path === workspace && !existsSync(systemHome)) {
         mkdirSync(systemHome)
       }
@@ -226,7 +258,7 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
   it("decides each open for its own folder: one chat's refusal is never another's", async () => {
     const gone = join(root, 'gone-work')
     let refused!: Promise<unknown>
-    statHook.run = async (path) => {
+    fsHooks.statHook = async (path) => {
       if (path === gone) {
         await refused.catch(() => {})
       }
@@ -236,5 +268,74 @@ describe.skipIf(process.platform === 'win32')('a missing System Default ~/.codex
     await expect(refused).rejects.toMatchObject({ reason: 'codexSystemHomeMissing' })
     await expect(other).resolves.toBeDefined()
     expect(codex.servers).toHaveLength(1)
+  })
+})
+
+describe('a missing System Default %USERPROFILE%\\.codex on Windows', () => {
+  afterEach(() => {
+    fsHooks.statHook = null
+    fsHooks.override = null
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+
+  it('refuses a fresh shared server when %USERPROFILE%\\.codex is absent, and allows overrides or non-absolute paths', async () => {
+    const userHome = 'C:\\Users\\Alice'
+    const winSystemHome = `${userHome}\\.codex`
+    const winWorkspace = 'C:\\work\\repo'
+    const winCommand = 'C:\\Program Files\\Codex\\codex.exe'
+    vi.stubEnv('USERPROFILE', userHome)
+    vi.spyOn(codexHomePaths, 'getSystemCodexHomePath').mockReturnValue(winSystemHome)
+    const dirs = new Set([userHome.toLowerCase(), winWorkspace.toLowerCase()])
+    const enoent = () => Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    fsHooks.override = {
+      lstat: async (target) => {
+        if (!dirs.has(target.toLowerCase())) {
+          throw enoent()
+        }
+        return { isDirectory: () => true }
+      },
+      realpath: async (target) => {
+        if (!dirs.has(target.toLowerCase())) {
+          throw enoent()
+        }
+        return target
+      },
+      stat: async (target) => {
+        const key = target.toLowerCase()
+        if (!dirs.has(key)) {
+          throw enoent()
+        }
+        return { isDirectory: () => true, dev: 1, ino: key === userHome.toLowerCase() ? 10 : 20 }
+      },
+      access: async () => undefined
+    }
+
+    const check = codexSystemHomeMissingCheck({
+      platform: 'win32',
+      codexVersion: '0.167.0',
+      current: () => true
+    })
+    const chatLaunch = {
+      command: winCommand,
+      args: ['app-server'],
+      cwd: winWorkspace,
+      env: { CODEX_HOME: winSystemHome }
+    }
+    const serverLaunch = { ...chatLaunch, cwd: winSystemHome }
+    const refusal = await check(chatLaunch, serverLaunch)
+    expect(refusal?.()).toMatchObject({
+      name: 'AgentSessionPreSpawnError',
+      reason: 'codexSystemHomeMissing'
+    })
+
+    // Another USERPROFILE or a drive-relative path declines refusal.
+    const otherProfile = await check(
+      { ...chatLaunch, env: { CODEX_HOME: winSystemHome, USERPROFILE: 'C:\\Users\\Other' } },
+      { ...serverLaunch, env: { CODEX_HOME: winSystemHome, USERPROFILE: 'C:\\Users\\Other' } }
+    )
+    expect(otherProfile).toBeNull()
+    const driveRelative = await check({ ...chatLaunch, cwd: '\\work\\repo' }, serverLaunch)
+    expect(driveRelative).toBeNull()
   })
 })

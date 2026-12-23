@@ -29,6 +29,7 @@ import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { liftStructuredQueueRestartHold } from '../delivery/structured-agent-session-queued-pause'
 
+import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
 
 export { RESTART_CONTINUATION_UNANSWERED }
@@ -54,6 +55,7 @@ export type StructuredAgentSessionContinuationHost = Pick<
     envelope: AgentSessionMutationEnvelope
     body: AgentJournalMessageItem
     continuation?: true
+    restartAccount?: RestartAccountCheck
     beforeRun?: () => void | Promise<void>
   }) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
   logger: StructuredAgentSessionLogger
@@ -68,6 +70,7 @@ export function continuationDeps(
   stillWanted: () => Promise<boolean>,
   options?: {
     deferRefusedNote?: () => boolean
+    restartAccount?: RestartAccountCheck
     answerWaitMs?: number
     boundSettlement?: <T>(task: () => Promise<T>) => Promise<T>
   }
@@ -79,6 +82,7 @@ export function continuationDeps(
       host.send({
         ...input,
         continuation: true,
+        ...(options?.restartAccount ? { restartAccount: options.restartAccount } : {}),
         beforeRun: async () => {
           if (!(await stillWanted())) {
             throw new RestartContinuationSupersededError()
