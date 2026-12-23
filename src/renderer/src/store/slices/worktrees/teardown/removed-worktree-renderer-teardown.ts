@@ -39,16 +39,17 @@ export async function tearDownRemovedWorktreeRendererState(args: {
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
   const cleanupVm = () =>
-    cleanupEphemeralVmRuntimesForDeleted(
-      requiredExecutionHostId
+    cleanupEphemeralVmRuntimesForDeleted({
+      deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
+      ...(requiredExecutionHostId
         ? {
             paired: args.paired,
             hostScopedWorkspaces: [
               { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
             ]
           }
-        : { workspaceIds: [worktreeId] }
-    )
+        : { workspaceIds: [worktreeId] })
+    })
   const current = () => args.paired?.pairingRevision() !== null
   const finishDetached = async () =>
     purgeOrphanedRuntimeSshProjects(get, (await cleanupVm()).destroyedSshTargetIds)

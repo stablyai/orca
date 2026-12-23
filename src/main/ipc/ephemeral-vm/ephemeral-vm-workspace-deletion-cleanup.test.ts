@@ -1,0 +1,135 @@
+import { existsSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  listEphemeralVmRuntimes,
+  upsertEphemeralVmRuntime
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import type { EphemeralVmWorkspaceDeletion } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+import { Store } from '../../persistence/loading-store/store'
+import {
+  closeTestStores,
+  createSqliteTestStore,
+  makeRepo
+} from '../../persistence/persistence-test-harness'
+import type { IpcHandleListener } from '../lazy-ipc-handle-group'
+import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
+
+const environment = vi.hoisted(() => ({
+  userDataPath: '',
+  list: vi.fn<() => Promise<RuntimeRpcResponse<unknown>>>()
+}))
+
+vi.mock('electron', () => ({
+  app: { getPath: () => environment.userDataPath },
+  BrowserWindow: { getAllWindows: () => [] },
+  ipcMain: {}
+}))
+vi.mock('../runtime-environments/requests/runtime-environment-transport-routing', () => ({
+  callRuntimeEnvironment: environment.list
+}))
+
+const A = 'repo::/workspace/a'
+const B = 'repo::/workspace/b'
+let root: string
+let handlers: Map<string, IpcHandleListener>
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-vm-workspace-deletion-'))
+  environment.userDataPath = join(root, 'profile')
+  environment.list.mockReset()
+  const store = createSqliteTestStore(Store, { dataFile: join(root, 'profile', 'data.json') })
+  store.addRepo(makeRepo({ id: 'project', path: root, executionHostId: 'local' }))
+  handlers = new Map()
+  registerEphemeralVmRuntimeHandlers(store, {
+    handle: (channel, listener) => void handlers.set(channel, listener)
+  })
+})
+
+afterEach(async () => {
+  await closeTestStores()
+  removeTempDirs([root])
+})
+
+function seedVm(checkout: 'worktree' | 'provisioned-root' = 'worktree'): void {
+  const connection = {
+    type: 'ssh' as const,
+    projectRoot: '/workspace',
+    target: { label: 'VM', host: 'vm.example.invalid', port: 22, username: 'dev' }
+  }
+  upsertEphemeralVmRuntime(environment.userDataPath, {
+    id: 'vm',
+    repoId: 'project',
+    recipeId: 'dev',
+    recipe: { id: 'dev', name: 'Dev', create: 'create', destroy: 'echo destroyed > destroyed.txt' },
+    workspaceId: A,
+    runtimeEnvironmentId: 'env',
+    status: 'running',
+    cleanupStatus: 'not_started',
+    createdAt: 1,
+    updatedAt: 1,
+    recipeResult:
+      checkout === 'worktree'
+        ? { schemaVersion: 1, connection }
+        : { schemaVersion: 2, checkoutMode: checkout, connection }
+  })
+}
+
+function vmLists(...ids: string[]): void {
+  environment.list.mockResolvedValueOnce({
+    id: '1',
+    ok: true,
+    result: {
+      worktrees: [{ id: 'repo::/workspace', isMainWorktree: true }, ...ids.map((id) => ({ id }))]
+    },
+    _meta: { runtimeId: 'env' }
+  })
+}
+
+async function cleanup(deletion?: EphemeralVmWorkspaceDeletion) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the cleanup handler never reads its event.
+  await handlers.get('ephemeralVm:cleanup')?.({} as never, { runtimeId: 'vm', deletion })
+  return {
+    destroyed: existsSync(join(root, 'destroyed.txt')),
+    owner: listEphemeralVmRuntimes(environment.userDataPath)[0]?.workspaceId
+  }
+}
+
+it('destroys a VM only when its last workspace is deleted, whichever created it', async () => {
+  seedVm()
+  vmLists(B)
+  expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
+  vmLists()
+  expect(await cleanup({ workspaceId: B })).toMatchObject({ destroyed: true })
+})
+
+it('keeps a VM that cannot list its workspaces and hands it to one the desktop shows', async () => {
+  seedVm()
+  environment.list.mockRejectedValueOnce(new Error('unreachable'))
+  expect(await cleanup({ workspaceId: A, lastSeenWorkspaceId: B })).toEqual({
+    destroyed: false,
+    owner: B
+  })
+})
+
+it('destroys a VM that cannot list its workspaces when the desktop shows no other', async () => {
+  seedVm()
+  environment.list.mockRejectedValueOnce(new Error('unreachable'))
+  expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: true })
+})
+
+it.each([
+  { cause: 'a cleanup no workspace deletion started', checkout: 'worktree' as const },
+  {
+    cause: 'the deletion of its provisioned root',
+    checkout: 'provisioned-root' as const,
+    deletion: { workspaceId: A, lastSeenWorkspaceId: B }
+  }
+])('destroys without asking the VM for $cause', async ({ checkout, deletion }) => {
+  seedVm(checkout)
+  expect(await cleanup(deletion)).toMatchObject({ destroyed: true })
+  expect(environment.list).not.toHaveBeenCalled()
+})
