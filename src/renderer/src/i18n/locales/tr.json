@@ -23803,7 +23803,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Geçici hata · {{duration}} sonra yeniden deneniyor (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Geçici hata · yeniden deneniyor ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Geçici hata · yeniden deneniyor (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} kullanım sınırına ulaştı · hesap değiştiriliyor…"
+        "switchingAccounts": "{{agent}} kullanım sınırına ulaştı · hesap değiştiriliyor…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Akış boşta kalma zaman aşımı",
+        "retryReasonRequestTimedOut": "İstek zaman aşımına uğradı",
+        "retryReasonConnectionRefused": "Bağlantı reddedildi",
+        "retryReasonConnectionClosed": "Bağlantı kapatıldı",
+        "retryReasonNetworkError": "Ağ hatası"
       },
       "backgroundTasks": {
         "monitoring": "Arka plan görevleri izleniyor",

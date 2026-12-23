@@ -45,6 +45,11 @@ Run's Tasks and workers (`run-create`, `task-create`, `task-list`,
 `worker-list`) so they reach the same Orca; a start on a paired server takes
 `--on <server>` instead.
 
+For one Task's latest Dispatch, run
+`ORCA orchestration dispatch-show --environment local --task <task_id>`; for
+every Task's ID and status in a Run, including undispatched ones, run
+`ORCA orchestration task-list --environment local --run <run_id>`.
+
 `<agent>` is an Orca agent id: one the user named, else the agent you are
 running as when the worker shares your execution host. Otherwise, such as a
 different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
