@@ -105,7 +105,7 @@ function installDictation() {
     }
   }
   const control = async (event: Event): Promise<void> => {
-    const action = (event as CustomEvent<string>).detail
+    const action: unknown = event instanceof CustomEvent ? event.detail : null
     if (action !== 'start') {
       dispatch({ type: action === 'stop' ? 'stop' : 'cancel' })
       return

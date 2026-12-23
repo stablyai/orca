@@ -5,11 +5,16 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 function runningDictation() {
-  const state = {
+  const state: {
+    isStarting: boolean
+    isRecording: boolean
+    isProcessing: boolean
+    failure: { message: string } | null
+  } = {
     isStarting: false,
     isRecording: true,
     isProcessing: false,
-    failure: null as { message: string } | null
+    failure: null
   }
   const listeners = new Set<() => void>()
   const stop = vi.fn(() => {
