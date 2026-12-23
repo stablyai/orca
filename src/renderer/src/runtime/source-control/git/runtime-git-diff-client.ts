@@ -7,6 +7,7 @@ import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
+import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
   getGitDiffEncodingOptions,
@@ -99,7 +100,7 @@ export async function getRuntimeGitDiff(
         ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
-    )
+    ).then(fromRemoteGitDiffReply)
   )
 }
 

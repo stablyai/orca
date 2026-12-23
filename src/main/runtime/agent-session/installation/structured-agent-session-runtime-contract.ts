@@ -1,3 +1,4 @@
+import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -78,6 +79,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
+  restartContinued?: StructuredAgentSessionHostDeps['restartContinued']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   isWorkspaceGone?: StructuredAgentSessionHostDeps['isWorkspaceGone']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
@@ -184,7 +186,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
     launchDirectory: string,
-    accountFence?: AgentSessionAccountHome
+    accountFence?: AgentSessionAccountHome,
+    targetAccount?: TargetAccount
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
 } & Pick<
     StructuredAgentSessionHostDeps,
@@ -192,6 +195,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     | 'onIdleProviderDeath'
     | 'onUserClosedProvider'
     | 'onProviderSwitched'
+    | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
     | 'configuredPermissionMode'
     | 'statusSink'

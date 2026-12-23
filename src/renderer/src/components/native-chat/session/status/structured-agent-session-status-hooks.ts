@@ -11,7 +11,7 @@ import { runtimePermissionReport } from '../../../../../../shared/agent-session/
 import type { StructuredAgentSessionViewArgs } from '../structured/structured-agent-session-view-contract'
 
 /** The host feed plus a subscription that wakes only for this chat's updates. */
-function useSessionFeed(
+export function useSessionFeed(
   sessionId: string,
   target: RuntimeClientTarget
 ): {

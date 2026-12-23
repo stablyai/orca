@@ -24,6 +24,7 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.pluginExternalHostGrants
   // Main-owned: frozen rollout cohorts and one-shot stamps are written only on load.
   delete sanitizedArgs.agentHookAdmission
+  delete sanitizedArgs.settingsFileState
   delete sanitizedArgs.floatingWorkspaceInSettings
   delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
   delete sanitizedArgs.worktreeCardStyleInSettings
@@ -31,6 +32,7 @@ export function sanitizeRendererSettingsUpdate(
   delete sanitizedArgs.skillsPageAvailable
   delete sanitizedArgs.orcaChatHistoryNoticeEligible
   delete sanitizedArgs.agentCliAutoUpdatePromptSeen
+  delete sanitizedArgs.agentCliAutoUpdateDefault
   // Telemetry identity, consent, and cohorts are main-owned.
   delete sanitizedArgs.telemetry
   if (

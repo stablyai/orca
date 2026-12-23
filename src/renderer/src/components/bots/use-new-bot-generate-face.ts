@@ -32,13 +32,18 @@ export function useNewBotDialogPicture(
   picture: NewBotPicture,
   creating: boolean
 ): { intake: BotAvatarIntake; face: GenerateFace } {
+  const face = useNewBotGenerateFace(picture)
   const intake = useBotAvatarIntakeState({
-    onPicture: picture.placeUpload,
+    // The newer choice: a generated picture still waiting is discarded.
+    onPicture: (png) => {
+      face.settle()
+      picture.placeUpload(png)
+    },
     undoable: false,
     onTake: draftPictureTake(picture.choiceKey),
     disabled: creating
   })
-  return { intake, face: useNewBotGenerateFace(picture) }
+  return { intake, face }
 }
 
 /** Create takes the picture shown now: a run still going, or a picture not yet decided on, follows the
