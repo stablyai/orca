@@ -17,6 +17,7 @@ import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { timeHelperCopies } from './helper-copy-timing.mjs'
+import { provePrivacyAcrossUpdates } from './macos-privacy-states.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '../../../..')
@@ -147,8 +148,9 @@ function copyPackages(names, target) {
   }
 }
 
-async function assembleApp(scratch, identity, entitlementsPath) {
-  const appPath = join(scratch, 'Orca.app')
+/** `released` keeps the runtime as a loose file, as the app shipped before it had a bundle. */
+async function assembleApp(scratch, identity, entitlementsPath, { released = false } = {}) {
+  const appPath = join(scratch, released ? 'released' : 'next', 'Orca.app')
   const contents = join(appPath, 'Contents')
   const macos = join(contents, 'MacOS')
   const resources = join(contents, 'Resources')
@@ -217,7 +219,12 @@ async function assembleApp(scratch, identity, entitlementsPath) {
     arch
   })
   const stagedBytes = statSync(runtimePath).size
-  await bunAotHost.buildMacBunAotHost({ ...common, runtimePath })
+  if (released) {
+    signCode(`${runtimePath}.libsqlite3.dylib`)
+    signCode(runtimePath, { entitlements: entitlementsPath })
+  } else {
+    await bunAotHost.buildMacBunAotHost({ ...common, runtimePath })
+  }
   verifyBundledBunAotRuntimeSmoke(runtimePath, {
     platform: 'darwin',
     arch,
@@ -228,8 +235,10 @@ async function assembleApp(scratch, identity, entitlementsPath) {
   await terminalHost.buildMacTerminalHost(common)
   await verifyPackagedMacTerminalHostBoots(appPath, { arch, required: true })
   await terminalHost.verifyMacTerminalHost(common)
-  await verifyPackagedMacBunAotHostBoots(runtimePath, { arch, required: true })
-  bunAotHost.verifyMacBunAotHost({ ...common, runtimePath })
+  if (!released) {
+    await verifyPackagedMacBunAotHostBoots(runtimePath, { arch, required: true })
+    bunAotHost.verifyMacBunAotHost({ ...common, runtimePath })
+  }
   signCode(join(macos, 'orca-process-query'))
   signCode(join(resources, 'bin', 'orca-terminal-host'))
   signCode(appPath, { entitlements: entitlementsPath })
@@ -240,26 +249,6 @@ async function assembleApp(scratch, identity, entitlementsPath) {
     `[run-proof] runtime ${stagedBytes} bytes, its signed folder ${bundleBytes} bytes on disk`
   )
   return appPath
-}
-
-/** Grants Accessibility to the app's designated requirement, as System Settings does. */
-function grantAccessibility(scratch, appPath) {
-  const requirement = execFileSync(
-    '/bin/sh',
-    ['-c', `/usr/bin/codesign -d -r- "${appPath}" 2>/dev/null`],
-    { encoding: 'utf8' }
-  )
-    .split('designated => ')[1]
-    .trim()
-  const blob = join(scratch, 'csreq.bin')
-  run('/usr/bin/csreq', ['-r', `=${requirement}`, '-b', blob])
-  const hex = readFileSync(blob).toString('hex')
-  run('sudo', [
-    '/usr/bin/sqlite3',
-    '/Library/Application Support/com.apple.TCC/TCC.db',
-    `INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, flags, indirect_object_identifier_type, indirect_object_identifier) VALUES ('kTCCServiceAccessibility', '${APP_ID}', 0, 2, 4, 1, X'${hex}', 0, 0, 'UNUSED');`
-  ])
-  run('/bin/sh', ['-c', 'sudo /usr/bin/killall tccd || true; sleep 2'])
 }
 
 if (process.platform !== 'darwin' || process.env.GITHUB_ACTIONS !== 'true') {
@@ -291,24 +280,13 @@ await build({
   logLevel: 'error'
 })
 timeHelperCopies(appPath, scratch)
-const failures = []
-for (const phase of ['lifecycle', 'ungranted', 'granted']) {
-  console.log(`::group::${phase}`)
-  if (phase === 'granted') {
-    grantAccessibility(scratch, appPath)
-  }
-  try {
-    run(join(appPath, 'Contents', 'MacOS', 'Orca'), [
-      proof,
-      appPath,
-      phase,
-      join(process.env.RUNNER_TEMP, `launchd-proof-${phase}.json`)
-    ])
-  } catch (error) {
-    failures.push(`${phase}: ${error.message}`)
-  }
-  console.log('::endgroup::')
-}
-if (failures.length > 0) {
-  throw new Error(failures.join('\n'))
+run(join(appPath, 'Contents', 'MacOS', 'Orca'), [
+  proof,
+  appPath,
+  'lifecycle',
+  join(process.env.RUNNER_TEMP, 'launchd-proof-lifecycle.json')
+])
+if (arch === 'arm64') {
+  const released = await assembleApp(scratch, identity, entitlementsPath, { released: true })
+  await provePrivacyAcrossUpdates({ scratch, proof, released, next: appPath })
 }

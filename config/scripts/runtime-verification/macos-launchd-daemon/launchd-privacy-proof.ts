@@ -1,0 +1,111 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import {
+  getMacDaemonBundleRoot,
+  releaseMacDaemonCopy
+} from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
+import {
+  bunAotPath,
+  freshProfile,
+  launch,
+  plantBrokenBunCopy,
+  prepareCopy,
+  profile,
+  proveIdentity,
+  report,
+  selectRuntime,
+  stop
+} from './launchd-proof-app'
+import { check, run } from './macos-process-inspection'
+
+/** Helper bundles LaunchServices knows, by where they sit. */
+function registeredHelpers(): string[] {
+  const dump = run('/bin/sh', [
+    '-c',
+    '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | grep "^path: .*/Orca Agents.app" || true'
+  ])
+  return dump
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => (line.includes('/daemon-host/macos/') ? 'daemon copy' : line))
+}
+
+/** What the privacy services logged about the helper, such as an access check or a Local Network lookup. */
+function privacyLogSince(startedAt: Date): string[] {
+  const predicate =
+    '(process == "tccd" OR process == "nehelper" OR process == "nesessionmanager") AND eventMessage CONTAINS "Orca Agents"'
+  return run('/bin/sh', [
+    '-c',
+    `/usr/bin/log show --start @${Math.floor(startedAt.getTime() / 1000)} --info --debug --style compact --predicate '${predicate}' | grep "Orca Agents" || true`
+  ])
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.slice(0, 400))
+}
+
+/** Asks macOS for every decision as a terminal, as the app and as another Bun helper of the app. */
+export async function recordPrivacy(state: 'node' | 'bun-aot' | 'fallback'): Promise<void> {
+  const probe = process.env.ORCA_PRIVACY_PROBE ?? ''
+  freshProfile(`privacy-${state}`)
+  selectRuntime(state === 'node' ? 'node' : 'bun-aot')
+  const helpers: Record<string, string[]> = { before: registeredHelpers() }
+  if (state === 'fallback') {
+    plantBrokenBunCopy('exits')
+    helpers.firstRun = registeredHelpers()
+  } else {
+    const startedAt = new Date()
+    await prepareCopy(state)
+    report.firstRunPrivacyLog = privacyLogSince(startedAt)
+    helpers.firstRun = registeredHelpers()
+  }
+  const { session } = await launch()
+  helpers.daemon = registeredHelpers()
+  await proveIdentity(session, state === 'bun-aot' ? 'bun-aot' : 'node')
+  await session.openShell('privacy')
+  await session.shell('privacy', 'ls "$HOME"')
+  helpers.terminal = registeredHelpers()
+  const answer = join(profile.userData, 'terminal.json')
+  const askedAt = new Date()
+  const status = await session.shell('privacy', `"${probe}" > "${answer}"; echo $?`)
+  check(status === '0', `the terminal's probe ran (${status})`)
+  check(
+    privacyLogSince(askedAt).length > 0,
+    'the privacy log names the helper once it is asked about'
+  )
+  const script = join(profile.userData, 'ask.cjs')
+  writeFileSync(
+    script,
+    `process.stdout.write(require('node:child_process').execFileSync(${JSON.stringify(probe)}))`
+  )
+  const askers = {
+    terminal: JSON.parse(readFileSync(answer, 'utf8')),
+    app: JSON.parse(execFileSync(probe, { encoding: 'utf8' })),
+    bunHelper: JSON.parse(
+      execFileSync(bunAotPath, ['--orca-internal-child', 'run-script', script], {
+        encoding: 'utf8'
+      })
+    )
+  }
+  for (const [asker, { responsible }] of Object.entries(askers)) {
+    const expected = asker === 'terminal' ? session.pid : process.pid
+    check(
+      responsible ===
+        execFileSync('/bin/ps', ['-o', 'comm=', '-p', String(expected)], {
+          encoding: 'utf8'
+        }).trim(),
+      `macOS holds ${asker === 'terminal' ? 'the daemon' : 'the app'} responsible for the ${asker} (${responsible})`
+    )
+  }
+  report.askers = askers
+  helpers.asked = registeredHelpers()
+  const executable = askers.terminal.responsible
+  await stop(session)
+  const copy = dirname(dirname(dirname(dirname(dirname(executable)))))
+  check(dirname(copy) === getMacDaemonBundleRoot(profile.userData), 'the terminal ran from a copy')
+  releaseMacDaemonCopy(copy)
+  await retireUnusedMacDaemonCopy(copy)
+  helpers.retired = registeredHelpers()
+  report.helpers = helpers
+}

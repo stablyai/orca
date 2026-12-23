@@ -1,6 +1,7 @@
 // Stands in for Orca's main process around the real daemon launcher.
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -71,6 +72,29 @@ export function freshProfile(name: string): void {
 export async function prepareCopy(runtime: Runtime): Promise<void> {
   const root = getMacDaemonBundleRoot(profile.userData)
   await materializeMacDaemonBundle(root, AbortSignal.timeout(90_000), 'daemon-entry.js', runtime)
+}
+
+/** Publishes a broken executable where the Bun copy belongs, so the launcher reuses it. */
+export function plantBrokenBunCopy(kind: 'exits' | 'hangs'): void {
+  const source = join(resourcesPath, 'runtime', 'bun-aot', 'Orca Agents.app')
+  const details = execFileSync('/bin/sh', ['-c', `/usr/bin/codesign -dvvv "${source}" 2>&1`], {
+    encoding: 'utf8'
+  })
+  const cdhash = /^CDHash=(.*)$/m.exec(details)?.[1]
+  const macos = join(
+    getMacDaemonBundleRoot(profile.userData),
+    `terminal-host-${cdhash}`,
+    'app.noindex/Orca Agents.app/Contents/MacOS'
+  )
+  mkdirSync(macos, { recursive: true })
+  writeFileSync(
+    join(macos, 'Orca Agents'),
+    kind === 'exits'
+      ? '#!/bin/sh\nexit 1\n'
+      : '#!/bin/sh\ntrap "" TERM\nwhile :; do sleep 1; done\n',
+    { mode: 0o755 }
+  )
+  writeFileSync(join(macos, 'Orca Agents.libsqlite3.dylib'), '')
 }
 
 export function selectRuntime(runtime: Runtime): void {

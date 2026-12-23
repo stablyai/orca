@@ -1,11 +1,10 @@
 // Runs inside a self-signed Orca.app stand-in and drives the real launcher; see run-launchd-daemon-proof.mjs.
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
+import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
   codeIdentity,
@@ -22,12 +21,12 @@ import {
   freshProfile,
   launch,
   phase,
+  plantBrokenBunCopy,
   prepareCopy,
   profile,
   proveIdentity,
   report,
   reportPath,
-  resourcesPath,
   selectRuntime,
   stop
 } from './launchd-proof-app'
@@ -103,30 +102,11 @@ async function lifecycle(): Promise<void> {
   await stop(downgraded.session)
 }
 
-/** Publishes a broken executable where the Bun copy belongs, so the launcher reuses it. */
 async function proveFailOpen(kind: 'exits' | 'hangs'): Promise<void> {
   freshProfile(`failopen-${kind}`)
   fallbacks.length = 0
   selectRuntime('bun-aot')
-  const source = join(resourcesPath, 'runtime', 'bun-aot', 'Orca Agents.app')
-  const details = execFileSync('/bin/sh', ['-c', `/usr/bin/codesign -dvvv "${source}" 2>&1`], {
-    encoding: 'utf8'
-  })
-  const cdhash = /^CDHash=(.*)$/m.exec(details)?.[1]
-  const macos = join(
-    getMacDaemonBundleRoot(profile.userData),
-    `terminal-host-${cdhash}`,
-    'app.noindex/Orca Agents.app/Contents/MacOS'
-  )
-  mkdirSync(macos, { recursive: true })
-  writeFileSync(
-    join(macos, 'Orca Agents'),
-    kind === 'exits'
-      ? '#!/bin/sh\nexit 1\n'
-      : '#!/bin/sh\ntrap "" TERM\nwhile :; do sleep 1; done\n',
-    { mode: 0o755 }
-  )
-  writeFileSync(join(macos, 'Orca Agents.libsqlite3.dylib'), '')
+  plantBrokenBunCopy(kind)
   const { session, readyMs } = await launch()
   await proveIdentity(session, 'node')
   check(readyMs < 45_000, `Node answers ${readyMs} ms after a Bun daemon that ${kind}`)
@@ -200,26 +180,6 @@ async function measureColdLaunches(): Promise<void> {
   report.cold = cold
 }
 
-/** Asks tccd from a terminal, whose responsible process is the daemon. */
-async function tcc(expected: string): Promise<void> {
-  const query = `osascript -l JavaScript -e 'ObjC.import("ApplicationServices"); $.AXIsProcessTrusted()'`
-  for (const runtime of ['node', 'bun-aot'] as const) {
-    freshProfile(`tcc-${runtime}`)
-    selectRuntime(runtime)
-    await prepareCopy(runtime)
-    const { session } = await launch()
-    await proveIdentity(session, runtime)
-    await session.openShell('tcc')
-    const trusted = await session.shell('tcc', `${query} 2>&1 | tail -1`)
-    report[`tcc-${expected}-${runtime}`] = trusted
-    check(
-      trusted === String(expected === 'granted'),
-      `Accessibility is ${expected} for a terminal on ${runtime} (${trusted})`
-    )
-    await stop(session)
-  }
-}
-
 async function proveIntelKeepsNode(): Promise<void> {
   freshProfile('intel')
   selectRuntime('bun-aot')
@@ -231,16 +191,20 @@ async function proveIntelKeepsNode(): Promise<void> {
 
 async function main(): Promise<void> {
   check(existsSync(bunAotPath), 'the app ships the Bun runtime')
-  if (process.arch !== 'arm64') {
+  if (phase === 'privacy-node') {
+    await recordPrivacy('node')
+  } else if (phase === 'privacy-bun-aot') {
+    await recordPrivacy('bun-aot')
+  } else if (phase === 'privacy-fallback') {
+    await recordPrivacy('fallback')
+  } else if (process.arch !== 'arm64') {
     await proveIntelKeepsNode()
-  } else if (phase === 'lifecycle') {
+  } else {
     await lifecycle()
     await proveFailOpen('exits')
     await proveFailOpen('hangs')
     await measure()
     await measureColdLaunches()
-  } else {
-    await tcc(phase)
   }
 }
 
