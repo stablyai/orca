@@ -99,6 +99,6 @@ function setupLine(updated: Bot): string {
 
 function accountLine(updated: Bot, claudeAccountId: string | null, query?: string): string {
   return claudeAccountId
-    ? `${updated.name}'s chats now run on Claude account ${query}, whatever this computer selects, except a WSL chat; a chat started with --account keeps that account. Its other running chats move to it on their next message once any work in progress has finished; a chat whose history that account cannot read refuses to continue, so start a new chat there.`
-    : `${updated.name}'s chats follow this computer's Claude account selection again; a chat started with --account keeps that account.`
+    ? `${updated.name}'s chats now run on Claude account ${query}, whatever this computer selects, except a WSL chat; a chat started with --account keeps that account. Its other running chats move to it on their next message once any work in progress has finished; a chat whose history that account cannot read refuses to continue, so start a new chat there. Claude workers it starts as chats from now on run on it too; workers already started keep their account.`
+    : `${updated.name}'s chats follow this computer's Claude account selection again; a chat started with --account, or a worker the bot already started, keeps its account.`
 }

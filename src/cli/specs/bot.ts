@@ -61,7 +61,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.',
-      "With --claude-account, its Home Chat, its other chats and its automation runs start Claude on that account, except a WSL chat, which keeps its distro's selection, and a chat started with --account, which keeps that account; `none` makes them follow this computer's selection again.",
+      "With --claude-account, its Home Chat, its other chats and its automation runs start Claude on that account, except a WSL chat, which keeps its distro's selection, and a chat started with --account, which keeps that account; `none` makes them follow this computer's selection again. A Claude worker it starts as a chat also runs on that account, and stays on it when the setting changes later; a worker that starts as a terminal follows this computer's selection.",
       'If that account is removed or has no sign-in of its own (a System default sign-in does not count), its chats refuse to start rather than run on another account. `orca account list --agent claude` shows the saved accounts.',
       'Anyone who runs orca on this computer can change it, as with `orca account select`; a teammate the bot is shared with cannot.'
     ],
