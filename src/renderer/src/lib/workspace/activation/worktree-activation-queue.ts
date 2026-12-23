@@ -1,41 +1,37 @@
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeAgentActivationOutcome } from './worktree-agent-activation-gate'
+import { resolveActivationPtyListScope } from './worktree-activation-pty-inventory'
 
 const inFlightByWorktreeId = new Map<
   string,
-  { hostId: ExecutionHostId | null | undefined; gate: Promise<WorktreeAgentActivationOutcome> }
+  { connectionId: string | null; gate: Promise<WorktreeAgentActivationOutcome> }
 >()
 
-// Serialize recovery per worktree, but never reuse another host's inventory.
 export function queueWorktreeActivation(
   worktreeId: string,
   run: (isCurrent: () => boolean) => Promise<WorktreeAgentActivationOutcome>
 ): Promise<WorktreeAgentActivationOutcome> {
+  // A mobile wake can outlive desktop selection. Only the owner of the PTY inventory matters.
+  const inventoryConnection = () =>
+    resolveActivationPtyListScope(useAppStore.getState(), worktreeId)?.connectionId
+  const connectionId = inventoryConnection()
+  if (connectionId === undefined) {
+    return Promise.resolve('blocked')
+  }
   const existing = inFlightByWorktreeId.get(worktreeId)
-  const state = useAppStore.getState()
-  const hostId =
-    state.activeWorktreeId === worktreeId ? state.activeWorkspaceExecutionHostId : undefined
-  if (existing && (hostId === undefined || existing.hostId === hostId)) {
+  if (existing?.connectionId === connectionId) {
     return existing.gate
   }
-  // A round trip to another host can supersede this request even if the selection matches again.
-  const isCurrent = (): boolean => {
-    if (inFlightByWorktreeId.get(worktreeId)?.gate !== gate) {
-      return false
-    }
-    const current = useAppStore.getState()
-    return hostId === undefined
-      ? current.activeWorktreeId !== worktreeId
-      : current.activeWorktreeId === worktreeId && current.activeWorkspaceExecutionHostId === hostId
-  }
-  const gate: Promise<WorktreeAgentActivationOutcome> = Promise.resolve(existing?.gate)
+  // Supersede a different host immediately, even when its inventory request is stalled.
+  const isCurrent = (): boolean =>
+    inFlightByWorktreeId.get(worktreeId)?.gate === gate && inventoryConnection() === connectionId
+  const gate: Promise<WorktreeAgentActivationOutcome> = Promise.resolve()
     .then<WorktreeAgentActivationOutcome>(() => (isCurrent() ? run(isCurrent) : 'blocked'))
     .finally(() => {
       if (inFlightByWorktreeId.get(worktreeId)?.gate === gate) {
         inFlightByWorktreeId.delete(worktreeId)
       }
     })
-  inFlightByWorktreeId.set(worktreeId, { hostId, gate })
+  inFlightByWorktreeId.set(worktreeId, { connectionId, gate })
   return gate
 }
