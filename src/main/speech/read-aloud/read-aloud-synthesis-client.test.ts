@@ -80,6 +80,18 @@ describe('synthesizeReadAloudClip', () => {
   })
 })
 
+describe('synthesizeReadAloudClip short keys', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('drops a provider message quoting a key too short to redact', async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ error: { message: 'invalid token abc123' } }, { status: 401 })
+    )
+    const error = await failure(synthesizeReadAloudClip({ ...provider, apiKey: 'abc123' }, 'Hi.'))
+    expect(error.message).toBe('Speech request failed (HTTP 401)')
+  })
+})
+
 describe('synthesizeReadAloudClip redirects', () => {
   const servers: Server[] = []
   afterEach(() => {

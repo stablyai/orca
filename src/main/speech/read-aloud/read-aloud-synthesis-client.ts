@@ -190,7 +190,11 @@ async function providerErrorMessage(response: Response, apiKey: string): Promise
       typeof data.error.message === 'string'
         ? data.error.message
         : ''
-    return message ? sanitizeOpenAiTranscriptionErrorMessage(message, apiKey) : fallback
+    // Setup errors reach the log, and a key this short is not redacted: drop a message quoting it.
+    const quotesShortKey = apiKey !== '' && apiKey.length < 8 && message.includes(apiKey)
+    return message && !quotesShortKey
+      ? sanitizeOpenAiTranscriptionErrorMessage(message, apiKey)
+      : fallback
   } catch {
     return fallback
   }
