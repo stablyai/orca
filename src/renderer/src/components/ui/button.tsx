@@ -31,6 +31,12 @@ const buttonVariants = cva(
         'composer-secondary': `bg-secondary text-secondary-foreground hover:bg-secondary/80 ${composerDisabledButtonClasses}`,
         destructive:
           'bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/40 dark:bg-destructive/60 dark:focus-visible:ring-destructive/50',
+        // A solid affirmative action; the green flips with the theme, so take the surface ink.
+        success:
+          'bg-status-success text-background hover:bg-status-success/90 focus-visible:border-status-success focus-visible:ring-status-success/40',
+        // A solid caution; amber stays light in both themes, so black text keeps it readable.
+        warning:
+          'bg-status-warning text-black hover:bg-status-warning/90 focus-visible:border-status-warning focus-visible:ring-status-warning/40',
         outline: outlineButtonClasses,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
@@ -129,6 +135,11 @@ const buttonVariants = cva(
         // A small red failure chip the user can open, e.g. a failed rebase.
         'destructive-chip':
           'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',
+        // `destructive-chip` in the status colours a plugin's tone names.
+        'success-chip':
+          'border border-status-success-border bg-status-success-background text-status-success hover:bg-status-success/15 hover:text-status-success',
+        'warning-chip':
+          'border border-status-warning-border bg-status-warning-background text-status-warning-text hover:bg-status-warning/15 hover:text-status-warning-text',
         // A sidebar card details-row chip (e.g. agent mark stack): no background fill, subtle text emphasis on hover or while expanded.
         'sidebar-chip':
           'text-muted-foreground hover:text-worktree-sidebar-foreground aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
