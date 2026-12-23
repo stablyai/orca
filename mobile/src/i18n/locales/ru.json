@@ -1046,7 +1046,6 @@
       "metaResets": "Сброс: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Продолжать автоматически",
-      "autoContinueAt": "Автоматическое продолжение: {{time}}",
       "autoContinueFailed": "Не удалось изменить настройку автоматического продолжения. Повторите попытку.",
       "providerAccounts": "Учётная запись {{agent}}",
       "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
@@ -2460,7 +2459,6 @@
         "anApp": "Приложение"
       },
       "slackMirror": {
-        "retry": "Повторить",
         "switch": "Опубликовать этот чат в Slack",
         "delete": "Удалить из Slack",
         "channel": "Также публикуется в обсуждении в {{channel}}",
@@ -8454,8 +8452,6 @@
       },
       "chat": {
         "opensInItems": "Открывается в «Элементах»",
-        "moreItems": "ещё {{count}}",
-        "commentOn": "К",
         "marked": "Выполнено: {{items}}",
         "canceled": "Отменено: {{items}}",
         "added": "Добавлено: {{items}}",
@@ -8474,12 +8470,10 @@
         "youMoved": "Вы переместили {{items}} в «{{status}}»",
         "youChanged": "Вы изменили {{items}}",
         "changes": "{{from}} → {{to}} · изменений: {{count}}",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Добавлено и перемещено в «{{status}}»: {{items}}",
         "addedAndAsked": "Добавлено, и вас спросили про {{items}}",
         "addedAndDone": "Добавлено и отмечено выполненным: {{items}}",
         "addedAndCanceled": "Добавлено и отменено: {{items}}",
-        "openChat": "Открыть {{chat}}",
         "byChat": {
           "moved": "{{chat}} переместил {{items}} в «{{status}}»",
           "askedYou": "{{chat}} спросил вас про {{items}}",
@@ -8833,8 +8827,6 @@
       "stepCreate": "Создать бота",
       "stepReply": "Первое сообщение",
       "retryFailed": "Не удалось повторить. Попробуйте чуть позже.",
-      "subtitle": "Ваш новый бот · работает на {{agent}}",
-      "setup": "Настройка",
       "failed": "Не удалось завершить настройку",
       "tryAgain": "Повторить попытку",
       "reading": "Знакомлюсь с вашей средой…",

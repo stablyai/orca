@@ -8,13 +8,9 @@ import type {
   BrowserPageTabShortcut
 } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
-import type {
-  WorktreeDefaultTabsLaunch,
-  WorktreeSetupLaunch
-} from '../../../shared/worktree/creation/launch-types'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PreloadApi } from '../../api-types'
+import type { UiActivateWorktreePayload } from './ui-activate-worktree-payload'
 
 export const uiTabAndBrowserCommandsApi = {
   onRequestTabSetProfile: (
@@ -184,35 +180,9 @@ export const uiTabAndBrowserCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:dictationKeyDown', listener)
   },
-  onActivateWorktree: (
-    callback: (data: {
-      repoId?: string
-      worktreeId: string
-      executionHostId?: ExecutionHostId
-      tabId?: string
-      portUrl?: string
-      revealFolderPath?: string
-      setup?: WorktreeSetupLaunch
-      startup?: { command: string; env?: Record<string, string> }
-      defaultTabs?: WorktreeDefaultTabsLaunch
-      providesInitialSurface?: boolean
-    }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: {
-        repoId?: string
-        worktreeId: string
-        executionHostId?: ExecutionHostId
-        tabId?: string
-        portUrl?: string
-        revealFolderPath?: string
-        setup?: WorktreeSetupLaunch
-        startup?: { command: string; env?: Record<string, string> }
-        defaultTabs?: WorktreeDefaultTabsLaunch
-        providesInitialSurface?: boolean
-      }
-    ) => callback(data)
+  onActivateWorktree: (callback: (data: UiActivateWorktreePayload) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: UiActivateWorktreePayload) =>
+      callback(data)
     return subscribeToIpc('ui:activateWorktree', listener)
   }
 } satisfies Partial<PreloadApi['ui']>

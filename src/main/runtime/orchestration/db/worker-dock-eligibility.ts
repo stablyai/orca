@@ -1,4 +1,5 @@
 import { WORKER_DOCK_FAILURE_LIMIT } from '../../../../shared/orchestration/dock/worker-dock'
+import { CANCELLED_TASK_RESULT } from '../../../../shared/orchestration/orchestration-task-cancellation'
 
 // Only a requested stop reaches 'stopped', so a stopped worker leaves the dock like a finished one.
 export const workerDockEligibleSql = `f.source = ? AND (f.state <> 'succeeded' OR f.report_id IS NULL)
@@ -27,6 +28,7 @@ export const workerDockCurrentRowsSql = `SELECT ${WORKER_DOCK_FACT_COLUMNS} FROM
     AND NOT EXISTS (SELECT 1 FROM dispatch_contexts follow_up
       WHERE follow_up.follow_up_of_dispatch_id = f.dispatch_id)
     AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d JOIN tasks t ON t.id = d.task_id
-      WHERE d.id = f.dispatch_id AND t.status = 'completed')
+      WHERE d.id = f.dispatch_id
+        AND (t.status = 'completed' OR (t.status = 'failed' AND t.result = '${CANCELLED_TASK_RESULT}')))
     ORDER BY f.changed_at DESC, f.dispatch_id COLLATE BINARY LIMIT ${WORKER_DOCK_FAILURE_LIMIT}
   )`

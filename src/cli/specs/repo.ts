@@ -27,17 +27,20 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['repo', 'set'],
-    summary: "Set a repo's non-Orca worktree visibility, browser profile or agent folder trust",
+    summary:
+      "Clear a repo's GitHub project link, or set its non-Orca worktree visibility, browser profile or agent folder trust",
     usage:
-      'orca repo set --repo <selector> [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--agent-workspace-trust pre-trust|agent-asks|inherit] [--json]',
+      'orca repo set --repo <selector> [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--agent-workspace-trust pre-trust|agent-asks|inherit] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
+      'upstream',
       'external-worktree-visibility',
       'browser-profile',
       'agent-workspace-trust'
     ],
     notes: [
+      '--upstream none clears the GitHub project link, so a folder filed under the wrong project goes back to its own remote or folder. Its workspaces stay.',
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',
       "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca browser tab profile list`; `default` is the Default profile.",
@@ -47,7 +50,8 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca repo set --repo path:/path/to/repo --external-worktree-visibility show --json',
       'orca repo set --repo name:acme-web --browser-profile <profileId> --json',
-      'orca repo set --repo id:<repoId> --agent-workspace-trust pre-trust --environment <host> --json'
+      'orca repo set --repo id:<repoId> --agent-workspace-trust pre-trust --environment <host> --json',
+      'orca repo set --repo id:<repoId> --upstream none --json'
     ]
   },
   {

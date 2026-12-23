@@ -99,7 +99,7 @@ export function isOwnedWorktreeContextMenuPortal(
   if (scope?.getAttribute(WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR) !== scopeId) {
     return false
   }
-  const row = closestContextMenuElement(target, '.agent-disclosure-row')
+  const row = closestContextMenuElement(target, '[data-workspace-agent-row]')
   return row !== null && scope.contains(row)
 }
 

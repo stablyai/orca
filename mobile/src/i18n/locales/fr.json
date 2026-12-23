@@ -1022,7 +1022,6 @@
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuer automatiquement",
-      "autoContinueAt": "Reprise automatique : {{time}}",
       "autoContinueFailed": "Impossible de modifier la reprise automatique. Réessayez.",
       "providerAccounts": "Compte {{agent}}",
       "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
@@ -2425,7 +2424,6 @@
         "via": "{{name}} via {{bot}}"
       },
       "slackMirror": {
-        "retry": "Réessayer",
         "switch": "Publier ce chat dans Slack",
         "delete": "Supprimer de Slack",
         "channel": "Publie aussi dans le fil de {{channel}}",
@@ -8280,8 +8278,6 @@
     "items": {
       "chat": {
         "opensInItems": "S’ouvre dans Éléments",
-        "moreItems": "+{{count}} de plus",
-        "commentOn": "Sur",
         "marked": "A appliqué le statut « Terminé » à {{items}}",
         "canceled": "A annulé {{items}}",
         "added": "A ajouté {{items}}",
@@ -8300,12 +8296,10 @@
         "youMoved": "Vous avez fait passer {{items}} au statut « {{status}} »",
         "youChanged": "Vous avez modifié {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} modifications",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "A ajouté et fait passer {{items}} au statut « {{status}} »",
         "addedAndAsked": "A ajouté {{items}} et vous a posé une question à ce sujet",
         "addedAndDone": "A ajouté {{items}}, puis a appliqué le statut « Terminé »",
         "addedAndCanceled": "A ajouté et annulé {{items}}",
-        "openChat": "Ouvrir {{chat}}",
         "byChat": {
           "moved": "{{chat}} a fait passer {{items}} au statut « {{status}} »",
           "askedYou": "{{chat}} vous a posé une question sur {{items}}",
@@ -8842,8 +8836,6 @@
       "stepCreate": "Créer le bot",
       "stepReply": "Premier message",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
-      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
-      "setup": "Configuration",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
       "reading": "Découverte de votre configuration…",
