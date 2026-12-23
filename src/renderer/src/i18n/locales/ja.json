@@ -2661,16 +2661,16 @@
             "9d6e531da6": "ワークスペースはもう存在しません。",
             "changedSinceConfirmation": "確認後にワークスペースが変更されました。削除する前に更新して確認してください。",
             "hostCollision": "エラー: このワークスペースは同じパスの複数のホストに存在します",
-            "hostUnresolved": "Orca は、どのホストがこのワークスペースを所有しているかを知ることができません。プロジェクトを更新して再度確認します。",
+            "hostUnresolved": "どのホストがこのワークスペースを所有しているか Orca で判別できません。プロジェクトを更新して再度確認してください。",
             "gitStatusUnavailable": "Orca はこのワークスペースの git ステータスを確認できませんでした。再試行するか、ホスト固有のサイドバーまたはプロジェクトリストから削除してください。",
-            "gitStatusUnavailableOlderPeer": "Orca は、この git-status エラーをホストと照合できませんでした。古い接続ピアを更新するか、ホスト固有のサイドバーまたはプロジェクトリストからワークスペースを削除します。",
+            "gitStatusUnavailableOlderPeer": "Orca は、この git-status エラーをホストと照合できませんでした。古い接続ピアを更新するか、ホスト固有のサイドバーまたはプロジェクトリストからワークスペースを削除してください。",
             "forceNeedsApproval": "ワークスペースを強制的に削除する前に、このワークスペースを確認してください。",
             "agentStartedSinceConfirmation": "このワークスペースで Agent が実行中です。Agent の停止を確認するには、もう一度削除してください。"
           }
         },
         "worktrees": {
           "e50495aae6": "ブランチを強制削除",
-          "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} のワークツリー（ローカル {{value1}} がチェックアウトされている場所）に未コミットの変更があります。コミット、stash、または破棄してから、ローカル {{value1}} を手動で更新してください。",
+          "localBaseRefRefreshFailedDetailDirtyNamed": "ローカルの {{value1}} がチェックアウトされている {{value0}} のワークツリーに未コミットの変更があります。それらの変更をコミット、stash、または破棄してから、ローカルの {{value1}} を手動で更新してください。",
           "localBaseRefRefreshFailedDetailDirty": "ローカル {{value0}} がチェックアウトされているワークツリーに未コミットの変更があります。コミット、stash、または破棄してから、ローカル {{value0}} を手動で更新してください。",
           "localBaseRefRefreshFailedDetailNotFastForward": "ローカル {{value0}} が存在しないか、リモートのベースからクリーンに fast-forward できません。手動で更新する前に、ローカルにのみ存在するコミットがないか確認してください。",
           "localBaseRefRefreshFailedDetailError": "ローカル {{value0}} の更新中に Git がエラーを返しました。ロックされた refs や異常なワークツリー状態がないか確認し、ローカル {{value0}} を手動で更新してください。",
@@ -2687,7 +2687,7 @@
           "createdWithoutParentNestingDetail": "親ワークスペースは利用できなくなりました。ワークスペースメニューから設定できます。",
           "c6cf133786": "このワークスペースは利用できなくなりました。",
           "a17f4d2e93": "このワークスペースを更新できませんでした。",
-          "preservedBranchCleanupHostAmbiguous": "「{{value0}}」に対して複数の保存ブランチのクリーンアップが保留中です。ホストを指定します。",
+          "preservedBranchCleanupHostAmbiguous": "「{{value0}}」に対して複数の保存ブランチのクリーンアップが保留中です。ホストを指定してください。",
           "metadata": {
             "worktree": {
               "meta": {
@@ -2737,7 +2737,7 @@
           "localBaseRefSyncCheckedOut": "{{value0}} は現在チェックアウトされています。",
           "localBaseRefUndoFailed": "{{value0}} を復元できませんでした",
           "localBaseRefUndoUncertainTitle": "{{value0}} の復元は未確認です",
-          "localBaseRefUndoChanged": "同期以降に {{value0}} が移動しました。",
+          "localBaseRefUndoChanged": "同期以降にブランチ {{value0}} が変更されました。",
           "localBaseRefUndoFailedKept": "コミットはまだ {{value0}} にあります。",
           "localBaseRefSyncedCheckedOutAfter": "開いている {{value0}} のチェックアウト内のファイルは変更されていません。",
           "localBaseRefRestored": "{{value0}} を復元しました",
@@ -2932,7 +2932,7 @@
         "public": "パブリックアドレス",
         "custom": "カスタムホスト名",
         "extraTextOrQuotes": "orca://pair?... リンクの前後の引用符や余分なテキストを取り除いてください。",
-        "whitespaceInCode": "このペアリングコードにはスペースまたは改行が含まれています。改行のない 1 行としてコピーしてください。",
+        "whitespaceInCode": "このペアリングコードにはスペースまたは改行が含まれています。空白や改行を含まない 1 行としてコピーしてください。",
         "incompleteCode": "このペアリングコードは不完全か途中で切れています。リンク全体をコピーして、もう一度お試しください。",
         "expiredLink": "このアクセスリンクの有効期限が切れています。別のホストで新しいリンクを生成してください。",
         "unsupportedVersion": "このアクセスリンクは非対応のバージョンを使用しています。両方のデバイスで Orca を更新し、新しいリンクを生成してください。",
@@ -3045,7 +3045,7 @@
             "5e0d489fe1": "アクティブなタスクを引き渡す",
             "handoffSummary": "継続するのに十分なコンテキストを持つ別の Agent に所有権を移動します。",
             "worktreeHandoffSummary": "別のブランチですでに実行されている Agent に作業を移動します。",
-            "childSequenceSummary": "各フェーズが最後に依存する場合は、子 Agent を次々に使用します。",
+            "childSequenceSummary": "各フェーズが前のフェーズに依存する場合は、子 Agent を順番に使用します。",
             "childParallelSummary": "重複しない調査または実装タスクを子 Agent 間で分割します。",
             "prSplitSummary": "各子 Agent に独自のワークツリーを与えて、並列実装をレビューしやすくします。"
           }
@@ -3067,7 +3067,7 @@
         "bot": {
           "author": {
             "overrides": {
-              "6d5d52b53f": "ボット作成者の上書き数が上限に達しました"
+              "6d5d52b53f": "作成者のボット指定の上書き数が上限に達しました"
             }
           }
         }
@@ -3105,7 +3105,7 @@
         "preset": {
           "draft": {
             "5915a0a1f6": "ルート、絶対パス、親セグメントではなく、リポジトリ相対ディレクトリを使用してください。",
-            "efc05d1820": "少なくとも 1 つのディレクトリを追加します。"
+            "efc05d1820": "少なくとも 1 つのディレクトリを追加してください。"
           }
         }
       },
@@ -3114,7 +3114,7 @@
           "capture": {
             "notification": {
               "b0536028c9": "ショートカットを開く",
-              "141ad6c004": "ターミナルショートカットの処理"
+              "141ad6c004": "ターミナルショートカットを処理しました"
             }
           }
         }
@@ -3179,7 +3179,7 @@
           "notDirectory": "{{path}} は存在しますが、フォルダーではありません。",
           "ambiguousConnection": "Orca はこのフォルダースコープをどの SSH 接続が所有しているか判別できません。",
           "unavailable": "Orca は現在このフォルダーを確認できません。ランタイムまたは SSH 接続を確認して再試行してください。",
-          "unrecognized": "Orca は {{path}} を使用できませんが、このバージョンではその理由が認識されません。 Orca を更新して詳細を確認します。"
+          "unrecognized": "Orca は {{path}} を使用できませんが、このバージョンではその理由が認識されません。Orca を更新して詳細を確認してください。"
         },
         "createError": {
           "title": {
@@ -3226,15 +3226,15 @@
             "attachPr": "レビューリンクを添付",
             "triageFollowups": "トリアージしてフォローアップを作成する",
             "readTicketSummary": "作業を始める前に、関連付けた Linear Issue の全体像を取得します。",
-            "readTicketPrompt": "{{value0}} でこのワークツリーに関連付けた Linear Issue を読み、作業を始める前に目的と受け入れ条件をまとめます。",
+            "readTicketPrompt": "{{value0}} でこのワークツリーに関連付けた Linear Issue を読み、作業を始める前に目的と受け入れ条件をまとめてください。",
             "postUpdateSummary": "進捗や完了報告を Linear Issue にコメントします。",
-            "postUpdatePrompt": "{{value0}} で、変更内容と検証方法を添えた完了報告を Linear Issue に投稿します。",
+            "postUpdatePrompt": "{{value0}} で、このワークツリーに紐づけられた Linear Issue に、変更内容と検証方法を添えた完了報告を投稿してください。",
             "moveStateSummary": "作業の進行に合わせて、Linear のワークフロー状態を進めます。",
-            "moveStatePrompt": "変更の準備ができたので、{{value0}} で Linear Issue を In Review に移動します。",
+            "moveStatePrompt": "変更の準備ができたので、{{value0}} でこのワークツリーに紐づけられた Linear Issue のステータスを In Review に変更してください。",
             "attachPrSummary": "PR または MR を作成したら Linear の Issue にリンクします。",
             "attachPrPrompt": "{{value0}} を使って、この PR または MR をリンク済みの Linear Issue に添付してください。",
             "triageFollowupsSummary": "担当者・優先度・見積もりを設定し、親子関係を持つフォローアップチケットを登録します。",
-            "triageFollowupsPrompt": "{{value0}} で Linear Issue をトリアージし（優先度と見積もりを設定）、先送りしたクリーンアップ用に親子関係を持つフォローアップチケットを作成します。"
+            "triageFollowupsPrompt": "{{value0}} で、このワークツリーに紐づけられた Linear Issue をトリアージし（優先度と見積もりを設定）、先送りしたクリーンアップ作業について、その Issue を親とするフォローアップチケットを作成してください。"
           }
         },
         "issue": {
@@ -3260,27 +3260,27 @@
               "undecryptableAppBound": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。「Cookie ファイル…」から Cookie をインポートできます。",
               "undecryptableAppBoundMixed": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。ほかに {{value1}} 件を別の理由で復号できませんでした。「Cookie ファイル…」から Cookie をインポートできます。",
               "undecryptableKeyring_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
-              "undecryptableKeyring_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
+              "undecryptableKeyring_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートしてください。",
               "undecryptableKeyringMixed_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
-              "undecryptableKeyringMixed_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
+              "undecryptableKeyringMixed_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートしてください。",
               "undecryptableUnknown_one": "{{value0}} 件の Cookie を復号化できなかったため、スキップされました。ソースブラウザを完全に閉じて、インポートを再試行してください。",
-              "undecryptableUnknown_other": "{{value0}} 件の Cookie を復号化できなかったため、スキップされました。ソースブラウザを完全に閉じて、インポートを再試行してください。",
+              "undecryptableUnknown_other": "{{value0}} 件の Cookie を復号できなかったため、スキップされました。ソースブラウザを完全に閉じて、インポートを再試行してください。",
               "unrecognizedWarning": "Cookie のインポートは、このバージョンの Orca が認識しない警告とともに終了しました。 Orca を更新して詳細を確認し、Cookie に依存する前にこのプロファイルを確認してください。",
               "undecryptableUnrecognizedReason_one": "{{value0}} 件の Cookie は復号化できず、このバージョンの Orca が認識しない理由でスキップされました。 Orca を更新して詳細を確認し、インポートを再試行してください。",
-              "undecryptableUnrecognizedReason_other": "{{value0}} 件の Cookie は復号化できず、このバージョンの Orca が認識しない理由でスキップされました。 Orca を更新して詳細を確認し、インポートを再試行してください。",
+              "undecryptableUnrecognizedReason_other": "{{value0}} 件の Cookie は復号できず、このバージョンの Orca が認識しない理由でスキップされました。Orca を更新して詳細を確認し、インポートを再試行してください。",
               "cookiesSkipped_one": "{{value0}} 件の Cookie をスキップしました。",
               "cookiesSkipped_other": "{{value0}} 件の Cookie をスキップしました。",
               "partitionSkippedCounts": "サイト パーティションを読み取れない Cookie: {{value0}}。同時にスキップされた関連 Cookie: {{value1}}。再度ログインする前に、このプロファイルでこれらのサイトを確認してください。",
               "partitionSkipped_one": "{{value0}} 件の Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
-              "partitionSkipped_other": "{{value0}} 件の Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。 Orca でこれらのサイトに再度サインインします。",
+              "partitionSkipped_other": "{{value0}} 件の Cookie は、サイトパーティションを読み取れなかったため、インポートされませんでした。Orca でこれらのサイトに再度サインインしてください。",
               "locationClientHosted": "{{value0}} 用にこのデバイスに保存しました。",
               "locationRemoteHost": "{{value0}} で読み取り、保存しました。",
-              "googleCookiesSkippedLocal": "Google Cookie はインポートされませんでした。このプロファイルを使用して Orca でブラウザを開き、Google にサインインします。",
+              "googleCookiesSkippedLocal": "Google Cookie はインポートされませんでした。このプロファイルを使用して Orca でブラウザを開き、Google にサインインしてください。",
               "googleCookiesSkippedClientHosted": "Google Cookie はインポートされませんでした。このプロファイルで {{value0}} ワークスペースのブラウザタブを開き（このデバイス上で開きます）、Google にサインインしてください。",
-              "googleCookiesSkippedRemoteWorkspace": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、Google にサインインします。",
+              "googleCookiesSkippedRemoteWorkspace": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、Google にサインインしてください。",
               "secretToolMissing": "secret-tool がインストールされていないため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。libsecret-tools (またはお使いのディストリビューションの同等パッケージ) をインストールして、もう一度インポートしてください。",
               "cookieKeyLocked": "システムキーリングへのアクセスがロックまたは拒否されたため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。ログインキーリングのロックを解除し、確認が表示されたらアクセスを許可してから、もう一度インポートしてください。",
-              "cookieKeyUnavailable": "Cookie の暗号化キーを読み取れなかったため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。もう一度インポートするか、「ファイルから…」で Cookie をインポートするか、Orca で直接サインインしてください。",
+              "cookieKeyUnavailable": "Cookie の暗号化キーを読み取れなかったため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。もう一度インポートするか、「Cookie ファイル…」で Cookie をインポートするか、Orca で直接サインインしてください。",
               "otherUndecryptableCookies_one": "ほかに {{count}} 件の Cookie を別の理由で復号できませんでした。",
               "otherUndecryptableCookies_other": "ほかに {{count}} 件の Cookie を別の理由で復号できませんでした。"
             }
@@ -3293,7 +3293,7 @@
       "feedback": {
         "image": {
           "attachments": {
-            "fallbackName": "画像の添付",
+            "fallbackName": "添付画像",
             "unsupportedType": "{{fileName}} は対応していない画像形式です。",
             "empty": "{{fileName}} は空です。",
             "tooLarge": "{{fileName}} は {{maxSize}} を超えています。",
@@ -3302,7 +3302,7 @@
             "invalidImage": "{{fileName}} は有効な画像として読み取れません。",
             "additionalErrors_other": "ほかに {{count}} 件の画像を添付できませんでした。",
             "totalTooLarge": "{{fileName}} を追加すると添付ファイルの合計が {{maxSize}} を超えます。",
-            "compressed": "{{fileName}} を添付ファイルの上限に収めるため、{{originalSize}} から {{size}} に圧縮しました。",
+            "compressed": "{{fileName}} を添付サイズの上限に収めるため、{{originalSize}} から {{size}} に圧縮しました。",
             "additionalErrors_one": "追加の {{count}} 枚の画像を添付できませんでした。"
           }
         }
@@ -3335,7 +3335,7 @@
         "remoteIdentityPending": "Orca はこのリポジトリの Git リモートをまだ確認しています。しばらくしてからもう一度お試しください。"
       },
       "worktreeJumpNavigation": {
-        "filteredNotice": "このワークツリーはサイドバーフィルターによって非表示になります。ワークスペースが開かれましたが、スペースに表示されません。"
+        "filteredNotice": "このワークツリーはサイドバーフィルターによって非表示になっています。ワークスペースを開きましたが、スペースには表示されません。"
       },
       "file": {
         "preview": {
@@ -3627,7 +3627,7 @@
           "antigravityUsageCommandUnsupported": "Antigravity の使用量を取得できません。このバージョンの Antigravity CLI は `/usage` をコマンドではなくプロンプトとして扱うため、利用枠を消費しないよう Orca は問い合わせを停止しました。`agy` を更新して Orca を再起動してください。",
           "antigravityCliStartFailed": "Antigravity の使用量を取得できません。Antigravity CLI を起動できませんでした: {{error}}。",
           "antigravityUnsupportedSystemProxy": "Antigravity の使用量を取得できません。OS のシステムプロキシが `agy` 非対応のプロトコル (SOCKS4/QUIC) を使用しています。設定 → 詳細設定 → ネットワーク で HTTP、HTTPS、または SOCKS5 プロキシを設定してください。",
-          "antigravityConflictingSystemProxy": "Antigravity の使用量を取得できません。OS の PAC プロキシが Antigravity のクォータ用と OAuth 用のエンドポイントを別々のプロキシに振り分けており、`agy` では同時に表現できません。設定 → 詳細設定 → ネットワーク で単一のプロキシを設定してください。",
+          "antigravityConflictingSystemProxy": "Antigravity の使用量を取得できません。OS の PAC プロキシが Antigravity のクォータ用と OAuth 用のエンドポイントを別々のプロキシに振り分けており、`agy` では同時に扱えません。設定 → 詳細設定 → ネットワークで単一のプロキシを設定してください。",
           "antigravityProxyAuthRequired": "Antigravity の使用量を取得できません。ネットワークプロキシの認証が必要です (HTTP 407)。設定 → 詳細設定 → ネットワーク でプロキシの認証情報を設定してください。",
           "antigravityQuotaUnreadable": "Antigravity の使用量を取得できません。CLI がこのアカウントの利用枠を読み取れませんでした。",
           "antigravityAgyReported": "Antigravity の使用量を取得できません。agy の報告: {{detail}}",
@@ -19843,7 +19843,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "ヒントを隠す",
-            "4f5ffaa6a1": "ブラウザデータをインポートする"
+            "4f5ffaa6a1": "ブラウザデータをインポート"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "操作を取り戻す",
@@ -19856,7 +19856,7 @@
             "1ded0d3168": "スクリーンショットをコピー",
             "f30d2d35a7": "スクリーンショットをコピーしました",
             "fa6ea61de3": "キャンセル",
-            "c2ef0359b9": "コンテンツをコピーする",
+            "c2ef0359b9": "コンテンツをコピー",
             "f2d0c22d67": "注釈 {{value0}} を削除",
             "95af781091": "Agent にフィードバックを送信する",
             "ac39b9366b": "送信",
@@ -19874,7 +19874,7 @@
             "b7e4d9c1a2": "停止",
             "250a9b3e42": "進む",
             "40edfa75cb": "戻る",
-            "efb0e8f7f3": "リンクアドレスをコピーする",
+            "efb0e8f7f3": "リンクアドレスをコピー",
             "8ce4f6b12e": "デフォルトのブラウザでリンクを開く",
             "b5b87d6cbb": "Orca ブラウザでリンクを開く",
             "87eb75f7d2": "有効な http(s) または localhost URL を入力してください。",
@@ -19883,14 +19883,14 @@
             "bbe8f15e83": "このペインは、アクティブなランタイムサーバーからレンダリングされます。",
             "90d021f2ad": "追加",
             "0cb3bd6221": "注釈の意図",
-            "532bac48c5": "Agent がここで何を変更する必要があるかを説明してください…",
+            "532bac48c5": "Agent にここで何を変更してほしいか説明してください…",
             "d2a7092e6e": "注釈コメント",
             "b472c5fe03": "ブラウザの注釈を追加する",
             "b5ba6085de": "質問",
             "143204e423": "変更",
             "168350ae6a": "要素をクリックするかカーソルを合わせ、C を押してコピー、または S を押してスクリーンショットを撮ります。",
-            "777b5bc4ec": "要素をクリックして Agent へのフィードバックを追加します。",
-            "b733a91bd9": "選択した要素のフィードバックを追加します。",
+            "777b5bc4ec": "要素をクリックして Agent へのフィードバックを追加してください。",
+            "b733a91bd9": "選択した要素へのフィードバックを追加してください。",
             "4328a0a062": "取得に失敗しました: {{value0}}",
             "759f32af29": "ダウンロード中",
             "4300f38145": "{{value0}}{{value1}} からダウンロードしています",
@@ -20029,7 +20029,7 @@
                   "navigation": {
                     "downloads": {
                       "8683b84b9e": "ブラウザページはファイルをドロップする準備ができていません。",
-                      "22272f2784": "ツールバーではなく、ブラウザページ上にファイルをドロップします。"
+                      "22272f2784": "ツールバーではなく、ブラウザページ上にファイルをドロップしてください。"
                     }
                   }
                 }
@@ -20046,7 +20046,7 @@
           "account": {
             "fallback": "パスキー",
             "title": "パスキーを選択してください",
-            "description": "このセキュリティキーで使用するアカウントを選択します。",
+            "description": "このセキュリティキーで使用するアカウントを選択してください。",
             "site": "サイト",
             "cancel": "キャンセル"
           }
