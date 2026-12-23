@@ -127,7 +127,7 @@ export function askWithUnanswered(
   if (!samePlace) {
     throw new BotItemError(
       'invalid_argument',
-      'The unanswered questions were not asked in the same place (another chat or conversation, or privately). Nothing was changed. Ask from the chat and conversation that asked them, or ask again the ones that still matter without --keep-unanswered.'
+      "The unanswered questions were not asked in the same place (another chat or conversation, or privately). Nothing was changed. Ask from the chat and conversation that asked them, or ask again the ones that still matter without --keep-unanswered. Asked again here, a private question can show in the item's Slack thread."
     )
   }
   const questions = [...kept, ...ask.questions]
