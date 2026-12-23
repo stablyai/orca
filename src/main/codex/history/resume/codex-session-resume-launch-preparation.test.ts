@@ -438,4 +438,58 @@ describe('R1490 real-start Codex resume routing', () => {
       })
     ).toBe(false)
   })
+
+  it('includes a verified selected home missed during discovery so resume never lands on another account or starts fresh', async () => {
+    const env = await setupSeededHomes({
+      automaticAccountSwitching: false,
+      codexShareHistoryAcrossAccounts: false,
+      activeCodexManagedAccountId: 'acc-b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'acc-b', wsl: {} }
+    })
+    const rolloutB = join(env.homeB, 'sessions', DAY_REL)
+    await mkdir(join(env.homeB, 'sessions', '2026', '12', '14'), { recursive: true })
+    await writeFile(rolloutB, ROLLOUT_BYTES)
+
+    // Discovery transiently omits selected homeB, while selection verification succeeds for homeB.
+    const transientRuntimeHome = {
+      ...env.runtimeHome,
+      getHostCodexHomePathsForSessionDiscovery: () => [env.homeA, env.homeC],
+      resolveSelectedHostAccountCodexHomePathForResume: () => env.homeB
+    }
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => transientRuntimeHome,
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+
+    // Without transcriptPath, competing alias in homeA must not hijack selected homeB.
+    const bySessionId = await prepareCodexSessionResumeForLaunch({
+      providerSession: { key: 'session_id', id: THREAD_ID },
+      target: { runtime: 'host' }
+    })
+    expect(bySessionId).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
+
+    // With transcriptPath inside selected homeB, resume must not fall back to fresh.
+    const byTranscript = await prepareCodexSessionResumeForLaunch({
+      providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutB },
+      target: { runtime: 'host' }
+    })
+    expect(byTranscript).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
+
+    // Untrusted/unverified selection returning null must not admit homeB into trustedHomes.
+    const untrustedPrep = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => ({
+        ...transientRuntimeHome,
+        resolveSelectedHostAccountCodexHomePathForResume: () => null
+      }),
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    expect(
+      await untrustedPrep.prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutB },
+        target: { runtime: 'host' }
+      })
+    ).toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
+  })
 })

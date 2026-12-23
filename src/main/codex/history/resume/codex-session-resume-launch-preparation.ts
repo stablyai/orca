@@ -105,6 +105,14 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         : !preserveSourceHome && automaticSwitching && sharingEnabled
     // Refuse unreadable selections before provenance matching can choose another account.
     let selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
+    if (selectedAccountCodexHome) {
+      const selectedComparison = normalizeRuntimePathForComparison(selectedAccountCodexHome)
+      if (
+        !trustedHomes.some((home) => normalizeRuntimePathForComparison(home) === selectedComparison)
+      ) {
+        trustedHomes.push(selectedAccountCodexHome)
+      }
+    }
     let targetHome = selectedAccountCodexHome ?? systemHomePath
     await settleLegacySessionCopyBeforeResume(
       args.providerSession.transcriptPath,
