@@ -4818,6 +4818,11 @@ details[open]::details-content {
   opacity: 1;
 }
 
+[data-worktree-sidebar-drag-preview='true'] > [data-worktree-card-surface] {
+  width: 100%;
+  margin-left: 0;
+}
+
 [data-worktree-sidebar-drag-count='true'] {
   position: absolute;
   top: -6px;
