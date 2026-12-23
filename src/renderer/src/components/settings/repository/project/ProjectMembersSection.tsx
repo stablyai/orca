@@ -104,13 +104,12 @@ export function ProjectMembersSection({
     const paths = new Set<string>()
     for (const member of members) {
       const linked = member.repoId ? repoById.get(member.repoId) : undefined
-      if (!linked && (member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID) !== repoHostId) {
-        continue
+      if (linked) {
+        paths.add(pathKey(linked.path))
       }
-      // Nested imports retain the disk path even if the repository is later unregistered.
-      const path = linked?.path ?? member.sourcePath
-      if (path) {
-        paths.add(pathKey(path))
+      // Nested imports can retain a different spelling of the registered path.
+      if (member.sourcePath && (member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID) === repoHostId) {
+        paths.add(pathKey(member.sourcePath))
       }
     }
     return paths
