@@ -70,6 +70,7 @@ const MINIMUM_SIZE_BY_KIND: Record<FullAppWindowKind, MinimumWindowSize> = {
   main: { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT },
   project: { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT },
   bot: { minWidth: 480, minHeight: 360 },
+  'bot-view': { minWidth: 480, minHeight: 360 },
   workspace: { minWidth: 480, minHeight: 360 },
   tab: { minWidth: 400, minHeight: 300 }
 }

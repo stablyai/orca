@@ -3,6 +3,7 @@ import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTabGroupTabCloseCommands } from '../../../tab-group/workspace-model/useTabGroupTabCloseCommands'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
 import { useBotForChatTab } from '../../../bots/bot-workspace'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { isBotHomeTab } from '../../../../../../shared/bots/bot-home-tab'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,7 +32,7 @@ export function useStructuredChatPaneActions(tabId: string, worktreeId: string, 
   // The row's test, on a subscribed catalog: the close command asks the same, so the pane never
   // offers a close that does nothing.
   const bot = useBotForChatTab(worktreeId, tab?.executionHostId)
-  const lockedHome = tab !== undefined && isBotHomeTab(tab, bot)
+  const lockedHome = !isBotViewWindow() && tab !== undefined && isBotHomeTab(tab, bot)
   const { closeItem } = useTabGroupTabCloseCommands({ worktreeId })
   const closeLabel =
     groups.length < 2 || groupTabs.length > 1

@@ -31,6 +31,7 @@ import {
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { useBotForChatTab } from '../../bots/bot-workspace'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { isBotHomeTab, isPinRefusedSideChatTab } from '../../../../../shared/bots/bot-home-tab'
 import {
   botHomeOfSession,
@@ -193,7 +194,7 @@ function TabBarItemRow({
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
-    ...(isBotChat ? { fixedFirst: true as const } : {})
+    ...(isBotChat && !isBotViewWindow() ? { fixedFirst: true as const } : {})
   }
   const shared = {
     isActive,
@@ -280,9 +281,9 @@ function TabBarItemRow({
         // A tab the user named does not show the generated name, so neither does its failure.
         namingFailure={customLabel || chatNaming.userNamed ? null : namingFailure}
         fork={fork}
-        closable={!isBotChat}
+        closable={!isBotChat || isBotViewWindow()}
         canPin={!ruledSideChat}
-        isBotHome={ruledHome}
+        isBotHome={ruledHome && !isBotViewWindow()}
         canContinueInTerminal={bot === null}
         identityIcon={
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined

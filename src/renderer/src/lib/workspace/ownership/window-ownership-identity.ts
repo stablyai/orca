@@ -2,6 +2,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 export function currentWindowKey(): string {
   const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
@@ -13,6 +14,7 @@ export function currentWindowKind(): PreloadWindowKind {
   return raw === 'workspace' ||
     raw === 'project' ||
     raw === 'bot' ||
+    raw === 'bot-view' ||
     raw === 'tab' ||
     raw === 'dashboard' ||
     raw === 'space'
@@ -30,6 +32,14 @@ export function isProjectWindow(): boolean {
 
 export function isBotWindow(): boolean {
   return currentWindowKind() === 'bot'
+}
+
+export function isBotViewWindow(): boolean {
+  return currentWindowKind() === 'bot-view'
+}
+
+export function isBotViewFolderWorkspace(workspaceKey: string): boolean {
+  return isBotViewWindow() && parseWorkspaceKey(workspaceKey)?.type === 'folder'
 }
 
 export function isWorkspaceWindow(): boolean {
@@ -52,10 +62,16 @@ export function isSingleWorkspaceWindow(): boolean {
   return kind === 'workspace' || kind === 'tab'
 }
 
-/** True for any popped-out full window (project, bot, workspace, or tab). */
+/** True for any popped-out full window (project, bot, bot-view, workspace, or tab). */
 export function isSecondaryAppWindow(): boolean {
   const kind = currentWindowKind()
-  return kind === 'project' || kind === 'bot' || kind === 'workspace' || kind === 'tab'
+  return (
+    kind === 'project' ||
+    kind === 'bot' ||
+    kind === 'bot-view' ||
+    kind === 'workspace' ||
+    kind === 'tab'
+  )
 }
 
 /** Whether "Hide popped-out" applies for the effective view: main desktop window, never scoped or paired web. */

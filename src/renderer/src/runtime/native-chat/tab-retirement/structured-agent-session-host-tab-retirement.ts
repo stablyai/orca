@@ -6,6 +6,7 @@ import {
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { closeStructuredAgentSession } from '../requests/structured-agent-session-close'
 import { withLocalSessionTabCloseOwner } from '../../web-session-tabs-sync/closing/local-session-tab-close-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
@@ -49,6 +50,9 @@ export function retireStructuredAgentSessionTab(args: {
 }): Promise<boolean> {
   retireStructuredAgentSessionReadOwner(args.sessionId, args.target)
   forgetStructuredSessionSelection(args.sessionId, args.target)
+  if (isBotViewWindow()) {
+    return Promise.resolve(true)
+  }
   const key = retirementKey(args.target, args.worktreeId, args.sessionId)
   const existing = inFlightRetirements.get(key)
   if (existing) {

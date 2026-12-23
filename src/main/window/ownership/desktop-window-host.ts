@@ -19,6 +19,7 @@ import {
 import { sendToAllFullWindows } from '../app-window-routing'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { carryOverMovedBotFolds, notifyLiveSecondaryWindowUI } from './bot-fold-carryover-sync'
+import { createBotViewWindowHost } from './bot-view-window-host'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
@@ -55,12 +56,24 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
   const { core, nativeSettings, isQuitting, onQuitAborted, getKeybindings } = deps
   const bypassCloseKeys = new Set<string>()
   const openSecondaryFullWindow = createSecondaryFullWindowOpener({
-    handleWindowClosing: (windowKey, bounds) => core.handleWindowClosing(windowKey, bounds),
+    handleWindowClosing: (windowKey, bounds) => {
+      if (appWindowByKey(windowKey)?.kind === 'bot-view') {
+        appWindowList.ui.clear(windowKey)
+        appWindowList.setWindowPayload(windowKey, undefined)
+        return Promise.resolve(true)
+      }
+      return core.handleWindowClosing(windowKey, bounds)
+    },
     nativeSettings,
     isQuitting,
     onQuitAborted,
     bypassCloseKeys,
     getKeybindings
+  })
+
+  const botViewHost = createBotViewWindowHost({
+    openSecondaryFullWindow,
+    nativeSettings
   })
 
   const sendToWindow = (windowKey: string, channel: string, payload: unknown): void => {
@@ -75,7 +88,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     }
   }
 
-  const ipc = installDesktopWindowOwnershipIpc({ core })
+  const ipc = installDesktopWindowOwnershipIpc({ core, botViewHost })
 
   const windows: DesktopWindowHostWindowPort = {
     isLive: (windowKey) => {
@@ -229,7 +242,11 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       return
     }
     crashWatcher.detach(event.entry)
-    if (event.entry.trust === 'full' && event.entry.windowKey !== MAIN_WINDOW_KEY) {
+    if (
+      event.entry.trust === 'full' &&
+      event.entry.windowKey !== MAIN_WINDOW_KEY &&
+      event.entry.kind !== 'bot-view'
+    ) {
       void core.handleWindowUnregistered(event.entry.windowKey)
     }
   })
@@ -239,6 +256,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     persistence,
     dispose: () => {
       ipc.dispose()
+      botViewHost.dispose()
       unregisterRestore()
       unsubscribeRegistry()
       crashWatcher.dispose()

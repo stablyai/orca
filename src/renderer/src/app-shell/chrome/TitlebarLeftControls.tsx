@@ -28,6 +28,7 @@ import {
 } from './titlebar-sidebar-toggle-ref'
 import { useLatchedOpen } from '../root-surfaces/use-latched-open'
 import {
+  isBotViewWindow,
   isSecondaryAppWindow,
   isTabWindow,
   useWindowOwnershipSnapshot
@@ -229,7 +230,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </TooltipContent>
           </Tooltip>
         )}
-        {isSecondaryWindow && (
+        {isSecondaryWindow && !isBotViewWindow() && (
           <Tooltip>
             <TooltipTrigger asChild>
               <button

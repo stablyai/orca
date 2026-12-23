@@ -7,6 +7,8 @@ import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-ho
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { isFromOwnerRouting, routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { openBotViewChatTab } from '@/lib/bot-view/bot-view-local-tabs'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import {
@@ -105,6 +107,47 @@ export async function openBotChatTab(
   if (signal?.aborted) {
     intent.stop()
     return false
+  }
+  if (isBotViewWindow() && !isBotGroupMemberSession(sessionId)) {
+    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+    if (!useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
+      try {
+        await useAppStore.getState().fetchFolderWorkspaces({
+          runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot))
+        })
+      } catch {
+        /* Reported below if home still cannot open. */
+      }
+      if (signal?.aborted || intent.moved()) {
+        intent.stop()
+        return false
+      }
+    }
+    if (signal?.aborted || intent.moved()) {
+      intent.stop()
+      return false
+    }
+    const outcome = admitHome(bot)
+    intent.stop()
+    if (!('opened' in outcome)) {
+      if (!outcome.refused.failureNotified) {
+        showChatOpenUnavailable({
+          message: homeDidNotLoad(),
+          retry: () => void retry().catch(() => {})
+        })
+      }
+      return false
+    }
+    const catalogBot = readHostBots(bot.hostId).find(
+      (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
+    )
+    openBotViewChatTab({
+      worktreeId,
+      executionHostId: bot.hostId,
+      sessionId,
+      agent: catalogBot?.agent
+    })
+    return true
   }
   if (!isBotGroupMemberSession(sessionId)) {
     const botId =

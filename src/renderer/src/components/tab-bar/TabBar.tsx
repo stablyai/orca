@@ -16,6 +16,7 @@ import {
   useHostlessChatsAreLocal,
   useWorkspaceAgents
 } from '../bots/bot-workspace'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { homeBotLookupFor } from '../bots/bot-home-tab-order'
 import {
   useSharedBotHostShells,
@@ -88,7 +89,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     [bots, worktreeId, hostlessLocal]
   )
   const pinnedHomeId = useMemo(
-    () => findPinnedHomeTabId(projectedItems.orderedItems, homeBotFor),
+    () => (isBotViewWindow() ? null : findPinnedHomeTabId(projectedItems.orderedItems, homeBotFor)),
     [projectedItems.orderedItems, homeBotFor]
   )
   // Why memoized: dnd-kit re-renders every tab in a context whose items array changes identity.

@@ -17,6 +17,8 @@ import {
   canHidePoppedOut,
   currentWindowKey,
   currentWindowKind,
+  isBotViewFolderWorkspace,
+  isBotViewWindow,
   isBotWindow,
   isMainWindow,
   isProjectWindow,
@@ -50,6 +52,7 @@ export {
   canHidePoppedOut,
   currentWindowKey,
   currentWindowKind,
+  isBotViewWindow,
   isBotWindow,
   isMainWindow,
   isProjectWindow,
@@ -66,6 +69,7 @@ export {
   claimWindowItem,
   claimWindowItems,
   focusWindowByKey,
+  openBotInNewWindow,
   releaseWindowItem,
   releaseWindowItems,
   waitForInitialOwnershipSync
@@ -236,48 +240,40 @@ export function setWindowOwnershipSnapshot(
   notifySnapshotListeners()
 }
 
-export function ownerWindowKeyOfProject(
+export const ownerWindowKeyOfProject = (
   hostId: ExecutionHostId,
   repoId: string,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveProjectOwnerKey(hostId, repoId, snapshot)
-}
+): string => resolveProjectOwnerKey(hostId, repoId, snapshot)
 
-export function ownerWindowKeyOfWorkspace(
+export const ownerWindowKeyOfWorkspace = (
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveWorkspaceOwnerKey(workspaceKey, executionHostId, snapshot)
-}
+): string => resolveWorkspaceOwnerKey(workspaceKey, executionHostId, snapshot)
 
-export function ownerWindowKeyOfTab(
+export const ownerWindowKeyOfTab = (
   workspaceKey: string,
   tabId: string | null | undefined,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveTabOwnerKey(workspaceKey, tabId, executionHostId, snapshot)
-}
+): string => resolveTabOwnerKey(workspaceKey, tabId, executionHostId, snapshot)
 
-export function ownerWindowKeyOfAgentSession(
+export const ownerWindowKeyOfAgentSession = (
   workspaceKey: string,
   sessionId: string,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): string {
-  return resolveAgentSessionOwnerKey(workspaceKey, sessionId, executionHostId, snapshot)
-}
+): string => resolveAgentSessionOwnerKey(workspaceKey, sessionId, executionHostId, snapshot)
 
-export function isTabOwnedByThisWindow(
+export const isTabOwnedByThisWindow = (
   workspaceKey: string,
   tabId: string | null | undefined,
   executionHostId?: ExecutionHostId | null,
   snapshot: WindowOwnershipSnapshot = currentSnapshot
-): boolean {
-  return ownerWindowKeyOfTab(workspaceKey, tabId, executionHostId, snapshot) === currentWindowKey()
-}
+): boolean =>
+  isBotViewFolderWorkspace(workspaceKey) ||
+  ownerWindowKeyOfTab(workspaceKey, tabId, executionHostId, snapshot) === currentWindowKey()
 
 /** True when this is a tab window and `workspaceKey` is the workspace its group claims belong to. */
 export function isCurrentTabWindowWorkspace(
@@ -315,7 +311,10 @@ export function routeWorkspaceSelectionToOwner(
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null
 ): boolean {
-  if (isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId)) {
+  if (
+    isBotViewFolderWorkspace(workspaceKey) ||
+    isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId)
+  ) {
     return false
   }
   selectInOwnerWindow(workspaceRefForRenderer(workspaceKey, executionHostId))

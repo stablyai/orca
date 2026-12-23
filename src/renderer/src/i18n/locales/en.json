@@ -3548,7 +3548,8 @@
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
     "moveTabToNewWindow": "Move Tab to New Window",
     "moveBackToMainWindow": "Move Back to Main Window",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Orca",
+    "openBotInNewWindow": "Open Bot in New Window"
   },
   "tray": {
     "openOrca": "Open Orca",
@@ -33959,7 +33960,8 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "openInNewWindow": "Open in New Window"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -34648,7 +34650,9 @@
       "moveBackFailed": "Could not move bot back to main window.",
       "moveBackToMainWindow": "Move back to main window",
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
-      "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+      "openCountInNewWindow_other": "Open {{count}} Bots in New Window",
+      "openBotInNewWindow": "Open Bot in New Window",
+      "moveToNewWindow": "Move Bot to New Window"
     },
     "batchMenu": {
       "pauseDisabled": "Pause Bots",

@@ -55,3 +55,16 @@ export function drawnChatLabelChanges(
   }
   return changes
 }
+
+export function emitDrawnChatLabelChanges(
+  drawnTabs: readonly Tab[] | undefined,
+  snapshot: RuntimeMobileSessionTabsResult,
+  onDrawnChatLabel?: (change: DrawnChatLabel) => void
+): void {
+  if (!onDrawnChatLabel || !drawnTabs || drawnTabs.length === 0) {
+    return
+  }
+  for (const change of drawnChatLabelChanges(drawnTabs, snapshot)) {
+    onDrawnChatLabel(change)
+  }
+}

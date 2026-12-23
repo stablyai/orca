@@ -72,22 +72,25 @@ function promptText(message) {
   return Array.isArray(content) ? content.map((part) => part?.text ?? '').join('\n') : ''
 }
 
-// Each prompt line `run: <command>` runs in sh, the way an agent's Bash tool would; its output is logged.
+// Each prompt line `run: <command>` runs in a platform shell, the way an agent's Bash tool would; its output is logged.
 function runPromptCommands(text) {
   for (const line of text.split('\n')) {
     if (!line.startsWith('run: ')) {
       continue
     }
+    const command = line.slice(5)
     let output
     try {
-      output = execFileSync('/bin/sh', ['-c', line.slice(5)], {
+      const shell = process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : '/bin/sh'
+      const shellArgs = process.platform === 'win32' ? ['/d', '/s', '/c', command] : ['-c', command]
+      output = execFileSync(shell, shellArgs, {
         encoding: 'utf8',
         env: process.env
       })
     } catch (error) {
       output = `failed: ${String(error.stderr || error.stdout || error.message)}`
     }
-    fs.appendFileSync(launchLog, `${JSON.stringify({ ran: line.slice(5), output })}\n`)
+    fs.appendFileSync(launchLog, `${JSON.stringify({ ran: command, output })}\n`)
   }
 }
 

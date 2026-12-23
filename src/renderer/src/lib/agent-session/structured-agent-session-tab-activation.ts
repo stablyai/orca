@@ -1,4 +1,5 @@
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../workspace/ownership/worktree-runtime-owner'
+import { isBotViewWindow } from '../workspace/ownership/window-ownership-identity'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { useAppStore } from '@/store/index'
@@ -75,6 +76,9 @@ export function activateStructuredAgentSessionTabOnOwner(
   target?: RuntimeClientTarget,
   options?: StructuredChatTabActivationOptions
 ): Promise<void> {
+  if (isBotViewWindow()) {
+    return Promise.resolve()
+  }
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), worktreeId)
   const owner = target ?? runtimeTargetForOwnerEnvironment(environmentId)
   return callRuntimeRpc(

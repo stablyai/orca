@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { pickBotChatFoldsForClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
+import { parseBotViewWindowPayload } from '../../../shared/window-ownership/bot-view-window'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import type {
@@ -23,6 +24,10 @@ export function registerDesktopWindowOwnershipRestore(params: {
 }): () => void {
   const { restoredWindow, openSecondaryWindow, nativeSettings } = params
   const unregisterRestoreFilter = appWindowList.registerRestoreFilter((record) => {
+    if (record.kind === 'bot-view') {
+      const parsed = parseBotViewWindowPayload(record.payload)
+      return parsed ? { restorable: true, payload: parsed } : { restorable: false }
+    }
     const restored = restoredWindow(record.windowKey)
     if (!restored || restored.kind !== record.kind) {
       return { restorable: false }
@@ -31,6 +36,22 @@ export function registerDesktopWindowOwnershipRestore(params: {
   })
 
   const openRestored = (planned: PlannedSecondaryRestoreWindow): BrowserWindow | null => {
+    if (planned.kind === 'bot-view') {
+      const parsed = parseBotViewWindowPayload(planned.payload)
+      if (!parsed) {
+        return null
+      }
+      appWindowList.setWindowPayload(planned.windowKey, parsed)
+      return openSecondaryWindow({
+        kind: 'bot-view',
+        windowKey: planned.windowKey,
+        title: parsed.activeBot?.title ?? null,
+        bounds: planned.bounds,
+        maximized: planned.maximized,
+        fullScreen: planned.fullScreen,
+        showOnReady: true
+      })
+    }
     if (
       planned.kind !== 'project' &&
       planned.kind !== 'bot' &&
@@ -70,6 +91,10 @@ export function registerDesktopWindowOwnershipRestore(params: {
     openRestored
   )
   const unregisterBotOpener = appWindowList.registerSecondaryWindowOpener('bot', openRestored)
+  const unregisterBotViewOpener = appWindowList.registerSecondaryWindowOpener(
+    'bot-view',
+    openRestored
+  )
   const unregisterWorkspaceOpener = appWindowList.registerSecondaryWindowOpener(
     'workspace',
     openRestored
@@ -81,6 +106,7 @@ export function registerDesktopWindowOwnershipRestore(params: {
     unregisterRestoreFilter()
     unregisterProjectOpener()
     unregisterBotOpener()
+    unregisterBotViewOpener()
     unregisterWorkspaceOpener()
     unregisterTabOpener()
   }

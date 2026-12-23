@@ -1,10 +1,14 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { BotViewTarget } from '../../../shared/window-ownership/bot-view-window'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef
 } from '../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import {
   canMoveWorkspaceToNewWindowFromFocused,
   executeMoveWorkspaceToNewWindowFromMenu,
@@ -21,6 +25,7 @@ import {
   type AppWindowEntry
 } from '../../window/app-window-registry'
 import { sendToFocusedFullWindow, sendToSenderWindow } from '../../window/app-window-routing'
+import { getActiveBotViewWindowHost } from '../../window/ownership/bot-view-window-host'
 import { mainProcessState as state } from '../main-process-state'
 
 export type WindowMenuSecondaryRow = {
@@ -109,10 +114,14 @@ export function canMoveFocusedWorkspaceToNewWindow(): boolean {
 }
 
 export function canMoveFocusedTabToNewWindow(): boolean {
+  const focusedFull = focusedFullWindow()
+  if (!focusedFull || focusedFull.kind === 'bot-view') {
+    return false
+  }
   const ownership = resolveWindowMenuOwnership()
   return isMoveTabToNewWindowEnabled(
     ownership ? (windowKey) => ownership.tabWindowTabs(windowKey) : undefined,
-    focusedFullWindow()?.windowKey ?? null
+    focusedFull.windowKey
   )
 }
 
@@ -120,19 +129,74 @@ export function canMoveFocusedWindowBackToMain(): boolean {
   const ownership = resolveWindowMenuOwnership()
   const focusedFull = focusedFullWindow()
   return (
-    ownership !== undefined && focusedFull !== null && focusedFull.windowKey !== MAIN_WINDOW_KEY
+    ownership !== undefined &&
+    focusedFull !== null &&
+    focusedFull.windowKey !== MAIN_WINDOW_KEY &&
+    focusedFull.kind !== 'bot-view'
   )
+}
+
+type FocusedBotViewMenuAction =
+  | { readonly kind: 'target'; readonly target: BotViewTarget }
+  | {
+      readonly kind: 'remote-folder'
+      readonly focusedWindow: AppWindowEntry
+      readonly ref: WindowWorkspaceRef
+    }
+
+function resolveFocusedBotViewMenuAction(): FocusedBotViewMenuAction | null {
+  const host = getActiveBotViewWindowHost()
+  const focusedFull = focusedFullWindow()
+  if (!host || !focusedFull) {
+    return null
+  }
+  if (focusedFull.kind === 'bot-view') {
+    const activeBot = host.getBotViewState(focusedFull.windowKey)?.activeBot ?? null
+    return activeBot ? { kind: 'target', target: activeBot } : null
+  }
+  const ownership = resolveWindowMenuOwnership()
+  const active = ownership?.activeWorkspaceOf(focusedFull.windowKey) ?? null
+  if (!active) {
+    return null
+  }
+  if (active.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return parseWorkspaceKey(active.workspaceKey)?.type === 'folder'
+      ? { kind: 'remote-folder', focusedWindow: focusedFull, ref: active }
+      : null
+  }
+  const bot = state.store
+    ?.getBots()
+    .find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === active.workspaceKey)
+  if (!bot) {
+    return null
+  }
+  return {
+    kind: 'target',
+    target: {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      botId: bot.id,
+      homeWorkspaceKey: active.workspaceKey,
+      title: bot.name
+    }
+  }
+}
+
+export function canOpenFocusedBotInNewWindow(): boolean {
+  return resolveFocusedBotViewMenuAction() !== null
 }
 
 export function buildWindowMenuState(): AppWindowMenuState {
   const ownership = resolveWindowMenuOwnership()
+  const canOpenBotInNewWindow = canOpenFocusedBotInNewWindow()
   const canMoveWorkspaceToNewWindow = canMoveFocusedWorkspaceToNewWindow()
   const canMoveBackToMainWindow = canMoveFocusedWindowBackToMain()
   const mainWindowFocused = mainWindow()?.isFocused() === true
 
   const secondaryWindows: AppWindowMenuItemState[] = []
+  const listedKeys = new Set<string>()
   if (ownership) {
     for (const win of ownership.secondaryWindows()) {
+      listedKeys.add(win.windowKey)
       secondaryWindows.push({
         windowKey: win.windowKey,
         label: win.title,
@@ -144,9 +208,13 @@ export function buildWindowMenuState(): AppWindowMenuState {
     }
   }
   for (const entry of appWindows()) {
-    if (entry.trust !== 'companion') {
+    if (
+      (entry.trust !== 'companion' && entry.kind !== 'bot-view') ||
+      listedKeys.has(entry.windowKey)
+    ) {
       continue
     }
+    listedKeys.add(entry.windowKey)
     secondaryWindows.push({
       windowKey: entry.windowKey,
       label: entry.window.getTitle() || entry.kind,
@@ -160,6 +228,24 @@ export function buildWindowMenuState(): AppWindowMenuState {
   }
 
   return {
+    canOpenBotInNewWindow,
+    onOpenBotInNewWindow: () => {
+      const action = resolveFocusedBotViewMenuAction()
+      if (!action) {
+        return
+      }
+      if (action.kind === 'target') {
+        getActiveBotViewWindowHost()?.openBotView(action.target)
+        return
+      }
+      if (!action.focusedWindow.window.isDestroyed()) {
+        sendToSenderWindow(
+          action.focusedWindow.window.webContents,
+          'ownership:openRemoteBotInNewWindow',
+          action.ref
+        )
+      }
+    },
     canMoveWorkspaceToNewWindow,
     onMoveWorkspaceToNewWindow: () => {
       // Resolve focused window and active workspace at click time so sidebar switches never act on a stale target.

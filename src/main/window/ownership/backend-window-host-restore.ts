@@ -4,7 +4,6 @@ import {
   type BackendWindowHostCoreCall,
   type BackendWindowRestoreResult
 } from '../../../shared/backend/backend-window-host-contract'
-import type { PersistedOwnershipWindowRecord } from '../../../shared/window-ownership/window-claim-restore'
 import { fullAppWindows, isAppWindowRendererCrashed } from '../app-window-registry'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import type { PersistedWindowRecord } from '../window-list/window-list-types'
@@ -29,15 +28,19 @@ export type BackendWindowHostRestoreController = {
 const hasSecondaryRecord = (records: readonly PersistedWindowRecord[]): boolean =>
   records.some((record) => record.kind !== 'main')
 
-const toOwnershipRecords = (
-  records: readonly PersistedWindowRecord[]
-): PersistedOwnershipWindowRecord[] =>
-  records.map(({ windowKey, kind, parentWindowKey, payload }) => ({
-    windowKey,
-    kind,
-    ...(parentWindowKey !== undefined ? { parentWindowKey } : {}),
-    ...(payload !== undefined ? { payload } : {})
-  }))
+const toOwnershipRecords = (records: readonly PersistedWindowRecord[]) =>
+  records.flatMap(({ windowKey, kind, parentWindowKey, payload }) =>
+    kind === 'bot-view'
+      ? []
+      : [
+          {
+            windowKey,
+            kind,
+            ...(parentWindowKey !== undefined ? { parentWindowKey } : {}),
+            ...(payload !== undefined ? { payload } : {})
+          }
+        ]
+  )
 
 const liveRegisteredWindowKeys = (): string[] =>
   fullAppWindows()

@@ -10,6 +10,7 @@ import {
   isBotWindow,
   isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { isBotViewWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useAppStore } from '../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
@@ -31,6 +32,7 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 export function useAppChromeLayout() {
   const workspaceWindowMode = isSingleWorkspaceWindow()
   const botWindowMode = isBotWindow()
+  const botViewWindowMode = isBotViewWindow()
   const activeView = useAppStoreKey('activeView')
   const savedSidebarOpen = useAppStoreKey('sidebarOpen')
   const sidebarWidth = useAppStoreKey('sidebarWidth')
@@ -177,6 +179,7 @@ export function useAppChromeLayout() {
       activeTabCanExpand,
       appRailVisible,
       appRailWidth,
+      botViewWindowMode,
       botWindowMode,
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
@@ -188,7 +191,8 @@ export function useAppChromeLayout() {
         !hasActiveWorktree &&
         !creationLayoutActive &&
         !workspaceWindowMode &&
-        !botWindowMode,
+        !botWindowMode &&
+        !botViewWindowMode,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
@@ -221,6 +225,7 @@ export function useAppChromeLayout() {
       activeView,
       appRailVisible,
       appRailWidth,
+      botViewWindowMode,
       botWindowMode,
       creationLayoutActive,
       effectiveCollapsedSidebarHeaderWidth,

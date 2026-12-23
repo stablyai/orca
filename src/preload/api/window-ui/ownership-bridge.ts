@@ -11,9 +11,13 @@ import {
 } from '../../../shared/window-ownership/window-identity-arguments'
 import {
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+  OWNERSHIP_GET_BOT_VIEW_STATE_CHANNEL,
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
+  OWNERSHIP_OPEN_BOT_VIEW_CHANNEL,
+  OWNERSHIP_SAVE_BOT_VIEW_STATE_CHANNEL,
+  OWNERSHIP_UPDATE_BOT_VIEW_TITLE_CHANNEL,
   type OwnershipAgentLaunchRequest,
   type OwnershipCreatedElsewhereNotice,
   type OwnershipHeldInputSettledNotice,
@@ -53,6 +57,11 @@ export const ownershipApi: WindowOwnershipApi = {
   },
   select: (workspace, options) => ipcRenderer.invoke('ownership:select', workspace, options),
   openBot: (request) => ipcRenderer.invoke('ownership:botOpen', request),
+  openBotView: (target, options) =>
+    ipcRenderer.invoke(OWNERSHIP_OPEN_BOT_VIEW_CHANNEL, target, options),
+  getBotViewState: () => ipcRenderer.invoke(OWNERSHIP_GET_BOT_VIEW_STATE_CHANNEL),
+  saveBotViewState: (payload) => ipcRenderer.invoke(OWNERSHIP_SAVE_BOT_VIEW_STATE_CHANNEL, payload),
+  updateBotViewTitle: (title) => ipcRenderer.invoke(OWNERSHIP_UPDATE_BOT_VIEW_TITLE_CHANNEL, title),
   onBotOpen: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: BotOpenRequest): void =>
       callback(request)
@@ -63,6 +72,11 @@ export const ownershipApi: WindowOwnershipApi = {
     const listener = (_event: Electron.IpcRendererEvent, ref: WindowWorkspaceRef): void =>
       callback(ref)
     return subscribeToIpc('ownership:moveRemoteFolderToNewWindow', listener)
+  },
+  onOpenRemoteBotInNewWindow: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, ref: WindowWorkspaceRef): void =>
+      callback(ref)
+    return subscribeToIpc('ownership:openRemoteBotInNewWindow', listener)
   },
   launchAgent: (request) => ipcRenderer.invoke(OWNERSHIP_LAUNCH_AGENT_CHANNEL, request),
   onLaunchAgent: (callback) => {

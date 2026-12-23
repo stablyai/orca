@@ -19,6 +19,7 @@ const KIND_RESTORE_RANK: Record<FullAppWindowKind, number> = {
   main: 0,
   project: 1,
   bot: 2,
+  'bot-view': 2,
   workspace: 3,
   tab: 4
 }

@@ -22,6 +22,8 @@ import {
 } from '../shutdown/shutdown-checkpoint-guard'
 import { showShutdownCheckpointFailureToast } from '../shutdown/shutdown-checkpoint-failure-toast'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
+import { isBotViewWindow } from '../../lib/workspace/ownership/window-ownership-identity'
+import { useBotViewWindowPersistence } from './bot-view-window-persistence'
 import { createShutdownCheckpointPersist } from '../shutdown/shutdown-checkpoint-persist'
 import { shutdownBufferCaptures } from '../../components/terminal-pane/snapshots/shutdown-buffer-captures'
 import {
@@ -43,10 +45,14 @@ const SLEEPING_AGENT_RESUME_CAPTURE_INTERVAL_MS = 60_000
 
 /** Persist renderer sessions through per-host debounced writes and a synchronous shutdown checkpoint. */
 export function useAppSessionPersistence(): void {
+  useBotViewWindowPersistence()
   useEffect(() => registerUpdaterBeforeUnloadBypass(), [])
 
   // Subscribe outside React: disk persistence needs no renders on tab/file/browser changes.
   useEffect(() => {
+    if (isBotViewWindow()) {
+      return
+    }
     // A remount starts from whole fields again.
     windowAcknowledgedSessionEntries.forget()
 
@@ -98,6 +104,9 @@ export function useAppSessionPersistence(): void {
 
   // Capture renderer-owned state into one synchronous shutdown checkpoint.
   useEffect(() => {
+    if (isBotViewWindow()) {
+      return
+    }
     // Quit can trigger synthetic and native beforeunload. Preserve the first capture before PTY exits unmount panes and empty their buffers.
     const shutdownCheckpointPersist = createShutdownCheckpointPersist({
       shouldCaptureSession: () => shouldPersistWorkspaceSession(useAppStore.getState()),

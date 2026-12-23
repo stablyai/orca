@@ -31,9 +31,11 @@ import {
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import {
+  isBotViewWindow,
   isTabOwnedByThisWindow,
   routeWorkspaceSelectionToOwner
 } from './workspace/ownership/window-ownership-client'
+import { openBotViewHomeTab } from './bot-view/bot-view-local-tabs'
 import {
   isBotHomeTabOwnedLocally,
   isFromOwnerRouting,
@@ -171,6 +173,15 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     if (routed !== null) {
       return routed
     }
+  }
+  if (isBotViewWindow()) {
+    return openBotViewHomeTab({
+      bot,
+      draft: options?.draft,
+      current: options?.current,
+      openHome: openBotHome,
+      readChatSessionId
+    })
   }
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)

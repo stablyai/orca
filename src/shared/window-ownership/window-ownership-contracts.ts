@@ -29,6 +29,23 @@ export {
   type OwnershipWorktreeCreationQueuedChatMessage
 } from './window-ownership-agent-launch'
 
+export {
+  BOT_VIEW_PAYLOAD_VERSION,
+  OWNERSHIP_GET_BOT_VIEW_STATE_CHANNEL,
+  OWNERSHIP_OPEN_BOT_VIEW_CHANNEL,
+  OWNERSHIP_SAVE_BOT_VIEW_STATE_CHANNEL,
+  OWNERSHIP_UPDATE_BOT_VIEW_TITLE_CHANNEL,
+  createInitialBotViewPayload,
+  parseBotViewTarget,
+  parseBotViewWindowPayload,
+  type BotViewPersistedGroup,
+  type BotViewPersistedTab,
+  type BotViewPersistedWorkspace,
+  type BotViewTarget,
+  type BotViewWindowPayload,
+  type OpenBotViewResult
+} from './bot-view-window'
+
 export type ClaimCause = 'user' | 'agent'
 
 /** A tab to pop out; main splits it into its own group and claims that group. */

@@ -2,7 +2,8 @@
 // Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -27,6 +28,8 @@ import {
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatOffersDelete, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { openBotInNewWindow } from '@/lib/workspace/ownership/window-ownership-client'
 
 type MenuKind = 'dropdown' | 'context'
 
@@ -47,12 +50,41 @@ function BotChatMenuItems({
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   const label = t('bots.chats.delete', 'Delete chat')
+  const canOpenInNewWindow =
+    typeof window !== 'undefined' && typeof window.api?.ownership?.openBotView === 'function'
+  const handleOpenInNewWindow = (): void => {
+    void openBotInNewWindow({
+      hostId: bot.hostId,
+      botId: bot.id,
+      homeWorkspaceKey: folderWorkspaceKey(bot.folderWorkspaceId),
+      sessionId: chat.chatId,
+      title: bot.name
+    })
+      .then((result) => {
+        if (!result.ok) {
+          toast.error(t('bots.windowMenu.failed', 'Could not open bot in a new window.'))
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('bots.windowMenu.failed', 'Could not open bot in a new window.')
+        )
+      })
+  }
   return (
     <>
       <Item onSelect={onOpen}>
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {canOpenInNewWindow ? (
+        <Item onSelect={handleOpenInNewWindow}>
+          <SquareArrowOutUpRight className="size-3.5" />
+          {t('bots.chats.openInNewWindow', 'Open in New Window')}
+        </Item>
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />

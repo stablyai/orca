@@ -17,7 +17,7 @@ import { isMainWindowVisible } from '../../window/visibility/main-window-visibil
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export function windowTableRowOf(entry: AppWindowEntry | null): BackendWindowTableRow | undefined {
-  if (!entry || !isFullAppWindowKind(entry.kind)) {
+  if (!entry || !isFullAppWindowKind(entry.kind) || entry.kind === 'bot-view') {
     return undefined
   }
   return {
@@ -46,7 +46,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
     )
     .join('|')
   const labels = `${state.labels?.mainWindow ?? ''}\0${state.labels?.floatingTerminal ?? ''}`
-  return `${+state.live}|${+state.visible}|${+state.battery}|${labels}|${rows}`
+  return `${+state.live}|${+state.visible}|${+state.focused}|${+state.battery}|${labels}|${rows}`
 }
 
 export function installBackendWorktreeVisibility(backend: BackendRuntimeControlClient) {

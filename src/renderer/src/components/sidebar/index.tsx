@@ -8,6 +8,7 @@ import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
 export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
 import {
+  isBotViewWindow,
   isBotWindow,
   isProjectWindow,
   isSingleWorkspaceWindow,
@@ -84,9 +85,10 @@ function Sidebar({
   const projectScoped = isProjectWindow()
   const projectClaim = useCurrentWindowProjectClaim()
   const botScoped = isBotWindow()
+  const botViewWindow = isBotViewWindow()
   const tabWindow = isTabWindow()
   const workspaceScoped = isSingleWorkspaceWindow()
-  const setScoped = projectScoped || botScoped || workspaceScoped
+  const setScoped = projectScoped || botScoped || botViewWindow || workspaceScoped
   const sidebarBody = useAppStoreKey('sidebarBody', (s) =>
     setScoped ? 'workspaces' : (s ?? 'workspaces')
   )
@@ -317,11 +319,12 @@ function Sidebar({
             <>
               <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
                 <SidebarContentViewport>
-                  {botScoped ? (
+                  {botViewWindow || botScoped ? (
                     <SidebarBotsSection.WithFallback
                       fallback={<SidebarLoadingStatus section="bots" />}
                       onOpenBot={closeWorkspaceBoard}
-                      windowScoped
+                      windowScoped={botScoped}
+                      fillSidebar={botViewWindow}
                     />
                   ) : workspaceScoped || projectScoped ? (
                     <ScopedWindowSidebarHost

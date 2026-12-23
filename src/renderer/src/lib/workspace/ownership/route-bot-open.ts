@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
+  isBotViewWindow,
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
   routeWorkspaceSelectionToOwner
@@ -42,6 +43,14 @@ export function routeBotOpen(
   reviewId?: string
 ): boolean {
   if (ownerRoutingDepth > 0) {
+    return false
+  }
+  if (
+    isBotViewWindow() &&
+    target.kind !== 'settings' &&
+    target.kind !== 'connectors' &&
+    target.kind !== 'people'
+  ) {
     return false
   }
   const homeWorkspaceKey = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -85,7 +94,7 @@ export function routeBotOpen(
 export function isBotHomeTabOwnedLocally(
   bot: RoutableBotHome & { readonly chatSessionId?: string | null }
 ): boolean {
-  if (ownerRoutingDepth > 0) {
+  if (ownerRoutingDepth > 0 || isBotViewWindow()) {
     return true
   }
   const homeWorkspaceKey = folderWorkspaceKey(bot.folderWorkspaceId)

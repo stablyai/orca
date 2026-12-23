@@ -26,6 +26,7 @@ import {
   currentWindowKey,
   currentWindowWorkspaceRef,
   getWindowOwnershipSnapshot,
+  isBotViewWindow,
   isTabWindow,
   ownerWindowKeyOfWorkspace,
   releaseWindowItem,
@@ -71,6 +72,9 @@ export function getWorkspaceMarkerWindowKey(
   lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
   thisWindowKey: string = currentWindowKey()
 ): string | null {
+  if (isBotViewWindow()) {
+    return null
+  }
   // Wait for a secondary window's own claim to commit before marking rows against it.
   if (thisWindowKey !== MAIN_WINDOW_KEY && !lookup.primaryClaimByWindowKey.has(thisWindowKey)) {
     return null

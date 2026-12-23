@@ -6,6 +6,7 @@ import { markStructuredAgentSessionLaunchesPublished } from '../../lib/agent-ses
 import type { WorktreeRuntimeOwnerState } from '../../lib/workspace/ownership/worktree-runtime-owner-state'
 import { getExecutionHostIdForWorktree } from '../../lib/workspace/ownership/worktree-runtime-owner'
 import {
+  isBotViewWindow,
   isCurrentTabWindowWorkspace,
   isWorkspaceOwnedByThisWindow
 } from '../../lib/workspace/ownership/window-ownership-client'
@@ -27,19 +28,13 @@ import {
 } from '../web-session-tabs-sync/tracking/publisher-identity-fences'
 import {
   hasMissingAgentSessionTab,
-  isKnownStructuredSessionWorktree,
   isVersionOnlyStructuredSessionRepeat
 } from '../native-chat/local-sessions/local-structured-session-tab-retirement'
 import {
-  selectDetectedWorktreesByRepo,
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '../../store/workspaces/catalog/workspace-record-fields'
-import {
   localStructuredSessionEpochHistoryByWorktree,
-  localStructuredSessionVersionByWorktree
+  localStructuredSessionVersionByWorktree,
+  releaseCursorsOfRemovedWorktrees
 } from './inventory-generation-fence'
-import { forgetRetiredEpochRepairsOutside } from './retired-epoch-repair'
 import { projectLocalStructuredSessionTabs } from './snapshot-projection'
 import {
   hostSnapshotAffirmsAgentSessions,
@@ -58,6 +53,7 @@ import { framesDrawWorkspace } from '../workspace-layout/frames/workspace-layout
 import {
   applyHostDrawnChatLabels,
   drawnChatLabelChanges,
+  emitDrawnChatLabelChanges,
   type DrawnChatLabel
 } from './frame-drawn-chat-tabs'
 
@@ -168,11 +164,15 @@ export function applyLocalStructuredSessionTabSnapshots<
     if (getExecutionHostIdForWorktree(current, snapshot.worktree) !== 'local') {
       continue
     }
+    const botView = isBotViewWindow()
     // When main owns layout, skip workspaces owned by another window so we never re-inject their tabs here.
-    const ownedHere = isWorkspaceOwnedByThisWindow(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
+    const ownedHere =
+      !botView && isWorkspaceOwnedByThisWindow(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
     const inTabWindowHere =
-      !ownedHere && isCurrentTabWindowWorkspace(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
-    if (!ownedHere && !inTabWindowHere) {
+      !botView &&
+      !ownedHere &&
+      isCurrentTabWindowWorkspace(snapshot.worktree, LOCAL_EXECUTION_HOST_ID)
+    if (!botView && !ownedHere && !inTabWindowHere) {
       continue
     }
     // Forced none-epoch placeholders prove no absence: neither apply nor record, which would retire the renderer epoch. Retain cursor to fence genuinely stale frames.
@@ -205,6 +205,23 @@ export function applyLocalStructuredSessionTabSnapshots<
       (snapshot.snapshotVersion < prior.snapshotVersion ||
         (sameVersion && !options.reacceptCurrentVersion && options.authoritative !== true))
     ) {
+      continue
+    }
+    if (botView) {
+      emitDrawnChatLabelChanges(
+        current.unifiedTabsByWorktree[snapshot.worktree],
+        snapshot,
+        options.onDrawnChatLabel
+      )
+      registriesGrew ||= !prior
+      localStructuredSessionVersionByWorktree.set(snapshot.worktree, {
+        publicationEpoch: snapshot.publicationEpoch,
+        snapshotVersion: snapshot.snapshotVersion
+      })
+      localStructuredSessionEpochHistoryByWorktree.set(
+        snapshot.worktree,
+        noteRetiredValue(epochHistory, snapshot.publicationEpoch, 8)
+      )
       continue
     }
     const effectiveSnapshot = suppressCancelledStructuredSessionTabs(snapshot, { kind: 'local' })
@@ -295,32 +312,4 @@ export function applyLocalStructuredSessionTabSnapshots<
   }
   releaseCursorsOfRemovedWorktrees(next, registriesGrew)
   return next
-}
-
-let sweptMembership: readonly unknown[] = []
-
-// Deleted worktrees must release publisher cursors instead of retaining them for renderer lifetime.
-// Sweep only when membership or the registries changed: unchanged ones leave nothing to release.
-function releaseCursorsOfRemovedWorktrees(
-  state: WebSessionTabsSyncState & WorktreeRuntimeOwnerState,
-  registriesGrew: boolean
-): void {
-  const membership = [
-    state.unifiedTabsByWorktree,
-    selectWorktreesByRepo(state),
-    selectDetectedWorktreesByRepo(state),
-    selectFolderWorkspaces(state)
-  ]
-  if (!registriesGrew && membership.every((input, index) => input === sweptMembership[index])) {
-    return
-  }
-  sweptMembership = membership
-  const isKnown = isKnownStructuredSessionWorktree(state)
-  for (const worktreeId of localStructuredSessionVersionByWorktree.keys()) {
-    if (!isKnown(worktreeId)) {
-      localStructuredSessionVersionByWorktree.delete(worktreeId)
-      localStructuredSessionEpochHistoryByWorktree.delete(worktreeId)
-    }
-  }
-  forgetRetiredEpochRepairsOutside(isKnown)
 }

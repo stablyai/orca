@@ -5,6 +5,9 @@ import type {
 } from '../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
 import type {
+  BotViewTarget,
+  BotViewWindowPayload,
+  OpenBotViewResult,
   OtherWindowTabOverview,
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest,
@@ -14,7 +17,9 @@ import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
-  OwnershipReleaseResponse
+  OwnershipReleaseResponse,
+  WindowBoundsRect,
+  WindowDropPoint
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
 export type WindowOwnershipApi = {
@@ -32,9 +37,17 @@ export type WindowOwnershipApi = {
     options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
+  openBotView?: (
+    target: BotViewTarget,
+    options?: { dropPoint?: WindowDropPoint; bounds?: WindowBoundsRect | null }
+  ) => Promise<OpenBotViewResult>
+  getBotViewState?: () => Promise<BotViewWindowPayload | null>
+  saveBotViewState?: (payload: BotViewWindowPayload) => Promise<boolean>
+  updateBotViewTitle?: (title: string) => Promise<boolean>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
   consumePendingBotOpen?: () => Promise<BotOpenRequest | null>
   onMoveRemoteFolderToNewWindow?: (callback: (ref: WindowWorkspaceRef) => void) => () => void
+  onOpenRemoteBotInNewWindow?: (callback: (ref: WindowWorkspaceRef) => void) => () => void
   launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
   onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
