@@ -65,6 +65,8 @@ const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
 // The selected account the accepted sign-in replaces in agy's login, which the new login takes over
 // so launches don't restore the one signed in over.
 let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
+// The last Start, which the next one waits out.
+let signInStarts: Promise<unknown> = Promise.resolve()
 
 /** Keeps agy's current login among the saved accounts, so adding another can't lose it. */
 async function saveCurrentAgyLogin(): Promise<void> {
@@ -187,34 +189,40 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       if (ctx.clientKind === 'mobile' && intent !== 'changeAccount') {
         throw new Error('A phone can only add Antigravity accounts.')
       }
-      // Adding an account replaces agy's login, so the one it has is saved first, without an email
-      // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
-      // A running flow already saved that login, and agy's may now be the one that flow signs in to,
-      // so Start only rejoins or refuses that flow.
-      const host = agySignInHost(ctx.runtime, intent)
-      if (intent !== 'changeAccount' || chatSignIn.antigravitySignInHoldsNativeLogin()) {
-        return chatSignIn.startAntigravityChatSignIn(host, owner, intent)
-      }
-      const accounts = await getAntigravityAccountService({ runtime: 'host' })
-      let held = await accounts.listAccounts()
-      const cur = held.currentAccount
-      // One Google won't name that expired with nothing to renew it can't sign in again.
-      const dead = cur && !cur.identityKnown && cur.cannotRefresh && cur.expiredAt !== undefined
-      if (cur && !dead) {
-        held = await accounts.addCurrentAccount({ keepUnidentified: true })
-      }
-      const replacing =
-        cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
-          ? held.activeAccountId
-          : null
-      // A client that left during the save (Ctrl+C) could never finish or cancel the flow.
-      ctx.signal?.throwIfAborted()
-      const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
-      // A refused request throws above, and one that rejoins the running flow keeps its record.
-      if (selectionSignedInOver?.flowId !== started.flowId) {
-        selectionSignedInOver = { flowId: started.flowId, replacing }
-      }
-      return started
+      // One Start at a time: the next asks whether a flow holds agy's login only once the one
+      // saving that login has started its flow or failed, so a Start that's refused saves nothing.
+      const start = signInStarts.then(async () => {
+        // Adding an account replaces agy's login, so the one it has is saved first, without an
+        // email when Google won't name it; a failed save refuses the sign-in rather than lose that
+        // login. A running flow already saved that login, and agy's may now be the one that flow
+        // signs in to, so Start only rejoins or refuses that flow.
+        const host = agySignInHost(ctx.runtime, intent)
+        if (intent !== 'changeAccount' || chatSignIn.antigravitySignInHoldsNativeLogin()) {
+          return chatSignIn.startAntigravityChatSignIn(host, owner, intent)
+        }
+        const accounts = await getAntigravityAccountService({ runtime: 'host' })
+        let held = await accounts.listAccounts()
+        const cur = held.currentAccount
+        // One Google won't name that expired with nothing to renew it can't sign in again.
+        const dead = cur && !cur.identityKnown && cur.cannotRefresh && cur.expiredAt !== undefined
+        if (cur && !dead) {
+          held = await accounts.addCurrentAccount({ keepUnidentified: true })
+        }
+        const replacing =
+          cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
+            ? held.activeAccountId
+            : null
+        // A client that left during the save (Ctrl+C) could never finish or cancel the flow.
+        ctx.signal?.throwIfAborted()
+        const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
+        // A refused request throws above, and one that rejoins the running flow keeps its record.
+        if (selectionSignedInOver?.flowId !== started.flowId) {
+          selectionSignedInOver = { flowId: started.flowId, replacing }
+        }
+        return started
+      })
+      signInStarts = start.catch(() => {})
+      return start
     }
   }),
   defineStreamingMethod({
