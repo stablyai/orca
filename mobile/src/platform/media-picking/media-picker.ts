@@ -1,7 +1,7 @@
 import {
   pickMobileImage,
   pickMobileImages,
-  pickRecentPhotos
+  pickRecentPhotoSelection
 } from '../../files/attachments/mobile-image-source-picker'
 import { pickMobileFiles } from '../../files/attachments/mobile-file-source-picker'
 import type { MediaPicker } from './media-picker-contract'
@@ -21,7 +21,7 @@ const devicePicker: MediaPicker = {
         manage: async () => {
           await nativeRecentPhotoDevice.manage()
         },
-        pick: (ids) => pickRecentPhotos(ids, nativeRecentPhotoDevice)
+        pick: (ids) => pickRecentPhotoSelection(ids, nativeRecentPhotoDevice)
       },
   pickRecentPhotos: null,
   canTakePhoto: true

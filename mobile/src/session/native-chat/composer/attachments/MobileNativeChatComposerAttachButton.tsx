@@ -149,7 +149,7 @@ export function MobileNativeChatComposerAttachButton({
           visible={recentOpen}
           library={library}
           onClose={() => setRecentOpen(false)}
-          onAttach={(ids) => onAttachImages({ recentPhotos: library.pick(ids), release: () => {} })}
+          onAttach={(ids) => onAttachImages(library.pick(ids))}
         />
       ) : null}
     </>

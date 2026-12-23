@@ -13,6 +13,7 @@ import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-fi
 import { CameraPermissionError } from '../../platform/media-picking/media-picker-contract'
 import type {
   MobileImageSource,
+  MobileRecentPhotoPick,
   PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
 import type { RecentPhotoDevice } from '../../platform/media-picking/native-recent-photos'
@@ -223,6 +224,32 @@ export async function* pickRecentPhotos(
       throw error
     }
     yield { base64, uri: photo.uri }
+  }
+}
+
+// A rendered copy the upload refused or never published has no chip to delete it later, so release does.
+export function pickRecentPhotoSelection(
+  ids: readonly string[],
+  device: Pick<RecentPhotoDevice, 'render' | 'discard'>,
+  createFile?: MobileImageFileFactory
+): MobileRecentPhotoPick {
+  const handedOut: string[] = []
+  return {
+    recentPhotos: (async function* () {
+      for await (const photo of pickRecentPhotos(ids, device, createFile)) {
+        if (photo.uri) {
+          handedOut.push(photo.uri)
+        }
+        yield photo
+      }
+    })(),
+    release: (kept) => {
+      for (const uri of handedOut.splice(0)) {
+        if (!kept.includes(uri)) {
+          device.discard(uri)
+        }
+      }
+    }
   }
 }
 

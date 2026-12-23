@@ -17,7 +17,7 @@ import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR
 } from '../../../../src/shared/clipboard/clipboard-image'
-import { pickMobileImages } from './mobile-image-source-picker'
+import { pickMobileImages, pickRecentPhotoSelection } from './mobile-image-source-picker'
 
 function createFakeFileFactory(
   payloads: Readonly<Record<string, Uint8Array>>
@@ -145,5 +145,39 @@ describe('pickMobileImages', () => {
 
     expect(libraryPicked).toEqual([])
     expect(filesPicked).toEqual([])
+  })
+})
+
+describe('pickRecentPhotoSelection', () => {
+  it('discards only the rendered copies the draft did not keep, including one the upload refused', async () => {
+    const payloads: Record<string, Uint8Array> = {
+      'file:///a.jpg': new Uint8Array([1]),
+      'file:///b.jpg': new Uint8Array([2]),
+      'file:///c.jpg': new Uint8Array([3])
+    }
+    const discard = vi.fn()
+    const selection = pickRecentPhotoSelection(
+      ['a', 'b', 'c'],
+      {
+        render: async (id) => ({ uri: `file:///${id}.jpg`, width: 1, height: 1 }),
+        discard
+      },
+      createFakeFileFactory(payloads)
+    )
+    const seen: string[] = []
+    await expect(
+      (async () => {
+        for await (const photo of selection.recentPhotos) {
+          seen.push(photo.uri!)
+          if (seen.length === 2) {
+            throw new Error('no slot left')
+          }
+        }
+      })()
+    ).rejects.toThrow('no slot left')
+    selection.release(['file:///a.jpg'])
+
+    expect(seen).toEqual(['file:///a.jpg', 'file:///b.jpg'])
+    expect(discard.mock.calls).toEqual([['file:///b.jpg']])
   })
 })

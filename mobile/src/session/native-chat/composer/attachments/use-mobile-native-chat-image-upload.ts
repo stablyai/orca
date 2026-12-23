@@ -97,7 +97,7 @@ export function useMobileNativeChatImageUpload(args: {
         connState !== 'connected' ||
         (!activeHandleRef.current && !structuredNativeChat)
       ) {
-        release?.()
+        release?.([])
         return
       }
       const destination = mobileNativeChatDraftDestination(scope)
@@ -107,7 +107,7 @@ export function useMobileNativeChatImageUpload(args: {
         countNativeChatDraftImagesInFlight(destination.scope)
       // Refuse before opening the picker or mutating pending state when no slot is left.
       if (availableSlots() < 1) {
-        release?.()
+        release?.([])
         onError?.()
         showToast(
           translate(
@@ -190,7 +190,7 @@ export function useMobileNativeChatImageUpload(args: {
       } catch (error) {
         uploadError = error
       } finally {
-        release?.()
+        const published: string[] = []
         // Release the reservation and revalidate buffered tiles against the final destination in one turn.
         reservation.release()
         if (uploadedImages.length > 0 && destination.active) {
@@ -206,8 +206,10 @@ export function useMobileNativeChatImageUpload(args: {
           const toPublish = uploadedImages.slice(0, publishableSlots)
           if (toPublish.length > 0) {
             onImagesUploaded(destination, toPublish)
+            published.push(...toPublish.map((image) => image.previewUri))
           }
         }
+        release?.(published)
         if (started) {
           attachingCount.current -= 1
           if (attachingCount.current === 0) {
