@@ -5,6 +5,7 @@ import { isMaxBufferOverflowError } from '../../git/command-runner/process-captu
 import { canQueryRemoteBranchName } from '../../git/refs/resolution/branch-conflict-ref-probes'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
+import { readEffectiveLocalGitConfigSignature } from '../../git/remotes/effective-git-config-signature'
 import { probeLocalExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
@@ -25,7 +26,15 @@ async function originIdentity(options: GitExecOptions): Promise<string | undefin
     : undefined
 }
 
-async function reportableOrigin(options: GitExecOptions): Promise<string | undefined> {
+function configSignature(options: GitExecOptions): Promise<string | undefined> {
+  return readEffectiveLocalGitConfigSignature({
+    repoPath: options.cwd,
+    connectionId: null,
+    wslDistro: options.wslDistro
+  })
+}
+
+async function reportableOrigin(options: GitExecOptions) {
   const { stdout } = await gitExecFileAsync(['--version'], options)
   const version = /^git version (\d+)\.(\d+)/.exec(stdout)
   if (!version || Number(version[1]) < 2 || (version[1] === '2' && Number(version[2]) < 41)) {
@@ -36,7 +45,10 @@ async function reportableOrigin(options: GitExecOptions): Promise<string | undef
   if (modules.stdout) {
     return undefined
   }
-  return originIdentity(options)
+  // Detect a temporary origin or refspec change even if it is restored before reuse.
+  const signature = await configSignature(options)
+  const origin = signature && (await originIdentity(options))
+  return origin ? { signature, origin } : undefined
 }
 
 export async function fetchWithOriginBaseReport(
@@ -44,7 +56,7 @@ export async function fetchWithOriginBaseReport(
   branch: string | undefined,
   options: GitExecOptions
 ): Promise<OriginBaseReport | undefined> {
-  const origin =
+  const before =
     remote === 'origin' &&
     branch &&
     branch !== 'HEAD' &&
@@ -53,7 +65,7 @@ export async function fetchWithOriginBaseReport(
     !isFullGitObjectId(branch)
       ? await reportableOrigin(options).catch(() => undefined)
       : undefined
-  if (origin) {
+  if (before) {
     try {
       const { stdout } = await gitExecFileAsync(
         ['fetch', '--porcelain', '--verbose', remote],
@@ -64,7 +76,9 @@ export async function fetchWithOriginBaseReport(
         // --verbose includes unchanged refs (=), fast-forwards, forced updates and new refs.
         const match = /^[ =+*] [0-9a-f]+ ([0-9a-f]+) (\S+)$/.exec(line)
         if (match?.[2] === ref && isFullGitObjectId(match[1])) {
-          return { ref, oid: match[1], origin }
+          return (await configSignature(options)) === before.signature
+            ? { ref, oid: match[1], origin: before.origin }
+            : undefined
         }
       }
       return undefined

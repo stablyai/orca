@@ -118,7 +118,16 @@ it('re-probes when the verified base was for a different requested base', async 
 })
 
 // #79059: avoid a duplicate origin contact without masking a stale bare workspace base.
-it.for(['standard', 'restricted', 'negative', 'deleted', 'repointed', 'overwritten', 'submodules'])(
+it.for([
+  'standard',
+  'restricted',
+  'negative',
+  'deleted',
+  'temporary',
+  'repointed',
+  'overwritten',
+  'submodules'
+])(
   'reuses only a confirmed origin refresh for a nested bare base (%s)',
   async (mapping, context) => {
     const { root, repoPath, topicOid } = await createRepo()
@@ -147,12 +156,25 @@ it.for(['standard', 'restricted', 'negative', 'deleted', 'repointed', 'overwritt
           : ['remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main']
       await git(repoPath, 'config', ...args)
     }
+    const replacement = join(root, 'replacement.git')
+    if (mapping === 'temporary' || mapping === 'repointed') {
+      await git(root, 'clone', '--quiet', '--bare', remote, replacement)
+      await git(replacement, 'update-ref', `refs/heads/${branch}`, tip)
+    }
     const controller = new RuntimeRemoteFetchController()
     const original = gitRunner.gitExecFileAsync
     let fetchCount = 0
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
       if (args.includes('fetch')) {
         fetchCount++
+        if (mapping === 'temporary' && fetchCount === 1) {
+          await git(repoPath, 'remote', 'set-url', 'origin', replacement)
+          try {
+            return await original(args, options)
+          } finally {
+            await git(repoPath, 'remote', 'set-url', 'origin', remote)
+          }
+        }
       }
       return original(args, options)
     })
@@ -170,9 +192,6 @@ it.for(['standard', 'restricted', 'negative', 'deleted', 'repointed', 'overwritt
     })
     expect(base.remoteTrackingBase?.ref).toBe(ref)
     if (mapping === 'repointed') {
-      const replacement = join(root, 'replacement.git')
-      await git(root, 'clone', '--quiet', '--bare', remote, replacement)
-      await git(replacement, 'update-ref', `refs/heads/${branch}`, tip)
       await git(repoPath, 'remote', 'set-url', 'origin', replacement)
     } else if (mapping === 'overwritten') {
       await git(repoPath, 'update-ref', ref, tip)
