@@ -12,13 +12,16 @@ const CARD_WIDTH_PX = 320
 
 type AnchorPosition = { bottom: number; left: number }
 
-function measureAnchorPosition(anchor: HTMLElement): AnchorPosition {
+function measureAnchorPosition(anchor: HTMLElement): AnchorPosition | null {
   const rect = anchor.getBoundingClientRect()
-  const maxLeft = Math.max(16, window.innerWidth - CARD_WIDTH_PX - 8)
+  if (rect.width === 0 && rect.height === 0) {
+    return null
+  }
+  const maxLeft = Math.max(8, window.innerWidth - CARD_WIDTH_PX - 16)
   return {
     // Anchor fixed positioning above the meters through viewport resizing.
     bottom: Math.max(8, window.innerHeight - rect.top + ANCHOR_GAP_PX),
-    left: Math.min(Math.max(16, rect.left), maxLeft)
+    left: Math.min(Math.max(8, rect.left), maxLeft)
   }
 }
 
@@ -74,7 +77,9 @@ export function StatusBarUsageChangeNoticeCard({
       const next = measureAnchorPosition(anchor)
       // Reuse equal geometry to prevent ResizeObserver deliveries from feeding a layout-effect render loop.
       setAnchorPosition((prev) =>
-        prev && prev.bottom === next.bottom && prev.left === next.left ? prev : next
+        prev === next || (prev && next && prev.bottom === next.bottom && prev.left === next.left)
+          ? prev
+          : next
       )
     }
     update()
@@ -89,8 +94,10 @@ export function StatusBarUsageChangeNoticeCard({
     }
   }, [open])
 
+  const shown = open && anchorPosition !== null
+
   useEffect(() => {
-    if (!open) {
+    if (!shown) {
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -104,7 +111,7 @@ export function StatusBarUsageChangeNoticeCard({
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [dismiss, open])
+  }, [dismiss, shown])
 
   const card =
     open && anchorPosition

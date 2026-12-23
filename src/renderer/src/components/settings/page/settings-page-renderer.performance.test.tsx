@@ -60,8 +60,18 @@ it('checks each repo once across drawer reopens and compact layout changes', asy
         searchInputRef: { current: null },
         browseButtonRef: { current: null }
       },
-      navigation: { searchCandidates: [], navSections: [], visibleNavSections: [] },
-      view: { generalNavGroups: [], repoNavSections: [], projectTree: [] }
+      navigation: {
+        searchCandidates: [],
+        navSections: [],
+        visibleNavSections: [],
+        activePageSectionIds: ['general']
+      },
+      view: {
+        pageNavGroups: [],
+        pageRows: [],
+        repoNavSections: [],
+        projectTree: []
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the empty page renders only the header and navigation with these fields.
     const page = context as unknown as SettingsRenderContext

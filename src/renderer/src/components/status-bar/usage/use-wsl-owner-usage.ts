@@ -18,7 +18,7 @@ import type {
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
@@ -109,11 +109,11 @@ export function useWslOwnerUsage(
 } {
   const t = useTranslate()
   // Why: a switch changes these, so the distro re-reads without any switcher calling in.
-  const claudeAccount = useAppStore((s) =>
-    distro ? selectedAccount(s.settings, distro, 'claude') : null
+  const claudeAccount = useAppStoreKey('settings', (settings) =>
+    distro ? selectedAccount(settings, distro, 'claude') : null
   )
-  const codexAccount = useAppStore((s) =>
-    distro ? selectedAccount(s.settings, distro, 'codex') : null
+  const codexAccount = useAppStoreKey('settings', (settings) =>
+    distro ? selectedAccount(settings, distro, 'codex') : null
   )
   // Why: a provider the desktop already fetches for this distro uses its live state, not a copy.
   const claudeLive = distro !== null && isDistroTarget(local.claudeTarget, distro)
@@ -122,11 +122,11 @@ export function useWslOwnerUsage(
     distro && !claudeLive ? wslProviderUsageKey(distro, 'claude', claudeAccount) : null
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
   // Why: mirror main's Copilot usage policy so disabled Copilot neither sends IPC nor caches a 90s skipped null.
-  const copilotEnabled = useAppStore(
+  const copilotEnabled = useAppStoreFields(
+    ['settings', 'statusBarVisible', 'statusBarItems'],
     (s) =>
-      isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) ||
-      (s.statusBarVisible !== false &&
-        (s.statusBarItems ? s.statusBarItems.includes('copilot') : true))
+      (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
+      (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
   // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
   const copilotKey =

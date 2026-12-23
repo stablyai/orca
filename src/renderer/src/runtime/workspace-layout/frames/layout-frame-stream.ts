@@ -29,6 +29,7 @@ export type LayoutFrameSource = {
   heldTabs?: HeldDrawnTabs
   /** Frames under this window's ids; the local stream's already are. */
   translate?: (frame: WorkspaceLayoutChangeFrame) => WorkspaceLayoutChangeFrame
+  onFlushed?: (keys: readonly string[]) => void
   onStatus?: (status: RuntimeLayoutStreamStatus) => void
 }
 

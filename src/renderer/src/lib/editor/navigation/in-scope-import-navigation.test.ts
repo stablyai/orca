@@ -121,6 +121,10 @@ describe('TS/JS import bindings come from the syntax tree', () => {
     expect(await resolveAt('src/main.ts', commentedImport, 9, 'pay')).toEqual(['src/live.ts:1'])
   })
 
+  it('skips a commented-out import when resolving the binding on its own import line', async () => {
+    expect(await resolveAt('src/main.ts', commentedImport, 4, 'pay')).toEqual(['src/live.ts:1'])
+  })
+
   it('lets a function-local binding win inside its own function', async () => {
     expect(await resolveAt('src/main.ts', commentedImport, 7, 'pay')).toEqual(['src/main.ts:6'])
   })

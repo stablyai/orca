@@ -35,6 +35,7 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--permission-prompt-tool',
     '--plugin-dir',
     '--plugin-url',
+    '--prefill',
     '--remote-control-session-name-prefix',
     '--session-id',
     '--setting-sources',
@@ -130,11 +131,24 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
   ]
 }
 
-export function agentArgTerminatorIndex(agent: AgentType, tokens: readonly string[]): number {
+export function agentArgTerminatorIndex(
+  agent: AgentType,
+  tokens: readonly string[],
+  startIndex = 0
+): number {
   return (
-    findOptionOccurrence(tokens, ['--'], false, agentRequiredValueOptions(agent))?.index ??
-    tokens.length
+    findOptionOccurrence(tokens, ['--'], false, agentRequiredValueOptions(agent), startIndex)
+      ?.index ?? tokens.length
   )
+}
+
+export function insertBeforeAgentArgTerminator(
+  agent: AgentType,
+  tokens: readonly string[],
+  inserted: readonly string[]
+): string[] {
+  const terminator = agentArgTerminatorIndex(agent, tokens)
+  return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
 }
 
 export function agentArgOptionTokens(tokens: readonly string[]): readonly string[] {
