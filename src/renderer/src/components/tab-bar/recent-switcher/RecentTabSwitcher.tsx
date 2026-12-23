@@ -27,6 +27,7 @@ import {
 } from './recent-tab-switching'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { getKeybindingContext } from '@/components/terminal/workbench/terminal-workspace-model'
 
 const LazyRecentTabSwitcherOverlay = lazyWithRetry(
   () =>
@@ -317,7 +318,13 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const store = useAppStore.getState()
-      if (matchesRecentTabSwitcherChord(event, getShortcutPlatform(), store.keybindings)) {
+      if (
+        event.code === 'Tab' &&
+        matchesRecentTabSwitcherChord(event, getShortcutPlatform(), store.keybindings, {
+          context: getKeybindingContext(event.target),
+          terminalShortcutPolicy: store.settings?.terminalShortcutPolicy
+        })
+      ) {
         // Respect configured bindings for renderer-dispatched keys that bypass Electron’s native input path.
         consumeKeyboardEvent(event)
         openOrAdvance(event.shiftKey ? -1 : 1)
