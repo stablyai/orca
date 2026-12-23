@@ -39,7 +39,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   )
   const {
     visibleWorktrees: rawVisibleWorktrees,
-    filterHiddenIdentities,
+    filterHiddenIdentities: filterHiddenWorktreeIdentities,
+    forcedVisibleIdentities,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities,
     relayedWslCopies
@@ -97,8 +98,17 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     folderWorkspaces: scopedFolderWorkspaces,
     pairedDeviceIdsByEnvironment,
     botListedWorktreeIdentities: isTabScope ? undefined : botListedWorktreeIdentities,
-    relayedWslCopies
+    relayedWslCopies,
+    forcedVisibleIdentities
   })
+  const { filterHiddenFolderIdentities } = visibleScope
+  const filterHiddenIdentities = useMemo(
+    () =>
+      filterHiddenFolderIdentities.size === 0
+        ? filterHiddenWorktreeIdentities
+        : new Set([...filterHiddenWorktreeIdentities, ...filterHiddenFolderIdentities]),
+    [filterHiddenWorktreeIdentities, filterHiddenFolderIdentities]
+  )
   const isSingleWorkspaceScope =
     projectWindowScope?.kind === 'workspace' || projectWindowScope?.kind === 'tab'
   const externalWorktreeCards = useSidebarExternalWorktreeCards({

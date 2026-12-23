@@ -114,10 +114,35 @@ export function resolveFeedFolderScope(args: {
         args.visibleHostIdSet,
         args.defaultHostId
       )
+  return keepForcedFolderWorkspaces({
+    candidates: filteredFolders,
+    visible,
+    visibleProjectGroups,
+    projectGroups: args.projectGroups,
+    defaultHostId: args.defaultHostId,
+    forcedVisibleIdentities: args.forcedVisibleIdentities
+  })
+}
+
+/** Lists a forced folder (the active workspace) the host or device filters dropped from `visible`, with its
+ *  project group, and returns its identities to tag Hidden. `candidates` already went through every other filter. */
+export function keepForcedFolderWorkspaces(args: {
+  readonly candidates: readonly FolderWorkspace[]
+  readonly visible: ReadonlySet<FolderWorkspace>
+  readonly visibleProjectGroups: readonly ProjectGroup[]
+  readonly projectGroups: readonly ProjectGroup[]
+  readonly defaultHostId: ExecutionHostId
+  readonly forcedVisibleIdentities?: readonly string[]
+}): {
+  readonly visibleFolderWorkspaces: readonly FolderWorkspace[]
+  readonly visibleProjectGroups: readonly ProjectGroup[]
+  readonly filterHiddenIdentities: ReadonlySet<string>
+} {
+  const { visible, visibleProjectGroups } = args
   const forced = new Set(args.forcedVisibleIdentities)
   const filterHiddenIdentities = new Set<string>()
   const forcedGroupIds = new Set<string>()
-  const visibleFolderWorkspaces = filteredFolders.filter((folder) => {
+  const visibleFolderWorkspaces = args.candidates.filter((folder) => {
     if (visible.has(folder) || forced.size === 0) {
       return visible.has(folder)
     }
