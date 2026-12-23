@@ -27,6 +27,7 @@ import {
   parseRoutableExecutionHostId,
   type ParsedExecutionHost
 } from '../../../shared/execution-host/execution-host'
+import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import { clearSessionSearchInService } from '../../ai-vault/scan-service/session-scanner-service-spawn'
 import { searchAllExecutionHosts, type SessionSearchHostLeg } from './ai-vault-search-all-hosts'
 import { getActiveRuntimeAiVaultHostInfosResult } from './ai-vault'
@@ -67,12 +68,21 @@ export function registerAiVaultSearchHandlers(
   // Async so a refused scope reaches the renderer as a rejection, like every other parse failure.
   ipc.handle('aiVault:searchSessions', async (_event, raw: unknown, rawScope?: unknown) => {
     const request = AiVaultSearchRequestSchema.parse(raw)
+    const historyGeneration = aiVaultSessionListCacheGeneration()
     // Only the desktop fans out: a runtime or CLI caller would make it two hops.
     const response =
       scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE
         ? await searchAllExecutionHosts(request, await allExecutionHostLegs())
         : await searchByExecutionHostScope(request, requestedSearchScope(rawScope))
-    return AiVaultSearchResponseSchema.parse(response)
+    const result = AiVaultSearchResponseSchema.parse(response)
+    if (result.kind === 'results') {
+      for (const hit of result.hits) {
+        if (!hit.executionHostId || hit.executionHostId === LOCAL_EXECUTION_HOST_ID) {
+          Object.assign(hit, { historyGeneration })
+        }
+      }
+    }
+    return result
   })
   ipc.handle('aiVault:searchStatus', async (_event, rawScope?: unknown) => {
     const scope = requestedSearchScope(rawScope)

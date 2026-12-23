@@ -8,22 +8,44 @@ import {
   resolveAiVaultSessionWorktreeDisplay
 } from './ai-vault-session-worktree'
 
-it('keeps a shared root navigable without attributing the session to the first folder', () => {
-  const session = aiVaultSessionAt('/work/shared/src')
+it.each([
+  { path: '/work/real/', cwdAliases: [] },
+  { path: '/work/link', cwdAliases: ['/work/link/src'] },
+  { path: '/work/longer-link', cwdAliases: ['/work/longer-link/src'] }
+])(
+  'keeps the jump target at $path without treating a shared root as proof of ownership',
+  ({ path, cwdAliases }) => {
+    const session = { ...aiVaultSessionAt('/work/real/src'), cwdAliases }
+    const resolve = createAiVaultSessionWorktreeResolver({
+      repos: [],
+      worktrees: [
+        { id: 'folder:a', path, repoId: 'a', displayName: 'A' },
+        { id: 'folder:b', path: '/work/real', repoId: 'b', displayName: 'B' }
+      ]
+    })
+
+    const live = resolve(session, 'folder:b')
+    expect(live?.worktreeId).toBe('folder:b')
+    expect(live?.ambiguousOwner).toBeUndefined()
+    const closed = resolve(session)
+    expect(closed).toMatchObject({ worktreeId: 'folder:a', ambiguousOwner: true })
+    expect(canJumpToAiVaultSessionWorktree(closed)).toBe(true)
+  }
+)
+
+it('prefers the nested root over a longer alias of its parent', () => {
+  const session = { ...aiVaultSessionAt('/work/real/src'), cwdAliases: ['/work/longer-link/src'] }
   const resolve = createAiVaultSessionWorktreeResolver({
     repos: [],
     worktrees: [
-      { id: 'folder:a', path: '/work/shared', repoId: 'a', displayName: 'A' },
-      { id: 'folder:b', path: '/work/shared/', repoId: 'b', displayName: 'B' }
+      { id: 'folder:a', path: '/work/longer-link', repoId: 'a', displayName: 'A' },
+      { id: 'folder:b', path: '/work/real/src', repoId: 'b', displayName: 'B' }
     ]
   })
 
-  const live = resolve(session, 'folder:b')
-  expect(live?.worktreeId).toBe('folder:b')
-  expect(live?.ambiguousOwner).toBeUndefined()
-  const closed = resolve(session)
-  expect(closed).toMatchObject({ worktreeId: 'folder:a', ambiguousOwner: true })
-  expect(canJumpToAiVaultSessionWorktree(closed)).toBe(true)
+  const nested = resolve(session)
+  expect(nested?.worktreeId).toBe('folder:b')
+  expect(nested?.ambiguousOwner).toBeUndefined()
 })
 
 describe('resolveAiVaultSessionWorktreeDisplay task folder root', () => {

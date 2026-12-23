@@ -15,6 +15,7 @@ export function aiVaultSearchHitToSession(
   return {
     id: `${executionHostId}:${hit.agent}:${hit.sessionId}:${filePath}`,
     executionHostId,
+    historyGeneration: hit.historyGeneration,
     agent: hit.agent,
     sessionId: hit.sessionId,
     title: hit.title,

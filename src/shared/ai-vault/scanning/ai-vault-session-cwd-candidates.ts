@@ -7,6 +7,8 @@ type CwdCandidate = {
   ownsNormalizedCwd: (normalizedCwd: string, filePath?: string) => boolean
 }
 
+type SessionCwd = Pick<AiVaultSession, 'cwdAliases' | 'filePath'>
+
 /** Sessions that share namespace, cwd and host aliases share one attribution. */
 export function aiVaultSessionProjectCwdKey(
   session: Pick<AiVaultSession, 'cwd' | 'cwdAliases' | 'filePath'>
@@ -18,13 +20,12 @@ export function aiVaultSessionProjectCwdKey(
   ])
 }
 
-/** Try cwd and host-reported symlink aliases, best match first. */
-export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
-  session: Pick<AiVaultSession, 'cwdAliases' | 'filePath'>,
+/** Shortest unmatched suffix per root. The same directory can have aliases of different lengths. */
+export function aiVaultSessionCwdRemainders<T extends CwdCandidate>(
+  session: SessionCwd,
   cwd: string,
-  candidates: readonly T[],
-  compare: (left: T, right: T) => number
-): T[] {
+  candidates: readonly T[]
+): ReadonlyMap<T, number> {
   const normalizedCwds = [cwd, ...(session.cwdAliases ?? [])].map(normalizeRuntimePathForComparison)
   const remainderByCandidate = new Map<T, number>()
   for (const candidate of candidates) {
@@ -40,11 +41,21 @@ export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
       )
     }
   }
+  return remainderByCandidate
+}
+
+/** Try cwd and host-reported symlink aliases, best match first. */
+export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
+  session: SessionCwd,
+  cwd: string,
+  candidates: readonly T[],
+  compare: (left: T, right: T) => number
+): T[] {
+  const remainderByCandidate = aiVaultSessionCwdRemainders(session, cwd, candidates)
   const matches = [...remainderByCandidate.keys()]
   if (!session.cwdAliases?.length) {
     return matches.sort(compare)
   }
-  // Symlinked roots have unrelated lengths; the shortest remainder identifies the closest root.
   return matches.sort(
     (left, right) =>
       (remainderByCandidate.get(left) ?? 0) - (remainderByCandidate.get(right) ?? 0) ||

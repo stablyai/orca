@@ -1,6 +1,7 @@
 import {
   listAiVaultSessions as listCachedLocalAiVaultSessions,
-  AiVaultLocalScanError
+  AiVaultLocalScanError,
+  aiVaultSessionListCacheGeneration
 } from '../../ai-vault/listing/cached-session-list'
 import { aiVaultScanIssueResult } from '../../ai-vault/listing/session-list-results'
 import { classifyAiVaultScanError } from '../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
@@ -17,7 +18,12 @@ export async function scanLocalAiVaultSessionsAsIssue(
   signal: AbortSignal | undefined
 ): Promise<AiVaultListResult> {
   try {
-    return await listCachedLocalAiVaultSessions(args, { signal })
+    const historyGeneration = aiVaultSessionListCacheGeneration()
+    const result = await listCachedLocalAiVaultSessions(args, { signal })
+    return {
+      ...result,
+      sessions: result.sessions.map((session) => ({ ...session, historyGeneration }))
+    }
   } catch (error) {
     if (isAiVaultScanCancelledError(error)) {
       throw error

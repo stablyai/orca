@@ -203,6 +203,11 @@ A global worker command can also appear on local **Agent Session History** rows 
 }
 ```
 
+Session History actions require an approved installed snapshot. Live development folders can
+still run ordinary commands. To test the menu, unload the development override with
+`orca plugin dev unload ./my-plugin`, then run `orca plugin install ./my-plugin` and follow
+the approval prompt. Use `orca plugin update <plugin-key>` to pick up later edits.
+
 Opening the menu sends nothing. Choosing the command in the row's **…** or right-click menu
 passes `{ sessionHistory: { hostId: 'local', agent, sessionId, workspaceId, chatId? } }`.
 See `SessionHistorySelection` in `orca/worker`. The row's `sessionId` can repeat across accounts
@@ -210,6 +215,7 @@ or fall back to the Orca journal ID. Keep the `chatId` when Orca identifies the 
 The workspace ID matches `workspace.list` or is `null` if unknown, ambiguous or path-based.
 Never substitute the focused workspace.
 The selection excludes titles, paths and messages and needs no `history:read` grant.
+If a local deletion invalidates the displayed list, refresh History and reopen the menu.
 
 The palette and shortcuts still run the same command without a selection. Check
 `args?.sessionHistory` before using the row. That argument is reserved for the menu on opted-in

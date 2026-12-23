@@ -5,17 +5,20 @@ import type { PluginWorkerController } from '../workers/plugin-worker-controller
 import { runPluginReplacementWithinDeadline } from './plugin-command-replacement-deadline'
 import { pluginSessionHistoryRevision } from './plugin-session-history-revision'
 
-async function captureHistorySelection(chatId: string | undefined) {
+async function historySelectionGuard({
+  session,
+  historyGeneration
+}: PluginSessionHistoryInvocation) {
+  const { chatId } = session
   const { aiVaultSessionListCacheGeneration } =
     await import('../../ai-vault/listing/cached-session-list')
   // CLI deletions invalidate the list. Native chats also have per-chat tombstones.
-  const generation = aiVaultSessionListCacheGeneration()
   const records = chatId
     ? await import('../../runtime/agent-session/records/agent-session-record-store-slot')
     : undefined
   return () => {
     if (
-      generation !== aiVaultSessionListCacheGeneration() ||
+      historyGeneration !== aiVaultSessionListCacheGeneration() ||
       (chatId && records?.peekOpenedAgentSessionRecordStore()?.deletedChats.hasSession(chatId))
     ) {
       throw new Error('The selected session is no longer current')
@@ -60,8 +63,7 @@ export function createPluginCommandInvoker(
     startBy?: number,
     sessionHistory?: PluginSessionHistoryInvocation
   ): Promise<unknown> {
-    const assertCurrent =
-      sessionHistory && (await captureHistorySelection(sessionHistory.session.chatId))
+    const assertCurrent = sessionHistory && (await historySelectionGuard(sessionHistory))
     const plugin = findApproved(pluginKey)
     if (!plugin) {
       throw new Error(`plugin ${pluginKey} is not enabled`)

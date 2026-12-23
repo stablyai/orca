@@ -3,8 +3,8 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
 
 export function pluginSessionHistoryRevision(plugin: ValidDiscoveredPlugin): string | undefined {
-  // Dev consent deliberately survives worker edits, even ones missed by the watcher.
-  if (plugin.isDev && !plugin.devRevision) {
+  // A cold worker can import a dev edit before discovery publishes its new revision.
+  if (plugin.isDev || !plugin.contentHash) {
     return undefined
   }
   // The approved revision contains the plugin's root path. Only its digest may leave main.

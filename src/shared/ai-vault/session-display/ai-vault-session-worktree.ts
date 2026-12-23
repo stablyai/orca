@@ -15,7 +15,7 @@ import {
 } from '../../file-access/cross-platform-path'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
-import { matchAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
+import { aiVaultSessionCwdRemainders } from '../scanning/ai-vault-session-cwd-candidates'
 import { aiVaultPriorWorktreePaths } from '../scanning/ai-vault-prior-worktree-paths'
 import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
 
@@ -112,18 +112,21 @@ function resolveWorktreeInfoFromCandidates(
     return null
   }
 
-  const matched = matchAiVaultSessionCwdCandidates(
-    session,
-    session.cwd,
-    hostCandidates,
-    paneOwnerWorkspaceId
-      ? (left, right) =>
-          compareWorktreeCandidates(left, right) ||
-          // Equal roots on one host cannot tell shared-path folder workspaces apart; the session's own pane can.
-          Number(right.worktree.id === paneOwnerWorkspaceId) -
-            Number(left.worktree.id === paneOwnerWorkspaceId)
-      : compareWorktreeCandidates
-  )
+  const remainders = aiVaultSessionCwdRemainders(session, session.cwd, hostCandidates)
+  const matched = [...remainders.keys()].sort((left, right) => {
+    const byRoot = right.normalizedPathLength - left.normalizedPathLength
+    const byDistance = session.cwdAliases?.length
+      ? (remainders.get(left) ?? 0) - (remainders.get(right) ?? 0)
+      : byRoot
+    return (
+      byDistance ||
+      Number(left.source === 'prior-path') - Number(right.source === 'prior-path') ||
+      Number(right.worktree.id === paneOwnerWorkspaceId) -
+        Number(left.worktree.id === paneOwnerWorkspaceId) ||
+      // Keep the native jump target stable without treating a longer alias as proof of ownership.
+      byRoot
+    )
+  })
 
   const best = matched[0]
   if (!best) {
@@ -139,7 +142,7 @@ function resolveWorktreeInfoFromCandidates(
         other.status === 'active' &&
         other.worktree.id !== best.worktree.id &&
         other.source === best.source &&
-        other.normalizedPath === best.normalizedPath
+        remainders.get(other) === remainders.get(best)
     )
   ) {
     info.ambiguousOwner = true
@@ -311,17 +314,6 @@ function makeWorktreeCandidates(
 function hasUsablePath(pathValue: string): boolean {
   const trimmed = pathValue.trim()
   return Boolean(trimmed && isRuntimePathAbsolute(trimmed))
-}
-
-function compareWorktreeCandidates(left: WorktreeCandidate, right: WorktreeCandidate): number {
-  const lengthDifference = right.normalizedPathLength - left.normalizedPathLength
-  if (lengthDifference !== 0) {
-    return lengthDifference
-  }
-  if (left.source === right.source) {
-    return 0
-  }
-  return left.source === 'current-path' ? -1 : 1
 }
 
 function unavailableWorktreeInfo(pathValue: string): AiVaultSessionWorktreeInfo {

@@ -100,10 +100,18 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
     workspaceId: localWorkspaceId(worktree, owner?.workspaceId)
   }).data
   // A refresh while the menu is open must never retarget the click.
-  const [opened] = useState(() => ({ id: session.id, selection, commands: [...current.values()] }))
+  const [opened] = useState(() => ({
+    id: session.id,
+    historyGeneration: session.historyGeneration,
+    selection,
+    commands: [...current.values()]
+  }))
+  const { historyGeneration } = opened
   if (
     !current.size ||
     !selection ||
+    historyGeneration === undefined ||
+    session.historyGeneration !== historyGeneration ||
     session.id !== opened.id ||
     selection.agent !== opened.selection?.agent ||
     selection.sessionId !== opened.selection.sessionId ||
@@ -132,7 +140,7 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
           .invokeCommand({
             pluginKey,
             commandId: id,
-            sessionHistory: { revision, session: selection }
+            sessionHistory: { revision, historyGeneration, session: selection }
           })
           .catch(() => {
             toast.error(t('auto.App.pluginCommandFailed', 'Could not run the plugin command.'))

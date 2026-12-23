@@ -6,6 +6,7 @@ import { pluginSessionHistoryInvocationSchema } from '../../../shared/plugins/co
 import { assertPluginWorkerCommand } from '../commands/plugin-command-invocation'
 import { pluginSessionHistoryRevision } from '../commands/plugin-session-history-revision'
 import { PluginDevNestedWorktrees } from '../development/plugin-dev-nested-worktrees'
+import { installPluginFromLocalPath } from '../installation/plugin-install'
 import { discoverPlugins, isInvalidDiscoveredPlugin } from './plugin-discovery'
 
 let root: string
@@ -28,10 +29,10 @@ const manifest = (key: string) => ({
   }
 })
 
-async function discoverDevPlugin() {
+async function discoverPlugin(devPluginPaths: string[] = [dir]) {
   const [plugin] = await discoverPlugins({
     pluginsDir: join(root, 'installed'),
-    devPluginPaths: [dir],
+    devPluginPaths,
     hostVersion: '99.0.0',
     requiredPluginKeys: []
   })
@@ -42,7 +43,7 @@ async function discoverDevPlugin() {
 }
 
 async function consentFingerprint(): Promise<string> {
-  return (await discoverDevPlugin()).consentFingerprint
+  return (await discoverPlugin()).consentFingerprint
 }
 
 beforeEach(async () => {
@@ -71,7 +72,7 @@ it('binds a dev folder approval to its shortcuts and recipes but not its worker 
   expect(await consentFingerprint()).not.toBe(recipeEdited)
 })
 
-it('rejects an open history menu after rediscovery catches a worker edit the watcher missed', async () => {
+it('binds history selections to the installed copy even when a dev folder overrides it', async () => {
   await writeFile(
     join(dir, 'orca-plugin.json'),
     JSON.stringify({
@@ -81,18 +82,28 @@ it('rejects an open history menu after rediscovery catches a worker edit the wat
       contributes: { commands: [{ id: 'save', title: 'Save', sessionHistory: true }] }
     })
   )
-  const opened = await discoverDevPlugin()
+  const result = await installPluginFromLocalPath({
+    pluginsDir: join(root, 'installed'),
+    sourcePath: dir,
+    hostVersion: '99.0.0'
+  })
+  if (!result.ok) {
+    throw new Error(result.error)
+  }
+  const installed = await discoverPlugin([])
   const selection = pluginSessionHistoryInvocationSchema.parse({
-    revision: pluginSessionHistoryRevision(opened),
+    revision: pluginSessionHistoryRevision(installed),
+    historyGeneration: 0,
     session: { hostId: 'local', agent: 'codex', sessionId: 'thread', workspaceId: null }
   })
-  expect(assertPluginWorkerCommand(opened, 'save', selection).id).toBe('save')
+  expect(assertPluginWorkerCommand(installed, 'save', selection).id).toBe('save')
 
+  const dev = await discoverPlugin()
+  expect(dev.pluginKey).toBe(installed.pluginKey)
+  expect(pluginSessionHistoryRevision(dev)).toBeUndefined()
   await writeFile(join(dir, 'worker.js'), 'export function activate() { console.log(1) }\n')
-  const edited = await discoverDevPlugin()
-  expect(edited.consentFingerprint).toBe(opened.consentFingerprint)
-  expect(edited.devChangeCount).toBe(opened.devChangeCount)
-  expect(() => assertPluginWorkerCommand(edited, 'save', selection)).toThrow(/cannot receive/)
+  expect(() => assertPluginWorkerCommand(dev, 'save', selection)).toThrow(/cannot receive/)
+  expect(assertPluginWorkerCommand(dev, 'save').id).toBe('save')
 })
 
 it('keeps worktrees that hold a worker, panel or recipe bound to the approval and watched', async () => {

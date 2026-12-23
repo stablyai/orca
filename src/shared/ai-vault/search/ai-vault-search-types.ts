@@ -20,7 +20,10 @@ export type AiVaultSearchResponse = z.infer<typeof AiVaultSearchResponseSchema>
  * Evidence is null for operator-only matches; remote callers receive source presence only.
  * `executionHostId` names the host that owns the transcript; set by the desktop on remote answers.
  */
-export type AiVaultSearchHit = z.infer<typeof AiVaultSearchHitSchema>
+export type AiVaultSearchHit = z.infer<typeof AiVaultSearchHitSchema> & {
+  /** Added by the desktop after validating local hits, never supplied by a runtime. */
+  historyGeneration?: number
+}
 export type AiVaultSearchStatus = z.infer<typeof AiVaultSearchStatusSchema>
 /** Only an all-computers merge reports these; a single-host answer omits them. */
 export type AiVaultSearchHostOutcome = z.infer<typeof AiVaultSearchHostOutcomeSchema>
