@@ -427,7 +427,7 @@
         "title": "新規タブのプロファイル"
       },
       "extensions": {
-        "teamDisabled": "チームがブラウザー拡張機能を無効にしています。",
+        "teamDisabled": "チームがブラウザ拡張機能を無効にしています。",
         "sourceUnpacked": "パッケージ化されていない",
         "sourceWebStore": "Chrome ウェブストア",
         "options": "オプション",
@@ -582,7 +582,7 @@
       }
     },
     "agents": {
-      "fullAccessTeamDisabled": "チームがフルアクセスを無効にしています。フルアクセスに設定されたエージェントは、代わりに承認を求めます。",
+      "fullAccessTeamDisabled": "チームがフルアクセスを無効にしています。フルアクセスに設定された Agent は、代わりに承認を求めます。",
       "codexTerminalServerIsolation": {
         "title": "Codex ターミナルごとにサーバーを分離",
         "description": "新規ターミナルは個別に状態を追跡し、終了できます。Codex の Agent 概要を使う場合はオフにします。"
