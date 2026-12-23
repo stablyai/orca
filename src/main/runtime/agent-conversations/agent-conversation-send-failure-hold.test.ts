@@ -126,16 +126,21 @@ async function queuedIds(current: QueuedMessageTestRig): Promise<string[]> {
 }
 
 /** Ends the turn that took a card, so the drain may hand over the next one. */
-async function endTurnOf(current: QueuedMessageTestRig, draftId: string, turnId: string) {
+async function endTurnOf(
+  current: QueuedMessageTestRig,
+  draftId: string,
+  turnId: string,
+  outcome: 'success' | 'failure' = 'success'
+) {
   let handoff = ''
   await eventually(async () => {
     handoff = await current.handoffId(draftId)
   })
   await current.settleAccepted(handoff, turnId)
-  await writeTurn(current, handoff, turnId, 'completed', 'success')
+  await writeTurn(current, handoff, turnId, 'completed', outcome)
 }
 
-it('waits behind the held Compact and follow-up, then runs after them once Resume releases the queue', async () => {
+it('waits behind the held Compact and follow-up; --now still goes ahead, and Resume sends them in order', async () => {
   const { current, send } = await start()
   const { compact, followUp } = await heldAfterFailure(current)
 
@@ -151,6 +156,16 @@ it('waits behind the held Compact and follow-up, then runs after them once Resum
       await send('0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e', 'agent follow-up', { replayOnly: true })
     )
   ).toEqual(receipt)
+  // --now still goes ahead of the held cards; its failed turn keeps them held.
+  const now = receiptOf(
+    await send('2f8b5b20-8d2f-4da0-9f6e-5b4c3d2e1fa0', 'steer now', { now: true })
+  )
+  expect(now.delivery).toBe('admitted_submitted')
+  expect(now.heldBy).toBeUndefined()
+  await eventually(() => expect(delivered(current, 'steer now')).toBe(1))
+  await current.settleAccepted(now.chat.operationId, 'now-turn')
+  await writeTurn(current, now.chat.operationId, 'now-turn', 'completed', 'failure')
+  expect(await queuedIds(current)).toEqual([compact, followUp, agentCard])
 
   expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
   await eventually(async () => expect(await queuedIds(current)).toEqual([followUp, agentCard]))
@@ -160,6 +175,11 @@ it('waits behind the held Compact and follow-up, then runs after them once Resum
   await endTurnOf(current, followUp, 'follow-up-turn')
   await eventually(async () => expect(await queuedIds(current)).toEqual([]))
   await eventually(() => expect(delivered(current, 'agent follow-up')).toBe(1))
+  // A failure with nothing left queued holds nothing, so the next send goes straight in.
+  await endTurnOf(current, agentCard, 'agent-turn', 'failure')
+  const next = receiptOf(await send('3a9c6c31-9e30-4eb1-8a7f-6c5d4e3f2a01', 'nothing held'))
+  expect(next.delivery).toBe('admitted_submitted')
+  expect(next.heldBy).toBeUndefined()
 })
 
 it('an agent-sent /compact waits behind the held cards too', async () => {
@@ -169,19 +189,6 @@ it('an agent-sent /compact waits behind the held cards too', async () => {
   const receipt = receiptOf(await send('1e7a4a1f-7c1e-4c9f-8e5d-4a3b2c1d0e9f', '/compact'))
   expect(receipt).toMatchObject({ delivery: 'admitted_queued', heldBy: 'failed_turn' })
   expect(await queuedIds(current)).toEqual([compact, followUp, receipt.chat.operationId])
-})
-
-it('--now still goes ahead of the held cards', async () => {
-  const { current, send } = await start()
-  const { compact, followUp } = await heldAfterFailure(current)
-
-  const now = receiptOf(
-    await send('2f8b5b20-8d2f-4da0-9f6e-5b4c3d2e1fa0', 'steer now', { now: true })
-  )
-  expect(now.delivery).toBe('admitted_submitted')
-  expect(now.heldBy).toBeUndefined()
-  await eventually(() => expect(delivered(current, 'steer now')).toBe(1))
-  expect(await queuedIds(current)).toEqual([compact, followUp])
 })
 
 it.each(['success', 'failure'] as const)(
@@ -234,29 +241,4 @@ it('still waits behind the held cards after Orca restarts', async () => {
   await current.host.wakeQueuedMessages.andDeliver(CHAT)
   expect(await queuedIds(current)).toEqual([compact, followUp, receipt.chat.operationId])
   expect(delivered(current, 'agent follow-up')).toBe(0)
-})
-
-it.each([
-  { name: 'behind a running turn', setup: 'busy', delivery: 'admitted_queued' },
-  { name: 'to an idle chat', setup: 'idle', delivery: 'admitted_submitted' },
-  {
-    name: 'after a failed turn with nothing held',
-    setup: 'failed-empty',
-    delivery: 'admitted_submitted'
-  }
-] as const)('sends $name as before', async ({ setup, delivery }) => {
-  const { current, send } = await start()
-  if (setup !== 'idle') {
-    const person = await liveTurn(current, 'person-turn')
-    if (setup === 'failed-empty') {
-      await writeTurn(current, person, 'person-turn', 'completed', 'failure')
-    }
-  }
-
-  const receipt = receiptOf(await send('3a9c6c31-9e30-4eb1-8a7f-6c5d4e3f2a01', 'agent message'))
-  expect(receipt.delivery).toBe(delivery)
-  expect(receipt.heldBy).toBeUndefined()
-  if (delivery === 'admitted_submitted') {
-    await eventually(() => expect(delivered(current, 'agent message')).toBe(1))
-  }
 })

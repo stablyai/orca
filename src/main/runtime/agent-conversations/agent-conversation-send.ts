@@ -89,17 +89,13 @@ export async function sendToAgentConversation(
       ? { status: 'refused', code: outcome.refusal.code, message: outcome.refusal.message }
       : {
           status: 'accepted',
-          receipt: {
-            ...receiptOf(
-              target,
-              mutation.requestId,
-              outcome.kind === 'queued' ? 'admitted_queued' : 'admitted_submitted',
-              outcome.commandFingerprint
-            ),
-            ...(outcome.kind === 'queued' && outcome.queued.heldBy
-              ? { heldBy: outcome.queued.heldBy }
-              : {})
-          }
+          receipt: receiptOf(
+            target,
+            mutation.requestId,
+            outcome.kind === 'queued' ? 'admitted_queued' : 'admitted_submitted',
+            outcome.commandFingerprint,
+            outcome.kind === 'queued' ? outcome.queued.heldBy : undefined
+          )
         }
   // Before anything else can fail: a later throw must not reopen an admitted send.
   record(result)
@@ -223,7 +219,8 @@ function receiptOf(
   target: AgentSendCheckpoint,
   requestId: string,
   delivery: AgentSendReceipt['delivery'],
-  commandFingerprint: string
+  commandFingerprint: string,
+  heldBy?: AgentSendReceipt['heldBy']
 ): AgentSendReceipt {
   return {
     v: 1,
@@ -231,6 +228,7 @@ function receiptOf(
     orcaSessionId: target.orcaSessionId,
     requestId,
     delivery,
+    ...(heldBy ? { heldBy } : {}),
     chat: { ...target.chat, commandFingerprint }
   }
 }

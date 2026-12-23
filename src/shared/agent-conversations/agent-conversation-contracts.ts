@@ -94,8 +94,7 @@ export type AgentSendReceipt = {
   orcaSessionId: string
   requestId: string
   delivery: AgentSendDelivery
-  /** The chat's last turn failed and its queue is paused: the message waits behind the held cards
-   *  until a person presses Resume or sends a message in the chat, or another turn there succeeds. */
+  /** Queued behind cards a failed turn holds, until Resume, a typed message or a later good turn. */
   heldBy?: 'failed_turn'
   chat: AgentSendChatTarget
 }

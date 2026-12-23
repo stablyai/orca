@@ -11,7 +11,6 @@ export type JournalSendAdmission = {
   fromAgent: boolean
   steerIntoTurnItemId?: string
   deliveryMode: 'queue' | 'steer'
-  /** Queues behind cards a failed turn holds instead of recovering the chat ahead of them. */
   behindFailureHold?: true
   queueOnly?: true
   continuationOfTurnItemId?: string

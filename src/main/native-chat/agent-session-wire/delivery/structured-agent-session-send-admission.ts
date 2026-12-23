@@ -53,7 +53,6 @@ export type StructuredSendAdmissionParams = {
   targetSelection?: StructuredAgentSessionTargetSelection
   userSend?: true
   personsMessage?: true
-  /** `agent send` without `--now`: never runs ahead of cards a failed turn holds. */
   behindFailureHold?: true
   continuation?: true
   usageLimitContinuationOfTurnItemId?: string
