@@ -143,6 +143,11 @@ function getSelectionRange(target: HTMLInputElement | HTMLTextAreaElement): {
   }
 }
 
+// setRangeText places the caret by the raw replacement length, not by the line breaks the control stores.
+function toStoredLineBreaks(target: HTMLInputElement | HTMLTextAreaElement, text: string): string {
+  return text.replace(/\r\n?|\n/g, target.type === 'textarea' ? '\n' : '')
+}
+
 function defaultNow(): number {
   return globalThis.performance?.now?.() ?? Date.now()
 }
@@ -228,7 +233,7 @@ async function executeTextControlPaste(
         }
       } else {
         const { start, end } = getSelectionRange(target)
-        target.setRangeText(text, start, end, 'end')
+        target.setRangeText(toStoredLineBreaks(target, text), start, end, 'end')
         dispatchTextControlInputEvent(target, text, inputType)
       }
       return createTextControlPastedResult({
@@ -265,8 +270,11 @@ async function executeTextControlPaste(
         })
       }
 
-      const nextIndex = getUtf8ChunkEndIndex(text, textIndex, chunkMaxBytes)
-      const chunk = text.slice(textIndex, nextIndex)
+      let nextIndex = getUtf8ChunkEndIndex(text, textIndex, chunkMaxBytes)
+      if (text[nextIndex - 1] === '\r' && text[nextIndex] === '\n') {
+        nextIndex += 1
+      }
+      const chunk = toStoredLineBreaks(target, text.slice(textIndex, nextIndex))
       const caret = target.selectionStart ?? target.value.length
       target.setRangeText(chunk, caret, caret, 'end')
       textIndex = nextIndex
