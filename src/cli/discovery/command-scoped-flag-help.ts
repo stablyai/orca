@@ -32,6 +32,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item done': { force: BOT_ITEM_FORCE_HELP },
   'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
+  'task release': {
+    force: '--force                Release even if you are not the owner (an agent that stopped)'
+  },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'

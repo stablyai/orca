@@ -760,6 +760,13 @@ import {
 import { CreateProject } from './linear/linear-project-create-params'
 import { LinkPreviewGetParams } from './link-preview/link-preview-params'
 import {
+  LocalTaskClaim,
+  LocalTaskClose,
+  LocalTaskCreate,
+  LocalTaskGet,
+  LocalTaskRelease
+} from './local-tasks/local-tasks-params'
+import {
   McpServerAdd,
   McpServerAgentFilesAllow,
   McpServerConnect,
@@ -2209,6 +2216,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'linear.updateIssue': IssueUpdateOfLinearParams,
   'linkPreview.get': LinkPreviewGetParams,
   'linkPreview.image': LinkPreviewGetParams,
+  'localTasks.claim': LocalTaskClaim,
+  'localTasks.close': LocalTaskClose,
+  'localTasks.create': LocalTaskCreate,
+  'localTasks.get': LocalTaskGet,
+  'localTasks.list': null,
+  'localTasks.release': LocalTaskRelease,
   'managedRuntime.cancel': ManagedRuntimeCancelParams,
   'managedRuntime.install': ManagedRuntimeAgentParams,
   'managedRuntime.remove': ManagedRuntimeAgentParams,
