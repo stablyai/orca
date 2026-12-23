@@ -874,6 +874,7 @@
       "showWindow": "Mostrar Janela",
       "mainWindow": "Janela Principal",
       "moveBackToMainWindow": "Mover para a Janela Principal",
+      "moveAllBackToMainWindow": "Mover todos os {{count}} para a Janela Principal",
       "moveCountBackToMainWindow": "Mover {{count}} para a Janela Principal",
       "showHostWindow": "{{host}} (Mostrar Janela)",
       "moveHostBackToMain": "{{host}} (Mover para Principal)",

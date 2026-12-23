@@ -354,6 +354,7 @@
       "showWindow": "顯示視窗",
       "mainWindow": "主視窗",
       "moveBackToMainWindow": "移至主視窗",
+      "moveAllBackToMainWindow": "將全部 {{count}} 個移至主視窗",
       "moveCountBackToMainWindow": "將 {{count}} 個移至主視窗",
       "showHostWindow": "{{host}}（顯示視窗）",
       "moveHostBackToMain": "{{host}}（移至主視窗）",

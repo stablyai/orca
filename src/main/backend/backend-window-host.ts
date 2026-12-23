@@ -132,7 +132,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
           type: 'selectWorkspace',
           windowKey,
           ref,
-          ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
+          ...options
         })
       }
     },

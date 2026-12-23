@@ -67,7 +67,7 @@ export type WindowOwnershipWindowPort = {
   selectWorkspace?(
     windowKey: string,
     ref: WindowWorkspaceRef,
-    options?: { readonly providesInitialSurface?: boolean }
+    options?: { readonly providesInitialSurface?: boolean; readonly tabId?: string }
   ): void
   requestRelease(
     windowKey: string,

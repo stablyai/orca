@@ -196,6 +196,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
           ...(repoId !== undefined ? { repoId } : {}),
           worktreeId,
           executionHostId: ref.hostId,
+          ...(options?.tabId ? { tabId: options.tabId } : {}),
           ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
         })
       }

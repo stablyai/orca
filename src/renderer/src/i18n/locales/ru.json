@@ -407,6 +407,7 @@
       "showWindow": "Показать окно",
       "mainWindow": "Главное окно",
       "moveBackToMainWindow": "Переместить в главное окно",
+      "moveAllBackToMainWindow": "Переместить все {{count}} в главное окно",
       "moveCountBackToMainWindow": "Переместить {{count}} в главное окно",
       "showHostWindow": "{{host}} (показать окно)",
       "moveHostBackToMain": "{{host}} (в главное окно)",
