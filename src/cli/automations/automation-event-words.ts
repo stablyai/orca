@@ -29,7 +29,7 @@ export const EVENT_WORDS: EventWords = {
     review_comment: "someone comments on a pull request's diff",
     review: 'a pull request review is submitted',
     mentioned: 'your owner is mentioned in a comment or review',
-    review_requested: 'your review is requested',
+    review_requested: 'your review is requested by name, not only through a team you belong to',
     assigned: "you're assigned an issue or pull request",
     ci_failed:
       "a check, commit status or workflow run finishes without passing: failed, cancelled, timed out or waiting for approval all count (once per commit, on the first; the event names it and how it ended). With subject=, on that pull request's latest commit; without, on any commit, a branch push's or a dispatched run's too",
