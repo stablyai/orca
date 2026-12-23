@@ -25352,7 +25352,7 @@
         "title": "{{from}} wants to message {{to}} on this computer",
         "accessTitle": "Let {{server}} message your bots?",
         "about": "About this request",
-        "aboutBody": "An agent on {{server}} sent {{bot}} a message. It’s waiting for you.",
+        "aboutBody": "An agent on {{server}} sent one of your bots a message. It’s waiting for you.",
         "onceEffect": "Deliver this message",
         "alwaysAllowEffect": "Deliver all from {{server}}",
         "denyEffect": "Drop this message"

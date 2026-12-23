@@ -135,7 +135,6 @@ export function PairedServerAskCardView({
     return (
       <NativeChatPairedServerAccessCard
         serverName={card.serverName}
-        botName={botName}
         submitting={submitting}
         onDecide={onDecide}
       />

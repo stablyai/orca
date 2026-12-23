@@ -24128,7 +24128,7 @@
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
         "accessTitle": "{{server}} からあなたのボットへのメッセージを許可しますか？",
         "about": "このリクエストについて",
-        "aboutBody": "{{server}} の Agent が {{bot}} にメッセージを送りました。あなたの確認を待っています。",
+        "aboutBody": "{{server}} の Agent があなたのボットの 1 つにメッセージを送りました。あなたの確認を待っています。",
         "onceEffect": "このメッセージを配信",
         "alwaysAllowEffect": "{{server}} からのメッセージをすべて配信",
         "denyEffect": "このメッセージを破棄"

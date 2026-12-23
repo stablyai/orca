@@ -9,12 +9,10 @@ import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
 /** One prompt for a whole paired server, raised off the pane, with nothing the server wrote. */
 export function NativeChatPairedServerAccessCard({
   serverName,
-  botName,
   submitting,
   onDecide
 }: {
   serverName: string | null | undefined
-  botName: string
   submitting: PairedServerAskDecision | undefined
   onDecide: (decision: PairedServerAskDecision) => void
 }): React.JSX.Element {
@@ -111,8 +109,8 @@ export function NativeChatPairedServerAccessCard({
                   <p>
                     {t(
                       'components.native-chat.pairedServerAsk.aboutBody',
-                      'An agent on {{server}} sent {{bot}} a message. It’s waiting for you.',
-                      { server, bot: botName }
+                      'An agent on {{server}} sent one of your bots a message. It’s waiting for you.',
+                      { server }
                     )}
                   </p>
                   <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">

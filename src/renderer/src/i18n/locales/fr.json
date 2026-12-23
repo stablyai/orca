@@ -24973,7 +24973,7 @@
         "title": "{{from}} veut envoyer un message à {{to}} sur cet ordinateur",
         "accessTitle": "Autoriser {{server}} à écrire à vos bots ?",
         "about": "À propos de cette demande",
-        "aboutBody": "Un agent sur {{server}} a envoyé un message à {{bot}}. Il attend votre décision.",
+        "aboutBody": "Un agent sur {{server}} a envoyé un message à l’un de vos bots. Il attend votre décision.",
         "onceEffect": "Remettre ce message",
         "alwaysAllowEffect": "Remettre tous les messages de {{server}}",
         "denyEffect": "Rejeter ce message"

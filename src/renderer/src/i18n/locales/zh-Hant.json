@@ -25103,7 +25103,7 @@
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
         "accessTitle": "允許 {{server}} 傳訊息給你的 bots？",
         "about": "關於此要求",
-        "aboutBody": "{{server}} 上的代理程式傳了一則訊息給 {{bot}}，正在等你處理。",
+        "aboutBody": "{{server}} 上的代理程式傳了一則訊息給你的一個 bot，正在等你處理。",
         "onceEffect": "送達這則訊息",
         "alwaysAllowEffect": "送達來自 {{server}} 的所有訊息",
         "denyEffect": "捨棄這則訊息"

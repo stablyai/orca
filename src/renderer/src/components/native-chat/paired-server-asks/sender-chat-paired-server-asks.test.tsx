@@ -124,7 +124,7 @@ describe('resolveSenderChatPairedServerAsks', () => {
       { hostId: LOCAL_EXECUTION_HOST_ID, card: makeCard('msg-1', ['msg-1', 'msg-2']) }
     ])
 
-    // Chat B sent msg-2 only: targets msg-2 so Allow once / Deny answers Chat B's ask.
+    // Chat B sent msg-2 only: targets msg-2 so Allow once / Not now answers Chat B's ask.
     const chatB = clientAsksFromJournal([journalAsk('msg-2', STUDIO_MAC_INSTALL)])
     expect(resolveSenderChatPairedServerAsks({ clientAsks: chatB, reads, cardsByHost })).toEqual([
       {
@@ -220,33 +220,6 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     liveCards = []
     act(() => emitBotsChangedWindowEvent(LOCAL_EXECUTION_HOST_ID, { kinds: ['chats'] }))
     await vi.waitFor(() => expect(buttons()).toEqual([]))
-  })
-
-  it('names and answers this chat’s own ask when an older one to another bot heads the prompt', async () => {
-    liveCards = [
-      { ...makeCard('msg-1', ['msg-1', 'msg-2']), botId: 'agent-release', botName: 'Release bot' }
-    ]
-    render(
-      <NativeChatPairedServerAskStack
-        bot={null}
-        sessionId="chat-builder"
-        items={[journalAsk('msg-2', STUDIO_MAC_INSTALL)]}
-      />
-    )
-    await vi.waitFor(() => expect(buttons()).toHaveLength(3))
-
-    act(() => container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!.click())
-    const popover = document.querySelector('[data-slot="popover-content"]')
-    expect(popover?.textContent).toContain('An agent on dev-linux sent Design a message.')
-    expect(popover?.textContent).not.toContain('Release bot')
-
-    act(() => buttons()[0]!.click())
-    await vi.waitFor(() =>
-      expect(rpcCalls).toHaveBeenCalledWith({ kind: 'local' }, 'pairedServerAsks.decide', {
-        messageId: 'msg-2',
-        decision: 'once'
-      })
-    )
   })
 
   it('shows no buttons when the viewer cannot act on the receiving computer', async () => {
@@ -379,7 +352,8 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     sentByButton(makeCard('msg-1'))
     const info = container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!
     const popover = (): Element | null => document.querySelector('[data-slot="popover-content"]')
-    expect(popover()?.textContent).toContain('An agent on dev-linux sent Design a message.')
+    expect(popover()?.textContent).toContain('dev-linux sent one of your bots a message')
+    expect(popover()?.textContent).not.toContain('Design')
     expect(popover()?.classList).toContain('plugin-security-chrome')
     act(() => {
       document.activeElement?.dispatchEvent(

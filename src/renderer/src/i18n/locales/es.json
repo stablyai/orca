@@ -24317,7 +24317,7 @@
         "title": "{{from}} quiere enviar un mensaje a {{to}} en este equipo",
         "accessTitle": "¿Permitir que {{server}} envíe mensajes a tus bots?",
         "about": "Acerca de esta solicitud",
-        "aboutBody": "Un agente de {{server}} envió un mensaje a {{bot}}. Está esperando tu decisión.",
+        "aboutBody": "Un agente de {{server}} envió un mensaje a uno de tus bots. Está esperando tu decisión.",
         "onceEffect": "Entregar este mensaje",
         "alwaysAllowEffect": "Entregar todos los de {{server}}",
         "denyEffect": "Descartar este mensaje"

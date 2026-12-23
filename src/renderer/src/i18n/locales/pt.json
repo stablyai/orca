@@ -26275,7 +26275,7 @@
         "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
         "accessTitle": "Permitir que {{server}} envie mensagens aos seus bots?",
         "about": "Sobre esta solicitação",
-        "aboutBody": "Um agente em {{server}} enviou uma mensagem para {{bot}}. Ela aguarda sua decisão.",
+        "aboutBody": "Um agente em {{server}} enviou uma mensagem para um dos seus bots. Ela aguarda sua decisão.",
         "onceEffect": "Entregar esta mensagem",
         "alwaysAllowEffect": "Entregar todas de {{server}}",
         "denyEffect": "Descartar esta mensagem"
