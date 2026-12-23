@@ -93,7 +93,9 @@ export function DiffSectionHeader({
                 )}
                 {added > 0 && removed > 0 && <span> </span>}
                 {removed > 0 && (
-                  <span className="text-[color:var(--git-decoration-deleted)]">-{removed}</span>
+                  <span className="text-[color:var(--git-decoration-deleted)] dark:text-[color:color-mix(in_srgb,white_15%,var(--git-decoration-deleted))]">
+                    -{removed}
+                  </span>
                 )}
               </span>
             </span>
