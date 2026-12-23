@@ -37,7 +37,6 @@ export type ProfileStateWriterCommand =
   | { command: 'assert-revision' }
   /** Only a graceful shutdown compacts legacy auto_vacuum=NONE databases; maintenance and quarantine must not write. */
   | { command: 'close'; compactOnClose?: boolean }
-  | { command: 'export-json' | 'export-latest'; targetPath: string }
 
 export type ProfileStateWriterRequest = ProfileStateWriterCommand & { id: number }
 export type ProfileStateWriterFailureOutcome = 'known-failure' | 'indeterminate'
@@ -52,7 +51,7 @@ export type ProfileStateWriterErrorData = {
   cause?: { code?: string; errcode?: number; message: string }
 }
 export type ProfileStateWriterResponse =
-  | { id: number; ok: true; revision: number; exportedRevision?: number | null }
+  | { id: number; ok: true; revision: number }
   | { id: number; ok: false; error: ProfileStateWriterErrorData }
 
 export function isProfileStateRevision(value: unknown): value is number {
@@ -92,9 +91,6 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
       return true
     case 'close':
       return value.compactOnClose === undefined || typeof value.compactOnClose === 'boolean'
-    case 'export-json':
-    case 'export-latest':
-      return typeof value.targetPath === 'string' && value.targetPath.length > 0
     case 'write-complete':
       return (
         Array.isArray(value.replacements) &&
@@ -153,9 +149,6 @@ export function isProfileStateWriterResponse(value: unknown): value is ProfileSt
     return false
   }
   return value.ok === true
-    ? isProfileStateRevision(value.revision) &&
-        (value.exportedRevision === undefined ||
-          value.exportedRevision === null ||
-          isProfileStateRevision(value.exportedRevision))
+    ? isProfileStateRevision(value.revision)
     : value.ok === false && isErrorData(value.error)
 }

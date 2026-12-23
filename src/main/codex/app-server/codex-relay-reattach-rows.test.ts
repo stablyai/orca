@@ -77,6 +77,31 @@ describe('codex rows across a reattach', () => {
     expect(floor.floor(2)).toBe(null)
   })
 
+  it("lets go of a streamed item Codex never ended once its own turn ends, but not of another turn's", () => {
+    const floor = createCodexRelayAckFloor()
+    const started = (seq: number, turnId: string, item: object) =>
+      floor.observe(
+        seq,
+        JSON.stringify({ method: 'item/started', params: { threadId: 't', turnId, item } })
+      )
+    const turnEnd = (seq: number, id: string) =>
+      floor.observe(
+        seq,
+        JSON.stringify({ method: 'turn/completed', params: { threadId: 't', turn: { id } } })
+      )
+    // Codex retried the stream inside `a`, so `a` never ends.
+    started(1, 'u', { type: 'agentMessage', id: 'a' })
+    started(2, 'v', { type: 'agentMessage', id: 'b' })
+    started(3, 'v', { type: 'commandExecution', id: 'c', source: 'unifiedExecStartup' })
+    // `u`'s end lands after `v` started.
+    turnEnd(4, 'u')
+    expect(floor.floor(4)).toBe(2)
+    turnEnd(5, 'v')
+    expect(floor.floor(5)).toBe(3)
+    floor.observe(6, '{"method":"thread/closed","params":{"threadId":"t"}}')
+    expect(floor.floor(6)).toBe(null)
+  })
+
   it('never keeps from a floor a forced ack gave up, and an ask before any keep starts keeping', async () => {
     const acks: string[] = []
     const output = new RelayedProviderOutput({

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { slackSetPostAs, slackSetUpApp } from './bot-slack-operations'
+import { slackSetPostAs, slackSetUpApp, slackStateRead } from './bot-slack-operations'
+import { slackErrorMessage } from './mobile-slack-copy'
 
 const rpcReply = (result: unknown) => ({ id: 'rpc-1', ok: true as const, result })
 
@@ -52,5 +53,18 @@ describe('mobile Slack host refusal parsing', () => {
       ok: true,
       value: app
     })
+  })
+
+  it('preserves cloud refusal detail on other_host and shows unmapped codes on mobile', () => {
+    const reason = 'This bot runs on another computer; change its Slack setup on that computer.'
+    const parsed = slackStateRead.interpret(
+      rpcReply({ ok: false, error: 'other_host', detail: reason })
+    )
+    expect(parsed).toStrictEqual({ ok: false, error: 'other_host', detail: reason })
+    const t = (_key: string, fallback: string) => fallback
+    expect(parsed.ok === false && slackErrorMessage(parsed, 'build-box', t)).toBe(reason)
+    expect(slackErrorMessage({ error: 'host_key_mismatch' }, 'build-box', t)).toBe(
+      'Something went wrong. Try again. (host_key_mismatch)'
+    )
   })
 })

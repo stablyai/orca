@@ -1,9 +1,10 @@
 import React, { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { FeatureWallSetupStepId } from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
 import type { FeatureWallSetupProgress } from '../feature-wall/setup/feature-wall-setup-progress'
 import { useSetupGuideProgress } from '../setup-guide/use-setup-guide-progress'
+import { appStoreActions } from '@/store/actions'
 
 const LazySetupGuideSidebarEntryBody = lazyWithRetry(
   () =>
@@ -35,11 +36,11 @@ function isSetupGuideSidebarComplete(progress: FeatureWallSetupProgress): boolea
 }
 
 export function SetupGuideSidebarEntry(): React.JSX.Element | null {
-  const openModal = useAppStore((s) => s.openModal)
-  const activeModal = useAppStore((s) => s.activeModal)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const setupGuideSidebarDismissed = useAppStore((s) => s.setupGuideSidebarDismissed)
-  const setSetupGuideSidebarDismissed = useAppStore((s) => s.setSetupGuideSidebarDismissed)
+  const openModal = appStoreActions.openModal
+  const activeModal = useAppStoreKey('activeModal')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const setupGuideSidebarDismissed = useAppStoreKey('setupGuideSidebarDismissed')
+  const setSetupGuideSidebarDismissed = appStoreActions.setSetupGuideSidebarDismissed
   // Warm progress before click so lazy modal mounting cannot change the displayed count.
   const setupProgress = useSetupGuideProgress(true, false, false)
   const setupComplete = isSetupGuideSidebarComplete(setupProgress)

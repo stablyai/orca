@@ -9,22 +9,20 @@ import {
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 
-/** A chat's own permission choice. Saved in chat records and settings: never rename a value. */
-export type AgentChatPermissionChoice = 'own' | AgentChatPermissionMode
+import {
+  isAgentChatPermissionMode,
+  type AgentChatPermissionChoice,
+  type AgentChatPermissionMode
+} from './agent-chat-permission-values'
 
-export type AgentChatPermissionMode = 'ask' | 'accept-edits' | 'auto' | 'full-access'
-
-export function isAgentChatPermissionChoice(value: unknown): value is AgentChatPermissionChoice {
-  return value === 'own' || isAgentChatPermissionMode(value)
-}
-
-/** Picker order: least to most access. */
-export const AGENT_CHAT_PERMISSION_MODES = [
-  'ask',
-  'accept-edits',
-  'auto',
-  'full-access'
-] as const satisfies readonly AgentChatPermissionMode[]
+export {
+  AGENT_CHAT_PERMISSION_MODES,
+  accessRank,
+  isAgentChatPermissionChoice,
+  isAgentChatPermissionMode,
+  type AgentChatPermissionChoice,
+  type AgentChatPermissionMode
+} from './agent-chat-permission-values'
 
 /** Desktop/mobile resolve these lucide names through their own icon packages. */
 export const AGENT_CHAT_PERMISSION_MODE_ICON_NAMES = {
@@ -38,10 +36,6 @@ export type AgentChatPermissionModeIconName =
   (typeof AGENT_CHAT_PERMISSION_MODE_ICON_NAMES)[AgentChatPermissionMode]
 
 export { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from './agent-chat-permission-mode-option-id'
-
-export function isAgentChatPermissionMode(value: unknown): value is AgentChatPermissionMode {
-  return AGENT_CHAT_PERMISSION_MODES.some((mode) => mode === value)
-}
 
 import { agentChatPermissionModes, savedChatPermissionMode } from './agent-chat-permission-support'
 

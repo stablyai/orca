@@ -1,0 +1,134 @@
+[
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "moveTabs",
+        "workspace": "repo-1::/Users/dev/orca",
+        "toGroupId": "group-2",
+        "moves": [
+          { "tabId": "tab-term-1", "index": 0 },
+          { "tabId": "tab-editor-1", "index": 1, "afterTabId": "tab-term-1" }
+        ]
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "moveTabToWorkspace",
+        "workspace": "repo-1::/Users/dev/orca",
+        "toWorkspace": "repo-1::/Users/dev/orca-wt2",
+        "tabs": [
+          {
+            "tabId": "tab-editor-1",
+            "newTabId": "tab-editor-moved-1",
+            "newEntityId": "/Users/dev/orca-wt2/README.md"
+          }
+        ],
+        "groupId": "group-dest-1",
+        "file": {
+          "filePath": "/Users/dev/orca-wt2/README.md",
+          "relativePath": "README.md",
+          "language": "markdown"
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "renameEditorFiles",
+        "workspace": "repo-1::/Users/dev/orca",
+        "renames": [
+          {
+            "fileId": "/Users/dev/orca/README.md",
+            "newFileId": "/Users/dev/orca/GUIDE.md",
+            "record": {
+              "fromFilePath": "/Users/dev/orca/README.md",
+              "file": {
+                "filePath": "/Users/dev/orca/GUIDE.md",
+                "relativePath": "GUIDE.md",
+                "language": "markdown"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "renamePane",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-term-1",
+        "leafId": "00000000-0000-4000-8000-0000000000b1",
+        "title": "server-logs"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "replaceTabContent",
+        "workspace": "repo-1::/Users/dev/orca",
+        "replacement": {
+          "kind": "browser-page",
+          "browserTabId": "browser-1",
+          "pageId": "page-1",
+          "newPageId": "page-2"
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "setBrowserTabProfile",
+        "workspace": "repo-1::/Users/dev/orca",
+        "browserTabId": "browser-1",
+        "profileId": "profile-work",
+        "sessionPartition": "persist:orca-browser-work"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "startPane",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-term-2",
+        "paneKey": "tab-term-2:00000000-0000-4000-8000-0000000000b3"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "restartPane",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-term-1",
+        "paneKey": "tab-term-1:00000000-0000-4000-8000-0000000000b1"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "wake",
+        "workspace": "repo-1::/Users/dev/orca",
+        "tabId": "tab-term-2",
+        "paneKeys": ["tab-term-2:00000000-0000-4000-8000-0000000000b3"]
+      }
+    }
+  }
+]

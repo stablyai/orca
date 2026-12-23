@@ -17,7 +17,6 @@ const FOUND: AntigravityChatAuthDetection = {
   googleSignIn: { personal: false, business: false },
   apiKey: { available: true, source: 'environment' },
   adc: { available: true, project: 'acme-dev' },
-  liveChats: 0,
   agyVersion: '1.5.13'
 }
 const NOTHING: AntigravityChatAuthDetection = {

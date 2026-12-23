@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LocalWindowsRuntimePreference } from '../execution-host/project-runtime-preference'
 import {
   blockingGlobalConflicts,
+  declineWslDriveRuntimeGlobalAsk,
   markWslDriveRuntimeAskAnswered,
   snoozeWslDriveRuntimeAsk,
   WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS,
@@ -33,10 +34,13 @@ const WSL_DEFAULT: WslDriveRuntimeAskSettings = {
 }
 const SHARES: DriveShares = { D: null, W: '\\\\wsl.localhost\\Ubuntu', X: '\\\\wsl$\\Debian' }
 
-function asks(
-  settings: WslDriveRuntimeAskSettings,
-  options: { isWindows?: boolean; now?: number; shares?: DriveShares } = {}
-) {
+type AskOptions = { isWindows?: boolean; now?: number; shares?: DriveShares }
+
+function asks(settings: WslDriveRuntimeAskSettings, options: AskOptions = {}) {
+  return askProjects(settings, options).map((ask) => `${ask.projectId}:${ask.distro}`)
+}
+
+function askProjects(settings: WslDriveRuntimeAskSettings, options: AskOptions = {}) {
   return wslDriveRuntimeAskProjects({
     isWindows: options.isWindows ?? true,
     now: options.now ?? NOW,
@@ -46,6 +50,7 @@ function asks(
       project('inherits'),
       project('pinned-wsl', { kind: 'wsl', distro: 'Debian' }),
       project('windows', { kind: 'windows-host' }),
+      project('windows-git', { kind: 'wsl', distro: 'Debian', git: 'windows-host' }),
       project('unc', { kind: 'wsl', distro: 'Ubuntu' }),
       project('remote', { kind: 'wsl', distro: 'Ubuntu' }),
       project('mapped', { kind: 'wsl', distro: 'Ubuntu' }),
@@ -56,21 +61,34 @@ function asks(
       repo('inherits', 'C:\\src\\a'),
       repo('pinned-wsl', 'D:/src/b'),
       repo('windows', 'C:\\src\\c'),
+      repo('windows-git', 'C:\\src\\i'),
       repo('unc', '\\\\wsl.localhost\\Ubuntu\\home\\me\\d'),
       repo('remote', 'C:\\src\\e', 'runtime:server'),
       repo('mapped', 'W:\\home\\me\\f'),
       repo('mapped-dollar', 'x:\\home\\me\\g'),
       repo('unknown-drive', 'E:\\src\\h')
     ]
-  }).map((ask) => `${ask.projectId}:${ask.distro}`)
+  })
 }
 
 describe('wslDriveRuntimeAskProjects', () => {
-  it('asks only about local Windows-drive projects whose runtime is WSL', () => {
+  it('asks only about local Windows-drive projects whose runtime and Git are WSL', () => {
     expect(asks(WSL_DEFAULT)).toEqual(['inherits:Ubuntu', 'pinned-wsl:Debian'])
     expect(asks({ localWindowsRuntimeDefault: { kind: 'windows-host' } })).toEqual([
       'pinned-wsl:Debian'
     ])
+  })
+
+  it('still asks when a Windows Git pin names no distro, which runs Git in WSL', () => {
+    const blank = wslDriveRuntimeAskProjects({
+      isWindows: true,
+      now: NOW,
+      settings: WSL_DEFAULT,
+      driveShares: SHARES,
+      projects: [project('blank-git', { kind: 'wsl', distro: '', git: 'windows-host' })],
+      repos: [repo('blank-git', 'C:\\src\\j')]
+    })
+    expect(blank.map((ask) => `${ask.projectId}:${ask.distro}`)).toEqual(['blank-git:Ubuntu'])
   })
 
   it('leaves out drives mapped to a distro share, and drives not yet known', () => {
@@ -102,7 +120,12 @@ describe('wslDriveRuntimeAskProjects', () => {
   it('is hidden off Windows', () => {
     expect(asks(WSL_DEFAULT, { isWindows: false })).toEqual([])
     expect(
-      wslDriveRuntimeAsksGlobalDefault({ isWindows: false, settings: WSL_DEFAULT, now: NOW })
+      wslDriveRuntimeAsksGlobalDefault({
+        isWindows: false,
+        settings: WSL_DEFAULT,
+        now: NOW,
+        askable: askProjects(WSL_DEFAULT)
+      })
     ).toBe(false)
   })
 
@@ -113,7 +136,14 @@ describe('wslDriveRuntimeAskProjects', () => {
     }
     expect(settings.wslDriveRuntimeAsk).toEqual({ notNowUntil: NOW + WEEK })
     expect(asks(settings)).toEqual([])
-    expect(wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW })).toBe(false)
+    expect(
+      wslDriveRuntimeAsksGlobalDefault({
+        isWindows: true,
+        settings,
+        now: NOW,
+        askable: askProjects(WSL_DEFAULT)
+      })
+    ).toBe(false)
     expect(asks(settings, { now: NOW + WEEK })).toEqual(['inherits:Ubuntu', 'pinned-wsl:Debian'])
   })
 
@@ -123,13 +153,47 @@ describe('wslDriveRuntimeAskProjects', () => {
   })
 })
 
+describe('project card order', () => {
+  it('puts unanswered projects before answered ones, so a later project is still asked', () => {
+    const settings = {
+      ...WSL_DEFAULT,
+      wslDriveRuntimeAsk: { answeredProjectIds: ['inherits'] }
+    }
+    expect(asks(settings)).toEqual(['pinned-wsl:Debian', 'inherits:Ubuntu'])
+  })
+})
+
 describe('the global default ask', () => {
+  const ask = (settings: WslDriveRuntimeAskSettings, askable = askProjects(WSL_DEFAULT)): boolean =>
+    wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW, askable })
+
   it('asks only about a WSL default that names a distro', () => {
-    const ask = (settings: WslDriveRuntimeAskSettings): boolean =>
-      wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now: NOW })
     expect(ask(WSL_DEFAULT)).toBe(true)
     expect(ask({ localWindowsRuntimeDefault: { kind: 'windows-host' } })).toBe(false)
     expect(ask({ localWindowsRuntimeDefault: { kind: 'wsl', distro: null } })).toBe(false)
+  })
+
+  it('never asks a setup with no Windows-drive project running in WSL', () => {
+    expect(ask(WSL_DEFAULT, [])).toBe(false)
+  })
+
+  it('stops asking for good after Don’t ask again, unlike a Not now that lapses', () => {
+    const declined = {
+      ...WSL_DEFAULT,
+      wslDriveRuntimeAsk: declineWslDriveRuntimeGlobalAsk({ notNowUntil: 5 })
+    }
+    expect(declined.wslDriveRuntimeAsk).toEqual({ notNowUntil: 5, globalDefaultDeclined: true })
+    expect(ask(declined)).toBe(false)
+    expect(
+      wslDriveRuntimeAsksGlobalDefault({
+        isWindows: true,
+        settings: declined,
+        now: NOW + 52 * WEEK,
+        askable: askProjects(WSL_DEFAULT)
+      })
+    ).toBe(false)
+    // Project cards still ask on their own schedule.
+    expect(asks(declined)).toEqual(['inherits:Ubuntu', 'pinned-wsl:Debian'])
   })
 })
 

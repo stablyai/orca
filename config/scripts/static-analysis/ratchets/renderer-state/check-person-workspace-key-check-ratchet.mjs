@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import {
   parseCountBaseline,
   parseCountNotes,
-  readTrackedSources,
+  readTrackedSourcesMatching,
   runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { stripCommentsAndQuotedStrings } from './check-workspace-record-read-ratchet.mjs'
@@ -126,9 +126,23 @@ export function countPersonWorkspaceKeyChecks(text) {
   return count
 }
 
+const GREP_NEEDLES = [
+  ...CHECK_NAMES,
+  'person:',
+  'teammate-view:',
+  'person-workspace-key',
+  'teammate-view-owner-name',
+  'teammate-view-environment'
+]
+
 export function collectPersonWorkspaceKeyChecks(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, text] of readTrackedSources(root, SCAN_ROOTS, isScannedFile)) {
+  for (const [rel, text] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    GREP_NEEDLES,
+    isScannedFile
+  )) {
     const count = countPersonWorkspaceKeyChecks(text)
     if (count > 0) {
       counts.set(rel, count)

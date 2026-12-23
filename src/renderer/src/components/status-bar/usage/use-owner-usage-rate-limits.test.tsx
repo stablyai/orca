@@ -54,9 +54,13 @@ vi.mock('@/runtime/provider-accounts/observations/runtime-provider-accounts-clie
 vi.mock('@/attention/orca-window-foreground-focus', () => ({
   isOrcaWindowForegroundFocused: () => true
 }))
-vi.mock('../../../store/index', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ settings: mocks.settings, runtimeEnvironments: [{ id: 'mini', name: 'Mac Mini' }] })
+vi.mock('../../../store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    get settings() {
+      return mocks.settings
+    },
+    runtimeEnvironments: [{ id: 'mini', name: 'Mac Mini' }]
+  }))
 }))
 
 const { useOwnerUsageRateLimits } = await import('./use-owner-usage-rate-limits')
@@ -98,7 +102,7 @@ describe('useOwnerUsageRateLimits', () => {
   afterEach(() => cleanup())
 
   it('never shows server A numbers under server B', () => {
-    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+    mocks.owner = { kind: 'environment', environmentId: 'mini-a' }
     const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
     const first = mocks.watchers[0]
     act(() =>
@@ -106,7 +110,7 @@ describe('useOwnerUsageRateLimits', () => {
         snapshot(createEmptyRateLimitState({ claude: provider('claude', 90) }))
       )
     )
-    mocks.owner = { kind: 'environment', environmentId: 'devbox' }
+    mocks.owner = { kind: 'environment', environmentId: 'devbox-a' }
     rerender()
     expect(first.closed).toBe(true)
     expect(result.current.rateLimits.claude?.session).toBeNull()
@@ -118,19 +122,20 @@ describe('useOwnerUsageRateLimits', () => {
     expect(result.current.rateLimits.claude?.session).toBeNull()
   })
 
-  it('does not retain A across an intervening owner with no snapshot', () => {
-    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+  it('retains a host own last snapshot across an intervening owner and replaces or clears on live events', () => {
+    mocks.owner = { kind: 'environment', environmentId: 'mini-b' }
     const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
     act(() =>
       mocks.watchers[0].handlers.onSnapshot(
         snapshot(createEmptyRateLimitState({ claude: provider('claude', 90) }))
       )
     )
-    mocks.owner = { kind: 'environment', environmentId: 'devbox' }
-    rerender()
-    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+    mocks.owner = { kind: 'environment', environmentId: 'devbox-b' }
     rerender()
     expect(result.current.rateLimits.claude?.session).toBeNull()
+    mocks.owner = { kind: 'environment', environmentId: 'mini-b' }
+    rerender()
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(90)
     act(() =>
       mocks.watchers[2].handlers.onSnapshot(
         snapshot(createEmptyRateLimitState({ claude: provider('claude', 20) }))
@@ -140,8 +145,28 @@ describe('useOwnerUsageRateLimits', () => {
     act(() => mocks.watchers[2].handlers.onError(new Error('offline')))
     expect(result.current.rateLimits.claude?.session).toBeNull()
   })
+
+  it('stops retrying when a WSL runtime reports desktop-managed accounts', () => {
+    vi.useFakeTimers()
+    try {
+      mocks.owner = { kind: 'environment', environmentId: 'wsl-managed' }
+      const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+      const managedError = Object.assign(new Error('Managed by desktop'), {
+        code: 'accounts_managed_by_desktop'
+      })
+      act(() => mocks.watchers[0].handlers.onError(managedError))
+      expect(mocks.watchers[0].closed).toBe(true)
+      expect(result.current.remoteUnreachable).toBe(false)
+      expect(result.current.rateLimits.claude?.error).toContain('managed by its host desktop')
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(mocks.watchers).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('ignores a refresh from an earlier activation after returning to the same owner', async () => {
-    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+    mocks.owner = { kind: 'environment', environmentId: 'mini-c' }
     let resolveRefresh: (value: ProviderAccountsSnapshot) => void = () => {}
     mocks.callRuntimeRpc.mockReturnValue(
       new Promise<ProviderAccountsSnapshot>((resolve) => {
@@ -150,9 +175,9 @@ describe('useOwnerUsageRateLimits', () => {
     )
     const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
     const pending = result.current.refreshRemote?.()
-    mocks.owner = { kind: 'environment', environmentId: 'devbox' }
+    mocks.owner = { kind: 'environment', environmentId: 'devbox-c' }
     rerender()
-    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+    mocks.owner = { kind: 'environment', environmentId: 'mini-c' }
     rerender()
     act(() =>
       mocks.watchers[2].handlers.onSnapshot(
@@ -175,8 +200,8 @@ describe('useOwnerUsageRateLimits', () => {
     expect(mocks.watchers).toEqual([])
   })
 
-  it('never retains a paired snapshot when a WSL chat becomes visible', () => {
-    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+  it('never leaks a paired snapshot into a WSL chat and restores it on return', () => {
+    mocks.owner = { kind: 'environment', environmentId: 'mini-d' }
     const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
     const paired = mocks.watchers[0]
     act(() =>
@@ -196,9 +221,9 @@ describe('useOwnerUsageRateLimits', () => {
     )
     expect(result.current.rateLimits.claude?.session).toBeNull()
     mocks.distro = null
-    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+    mocks.owner = { kind: 'environment', environmentId: 'mini-d' }
     rerender()
-    expect(result.current.rateLimits.claude?.session).toBeNull()
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(90)
     act(() =>
       mocks.watchers[1].handlers.onSnapshot(
         snapshot(createEmptyRateLimitState({ claude: provider('claude', 20) }))

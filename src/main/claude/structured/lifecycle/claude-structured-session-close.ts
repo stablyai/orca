@@ -172,6 +172,7 @@ async function finalizeClaudePublishedSession(
       rootExitVerdict.deathEvidenceKind === 'kill-delivered'
         ? { deathEvidenceKind: 'kill-delivered' as const }
         : {}),
+      ...(session.connection.exitVerdict.outcomeLost ? { outcomeLost: true as const } : {}),
       fence: session.fence,
       acquisitionGeneration: session.acquisitionGeneration,
       observedAt

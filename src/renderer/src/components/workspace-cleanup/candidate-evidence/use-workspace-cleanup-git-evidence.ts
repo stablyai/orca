@@ -17,6 +17,7 @@ import {
   cancelWorkspaceCleanupHostScan,
   scanWorkspaceCleanupHosts
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-host-scan'
+import { appStoreActions } from '@/store/actions'
 
 export type WorkspaceCleanupGitEvidenceState = {
   /** Focused re-scan results, keyed by host-qualified identity. */
@@ -67,7 +68,7 @@ export function useWorkspaceCleanupGitEvidence({
   scanRevision?: number
 }): WorkspaceCleanupGitEvidenceState {
   const mountedRef = useMountedRef()
-  const mergeGitEvidence = useAppStore((s) => s.mergeWorkspaceCleanupGitEvidence)
+  const mergeGitEvidence = appStoreActions.mergeWorkspaceCleanupGitEvidence
   const snapshotKey = getSnapshotKey(scanRevision, scannedAt)
   const [state, setState] = useState<WorkspaceCleanupGitEvidenceState>(EMPTY_EVIDENCE)
   const evidenceRef = useRef(new Map<string, WorkspaceCleanupCandidate>())
@@ -83,6 +84,7 @@ export function useWorkspaceCleanupGitEvidence({
   const inFlightIdentitiesByWorktreeIdRef = useRef(new Map<string, Set<string>>())
   // Why: restarted filters must share one physical RPC/subprocess cap.
   const activeRequestWorktreeIdsRef = useRef(new Set<string>())
+  const catalogPassRef = useRef<string | undefined>(undefined)
   const activeScanIdRef = useRef<string | null>(null)
   const totalRef = useRef(0)
   const enabledRef = useRef(enabled)
@@ -135,6 +137,8 @@ export function useWorkspaceCleanupGitEvidence({
     const batchAcceptedByIdentity = new Map<string, WorkspaceCleanupCandidate>()
     const scanId = createBrowserUuid()
     activeScanIdRef.current = scanId
+    const catalogPassId = catalogPassRef.current ?? scanId
+    catalogPassRef.current = queueRef.current.length ? catalogPassId : undefined
     for (const entry of batch) {
       queuedWorktreeIdsRef.current.delete(entry.worktreeId)
       inFlightWorktreeIdsRef.current.add(entry.worktreeId)
@@ -173,10 +177,16 @@ export function useWorkspaceCleanupGitEvidence({
       }
       publish()
     }
-    void scanWorkspaceCleanupHosts({ worktreeIds, scanId }, useAppStore.getState(), (progress) =>
-      acceptCandidates(progress.candidates)
+    let batchSettled = false
+    void scanWorkspaceCleanupHosts(
+      { worktreeIds, scanId, catalogPassId },
+      useAppStore.getState(),
+      (progress) => acceptCandidates(progress.candidates)
     )
-      .then((result) => acceptCandidates(result.candidates))
+      .then((result) => {
+        batchSettled = true
+        acceptCandidates(result.candidates)
+      })
       .catch(() => {
         // Failures remain Not checked; keep in-memory attempts to prevent retry loops while open.
       })
@@ -198,8 +208,8 @@ export function useWorkspaceCleanupGitEvidence({
             inFlightIdentitiesRef.current.delete(identity)
             attemptedIdentitiesRef.current.add(identity)
           }
-          // Flush merged Git evidence once per batch; persist only completed Git checks so failed reads retry on reopen.
-          if (batchScannedAt !== null && batchAcceptedByIdentity.size > 0) {
+          // Flush merged Git evidence once per settled batch; aborted/failed partial streams must not overwrite store state.
+          if (batchSettled && batchScannedAt !== null && batchAcceptedByIdentity.size > 0) {
             const completedIdentities = [...batchAcceptedByIdentity]
               .filter(([, candidate]) => hasWorkspaceCleanupGitEvidence(candidate))
               .map(([identity]) => identity)
@@ -227,6 +237,7 @@ export function useWorkspaceCleanupGitEvidence({
     const closing = wasEnabled && !enabled
     if (closing || snapshotChanged) {
       generationRef.current += 1
+      catalogPassRef.current = undefined
       const activeScanId = activeScanIdRef.current
       if (activeScanId) {
         void cancelWorkspaceCleanupHostScan(activeScanId)

@@ -1,3 +1,4 @@
+import { witnessWslDistroUntilExit } from '../execution/wsl-running-witness'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { queryWindowsProcess } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import {
@@ -15,7 +16,11 @@ import {
   writeWslDistroHolderRecord,
   type WslDistroHolderRecord
 } from './wsl-distro-holder-record'
-
+import {
+  classifyWslDistroHolderForAccount,
+  classifyWslDistroHolderProcess
+} from './wsl-distro-holder-process-classification'
+import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
 import type {
   WslDistroHolder,
   WslDistroHolderDependencies,
@@ -29,11 +34,6 @@ const BOOT_POLL_INTERVAL_MS = 250
 const RELEASE_EXIT_TIMEOUT_MS = 5_000
 /** Replace unverifiable holders only after this monotonic grace while confirmed running. A duplicate costs a sleep and may keep the distro alive after release; log the old PID. */
 export const WSL_HOLDER_UNVERIFIABLE_REPLACE_AFTER_MS = 5 * 60_000
-
-import {
-  classifyWslDistroHolderForAccount,
-  classifyWslDistroHolderProcess
-} from './wsl-distro-holder-process-classification'
 
 export function createWslDistroHolder(dependencies: WslDistroHolderDependencies): WslDistroHolder {
   const { userDataPath } = dependencies
@@ -106,13 +106,13 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
     const deadline = monotonicNow() + bootTimeoutMs
     const key = wslDistroHolderKey(distro)
     for (;;) {
+      const running = await listRunningDistros()
       const exit = observedExit()
       if (exit) {
         throw new Error(
           `WSL holder for ${distro} exited before the distro started (code ${exit.code}, signal ${exit.signal})`
         )
       }
-      const running = await listRunningDistros()
       if (running.some((candidate) => wslDistroHolderKey(candidate) === key)) {
         return
       }
@@ -125,7 +125,7 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
 
   async function spawnAndRecord(distro: string): Promise<WslDistroHolderRecord> {
     const child = spawnHolder(distro)
-    // Observe exit before async lookup/recording; invalid distro names can fail immediately.
+    // Observe exit from spawn (invalid names fail at once); kept as the witness's exit state.
     const observed: { exit: HolderExit | null } = { exit: null }
     const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
       observed.exit = { code, signal }
@@ -138,6 +138,7 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
       })
       // Unref so the surviving holder cannot keep Orca alive.
       child.unref()
+      signalWslDistroLaunched(distro)
       const pid = child.pid
       if (pid === undefined) {
         throw new Error(`WSL holder for ${distro} started without a pid`)
@@ -167,17 +168,18 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
         }
         throw error
       }
-      const { onHolderExit } = dependencies
+      witnessWslDistroUntilExit(distro, child, () => observed.exit === null)
       child.once('exit', (code, signal) => {
         // Unfiltered and bridge-independent: no cooldown or open socket can hide this stop.
         if (code === 1) {
           noteMayHaveStopped(distro)
         }
-        onHolderExit?.(distro, { code, signal })
+        dependencies.onHolderExit?.(distro, { code, signal })
       })
       return record
-    } finally {
+    } catch (error) {
       child.off('exit', onExit)
+      throw error
     }
   }
 

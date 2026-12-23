@@ -136,7 +136,7 @@ export function ShortcutFilterRail({
   }))
 
   return (
-    <aside className="flex min-h-0 flex-col gap-5 xl:h-full">
+    <aside className="flex min-h-0 flex-col gap-5 @min-[720px]/shortcuts:h-full">
       <div className="shrink-0 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <label htmlFor="shortcut-filter-search" className="text-xs font-medium">
@@ -187,7 +187,7 @@ export function ShortcutFilterRail({
         <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
           {t('auto.components.settings.ShortcutFilterRail.28b63545bf', 'Status')}
         </p>
-        <div className="grid gap-1">
+        <div className="grid gap-1 @min-[310px]/shortcuts:@max-[720px]/shortcuts:grid-cols-2">
           {filters.map((option) => (
             <button
               key={option.id}

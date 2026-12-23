@@ -15,15 +15,17 @@ import {
   isProgrammaticContentSyncInFlight
 } from './monaco-programmatic-sync'
 
-export function resolveOpenFileNewModelLineEnding(
+/** Why: the editor's built-in [shellscript] default is LF and outranks the global choice. */
+export function keepsEditorDefaultLineEnding(language: string): boolean {
+  return language === 'shellscript'
+}
+
+/** The ending one-line models of this open file's host take, before any per-language exception. */
+function resolveOpenFileNewModelLineEnding(
   state: AppState,
   statuses: RuntimeStatuses,
-  fileId: string,
-  language: string
+  fileId: string
 ): EditorLineEnding | null {
-  if (language === 'shellscript') {
-    return null
-  }
   const file = state.openFiles?.find((entry) => entry.id === fileId)
   if (!file) {
     return null
@@ -35,9 +37,18 @@ export function resolveOpenFileNewModelLineEnding(
     hostPlatform:
       setting === 'lf' || setting === 'crlf'
         ? null
-        : resolveEditorFileHostPlatform(state, statuses, file),
-    language
+        : resolveEditorFileHostPlatform(state, statuses, file)
   })
+}
+
+/** One read of an open file's new-model ending, shared by every diff model shown for it. */
+export function useOpenFileNewModelLineEnding(fileId: string | undefined): EditorLineEnding | null {
+  const selectLineEnding = useCallback(
+    (state: AppState, statuses: RuntimeStatuses): EditorLineEnding | null =>
+      fileId ? resolveOpenFileNewModelLineEnding(state, statuses, fileId) : null,
+    [fileId]
+  )
+  return useAppStoreWithHostStatuses(selectLineEnding)
 }
 
 type LineEndingModel = Pick<
@@ -114,10 +125,14 @@ export function useNewModelLineEnding(
   const activeModel = model && model.uri.toString() === modelUri ? model : null
   const selectLineEnding = useCallback(
     (state: AppState, statuses: RuntimeStatuses): EditorLineEnding | null => {
-      if (!activeModel || isExistingFileModel(activeModel) || language === 'shellscript') {
+      if (
+        !activeModel ||
+        isExistingFileModel(activeModel) ||
+        keepsEditorDefaultLineEnding(language)
+      ) {
         return null
       }
-      return resolveOpenFileNewModelLineEnding(state, statuses, fileId, language)
+      return resolveOpenFileNewModelLineEnding(state, statuses, fileId)
     },
     [activeModel, fileId, language]
   )

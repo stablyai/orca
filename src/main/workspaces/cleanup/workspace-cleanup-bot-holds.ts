@@ -4,6 +4,7 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
+  getWorkspaceCleanupMergeReasons,
   isWorkspaceCleanupHeadLanded,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupMergeEvidence
@@ -30,6 +31,7 @@ import {
   hasOpenOrUnverifiedReviewHold,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
+import { hasOpenAgent } from './workspace-cleanup-bot-open-agents'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 
 export {
@@ -73,7 +75,8 @@ const LOSSY_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dirty-files',
   'unknown-base',
   'git-status-error',
-  'ssh-disconnected'
+  'ssh-disconnected',
+  'wsl-stopped'
 ])
 
 /** Cheap pre-Git check: whether a summary could possibly be a dedicated bot worktree or carry bot holds. */
@@ -99,7 +102,8 @@ export function isPotentialBotSummary(args: {
   if (
     isLocalBotOwnerCreated(meta, ownInstallationId) ||
     (meta?.automationProvenance &&
-      automationIndex.automationsById.get(meta.automationProvenance.automationId)?.bot)
+      (automationIndex.status === 'unverified' ||
+        automationIndex.automationsById.get(meta.automationProvenance.automationId)?.bot))
   ) {
     return true
   }
@@ -110,6 +114,7 @@ function isLosslessBotGitState(
   input: WorkspaceCleanupEvaluationInput,
   merge: WorkspaceCleanupMergeEvidence | undefined,
   onNamedBranch: boolean,
+  agentOpen: boolean,
   now: number | undefined
 ): boolean {
   if (
@@ -123,8 +128,14 @@ function isLosslessBotGitState(
   if (!onNamedBranch && input.blockers.includes('unpushed-commits')) {
     return false
   }
+  // No commits yet and an agent still open: it may be waiting for its user, so only idle days finish it.
+  const mayAwaitUser =
+    agentOpen &&
+    merge?.closedReview === undefined &&
+    getWorkspaceCleanupMergeReasons(merge).includes('unchanged')
   if (
     merge &&
+    !mayAwaitUser &&
     (merge.aheadOfDefault === 0 ||
       isWorkspaceCleanupHeadLanded(merge) ||
       merge.closedReview !== undefined)
@@ -156,6 +167,8 @@ export function evaluateBotWorkspaceEvidence(args: {
   botItemsHolds: BotItemsCleanupHolds
   heldFileWorktreeIds: ReadonlySet<string>
   isSharedFolderMember: boolean
+  /** An agent here has a saved resume; a reboot can leave it with no row. */
+  hasSavedAgent?: boolean
   ownInstallationId?: string
   now?: number
   readPrVerifiedAt?: (
@@ -178,7 +191,11 @@ export function evaluateBotWorkspaceEvidence(args: {
   const hasAnyBotOwnerCreated = meta?.botOwner?.how === 'created'
   const hasLocalBotOwnerCreated = isLocalBotOwnerCreated(meta, ownInstallationId)
 
-  if (args.orchestrationSnapshot.status === 'unverified' || botItemsHolds.status === 'unverified') {
+  if (
+    args.orchestrationSnapshot.status === 'unverified' ||
+    botItemsHolds.status === 'unverified' ||
+    automationIndex.status === 'unverified'
+  ) {
     blockers.push('bot-storage-unverified')
   }
 
@@ -191,15 +208,25 @@ export function evaluateBotWorkspaceEvidence(args: {
       }
     } else {
       const automation = automationIndex.automationsById.get(provenance.automationId)
-      const run = automationIndex.getRun(provenance.automationRunId)
       const isBotAutomation = Boolean(automation?.bot)
-      const runFinished =
-        run !== undefined && isFinalAutomationRunStatus(run.status) && !run.terminalPtyId
-      if (!runFinished && (isBotAutomation || underBotHome || hasAnyBotOwnerCreated)) {
-        blockers.push('bot-work-active')
-      }
-      if (isBotAutomation && automation?.workspaceMode === 'new_per_run' && runFinished) {
-        finishedDedicatedBotAutomation = true
+      const needsBotHold = isBotAutomation || underBotHome || hasAnyBotOwnerCreated
+      const runRead = automationIndex.readRun(provenance.automationRunId)
+      if (automationIndex.status === 'unverified' || runRead.status === 'unverified') {
+        if (needsBotHold) {
+          blockers.push('bot-storage-unverified')
+        }
+      } else {
+        const run = runRead.run
+        // Pruned (>100 final runs without a live terminal) or deleted-automation runs have no row;
+        // live terminals, agents, and usage-limit checks still hold active work independently.
+        const runFinished =
+          run === undefined || (isFinalAutomationRunStatus(run.status) && !run.terminalPtyId)
+        if (!runFinished && needsBotHold) {
+          blockers.push('bot-work-active')
+        }
+        if (isBotAutomation && automation?.workspaceMode === 'new_per_run' && runFinished) {
+          finishedDedicatedBotAutomation = true
+        }
       }
     }
   }
@@ -270,6 +297,12 @@ export function evaluateBotWorkspaceEvidence(args: {
     blockers: [...new Set(blockers)],
     qualifiesForBotWorkspace:
       hasDedicatedBotProvenance &&
-      isLosslessBotGitState(input, input.git.merge, summary.branch !== '', args.now)
+      isLosslessBotGitState(
+        input,
+        input.git.merge,
+        summary.branch !== '',
+        hasOpenAgent(summary.agents, args.hasSavedAgent === true, args.orchestrationSnapshot),
+        args.now
+      )
   }
 }

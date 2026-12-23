@@ -214,6 +214,22 @@ describe('markEnvironmentUsed main-thread throttle performance contract', () => 
     expect(countDispatchedCommands('markEnvironmentUsed')).toBe(3)
   })
 
+  it('persists a newly reported platform during the throttle window and coalesces repeats', async () => {
+    const env = await addEnvironmentFromPairingCode(userDataPath, {
+      name: 'Desktop',
+      pairingCode: createPairingCode('desktop')
+    })
+    const usage = { runtimeId: 'rt-1', pairingDeviceToken: PAIRING_DEVICE_TOKEN }
+    await markEnvironmentUsed(userDataPath, env.id, usage)
+    dispatchedRequests.length = 0
+
+    for (let i = 0; i < 3; i++) {
+      await markEnvironmentUsed(userDataPath, env.id, { ...usage, hostPlatform: 'win32' })
+    }
+    expect(countDispatchedCommands('markEnvironmentUsed')).toBe(1)
+    expect((await listEnvironments(userDataPath))[0]?.hostPlatform).toBe('win32')
+  })
+
   it('bypasses throttle when runtimeId or pairedDeviceId changes, then throttles identical follow-ups', async () => {
     const env = await addEnvironmentFromPairingCode(userDataPath, {
       name: 'Identity',
@@ -229,26 +245,51 @@ describe('markEnvironmentUsed main-thread throttle performance contract', () => 
     await markEnvironmentUsed(userDataPath, env.id, { runtimeId: 'rt-2' })
     expect(countDispatchedCommands('markEnvironmentUsed')).toBe(2)
 
-    // Status probe providing pairedDeviceId + pairingDeviceToken within 60s must dispatch immediately.
+    // Status probe providing pairedDeviceId + installationId + pairingDeviceToken within 60s must dispatch immediately.
     await markEnvironmentUsed(userDataPath, env.id, {
       runtimeId: 'rt-2',
       pairedDeviceId: 'device-1',
+      installationId: 'inst-1',
       pairingDeviceToken: PAIRING_DEVICE_TOKEN
     })
     expect(countDispatchedCommands('markEnvironmentUsed')).toBe(3)
 
-    // Repeated calls with same runtimeId or same pairedDeviceId+token stay throttled.
+    // Repeated calls with same runtimeId or same pairedDeviceId/installationId+token stay throttled.
     await markEnvironmentUsed(userDataPath, env.id, { runtimeId: 'rt-2' })
     await markEnvironmentUsed(userDataPath, env.id, {
       runtimeId: 'rt-2',
       pairedDeviceId: 'device-1',
+      installationId: 'inst-1',
       pairingDeviceToken: PAIRING_DEVICE_TOKEN
     })
     expect(countDispatchedCommands('markEnvironmentUsed')).toBe(3)
 
+    // A new installationId with the saved token dispatches immediately, then throttles.
+    const nextInstall = {
+      runtimeId: 'rt-2',
+      pairedDeviceId: 'device-1',
+      installationId: 'inst-2',
+      pairingDeviceToken: PAIRING_DEVICE_TOKEN
+    }
+    await markEnvironmentUsed(userDataPath, env.id, nextInstall)
+    await markEnvironmentUsed(userDataPath, env.id, nextInstall)
+    expect(countDispatchedCommands('markEnvironmentUsed')).toBe(4)
+
     const [stored] = await listEnvironments(userDataPath)
     expect(stored?.runtimeId).toBe('rt-2')
     expect(stored?.pairedDeviceId).toBe('device-1')
+    expect(stored?.installationId).toBe('inst-2')
+
+    // Clearing installationId on revocation (null + saved token) bypasses throttle without extending lastUsedAt freshness.
+    await markEnvironmentUsed(userDataPath, env.id, {
+      installationId: null,
+      pairingDeviceToken: PAIRING_DEVICE_TOKEN,
+      now: Date.now() + 55_000
+    })
+    expect(countDispatchedCommands('markEnvironmentUsed')).toBe(5)
+    expect((await listEnvironments(userDataPath))[0]?.installationId).toBeUndefined()
+    await markEnvironmentUsed(userDataPath, env.id, { now: Date.now() + 65_000 })
+    expect(countDispatchedCommands('markEnvironmentUsed')).toBe(6)
   })
 
   it('releases throttle on failure, clears on delete/re-create, and isolates multiple store paths', async () => {

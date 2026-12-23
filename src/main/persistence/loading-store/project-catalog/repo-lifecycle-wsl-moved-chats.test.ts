@@ -13,6 +13,14 @@ import {
 import { repo, worktreeMeta } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { loadWslMoveFence } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
+  loadWslMovedChatRecord,
+  WSL_MOVED_CHAT_RECORD_FILE
+} from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record'
+import {
+  markWslMovedChatRecordUnreadable,
+  rememberWslMovedChatRecord
+} from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
   closeTrackedTopologyStores,
   emptyTerminalSessionProfile,
   openTopologyStore
@@ -36,8 +44,13 @@ function chatTab(worktreeId: string): Tab {
   }
 }
 
+// A visit entry is what a full removal collects a partition's owner keys from.
 function sessionWith(base: WorkspaceSessionState, worktreeId: string): WorkspaceSessionState {
-  return { ...base, unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] } }
+  return {
+    ...base,
+    unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] },
+    lastVisitedAtByWorktreeId: { [worktreeId]: 1 }
+  }
 }
 
 /** The real profile shape: the local chats in workspaceSession, the host's own tabs in its partition. */
@@ -97,5 +110,113 @@ describe.each([
     expect(store.getRepos()).toEqual([])
     expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
     expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+  })
+})
+
+it("keeps a moved project's chats through the load sweep while the moved-chat record is unreadable", async () => {
+  const dir = await setUp()
+  // A fresh process knows no recorded project until it reads the record, and this one is corrupt.
+  rememberWslMovedChatRecord([])
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const recordDir = mkdtempSync(join(tmpdir(), 'orca-unreadable-moved-record-'))
+  cleanups.push(() => rmSync(recordDir, { recursive: true, force: true }))
+  writeFileSync(join(recordDir, WSL_MOVED_CHAT_RECORD_FILE), '{')
+  await loadWslMovedChatRecord(recordDir)
+
+  const store = await openTopologyStore(dir, profile(false, false))
+
+  expect(store.getWorktreeMeta(MOVED_REPO_WORKTREE_ID)?.displayName).toBe('moved')
+  expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+})
+
+it('keeps the load-time valid repo ids after a later read of the moved-chat record fails', async () => {
+  const store = await openTopologyStore(await setUp(), profile(true))
+
+  markWslMovedChatRecordUnreadable()
+
+  expect(store.getLoadValidRepoIds()?.has('repo-1')).toBe(true)
+})
+
+it("keeps the host's own tabs of a removed row's repo while the moved-chat record is unreadable", async () => {
+  const dir = await setUp()
+  // A recorded project read before the record went bad would still be known; this one never was.
+  rememberWslMovedChatRecord([])
+  markWslMovedChatRecordUnreadable()
+  const store = await openTopologyStore(dir, profile(true))
+
+  store.removeProjectForHost({ id: 'repo-1', executionHostId: 'local' })
+
+  expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+})
+
+it("keeps a row-less moved project's chats from a session write that never named it while the record is unreadable", async () => {
+  const dir = await setUp()
+  rememberWslMovedChatRecord([])
+  markWslMovedChatRecordUnreadable()
+  const store = await openTopologyStore(dir, profile(false))
+  // The renderer listed no moved project, so its hydration dropped the workspace.
+  const written = { ...store.getWorkspaceSession(), unifiedTabs: {} }
+
+  store.setWorkspaceSession(written)
+
+  expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+})
+
+it("keeps the host's own tabs when only the journal names the repo moved", async () => {
+  const dir = await setUp()
+  // A readable record that lags the journal proves nothing about this repo.
+  rememberWslMovedChatRecord([])
+  const store = await openTopologyStore(dir, profile(true))
+
+  store.removeProjectForHost({ id: 'repo-1', executionHostId: 'local' })
+
+  expect(store.getWorkspaceSession(HOST).unifiedTabs?.[HOST_WORKTREE_ID]).toHaveLength(1)
+})
+
+describe('with neither the journal nor the record readable', () => {
+  async function unreadableStore(state: string) {
+    const dir = await setUp({ unreadableJournal: true })
+    rememberWslMovedChatRecord([])
+    markWslMovedChatRecordUnreadable()
+    return openTopologyStore(dir, state)
+  }
+
+  it("keeps a removed repo's local tabs for the next provable sweep", async () => {
+    const plain = 'plain::/home/dev/plain'
+    const state = JSON.parse(profile(false, false))
+    const store = await unreadableStore(
+      JSON.stringify({
+        ...state,
+        repos: [repo('plain', '/home/dev/plain')],
+        workspaceSession: sessionWith(state.workspaceSession, plain)
+      })
+    )
+
+    store.removeProjectForHost({ id: 'plain', executionHostId: 'local' })
+
+    expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toHaveLength(1)
+  })
+
+  it('keeps a WSL workspace a session write omits, and drops an ordinary one', async () => {
+    const plain = 'plain::/home/dev/plain'
+    const state = JSON.parse(profile(false, false))
+    const store = await unreadableStore(
+      JSON.stringify({
+        ...state,
+        workspaceSession: {
+          ...sessionWith(state.workspaceSession, MOVED_REPO_WORKTREE_ID),
+          unifiedTabs: {
+            [MOVED_REPO_WORKTREE_ID]: [chatTab(MOVED_REPO_WORKTREE_ID)],
+            [plain]: [chatTab(plain)]
+          }
+        }
+      })
+    )
+
+    // Hydration dropped both workspaces' tabs; the renderer keeps visit entries wholesale.
+    store.setWorkspaceSession({ ...store.getWorkspaceSession(), unifiedTabs: {} })
+
+    expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
+    expect(store.getWorkspaceSession().unifiedTabs?.[plain]).toBeUndefined()
   })
 })

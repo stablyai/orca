@@ -6,9 +6,8 @@ import type { OrcaRuntimeWithApplyMobileSessionTabNavigation as MobileSessionNav
 import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { OrcaRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import { isAgentLaunchRunningIn } from '../../../agent-launch/agent-launch-pane-attachment'
+import { isAgentLaunchHoldingPane } from '../../../agent-launch/agent-launch-pane-attachment'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -169,7 +168,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       // Serve-created/restored tabs may lack renderer adoption; materialize locally even when phone-only navigation suppresses desktop focus.
       const automatic = isAutomaticTabActivation(opts.intent)
       const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && !automatic) {
+      if (!automatic) {
         // An open during a sleep waits it out, so main's record decides, not a terminal being stopped.
         await this.settleWorktreeTerminalSleep(worktreeId)
       }
@@ -177,7 +176,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(
         (candidate) => candidate.type === 'terminal' && candidate.id === tab.id
       )
-      const session = ORCA_LAYOUT_OWNER_IS_MAIN && this.getWorkspaceSessionForWorktree(worktreeId)
+      const session = this.getWorkspaceSessionForWorktree(worktreeId)
       const shouldMaterializePendingTerminal =
         publicTab?.type === 'terminal' &&
         // A window may still list a slept pane's stopped terminal: main's own record decides.
@@ -186,8 +185,8 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
         (!automatic ||
           (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
             !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
-        // An early launch tab must wait for its launch's own spawn.
-        !isAgentLaunchRunningIn(worktreeId, { kind: 'pane', ...pane }) &&
+        // An early launch tab waits for its launch's own spawn; a failed launch's pane, for a Restart.
+        !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', ...pane }) &&
         (!targetsHost ||
           !windowOwns(worktreeId) ||
           !this.notifier?.focusTerminal ||
@@ -201,23 +200,18 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
           automatic,
           targetsHost,
           targetGroupId,
-          ...(automatic ? {} : { wslUserAct: true as const })
+          ...(automatic ? {} : { wslUserAct: true as const }),
+          // Only a user's open carries the client's saved conversation (#9827).
+          ...(!automatic && opts.resumeHint ? { resumeHint: opts.resumeHint } : {})
         }
         let startupCwdFallback: RuntimeMobileSessionTabActivationResult['startupCwdFallback']
         try {
-          if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-            const started = await this.ensureRestoredPaneStarted(pane, trigger)
-            // An exited window-tab start stays exited: the phone opens the tab, nothing runs again.
-            if (started === null && !this.paneStarter().isSpent(pane)) {
-              throw new Error('tab_not_found')
-            }
-            startupCwdFallback = started?.startupCwdFallback
-          } else {
-            await this.materializePendingMobileSessionTerminal(worktreeId, tab, {
-              ...trigger,
-              sessionId: tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? undefined
-            }).then((created) => (startupCwdFallback = created.startupCwdFallback))
+          const started = await this.ensureRestoredPaneStarted(pane, trigger)
+          // An exited window-tab start stays exited: the phone opens the tab, nothing runs again.
+          if (started === null && !this.paneStarter().isSpent(pane)) {
+            throw new Error('tab_not_found')
           }
+          startupCwdFallback = started?.startupCwdFallback
         } catch (err) {
           if (automatic && isWorktreeTerminalsSleepingError(err)) {
             // The host may sleep this worktree while the probe waits for its spawn lock.

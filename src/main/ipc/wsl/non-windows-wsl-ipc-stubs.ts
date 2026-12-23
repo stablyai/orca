@@ -4,7 +4,6 @@ const NON_WINDOWS_EMPTY_ARRAY_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
   'wslMove:listUnfinished',
   'wslMoveOrchestrator:list',
-  'wslDriveUnc:lastOutcomes',
   'wslDriveUnc:listPendingRendererRewrites',
   'wslDriveProject:mappedDrives'
 ] as const
@@ -13,18 +12,19 @@ const NON_WINDOWS_FALSE_CHANNELS = ['wslMove:isRunning', 'wslMove:cancel'] as co
 const NON_WINDOWS_VOID_CHANNELS = [
   'wslMoveOrchestrator:projectOpened',
   'wslMoveOrchestrator:answerSleptPanes',
-  'wslMoveOrchestrator:sleptPanesReady'
+  'wslMoveOrchestrator:sleptPanesReady',
+  'wslDriveProject:ackRetiredNotices'
 ] as const
 
-const NON_WINDOWS_ALL_CHANNELS = [
+export const NON_WINDOWS_ALL_CHANNELS = [
   ...NON_WINDOWS_EMPTY_ARRAY_CHANNELS,
   ...NON_WINDOWS_FALSE_CHANNELS,
   ...NON_WINDOWS_VOID_CHANNELS,
   'wslMove:recordStoreRewritten',
   'wslMove:preview',
   'wslMove:start',
-  'wslMove:useProjectHereAgain',
   'wslMoveOrchestrator:userAction',
+  'wslMove:distroRegistrations',
   'wslDriveProject:preview',
   'wslDriveProject:convert',
   'wslDriveProject:repairWorktrees',
@@ -60,11 +60,8 @@ export function registerNonWindowsWslIpcStubs(): void {
     outcome: 'refused',
     code: 'wsl_move_unavailable'
   }))
-  ipcMain.handle('wslMove:useProjectHereAgain', () => ({
-    released: false,
-    reason: 'gated-off'
-  }))
   ipcMain.handle('wslMoveOrchestrator:userAction', () => null)
+  ipcMain.handle('wslMove:distroRegistrations', () => null)
   ipcMain.handle('wslDriveProject:preview', () => {
     throw new Error('wsl_drive_project_unavailable')
   })

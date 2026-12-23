@@ -6,7 +6,7 @@ import { lstat, stat, readFile, realpath } from 'node:fs/promises'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { buildWslMarkerLastScript } from './wsl-worktree-marker-script'
+import { buildWslMarkerLastScript, wslArchiveSymlinkMarker } from './wsl-worktree-marker-script'
 import {
   differentCheckoutAtPathError,
   unregisteredFolderRefusal
@@ -20,10 +20,9 @@ import {
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failure'
 import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
-export type LocalWorktreeFilesystemOptions = {
-  wslDistro?: string
-}
+export type LocalWorktreeFilesystemOptions = { wslDistro?: string; recognizeAnnexLink?: boolean }
 
 export type CheckoutMarkerState =
   | { kind: 'absent' }
@@ -71,6 +70,7 @@ async function runWslCommand(
     cwd,
     timeoutMs: WSL_FILE_OPERATION_TIMEOUT_MS
   })
+  signalWslDistroLaunched(distro)
   if (result.timedOut) {
     throw new Error(`WSL filesystem command timed out after ${WSL_FILE_OPERATION_TIMEOUT_MS}ms`)
   }
@@ -225,6 +225,15 @@ export async function readWslCheckoutRootState(
   return { kind: 'directory', ...(identity ? { identity } : {}) }
 }
 
+export async function queryWslWorktreeAdmin(
+  distro: string,
+  paths: string[],
+  script: (...words: string[]) => string
+): Promise<string> {
+  const { prelude, words } = wslGuestShellPaths(paths.map(guestUncPath), 2)
+  return (await runWslCommand(distro, prelude + script(...words))).trimEnd()
+}
+
 export async function readWslCheckoutMarkerState(
   targetPath: string,
   options: LocalWorktreeFilesystemOptions = {}
@@ -238,7 +247,7 @@ export async function readWslCheckoutMarkerState(
     guestCommand(
       targetPath,
       (target) =>
-        `orca_git=${target}/.git; orca_meta=$(LC_ALL=C stat -c '%F#%d:%i#%i' -- "$orca_git") && case "$orca_meta" in 'regular file#'*|'regular empty file#'*) orca_rest=\${orca_meta#*#}; orca_id=\${orca_rest%#*}; orca_ino=\${orca_rest#*#}; orca_line=$(LC_ALL=C head -n 1 "$orca_git") && orca_after=$(LC_ALL=C stat -c '%F#%d:%i' -- "$orca_git") && case "$orca_after" in 'regular file#'*|'regular empty file#'*) [ "\${orca_after#*#}" = "$orca_id" ] && printf 'file:%s\\n%s\\n' "$orca_ino" "$orca_line" || printf 'other\\n' ;; *) printf 'other\\n' ;; esac ;; *) printf 'other\\n' ;; esac`
+        `orca_git=${target}/.git; orca_meta=$(LC_ALL=C stat -c '%F#%d:%i#%i' -- "$orca_git") && case "$orca_meta" in ${options.recognizeAnnexLink ? wslArchiveSymlinkMarker : ''} 'regular file#'*|'regular empty file#'*) orca_rest=\${orca_meta#*#}; orca_id=\${orca_rest%#*}; orca_ino=\${orca_rest#*#}; orca_line=$(LC_ALL=C head -n 1 "$orca_git") && orca_after=$(LC_ALL=C stat -c '%F#%d:%i' -- "$orca_git") && case "$orca_after" in 'regular file#'*|'regular empty file#'*) [ "\${orca_after#*#}" = "$orca_id" ] && printf 'file:%s\\n%s\\n' "$orca_ino" "$orca_line" || printf 'other\\n' ;; *) printf 'other\\n' ;; esac ;; *) printf 'other\\n' ;; esac`
     )
   ).catch((error: unknown) => {
     if (isWslMissingPathError(error)) {

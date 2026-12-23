@@ -1,6 +1,5 @@
 import { settleStructuredLaunchFirstMessageFromJournal } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
@@ -15,6 +14,8 @@ import {
   resetStructuredAgentSessionFencesForTests
 } from './structured-agent-session-send-attempt'
 import {
+  applyStructuredAgentSessionSendDelivery,
+  prepareStructuredAgentSessionSendSlot,
   takeStructuredAgentSessionSendSlot,
   type StructuredAgentSessionCreateSend,
   type StructuredAgentSessionReservedSend,
@@ -42,6 +43,7 @@ import {
   handBackRefused,
   pendingStructuredAgentSessionSendSettlement,
   reservations,
+  resetStructuredAgentSessionUploadTeardownForTests,
   retainUnconfirmed,
   runtimes,
   settleRecorded,
@@ -56,7 +58,7 @@ export { pendingStructuredAgentSessionSendSettlement, stopStructuredAgentSession
 export const retryStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
   reservations.get(clientMessageId)?.retry?.()
 export const dismissStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
-  reservations.get(clientMessageId)?.drop()
+  reservations.get(clientMessageId)?.stop('dismiss')
 
 /** Reserve one chat send; chains behind any in-flight send in FIFO order, and returns null while a hold blocks sends. */
 export function sendStructuredAgentSessionMessage(
@@ -66,15 +68,11 @@ export function sendStructuredAgentSessionMessage(
     const reservation = createSendReservation(
       input.prepareAttachments ? { ...input, uploadState: 'uploading' } : input
     )
-    if (!reservation) {
-      return null
+    if (reservation) {
+      enqueueChainedSend(input, reservation, (controls) =>
+        Object.assign(reservations.get(reservation.clientMessageId) ?? {}, controls)
+      )
     }
-    enqueueChainedSend(input, reservation, (retry) => {
-      const handle = reservations.get(reservation.clientMessageId)
-      if (handle) {
-        handle.retry = retry
-      }
-    })
     return reservation
   }
   const entry = takeStructuredAgentSessionSendSlot(input)
@@ -126,53 +124,46 @@ function createSendReservation(
     }
   }, STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
   const release = (): void => {
+    reservations.get(entry.clientMessageId)?.cancel?.('drop')
     clearTimeout(deadline)
     if (held()) {
       updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, null)
       settleReservation({ outcome: 'dropped' })
     }
   }
+  const failHeld = (notice: string | null, reason?: 'dismiss' | 'stop'): void => {
+    const current = held()
+    if (!current) {
+      return
+    }
+    if (reason) {
+      reservations.get(entry.clientMessageId)?.cancel?.(reason)
+    }
+    clearTimeout(deadline)
+    handBack(current, null)
+    if (notice !== null) {
+      publishStructuredAgentSessionSends(entry.sessionId, { notice })
+    }
+    settleReservation({ outcome: 'returned' })
+  }
   reservations.set(entry.clientMessageId, {
-    stop: () => {
-      const current = held()
-      if (current) {
-        clearTimeout(deadline)
-        handBack(current, null)
-        settleReservation({ outcome: 'returned' })
-      }
-    },
+    stop: (reason = 'stop') => failHeld(null, reason),
     drop: release,
     settlement
   })
   return {
     clientMessageId: entry.clientMessageId,
-    fail: (notice) => {
-      const current = held()
-      if (current) {
-        clearTimeout(deadline)
-        handBack(current, null)
-        publishStructuredAgentSessionSends(entry.sessionId, { notice })
-        settleReservation({ outcome: 'returned' })
-      }
-    },
+    fail: (notice) => failHeld(notice),
     outcome,
     settlement,
     active: () => held() !== undefined,
     legacy: () => clearTimeout(deadline),
-    prepare: (input) => {
-      const current = held()
+    prepare: (input) => prepareStructuredAgentSessionSendSlot(held(), input),
+    send: (target, options) => {
+      const current = dispatching
+        ? undefined
+        : applyStructuredAgentSessionSendDelivery(held(), options)
       if (!current) {
-        return false
-      }
-      updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
-        body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
-        previewUris: (input.attachments ?? []).map((image) => image.previewUri)
-      })
-      return true
-    },
-    send: (target) => {
-      const current = held()
-      if (!current || dispatching) {
         return null
       }
       clearTimeout(deadline)
@@ -291,8 +282,8 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
   for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
     const runtime = runtimes.get(entry.clientMessageId)
     reservations.get(entry.clientMessageId)?.drop()
-    runtime?.abort.abort()
     if (runtime) {
+      runtime.abort.abort()
       runtime.activity.settle(false)
       clearTimeout(runtime.deadline)
       runtimes.delete(entry.clientMessageId)
@@ -305,6 +296,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
 }
 
 export function resetStructuredAgentSessionSendsForTests(): void {
+  resetStructuredAgentSessionUploadTeardownForTests()
   resetStructuredAgentSessionReadOwnersForTests()
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     publishStructuredAgentSessionSends(sessionId, { holds: 0 })

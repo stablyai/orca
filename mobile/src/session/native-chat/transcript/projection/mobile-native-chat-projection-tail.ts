@@ -11,7 +11,6 @@ import {
 import type { MobileNativeChatProjection } from './mobile-native-chat-projection'
 import {
   prepareMobileNativeChatSource,
-  verifiedMobileNativeChatCommands,
   withMobileNativeChatHarness
 } from './mobile-native-chat-projection-sources'
 import {
@@ -60,11 +59,7 @@ export function projectMobileNativeChatTail(
     }
   }
   const sources = new Map(previous.sources)
-  const prepared = prepareMobileNativeChatSource(
-    candidate,
-    verifiedMobileNativeChatCommands(agent),
-    before
-  )
+  const prepared = prepareMobileNativeChatSource(candidate, agent, before)
   // Set before harnessing: a message may name itself as its command parent.
   sources.set(candidate.id, prepared)
   const source = withMobileNativeChatHarness(prepared, sources, agent, before)
@@ -131,16 +126,34 @@ export function projectMobileNativeChatTail(
     input,
     agent,
     sources,
-    images: [
-      ...previous.images.slice(0, previous.images.length - (oldImage ? 1 : 0)),
-      ...(image ? [image] : [])
-    ],
+    images: replaceTail(
+      previous.images,
+      previous.images.length - (oldImage ? 1 : 0),
+      image ? [image] : []
+    ),
     kinds,
-    units: [...previous.units.slice(0, from), ...rebuilt],
+    units: replaceTail(previous.units, from, rebuilt),
     rows: unchanged
       ? previous.rows
-      : [...previous.rows.slice(0, keptRows), ...rebuilt.flatMap((unit) => unit.rows)]
+      : replaceTail(
+          previous.rows,
+          keptRows,
+          rebuilt.flatMap((unit) => unit.rows)
+        )
   }
+}
+
+// Size the dense result up front so appending rows doesn't grow a second copy of the prefix.
+function replaceTail<T>(previous: readonly T[], from: number, tail: readonly T[]): T[] {
+  const end = from + tail.length
+  const next =
+    end > previous.length
+      ? previous.concat(tail.slice(previous.length - from))
+      : previous.slice(0, end)
+  for (let index = 0; index < tail.length; index += 1) {
+    next[from + index] = tail[index]!
+  }
+  return next
 }
 
 const NO_IDS: ReadonlySet<string> = new Set()

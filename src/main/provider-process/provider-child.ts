@@ -22,6 +22,8 @@ export type ProviderChild = Pick<
     readonly writerPid?: number
     /** The launcher's owner-pipe watcher, beside the CLI on the direct path. */
     readonly watcherPid?: number
+    /** Bounded Linux scope discovery before the supervised owner starts. */
+    readonly ownerScopeReady?: Promise<void>
     ready?: Promise<void>
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict
@@ -31,13 +33,27 @@ export type ProviderChild = Pick<
     readonly leaderExited?: boolean
     /** Lost outcome or retirement revokes unvalidated numeric signals without proving exit. */
     readonly numericIdentityRetired?: boolean
+    /** Native POSIX watcher owns bounded refresh-lock protection for this child. */
+    readonly refreshProtected?: boolean
+    /** Synchronously cancel a gated launch before async capture or close waits. */
+    cancelPendingLaunch?: () => boolean
+    /** Route a protected native close intent directly to the watcher. */
+    requestNativeClose?: (intent: 'term-brief' | 'reap') => boolean
+    /** Remaining bounded refresh-lock allowance before fallback signalling. */
+    remainingRefreshMs?: () => number
     /** Detaches an inherited output pipe so surviving descendants never get EPIPE or retain this child. */
     detachInheritedStream?: (stream: 'stdout' | 'stderr') => void
   }
 
 /** The native owner process: a direct child, or one whose launch completes asynchronously. */
 export type ProviderOwnerProcess = Pick<ChildProcess, 'pid' | 'stdout' | 'stderr'> &
-  EventEmitter & { readonly stdio?: readonly (Readable | Writable | null | undefined)[] }
+  EventEmitter & {
+    readonly stdio?: readonly (Readable | Writable | null | undefined)[]
+    /** Bounded owner preparation before the bootstrap deadline starts. */
+    readonly hostColdStartReady?: Promise<void>
+    readonly canceled?: boolean
+    readonly onCanceled?: (listener: () => void) => () => void
+  }
 
 /** True until Node reaps a directly spawned owner, so its pid (and adopted tree) can't be reused yet; unknown otherwise. */
 export function directOwnerUnreaped(owner: ProviderOwnerProcess): boolean | undefined {
