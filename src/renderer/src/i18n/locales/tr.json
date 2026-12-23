@@ -126,7 +126,7 @@
       "noWorkspace": "Açık bir şey yok",
       "fullPageView": "Bu sayfanın kenar çubuğunda satırı yok",
       "archived": "Arşivlenmiş çalışma alanları kenar çubuğunda listelenmez",
-      "botsOff": "Bots kapalı, bu yüzden bu bot listelenmiyor",
+      "botsOff": "Kenar çubuğunda botlar gösterilmediği için bu bot listede görünmüyor",
       "botHidden": "Bu bot duraklatıldı ve Bot seçenekleriyle gizlendi",
       "renameBotPage": "Bir botun veya grubun sayfası bir worktree değildir. Yeniden adlandırmak için satırının menüsündeki Yeniden Adlandır’ı kullanın.",
       "renameUnlisted": "Bu çalışma alanı şu anda kenar çubuğunda listelenmiyor, bu yüzden orada yeniden adlandırılamaz."
@@ -1305,7 +1305,8 @@
         "gitBlameToggleDescription": "Geçerli satırı en son kimin, ne zaman değiştirdiğini görün. Commit'i açmak için tıklayın.",
         "antigravityToggleDescription": "Etkin çalışma alanının abonelik kullanımı.",
         "copilotToggleDescription": "Copilot CLI hesabınızda kalan yapay zekâ kredileri.",
-        "deepseekToggleDescription": "Ön ödemeli API bakiyesi."
+        "deepseekToggleDescription": "Ön ödemeli API bakiyesi.",
+        "mistralVibeToggleDescription": "Vibe CLI üzerinden alınan aylık bütçe."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğundan Orca'ya erişin ve etkinliği kontrol edin.",
@@ -7563,7 +7564,8 @@
             "claudeUseMultiKindTooltip_one": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeUseMultiKindTooltip_other": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeLimitResetsAvailable_one": "{{count}} sıfırlama hakkı kullanılabilir",
-            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir"
+            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir",
+            "mistralVibeUsageMenu": "Mistral Vibe Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -7797,7 +7799,13 @@
                 "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünde değiştirin."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir."
+            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Yenilemek için Vibe’ı çalıştırın",
+                "message": "Orca’nın çalıştığı bilgisayarda bir terminal açıp vibe komutunu çalıştırın. Başlamasını bekleyip kullanımı tekrar sorgulayın."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH sunucusu"
@@ -12963,7 +12971,9 @@
             "deepseekTitle": "DeepSeek bakiyesi",
             "deepseekDescription": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda gösterin.",
             "deepseek": "deepseek",
-            "balance": "bakiye"
+            "balance": "bakiye",
+            "mistralVibeUsage": "Mistral Vibe kullanımı",
+            "mistralVibeUsageDescription": "Aylık Mistral Vibe bütçesini durum çubuğunda göster."
           }
         },
         "auto": {
@@ -14568,7 +14578,7 @@
                   "52f75876be": "Tespit edilen repository'ler için pull request'ler ve commit durumları",
                   "0b5242f8a2": "{{value0}} · Pull request'ler ve commit durumları",
                   "40f678df73": "Azure DevOps kimlik bilgileri yapılandırılmış ancak kimlik doğrulanamadı. Belirteci, API temel URL'sini ve repository izinlerini kontrol edin, ardından ortam değişkenleri değiştiyse Orca'yı yeniden başlatın.",
-                  "7bd345e3f6": "yalnızca Orca API temel URL'sini git remote'undan türetemediğinde.",
+                  "7bd345e3f6": "(Azure DevOps Server’ı kendiniz barındırıyorsanız veya Orca uzak Git deposundan API temel URL’sini belirleyemiyorsa).",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": ". Şunu ayarlayın",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -23869,7 +23879,8 @@
         "exitUnconfirmedFromTerminal": "{{agent}} bu konuşmayı hâlâ bu terminalde yürütüyor. Burada {{agent}} uygulamasından çıkın, ardından bu konuşmayı Oturum Geçmişi bölümünden açın.",
         "terminalChanged": "{{agent}} uygulamasını çalıştıran terminal kapanmadan önce değiştiği için Orca terminali açık bıraktı. Yeniden deneyin.",
         "terminalExitUnproven": "Orca, {{agent}} terminalini kapattı ancak durduğunu doğrulayamadığı için sohbet açılmadı. Ana makine bağlantısını kontrol edin, ardından konuşmayı Oturum Geçmişi bölümünden açın.",
-        "resumeFailed": "{{agent}} sohbette devam edemedi. Bu terminali ve ana makine bağlantısını kontrol edin, ardından yeniden deneyin."
+        "resumeFailed": "{{agent}} sohbette devam edemedi. Bu terminali ve ana makine bağlantısını kontrol edin, ardından yeniden deneyin.",
+        "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
       },
       "state": {
         "loading": {
@@ -25388,6 +25399,7 @@
         "annotate": "Not al",
         "annotateUnavailable": "Bu görsele not çizilemez.",
         "atTime": "{{time}} anında",
+        "copyToRecover": "Notları kopyalayıp güvenli bir yere yapıştırın, ardından kapatmak için “Sil”i seçin.",
         "captureFailed": "Bu kare yakalanamadı. Yeniden denemek için tekrar işaretle.",
         "clear": "Temizle",
         "close": "Kapat",
@@ -25553,6 +25565,9 @@
         "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
         "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
         "seconds": "{{seconds}} sn"
+      },
+      "groupMember": {
+        "sendInRoom": "Mesajları grup sohbetinde gönderin."
       }
     },
     "tab": {
@@ -27390,6 +27405,9 @@
     },
     "pull": {
       "pending": "Pull yapılıyor…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "Ayrıntılı kontrolleri ve yorumları {{provider}} üzerinde görebilirsiniz."
     }
   },
   "sourceControl": {
@@ -28596,6 +28614,26 @@
       "openBrowser": "Tarayıcıyı aç",
       "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler.",
       "googleCode": "Google kodunu girin"
+    },
+    "mistralVibe": {
+      "description": "vibe CLI ile aynı oturum bilgilerini kullanarak aylık Vibe Code bütçenizi gösterir.",
+      "docs": "Vibe CLI belgeleri",
+      "loading": "Yükleniyor…",
+      "signedIn": "Oturum açıldı",
+      "disabled": "Kullanım takibi kapalı. Kullanımı görmek için Mistral Vibe ve ilgili durum çubuğu öğesini etkinleştirin.",
+      "notSignedIn": "Mistral Vibe oturumu açılmadı",
+      "signInHint": "Ana bilgisayarda vibe komutunu çalıştırıp oturum açın veya MISTRAL_API_KEY değerini ayarlayın. Ardından kullanımı yenileyin.",
+      "refresh": "Kullanımı yenile",
+      "monthlyTitle": "Aylık bütçe kullanımı",
+      "resets": "Sıfırlanma zamanı: {{when}}",
+      "searchTitle": "Mistral Vibe Kullanımı",
+      "searchDescription": "vibe CLI oturumu veya MISTRAL_API_KEY ile alınan aylık Vibe Code bütçesi.",
+      "source": {
+        "env": "MISTRAL_API_KEY değişkenindeki API anahtarı",
+        "dotenv": "Vibe .env dosyasındaki API anahtarı",
+        "keyring": "Vibe tarafından sistem anahtarlığına kaydedilen API anahtarı",
+        "oidc": "Tarayıcıdan Vibe oturumu açma"
+      }
     }
   },
   "fileSearch": {
@@ -33497,7 +33535,8 @@
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
         "handOffExpired": "Bu aktarımın süresi dolmuş veya bağlantı zaten kullanılmış. Yeniden deneyin.",
         "tripExpired": "Slack işlemi tamamlanamadı. Daha yeni bir oturum açma işlemi bunun yerini almış olabilir. Yeniden başlayın.",
-        "wrongAccount": "Bu oturum açma işlemi başka bir Orca hesabından başlatıldı. Bu hesaptan Slack ile yeniden oturum açın."
+        "wrongAccount": "Bu oturum açma işlemi başka bir Orca hesabından başlatıldı. Bu hesaptan Slack ile yeniden oturum açın.",
+        "orcaLimit": "Orca şu anda bu Slack çalışma alanına daha fazla bot ekleyemiyor. Yine de yalnızca bu botu bağlayabilirsiniz."
       },
       "howToAsk": "Bir kanalda <code>@{{name}}</code> yazarak bottan bahsedin veya bota doğrudan mesaj gönderin.",
       "handOff": {
@@ -33574,7 +33613,15 @@
       "connect": {
         "linked": "Slack bağlandı."
       },
-      "setupTitle": "Slack'i kur"
+      "setupTitle": "Slack'i kur",
+      "orca": {
+        "only": "Yalnızca {{name}} botunu bağla",
+        "already": "{{workspace}} için Slack’te Orca zaten var. {{name}} botunu eklemek için orada İzin Ver’e basın.",
+        "waitingDetail": "Kurulumu Slack’te tamamlayın. Orca’yı bir yöneticinin onaylaması gerekiyorsa onaydan sonra buraya dönün.",
+        "continue": "Slack’te devam et",
+        "adding": "{{name}} Slack’e ekleniyor…",
+        "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
+      }
     },
     "whoCanAsk": {
       "searching": "Aranıyor…",
@@ -33629,14 +33676,11 @@
     "workspaces": {
       "showMore": "{{count}} tane daha göster",
       "showFewer": "Daha az göster",
-      "moreAgents_one": "{{count}} ajan daha",
-      "moreAgents_other": "{{count}} ajan daha",
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
-      "moreAgents": "{{count}} ajan daha",
       "heading": "Çalışma alanları · {{total}}"
     },
     "connectorSetup": {
@@ -34142,6 +34186,7 @@
       "sortName": "Ad",
       "sortManualDescription": "Sıralamak için botları sürükleyin. Yeni botlar en üste eklenir.",
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
+      "manualSortSwitchDescription": "“Elle” sıralamada botlar bıraktığınız yerde kalır.",
       "hidePaused": "Duraklatılan botları gizle",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
