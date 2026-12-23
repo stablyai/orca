@@ -108,7 +108,8 @@ export function BotItemTitle({
         value={draft}
         maxLength={BOT_ITEM_LIMITS.title}
         readOnly={saving}
-        className="h-[21px] min-w-0 flex-1 text-[15px] font-semibold leading-[21px] md:text-[15px]"
+        style={{ font: 'inherit' }}
+        className="h-[21px] min-w-0 flex-1"
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
           if (!saving) {
