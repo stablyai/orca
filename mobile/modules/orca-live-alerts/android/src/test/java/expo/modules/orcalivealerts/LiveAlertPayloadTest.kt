@@ -30,11 +30,11 @@ class LiveAlertPayloadTest {
     val payload =
       LiveAlertPayload.parse(
         """{"phase":"working","title":"Agent working","text":"","subText":null,"chipText":null,
-           "progressTotal":null,"targetJson":null,"indeterminate":false}"""
+           "progressMax":null,"targetJson":null,"indeterminate":false}"""
       )!!
     assertNull(payload.subText)
     assertNull(payload.chipText)
-    assertNull(payload.progressTotal)
+    assertNull(payload.progressMax)
     assertNull(payload.targetJson)
     assertEquals("", payload.text)
   }

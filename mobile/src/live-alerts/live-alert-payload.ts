@@ -138,8 +138,8 @@ export function buildLivePayload(
     subText: subTextFor(primary, spansHosts(sessionAgents(input)), active.length - 1),
     chipText: liveChip(primary),
     startedAt: input.startedAt,
-    progressFinished: total >= 2 ? total - active.length : null,
-    progressTotal: total >= 2 ? total : null,
+    progress: total >= 2 ? total - active.length : null,
+    progressMax: total >= 2 ? total : null,
     indeterminate: total < 2 && primary.phase === 'working',
     targetJson: JSON.stringify(liveAlertTarget(primary))
   }
@@ -175,8 +175,8 @@ function buildFinishedPayload(
           : chip('liveAlerts.chip.done', CHIP_DONE)
         : null,
     startedAt: input.startedAt,
-    progressFinished: total >= 2 ? total : null,
-    progressTotal: total >= 2 ? total : null,
+    progress: total >= 2 ? total : null,
+    progressMax: total >= 2 ? total : null,
     indeterminate: false,
     targetJson: last ? JSON.stringify(liveAlertTarget(last)) : null
   }
@@ -221,8 +221,8 @@ export function buildDisconnectedPayload(
     subText: null,
     chipText: phase === 'final' ? null : chip('liveAlerts.chip.offline', CHIP_OFFLINE),
     startedAt,
-    progressFinished: null,
-    progressTotal: null,
+    progress: null,
+    progressMax: null,
     indeterminate: false,
     targetJson: null
   }

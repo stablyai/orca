@@ -14,8 +14,8 @@ internal data class LiveAlertPayload(
   val subText: String?,
   val chipText: String?,
   val startedAt: Long,
-  val progressFinished: Int?,
-  val progressTotal: Int?,
+  val progress: Int?,
+  val progressMax: Int?,
   val indeterminate: Boolean,
   val targetJson: String?
 ) {
@@ -49,8 +49,8 @@ internal data class LiveAlertPayload(
             subText = obj.optionalString("subText"),
             chipText = obj.optionalString("chipText"),
             startedAt = obj.optLong("startedAt", System.currentTimeMillis()),
-            progressFinished = obj.optionalInt("progressFinished"),
-            progressTotal = obj.optionalInt("progressTotal"),
+            progress = obj.optionalInt("progress"),
+            progressMax = obj.optionalInt("progressMax"),
             indeterminate = obj.optBoolean("indeterminate", false),
             targetJson = obj.optionalString("targetJson")
           )
@@ -72,8 +72,8 @@ internal data class LiveAlertPayload(
         subText = null,
         chipText = null,
         startedAt = System.currentTimeMillis(),
-        progressFinished = null,
-        progressTotal = null,
+        progress = null,
+        progressMax = null,
         indeterminate = false,
         targetJson = null
       )

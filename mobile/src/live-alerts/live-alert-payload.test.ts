@@ -59,7 +59,7 @@ describe('buildLivePayload', () => {
       subText: 'OpenCode · demo-repo',
       chipText: CHIP_WORKING,
       startedAt: 1000,
-      progressTotal: null,
+      progressMax: null,
       indeterminate: true
     })
     expect(JSON.parse(payload?.targetJson ?? 'null')).toEqual({
@@ -99,8 +99,8 @@ describe('buildLivePayload', () => {
     expect(payload).toMatchObject({
       title: '2 agents working',
       subText: 'OpenCode · demo-repo · +1 more',
-      progressTotal: 2,
-      progressFinished: 0,
+      progressMax: 2,
+      progress: 0,
       indeterminate: false
     })
   })
@@ -127,7 +127,7 @@ describe('buildLivePayload', () => {
     const agents = [agent('a'), agent('b', { phase: 'done' }), agent('c', { phase: 'done' })]
     const payload = buildLivePayload(input(agents))
     expect(payload?.title).toBe('Agent working')
-    expect(payload).toMatchObject({ progressTotal: 3, progressFinished: 2 })
+    expect(payload).toMatchObject({ progressMax: 3, progress: 2 })
   })
 
   it('names the desktop when the session spans several', () => {

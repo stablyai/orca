@@ -47,8 +47,10 @@ export type LiveAlertPayload = {
   /** Status-bar chip text on Android 16+, 7 characters or fewer. */
   chipText: string | null
   startedAt: number
-  progressFinished: number | null
-  progressTotal: number | null
+  /** Finished agents in the session; null until a session has 2+ agents. */
+  progress: number | null
+  /** Session agent total; null until a session has 2+ agents. */
+  progressMax: number | null
   indeterminate: boolean
   targetJson: string | null
 }

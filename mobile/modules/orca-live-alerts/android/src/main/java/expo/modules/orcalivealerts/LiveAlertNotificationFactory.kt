@@ -102,8 +102,8 @@ internal object LiveAlertNotificationFactory {
   // API 36+: a ProgressStyle bar (one segment per session agent) once a session has 2+ agents,
   // else BigText. Older Android: BigText plus the classic progress bar.
   private fun applyStyle(context: Context, builder: Notification.Builder, payload: LiveAlertPayload) {
-    val total = payload.progressTotal
-    val finished = payload.progressFinished ?: 0
+    val total = payload.progressMax
+    val finished = payload.progress ?: 0
     if (Build.VERSION.SDK_INT >= 36 && total != null && total >= 2) {
       // Never indeterminate on a ProgressStyle: it hides the tracker and reads as a stalled card.
       val segment =
@@ -187,9 +187,11 @@ internal object LiveAlertNotificationFactory {
     }
   }
 
+  // A monochrome vector, not the launcher icon: notification_icon.png is pure black on
+  // transparent, and ColorOS 17 renders it as an invisible black glyph on its dark card.
   private fun hideAction(context: Context): Notification.Action =
     Notification.Action.Builder(
-      Icon.createWithResource(context, smallIcon(context)),
+      Icon.createWithResource(context, R.drawable.orca_live_alerts_hide),
       "Hide",
       serviceIntent(context, LiveAgentService.ACTION_HIDE, REQUEST_HIDE)
     ).build()

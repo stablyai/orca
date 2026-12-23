@@ -11,8 +11,12 @@ import android.util.Log
  *
  *   adb shell am broadcast -a expo.modules.orcalivealerts.DEBUG_SHOW \
  *     --es payload '{"phase":"working","title":"Agent working","text":"Running npm test"}'
+ *   adb shell am broadcast -a expo.modules.orcalivealerts.DEBUG_SHOW \
+ *     --es payload '{"phase":"working","title":"Working","text":"npm test","progress":2,"progressMax":5}'
  *   adb shell am broadcast -a expo.modules.orcalivealerts.DEBUG_FINISH --es payload '{"phase":"final",...}'
  *   adb shell am broadcast -a expo.modules.orcalivealerts.DEBUG_SWEEP
+ *
+ * `progress` is finished agents, `progressMax` the session total; both are null for a single agent.
  *
  * This file lives under src/debug, which Gradle merges into debug builds only. The receiver is
  * exported so `adb shell am broadcast` can reach it; its DUMP permission keeps other apps out.

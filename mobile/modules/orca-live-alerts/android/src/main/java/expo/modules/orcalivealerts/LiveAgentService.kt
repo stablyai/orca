@@ -179,7 +179,7 @@ class LiveAgentService : Service() {
       return
     }
     loggedPhase = payload.phase
-    val agents = payload.progressTotal ?: 1
+    val agents = payload.progressMax ?: 1
     if (Build.VERSION.SDK_INT >= 36) {
       val canPost = notificationManager()?.canPostPromotedNotifications()
       val promotable = notification.hasPromotableCharacteristics()
