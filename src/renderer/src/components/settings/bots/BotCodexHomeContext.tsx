@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
@@ -59,6 +60,11 @@ export function BotCodexHomeContext({
   const dirty =
     windowText !== String(current?.window ?? '') || compactText !== String(current?.compact ?? '')
   const invalid = dirty && !parsed.success
+  const errorId = useId()
+  const invalidField = (field: 'window' | 'compact') => {
+    const error = invalid && parsed.error.issues.some((issue) => issue.path[0] === field)
+    return { 'aria-invalid': error, 'aria-describedby': error ? errorId : undefined }
+  }
   const submit = async (value: CodexHomeContext | null) => {
     setSaving(true)
     setFailed(false)
@@ -78,7 +84,7 @@ export function BotCodexHomeContext({
       title={t('settings.bots.codexHomeTitle', 'Codex Home Chat')}
       className="mt-4"
     >
-      <div className="space-y-3 px-3 py-2.5 text-xs">
+      <div className="space-y-3 px-3 py-2.5 text-settings-detail">
         <p className="leading-4 text-muted-foreground">
           {model
             ? t(
@@ -100,32 +106,32 @@ export function BotCodexHomeContext({
         )}
         {model && (
           <>
-            <label className="block space-y-1">
+            <Label className="block space-y-1 leading-5">
               <span>{t('settings.bots.codexHomeWindow', 'Context window (tokens)')}</span>
               <Input
                 density="compact"
                 inputMode="numeric"
                 value={windowText}
                 disabled={saving}
-                aria-invalid={invalid}
+                {...invalidField('window')}
                 placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
                 onChange={(event) => setWindowText(event.target.value)}
               />
-            </label>
-            <label className="block space-y-1">
+            </Label>
+            <Label className="block space-y-1 leading-5">
               <span>{t('settings.bots.codexHomeCompact', 'Auto-compact at (optional)')}</span>
               <Input
                 density="compact"
                 inputMode="numeric"
                 value={compactText}
                 disabled={saving}
-                aria-invalid={invalid}
+                {...invalidField('compact')}
                 placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
                 onChange={(event) => setCompactText(event.target.value)}
               />
-            </label>
+            </Label>
             {invalid && (
-              <p role="alert" className="text-destructive">
+              <p id={errorId} role="alert" className="text-destructive">
                 {t(
                   'settings.bots.codexHomeInvalid',
                   'Enter 32,768–2,000,000 tokens. The optional threshold must be at least 16,384 and below the window.'

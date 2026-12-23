@@ -1,3 +1,4 @@
+import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { CodexHomeContext } from '../../../../shared/bots/bot-codex-home-context'
 // What a bot's Codex chat adds to a structured launch.
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -5,13 +6,17 @@ import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-serve
 
 export type CodexHomeState = Pick<
   CodexBotLaunchOptions,
-  'readOnly' | 'ephemeral' | 'homeContext' | 'readHomeContext'
+  'readOnly' | 'ephemeral' | 'readHomeContext'
 > & {
+  requestedHomeContext?: CodexHomeContext
+  codexHomeAttempt?: AgentSessionProviderHandleLink['codexHomeAttempt']
+  homeLaunchModel?: string
   homeContextModel?: string
   homeContextStale?: boolean
 }
 
 export type CodexBotLaunchOptions = {
+  previousHomeContext?: AgentSessionProviderHandleLink['codexHomeAttempt']
   homeContext?: CodexHomeContext
   readHomeContext?: () => CodexHomeContext | undefined
   /** Given to a new thread only: a resumed one keeps those it started with. */

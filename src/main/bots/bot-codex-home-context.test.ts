@@ -7,6 +7,18 @@ it('requires both the owning workspace and the owner Home, excluding delegated w
   const context = { model: 'example', window: 200000 }
   const bot = makeTestBot({
     chatSessionId: 'home',
+    shares: [
+      {
+        kind: 'account',
+        shareId: 'share',
+        accountId: 'guest',
+        name: 'Guest',
+        email: 'guest@example.org',
+        addedAt: 1,
+        acceptedAt: 2,
+        homeSessionId: 'guest-home'
+      }
+    ],
     launch: { model: 'example' },
     codexHomeContext: context
   })
@@ -27,6 +39,7 @@ it('requires both the owning workspace and the owner Home, excluding delegated w
     )
   expect(limits('home')).toEqual(context)
   expect(limits('home', 'w2')).toBeUndefined()
+  expect(limits('guest-home')).toBeUndefined()
   expect(limits('side')).toBeUndefined()
   expect(limits('home', 'w1', true)).toBeUndefined()
 })

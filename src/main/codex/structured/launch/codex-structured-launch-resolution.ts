@@ -295,7 +295,7 @@ export function codexStructuredLaunchPart(
           ? {}
           : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
         ...(model ? { model } : {}),
-        ...(homeContext ? { homeContext } : {}),
+        ...(homeContext ? { homeContext, previousHomeContext: head?.codexHomeAttempt } : {}),
         ...(readHomeContext ? { readHomeContext } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),

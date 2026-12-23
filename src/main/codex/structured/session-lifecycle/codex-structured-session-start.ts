@@ -292,6 +292,7 @@ export async function openCodexStructuredSession(
   return {
     link: codexProviderHandleLink({
       threadId,
+      codexHomeAttempt: state.codexHomeAttempt,
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }

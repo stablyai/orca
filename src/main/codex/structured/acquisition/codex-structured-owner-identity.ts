@@ -72,6 +72,7 @@ type CodexProviderHandleLinkInput = {
   linkId?: string
   observedAt: number
   codexRolloutSuffix?: string
+  codexHomeAttempt?: AgentSessionProviderHandleLink['codexHomeAttempt']
 } & (
   | { origin?: 'adopted'; resumed: boolean; supersedesThreadId?: never }
   /** Only a newly created thread can supersede an unsaved predecessor. */
@@ -87,6 +88,7 @@ export function codexProviderHandleLink(
     origin: input.origin ?? (input.resumed ? 'resumed' : 'created'),
     mintedAtFence: input.fence,
     observedAt: input.observedAt,
+    ...(input.codexHomeAttempt ? { codexHomeAttempt: input.codexHomeAttempt } : {}),
     ...(input.codexRolloutSuffix ? { codexRolloutSuffix: input.codexRolloutSuffix } : {}),
     ...(input.supersedesThreadId
       ? {

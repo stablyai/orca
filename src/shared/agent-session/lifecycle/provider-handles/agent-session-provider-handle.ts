@@ -61,6 +61,11 @@ export type AgentSessionProviderHandleLink = {
   mintedAtFence: number
   observedAt: number
   codexRolloutSuffix?: string
+  codexHomeAttempt?: {
+    stamp: string
+    relayId?: string
+    outcome: 'accepted' | 'retry' | 'default'
+  }
   /** Key of the link a fork was seeded from. Only set when `origin` is `forked`. */
   forkedFromKey?: string
   /** Key of the unsaved creation this creation replaced. Only set when `origin` is `created`. */

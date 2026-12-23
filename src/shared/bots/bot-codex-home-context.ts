@@ -8,7 +8,9 @@ export const CodexHomeContextSchema = lazyZodSchema(() =>
       window: z.number().int().min(32768).max(2000000),
       compact: z.number().int().min(16384).optional()
     })
-    .refine(({ window, compact }) => compact === undefined || compact < window)
+    .refine(({ window, compact }) => compact === undefined || compact < window, {
+      path: ['compact']
+    })
 )
 
 export type CodexHomeContext = z.infer<typeof CodexHomeContextSchema>

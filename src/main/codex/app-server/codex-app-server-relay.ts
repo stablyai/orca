@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { codexHomeStamp } from './codex-home-stamp'
 import type { CodexHomeContext } from '../../../shared/bots/bot-codex-home-context'
 import {
   launchRelayedProviderProcess,
@@ -185,10 +185,7 @@ export function codexLaunchToolsKey(
   if (!homeContext) {
     return key
   }
-  const { model, window, compact } = homeContext
-  const stamp = createHash('sha256')
-    .update(JSON.stringify([model, window, compact]))
-    .digest('hex')
+  const stamp = codexHomeStamp(homeContext)
   return key.then((value) => `${value}:home-context-${stamp}`)
 }
 

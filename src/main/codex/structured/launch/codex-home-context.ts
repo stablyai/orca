@@ -1,3 +1,4 @@
+import { codexHomeStamp } from '../../app-server/codex-home-stamp'
 import { openCodexThreadFitted } from './codex-bot-tools-fit'
 import type { CodexHomeState } from './codex-bot-launch-options'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
@@ -17,10 +18,10 @@ export function sameHomeContext(a?: CodexHomeContext, b?: CodexHomeContext): boo
   return a?.model === b?.model && a?.window === b?.window && a?.compact === b?.compact
 }
 
-export async function withCodexHomeContext(
+async function withCodexHomeContext(
   connection: Pick<CodexAppServerConnection, 'request' | 'relay'>,
   launch: CodexStructuredLaunch
-): Promise<CodexStructuredLaunch> {
+): Promise<CodexStructuredLaunch | null> {
   const limits = contextForModel(launch.homeContext, launch.model)
   if (!limits || launch.readOnly || connection.relay?.reattached || connection.relay?.rebuilt) {
     return launch
@@ -58,16 +59,15 @@ export async function withCodexHomeContext(
       }
     }
   } catch {
-    return launch
+    return null
   }
 }
 
 export function staleHomeTurn(host: CodexHomeState, model?: string): boolean {
   return (
     host.homeContextStale === true ||
-    (host.homeContextModel !== undefined &&
-      (host.homeContextModel !== model ||
-        !sameHomeContext(host.homeContext, host.readHomeContext?.())))
+    (host.homeContextModel !== undefined && host.homeContextModel !== model) ||
+    !sameHomeContext(host.requestedHomeContext, contextForModel(host.readHomeContext?.(), model))
   )
 }
 
@@ -81,7 +81,7 @@ export function homeModelRestart(
     }
     const model =
       executionOptions?.model ?? session.options.get('model') ?? session.reportedOptions.model
-    return !sameHomeContext(session.homeContext, contextForModel(session.readHomeContext(), model))
+    return session.codexHomeAttempt?.outcome === 'retry' || staleHomeTurn(session, model)
   }
 }
 
@@ -94,30 +94,57 @@ export async function openHomeAwareThread(
   current: () => void
 ) {
   const state: CodexHomeState = {}
-  if (launch.readHomeContext) {
+  const relay = connection.relay
+  const kept = relay?.reattached || relay?.rebuilt
+  const requested = contextForModel(launch.homeContext, launch.model)
+  const limited = await withCodexHomeContext(connection, launch)
+  current()
+  if (launch.readHomeContext && !launch.readOnly) {
+    state.homeLaunchModel = launch.model
     state.readHomeContext = launch.readHomeContext
-    state.homeContext = contextForModel(launch.homeContext, launch.model)
-    const relay = connection.relay
-    if (relay?.reattached || relay?.rebuilt) {
-      state.homeContextStale = relay.homeContextChanged ?? !!state.homeContext
-      if (!state.homeContextStale && state.homeContext) {
-        state.homeContextModel = state.homeContext.model
+    state.requestedHomeContext = requested
+    if (kept) {
+      state.homeContextStale = relay.homeContextChanged ?? !!requested
+    }
+    if (requested) {
+      const stamp = codexHomeStamp(requested)
+      const previous = launch.previousHomeContext
+      const matching = previous?.stamp === stamp ? previous : undefined
+      if (kept) {
+        // The relay's launch note records intent before Codex has seen the configuration.
+        if (!state.homeContextStale && relay.relayId && matching?.relayId === relay.relayId) {
+          state.codexHomeAttempt = matching
+          if (matching.outcome === 'accepted') {
+            state.homeContextModel = requested.model
+          }
+        } else {
+          state.homeContextStale = true
+        }
+      } else {
+        state.codexHomeAttempt = {
+          stamp,
+          relayId: relay?.relayId,
+          outcome:
+            limited === null && matching?.outcome !== 'retry' && matching?.outcome !== 'default'
+              ? 'retry'
+              : 'default'
+        }
       }
     }
   }
-  const limited = await withCodexHomeContext(connection, launch)
-  current()
   const resumeEvidence = { archived: false }
   const open = (settings: CodexStructuredLaunch) =>
     openCodexThreadFitted(connection, { ...settings, resumeEvidence }, options, log)
   try {
-    const opened = await open(limited)
-    if (limited !== launch) {
+    const opened = await open(limited ?? launch)
+    if (limited && limited !== launch && state.codexHomeAttempt) {
+      state.codexHomeAttempt.outcome = 'accepted'
       state.homeContextModel = launch.model
     }
     return { opened, state }
   } catch (error) {
     if (
+      !limited ||
       limited === launch ||
       !isCodexAppServerRequestError(error) ||
       !['thread/start', 'thread/resume'].includes(error.method) ||

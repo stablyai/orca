@@ -1,4 +1,4 @@
-import { sameHomeContext } from './codex-home-context'
+import { staleHomeTurn } from './codex-home-context'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -146,8 +146,7 @@ export async function codexSessionLaunchOutgrown(
     return undefined
   }
   const changed =
-    session.homeContextStale ||
-    (session.homeContext && !sameHomeContext(session.homeContext, session.readHomeContext?.()))
+    session.codexHomeAttempt?.outcome === 'retry' || staleHomeTurn(session, session.homeLaunchModel)
   const relay = await session.connection.relay?.launchOutgrown?.(outdated || Boolean(changed), owes)
   if (relay !== undefined) {
     return relay
