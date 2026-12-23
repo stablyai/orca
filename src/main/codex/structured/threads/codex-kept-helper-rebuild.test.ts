@@ -124,7 +124,7 @@ it("rebuilds a helper's commands that ended while no app was attached onto their
   expect(last.some((item) => JSON.stringify(item.body).includes('its result'))).toBe(true)
 })
 
-it('keeps a restored helper reply with the retry when both turns started in the same second', async () => {
+it('reattaches a saved retry’s helper after restart when both turns started in the same second', async () => {
   const c = await chat({ now: (STARTED_AT + 10) * 1000 })
   const turn = { itemsView: 'full', startedAt: STARTED_AT }
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
@@ -134,17 +134,20 @@ it('keeps a restored helper reply with the retry when both turns started in the 
     content: [{ type: 'text', text: 'Check this' }]
   })
   const spawn = spawnOf(THREAD, 'helper').item
-  await c.open(
-    [
-      { ...turn, id: 'failed', status: 'failed', items: [prompt('first')] },
-      { ...turn, id: 'retry', status: 'completed', items: [prompt('second'), spawn] }
-    ],
-    {
+  const turns = [
+    { ...turn, id: 'failed', status: 'failed', items: [prompt('first')] },
+    { ...turn, id: 'retry', status: 'completed', items: [prompt('second'), spawn] }
+  ]
+  const reopen = () =>
+    c.open(turns, {
       liveTurns: true,
       onTurnIds: (turnIds, turnStarts) => Object.assign(leads, { turnIds, turnStarts }),
       onSpawn: (child, turnId, item) => leads.spawned.set(child, { threadId: THREAD, turnId, item })
-    }
-  )
+    })
+  await reopen()
+  leads.spawned.clear()
+  await c.reopen()
+  await reopen()
   await rebuildKeptCodexHelpers({
     connection: { request: async () => ({ data: [], nextCursor: null }) },
     sessionId: SESSION,

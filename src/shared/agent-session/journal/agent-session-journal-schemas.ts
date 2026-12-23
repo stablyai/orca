@@ -171,6 +171,8 @@ const TurnLifecycleFields = {
   durationMs: z.number().finite().nonnegative().optional()
 }
 
+const CodexSpawn = z.object({ id: z.string().min(1), label: z.string().nullable() })
+
 const KnownItemBody = z.discriminatedUnion('kind', [
   MessageBody,
   z.object({
@@ -263,6 +265,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     steered: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional(),
+    codexSpawnedHelpers: z.array(CodexSpawn).optional(),
     originTurnItemId: z.string().min(1).optional()
   }),
   ...BOT_JOURNAL_ITEM_BODIES

@@ -14,6 +14,7 @@ import {
   continuedOutsideNotice,
   runHistoryCatchUp
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { HistoryCatchUpImportFull } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { createCodexHistoryImportPlan } from '../../history/journal-views/codex-history-import-plan'
@@ -30,7 +31,7 @@ import {
   type StructuredHistoryInvocationOwner
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
-import { readCodexSubagentAnnouncements } from '../background-work/codex-subagent-activity'
+import { announceSpawns, spawnOf } from './codex-kept-spawns'
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
 export async function catchUpCodexThread(input: {
@@ -64,6 +65,10 @@ export async function catchUpCodexThread(input: {
     providerIdentity: AgentJournalItemIdentity
   ) => void | Promise<void>
 }): Promise<boolean> {
+  const { threadId } = input
+  const rebuild = input.onSpawn !== undefined
+  const cards = input.onHelperCards !== undefined
+  const isHelper = input.helper !== undefined
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -74,13 +79,7 @@ export async function catchUpCodexThread(input: {
     timeoutMs: input.timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
     readView: (history, signal) =>
-      readCodexHistoryJournalView(
-        history,
-        input.threadId,
-        signal,
-        input.helper !== undefined,
-        input.onHelperCards !== undefined
-      ),
+      readCodexHistoryJournalView(history, threadId, signal, isHelper, cards, rebuild),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn }) => {
       const view = await readView()
       if (view.workingHelpers) {
@@ -92,10 +91,17 @@ export async function catchUpCodexThread(input: {
       }
       const read = {
         connection: input.connection,
-        threadId: input.threadId,
+        threadId,
         signal,
         deadline,
-        check
+        check,
+        // A committed prefix can outlive the open that would have claimed its helpers.
+        onSavedTurn: (turnId: string) => {
+          staging.completeTurn()
+          for (const { id, label } of view.spawns?.get(turnId) ?? []) {
+            input.onSpawn?.(id, turnId, spawnOf(threadId, id, label).item)
+          }
+        }
       }
       const unresolved = new Set(view.unresolvedIds)
       const settle = async (id: string, identity: AgentJournalItemIdentity) => {
@@ -123,7 +129,7 @@ export async function catchUpCodexThread(input: {
             continue
           }
           const providerIdentity = codexItemIdentity({
-            threadId: input.threadId,
+            threadId,
             turnId: turn.id,
             item,
             ordinals,
@@ -172,7 +178,10 @@ export async function catchUpCodexThread(input: {
         !input.helper &&
         (settled || history.cursor().sequence !== view.physicalCursor.sequence)
       ) {
-        Object.assign(view, await readCodexHistoryJournalView(history, input.threadId, signal))
+        Object.assign(
+          view,
+          await readCodexHistoryJournalView(history, threadId, signal, false, false, rebuild)
+        )
       }
       // A helper spawned with its parent's context lists the parent's turns too: they aren't its own.
       if (input.helper?.inherited?.size) {
@@ -180,7 +189,7 @@ export async function catchUpCodexThread(input: {
       }
       const expectedCursor = view.physicalCursor
       const missing = paginate
-        ? await discoverCodexHistory(read, view, input.helper !== undefined)
+        ? await discoverCodexHistory(read, view, isHelper)
         : {
             pages: [],
             order: [...seen],
@@ -191,7 +200,7 @@ export async function catchUpCodexThread(input: {
       input.onTurnIds?.(turnIds, missing.starts)
       const staging = createCodexHistoryImportPlan({
         sessionId: input.sessionId,
-        threadId: input.threadId,
+        threadId,
         epoch: history.cursor().epoch,
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
@@ -234,7 +243,7 @@ export async function catchUpCodexThread(input: {
         const skipped = input.helper
           ? (turn: Record<string, unknown>) => {
               if (selectCodexHistoryTurn(turn, view)) {
-                announceSpawns(turn, input.threadId, input.onSpawn)
+                announceSpawns(turn, threadId, input.onSpawn)
               }
             }
           : undefined
@@ -255,6 +264,12 @@ export async function catchUpCodexThread(input: {
           await yieldTurn()
         }
         return await staging.finish(expectedCursor, input.assertCurrent)
+      } catch (error) {
+        if (isHelper || !(error instanceof HistoryCatchUpImportFull)) {
+          throw error
+        }
+        // A later open skips these complete turns. Helpers have no turn markers to resume from.
+        return await staging.finish(expectedCursor, input.assertCurrent)
       } finally {
         staging.dispose()
       }
@@ -264,22 +279,6 @@ export async function catchUpCodexThread(input: {
     input.assertCurrent?.()
   }
   return outcome !== 'skipped'
-}
-
-/** The helpers a turn spawned, without restoring it. */
-function announceSpawns(
-  turn: Record<string, unknown>,
-  threadId: string,
-  onSpawn: CodexCatchUpInput['onSpawn']
-): void {
-  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
-    const item = readCodexThreadItem(raw)
-    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
-      if (announcement.spawned) {
-        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
-      }
-    }
-  }
 }
 
 type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]

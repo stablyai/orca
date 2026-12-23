@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import {
   createHistoryCatchUpBatch,
+  HistoryCatchUpImportFull,
   HISTORY_CATCH_UP_MAX_BYTES,
   HISTORY_CATCH_UP_MAX_OPERATIONS,
   type ExpectedHistoryItem,
@@ -26,7 +27,10 @@ const tooLarge = (error: unknown): boolean =>
  * An import past one commit's bound, split into commits that each stay inside it and land in
  * order. `seed` stages what every commit needs first (the items the import's rows depend on).
  */
-export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
+export function createHistoryCatchUpBatches(
+  seed: (batch: Batch) => void,
+  options?: { resumableGroups: true }
+) {
   const batches: Batch[] = []
   let seeded = 0
   const open = (): Batch => {
@@ -75,7 +79,14 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
       anchors: readonly ExpectedHistoryItem[] = []
     ) => {
       if (entries.length || anchors.length) {
-        stage((batch) => batch.pushGroup(entries, anchors), entries.length + anchors.length)
+        const count = entries.length + anchors.length
+        if (options?.resumableGroups && staged + count > HISTORY_CATCH_UP_MAX_IMPORT_ROWS) {
+          throw new HistoryCatchUpImportFull('history-import-full')
+        }
+        const remaining = options?.resumableGroups
+          ? HISTORY_CATCH_UP_MAX_IMPORT_BYTES - total()
+          : undefined
+        stage((batch) => batch.pushGroup(entries, anchors, remaining), count)
       }
       return batches.length - 1
     },

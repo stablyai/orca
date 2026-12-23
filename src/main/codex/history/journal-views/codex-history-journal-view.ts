@@ -1,4 +1,7 @@
-import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalPosition,
+  AgentJournalTurnLifecycle
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
@@ -14,6 +17,7 @@ export type CodexHistoryJournalView = {
   /** Provider turns represented by saved rows or native receipts. */
   known: ReadonlySet<string>
   terminal?: ReadonlySet<string>
+  spawns?: ReadonlyMap<string, NonNullable<AgentJournalTurnLifecycle['codexSpawnedHelpers']>>
   assistants?: ReadonlySet<string>
   /** Turns with a tool row still saved as running: a later read may hold its end (a background
    *  command that finished while no app watched), so they are read again. */
@@ -45,11 +49,12 @@ export async function readCodexHistoryJournalView(
   threadId: string,
   signal: AbortSignal,
   helper = false,
-  helperCards = false
+  helperCards = false,
+  savedSpawns = false
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
   return captureHistoryCatchUpView(
     journal,
-    () => journal.reads.codexHistory({ threadId, helper, helperCards }, signal),
+    () => journal.reads.codexHistory({ threadId, helper, helperCards, savedSpawns }, signal),
     signal
   )
 }

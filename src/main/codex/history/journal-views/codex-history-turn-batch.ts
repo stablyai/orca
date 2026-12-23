@@ -1,16 +1,22 @@
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'
 import {
   HISTORY_CATCH_UP_MAX_OPERATIONS,
   type ExpectedHistoryItem,
   type HistoryCatchUpBatchEntry
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import {
-  createHistoryCatchUpBatches,
-  HISTORY_CATCH_UP_MAX_IMPORT_ROWS
-} from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import { createHistoryCatchUpBatches } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { HistoryAnchor } from './codex-history-source-facts'
 
-export function createCodexHistoryTurnBatch() {
-  const batches = createHistoryCatchUpBatches(() => {})
+export function createCodexHistoryTurnBatch(input: {
+  epoch: string
+  threadId: string
+  subagentExecutions?: CodexSubagentExecutions
+}) {
+  const registrations: [string, string | null][] = []
+  const helperEnds: number[] = []
+  const turnIds: string[] = []
+  const batches = createHistoryCatchUpBatches(() => {}, { resumableGroups: true })
   const expected = new Set<string>()
   const dependencies = new Map<string, HistoryAnchor>()
   const writes = new Set<string>()
@@ -27,8 +33,8 @@ export function createCodexHistoryTurnBatch() {
     entries.length = 0
   }
   return {
-    get size() {
-      return batches.size
+    register(id: string, label: string | null) {
+      registrations.push([id, label])
     },
     require,
     append(
@@ -50,7 +56,7 @@ export function createCodexHistoryTurnBatch() {
       }
       writes.add(key)
     },
-    completeTurn() {
+    completeTurn(turnId: string) {
       const anchors: ExpectedHistoryItem[] = []
       for (const [checked, anchor] of dependencies) {
         if (!writes.has(anchor.key) && !expected.has(checked)) {
@@ -62,16 +68,41 @@ export function createCodexHistoryTurnBatch() {
           expected.add(checked)
         }
       }
-      if (batches.size + entries.length + anchors.length > HISTORY_CATCH_UP_MAX_IMPORT_ROWS) {
-        throw new Error('too-large')
-      }
       const index = batches.pushGroup(entries, anchors)
 
-      const changed = entries.length > 0
+      helperEnds[index] = registrations.length
+      if (entries.length) {
+        turnIds.push(turnId)
+      }
       resetTurn()
-      return { index, changed }
     },
-    finish: batches.finish,
+    async finish(expectedCursor?: AgentJournalCursor, assertCurrent?: () => void) {
+      if (!batches.size && !registrations.length) {
+        return null
+      }
+      const plans = await batches.finish('codex-history-import', [
+        input.epoch,
+        input.threadId,
+        turnIds
+      ])
+      return plans.map((plan, index) => ({
+        ...plan,
+        ...(index ? { followPreviousCommit: true as const } : { expectedCursor }),
+        // A batch may commit after the catch-up deadline, or before a later batch loses its cursor.
+        onCommitted: () => {
+          try {
+            assertCurrent?.()
+          } catch {
+            return
+          }
+          const end = helperEnds[index] ?? 0
+          for (let i = helperEnds[index - 1] ?? 0; i < end; i++) {
+            const [id, label] = registrations[i]!
+            input.subagentExecutions?.register(id, label)
+          }
+        }
+      }))
+    },
     clear() {
       resetTurn()
       expected.clear()

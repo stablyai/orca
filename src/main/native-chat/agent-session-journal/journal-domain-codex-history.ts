@@ -11,7 +11,12 @@ import type { CodexHistoryJournalView } from '../../codex/history/journal-views/
 import type { JournalSqlScope } from './journal-sql-scope'
 import { readJournalDomainEntity } from './journal-domain-entity-read'
 
-export type CodexHistoryRead = { threadId: string; helper: boolean; helperCards: boolean }
+export type CodexHistoryRead = {
+  threadId: string
+  helper: boolean
+  helperCards: boolean
+  savedSpawns?: boolean
+}
 
 function cards({ db, prefix }: JournalSqlScope) {
   const workingHelpers = new Map<string, string | null>()
@@ -54,7 +59,7 @@ const candidates = `SELECT rowid FROM journal_items INDEXED BY journal_items_cod
 
 export function readJournalDomainCodexHistory(
   scope: JournalSqlScope,
-  { threadId, helper, helperCards }: CodexHistoryRead
+  { threadId, helper, helperCards, savedSpawns }: CodexHistoryRead
 ): CodexHistoryJournalView {
   const { db, prefix, epoch } = scope
   const presence = readJournalDomainEntity(scope, { kind: 'has-items' })
@@ -68,6 +73,7 @@ export function readJournalDomainCodexHistory(
   const known = new Set<string>()
   const nativePromptKeys = new Set<string>()
   const lifecycles = new Set<string>()
+  const spawns = new Map<string, { id: string; label: string | null }[]>()
   const assistants = new Set<string>()
   /** Running tool rows' turn rows (a command's own key names its item, its scope its turn). */
   const openScopes = new Set<string>()
@@ -87,6 +93,11 @@ export function readJournalDomainCodexHistory(
     }
   }
 
+  const claimed =
+    savedSpawns && !helper
+      ? db.prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_producer_attempt
+        WHERE ${visible} AND producer_agent_id=? LIMIT 1`)
+      : null
   const source = helper
     ? `INDEXED BY journal_items_producer_attempt WHERE ${visible} AND producer_agent_id=?`
     : `WHERE rowid IN (${candidates}) AND root=1`
@@ -98,6 +109,7 @@ export function readJournalDomainCodexHistory(
     lifecycle_state,codex_turn_id,codex_thread_id,
     CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.presentation') GLOB 'continued-outside*' END AS outside,
     CASE WHEN kind='turn' THEN json_extract(payload_json,'$.body.providerTurnId') END AS provider_turn,
+    ${claimed ? "CASE WHEN kind='turn' THEN json_extract(payload_json,'$.body.codexSpawnedHelpers') END AS spawned," : ''}
     CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.providerFrame.provider')='codex'
     AND json_extract(payload_json,'$.body.providerFrame.kind')='item:dynamicToolCall' END AS dynamic
     FROM journal_items ${source} AND kind IN ('message','tool-call','diff','approval','question','status','turn')
@@ -148,6 +160,13 @@ export function readJournalDomainCodexHistory(
     }
     if (row.kind === 'turn') {
       turnOfRow.set(itemId, turnId)
+      if (claimed && typeof row.spawned === 'string') {
+        const children: { id: string; label: string | null }[] = JSON.parse(row.spawned)
+        const missing = children.filter(({ id }) => !claimed.get(...prefix, id))
+        if (missing.length) {
+          spawns.set(turnId, missing)
+        }
+      }
     }
     if (
       row.turn_id !== null &&
@@ -246,6 +265,7 @@ export function readJournalDomainCodexHistory(
     unresolvedIds,
     known,
     terminal: lifecycles,
+    spawns,
     assistants,
     openTools: new Set([
       ...refreshTurns,

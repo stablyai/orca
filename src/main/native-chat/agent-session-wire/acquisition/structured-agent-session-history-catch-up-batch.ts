@@ -9,6 +9,8 @@ export const HISTORY_CATCH_UP_MAX_BYTES = 16 * 1024 * 1024
 // Reserve finish() JSON wrapper, settlementId, 512-byte reservation margin, and publication byte.
 const HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES = 1_024
 
+export class HistoryCatchUpImportFull extends Error {}
+
 export type ExpectedHistoryItem = {
   key: string
   canonicalItemId: string
@@ -106,7 +108,8 @@ export function createHistoryCatchUpBatch() {
     /** Stage entries together so an interrupted multi-batch import never splits required pairs. */
     pushGroup(
       entries: readonly HistoryCatchUpBatchEntry[],
-      anchors: readonly ExpectedHistoryItem[] = []
+      anchors: readonly ExpectedHistoryItem[] = [],
+      remainingBytes = Infinity
     ) {
       const prepared = entries.map((entry) => {
         const key = agentJournalItemKey(entry.mutation.identity)
@@ -123,6 +126,9 @@ export function createHistoryCatchUpBatch() {
       const addedBytes =
         prepared.reduce((total, entry) => total + entry.cost, 0) +
         checks.reduce((total, text) => total + measure(text).cost, 0)
+      if (addedBytes > remainingBytes) {
+        throw new HistoryCatchUpImportFull('history-import-full')
+      }
       if (!fits(prepared.length + checks.length, addedBytes)) {
         throw new Error('too-large')
       }

@@ -1,3 +1,5 @@
+import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
+import { readCodexSubagentAnnouncements } from '../background-work/codex-subagent-activity'
 import {
   CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE,
   readReceiverThreadIds
@@ -40,4 +42,20 @@ export function parentsFirst(spawns: KeptCodexSpawn[], primaryThreadId: string):
     rest = rest.filter((spawn) => !next.includes(spawn))
   }
   return ordered
+}
+
+/** The helpers a turn spawned, without restoring it. */
+export function announceSpawns(
+  turn: Record<string, unknown>,
+  threadId: string,
+  onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+): void {
+  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
+    const item = readCodexThreadItem(raw)
+    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
+      if (announcement.spawned) {
+        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
+      }
+    }
+  }
 }

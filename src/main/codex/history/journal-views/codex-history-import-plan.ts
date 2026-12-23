@@ -57,13 +57,10 @@ export function createCodexHistoryImportPlan(input: {
   check: () => void
 }) {
   const { helper } = input
-  const batch = createCodexHistoryTurnBatch()
+  const batch = createCodexHistoryTurnBatch(input)
   const journal = createJournalHistoryItems()
   const helpers = new CodexSubagentExecutions()
   const helperIds = new Set<string>()
-  const registrations: [string, string | null][] = []
-  const helperEnds: number[] = []
-  const turnIds: string[] = []
   let helperBytes = 0,
     outsideNoted = false
   const observations = createCodexHistoryObservations({
@@ -88,6 +85,10 @@ export function createCodexHistoryImportPlan(input: {
       return
     }
     const require = batch.require
+    const spawned =
+      input.onSpawn && !helper && !turn.saved && !live
+        ? new Map<string, { label: string | null; item: CodexThreadItem }>()
+        : null
     let compacted = false
     const outside =
       ![...turn.items.values()].some(({ native }) => native) ||
@@ -138,7 +139,11 @@ export function createCodexHistoryImportPlan(input: {
       for (const announcement of readCodexSubagentAnnouncements(item, input.threadId)) {
         input.check()
         if (announcement.spawned) {
-          input.onSpawn?.(announcement.agentThreadId, turn.id, item)
+          if (spawned) {
+            spawned.set(announcement.agentThreadId, { label: announcement.label, item })
+          } else {
+            input.onSpawn?.(announcement.agentThreadId, turn.id, item)
+          }
         }
         const old = helpers.label(announcement.agentThreadId)
         helpers.register(announcement.agentThreadId, announcement.label)
@@ -154,7 +159,7 @@ export function createCodexHistoryImportPlan(input: {
         }
         if (!helperIds.has(announcement.agentThreadId) || old !== label) {
           helperIds.add(announcement.agentThreadId)
-          registrations.push([announcement.agentThreadId, label])
+          batch.register(announcement.agentThreadId, label)
         }
         for (const anchor of anchors) {
           require(anchor)
@@ -172,6 +177,11 @@ export function createCodexHistoryImportPlan(input: {
           prompt.native ?? journal.canonicalItemId(agentJournalItemKey(prompt.identity))
       } else {
         delete lifecycle.userItemId
+      }
+      if (spawned?.size) {
+        lifecycle.codexSpawnedHelpers = Array.from(spawned, ([id, { label }]) => ({ id, label }))
+      } else if (turn.saved?.body.kind === 'turn' && turn.saved.body.codexSpawnedHelpers) {
+        lifecycle.codexSpawnedHelpers = turn.saved.body.codexSpawnedHelpers
       }
       const body = codexTurnLifecycleBody(lifecycle)
       withSavedTurnTiming(body, turn.saved?.body)
@@ -244,12 +254,13 @@ export function createCodexHistoryImportPlan(input: {
         }
       }
     }
-    const { index, changed } = batch.completeTurn()
-    helperEnds[index] = registrations.length
-    if (changed) {
-      turnIds.push(turn.id)
-    }
     observations.release()
+    batch.completeTurn(turn.id)
+    if (spawned) {
+      for (const [id, { item }] of spawned) {
+        input.onSpawn?.(id, turn.id, item)
+      }
+    }
   }
   return {
     restore: async (turn: Record<string, unknown>) => {
@@ -263,31 +274,7 @@ export function createCodexHistoryImportPlan(input: {
     },
     finish: async (expectedCursor?: AgentJournalCursor, assertCurrent?: () => void) => {
       completeTurn()
-      if (!batch.size && !helperIds.size) {
-        return null
-      }
-      const plans = await batch.finish('codex-history-import', [
-        input.epoch,
-        input.threadId,
-        turnIds
-      ])
-      return plans.map((plan, index) => ({
-        ...plan,
-        ...(index ? { followPreviousCommit: true as const } : { expectedCursor }),
-        // A batch may commit after the catch-up deadline, or before a later batch loses its cursor.
-        onCommitted: () => {
-          try {
-            assertCurrent?.()
-          } catch {
-            return
-          }
-          const end = helperEnds[index] ?? 0
-          for (let i = helperEnds[index - 1] ?? 0; i < end; i++) {
-            const [id, label] = registrations[i]!
-            input.subagentExecutions?.register(id, label)
-          }
-        }
-      }))
+      return batch.finish(expectedCursor, assertCurrent)
     },
     dispose: () => {
       observations.release()
