@@ -1,0 +1,54 @@
+import React from 'react'
+import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { AgentMarkIcon } from '../activity/AgentMarkIcon'
+import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
+import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
+import type { TitleStatus } from './worktree-card-title-status'
+
+function urgency({ kind, monitoring }: SlotAgentLine['signal']): number {
+  if (kind === 'working') {
+    return monitoring ? 1 : 2
+  }
+  return kind === 'needs' ? 4 : kind === 'failed' ? 3 : 0
+}
+
+/** The agent behind the row's state: the one that needs you, failed or works, else the last to finish. */
+function lineAgent(lines: readonly SlotAgentLine[]): SlotAgentLine | null {
+  let best: SlotAgentLine | null = null
+  for (const line of lines) {
+    // A subagent's type names its role, not a CLI with a logo.
+    if (line.agent.rowSource === 'subagent') {
+      continue
+    }
+    const lead = best ? urgency(line.signal) - urgency(best.signal) : 1
+    if (lead > 0 || (lead === 0 && (line.signal.at ?? 0) > (best?.signal.at ?? 0))) {
+      best = line
+    }
+  }
+  return best
+}
+
+/** Which agent a one-line card runs. With none known the space stays, so names line up. */
+export function WorktreeCardLineAgent({
+  card,
+  status
+}: {
+  card: WorktreeCardController
+  status: TitleStatus
+}): React.JSX.Element {
+  const line = lineAgent(status.slotAgentSignals.lines)
+  const live = line?.agent.agentType
+  const agentType = live && live !== 'unknown' ? live : card.worktree.createdWithAgent
+  const label = agentType && formatAgentTypeLabel(agentType)
+  return (
+    <span
+      {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
+      data-worktree-card-line-agent=""
+      className="inline-flex size-3.5 shrink-0 items-center justify-center"
+    >
+      {agentType ? (
+        <AgentMarkIcon agentType={agentType} active={line !== null && urgency(line.signal) > 0} />
+      ) : null}
+    </span>
+  )
+}
