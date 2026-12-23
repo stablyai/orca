@@ -53,11 +53,12 @@ export async function discoverFirefoxProfilesWithFs(
   const usedIds = new Set<string>()
   const byPath = new Map<string, DiscoveredFirefoxProfile>()
   const byInode = new Map<string, DiscoveredFirefoxProfile>()
-  const named = new Set<DiscoveredFirefoxProfile>()
-  const applyName = (profile: DiscoveredFirefoxProfile, name?: string) => {
-    if (name && !named.has(profile)) {
-      profile.name = name
-      named.add(profile)
+  type Label = { name: string; rank: number }
+  const named = new Map<DiscoveredFirefoxProfile, number>()
+  const applyName = (profile: DiscoveredFirefoxProfile, label?: Label) => {
+    if (label && label.rank < (named.get(profile) ?? Infinity)) {
+      profile.name = label.name
+      named.set(profile, label.rank)
     }
   }
   const seenRootInodes = new Set<string>()
@@ -142,7 +143,7 @@ export async function discoverFirefoxProfilesWithFs(
   const spelling = (path: string) =>
     isWin32 ? path.replace(/^[a-z]:/, (drive) => drive.toUpperCase()) : path
   const pending = new Map<string, FirefoxIniProfile>()
-  const names = new Map<string, string>()
+  const names = new Map<string, Label>()
   for (const iniDir of iniDirsToRead) {
     const registered = await readProfilesIniFromDir(iniDir, fsApi)
     registered.sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
@@ -151,11 +152,11 @@ export async function discoverFirefoxProfilesWithFs(
       const scanned = byPath.get(lexicalKey)
       const exact = spelling(profile.folder)
       if (profile.name && !names.has(exact)) {
-        names.set(exact, profile.name)
+        names.set(exact, { name: profile.name, rank: names.size })
       }
       if (scanned) {
-        if (spelling(scanned.folder) === exact) {
-          applyName(scanned, profile.name)
+        if (profile.name && spelling(scanned.folder) === exact) {
+          applyName(scanned, { name: profile.name, rank: -1 })
         }
       } else if (!pending.has(lexicalKey)) {
         pending.set(lexicalKey, profile)
@@ -211,8 +212,14 @@ export async function discoverFirefoxProfilesWithFs(
         return { profile, stat: null, realFolder: profile.folder }
       }
       const realFolder = (await fsApi.realpath(profile.folder)) ?? profile.folder
-      profile.name ??= names.get(spelling(profile.folder)) ?? names.get(spelling(realFolder))
-      return { profile, stat, realFolder }
+      // Prefer the verified folder's own name, then the first named alias in INI order.
+      const registered = names.get(spelling(profile.folder)) ?? names.get(spelling(realFolder))
+      const label =
+        registered &&
+        firefoxProfileFolderKey(profile.folder) === firefoxProfileFolderKey(realFolder)
+          ? { name: registered.name, rank: -1 }
+          : registered
+      return { profile, stat, realFolder, label }
     }
   )
 
@@ -239,7 +246,7 @@ export async function discoverFirefoxProfilesWithFs(
         await indexInode(existing)
       }
       if (samePath || (entryInode && byInode.get(entryInode) === existing)) {
-        applyName(existing, entry.profile.name)
+        applyName(existing, entry.label)
       }
       continue
     }
@@ -248,11 +255,13 @@ export async function discoverFirefoxProfilesWithFs(
     const direct = directByPath.get(realKey)
     if (direct && direct !== entry) {
       if (
+        entry.label &&
+        entry.label.rank < (direct.label?.rank ?? Infinity) &&
         direct.stat &&
         (direct.realFolder === entry.realFolder ||
           (entryInode && inodeKey(direct.stat) === entryInode))
       ) {
-        direct.profile.name ??= entry.profile.name
+        direct.label = entry.label
       }
       continue
     }
@@ -268,7 +277,7 @@ export async function discoverFirefoxProfilesWithFs(
         }
         const alias = byInode.get(entryInode)
         if (alias) {
-          applyName(alias, entry.profile.name)
+          applyName(alias, entry.label)
           continue
         }
       }
@@ -278,9 +287,9 @@ export async function discoverFirefoxProfilesWithFs(
     if (usedIds.has(id)) {
       continue
     }
-    const { name, folder } = entry.profile
+    const { folder } = entry.profile
     const added = { name: basename(folder), directory: id, folder }
-    applyName(added, name)
+    applyName(added, entry.label)
     resolved.set(added, entry.realFolder)
     byPath.set(realKey, added)
     if (entryInode) {
