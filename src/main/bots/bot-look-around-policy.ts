@@ -218,8 +218,8 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
     const label = refused.startsWith('--') ? refused.split('=', 1)[0] : refused
     return notARead(`"${label}" makes "${name}" more than a read`)
   }
-  if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
-    return notARead('"orca bot chats open" changes which tabs are open')
+  if (name === 'orca bot chats' && cliPositionalWords(args).some((w) => /^(open|close)$/.test(w))) {
+    return notARead('"orca bot chats open" or "close" changes which tabs are open')
   }
   if (program === 'gh' && !ghStaysOnGitHub(args)) {
     return notARead(`"${name}" may only read github.com, without --web`)
