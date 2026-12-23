@@ -13,7 +13,7 @@ import {
   assertExpectedPageUrlForStep,
   runWithoutExpectedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
-import { sendGuestCdpCommand, viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
+import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -261,11 +261,13 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
 
   async setDevice(name: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      if (viewerOwnsViewport(this.requireTargetWebContents(target))) {
-        // The helper probes a throwaway socket first. Bind the preset to its live connection.
-        await this.execAgentBrowser(sessionName, ['get', 'url']).catch(() => {})
-      }
       const session = this.requireLiveSession(sessionName)
+      // Bind to the helper's live socket, even after a probe or a replacement client.
+      await this.execAgentBrowser(sessionName, ['get', 'url']).catch((error: unknown) => {
+        if (this.sessions.get(sessionName) !== session) {
+          throw error
+        }
+      })
       const { result, metrics } = await session.proxy.withDevicePreset(() =>
         this.execAgentBrowser(sessionName, ['set', 'device', name])
       )

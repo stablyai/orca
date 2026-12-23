@@ -9,7 +9,7 @@ type MetricsWrites = {
   metrics: number
   visible: number
   pending: number
-  resume: Partial<Record<Restore, () => void>> & { share?: (result: Promise<boolean>) => void }
+  resume: Partial<Record<Restore, () => void>> & { shared?: PromiseWithResolvers<boolean> }
 }
 
 const writesByGuest = new WeakMap<WebContents, MetricsWrites>()
@@ -59,14 +59,17 @@ export function restoreViewerMetrics(
   epoch: () => number,
   run: (ready: () => boolean) => Promise<boolean>
 ): Promise<boolean> {
-  const done = Promise.withResolvers<boolean>()
-  const result = withTimeout(done.promise, DEBUGGER_COMMAND_TIMEOUT_MS, false)
+  let done = Promise.withResolvers<boolean>()
+  done.promise = withTimeout(done.promise, DEBUGGER_COMMAND_TIMEOUT_MS, false)
   const enqueue = async (): Promise<void> => {
     let report: typeof done.resolve | undefined = done.resolve
     const defer = ({ resume }: MetricsWrites): (() => void) => {
-      // Release can replace a deferred rollback. Both callers need the final result.
-      resume.share?.(result)
-      resume.share = done.resolve
+      // Run the latest restore, but share the first caller's result and deadline.
+      if (resume.shared) {
+        done.resolve(resume.shared.promise)
+        done = resume.shared
+      }
+      resume.shared = done
       report = undefined
       return enqueue
     }
@@ -74,7 +77,7 @@ export function restoreViewerMetrics(
     report?.(ok)
   }
   void enqueue()
-  return result
+  return done.promise
 }
 
 export async function writeGuestMetrics(
@@ -115,9 +118,7 @@ export function beginViewportSetting(guest: WebContents, setting: Setting): numb
   return settingSequence
 }
 
-export function readSettingsEpoch(): number {
-  return settingSequence
-}
+export const readSettingsEpoch = (): number => settingSequence
 
 const settingMethods = new Map<string, Setting>([
   ['Emulation.setTouchEmulationEnabled', 'touch'],

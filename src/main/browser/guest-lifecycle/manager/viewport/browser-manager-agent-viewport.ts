@@ -178,15 +178,15 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         userAgentCleared =
           (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
           !this.canOverrideUserAgentOverCdp(guest)
-        // A failed or revoked request can leave the original preset in place without its device UA.
-        if (userAgentCleared && this.agentViewportByTabId.get(browserTabId) === previousHeld) {
-          this.agentViewportByTabId.set(browserTabId, { ...previousHeld, keepUserAgent: false })
-        }
       } else if (keepUserAgent && source === 'agent') {
         // The device helper already applied touch and identity before the hold began.
         const epoch = readSettingsEpoch()
         Object.assign(attempt, { device: true, touch: epoch, identity: epoch })
         this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
+      }
+      // A rejected replacement can leave the old preset in place without its device UA.
+      if (source !== 'load' && previousHeld?.keepUserAgent && userAgentCleared) {
+        previousHeld.keepUserAgent = false
       }
     }
     assertRemoteCliBrowserAccess(guestId)

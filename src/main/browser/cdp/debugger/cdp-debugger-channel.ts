@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
-import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
+import { sendGuestCdpCommand } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
@@ -141,13 +141,12 @@ export class CdpDebuggerChannel {
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
-    // The typed device command saves the helper's preset for when the viewer leaves.
+    // The browser manager applies the named device once, or defers it for a viewer.
     if (
       this.devicePresetClient &&
       this.getClient() === this.devicePresetClient &&
       sessionId === undefined &&
-      method === 'Emulation.setDeviceMetricsOverride' &&
-      viewerOwnsViewport(this.webContents)
+      method === 'Emulation.setDeviceMetricsOverride'
     ) {
       this.devicePresetClient = null
       const { width, height, deviceScaleFactor, mobile } = params

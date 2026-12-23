@@ -51,6 +51,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       }
       if (options?.restorePreset && guest) {
         const epoch = readGuestDeviceMetricsEpoch(guest)
+        let transient = false
         let currentEpoch = epoch
         const onMetricsApplied = (value: number): void => {
           currentEpoch = value
@@ -61,18 +62,18 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
               this.screencastHostViewportGen.get(guest) === restoreGen && ready()
             // A replacement stream or later CDP write supersedes the queued restore.
             const preset = current() && this.presetForRestore(browserPageId, guestWebContentsId)
-            if (!preset) {
+            if (!preset || (currentEpoch !== epoch && !transient)) {
               return true
             }
             this.viewportScrollStateByTabId.delete(browserPageId)
             // A transient size has no load-time reapply to restore touch after a debugger detach.
-            const transient =
+            transient ||=
               !guest.debugger.isAttached() && this.transientAgentViewportTabIds.has(browserPageId)
             const restore = (): Promise<boolean> =>
               this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId, {
                 keepUserAgent:
                   transient || this.agentViewportByTabId.get(browserPageId)?.keepUserAgent,
-                metrics: transient ? undefined : 'only',
+                metrics: !transient ? 'only' : currentEpoch === epoch ? undefined : 'preserve',
                 attempt: { onMetricsApplied },
                 restoreEpoch: epoch
               })
