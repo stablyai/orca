@@ -1,3 +1,4 @@
+import { registerTeamClient, startTeamRunner } from '../../team/start'
 import { app, type BrowserWindow } from 'electron'
 import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
 import {
@@ -243,6 +244,9 @@ export async function initializeMainProcessRuntimeLaunch(
     }
   }
   state.serveOptions = serveOptions
+  if (!serveOptions) {
+    registerTeamClient()
+  }
   installCloudSessionShutdownFlush()
   const runtimeRpc = installRuntimeRpc(runtime, serveOptions)
   installMainProcessConnectorCloud(serveOptions !== null)
@@ -305,7 +309,8 @@ export async function initializeMainProcessRuntimeLaunch(
   if (serveOptions) {
     const { launchServeMode } = await import('./launch-serve-mode')
     await launchServeMode(runtime, runtimeRpc, serveOptions)
-    return
+  } else {
+    await launchDesktopMode(runtimeRpc, shellPathReady, desktopWindow, options.openMainWindow)
   }
-  await launchDesktopMode(runtimeRpc, shellPathReady, desktopWindow, options.openMainWindow)
+  startTeamRunner(runtime)
 }

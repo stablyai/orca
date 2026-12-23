@@ -1,0 +1,23 @@
+{
+  "name": "@orca-cloud/team",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --import tsx src/index.ts",
+    "demo": "node --import tsx scripts/demo.cjs",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.24",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16"
+  }
+}

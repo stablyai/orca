@@ -1,3 +1,4 @@
+import type { TeamApi } from '../shared/team/contracts'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -163,6 +164,7 @@ export type PreloadApi = {
   /** Desktop only: catches local loopback OAuth redirects and relays them to remote hosts. */
   oauthLoopback?: OauthLoopbackApi
   slackHandOff: SlackHandOffApi
+  team: TeamApi
   sharedBotHosts: SharedBotHostsApi
   avatarGeneration: AvatarGenerationApi
   skills: SkillsApi

@@ -1,3 +1,4 @@
+import { TeamEntry } from '@/components/team/TeamEntry'
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
@@ -59,6 +60,7 @@ export function BotsSettingsPane({
   return (
     <div className="flex flex-col gap-10">
       <SettingsGroup>
+        {!blocked && <TeamEntry settings />}
         {enableRow}
         {enabled ? (
           <SettingsSwitchRow

@@ -1,3 +1,4 @@
+import { TeamEntry } from '@/components/team/TeamEntry'
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
@@ -246,6 +247,7 @@ export function SidebarBotsSectionGate({
   )
   return (
     <>
+      <TeamEntry />
       {full ? (
         <Full.WithFallback
           {...props}
