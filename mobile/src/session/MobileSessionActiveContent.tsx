@@ -1,5 +1,4 @@
 import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity'
-import { MobileLiveVoiceHost } from './native-chat/live-voice/MobileLiveVoiceHost'
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
 import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
 import { useCallback, useMemo, useState } from 'react'
@@ -396,7 +395,7 @@ export function MobileSessionActiveContent(props: {
           {noteAnnouncement ? <Text key={noteAnnouncement.id}>{noteAnnouncement.text}</Text> : null}
         </View>
       ) : null}
-      <MobileLiveVoiceHost controller={controller}>{content}</MobileLiveVoiceHost>
+      {content}
     </View>
   )
 }

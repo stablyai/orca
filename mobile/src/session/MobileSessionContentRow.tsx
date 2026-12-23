@@ -11,6 +11,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
+import { MobileLiveVoiceHost } from './native-chat/live-voice/MobileLiveVoiceHost'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 import { MobileSessionConnectionBanner } from './MobileSessionConnectionBanner'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
@@ -99,10 +100,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent
-              controller={controller}
-              onTerminalHeightChange={setTerminalHeight}
-            />
+            <MobileLiveVoiceHost controller={controller}>
+              <MobileSessionActiveContent
+                controller={controller}
+                onTerminalHeightChange={setTerminalHeight}
+              />
+            </MobileLiveVoiceHost>
           </MobileSessionDockOverlapContext.Provider>
           {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
           <MobileSessionCommandDock

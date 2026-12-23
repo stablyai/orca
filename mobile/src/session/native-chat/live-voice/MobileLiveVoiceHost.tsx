@@ -40,7 +40,7 @@ export function MobileOpenVoiceChatButton() {
   ) : null
 }
 
-/** Keeps a call through this screen's tabs, showing it over the ones that are not chats. */
+/** Keeps a call through this screen's tabs, with its own row above the ones that are not chats. */
 export function MobileLiveVoiceHost({
   controller,
   children
@@ -75,7 +75,6 @@ export function MobileLiveVoiceHost({
   }, [active, sessionTabs, chatSessionId, activeSessionTab?.id, switchSessionTab])
   return (
     <OpenVoiceChatContext.Provider value={openChat}>
-      {children}
       {active && !chatShown ? (
         <View style={styles.bar}>
           <Text accessibilityLiveRegion="polite" style={styles.status}>
@@ -93,15 +92,16 @@ export function MobileLiveVoiceHost({
           />
         </View>
       ) : null}
+      {children}
     </OpenVoiceChatContext.Provider>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
-    position: 'absolute',
-    top: spacing.xs,
-    right: spacing.md,
+    alignSelf: 'flex-end',
+    marginHorizontal: spacing.md,
+    marginVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.chatPanel,
