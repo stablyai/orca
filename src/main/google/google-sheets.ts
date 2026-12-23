@@ -241,14 +241,18 @@ export async function upsertSheet(
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   const existing = createUpsertRowIndex(keys, args.key)
-  let remaining = keys.length
-  for (let i = 1; i < current.values.length && remaining > 0; i++) {
+  for (let i = 1; i < current.values.length; i++) {
     const key = asText(current.values[i][keyIndex]).trim()
-    // Preserve the first stored row when the sheet already has duplicate keys.
-    if (existing.get(key) === -1) {
-      existing.set(key, i)
-      remaining--
+    const previous = existing.get(key)
+    if (previous === undefined) {
+      continue
     }
+    if (previous !== -1) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${origin.row + previous}, ${origin.row + i}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    existing.set(key, i)
   }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
