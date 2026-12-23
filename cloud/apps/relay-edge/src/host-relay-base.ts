@@ -81,7 +81,7 @@ export type Session = {
 }
 
 export type AuthorizeResult =
-  | { ok: true; connTicket: string; generation: number; e2eeHelloSent?: boolean }
+  | { ok: true; connTicket: string; generation: number; e2eeHelloSent?: boolean; hostPlace?: string }
   | { ok: false; code: number; reason?: string }
 export type ConfirmResult = { ok: true; hello: RelayHello } | { ok: false; code: number }
 

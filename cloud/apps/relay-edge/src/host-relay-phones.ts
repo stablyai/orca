@@ -12,8 +12,11 @@ import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { INVITE_BUSY, type CredentialReservation } from './edge-backend'
 import { b64url } from './bytes'
 import { metric } from './metrics'
+import { reclaimable, slotCensus, type SlotDetail } from './slot-census'
 import { HostRelayControl } from './host-relay-control'
 import { GENERIC_REJECT_REASON, type Conn, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
+
+const hostFull = (conns: Record<string, Conn>) => Object.keys(conns).length >= RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost
 
 export abstract class HostRelayPhones extends HostRelayControl {
   // ---------------- RPC from the Worker ----------------
@@ -88,12 +91,24 @@ export abstract class HostRelayPhones extends HostRelayControl {
       await this.backend.failReservation(reservation).catch(() => {})
       return this.missedSeat(reservation)
     }
-    const conns = await this.conns()
-    if (Object.keys(conns).length >= RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost) {
-      await this.pruneDeadConns(conns)
-      if (Object.keys(conns).length >= RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost) {
-        await this.backend.failReservation(reservation).catch(() => {})
-        return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
+    let conns = await this.conns()
+    let replaced: [string, Conn] | null = null
+    if (hostFull(conns)) {
+      const slots = await this.pruneDeadConns(Object.keys(conns))
+      conns = await this.conns()
+      if (hostFull(conns)) {
+        const freed = await this.reclaimOwnSlot(reservation, conns, slots)
+        this.slotsFullMetric(freed === null ? 'refused' : 'reclaimed', reservation, conns, slots, control.a.place)
+        if (freed !== null) {
+          // Re-read: other phones came and went during the calls above. The swap is one write.
+          conns = await this.conns()
+          if (conns[freed]) { replaced = [freed, conns[freed]] }
+          delete conns[freed]
+        }
+        if (hostFull(conns)) {
+          await this.backend.failReservation(reservation).catch(() => {})
+          return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
+        }
       }
     }
     const picked = parseConnId(connId)
@@ -117,9 +132,16 @@ export abstract class HostRelayPhones extends HostRelayControl {
       attachDeadlineMs: RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs,
       ...(e2eeHelloSent ? { e2eeHello } : {})
     })
+    if (replaced) { await this.releaseConn(...replaced) }
     // The first phone of a keepalive host arms its silence check (reschedule).
     if (this.keepalive(control.a)) { await this.reschedule() }
-    return { ok: true, connTicket, generation, ...(e2eeHelloSent ? { e2eeHelloSent: true } : {}) }
+    return {
+      ok: true,
+      connTicket,
+      generation,
+      ...(e2eeHelloSent ? { e2eeHelloSent: true } : {}),
+      ...(this.config.slotMetrics && control.a.place ? { hostPlace: control.a.place } : {})
+    }
   }
 
   // A conn-open the seat cannot take (its socket is closing) is otherwise silent until the phone's attach deadline.
@@ -201,17 +223,50 @@ export abstract class HostRelayPhones extends HostRelayControl {
   }
 
   // A splice object that was reset never reports its close. Ask before refusing on the budget.
-  protected async pruneDeadConns(conns: Record<string, Conn>): Promise<void> {
-    const ids = Object.keys(conns)
-    const alive = await Promise.all(ids.map((id) => this.splice(id).isAlive(id).catch(() => false)))
+  // The same call brings back what each live slot is doing; a splice object on an older version
+  // ignores the argument and answers only true.
+  protected async pruneDeadConns(ids: string[]): Promise<Map<string, SlotDetail>> {
+    const detail = this.config.slotMetrics || this.config.slotReclaimSilentMs > 0
+    const alive = await Promise.all(ids.map((id) => this.splice(id).isAlive(id, detail).catch(() => false as const)))
+    // Other phones came and went during the calls: remove only the dead from what is stored now.
+    const conns = await this.conns()
     const dead: [string, Conn][] = []
     ids.forEach((id, i) => {
-      if (!alive[i]) {
+      if (!alive[i] && conns[id]) {
         dead.push([id, conns[id]])
         delete conns[id]
       }
     })
-    await this.saveConns(conns)
+    if (dead.length > 0) { await this.saveConns(conns) }
     await Promise.all(dead.map(([id, conn]) => this.releaseConn(id, conn)))
+    return new Map(ids.flatMap((id, i) => (typeof alive[i] === 'object' ? [[id, alive[i]] as const] : [])))
+  }
+
+  // Off by default. Closes the dialing device's own most silent splice, never another device's. The
+  // splice object judges the silence again as it closes, so a phone that just spoke keeps its slot;
+  // one on an older version lacks the method and the phone is refused as before.
+  private async reclaimOwnSlot(
+    reservation: CredentialReservation,
+    conns: Record<string, Conn>,
+    slots: Map<string, SlotDetail>
+  ): Promise<string | null> {
+    const silentForMs = this.config.slotReclaimSilentMs
+    if (silentForMs === 0) { return null }
+    for (const id of reclaimable(reservation, conns, slots, silentForMs)) {
+      if (await this.splice(id).closeIfSilent(id, silentForMs).catch(() => false)) { return id }
+    }
+    return null
+  }
+
+  private slotsFullMetric(
+    outcome: 'refused' | 'reclaimed',
+    reservation: CredentialReservation,
+    conns: Record<string, Conn>,
+    slots: Map<string, SlotDetail>,
+    place: string | undefined
+  ): void {
+    if (!this.config.slotMetrics) { return }
+    const { devices, extra } = slotCensus(reservation, conns, slots, this.config.slotReclaimSilentMs || this.config.silenceTimeoutMs)
+    metric(this.env, 'slots_full', devices, outcome, extra, reservation.credentialKind, place)
   }
 }
