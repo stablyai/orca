@@ -109,6 +109,9 @@ export function safePluginThemeTokens(
   for (let changed = true; changed;) {
     changed = false
     for (const rule of CONTRAST_RULES) {
+      if (rule.unlessSet && accepted.has(rule.unlessSet)) {
+        continue
+      }
       const dropped =
         rule.surfaceSource && tokens[rule.surface] === undefined
           ? [...rule.dropped, rule.surfaceSource]
