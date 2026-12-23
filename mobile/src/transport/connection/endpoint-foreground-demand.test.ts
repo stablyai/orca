@@ -113,6 +113,47 @@ describe('startEndpointForegroundDemand', () => {
     expect(demand.applied).toEqual([{ foreground: true, fromBackground: false }])
   })
 
+  it('reports a real backgrounding even while a keep-alive holds the endpoint foreground', () => {
+    // MobileRelayBackgroundGrace clears its return latch only on a backgrounding; without this
+    // signal a keep-alive that spans the whole trip hides it and the hedge is skipped.
+    const backgrounded: number[] = []
+    const keepAliveListeners = new Set<() => void>()
+    const appListeners = new Set<(state: string) => void>()
+    const applied: { foreground: boolean; fromBackground: boolean }[] = []
+    let keepAlive = false
+    startEndpointForegroundDemand({
+      appState: {
+        currentState: 'active',
+        addEventListener: (_type, listener) => {
+          appListeners.add(listener)
+          return { remove: () => appListeners.delete(listener) }
+        }
+      },
+      isKeepAliveActive: () => keepAlive,
+      subscribeKeepAlive: (listener) => {
+        keepAliveListeners.add(listener)
+        return () => keepAliveListeners.delete(listener)
+      },
+      apply: (foreground, fromBackground) => applied.push({ foreground, fromBackground }),
+      onAppBackgrounded: () => backgrounded.push(1)
+    })
+    keepAlive = true
+    for (const listener of keepAliveListeners) {
+      listener()
+    }
+    for (const listener of appListeners) {
+      listener('background')
+    }
+    expect(backgrounded).toHaveLength(1)
+    // The endpoint stays foreground: the keep-alive still holds the relay.
+    expect(applied.at(-1)).toEqual({ foreground: true, fromBackground: false })
+    for (const listener of appListeners) {
+      listener('active')
+    }
+    // The return is reported, so the relay hedges instead of trusting a retained socket.
+    expect(applied.at(-1)).toEqual({ foreground: true, fromBackground: true })
+  })
+
   it('unsubscribes from both sources when stopped', () => {
     const demand = harness('active')
     demand.stop()

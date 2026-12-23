@@ -16,6 +16,8 @@ const RELAY_UNAVAILABLE_SETTLE_MS = 60_000
 
 export class MobileRelayDirectUpgradeController {
   private foreground = true
+  /** The app backgrounded since the last real return, even if the endpoint stayed foreground. */
+  private appBackgroundedSinceResume = false
   private stopped = false
   private inFlight = false
   private settledAt: number | null = null
@@ -43,11 +45,22 @@ export class MobileRelayDirectUpgradeController {
     }
   }
 
+  /** See MobileRelayBackgroundGrace.noteAppBackgrounded: the app backgrounded under a keep-alive. */
+  noteAppBackgrounded(): void {
+    this.appBackgroundedSinceResume = true
+  }
+
   setForeground(foreground: boolean, fromBackground = true): void {
     if (this.stopped) {
       return
     }
-    const resumingFromBackground = foreground && !this.foreground && fromBackground
+    // A keep-alive can hold the endpoint foreground across a real backgrounding, so the latch
+    // decides, not the flag alone.
+    const resumingFromBackground =
+      foreground && fromBackground && (!this.foreground || this.appBackgroundedSinceResume)
+    if (resumingFromBackground) {
+      this.appBackgroundedSinceResume = false
+    }
     this.foreground = foreground
     if (!foreground) {
       this.clearRetryTimer()

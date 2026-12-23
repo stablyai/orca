@@ -36,10 +36,23 @@ export async function loadNotificationDeliveryPreferences(): Promise<Notificatio
   }
 }
 
+const deliveryListeners = new Set<() => void>()
+
 export async function saveNotificationDeliveryPreferences(
   value: NotificationDeliveryPreferences
 ): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify(value))
+  // A filter change can withdraw the completion push the live card relies on; tell the watcher.
+  for (const listener of deliveryListeners) {
+    listener()
+  }
+}
+
+export function subscribeNotificationDeliveryPreferences(listener: () => void): () => void {
+  deliveryListeners.add(listener)
+  return () => {
+    deliveryListeners.delete(listener)
+  }
 }
 
 export function notificationPreferencesFilter(

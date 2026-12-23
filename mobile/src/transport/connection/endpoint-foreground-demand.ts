@@ -9,6 +9,11 @@ type EndpointForegroundDemandArgs = {
   isKeepAliveActive: () => boolean
   subscribeKeepAlive: (listener: () => void) => () => void
   apply: (foreground: boolean, fromBackground: boolean) => void
+  /**
+   * The app itself backgrounded. Needed because a keep-alive can hold the endpoint foreground
+   * across the whole trip, so `apply` never sees the transition the relay's return latch needs.
+   */
+  onAppBackgrounded?: () => void
 }
 
 /**
@@ -24,7 +29,8 @@ export function startEndpointForegroundDemand({
   appState,
   isKeepAliveActive,
   subscribeKeepAlive,
-  apply
+  apply,
+  onAppBackgrounded
 }: EndpointForegroundDemandArgs): () => void {
   let appActive = appState.currentState === 'active'
   let wasBackgrounded = appState.currentState === 'background'
@@ -46,6 +52,7 @@ export function startEndpointForegroundDemand({
     appActive = state === 'active'
     if (state === 'background') {
       wasBackgrounded = true
+      onAppBackgrounded?.()
     }
     evaluate()
   })

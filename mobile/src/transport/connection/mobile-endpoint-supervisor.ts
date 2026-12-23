@@ -173,6 +173,7 @@ export class MobileEndpointSupervisor {
   private isActive = (): boolean => !this.stopped && this.backgroundGrace.isForeground()
   nudge = (reason: ForegroundNudgeReason): void => this.nudgeRouter.nudge(reason)
   setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
+  noteAppBackgrounded = (): void => this.backgroundGrace.noteAppBackgrounded()
 
   private clearQueuedWork(): void {
     this.dialAbort.abortAll()
@@ -211,11 +212,8 @@ export class MobileEndpointSupervisor {
     this.operationOwner = 'none'
     const hedge = this.pendingHedge
     this.pendingHedge = null
-    if (
-      this.pendingReplace ||
-      this.relayRotationPending ||
-      this.logical.getState() !== 'connected'
-    ) {
+    const stale = this.pendingReplace || this.relayRotationPending
+    if (stale || this.logical.getState() !== 'connected') {
       void this.recoverRelay(this.relayRotationPending)
     } else if (hedge) {
       void this.hedgeForegroundResume(hedge.inboundBefore, hedge.resumeGeneration)

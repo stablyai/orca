@@ -36,6 +36,8 @@ import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-k
 
 type EndpointLifecycle = {
   setForeground(foreground: boolean, fromBackground?: boolean): void
+  /** The app backgrounded; the owner clears its return latch without suspending anything. */
+  noteAppBackgrounded(): void
   setHeld?(held: boolean): void
   demand?(): void
   nudge(reason: ForegroundNudgeReason): void
@@ -43,6 +45,7 @@ type EndpointLifecycle = {
 }
 
 type EndpointOwner = EndpointLifecycle & {
+  noteAppBackgrounded?(): void
   start(): Promise<void>
 }
 
@@ -109,6 +112,9 @@ export function startMobileEndpointLifecycle(
         directEndpoints.cancel()
       }
       owner.setForeground(next, fromBackground)
+    },
+    noteAppBackgrounded() {
+      owner.noteAppBackgrounded?.()
     },
     demand() {
       owner.demand?.()

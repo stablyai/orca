@@ -31,8 +31,22 @@ export async function loadPushNotificationsEnabled(): Promise<boolean> {
   return preference.value ?? false
 }
 
+const pushEnabledListeners = new Set<() => void>()
+
 export async function savePushNotificationsEnabled(enabled: boolean): Promise<void> {
   await AsyncStorage.setItem(NOTIF_KEY, String(enabled))
+  // Push coverage decides whether the live card is the only completion signal, so a save here
+  // has to reach the watcher without waiting for an app restart.
+  for (const listener of pushEnabledListeners) {
+    listener()
+  }
+}
+
+export function subscribePushNotificationsEnabled(listener: () => void): () => void {
+  pushEnabledListeners.add(listener)
+  return () => {
+    pushEnabledListeners.delete(listener)
+  }
 }
 
 const REMOTE_PUSH_HOST_REGISTRATIONS_KEY = 'orca:remotePushHostRegistrations'

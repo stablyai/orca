@@ -86,6 +86,15 @@ export class MobileRelayBackgroundGrace {
     return this.foregroundState
   }
 
+  /**
+   * The app itself went to the background, which `setForeground` cannot show when a keep-alive
+   * holds the endpoint foreground. Only clears the return latch: the next foreground with
+   * `fromBackground` set then counts as a real return and arms the hedge. No relay is suspended.
+   */
+  noteAppBackgrounded(): void {
+    this.resumedFromBackground = false
+  }
+
   setForeground(foreground: boolean, fromBackground = true): void {
     const wasForeground = this.foregroundState
     this.foregroundState = foreground

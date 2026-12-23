@@ -111,6 +111,7 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
   const [preferences, setPreferences] = useState(DEFAULT_LIVE_ALERTS_PREFERENCES)
   const [loaded, setLoaded] = useState(false)
   const [capabilities, setCapabilities] = useState(() => native.capabilities())
+  const [saveFailed, setSaveFailed] = useState(false)
   const saving = useRef(false)
 
   const refresh = useCallback(() => {
@@ -139,11 +140,16 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
       return
     }
     saving.current = true
+    const previous = preferences
     setPreferences(next)
     try {
       await saveLiveAlertsPreferences(next)
+      setSaveFailed(false)
     } catch {
-      // The switch keeps the user's choice; the next load shows what was stored.
+      // The watcher only hears about a save that persisted, so an off switch that failed to store
+      // would leave the notification running while the UI says it is off. Put the switch back.
+      setPreferences(previous)
+      setSaveFailed(true)
     } finally {
       saving.current = false
     }
@@ -168,6 +174,14 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
           onChange={(enabled) => void change({ ...preferences, enabled })}
         />
       </View>
+      {saveFailed && (
+        <SettingsNotice
+          text={t('liveAlerts.settings.saveFailed', 'Couldn’t save the setting. Try again.')}
+          action={t('liveAlerts.settings.retry', 'Retry')}
+          testID="live-alerts-save-failed"
+          onPress={() => setSaveFailed(false)}
+        />
+      )}
       {notificationsOff && (
         <SettingsNotice
           text={t('liveAlerts.settings.notificationsOff', 'Notifications are off for Orca')}
