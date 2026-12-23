@@ -22,6 +22,7 @@ import {
   LOCAL_LAYOUT_APPLY_ORIGIN,
   type LayoutApplyOrigin
 } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SplitRatioIntent } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
@@ -179,7 +180,7 @@ export type WindowLayoutCommand =
   /** Main starts the pane if its terminal is not live; the window then attaches. */
   | { type: 'startPane'; tabId: string; paneKey: string }
   /** Main stops the pane's terminal and starts it again; the window then attaches. */
-  | { type: 'restartPane'; tabId: string; paneKey: string }
+  | { type: 'restartPane'; tabId: string; paneKey: string; launchAgent?: TuiAgent }
   | { type: 'wake'; tabId: string; paneKeys: [string] }
   /** Drops the panes' resume records without starting them. */
   | { type: 'wake'; tabId: string; paneKeys: string[]; recordOnly: true }

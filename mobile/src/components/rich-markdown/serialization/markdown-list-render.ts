@@ -8,23 +8,34 @@ import {
   WRAP_INDENT_ATTRIBUTE
 } from './markdown-inline-render'
 import {
+  SETEXT_UNDERLINE,
+  startsItemBlock,
+  isBlockStart,
   isBlocksAfterList,
   listKind,
+  listLineText,
+  type ListBlockLine,
   type ListChild,
   type ParsedListItem
 } from './markdown-list-parse'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
-// Why: an item's code block saves tight to its neighbours unless a blank line stood there.
-export function markBlankBesideCode(
+// An item's blocks stay tight unless the author left space above them.
+export function markListBlock(
   block: string,
-  previous: string | undefined,
-  lineAbove: string | undefined
+  lines: string[],
+  start: number,
+  previous?: string
 ): string {
-  const besideCode = block.startsWith('<pre ') || previous?.startsWith('<pre ')
-  return besideCode && lineAbove?.trim() === ''
-    ? block.replace(/^<(pre|p)\b/, `<$1 ${BLANK_BEFORE_ATTRIBUTE}=""`)
-    : block
+  const line = lines[start] ?? ''
+  const needsGap = !block.startsWith('<p>') || (previous && /^<(pre|hr|h[1-6])\b/.test(previous))
+  const blank = needsGap && lines[start - 1]?.trim() === '' ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : ''
+  const extra = /^<(?:blockquote|table|h[1-6](?! data-setext)|hr|pre)\b/.test(block)
+    ? line.match(/^ {1,3}(?! )/)?.[0]
+    : ''
+  const indent = extra ? ` data-block-indent="${extra}"` : ''
+  const rule = block === '<hr />' ? ` data-rule="${line.trim()}"` : ''
+  return block.replace(/^<([a-z0-9]+)\b/, `<$1${blank}${indent}${rule}`)
 }
 
 /** An item's inline markup, its source line breaks and `<br>` tags marked so each saves as written. */
@@ -35,19 +46,32 @@ export function renderItemInline(markdown: string, wrapIndent = 0): string {
 }
 
 // The leading lines stay one inline paragraph so block syntax on the marker line (`- # Title`) reads as text.
-function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => string): string {
+function itemContent(
+  item: ParsedListItem,
+  renderBlocks: (markdown: ListBlockLine[]) => string
+): string {
   if (item.blockSource === undefined) {
     return `<p>${renderItemInline(item.text, item.wrapIndent)}</p>`
   }
-  const lines = item.blockSource.split('\n')
+  const lines = item.blockSource.map(listLineText)
   let lead = 0
   while (lead < lines.length && lines[lead]?.trim() && !openingFence(lines[lead] ?? '')) {
+    if (
+      lead > 0 &&
+      typeof item.blockSource[lead] === 'string' &&
+      startsItemBlock(lines[lead]!, lines[lead + 1] ?? '', true)
+    ) {
+      if (SETEXT_UNDERLINE.test(lines[lead]!) && !isBlockStart(lines[0]!)) {
+        lead = 0
+      }
+      break
+    }
     lead += 1
   }
   const paragraph = lines.slice(0, lead).join('\n')
   return (
     (paragraph ? `<p>${renderItemInline(paragraph)}</p>` : '') +
-    renderBlocks(lines.slice(lead).join('\n'))
+    renderBlocks(item.blockSource.slice(lead))
   )
 }
 
@@ -56,7 +80,7 @@ function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => s
 export function renderListItems(
   scope: RichMarkdownEditorScope,
   items: ListChild[],
-  renderBlocks: (markdown: string) => string,
+  renderBlocks: (markdown: ListBlockLine[]) => string,
   sourceLine?: number
 ): string {
   const html: string[] = []
@@ -113,7 +137,8 @@ export function renderListItems(
         return `<li${orderedAttrs}${blockAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
       })
       .join('')
-    html.push(`<${tag}${attrs}${run}>${rendered}</${tag}>`)
+    const extra = first.extraIndent ? ` data-block-indent="${' '.repeat(first.extraIndent)}"` : ''
+    html.push(`<${tag}${attrs}${run}${extra}>${rendered}</${tag}>`)
   }
   return html.join('')
 }

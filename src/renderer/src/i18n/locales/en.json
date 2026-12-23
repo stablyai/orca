@@ -10581,9 +10581,9 @@
           "a122332371": "wrk_… (leave blank for automatic lookup)",
           "dbdb0b0bd8": "Workspace ID override",
           "d70a5287a4": "Optional workspace ID override if the automatic lookup fails.",
-          "d5267cce63": "). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across Windows and WSL terminals.",
+          "d5267cce63": "). The older auth cookie alone is not enough. OpenCode Go auth is web-based and shared across Windows and WSL terminals.",
           "62ab430f94": "Paste the full Cookie header from your browser's DevTools → Network → any opencode.ai request, including __Host-console_session (e.g.",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
+          "37b4b4a3f7": "__Host-console_session=…",
           "67e3c33670": "OpenCode Go session cookie",
           "0335bd31d5": "Paste the full opencode.ai Cookie header, including __Host-console_session, for rate limit fetching.",
           "ea631977b5": "Configure OpenCode Go provider settings.",
@@ -31383,7 +31383,8 @@
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "handOffExpired": "That hand-off expired or was already used. Try again.",
         "tripExpired": "Slack didn’t finish. A newer sign-in may have replaced it. Start again.",
-        "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one."
+        "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
+        "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
       "handOff": {
@@ -31460,7 +31461,15 @@
       "connect": {
         "linked": "Slack linked."
       },
-      "setupTitle": "Set up Slack"
+      "setupTitle": "Set up Slack",
+      "orca": {
+        "only": "Connect only {{name}}",
+        "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
+        "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
+        "continue": "Continue in Slack",
+        "ownApproval": "Slack wants {{name}} approved separately.",
+        "adding": "Adding {{name}} to Slack…"
+      }
     },
     "whoCanAsk": {
       "searching": "Searching…",
@@ -31536,14 +31545,11 @@
     "workspaces": {
       "showMore": "Show {{count}} more",
       "showFewer": "Show fewer",
-      "moreAgents_one": "{{count}} more agent",
-      "moreAgents_other": "{{count}} more agents",
       "hideBotWorkspaces": "Hide bot workspaces",
       "hideBotWorkspacesAria": "List a bot's workspaces, made or taken over, only under the bot, not in their project",
       "madeBy": "Made by {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Move to Project",
-      "moreAgents": "{{count}} more agents",
       "heading": "Workspaces · {{total}}"
     },
     "connectorSetup": {
@@ -34323,6 +34329,13 @@
         "label": "Search items",
         "placeholder": "Search items…",
         "noMatches": "No items match “{{query}}”."
+      },
+      "commentWait": {
+        "working": "Working on this…",
+        "busy": "Finishing something else…",
+        "compacting": "Compacting the chat…",
+        "starting": "Starting up…",
+        "attention": "Waiting for you in the chat"
       }
     },
     "search": {

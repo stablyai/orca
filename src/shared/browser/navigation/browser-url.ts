@@ -1,9 +1,14 @@
 import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { browserFilePathToUrl, isAbsoluteFilesystemPathInput } from './browser-file-path-url'
-import { isHttpDefaultLocalHostname, isHttpDefaultLocalIpv6 } from './http-default-local-host'
+import {
+  isHttpDefaultLocalHostname,
+  isHttpDefaultLocalIpv6,
+  isPrivateIpv4
+} from './http-default-local-host'
 import {
   classifySchemeLessDomainPortAddress,
+  isTypedNumberPair,
   isValidDnsName,
   normalizeCertificateHostname
 } from './scheme-less-host-port'
@@ -12,7 +17,7 @@ import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
 const LOCAL_ADDRESS_PATTERN =
-  /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[[0-9a-f:.]+\])(?::\d+)?(?:[/?#].*)?$/i
+  /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])(?::\d+)?(?:[/?#].*)?$/i
 
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
@@ -22,6 +27,8 @@ const SINGLE_LABEL_HOST_URL_PATTERN =
 
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
+const NUMERIC_FRACTION_PATTERN =
+  /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 
 export { isAbsoluteFilesystemPathInput }
 
@@ -54,9 +61,11 @@ export function classifySchemeLessLocalDevAddress(rawInput: string): URL | null 
   }
   try {
     const url = new URL(`http://${trimmed}`)
-    // Public IPv6 literals and explicit port 443 need https like IPv4; only loopback and private ranges default to http.
-    return url.hostname.startsWith('[') &&
-      (url.port === '443' || !isHttpDefaultLocalIpv6(url.hostname))
+    const ipv6 = url.hostname.startsWith('[')
+    if (!ipv6 && url.hostname !== 'localhost' && !isPrivateIpv4(url.hostname)) {
+      return null
+    }
+    return url.port === '443' || (ipv6 && !isHttpDefaultLocalIpv6(url.hostname))
       ? new URL(`https://${trimmed}`)
       : url
   } catch {
@@ -209,6 +218,8 @@ export function looksLikeSearchQuery(input: string): boolean {
   return (
     input.includes(' ') ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
+    NUMERIC_FRACTION_PATTERN.test(input) ||
+    isTypedNumberPair(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&

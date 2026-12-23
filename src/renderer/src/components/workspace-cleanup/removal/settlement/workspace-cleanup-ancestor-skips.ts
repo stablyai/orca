@@ -22,6 +22,18 @@ export type SkippedWorkspaceCleanupAncestor = {
   provisional: boolean
 }
 
+// WSL aliases and Unicode composition can make a parent's raw path longer than its child's.
+export function createCleanupPathLengthOrder(candidates: readonly WorkspaceCleanupCandidate[]) {
+  const lengths = new Map(
+    candidates.map((candidate) => [
+      candidate,
+      normalizeRuntimePathForComparison(candidate.path).length
+    ])
+  )
+  return (a: WorkspaceCleanupCandidate, b: WorkspaceCleanupCandidate) =>
+    lengths.get(a)! - lengths.get(b)!
+}
+
 export function getSkippedAncestorMessage(provisional: boolean): string {
   return provisional
     ? translate(
