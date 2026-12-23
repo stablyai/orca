@@ -53,6 +53,11 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
   },
   {
+    // About 1 MB of tables, loaded only by Traditional Chinese dictation.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}dictation-chinese`,
+    pattern: /\/node_modules\/opencc-js\//
+  },
+  {
     // The renderer's idle update check reaches only these; inside misc it would load every lazy domain.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-cli-update`,
     pattern:

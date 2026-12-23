@@ -168,9 +168,15 @@ export function handleLarkPromptSeamEvent(input: {
   const { externalId } = event.conversation
   return input.router.promptCards.handle(event, {
     post: async (prompt) => {
-      const target =
-        input.activeTarget ??
-        resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, appId, externalId)
+      const saved = resolveLarkDeliveryTarget(
+        input.stateStore,
+        input.getBotNameForApp,
+        appId,
+        externalId
+      )
+      // The running card's target names the message it opened on; the topic may hold a newer one by now.
+      const latestMessageId = saved?.latestMessageId ?? input.activeTarget?.latestMessageId
+      const target = input.activeTarget ? { ...input.activeTarget, latestMessageId } : saved
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }

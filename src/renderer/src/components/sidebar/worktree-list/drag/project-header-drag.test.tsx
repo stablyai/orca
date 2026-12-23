@@ -52,17 +52,19 @@ function pointerEvent(
   })
 }
 
-function setupHarness(repos: readonly Repo[]) {
+function setupHarness(repos: readonly Repo[], canReorder = true) {
   const onCommitRepoOrder = vi.fn()
   const onCommitProjectGroupOrder = vi.fn()
   const orderedRepoIds = repos.map((repo) => repo.id)
   const sidebarRepoHeaderIdsByBucket = new Map([['ungrouped', orderedRepoIds]])
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   let draggingRepoId: string | null = null
+  let dropIndicatorY: number | null = null
 
   function Harness(): React.JSX.Element {
     const scrollRef = useRef<HTMLDivElement | null>(null)
     const { state, onHandlePointerDown } = useRepoHeaderDrag({
+      canReorder,
       orderedRepoIds,
       sidebarRepoHeaderIdsByBucket,
       repoById,
@@ -73,6 +75,7 @@ function setupHarness(repos: readonly Repo[]) {
       getScrollContainer: () => scrollRef.current
     })
     draggingRepoId = state.draggingRepoId
+    dropIndicatorY = state.dropIndicatorY
 
     return (
       <div ref={scrollRef} data-testid="scroll-container">
@@ -104,7 +107,12 @@ function setupHarness(repos: readonly Repo[]) {
     return header
   })
 
-  return { headers, onCommitRepoOrder, getDraggingRepoId: () => draggingRepoId }
+  return {
+    headers,
+    onCommitRepoOrder,
+    getDraggingRepoId: () => draggingRepoId,
+    getDropIndicatorY: () => dropIndicatorY
+  }
 }
 
 describe('useRepoHeaderDrag WSLg pointer handoff', () => {
@@ -490,5 +498,43 @@ describe('useRepoHeaderDrag WSLg pointer handoff', () => {
     })
 
     expect(onCommitRepoOrder).toHaveBeenCalledWith(['repo-2', 'repo-1', 'repo-3'])
+  })
+})
+
+describe('useRepoHeaderDrag in Recent order', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  const mouse = { pointerId: 1, pointerType: 'mouse', buttons: 1 }
+  const send = (target: EventTarget, type: Parameters<typeof pointerEvent>[0], clientY: number) =>
+    act(() => {
+      target.dispatchEvent(pointerEvent(type, { ...mouse, clientY }))
+    })
+
+  it('picks the project up for another window but never reorders it here', () => {
+    vi.stubGlobal('api', { ownership: { dropTarget: vi.fn() } })
+    const { headers, onCommitRepoOrder, getDraggingRepoId, getDropIndicatorY } = setupHarness(
+      [makeRepo('repo-1'), makeRepo('repo-2')],
+      false
+    )
+    send(headers[0]!, 'pointerdown', 14)
+    send(window, 'pointermove', 54)
+
+    expect([getDraggingRepoId(), getDropIndicatorY()]).toEqual(['repo-1', null])
+    send(window, 'pointerup', 54)
+    expect(getDraggingRepoId()).toBeNull()
+    expect(onCommitRepoOrder).not.toHaveBeenCalled()
+  })
+
+  it('picks nothing up where there is no other window to drop on', () => {
+    const { headers, getDraggingRepoId } = setupHarness(
+      [makeRepo('repo-1'), makeRepo('repo-2')],
+      false
+    )
+    send(headers[0]!, 'pointerdown', 14)
+    send(window, 'pointermove', 54)
+    expect(getDraggingRepoId()).toBeNull()
   })
 })
