@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import { appendFile, readFile, stat } from 'node:fs/promises'
+import { appendFile, lstat, readFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { checkIgnoredPaths } from './check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -18,34 +17,50 @@ const KNOWN_HUGE_FOLDER_NAMES = [
   'Pods'
 ]
 
+// Query `name/` against the rules, not the index, so the offer and the append agree on every folder.
+async function checkIgnoredByRules(
+  worktreePath: string,
+  names: string[],
+  options: GitRuntimeOptions
+): Promise<Set<string>> {
+  const ignored = new Set(
+    await checkIgnoredPaths(
+      worktreePath,
+      names.map((name) => `${name}/`),
+      { ...options, noIndex: true }
+    )
+  )
+  return new Set(names.filter((name) => ignored.has(`${name}/`)))
+}
+
 export async function findKnownHugeFolderPathsToIgnore(
   worktreePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
-  const candidates = KNOWN_HUGE_FOLDER_NAMES.filter((name) =>
-    existsSync(path.join(worktreePath, name))
-  )
-  // Fixed six-name allowlist, so the independent stats can all run at once.
+  // lstat skips symlinked folders: Git never matches a `name/` rule against a symlink.
   const isDirectory = await Promise.all(
-    candidates.map((name) =>
-      stat(path.join(worktreePath, name)).then(
+    KNOWN_HUGE_FOLDER_NAMES.map((name) =>
+      lstat(path.join(worktreePath, name)).then(
         (stats) => stats.isDirectory(),
         () => false
       )
     )
   )
-  const existing = candidates.filter((_, index) => isDirectory[index])
+  const existing = KNOWN_HUGE_FOLDER_NAMES.filter((_, index) => isDirectory[index])
   if (existing.length === 0) {
     return []
   }
-  const ignored = new Set(await checkIgnoredPaths(worktreePath, existing, options).catch(() => []))
+  const ignored = await checkIgnoredByRules(worktreePath, existing, options).catch(
+    () => new Set<string>()
+  )
   return existing.filter((name) => !ignored.has(name))
 }
 
 /** Append an allowlisted folder pattern once; reject renderer input that could inject arbitrary ignore lines. */
 export async function appendFolderToGitignore(
   worktreePath: string,
-  folderName: string
+  folderName: string,
+  options: GitRuntimeOptions = {}
 ): Promise<boolean> {
   const safeFolderName = folderName.trim()
   if (!KNOWN_HUGE_FOLDER_NAMES.includes(safeFolderName) || /[\\/\r\n]/.test(safeFolderName)) {
@@ -57,11 +72,15 @@ export async function appendFolderToGitignore(
   try {
     existingContent = await readFile(gitignorePath, 'utf-8')
   } catch {}
-  const alreadyListed = existingContent
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .some((l) => l === safeFolderName || l === line)
-  if (alreadyListed) {
+  const alreadyIgnored = await checkIgnoredByRules(worktreePath, [safeFolderName], options)
+    .then((ignored) => ignored.has(safeFolderName))
+    .catch(() =>
+      existingContent
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .some((l) => l === safeFolderName || l === line)
+    )
+  if (alreadyIgnored) {
     return false
   }
   const needsLeadingNewline = existingContent.length > 0 && !existingContent.endsWith('\n')

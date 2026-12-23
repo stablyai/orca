@@ -20,7 +20,7 @@ import {
 } from '../../../src/shared/bots/bot-proposal'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
   readNewBotAgentChoices,
@@ -29,23 +29,28 @@ import {
 } from './new-bot-host-reads'
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
-export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle: () => void }) {
+export function NewBotPicture(props: {
+  avatar: MobileBotAvatarSource
+  onShuffle: () => void
+  disabled?: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
-    <View>
-      <MobileBotAvatar avatar={props.avatar} size={72} />
-      <Pressable
-        style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}
-        onPress={props.onShuffle}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={t('bots.new.shuffle', 'Another picture')}
-      >
+    <Pressable
+      style={({ pressed }) => pressed && styles.pressed}
+      onPress={props.onShuffle}
+      disabled={props.disabled}
+      hitSlop={spacing.sm}
+      accessibilityRole="button"
+      accessibilityLabel={t('bots.new.shuffle', 'Another picture')}
+    >
+      <MobileBotAvatar avatar={props.avatar} size={BOT_HERO_FACE} />
+      <View style={styles.shuffle}>
         <Shuffle size={14} color={colors.textSecondary} />
-      </Pressable>
-    </View>
+      </View>
+    </Pressable>
   )
 }
 
@@ -104,16 +109,18 @@ export function useOtherOrcaAccount(
 export function NewBotRunsOnRow(props: {
   computer: NewBotComputer | undefined
   locked: boolean
+  busy: boolean
   onPick: () => void
 }) {
   const t = useMobileTranslation()
-  const label = props.computer?.label ?? ''
+  const label = props.computer?.label ?? t('bots.link.computer', 'your computer')
   return (
     <ListRow
       title={t('bots.new.runsOn', 'Runs on')}
       value={label}
       valueIcon={<HostKindIcon hostId={props.computer?.hostId} size={14} />}
       picker={!props.locked}
+      busy={props.busy}
       {...(props.locked ? {} : { onPress: props.onPick })}
     />
   )
@@ -124,6 +131,7 @@ export function NewBotAgentRow(props: {
   agent: BotAgent | null
   /** The computer hasn't said which agents it has yet: the row waits, as the desktop's picker does. */
   loading: boolean
+  busy: boolean
   onPick: () => void
 }) {
   const colors = useMobileColors()
@@ -132,13 +140,15 @@ export function NewBotAgentRow(props: {
   return (
     <ListRow
       title={t('bots.new.agent', 'Agent')}
-      value={agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')}
+      value={
+        props.loading ? undefined : agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')
+      }
       {...(agent ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
       accessory={
         props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
       }
       picker={agent !== null}
-      busy={props.loading}
+      busy={props.loading || props.busy}
       {...(agent ? { onPress: props.onPick } : {})}
     />
   )
@@ -147,9 +157,18 @@ export function NewBotAgentRow(props: {
 /** The one thing true of the chosen computer that stops or changes the bot, under its rows. */
 export function newBotComputerNote(
   t: ReturnType<typeof useMobileTranslation>,
-  facts: { host: string; reachable: boolean; otherAccount: string | null; noAgents: boolean }
+  facts: {
+    host: string
+    reachable: boolean
+    canSwitch: boolean
+    otherAccount: string | null
+    noAgents: boolean
+  }
 ): string | null {
   if (!facts.reachable) {
+    if (!facts.canSwitch) {
+      return t('bots.new.unreachable', 'Can’t reach {{host}}.', { host: facts.host })
+    }
     return t('bots.new.cantReach', 'Can’t reach {{host}}. Pick another computer.', {
       host: facts.host
     })
@@ -186,7 +205,14 @@ export function NewBotComputerSheet(props: {
         renderIcon: () => <HostKindIcon hostId={computer.hostId} size={16} />,
         checked: computer.id === props.chosen,
         disabled: computer.refusal !== undefined,
-        ...(computer.refusal ? { hint: computer.refusal } : {}),
+        mutedWhenDisabled: true,
+        ...(computer.refusal
+          ? {
+              hint: computer.refusal,
+              hintLines: 0,
+              accessibilityLabel: `${computer.label}, ${computer.refusal}`
+            }
+          : {}),
         onPress: () => props.onPick(computer.id)
       }))}
     />

@@ -1,5 +1,5 @@
 // Tracks host `agy` login changes outside Orca's saved-account selection (external terminal
-// account switches and in-app `agy acp --login` completions), so usage-limited Antigravity chats
+// account switches and in-app `agy login` completions), so usage-limited Antigravity chats
 // running on `agy`'s own login release stale quota holds and restart idle `agy acp` processes.
 //
 // Each Orca boot mints a fresh nonce (`bootId`) embedded in direct-login billing IDs so a restart
@@ -15,9 +15,10 @@ export type DirectLoginChangeOptions = {
 }
 
 export type ObserveDirectLoginGrantOptions = DirectLoginChangeOptions & {
-  /** True for an explicit in-app sign-in completion: always record a transition once even when the
-   *  watched store attribute did not change (e.g. macOS Keychain `-U` in-place update preserving
-   *  `cdat`), while updating `verifiedGrantId` so any following watcher read is a no-op. */
+  /** True for an explicit in-app sign-in completion, or a moved desktop flag selecting a keyring
+   *  login no watched store shows: always record a transition once even when the watched store
+   *  attribute did not change (e.g. macOS Keychain `-U` in-place update preserving `cdat`), while
+   *  updating `verifiedGrantId` so any following watcher read is a no-op. */
   force?: boolean
 }
 
@@ -29,7 +30,8 @@ let bootId = randomBytes(4).toString('hex')
 let directLoginRevision = 0
 let directSharedServerRevision = 0
 // Most recent verified effective-store grant ID seen in this process:
-// `undefined` = never observed yet, `null` = observed signed out, `string` = signed-in grant ID.
+// `undefined` = never observed yet, `null` = no grant observed (signed out, or a keyring login no
+// store shows), `string` = signed-in grant ID.
 let verifiedGrantId: string | null | undefined
 const listeners = new Set<DirectLoginListener>()
 const serverRetireListeners = new Set<SharedServerRetireListener>()
@@ -111,10 +113,7 @@ export function observeAgyDirectLoginGrant(
   }
   if (grantId === null) {
     if (verifiedGrantId !== null) {
-      verifiedGrantId = null
-      directSharedServerRevision += 1
-      beforeNotify?.()
-      retireAgySharedServers('direct')
+      noteAgyDirectLoginSignedOut(beforeNotify)
     }
     return false
   }
@@ -125,6 +124,15 @@ export function observeAgyDirectLoginGrant(
   beforeNotify?.()
   noteAgyDirectLoginChanged(skipIdleRestart ? { skipIdleRestart } : {})
   return true
+}
+
+/** Records a sign-out: retires direct shared servers without counting a login, so usage-limit
+ *  holds stay until a new login. */
+export function noteAgyDirectLoginSignedOut(beforeNotify?: () => void): void {
+  verifiedGrantId = null
+  directSharedServerRevision += 1
+  beforeNotify?.()
+  retireAgySharedServers('direct')
 }
 
 /** Subscribes to direct host `agy` login changes; returns the unsubscribe callback. */

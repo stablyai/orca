@@ -53,6 +53,26 @@ export function formatAttachmentPreviewError(message: string, t: Translate = tra
         'components.native-chat.textAttachmentPreview.exportError',
         'Unable to export attachment. Try again.'
       )
+    case 'This attachment is no longer pending on this device.':
+      return t(
+        'components.native-chat.textAttachmentPreview.stagedExpired',
+        'This file is no longer available here. Attach it again.'
+      )
+    case 'Attachment changed while it was loading.':
+      return t(
+        'components.native-chat.textAttachmentPreview.stagedChanged',
+        'This file changed while it was loading. Open it again.'
+      )
+    case 'Unable to read this attachment on this device. The file may have been removed or changed.':
+      return t(
+        'components.native-chat.textAttachmentPreview.stagedReadFailed',
+        "Orca can't read this file. It may have been moved or changed. Attach it again."
+      )
+    case 'This file is too large to preview.':
+      return t(
+        'components.native-chat.attachmentPreview.tooLarge',
+        'This file is too large to preview.'
+      )
     default:
       return message
   }

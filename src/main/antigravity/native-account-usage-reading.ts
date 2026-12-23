@@ -3,19 +3,21 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import type {
-  AntigravityAccountStore,
-  AntigravityAccountVault,
-  StoredAntigravityAccount
-} from './native-account-store'
-import type { AntigravityNativeCredential } from './native-credential-codec'
+import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
+import {
+  resolveAntigravityLoginEmail,
+  resolveStoredAntigravityEmail,
+  type AntigravityNativeCredential
+} from './native-credential-codec'
 import { readingNeedsSignIn } from '../../shared/agent-usage/rate-limits/usage-sign-out'
+import type { AntigravityLoginResolver } from './native-account-state'
 import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import {
   antigravityCredentialLoginKey,
   antigravityOAuthGrant,
   buildAntigravityAccountUsageList,
   isSameAntigravityLogin,
+  resolveRecordedAntigravityAccount,
   storedAntigravityReading,
   withStoredAntigravityReading
 } from './native-account-usage-schema'
@@ -60,12 +62,19 @@ export type AntigravityUsageReadDeps = {
   withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
   backend: {
     read(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
+    readForUsage?(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
     readWithoutPrompt?(): Promise<AntigravityQuietRead>
   }
   logins: AntigravityLoginReader
   accountSwitchingEnabled: () => boolean
   parseCredential: (contents: string) => AntigravityNativeCredential
-  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
+  resolveLogin: AntigravityLoginResolver
+}
+
+type PromptFreeLoginResult = {
+  login: AntigravityUsageLoginToken | null
+  activeAccountId: string | null
+  subjectKnown?: boolean
 }
 
 export async function resolvePromptFreeLogin(
@@ -74,17 +83,18 @@ export async function resolvePromptFreeLogin(
   persistVerified: boolean,
   signal?: AbortSignal,
   rewrites = deps.logins.rewrites
-): Promise<{ login: AntigravityUsageLoginToken | null; activeAccountId: string | null }> {
+): Promise<PromptFreeLoginResult> {
   if (signal?.aborted) {
     return { login: null, activeAccountId: null }
   }
   const credentialLogin = (
     credential: AntigravityNativeCredential | null
-  ): { login: AntigravityUsageLoginToken | null; activeAccountId: string | null } => {
+  ): PromptFreeLoginResult => {
     if (!credential) {
       return { login: null, activeAccountId: null }
     }
-    const matched = vault.accounts.find((account) => deps.matches(account, credential))
+    const resolved = deps.resolveLogin(vault.accounts, credential)
+    const matched = resolved.status === 'match' ? resolved.account : undefined
     return {
       login: {
         kind: 'credential',
@@ -92,9 +102,10 @@ export async function resolvePromptFreeLogin(
         oauthGrant: deps.accountSwitchingEnabled() ? antigravityOAuthGrant(credential) : undefined,
         key: antigravityCredentialLoginKey(matched, credential),
         accountId: matched?.id ?? null,
-        email: credential.identity?.email ?? matched?.email ?? null
+        email: resolveAntigravityLoginEmail(credential, matched)
       },
-      activeAccountId: matched?.id ?? null
+      activeAccountId: matched?.id ?? null,
+      subjectKnown: credential.identity !== null
     }
   }
   // Never call backend.read() when readWithoutPrompt exists (macOS Keychain would prompt).
@@ -126,21 +137,35 @@ export async function resolvePromptFreeLogin(
         rewrites,
         oauthGrant: deps.accountSwitchingEnabled() && quiet.settled ? known?.oauthGrant : undefined,
         accountId: activeAccountId,
-        email: known?.email ?? matched?.email ?? null
+        email:
+          known?.email ??
+          (matched && known?.subject
+            ? matched.email
+            : matched
+              ? resolveStoredAntigravityEmail(matched)
+              : null)
       },
-      activeAccountId
+      activeAccountId,
+      subjectKnown: Boolean(known?.subject)
     }
   }
-  const credential = await deps.backend.read(signal).catch(() => null)
+  const readCredential = deps.backend.readForUsage ?? deps.backend.read
+  const credential = await readCredential.call(deps.backend, signal).catch(() => null)
   return credentialLogin(credential)
 }
 
+/** Removals keep the vault file, so an empty vault gives no more reason to read agy's login than a missing one. */
+export const hasSavedAntigravityAccounts = (vault: AntigravityAccountVault): boolean =>
+  vault.accounts.length > 0
+
+/** `savedOnly`: null, without reading agy's login, when the vault holds no saved accounts. */
 export async function readAntigravityUsageSnapshot(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
   persistVerified = false,
-  signal?: AbortSignal
-): Promise<AntigravityUsageSnapshot> {
+  signal?: AbortSignal,
+  savedOnly = false
+): Promise<AntigravityUsageSnapshot | null> {
   if (signal?.aborted) {
     return { accounts: [], login: null }
   }
@@ -149,6 +174,9 @@ export async function readAntigravityUsageSnapshot(
   const vault = await deps.store.read()
   if (signal?.aborted) {
     return { accounts: [], login: null }
+  }
+  if (savedOnly && !hasSavedAntigravityAccounts(vault)) {
+    return null
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(
     deps,
@@ -200,12 +228,7 @@ export async function recordAntigravityUsageReading(
         accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
       }
     }
-    const accountId =
-      after.activeAccountId ??
-      (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)
-        ? before.accountId
-        : null)
-    account = { id: accountId, email: after.login.email ?? before.email }
+    account = resolveRecordedAntigravityAccount(vault, before, { ...after, login: after.login })
   } else if (after.login.kind === 'keychain') {
     // A token agy refreshed in place during the read keeps the account, unless Orca rewrote it.
     if (
@@ -213,12 +236,7 @@ export async function recordAntigravityUsageReading(
       (after.login.fingerprint === before.fingerprint ||
         (after.activeAccountId !== null && after.activeAccountId === before.accountId))
     ) {
-      const accountId =
-        after.activeAccountId ??
-        (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)
-          ? before.accountId
-          : null)
-      account = { id: accountId, email: after.login.email ?? before.email }
+      account = resolveRecordedAntigravityAccount(vault, before, { ...after, login: after.login })
     } else if (
       after.login.rewrites !== before.rewrites ||
       (after.activeAccountId && before.accountId && after.activeAccountId !== before.accountId)
@@ -253,10 +271,11 @@ export async function recordAntigravityUsageReading(
         }
       } else if (saved) {
         delete saved.signedOutAt
-        saved.usage = withStoredAntigravityReading(saved, target, {
+        const stamped = {
           ...limits,
           usageMetadata: { ...limits.usageMetadata, account: stampedAccount }
-        })
+        }
+        saved.usage = withStoredAntigravityReading(saved, target, stamped, 'active')
         await deps.store.write(latest)
       }
       return latest
@@ -282,13 +301,9 @@ export async function seedAntigravityCachedUsage(
       const saved = latest.accounts.find((entry) => entry.id === accountId)
       const existing = saved ? storedAntigravityReading(saved, target) : null
       if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
-        saved.usage = withStoredAntigravityReading(saved, target, {
-          ...limits,
-          usageMetadata: {
-            ...limits.usageMetadata,
-            account: { id: saved.id, email: saved.email }
-          }
-        })
+        const account = { id: saved.id, email: resolveStoredAntigravityEmail(saved) }
+        const stamped = { ...limits, usageMetadata: { ...limits.usageMetadata, account } }
+        saved.usage = withStoredAntigravityReading(saved, target, stamped, 'active')
         await deps.store.write(latest)
       }
     }

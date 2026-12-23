@@ -1,9 +1,14 @@
 // A bot's soonest usage-limit stop in its workspaces, read from its host's status feed as the desktop's row reads it.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import type { NamedUsageLimitStop } from '../../../src/shared/bots/bot-usage-limit-stop'
-import { hostUsageLimitStops } from '../../../src/shared/bots/host-usage-limit-stops'
+import {
+  hostUsageLimitStops,
+  type HostUsageLimitStop
+} from '../../../src/shared/bots/host-usage-limit-stops'
+import { readSharedNow, useSharedNowSnapshot } from '../hooks/use-now'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import { useRpcClientContext } from '../transport/connection/client-context'
+
+type TimedStop = HostUsageLimitStop & { now: number }
 
 const noSubscription = (): (() => void) => () => {}
 
@@ -13,32 +18,39 @@ const noSubscription = (): (() => void) => () => {}
 export function useMobileBotUsageLimitStop(
   pairedHostId: string | null,
   workspaceIds: readonly string[],
-  now: number
-): NamedUsageLimitStop | null {
+  intervalMs: number
+): TimedStop | null {
   const clients = useRpcClientContext()
-  const client = pairedHostId
-    ? clients.getAllClients().find((entry) => entry.hostId === pairedHostId)?.client
-    : undefined
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      pairedHostId ? clients.subscribeHostState(pairedHostId, notify) : noSubscription(),
+    [clients, pairedHostId]
+  )
+  const readClient = useCallback(
+    () => (pairedHostId ? clients.getExistingClient(pairedHostId) : null),
+    [clients, pairedHostId]
+  )
+  const client = useSyncExternalStore(subscribe, readClient, readClient)
   const stops = useMemo(
     () => (client ? hostUsageLimitStops(mobileStructuredSessionStatusFeed(client)) : null),
     [client]
   )
-  const ids = workspaceIds.join('\n')
-  const subscribe = useCallback(
-    (listener: () => void) => (stops ? stops.subscribe(listener) : noSubscription()),
-    [stops]
+  const wanted = useMemo(() => new Set(workspaceIds), [workspaceIds])
+  const stopAt = useCallback(
+    (now: number) => stops?.stopsAt(now).find((stop) => wanted.has(stop.workspaceId)),
+    [stops, wanted]
   )
-  const read = useCallback(() => {
-    const wanted = new Set(ids.split('\n'))
-    const stop = stops?.stopsAt(now).find((s) => wanted.has(s.workspaceId))
+  const readStop = useCallback(() => {
+    const stop = stopAt(readSharedNow(intervalMs))
     return stop ? JSON.stringify(stop) : ''
-  }, [stops, ids, now])
-  const key = useSyncExternalStore(subscribe, read, read)
-  return useMemo(() => {
-    if (!key) {
-      return null
-    }
-    const stop: NamedUsageLimitStop = JSON.parse(key)
-    return stop
-  }, [key])
+  }, [stopAt, intervalMs])
+  const key = useSyncExternalStore(stops?.subscribe ?? noSubscription, readStop, readStop)
+  const stop = useMemo<HostUsageLimitStop | null>(() => (key ? JSON.parse(key) : null), [key])
+  // A clock change can expire a stop or restore one after a backwards time adjustment.
+  const now = useSharedNowSnapshot(
+    intervalMs,
+    (time) => (stopAt(time) ? time : null),
+    stops !== null
+  )
+  return stop && now !== null ? { ...stop, now } : null
 }

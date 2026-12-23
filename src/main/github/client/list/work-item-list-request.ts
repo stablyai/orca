@@ -10,6 +10,8 @@ import {
 } from '../../repositories/github-api-repository-remote-probe'
 import { WORK_ITEM_PR_LIST_JSON_FIELDS, type MainWorkItem } from './../map/work-item-field-coercion'
 import { WORK_ITEM_NUMBER_SORT_QUALIFIER, quoteGitHubSearchValue } from './work-item-search-query'
+export type WorkItemRestGate = <T>(task: () => Promise<T>) => Promise<T>
+
 export type WorkItemListRequest = {
   args: string[]
   offset: number
@@ -60,10 +62,8 @@ export function buildWorkItemListRequest(args: {
   } else {
     searchParts.push(...authorTerms)
   }
-  if (query.labels.length > 0) {
-    for (const label of query.labels) {
-      searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
-    }
+  for (const label of query.labels) {
+    searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
   }
   if (kind === 'pr' && query.reviewRequested) {
     searchParts.push(`review-requested:${quoteGitHubSearchValue(query.reviewRequested)}`)

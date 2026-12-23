@@ -1,4 +1,4 @@
-// The host list's problems check: one per agent and scope at a time, shared by every client that
+// The host list's and each bot's problems check: one per key at a time, shared by every client that
 // asks meanwhile. A client that lets go drops only its own interest; the check, with its CLI and
 // servers, stops once nobody is left waiting on it.
 import type { BotToolProblem } from '../../shared/bot-tools'

@@ -28,6 +28,7 @@ import {
   commandTurnsOf,
   type AgentJournalBodyLookup
 } from '../../../agent-session/requests/structured-agent-session-command-entry'
+import { isCrossProviderHarnessSwitchStatus } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   isStructuredAgentSessionNonRequestRow,
   type StructuredAgentSessionLatestRequest
@@ -91,6 +92,9 @@ export function latestNativeChatTurnSinceRequest(
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     onPassed?.(item)
+    if (isCrossProviderHarnessSwitchStatus(item.body)) {
+      return null
+    }
     if (
       !isRootAgentJournalItem(item) ||
       (commandTurns === null

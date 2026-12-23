@@ -17,13 +17,8 @@ import {
 
 import {
   type ExecutionHostId,
-  getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { getFolderWorkspaceWorktreeHostId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Worktree } from '../../../../shared/worktree/types'
 import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -35,10 +30,10 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { wslMovedProjectMatchesHostRow } from './wsl-moved-project-host-row'
+import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
+import { wslMovedProjectHostRegistered } from './wsl-moved-project-host-row'
 
-export { wslMovedProjectOnHost } from './wsl-moved-project-host-row'
+export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-project-host-row'
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
@@ -159,16 +154,18 @@ export function collectWslMovedWorkspaceKeysFromSession(
 
 /**
  * Every moved project, in list order, with its workspaces holding chats. A project without chats
- * still lists until hidden, once its host lists it too.
+ * still lists until hidden, while its distro's host is registered.
  */
 export function selectWslMovedChatWorkspaces(
-  state: MovedCatalog & Pick<AppState, 'unifiedTabsByWorktree'>
+  state: MovedCatalog & Partial<Pick<AppState, 'unifiedTabsByWorktree'>>,
+  // Narrower callers pass just the moved workspaces' tabs.
+  tabsByWorkspace: Readonly<Record<string, Tab[]>> = state.unifiedTabsByWorktree ?? {}
 ): { project: WslMovedProject; workspaces: { key: string; chats: Tab[] }[] }[] {
   if (state.wslMovedProjects.length === 0) {
     return []
   }
   const byProject = new Map<WslMovedProject, { key: string; chats: Tab[] }[]>()
-  for (const [key, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [key, tabs] of ownWorkspaceEntries(tabsByWorkspace)) {
     const chats = tabs.filter(isWslMovedChatTab)
     const project = chats.length > 0 ? findWslMovedProjectForWorkspace(state, key) : null
     if (project) {
@@ -182,72 +179,26 @@ export function selectWslMovedChatWorkspaces(
 }
 
 type WslMovedEntry = ReturnType<typeof selectWslMovedChatWorkspaces>[number]
-type HostRowCatalog = Pick<AppState, 'repos' | 'runtimeEnvironments' | 'projectGroups'> & {
-  folderWorkspaces: readonly FolderWorkspace[]
-}
 
-/** Whether the project's host lists it, so hiding this entry never loses it. */
-export function wslMovedProjectHasHostRow(
-  catalog: HostRowCatalog,
-  project: WslMovedProject
+/**
+ * Hideable: no chats (the entry is the only way to them) and its distro's host still registered,
+ * even once the project is deleted there; after removing the host, the entry is the only place
+ * it shows.
+ */
+export function canHideWslMovedEntry(
+  catalog: Pick<AppState, 'runtimeEnvironments'>,
+  entry: WslMovedEntry
 ): boolean {
-  const rows =
-    project.kind === 'repo'
-      ? catalog.repos.map((row) => ({
-          id: row.id,
-          hostId: getRepoExecutionHostId(row),
-          path: row.path
-        }))
-      : [
-          ...selectFolderWorkspaces(catalog).map((row) => ({
-            id: row.id,
-            hostId: getFolderWorkspaceHostId(row, catalog.projectGroups),
-            path: row.folderPath
-          })),
-          // Add on host registers a folder as a folder-kind repo, not a folder workspace.
-          ...catalog.repos.filter(isFolderRepo).map((row) => ({
-            id: row.id,
-            hostId: getRepoExecutionHostId(row),
-            path: row.path
-          }))
-        ]
-  return rows.some((row) =>
-    wslMovedProjectMatchesHostRow(project, catalog.runtimeEnvironments, row)
+  return (
+    entry.workspaces.length === 0 &&
+    wslMovedProjectHostRegistered(catalog.runtimeEnvironments, entry.project)
   )
-}
-
-/**
- * The host owning the clicked row, resolved as `wslMovedProjectHasHostRow` does: a folder's comes
- * from its record (its project group's host when unstamped), picked by the row's own identity.
- */
-export function wslMovedRowOwnerHostId(
-  catalog: Pick<HostRowCatalog, 'folderWorkspaces' | 'projectGroups'>,
-  row: Pick<Worktree, 'id' | 'hostId'>
-): string | null {
-  const scope = parseWorkspaceKey(row.id)
-  if (scope?.type !== 'folder') {
-    return row.hostId ?? null
-  }
-  const folder = selectFolderWorkspaces(catalog).find(
-    (candidate) =>
-      candidate.id === scope.folderWorkspaceId &&
-      (!row.hostId || getFolderWorkspaceWorktreeHostId(candidate) === row.hostId)
-  )
-  return folder ? getFolderWorkspaceHostId(folder, catalog.projectGroups) : null
-}
-
-/**
- * Hideable: no chats (the entry is the only way to them) and a host row that still lists it;
- * without that row, as after removing the host, the entry is the only place it shows.
- */
-export function canHideWslMovedEntry(catalog: HostRowCatalog, entry: WslMovedEntry): boolean {
-  return entry.workspaces.length === 0 && wslMovedProjectHasHostRow(catalog, entry.project)
 }
 
 export function selectListedWslMovedChatWorkspaces(
   groups: readonly WslMovedEntry[],
   hiddenKeys: readonly string[],
-  catalog: HostRowCatalog
+  catalog: Pick<AppState, 'runtimeEnvironments'>
 ): readonly WslMovedEntry[] {
   if (hiddenKeys.length === 0) {
     return groups
