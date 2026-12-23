@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { Gauge, Mic, Timer } from 'lucide-react'
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { useAppStore } from '../../store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   summarizeCodexVoiceUsage,
   useCodexVoiceUsageLedger
@@ -27,8 +28,8 @@ export function CodexVoiceUsageCard(): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const ledger = useCodexVoiceUsageLedger()
   const usage = summarizeCodexVoiceUsage(ledger)
-  const codexLimits = useAppStore((state) => state.rateLimits.codex)
-  const fetchRateLimits = useAppStore((state) => state.fetchRateLimits)
+  const codexLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codex)
+  const fetchRateLimits = appStoreActions.fetchRateLimits
   useEffect(() => {
     void fetchRateLimits()
   }, [fetchRateLimits])

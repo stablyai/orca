@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_CODEX_VOICE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapabilities } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -88,7 +89,7 @@ export function useNativeChatCodexVoice(args: {
   const { sessionId, target, visible } = args
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const availability = useVoiceRelayAvailability(environmentId)
-  const dictationState = useAppStore((store) => store.dictationState)
+  const dictationState = useAppStoreKey('dictationState')
   const dictating = dictationState === 'starting' || dictationState === 'listening'
   const callRef = useRef<CodexVoiceCall | null>(null)
   const [call, setCall] = useState<CodexVoiceCallState | null>(null)
