@@ -1,7 +1,7 @@
 import { BotGroupMessageSchema } from '../../../../../shared/bots/bot-group-schema'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/bot-group'
-import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-room-mail'
+import * as roomMail from '../../../../../shared/bots/bot-group-room-mail'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import type { MessageRow } from '../orchestration-records'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
@@ -91,9 +91,10 @@ export function getBotGroupMessage(
   id: string
 ): BotGroupMessage | null {
   const row = this.db
-    .prepare('SELECT sequence, record FROM bot_group_messages WHERE id = ?')
+    .prepare('SELECT sequence, group_id, record FROM bot_group_messages WHERE id = ?')
     .get(id)
-  return row ? messageRowFromDb(this, row) : null
+  const message = row && messageRowFromDb(this, row)
+  return message?.id === id && message.groupId === row?.group_id ? message : null
 }
 
 export function getBotGroupRemoteAskMessage(
@@ -281,33 +282,19 @@ export function listUnreadBotGroupRoomMail(
 }
 
 export function listBotGroupIdsWithUnreadRoomMail(this: OrchestrationDb): string[] {
+  // Seek past each address's history in idx_inbox, including mail for rooms since deleted.
+  const next = this.db.prepare('SELECT min(to_handle) AS addr FROM messages WHERE to_handle > ?')
   const unread = this.db.prepare('SELECT 1 FROM messages WHERE to_handle = ? AND read = 0 LIMIT 1')
   const groupIds: string[] = []
-  for (const row of this.db.prepare('SELECT id FROM bot_groups').all()) {
-    const groupId = String(row.id)
-    if (unread.get(botGroupRoomMailAddress(groupId))) {
-      groupIds.push(groupId)
+  let address = roomMail.botGroupRoomMailAddress('')
+  for (;;) {
+    address = String(next.get(address)?.addr ?? '')
+    const id = roomMail.botGroupOfRoomMailAddress(address)
+    if (!id) {
+      return groupIds
+    }
+    if (unread.get(address)) {
+      groupIds.push(id)
     }
   }
-  return groupIds
-}
-
-export type BotGroupMessagesDbMethods = {
-  listBotGroupMessages: typeof listBotGroupMessages
-  listBotGroupRoomMessages: typeof listBotGroupRoomMessages
-  getBotGroupMessage: typeof getBotGroupMessage
-  getBotGroupRemoteAskMessage: typeof getBotGroupRemoteAskMessage
-  getBotGroupOperationMessage: typeof getBotGroupOperationMessage
-  appendBotGroupMessage: typeof appendBotGroupMessage
-  updateBotGroupMessage: typeof updateBotGroupMessage
-  retargetBotGroupMessage: typeof retargetBotGroupMessage
-  bindBotGroupWorker: typeof bindBotGroupWorker
-  getBotGroupWorkerOperation: typeof getBotGroupWorkerOperation
-  listPendingBotGroupTurns: typeof listPendingBotGroupTurns
-  getBotGroupPendingContext: typeof getBotGroupPendingContext
-  markBotGroupOperationsDelivered: typeof markBotGroupOperationsDelivered
-  findBotGroupMailLine: typeof findBotGroupMailLine
-  listBotGroupRemoteAnswerMessages: typeof listBotGroupRemoteAnswerMessages
-  listUnreadBotGroupRoomMail: typeof listUnreadBotGroupRoomMail
-  listBotGroupIdsWithUnreadRoomMail: typeof listBotGroupIdsWithUnreadRoomMail
 }

@@ -2,10 +2,15 @@ import type * as fs from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readHostFilesStamp, readWorktreePathsDiffStamp } from './worktree-diff-stamp'
 
-const { stat, readFile } = vi.hoisted(() => ({ stat: vi.fn(), readFile: vi.fn() }))
+const { lstat, stat, readFile } = vi.hoisted(() => ({
+  lstat: vi.fn(),
+  stat: vi.fn(),
+  readFile: vi.fn()
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => ({
   ...(await importOriginal<typeof fs>()),
+  lstat,
   stat,
   readFile
 }))
@@ -46,7 +51,10 @@ it.each([
     }
     throw notFound()
   })
-  stat.mockImplementation(async (filePath: string) => {
+  stat.mockImplementation(async () => {
+    throw notFound()
+  })
+  lstat.mockImplementation(async (filePath: string) => {
     if (filePath !== onShare) {
       throw notFound()
     }

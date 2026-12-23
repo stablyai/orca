@@ -60,7 +60,7 @@ export const GO_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (method_declaration name: (field_identifier) @name)
   (type_spec name: (type_identifier) @name)
-  (const_spec name: (identifier) @name)
+  (const_spec (identifier) @name)
   (var_spec name: (identifier) @name)
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
@@ -82,6 +82,7 @@ export const RUST_DEFINITIONS = `
   (mod_item !body) @import
   (macro_invocation) @import
   (macro_definition) @import
+  (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
 `
 
 export const JAVA_DEFINITIONS = `
@@ -90,8 +91,10 @@ export const JAVA_DEFINITIONS = `
   (enum_declaration name: (identifier) @name)
   (record_declaration name: (identifier) @name)
   (annotation_type_declaration name: (identifier) @name)
+  (annotation_type_element_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
+  (compact_constructor_declaration name: (identifier) @outline_name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
 `
@@ -99,7 +102,9 @@ export const JAVA_DEFINITIONS = `
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
+  (function_declarator declarator: (operator_name) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
+  (function_declarator declarator: (qualified_identifier name: (operator_name) @name))
   (function_declarator declarator: (destructor_name) @outline_name)
   (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
   (class_specifier name: (type_identifier) @name)
@@ -109,6 +114,8 @@ export const CPP_DEFINITIONS = `
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
+  (namespace_alias_definition name: (namespace_identifier) @name)
+  (concept_definition name: (identifier) @name)
   (preproc_def name: (identifier) @name)
   (preproc_function_def name: (identifier) @name)
   (field_declaration declarator: (field_identifier) @outline_name)
@@ -134,6 +141,8 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (namespace_declaration name: (_) @outline_name)
+  (file_scoped_namespace_declaration name: (_) @outline_name)
 `
 
 export const RUBY_DEFINITIONS = `
@@ -144,6 +153,10 @@ export const RUBY_DEFINITIONS = `
   (module name: (constant) @name)
   (module name: (scope_resolution name: (constant) @name))
   (assignment left: (constant) @name)
+  (call
+    method: (identifier) @_attr_macro
+    arguments: (argument_list (simple_symbol) @outline_name)
+    (#match? @_attr_macro "^attr_(reader|writer|accessor)$"))
 `
 
 export const PHP_DEFINITIONS = `
