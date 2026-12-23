@@ -29,9 +29,10 @@ export function collapsedToolInputPrefix(input: string): string {
 }
 
 /** Strip login-shell wrappers only when the entire remainder is one quoted shell word. Pipelines/unpaired quotes stay literal.
- * Run before clipping: the closing quote proves the wrapper and would be lost from a bounded prefix. */
+ * Run before clipping: the closing quote proves the wrapper and would be lost from a bounded prefix.
+ * Why: the shell path is one word (escaped spaces, or a Windows drive path); `docker exec web /bin/sh` is not a wrapper. */
 const LOGIN_SHELL_PREFIX =
-  /^\s*(?:[^'"]*[\\/])?(?:ba|z|k|da|fi)?sh(?:\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
+  /^\s*(?:[A-Za-z]:\\[^'"\r\n/]*\\|(?:\\.|[^\s'"\\])*[\\/])?(?:ba|z|k|da|fi)?sh(?:\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
 const DOUBLE_QUOTED_RUN = /[^"\\]+/y
 const DOUBLE_QUOTE_ESCAPABLE = '$`"\\\n'
 // Characters a POSIX argv join leaves bare; anything else bare is shell syntax, not a word.
