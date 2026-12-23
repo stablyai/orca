@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
@@ -24,6 +24,37 @@ async function attachedAgent(reattach?: () => Promise<unknown>) {
   await child.start(0)
   return { relay, managed: relayedManagedProcess(child), closes: () => closes }
 }
+
+const NOT_FOUND = new Error('Relay not found')
+
+/** An agent whose daemon answers each close from `replies` in turn; its clock is fake. */
+async function agentClosedWith(replies: unknown[]) {
+  vi.useFakeTimers()
+  const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+  const daemon = { daemonInstance: 'daemon-1' }
+  const channel = Object.assign(relay.channel, daemon, {
+    close: async () => {
+      const reply = replies.shift()
+      if (reply instanceof Error) {
+        throw reply
+      }
+      return reply
+    }
+  })
+  const child = new RelayedProviderChild({ channel, relayId: 'r', pid: 42, policy })
+  await child.start(0)
+  const managed = relayedManagedProcess(child)
+  const closeAfterGrace = async () => {
+    const closing = managed.close()
+    await vi.advanceTimersByTimeAsync(15_000)
+    return closing
+  }
+  return { relay, channel, managed, closeAfterGrace }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('relayed managed process', () => {
   // Restart daemon disconnects the relay client on purpose, so the child never reattaches; the
@@ -135,5 +166,67 @@ describe('relayed managed process', () => {
     await expect(pending).resolves.toEqual({ root: 'exited', tree: 'exited' })
     await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
     expect(closeCalls).toBe(1)
+  })
+
+  it.each([
+    ['closed the relay', { closed: true }],
+    ['no longer has the relay', NOT_FOUND]
+  ])('counts as exited without a relayExit once its daemon %s', async (_name, reply) => {
+    const { managed, closeAfterGrace } = await agentClosedWith([reply, NOT_FOUND])
+
+    await expect(closeAfterGrace()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    expect(managed.rootVerdict).toBe('exited')
+    await vi.runAllTimersAsync()
+    expect(managed.exitStatus).toEqual({
+      code: null,
+      signal: null,
+      processless: false,
+      relayStop: 'closed'
+    })
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+  })
+
+  it('a retry counts as exited when the relay an unproven close left is gone', async () => {
+    const { closeAfterGrace } = await agentClosedWith([{ closed: false }, NOT_FOUND])
+
+    await expect(closeAfterGrace()).resolves.toEqual({ root: 'live', tree: null })
+    await expect(closeAfterGrace()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+  })
+
+  it.each([
+    ['closed:false', { closed: false }],
+    ['a reply without a verdict', {}],
+    ['a timeout', new Error('Request timed out')],
+    ['a transport error', new Error('Connection lost')]
+  ])('stays live after %s', async (_name, reply) => {
+    const { managed, closeAfterGrace } = await agentClosedWith([reply])
+
+    await expect(closeAfterGrace()).resolves.toEqual({ root: 'live', tree: null })
+    expect(managed.rootVerdict).toBe('live')
+    expect(managed.exitStatus).toBeNull()
+  })
+
+  it.each([['daemon-2'], [null]])(
+    'stays live when the daemon missing the relay is %s, not the one it was attached on',
+    async (daemonInstance) => {
+      const { channel, managed, closeAfterGrace } = await agentClosedWith([NOT_FOUND])
+      Object.assign(channel, { daemonInstance })
+
+      await expect(closeAfterGrace()).resolves.toEqual({ root: 'live', tree: null })
+      expect(managed.rootVerdict).toBe('live')
+    }
+  )
+
+  it('keeps the exit code of a relayExit that follows the confirmed close', async () => {
+    const { relay, managed } = await agentClosedWith([{ closed: true }])
+
+    const closing = managed.close()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(managed.rootVerdict).toBe('live')
+    relay.sink().exit({ code: 7, signal: null, closed: true })
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    await expect(closing).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    expect(managed.exitStatus).toMatchObject({ code: 7, relayStop: 'closed' })
   })
 })

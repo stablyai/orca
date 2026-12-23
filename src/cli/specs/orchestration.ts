@@ -5,6 +5,7 @@ import {
   AGENT_MAIL_QUOTING_RULE,
   ORCHESTRATION_STATUS_RULE
 } from '../../shared/orchestration/mailbox/agent-status-rule'
+import { CANCELLED_TASK_RESULT } from '../../shared/orchestration/orchestration-task-cancellation'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
@@ -171,7 +172,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       ORCHESTRATION_STATUS_RULE,
       '--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status; coordinators update --status with --id.',
       'Valid --status values: pending, ready, dispatched, completed, failed, blocked.',
-      'To cancel a Task, stop or abandon its worker, then set --status failed --result cancelled; a later worker-start --retry-of reopens it.'
+      `To cancel a Task, stop or abandon its worker, then set --status failed --result ${CANCELLED_TASK_RESULT}; a later worker-start --retry-of reopens it.`
     ]
   },
   ...ORCHESTRATION_WORKER_COMMAND_SPECS,

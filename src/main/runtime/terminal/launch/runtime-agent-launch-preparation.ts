@@ -14,6 +14,7 @@ import {
   resolveAgentTerminalCreateOptions,
   prepareHostAgentTerminalLaunch
 } from './runtime-agent-terminal-startup'
+import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
 import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
 import {
   firstSizeFor,
@@ -23,6 +24,7 @@ import {
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { storedLeafAndBareTabIds } from '../../session-lifecycle/projection/stored-pane-binding'
 import type { PaneLiveFacts } from '../surface/pane-live-facts'
+import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
   /** Closed: its terminal is not connected and no saved layout holds the pane. */
@@ -63,6 +65,14 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       },
       sessionOptions
     )
+    const { store } = this
+    if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {
+      await reconcileManagedAgentHooksForLaunch(
+        () => store.getSettings(),
+        resolvedLaunch.launchAgent,
+        () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)
+      )
+    }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
   }
 
