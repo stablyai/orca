@@ -6,7 +6,13 @@ import { codeSpanEnds } from './google-docs-markdown-scan'
 
 type HardBreak = 'spaces' | 'backslash'
 
-const markdownParser = unified().use(remarkParse).freeze()
+// Only breaks are read, and pairing emphasis and link marks is quadratic.
+const markdownParser = unified()
+  .data('micromarkExtensions', [
+    { disable: { null: ['attention', 'labelStartLink', 'labelStartImage', 'labelEnd'] } }
+  ])
+  .use(remarkParse)
+  .freeze()
 const MARKER_AT_END = /\\$|\S {2,}$/
 const FENCE = /^(?:\s*`{3,}[^`]*| {0,3}~{3,}.*)$/
 const INDENTED = /^(?: {4}| {0,3}\t)/
