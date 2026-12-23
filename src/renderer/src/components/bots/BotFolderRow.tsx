@@ -30,6 +30,8 @@ import { saveFolders, toggleBotFolder } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import { FolderMenuContext, FolderGlyph, folderTint } from './BotFolderMenu'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
@@ -151,6 +153,7 @@ export function BotFolderRow({
   const t = useTranslate()
   const menu = useContext(FolderMenuContext)
   const { folder, members } = row
+  const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const unread = folder.folded && members.some((e) => e.home.isUnread)
   return (
     <div data-bot-folder={folder.id} className={cn('rounded-lg', dragging && 'opacity-50')}>
@@ -200,7 +203,18 @@ export function BotFolderRow({
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
               </button>
-              <div className="flex min-w-0 text-xs leading-4 text-muted-foreground">
+              {elsewhere.size > 0 && (
+                // Only the floating copy of a drag shows this: what will really move.
+                <div className="hidden min-w-0 text-xs leading-4 text-muted-foreground in-data-[worktree-sidebar-drag-preview]:flex">
+                  <FolderSize members={members.filter(({ id }) => !elsewhere.has(id))} />
+                </div>
+              )}
+              <div
+                className={cn(
+                  'flex min-w-0 text-xs leading-4 text-muted-foreground',
+                  elsewhere.size > 0 && 'in-data-[worktree-sidebar-drag-preview]:hidden'
+                )}
+              >
                 {folder.folded ? (
                   <FoldedLine members={members} permissions={permissions} onReview={onReview} />
                 ) : (
