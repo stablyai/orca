@@ -211,10 +211,12 @@ export class RuntimeHostStatusOwner {
     }
     this.clearRetry()
     const controller = new AbortController()
-    const outage = kind === 'send' ? recheck : undefined
-    this.request = { controller, outage, retryAt: outage ? Date.now() + this.retryDelay() : 0 }
+    const outage = kind === 'send' ? (recheck ?? this.response) : undefined
+    const retryAt = recheck ? Date.now() + this.retryDelay() : this.nextProbeAt
+    this.request = { controller, outage, retryAt }
     this.requestKind = kind ? 'fresh' : 'ordinary'
-    if (!recheck && kind !== 'wsl' && this.snapshot.verification !== 'verified') {
+    const verified = this.snapshot.verification === 'verified'
+    if (kind !== 'wsl' && (recheck ? verified : !verified)) {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller, kind === 'send')
