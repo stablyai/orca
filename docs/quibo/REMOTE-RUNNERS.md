@@ -45,7 +45,7 @@ quibo-engine attach --worktree branch:my-branch   # the only agent there, or a l
 quibo-engine attach --terminal term_1234          # exactly this one
 ```
 
-Do not use `quibo terminal attach` (or `orca terminal attach`) with several agents in a workspace: it opens the first one without asking.
+`quibo terminal attach` takes the same two flags and also stops with a list when several agents run there. A Quibo from before this change opens the first one without asking.
 
 ## Tunnel to the factory database and MCP server
 
