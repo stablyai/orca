@@ -47,7 +47,14 @@ export class AcpStructuredPrompts {
     return this._withdrawalGeneration
   }
 
-  handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
+  handle(
+    method: string,
+    params: unknown,
+    context: AcpRequestContext,
+    options?: {
+      decoratePresentation?: (presentation: AcpRequestPresentation) => AcpRequestPresentation
+    }
+  ): Promise<unknown> {
     const lane = this.lane()
     // No session can show a sign-in page yet; cancelling lets the agent report that sign-in is needed.
     if (
@@ -68,25 +75,28 @@ export class AcpStructuredPrompts {
       }
       return Promise.resolve(translated.settled.reply)
     }
-    if (translated.presentation && (!this.admits() || context.signal.aborted)) {
+    const presentation =
+      translated.presentation && options?.decoratePresentation
+        ? options.decoratePresentation(translated.presentation)
+        : translated.presentation
+    if (presentation && (!this.admits() || context.signal.aborted)) {
       // Reply cancelled without opening a card when nobody can answer.
-      return Promise.resolve(translated.presentation.reply(null))
+      return Promise.resolve(presentation.reply(null))
     }
     const openedIndex = translated.events.findIndex((event) => event.type === 'request.open')
     const opened = openedIndex === -1 ? undefined : translated.events[openedIndex]
-    if (!translated.presentation || opened?.type !== 'request.open') {
+    if (!presentation || opened?.type !== 'request.open') {
       lane.apply(translated.events)
       throw new AcpRpcError(-32601, `Unsupported ACP client method: ${method}`)
     }
     const key = opened.request
-    const presentation = translated.presentation
     let dropped = false
     let onDropped = (): void => {
       dropped = true
     }
     const events = translated.events.map((event, index) =>
       index === openedIndex && event.type === 'request.open'
-        ? { ...event, onDropped: () => onDropped() }
+        ? { ...event, body: presentation.body, onDropped: () => onDropped() }
         : event
     )
     lane.apply(events)

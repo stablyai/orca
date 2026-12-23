@@ -127,6 +127,8 @@ export async function spawnAcpStructuredConnection(input: {
         if (relayed && input.abandoned()) {
           await relayed.managed.close().catch(() => undefined)
         }
+        const { getSession, prompts } = input
+        const reviewer = deps.externalPermissionReviewer
         const fullAccess = launchPermission.permission === 'full-access'
         const connectionOptions = {
           ...(relayed ? { relayed } : {}),
@@ -136,7 +138,7 @@ export async function spawnAcpStructuredConnection(input: {
           promptBusy: spec.dialect.promptBusy,
           concurrentPrompts: spec.dialect.promptSteers === true,
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
-          ...acpRunRequests(launch, input.getSession, input.prompts),
+          ...acpRunRequests(launch, getSession, prompts, reviewer),
           onExtensionNotification: (method: string, params: unknown) =>
             whenLane(() => {
               relayed?.turns.observeSessionUpdate(params)

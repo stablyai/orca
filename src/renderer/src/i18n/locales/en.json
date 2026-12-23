@@ -1781,6 +1781,28 @@
       "newAgentsTitle": "New agents",
       "defaultSurfaceServerDescription": "Agents started by {{host}} use this default, including CLI and orchestration workers. Agents you open from this computer use this computer’s setting.",
       "reasoningEffort": "Reasoning effort",
+      "permissionReviewer": {
+        "title": "External permission reviewer",
+        "description": "Use another tool-free Orca agent to review permission prompts silently before alerting you.",
+        "enableLabel": "Review permissions with an external agent",
+        "enableDescription": "Security warnings, questions, plan mode, and unreadable reviewer replies always escalate to you.",
+        "agentLabel": "Reviewer agent",
+        "agentDescription": "Runs strictly tool-free on this host to approve, deny, or escalate prompts.",
+        "scopeLabel": "When to review",
+        "scopeDescription": "Cover agents without native Auto mode, or also review Auto default-fallback escalations.",
+        "scopeMissingAuto": "Agents without native Auto",
+        "scopeAutoAndFallback": "Missing Auto + Auto fallbacks",
+        "modelLabel": "Reviewer model (optional)",
+        "modelDescription": "Leave on Auto to pick a fast, low-cost model from the reviewer agent’s catalog.",
+        "modelPlaceholder": "Default",
+        "modelAutoResolved": "Auto ({{model}})",
+        "policyLabel": "Review policy (optional)",
+        "policyDescription": "Short guidance passed to the reviewer (e.g. tools to allow or destructive commands to deny).",
+        "policyPlaceholder": "Allow routine git/gh reads, tests, and safe MCP tools; deny force pushes and destructive deletes.",
+        "thinkingLabel": "Reasoning effort (optional)",
+        "thinkingDescription": "Defaults to Low so background permission checks stay fast.",
+        "thinkingDefault": "Default (Low)"
+      },
       "search": {
         "duration": "duration"
       }
