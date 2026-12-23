@@ -4,6 +4,7 @@ import {
 } from '@/components/github/pr-file-diff-mapping'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitLabMRFile, GitLabMRFileContents } from '../../../../shared/gitlab/gitlab-types'
 import type { LargeDiffRenderLimit } from '../../../../shared/source-control/diff/large-diff-render-limit'
@@ -86,4 +87,20 @@ export async function loadGitLabMRFileDiff({
         translate('auto.components.GitHubItemDialog.d9fa90b625', 'Failed to load diff.')
     }
   }
+}
+
+export type GitLabFileFallbackKind = 'read-error' | 'patch'
+
+export function getGitLabFileFallbackKind(
+  section: Pick<DiffSection, 'error' | 'loading' | 'collapsed' | 'largeDiffRenderLimit'>,
+  diff: string | undefined
+): GitLabFileFallbackKind | null {
+  if (section.loading || section.collapsed) {
+    return null
+  }
+  if (section.error) {
+    return 'read-error'
+  }
+  // Over the size limit the viewer only shows a notice, so show GitLab's patch when there is one.
+  return section.largeDiffRenderLimit?.limited && diff ? 'patch' : null
 }

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { GitLabMRFile, GitLabMRFileContents } from '../../../../shared/gitlab/gitlab-types'
-import { loadGitLabMRFileDiff } from './gitlab-mr-file-diff-load'
+import { getGitLabFileFallbackKind, loadGitLabMRFileDiff } from './gitlab-mr-file-diff-load'
 
 const refs = { baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40) }
 const textContents: GitLabMRFileContents = {
@@ -93,4 +93,24 @@ it('limits a side GitLab could not send in full instead of drawing it', async ()
   const file: GitLabMRFile = { ...modified, isBinary: true, diff: undefined }
   const loaded = await loadGitLabMRFileDiff({ file, refs, readContents })
   expect(loaded.largeDiffRenderLimit).toMatchObject({ limited: true })
+})
+
+it('shows the GitLab patch for a file over the size limit, and Retry only for read errors', async () => {
+  const readContents = vi.fn(async () => ({
+    ...textContents,
+    modified: '',
+    modifiedTooLarge: true
+  }))
+  const { largeDiffRenderLimit } = await loadGitLabMRFileDiff({
+    file: modified,
+    refs,
+    readContents
+  })
+  const section = { loading: false, collapsed: false, largeDiffRenderLimit }
+  expect(getGitLabFileFallbackKind(section, modified.diff)).toBe('patch')
+  expect(getGitLabFileFallbackKind(section, '')).toBeNull()
+  expect(getGitLabFileFallbackKind({ ...section, collapsed: true }, modified.diff)).toBeNull()
+  expect(getGitLabFileFallbackKind({ ...section, error: 'HTTP 404' }, modified.diff)).toBe(
+    'read-error'
+  )
 })

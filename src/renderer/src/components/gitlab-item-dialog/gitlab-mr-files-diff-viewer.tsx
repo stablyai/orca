@@ -35,7 +35,11 @@ import {
   getGitLabSingleCommentLine
 } from '../../../../shared/gitlab/mr-inline-comment-position'
 import { GitLabFileDiffFallback } from './gitlab-file-diff-fallback'
-import { loadGitLabMRFileDiff, type GitLabMRFileContentsRequest } from './gitlab-mr-file-diff-load'
+import {
+  getGitLabFileFallbackKind,
+  loadGitLabMRFileDiff,
+  type GitLabMRFileContentsRequest
+} from './gitlab-mr-file-diff-load'
 
 type Props = {
   files: GitLabMRFile[]
@@ -332,14 +336,17 @@ function GitLabMRFilesDiffSections({
   )
 
   const renderSection = useCallback(
-    (section: DiffSection, index: number): React.ReactNode =>
-      section.error && !section.loading && !section.collapsed ? (
+    (section: DiffSection, index: number): React.ReactNode => {
+      const diff = fileByPath.get(section.path)?.diff
+      const kind = getGitLabFileFallbackKind(section, diff)
+      return kind ? (
         <GitLabFileDiffFallback
           section={section}
-          diff={fileByPath.get(section.path)?.diff}
-          onRetry={() => retrySection(index)}
+          diff={diff}
+          onRetry={kind === 'read-error' ? () => retrySection(index) : undefined}
         />
-      ) : null,
+      ) : null
+    },
     [fileByPath, retrySection]
   )
 
