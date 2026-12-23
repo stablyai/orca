@@ -11,7 +11,7 @@ const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 
 function compatibleHook(
   state: HookListenerState,
-  source: 'codebuddy' | 'qoder' | 'qoder-cn',
+  source: 'codebuddy' | 'qoder' | 'qoder-cn' | 'devin',
   payload: Record<string, unknown>
 ) {
   const normalized = normalizeHookPayload(
@@ -33,26 +33,31 @@ function admit(state: HookListenerState, entry: ReturnType<typeof compatibleHook
   })
 }
 
-it.each(['codebuddy', 'qoder', 'qoder-cn'] as const)(
-  'keeps the StopFailure verdict when %s emits idle_prompt or SessionEnd',
-  (source) => {
+it.each(
+  (['codebuddy', 'qoder', 'qoder-cn'] as const).flatMap((source) => [
+    { source, end: { hook_event_name: 'StopFailure' }, verdict: 'failure' },
+    { source, end: { hook_event_name: 'Stop', is_interrupt: true }, verdict: 'cancellation' }
+  ])
+)(
+  'keeps the $verdict verdict when $source emits idle_prompt or SessionEnd',
+  ({ source, end, verdict }) => {
     const state = createHookListenerState()
-    const failed = compatibleHook(state, source, { hook_event_name: 'StopFailure' })
-    expect(agentMainAgentVerdict(failed.payload)).toBe('failure')
-    admit(state, failed)
+    const ended = compatibleHook(state, source, end)
+    expect(agentMainAgentVerdict(ended.payload)).toBe(verdict)
+    admit(state, ended)
 
     const idlePrompt = compatibleHook(state, source, {
       hook_event_name: 'Notification',
       notification_type: 'idle_prompt'
     })
-    expect(agentMainAgentVerdict(idlePrompt.payload)).toBe('failure')
+    expect(agentMainAgentVerdict(idlePrompt.payload)).toBe(verdict)
     admit(state, idlePrompt)
 
     const sessionEnd = compatibleHook(state, source, {
       hook_event_name: 'SessionEnd',
       reason: 'prompt_input_exit'
     })
-    expect(agentMainAgentVerdict(sessionEnd.payload)).toBe('failure')
+    expect(agentMainAgentVerdict(sessionEnd.payload)).toBe(verdict)
   }
 )
 
@@ -65,4 +70,14 @@ it('clears the StopFailure verdict when codebuddy ends the session for /clear or
     reason: 'clear'
   })
   expect(agentMainAgentVerdict(cleared.payload)).toBeNull()
+})
+
+it('keeps the cancellation verdict when Devin exits after an interrupted Stop, but not on /clear', () => {
+  const state = createHookListenerState()
+  admit(state, compatibleHook(state, 'devin', { hook_event_name: 'Stop', is_interrupt: true }))
+
+  const exit = { hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }
+  expect(agentMainAgentVerdict(compatibleHook(state, 'devin', exit).payload)).toBe('cancellation')
+  const clear = { hook_event_name: 'SessionEnd', reason: 'clear' }
+  expect(agentMainAgentVerdict(compatibleHook(state, 'devin', clear).payload)).toBeNull()
 })

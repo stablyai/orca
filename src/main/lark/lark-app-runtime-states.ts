@@ -24,10 +24,13 @@ export async function listLarkAppStates(
     const wsState = host.wsManager.getConnectionState(meta.appId)
     const wsFailureReason =
       wsState === 'failed' ? host.wsManager.getFailureReason(meta.appId) : undefined
+    const wsFailureDetail =
+      wsState === 'failed' ? host.wsManager.getFailureDetail(meta.appId) : undefined
     return {
       ...meta,
       wsState,
       ...(wsFailureReason ? { wsFailureReason } : {}),
+      ...(wsFailureDetail ? { wsFailureDetail } : {}),
       wsHistory: host.wsManager.getConnectionHistory(meta.appId),
       apiErrors: clients.get(meta.appId)?.lastErrors() ?? [],
       ...(!meta.ownerOpenId ? { pairingCode: host.router.ensurePairingCode(meta.appId) } : {}),

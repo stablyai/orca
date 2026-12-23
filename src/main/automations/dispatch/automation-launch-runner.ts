@@ -39,7 +39,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
     applied: boolean
     run: Promise<AutomationRun>
   }
-  runPrecheck: () => Promise<AutomationPrecheckResult | null>
+  runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
@@ -85,7 +85,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
-    precheckResult = precheck ? await withinStep(ctx.runPrecheck(), precheck) : null
+    precheckResult = precheck ? await withinStep(ctx.runPrecheck(gate.signal), precheck) : null
   } catch (error) {
     if (!(error instanceof AwakeDeadlineError) || !precheck) {
       throw error
@@ -202,13 +202,15 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     })
   } else {
     const untrack = ctx.trackCompletion(run.id, gate.withdraw)
+    // Keeps the recorded chat: a queued prompt may have moved to a replacement Home since launch.
+    const completionTarget = launchPlaceOf(launch)
     void launch.completion
       .then(
         (completion) =>
           ctx.markDispatchResult({
             runId: run.id,
             status: completion.status,
-            ...launchRunTarget,
+            ...completionTarget,
             precheckResult,
             outputSnapshot: completion.outputSnapshot ?? null,
             error: completion.error ?? null,
@@ -222,7 +224,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           ctx.markDispatchResult({
             runId: run.id,
             status: 'dispatch_failed',
-            ...launchRunTarget,
+            ...completionTarget,
             error: describeDispatchError(error)
           })
       )
@@ -250,9 +252,12 @@ function openedAgent(target: AutomationLaunch | undefined): boolean {
 }
 
 function launchRunTargetOf(launch: AutomationLaunch) {
+  return { ...launchPlaceOf(launch), chatSessionId: launch.chatSessionId ?? null }
+}
+
+function launchPlaceOf(launch: AutomationLaunch) {
   return {
     sessionKind: launch.sessionKind ?? 'terminal',
-    chatSessionId: launch.chatSessionId ?? null,
     workspaceId: launch.workspaceId,
     workspaceDisplayName: launch.workspaceDisplayName ?? null,
     terminalSessionId: launch.terminalSessionId,

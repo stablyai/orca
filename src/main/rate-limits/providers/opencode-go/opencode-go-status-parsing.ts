@@ -166,3 +166,24 @@ export function parseOpenCodeGoStatusPayload(text: string): OpenCodeGoUsageWindo
     monthly: meterToWindow(meters.month, MONTHLY_WINDOW_MINUTES)
   }
 }
+
+export function isOpenCodeWorkspaceId(value: string): boolean {
+  return /^(org|wrk|wk)_[A-Za-z0-9]+$/.test(value)
+}
+
+export function parseOpenCodeGoWorkspaceIds(text: string): string[] {
+  if (!text || text.length > MAX_STATUS_PAYLOAD_CHARS) {
+    return []
+  }
+  try {
+    const payload: unknown = JSON.parse(text)
+    if (!Array.isArray(payload)) {
+      return []
+    }
+    return payload
+      .map((workspace: unknown) => (isRecord(workspace) ? workspace.id : null))
+      .filter((id): id is string => typeof id === 'string' && isOpenCodeWorkspaceId(id))
+  } catch {
+    return []
+  }
+}

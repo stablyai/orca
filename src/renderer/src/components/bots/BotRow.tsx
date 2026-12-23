@@ -1,6 +1,5 @@
-import React, { useEffect, useId } from 'react'
-import { ChevronDown, Server } from 'lucide-react'
-import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import React, { useEffect } from 'react'
+import { Server } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
 import {
@@ -23,8 +22,6 @@ import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
-import { cn } from '@/lib/class-names'
-import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
@@ -33,19 +30,20 @@ import {
   type BotWorkspaceLiveCounts
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotAvatar } from './BotAvatar'
-import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
-import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
+import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
-import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  dialSharedBotHostNow,
+  useSharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 
@@ -91,12 +89,22 @@ export function BotRow({
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
-  const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
+  const age =
+    !isMarker && !offline && line?.kind === 'activity' && line.at !== null ? (
+      <BotActivityAge at={line.at} />
+    ) : null
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
+  const working = !offline && status === 'working'
+  const live = fold?.folded ? botFoldLiveStatus(fold.counts) : null
+  // One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest. The
+  // picture already shows the bot's own ask.
+  const asksOnPicture = live === 'permission' && !offline && status === 'permission'
+  const showsUpNext = upNextNew > 0 && !offline
+  const mark = asksOnPicture ? null : live === 'permission' ? live : working ? 'working' : live
   const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
@@ -124,6 +132,7 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
+        entryKey={purposeKey}
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
@@ -144,7 +153,6 @@ export function BotRow({
         }
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
-        expanded={fold ? !fold.folded : undefined}
         dimmed={bot.paused || offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
@@ -159,7 +167,6 @@ export function BotRow({
           }
         }}
         age={age}
-        // Time by the name, Up next count under it; both end where the fold strip starts.
         line={
           isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView
@@ -169,31 +176,12 @@ export function BotRow({
               now={now}
               down={down}
               leading={hostPill}
-              trailing={
-                upNextNew > 0 && !offline ? (
-                  <BotUpNextCount
-                    count={upNextNew}
-                    onReveal={() => {
-                      openBotFromSidebar(bot, () => {
-                        onOpen()
-                        revealBotUpNext(bot.id)
-                      })
-                    }}
-                  />
-                ) : null
-              }
             />
           ) : null
         }
-        trailing={
-          fold ? (
-            <BotRowFoldToggle
-              botName={bot.name}
-              fold={fold}
-              working={!offline && status === 'working'}
-            />
-          ) : null
-        }
+        lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
+        mark={isMarker ? null : mark}
+        fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}
         hoverDetails={(keyboardFocus) => (
           <BotHoverDetails
             bot={bot}
@@ -271,6 +259,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
     })
     return true
   }
+  dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
   if (rememberSharedBotOpen(bot, (listed, current) => openBotWorkspace(listed, { current }))) {
     onOpened()
@@ -302,75 +291,5 @@ function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
       </TooltipTrigger>
       <TooltipContent side="bottom">{tip}</TooltipContent>
     </Tooltip>
-  )
-}
-
-function BotRowFoldToggle({
-  botName,
-  fold,
-  working
-}: {
-  botName: string
-  fold: BotRowFold
-  /** The bot itself is working: the row's working mark sits here, on the strip. */
-  working: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const statusId = useId()
-  const { folded, counts } = fold
-  const live = folded ? botFoldLiveStatus(counts) : null
-  // One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest.
-  const mark = live === 'permission' ? live : working ? 'working' : live
-  const label = folded
-    ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName })
-    : t('bots.chats.fold', 'Fold {{name}}', { name: botName })
-  return (
-    // The row's whole right edge, top to bottom, so it is easy to hit; a folded summary widens it
-    // leftward.
-    <button
-      type="button"
-      className={cn(
-        FOLD_TOGGLE_CLASS,
-        // Negative margins cancel the row's padding so the strip spans its full height and right
-        // edge; the row's rounded overflow clips its corners.
-        '-mt-1.25 -mr-1.5 -mb-1.25 min-w-10 gap-0.5 self-stretch rounded-none px-1.5 text-xs tabular-nums',
-        'focus-visible:ring-2 focus-visible:ring-inset',
-        // A narrow row keeps more width for the name and time where a pointer can hover: a compact
-        // strip, still a 24px target, whose size never changes, so hover and focus never move the
-        // row's text. Touch keeps the full strip.
-        'can-hover:pointer-fine:@max-[15rem]/bot-row:min-w-6 can-hover:pointer-fine:@max-[15rem]/bot-row:px-1'
-      )}
-      aria-label={label}
-      aria-describedby={mark === 'working' ? statusId : undefined}
-      aria-expanded={!folded}
-      onClick={(event) => {
-        event.stopPropagation()
-        fold.onToggle()
-      }}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      {/* Folded, only its most urgent live workspace's status: a bare count of every workspace it
-          ever made said nothing at a glance. Folded or not, the bot's own work shows here too. */}
-      {mark === 'working' ? (
-        <span id={statusId} className="sr-only">
-          {getWorktreeStatusLabel(mark)}
-        </span>
-      ) : null}
-      {mark ? (
-        <span className="flex items-center">
-          <StatusIndicator status={mark} showTooltip={false} />
-        </span>
-      ) : null}
-      <span className="flex size-4 items-center justify-center">
-        <ChevronDown
-          className={cn(
-            'size-3.5 transition-transform',
-            folded
-              ? '-rotate-90'
-              : "can-hover:opacity-0 group-hover/bot-row:opacity-100 [[class~='group/bot-row']:has(:focus-visible)_&]:opacity-100"
-          )}
-        />
-      </span>
-    </button>
   )
 }

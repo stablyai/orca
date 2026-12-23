@@ -12,7 +12,7 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { liveLinkAgent, type ChatNews } from './external-conversation-chat'
+import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
 import {
   allLinks,
@@ -55,7 +55,10 @@ export type ConversationEventsDeps = {
   ) => StructuredAgentSessionPromptStanding
   promptCursor?: (link: ExternalConversationLink, id: string) => AgentJournalCursor | undefined
   /** Native chats' prompts and turn ends; returns the release. */
-  onChatNews: (listener: (news: ChatNews) => void) => () => void
+  onChatNews: (
+    listener: (news: ChatNews) => void,
+    onPlan: (sessionId: string, revision: string) => void
+  ) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
   chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
@@ -83,6 +86,8 @@ export type ConversationEventsDeps = {
   ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+  turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']
+  planWrite?: ConstructorParameters<typeof ConversationTurnActivity>[0]['planWrite']
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
@@ -91,6 +96,8 @@ export type ConversationEventsDeps = {
   ) => AgentJournalRenderItem | null | Promise<AgentJournalRenderItem | null>
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   now: () => number
+  /** A Slack chat's turn end finished settling. */
+  turnEndSettled?: (externalId: string) => void
 }
 
 /** Linked chats' events: turn starts from their status rows, prompts and ends from their host's feed. */
@@ -142,7 +149,10 @@ export class ConversationEvents {
         ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
         this.answered.settle(change.paneKey)
       })
-      const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
+      const releaseChats = this.deps.onChatNews(
+        (news) => this.answered.tell(news),
+        (sessionId, revision) => this.activity.observe(chatPaneKey(sessionId), revision)
+      )
       this.release = () => {
         unsubscribe()
         releaseChats()
@@ -252,6 +262,11 @@ export class ConversationEvents {
         return entry
       })
     }
+  }
+
+  /** Whether a turn is running or settling its end on `paneKey`. */
+  turnBusy(paneKey: string): boolean {
+    return this.chats.turnBusy(paneKey)
   }
 
   /** Where this chat's agent replies: its conversation and the turn it is in, as turn events name it. */
