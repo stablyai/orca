@@ -2,7 +2,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
-import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
+import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
@@ -63,9 +63,8 @@ export async function ensureRuntimeEnvironmentCompatible(
   if (background) {
     entry.background = true
   }
-  let verifiedDirectFailure = false
   const check = (async () => {
-    const response = (await callRuntimeEnvironmentWithRevision({
+    const response = await callRuntimeEnvironmentWithRevision({
       environmentId,
       method: 'status.get',
       params: undefined,
@@ -75,9 +74,10 @@ export async function ensureRuntimeEnvironmentCompatible(
       personAsked: options.personAsked,
       ...(freshDirectStatus ? { freshDirectStatus: true } : {}),
       ...(background ? { background: true } : {})
-    })) as RuntimeRpcResponse<RuntimeStatus>
-    verifiedDirectFailure = !response.ok && response._meta?.freshDirectStatus === true
-    const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
+    })
+    const status = unwrapRuntimeRpcResult<RuntimeStatus>(
+      response as RuntimeRpcResponse<RuntimeStatus>
+    )
     assertRuntimeStatusCompatible(status)
     entry.status = status
     entry.statusCheckedAt = Date.now()
@@ -101,7 +101,7 @@ export async function ensureRuntimeEnvironmentCompatible(
         // Startup repo/group/folder bursts should pay one offline-host timeout, not three.
         entry.failedAt = Date.now()
         // The renderer's pairing list can be stale or still loading.
-        if (!verifiedDirectFailure) {
+        if (!(error instanceof RuntimeRpcCallError && error.response._meta?.freshDirectStatus)) {
           delete entry.freshDirectStatus
         }
       }
