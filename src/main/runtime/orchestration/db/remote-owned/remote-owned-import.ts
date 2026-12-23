@@ -277,7 +277,7 @@ function importWorkerState(
           last_failure: dispatch.lastFailure,
           agent: dispatch.agent
         },
-    dispatch
+    state
   )
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
