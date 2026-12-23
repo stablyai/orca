@@ -27,4 +27,3 @@ export function getSkipScheduleSpreadFlag(
   }
   return undefined
 }
-
