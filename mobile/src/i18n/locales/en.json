@@ -5098,7 +5098,6 @@
         "endedCapsule": "Google setup ended",
         "changeServices": "Change what {{bot}} can use",
         "changeAccount": "Use another Google account",
-        "changePath": "Set it up another way",
         "connectTitle": "Connect Google",
         "connectHow": "{{bot}} sets it up for you in Google Cloud.",
         "dontSetUp": "Don’t set up Google",

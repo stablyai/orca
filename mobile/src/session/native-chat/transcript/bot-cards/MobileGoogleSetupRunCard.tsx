@@ -135,6 +135,13 @@ export function MobileGoogleSetupRunCard({
         ]
       : [])
   ]
+  const ways = (modes: readonly (typeof GOOGLE_SETUP_MODES)[number][]): MobileSetupSheetChoice[] =>
+    modes.map((mode) => ({
+      label: googleSetupPathTitle(t, mode),
+      detail: googleSetupPathNote(t, mode, botName),
+      disabled: busy,
+      onPress: send('path', [mode])
+    }))
   /** What can still change, before the bot starts in Google Cloud. */
   const changes: MobileSetupSheetChoice[] = googleSetupChoiceChangeable(run)
     ? [
@@ -160,14 +167,7 @@ export function MobileGoogleSetupRunCard({
               }
             ]
           : []),
-        ...(run.answers.path
-          ? [
-              {
-                label: t('chat.botCards.google.changePath', 'Set it up another way'),
-                onPress: () => setChanging('path')
-              }
-            ]
-          : [])
+        ...(run.answers.path ? ways(GOOGLE_SETUP_MODES.filter((mode) => mode !== run.mode)) : [])
       ]
     : []
 
@@ -195,12 +195,7 @@ export function MobileGoogleSetupRunCard({
           ],
           sheet: {
             title: t('chat.botCards.google.path.title', 'How should we set it up?'),
-            choices: GOOGLE_SETUP_MODES.map((mode) => ({
-              label: googleSetupPathTitle(t, mode),
-              detail: googleSetupPathNote(t, mode, botName),
-              disabled: busy,
-              onPress: send('path', [mode])
-            })),
+            choices: ways(GOOGLE_SETUP_MODES),
             note: t('chat.botCards.google.path.stays', 'Your sign-in stays on your computer.')
           }
         }
@@ -357,13 +352,14 @@ export function MobileGoogleSetupRunCard({
 
   const shown = faceCard()
   const { sheet: own, ...asked } = shown ?? { title: settingUp }
+  const reopened = changing !== null && face.kind === changing
   // Every step can be left, not just the first.
   const more = view.stop
     ? {
         title: settingUp,
         ...own,
         choices: [
-          ...(own?.choices ?? []),
+          ...(own?.choices ?? (reopened ? [] : changes)),
           {
             label:
               face.kind === 'path'
@@ -376,7 +372,6 @@ export function MobileGoogleSetupRunCard({
         ]
       }
     : own
-  const reopened = changing !== null && face.kind === changing
   const working = face.kind === 'progress' || face.kind === 'stuck'
   return (
     <>

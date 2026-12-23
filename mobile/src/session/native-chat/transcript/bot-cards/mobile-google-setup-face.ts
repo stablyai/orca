@@ -18,7 +18,7 @@ import {
 import type { MobileBotCardStepState } from './MobileBotCardParts'
 
 /** A choice the owner opened again. */
-export type MobileGoogleSetupChanging = 'path' | 'account' | 'services'
+export type MobileGoogleSetupChanging = 'account' | 'services'
 
 export type MobileGoogleSetupFace =
   | { kind: 'path' | 'account' | 'services' | 'progress' | 'connected' | 'stopped' }
