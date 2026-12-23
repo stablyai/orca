@@ -4,6 +4,7 @@ import type { ProviderProcessSpawner } from '../../provider-process/provider-pro
 import type {
   CanUseTool,
   McpServerConfig,
+  OnElicitation,
   SpawnOptions as ClaudeAgentSdkSpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
@@ -29,7 +30,10 @@ import {
   createClaudeChildTreeReaper,
   type ClaudeChildTreeReaper
 } from './claude-agent-sdk-exit-proof'
-import { claudeAgentEndedCanUseTool } from '../claude-agent-ended-abort'
+import {
+  claudeAgentEndedCanUseTool,
+  claudeAgentEndedOnElicitation
+} from '../claude-agent-ended-abort'
 
 export type ClaudeCodeProcessSpawn = {
   /** SDK spawn hook; Orca retains process ownership. */
@@ -50,7 +54,13 @@ export type ClaudeCodeProcessSpawn = {
   /** Descendant evidence for the close ladder; the daemon's own exit proof when relayed. */
   treeReaper: (exited: () => boolean) => ClaudeChildTreeReaper
   /** The SDK's `canUseTool` option, whose aborts after this child's output ended say so. */
-  agentEndedCanUseTool: (canUseTool: CanUseTool | undefined) => { canUseTool?: CanUseTool }
+  agentEndedCanUseTool: (canUseTool: CanUseTool | undefined) => {
+    canUseTool?: CanUseTool
+  }
+  /** The SDK's `onElicitation` option, marked the same way. */
+  agentEndedOnElicitation: (onElicitation: OnElicitation | undefined) => {
+    onElicitation?: OnElicitation
+  }
 }
 
 function definedEnv(env: Record<string, string | undefined>): Record<string, string> {
@@ -197,6 +207,8 @@ export function createClaudeCodeProcessSpawn(
     },
     handled: (message) => taking?.handled(message),
     agentEndedCanUseTool: (canUseTool) => claudeAgentEndedCanUseTool(canUseTool, () => managed),
+    agentEndedOnElicitation: (onElicitation) =>
+      claudeAgentEndedOnElicitation(onElicitation, () => managed),
     treeReaper: (exited) => {
       if (relayed || !managed) {
         return relayedClaudeChildTree(exited)

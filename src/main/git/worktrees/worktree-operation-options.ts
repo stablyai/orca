@@ -22,6 +22,7 @@ export type GitWorktreeExecOptions = {
   wslDistro?: string
   signal?: AbortSignal
   timeout?: number
+  backgroundBranchProof?: boolean
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
   spawnOnWorkerThread?: boolean
@@ -31,6 +32,7 @@ export type GitWorktreeExecOptions = {
 
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
+  discardSubmoduleWork?: boolean
 }
 
 /** Exact base ref and commit the create's availability probe verified for `baseBranch`. */

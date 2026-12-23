@@ -5,7 +5,7 @@ import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
 import { SettingsSection } from '../../settings/section-layout/SettingsSection'
 import { getPluginsSectionPresentation } from '../../settings/plugins/plugins-search'
-import { PluginsAlphaTag } from './PluginsAlphaTag'
+import { usePickedSettingsHostName } from '../../settings/host-scope/setting-scope-label'
 import { PluginsSectionDescription } from './PluginsSectionDescription'
 import type { PluginPageNavigation } from '../state/use-plugin-page-navigation'
 
@@ -27,6 +27,8 @@ export function PluginsSectionFrame({
 }): React.JSX.Element {
   const t = useTranslate()
   const presentation = getPluginsSectionPresentation(t)
+  // Null on the rail page, which has no Settings host picker.
+  const pickedHost = usePickedSettingsHostName()
   const onClose = railPage?.onClose
   // A plugin's own page is showing instead of the catalog.
   const pageOpen = featureEnabled && page.openKey !== null
@@ -35,18 +37,31 @@ export function PluginsSectionFrame({
   const escape = useCallback(() => (pageOpen ? onBack() : onClose?.()), [pageOpen, onBack, onClose])
   useMobilePageEscape(onClose ? escape : null)
   if (!onClose) {
+    const localOnlyNotice =
+      pickedHost === null
+        ? null
+        : t(
+            'components.settings.plugins.localOnlyNotice',
+            'Plugins installed on this computer. {{host}} keeps its own plugins.',
+            { host: pickedHost }
+          )
     return (
       <SettingsSection
         id="plugins"
         {...presentation}
-        badge={undefined}
-        badgeAccessory={pageOpen ? undefined : <PluginsAlphaTag />}
-        description={<PluginsSectionDescription text={presentation.description} />}
+        description={
+          <PluginsSectionDescription text={localOnlyNotice ?? presentation.description} />
+        }
         hideHeader={pageOpen}
         fullWidthDescriptionOnNarrow
         bodyClassName="gap-6"
         headerAction={headerAction}
       >
+        {pageOpen && localOnlyNotice ? (
+          <p className="max-w-3xl text-sm leading-5 wrap-anywhere text-muted-foreground">
+            {localOnlyNotice}
+          </p>
+        ) : null}
         {children}
       </SettingsSection>
     )
@@ -58,7 +73,6 @@ export function PluginsSectionFrame({
         <RailPageHeader
           title={presentation.title}
           count={count}
-          badge={<PluginsAlphaTag />}
           close={{
             label: t('auto.components.plugins.PluginsPage.close', 'Close plugins'),
             tooltip: t('auto.components.skills.SkillsPage.closeTooltip', 'Close · Esc'),

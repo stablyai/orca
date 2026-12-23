@@ -4,10 +4,13 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as SystemCliInstallDirs from './system-cli-install-dirs'
 import {
+  firstCodexAppFallback,
   isCodexAppFallback,
   isCodexDesktopAppBinaryPath,
+  peekCachedCodexAppBinDirectory,
   resetCodexAppDiscoveryCachesForTests
 } from './codex-app-launcher'
+import { runCliFsReadsAsync } from './cli-fs-reads'
 import { readWindowsCodexAppBinDirectoriesAsync } from './windows-codex-app-dirs'
 import {
   parseWindowsAppModelFamilySubkeys,
@@ -41,6 +44,7 @@ const linkAlias = (target: string, alias: string) => {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   resetCodexAppDiscoveryCachesForTests()
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true })
@@ -178,4 +182,114 @@ describe('desktop-app Codex discovery', () => {
       false
     )
   })
+
+  it.skipIf(process.platform === 'win32')(
+    're-probes after TTL expiry while retaining last-known cached bin directory',
+    async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(10_000)
+
+      const home = makeTemp()
+      const chatGptCodex = join(
+        home,
+        'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex'
+      )
+      const codexAppCodex = join(
+        home,
+        'Applications/Codex.app/Contents/Resources/codex-cli/bin/codex'
+      )
+      writeExe(chatGptCodex)
+      writeExe(codexAppCodex)
+
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBeNull()
+      expect(
+        await runCliFsReadsAsync(firstCodexAppFallback('codex', 'darwin', home, ['codex']))
+      ).toBe(chatGptCodex)
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(dirname(chatGptCodex))
+
+      // Past the 30s TTL: last-known peek still serves without I/O until the next fallback probe
+      // refreshes the cache.
+      rmSync(chatGptCodex)
+      vi.setSystemTime(40_001)
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(dirname(chatGptCodex))
+      expect(
+        await runCliFsReadsAsync(firstCodexAppFallback('codex', 'darwin', home, ['codex']))
+      ).toBe(codexAppCodex)
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(dirname(codexAppCodex))
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'warms cached bin directory on fallback lookup without installDirAllowed',
+    async () => {
+      const home = makeTemp()
+      const bundled = join(home, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex')
+      writeExe(bundled)
+      const expectedDir = dirname(bundled)
+
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBeNull()
+      const resolved = await resolveCliCommandAsync('codex', {
+        platform: 'darwin',
+        homePath: home,
+        pathEnv: join(home, 'empty-path')
+      })
+      expect(resolved).toBe(bundled)
+      expect(peekCachedCodexAppBinDirectory('darwin', home)).toBe(expectedDir)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'does not poison Windows rediscovery when a sync lookup misses on stale MSIX dirs',
+    async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(10_000)
+
+      const home = makeTemp()
+      const oldPkg = join(home, 'WindowsApps', PKG_OLD)
+      const oldCodex = join(oldPkg, 'app/resources/codex.exe')
+      writeExe(join(oldPkg, 'app/Codex.exe'))
+      writeExe(oldCodex)
+      const alias = join(home, 'AppData/Local/Microsoft/WindowsApps', FAMILY, 'Codex.exe')
+      linkAlias(join(oldPkg, 'app/Codex.exe'), alias)
+
+      // Initial async lookup caches the old MSIX package in windowsDirCache and foundBinCache.
+      expect(
+        await resolveCliCommandAsync('codex', {
+          platform: 'win32',
+          homePath: home,
+          pathEnv: join(home, 'empty-path')
+        })
+      ).toBe(oldCodex)
+
+      // Simulate an MSIX update after TTL expiry: old package removed, new package linked.
+      rmSync(oldPkg, { recursive: true, force: true })
+      const newPkg = join(home, 'WindowsApps', PKG_NEW)
+      const newCodex = join(newPkg, 'app/resources/codex.exe')
+      writeExe(join(newPkg, 'app/Codex.exe'))
+      writeExe(newCodex)
+      rmSync(alias)
+      linkAlias(join(newPkg, 'app/Codex.exe'), alias)
+      vi.setSystemTime(45_000)
+
+      // Sync lookup reads stale last-known dir and misses, but must not cache null over async rediscovery.
+      expect(
+        resolveCliCommand('codex', {
+          platform: 'win32',
+          homePath: home,
+          pathEnv: join(home, 'empty-path')
+        })
+      ).toBe('codex')
+      expect(peekCachedCodexAppBinDirectory('win32', home)).toBe(dirname(oldCodex))
+
+      // Subsequent async lookup refreshes windowsDirCache and discovers the updated MSIX binary.
+      expect(
+        await resolveCliCommandAsync('codex', {
+          platform: 'win32',
+          homePath: home,
+          pathEnv: join(home, 'empty-path')
+        })
+      ).toBe(newCodex)
+      expect(peekCachedCodexAppBinDirectory('win32', home)).toBe(dirname(newCodex))
+    }
+  )
 })

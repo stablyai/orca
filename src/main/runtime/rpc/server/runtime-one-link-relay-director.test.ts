@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RelayDirectorHttpError } from '../../../../shared/remote-runtime/relay/client/relay-director-resolve'
 import type { MobileRelayEndpoint } from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { startHostOverRelay } from '../testing/relay-runtime-host.test-fixtures'
-import { clearRelayDialHolds } from '../../../ipc/runtime-environments/connections/runtime-environment-relay-link'
+import {
+  clearRelayDialHolds,
+  clearRelayHostOfflineHolds,
+  sharedHostFull
+} from '../../../ipc/runtime-environments/connections/runtime-environment-relay-link'
 import { RelayRuntimeDialMemory } from '../../../../shared/remote-runtime/control/remote-runtime-relay-dial-memory'
 
 const cleanups: (() => Promise<void> | void)[] = []
@@ -151,6 +155,44 @@ describe('a desktop paired over Relay only, when its cell stops answering', () =
         timeout: 5_000
       })
       expect(host.cellState.dialedAt[dials] - connectAt).toBeLessThan(500)
+    },
+    // A real host and cell: each case waits on a few dials over loopback.
+    RELAY_CASE_TIMEOUT_MS
+  )
+
+  it(
+    'a host at its connection limit is dialed once however many ask, until a Connect or room',
+    async () => {
+      vi.stubEnv('ORCA_TEST_REMOTE_RUNTIME_ONE_LINK', '1')
+      const host = await startHostOverRelay(cleanups, { mainOpener: true })
+      const ask = () => host.link.request('status.get', { probe: true }, 15_000)
+      expect((await ask()).ok).toBe(true)
+      host.cellState.hostFull = true
+      host.cell.cut()
+      await vi.waitFor(() => expect(sharedHostFull('relay-link-test').heldMs).toBeGreaterThan(0))
+      const dials = host.cellState.dialedAt.length
+      for (let asked = 0; asked < 5; asked += 1) {
+        // As each read of the share list does.
+        clearRelayHostOfflineHolds('relay-link-test')
+        host.link.reconnectNow()
+        await expect(ask()).rejects.toMatchObject({
+          message: 'Could not connect to that computer. Orca will try again.'
+        })
+      }
+      expect(host.cellState.dialedAt).toHaveLength(dials)
+
+      host.cellState.hostFull = false
+      await vi.waitFor(
+        () => {
+          clearRelayDialHolds('relay-link-test')
+          expect(sharedHostFull('relay-link-test').heldMs).toBe(0)
+        },
+        // A dial refused just now isn't repeated for 2 s.
+        { timeout: 5_000 }
+      )
+      expect((await ask()).ok).toBe(true)
+      expect(host.cellState.dialedAt).toHaveLength(dials + 1)
+      expect(sharedHostFull('relay-link-test').full).toBe(false)
     },
     // A real host and cell: each case waits on a few dials over loopback.
     RELAY_CASE_TIMEOUT_MS

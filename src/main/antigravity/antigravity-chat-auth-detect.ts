@@ -11,6 +11,7 @@ import {
   agentPlatformCredentialsFile,
   resolveAgentPlatformProject
 } from './antigravity-agent-platform-project'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { agyCredentialPresence } from './agy-credential-presence'
 import { agyHomeUsesGateway } from './agy-non-google-auth'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
@@ -21,7 +22,7 @@ type DetectSources = {
   launchEnv: () => Promise<Readonly<Record<string, string>>>
   apiKeyStatus: () => Promise<AntigravityChatApiKeyStatus>
   /** Whether agy keeps a Google login on this host, which both Google methods use. */
-  agyLogin?: (homePath: string) => Promise<boolean>
+  agyLogin?: (homePath: string, env: Readonly<Record<string, string>>) => Promise<boolean>
   /** Whether agy on this host routes through a configured gateway or custom provider. */
   agyGateway?: (homePath: string, env: Readonly<Record<string, string>>) => Promise<boolean>
   /** Already known, never looked up here. */
@@ -46,14 +47,17 @@ export async function detectAntigravityChatAuth(
   const method = config?.method ?? null
   const agyLogin =
     sources.agyLogin ??
-    (async (homePath: string) => (await agyCredentialPresence(homePath)) === 'present')
+    (async (homePath: string, env: Readonly<Record<string, string>>) =>
+      (await agyCredentialPresence(homePath, {
+        env: resolveProviderChildEnv({ env }, process.env)
+      })) === 'present')
   const agyGateway = sources.agyGateway ?? agyHomeUsesGateway
   const [env, key] = await Promise.all([sources.launchEnv(), sources.apiKeyStatus()])
   const homePath = antigravityUserHome(env)
   // Enterprise also needs its license's project, which only Settings knows, so only a Google
   // account reads as ready from the login alone.
   const [personal, gatewayAvailable, adcAvailable] = await Promise.all([
-    agyLogin(homePath),
+    agyLogin(homePath, env),
     agyGateway(homePath, env),
     isFile(agentPlatformCredentialsFile(env))
   ])

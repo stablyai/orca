@@ -6,7 +6,22 @@ import type {
   AgentLaunchTabPublishRequest
 } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { AgentLaunchPlacementReceipt } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
-import type { AgentLaunchPaneAddress } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import {
+  AGENT_LAUNCH_PANE_REFUSED_CODE,
+  type AgentLaunchPaneAddress,
+  type AgentLaunchPaneVerdict
+} from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import {
+  forgetFailedAgentLaunches,
+  resolveAgentLaunchPaneVerdict
+} from '../../../agent-launch/agent-launch-pane-attachment'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type {
+  RestoredPane,
+  RestoredPaneStartPlan,
+  RestoredPaneTrigger,
+  StartedPty
+} from '../../terminal/recovery/restored-pane-start'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
@@ -30,6 +45,11 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
     context?: TerminalIdentityReadContext
   ): RuntimePtyWorktreeRecord | null
 
+  abstract reportAgentLaunchPaneVerdict(
+    pane: AgentLaunchPaneAddress,
+    verdict: AgentLaunchPaneVerdict
+  ): void
+
   /** Whether a running process holds this pane now: such a pane is attached to, never launched into. */
   hasLiveTerminalForPaneKey(paneKey: string, context?: TerminalIdentityReadContext): boolean {
     return this.getLivePtyIdForPaneKey(paneKey, context) !== null
@@ -43,6 +63,39 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
     // Main's bound terminal may survive listing gaps; only certified exit frees its pane.
     const live = this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
     return live ? pty.ptyId : null
+  }
+
+  /** A launch that laid out this pane spawns its own agent there; main's start of the pane waits for it rather than racing a second agent in. */
+  protected override async startRestoredPaneTerminal(
+    target: RestoredPane,
+    plan: RestoredPaneStartPlan,
+    startTrigger: RestoredPaneTrigger
+  ): Promise<StartedPty> {
+    // As the window's spawn gate: an explicit Restart replaces the pane's terminal rather than waiting on its launch.
+    if (startTrigger.trackAsWindowStart) {
+      const started = await super.startRestoredPaneTerminal(target, plan, startTrigger)
+      // Its agent replaces a failed launch's, so later starts of the pane (wake, mail, CLI) are not refused.
+      forgetFailedAgentLaunches(target.worktreeId, { kind: 'pane', ...target })
+      return started
+    }
+    const paneKey = makePaneKey(target.tabId, target.leafId)
+    const launch = resolveAgentLaunchPaneVerdict(
+      { worktreeId: target.worktreeId, paneKey },
+      (key) => this.hasLiveTerminalForPaneKey(key)
+    )
+    if (launch) {
+      const verdict = await launch
+      // As the window's spawn gate: the view hears the launch's outcome, not only a refusal.
+      this.reportAgentLaunchPaneVerdict(target, verdict)
+      if (verdict.kind !== 'proceed') {
+        throw new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
+      }
+      const launched = this.getLivePtyIdForPaneKey(paneKey)
+      if (launched) {
+        return { id: launched }
+      }
+    }
+    return super.startRestoredPaneTerminal(target, plan, startTrigger)
   }
 
   /** Whether main's layout holds the tab's workspace, so main writes the tab itself. */

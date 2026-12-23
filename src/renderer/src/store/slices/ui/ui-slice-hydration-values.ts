@@ -132,20 +132,24 @@ export function hydrateOneShotNoticesSeen(
   UISlice,
   | 'usageEmptyStateDismissed'
   | 'codexTerminalServerIsolationNoticeSeen'
+  | 'botFollowUpsChangeNoticeSeen'
   | 'codexSharedSettingsNoticeSeen'
   | 'worktreeCardsIntroNoticeSeen'
   | 'worktreeCardsV2IntroNoticeSeen'
   | 'worktreeCardsMinimalDisplayIntroSeen'
+  | 'appRailIntroSeen'
   | 'claudeDiffPanelNoticeSeen'
 > {
   return {
     // Default false so existing users still see the usage CTA.
     usageEmptyStateDismissed: ui.usageEmptyStateDismissed === true,
     codexTerminalServerIsolationNoticeSeen: ui.codexTerminalServerIsolationNoticeSeen === true,
+    botFollowUpsChangeNoticeSeen: ui.botFollowUpsChangeNoticeSeen === true,
     codexSharedSettingsNoticeSeen: ui.codexSharedSettingsNoticeSeen === true,
     worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen === true,
     worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen === true,
     worktreeCardsMinimalDisplayIntroSeen: ui.worktreeCardsMinimalDisplayIntroSeen === true,
+    appRailIntroSeen: ui.appRailIntroSeen === true,
     claudeDiffPanelNoticeSeen: ui.claudeDiffPanelNoticeSeen === true
   }
 }

@@ -129,7 +129,8 @@ export async function readKeptThread(input: {
       status,
       items,
       startedAt: at('startedAt'),
-      completedAt: at('completedAt')
+      completedAt: at('completedAt'),
+      ...(turn.error != null ? { error: turn.error } : {})
     },
     source
   }

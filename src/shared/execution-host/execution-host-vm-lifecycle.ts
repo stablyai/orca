@@ -27,13 +27,18 @@ export function applyEphemeralVmHostLifecycles(
     const hostId = toRuntimeExecutionHostId(environmentId)
     const host = hosts.get(hostId)
     const vmState = getEphemeralVmHostState(lifecycle.status, lifecycle.waking)
-    // A server that answers (even one that refuses us) is up whatever the record says: resumed
-    // outside Orca, or a suspend step that exited 0 without suspending. Only an unreachable
-    // server takes the VM's state.
+    // A server that verified after the transition (e.g. resumed outside Orca) wins over a stale record.
+    const statusEntry = statusByEnvironmentId?.get(environmentId)
+    const confirmed =
+      statusEntry?.status != null || statusEntry?.snapshot?.verification === 'blocked'
+    const answeredSinceLifecycle =
+      lifecycle.updatedAt === undefined ||
+      statusEntry === undefined ||
+      (confirmed && statusEntry.checkedAt > lifecycle.updatedAt)
     const answering =
-      host?.health === 'available' ||
-      (host?.health === 'blocked' &&
-        statusByEnvironmentId?.get(environmentId)?.snapshot?.transport === 'ready')
+      answeredSinceLifecycle &&
+      (host?.health === 'available' ||
+        (host?.health === 'blocked' && statusEntry?.snapshot?.transport === 'ready'))
     if (!host || !vmState || answering) {
       continue
     }

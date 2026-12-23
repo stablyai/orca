@@ -1,6 +1,7 @@
 import type {
   LiveTokenizer,
   Theme,
+  codeToTokens as CodeToTokensFn,
   isSupportedLanguage as IsSupportedLanguageFn
 } from '@pierre/highlights/core'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
@@ -38,7 +39,8 @@ export type SyntaxHighlightResult = {
 export type SyntaxHighlighter = (
   code: string,
   theme: SyntaxColorScheme,
-  state?: SyntaxHighlightState
+  state?: SyntaxHighlightState,
+  options?: { stateless?: boolean }
 ) => SyntaxHighlightResult
 
 /** `unsupported`: no grammar for the language. `failed`: the grammar could not load. */
@@ -48,13 +50,45 @@ const MAX_LOAD_ATTEMPTS = 3
 const LOAD_RETRY_DELAY_MS = 2000
 // Arbitrary fence labels must not grow the table without limit.
 const MAX_PENDING_LANGUAGES = 256
-const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
+const MAX_TOKENIZED_LINE_LENGTH = 20_000
+// Cap concurrent LiveTokenizer WASM instances (each owns linear memory until disposed).
+const MAX_ACTIVE_LIVE_TOKENIZERS = 16
+// Why: ansi tokens drop escape bytes in codeToTokens, so spans cannot be sliced 1:1 from source.
+const PLAIN_LANGUAGES = new Set(['', 'ansi', 'plain', 'plaintext', 'text', 'txt'])
 
 type HighlightsRuntime = {
   LiveTokenizer: typeof LiveTokenizer
+  codeToTokens: typeof CodeToTokensFn
   isSupportedLanguage: typeof IsSupportedLanguageFn
   themes: Record<SyntaxColorScheme, Theme>
   defaultFg: Record<SyntaxColorScheme, string | undefined>
+}
+
+const activeTokenizers = new Set<LiveTokenizer>()
+
+function trackLiveTokenizer(tokenizer: LiveTokenizer): void {
+  activeTokenizers.delete(tokenizer)
+  activeTokenizers.add(tokenizer)
+  while (activeTokenizers.size > MAX_ACTIVE_LIVE_TOKENIZERS) {
+    const oldest = activeTokenizers.values().next().value
+    if (!oldest) {
+      break
+    }
+    activeTokenizers.delete(oldest)
+    try {
+      oldest.dispose()
+    } catch {}
+  }
+}
+
+function disposeLiveTokenizer(tokenizer: LiveTokenizer | null): void {
+  if (!tokenizer) {
+    return
+  }
+  activeTokenizers.delete(tokenizer)
+  try {
+    tokenizer.dispose()
+  } catch {}
 }
 
 class ResumeState {
@@ -65,6 +99,14 @@ class ResumeState {
     readonly tokenizer: LiveTokenizer | null,
     readonly committedLines: number
   ) {}
+
+  get isDisposed(): boolean {
+    return this.tokenizer !== null && !activeTokenizers.has(this.tokenizer)
+  }
+
+  dispose(): void {
+    disposeLiveTokenizer(this.tokenizer)
+  }
 }
 
 const DEGRADED = new ResumeState(null, null, null, 0)
@@ -93,6 +135,7 @@ function loadRuntime(): Promise<HighlightsRuntime> {
       const dark = darkModule.default
       return {
         LiveTokenizer: highlights.LiveTokenizer,
+        codeToTokens: highlights.codeToTokens,
         isSupportedLanguage: highlights.isSupportedLanguage,
         themes: { light, dark },
         defaultFg: {
@@ -130,17 +173,55 @@ function plainResult(code: string, outcome: SyntaxHighlightOutcome): SyntaxHighl
 }
 
 function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): SyntaxHighlighter {
-  return (code, theme, state) => {
+  return (code, theme, state, options) => {
     if (state && !state.tokenizer) {
       return plainResult(code, 'degraded')
     }
+    const defaultFg = runtime.defaultFg[theme]
+    // Avoid allocating a throwaway LiveTokenizer WASM instance for stateless single-pass tokenization.
+    if (options?.stateless && !state) {
+      try {
+        const sanitizedCode = code.replace(/\r(?!\n)/g, ' ')
+        const { tokens: rawLines } = runtime.codeToTokens(sanitizedCode, {
+          lang,
+          theme: runtime.themes[theme],
+          tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
+        })
+        const lines = splitLines(code)
+        const tokenLines: SyntaxToken[][] = lines.map(({ line, offset }, index) => {
+          if (!line) {
+            return []
+          }
+          const lineTokens = rawLines[index]
+          if (!lineTokens || lineTokens.length === 0) {
+            return plainLine(line, offset)
+          }
+          return lineTokens.map((token) => ({
+            content: line.slice(token.offset, token.offset + token.content.length),
+            offset: offset + token.offset,
+            color: token.color?.toUpperCase() === defaultFg ? undefined : token.color,
+            fontStyle: token.fontStyle ?? 0
+          }))
+        })
+        return { lines: tokenLines, state: DEGRADED, outcome: 'ok' }
+      } catch {
+        return plainResult(code, 'failed')
+      }
+    }
+    let createdTokenizer: LiveTokenizer | null = null
     try {
-      if (state && (state.lang !== lang || state.theme !== theme)) {
+      if (state && (state.lang !== lang || state.theme !== theme || state.isDisposed)) {
         return plainResult(code, 'degraded')
       }
       const tokenizer =
         state?.tokenizer ??
-        new runtime.LiveTokenizer({ lang, theme: runtime.themes[theme], code: '' })
+        (createdTokenizer = new runtime.LiveTokenizer({
+          lang,
+          theme: runtime.themes[theme],
+          code: '',
+          tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
+        }))
+      trackLiveTokenizer(tokenizer)
       const committedLines = state?.committedLines ?? 0
       const lastLine = tokenizer.lineCount - 1
       const lastCol = tokenizer.getLineLength(lastLine)
@@ -155,7 +236,6 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
         { range: { start, end: { line: lastLine, character: lastCol } }, newText }
       ])
 
-      const defaultFg = runtime.defaultFg[theme]
       const lines = splitLines(code)
       const tokenLines: SyntaxToken[][] = lines.map(({ line, offset }, index) => {
         if (!line) {
@@ -179,6 +259,7 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
         outcome: 'ok'
       }
     } catch {
+      disposeLiveTokenizer(createdTokenizer)
       return plainResult(code, 'failed')
     }
   }
