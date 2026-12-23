@@ -1,4 +1,7 @@
-import { tokenizeSearchQueryWithRaw } from '../../../../src/shared/work-items/search-query-tokens'
+import {
+  tokenizeSearchQueryWithRaw,
+  tokenizeTaskSearchQuery
+} from '../../../../src/shared/work-items/search-query-tokens'
 
 // Only `key:value` is a qualifier: `TypeError: x` and quoted phrases are plain words.
 const QUALIFIER = /^-?[a-z][a-z-]*:./i
@@ -8,7 +11,7 @@ const TAB_QUALIFIER =
 
 /** A typed search without the kind and state words, which the tab and its filter now say. */
 export const withoutTabQualifiers = (text: string): string =>
-  tokenizeSearchQueryWithRaw(text)
+  tokenizeTaskSearchQuery(text)
     .filter(({ raw }) => !TAB_QUALIFIER.test(raw))
     .map(({ raw }) => raw)
     .join(' ')

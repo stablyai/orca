@@ -4,8 +4,10 @@ import {
   ORCA_INTERNAL_CHILD_FLAG
 } from '../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
+import { excludeReservedMemoryFromCoreDumps } from './orca-runtime-core-dump'
 import { probeSqlite, loadBundledSqlite } from './orca-runtime-sqlite'
 
+excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
 async function runCli(args: readonly string[]): Promise<void> {

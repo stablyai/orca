@@ -3,6 +3,7 @@ import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
 } from '../../../shared/folder-workspaces/folder-workspace-create'
+import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { SparsePresetFailure } from '../../../shared/worktree/creation/sparse-preset-failure'
 import type {
@@ -206,6 +207,7 @@ export type WorktreeApi = {
     callback: (data: { repoId: string; identities: WorktreeHeadIdentity[] }) => void
   ) => () => void
   onMetadataSet?: (callback: (set: WorkspaceMetadataSet) => void) => () => void
+  onUnreadChanged?: (callback: (change: WorktreeUnreadChange) => void) => () => void
   onBaseStatus: (callback: (data: WorktreeBaseStatusEvent) => void) => () => void
   onRemoteBranchConflict: (
     callback: (data: WorktreeRemoteBranchConflictEvent) => void

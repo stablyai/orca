@@ -32,6 +32,7 @@ export type CollapsedIssueDetails = {
   item?: MainWorkItem
   body: string
   bodyUnavailable?: boolean
+  commentsLoaded?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   assignees: string[]
@@ -255,15 +256,14 @@ export async function getIssueBodyAndComments(
           ...viewerAuthorship(comment.user?.login, viewerLogin)
         }))
       )
-      const details = {
+      return {
         body: issue.body ?? '',
-        ...(issueResult ? {} : { bodyUnavailable: true }),
+        ...(issueResult ? {} : { bodyUnavailable: true, commentsLoaded: true }),
         bodyImageUrls: await githubBodyImageUrls(issue.body, issue.body_html),
         comments,
         assignees: (issue.assignees ?? []).map((assignee) => assignee.login),
         timelineItems
       }
-      return details
     }
     if (connectionId) {
       // A connection-backed lookup must not use ambient local GH_REPO/GH_HOST.

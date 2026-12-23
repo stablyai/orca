@@ -1005,7 +1005,6 @@
       "metaResets": "Se restablece: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuar automáticamente",
-      "autoContinueAt": "Continuar automáticamente: {{time}}",
       "autoContinueFailed": "No se pudo cambiar la opción de continuar automáticamente. Vuelve a intentarlo.",
       "providerAccounts": "Cuenta de {{agent}}",
       "providerAccountsNote": "Cambia la cuenta de todos los chats de {{agent}} en este equipo.",
@@ -2425,7 +2424,6 @@
         "via": "{{name}} mediante {{bot}}"
       },
       "slackMirror": {
-        "retry": "Reintentar",
         "switch": "Publicar este chat en Slack",
         "delete": "Eliminar de Slack",
         "channel": "También se publica en el hilo de {{channel}}",
@@ -2835,7 +2833,12 @@
       "sessionLimit": "Hay demasiados dispositivos dictando en este ordenador. Inténtalo de nuevo cuando termine uno.",
       "sessionLost": "El dictado perdió la conexión con el ordenador. Inténtalo de nuevo.",
       "updateFailed": "No se pudieron actualizar los ajustes de dictado",
-      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión."
+      "connectionTooSlow": "La conexión es demasiado lenta para el dictado por voz. Inténtalo de nuevo cuando mejore la conexión.",
+      "modelInUse": "Este modelo de voz está ocupado. Espera un momento e inténtalo de nuevo.",
+      "modelNotDownloadable": "No se puede descargar este modelo de voz.",
+      "modelUnknown": "Este modelo de voz ya no está disponible.",
+      "modelNotDeletable": "No se puede eliminar este modelo de voz.",
+      "dictationUnavailable": "El dictado por voz no está disponible en este momento."
     },
     "controls": {
       "start": "Dictar",
@@ -3366,6 +3369,7 @@
       "serverUpdateAnyway": "¿Actualizar {{server}} de todos modos?",
       "updateAnyway": "Actualizar de todos modos",
       "notNow": "Ahora no",
+      "updateAnywayLegacyChats": "Los chats y terminales actuales pueden seguir funcionando. Este servidor antiguo podría interrumpir la entrega de mensajes enviados durante la actualización. Espera a que termine antes de enviar más mensajes.",
       "updateAnywayUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán.",
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
@@ -6104,7 +6108,8 @@
       "openIssues": "Issues abiertos",
       "closedIssues": "Issues cerradas",
       "closedPullRequests": "Pull requests cerradas",
-      "mergedPullRequests": "Pull requests fusionadas"
+      "mergedPullRequests": "Pull requests fusionadas",
+      "showMore": "Mostrar más"
     },
     "itemDetailPage": {
       "checkPassed": "Aprobado",
@@ -8270,8 +8275,6 @@
     "items": {
       "chat": {
         "opensInItems": "Se abre en Elementos",
-        "moreItems": "+{{count}} más",
-        "commentOn": "En",
         "marked": "Marcó como «Hecho» {{items}}",
         "canceled": "Canceló {{items}}",
         "added": "Agregó {{items}}",
@@ -8290,12 +8293,10 @@
         "youMoved": "Moviste {{items}} a «{{status}}»",
         "youChanged": "Cambiaste {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} cambios",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Agregó y movió {{items}} a «{{status}}»",
         "addedAndAsked": "Agregó {{items}} y te hizo una pregunta al respecto",
         "addedAndDone": "Agregó y marcó como «Hecho» {{items}}",
         "addedAndCanceled": "Agregó y canceló {{items}}",
-        "openChat": "Abrir {{chat}}",
         "byChat": {
           "moved": "{{chat}} movió {{items}} a «{{status}}»",
           "askedYou": "{{chat}} te preguntó sobre {{items}}",
@@ -8832,8 +8833,6 @@
       "stepCreate": "Crear bot",
       "stepReply": "Primer mensaje",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
-      "subtitle": "Tu nuevo bot · usa tu {{agent}}",
-      "setup": "Configuración",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Probar de nuevo",
       "reading": "Conociendo tu configuración…",
@@ -9177,6 +9176,9 @@
       "moreMatches_many": "{{count}} coincidencias más. Escribe más letras del nombre para acotar la búsqueda.",
       "moreMatches_one": "{{count}} coincidencia más. Escribe más letras del nombre para acotar la búsqueda.",
       "moreMatches_other": "{{count}} coincidencias más. Escribe más letras del nombre para acotar la búsqueda.",
+      "moreRuns_one": "{{count}} ejecución más",
+      "moreRuns_many": "{{count}} ejecuciones más",
+      "moreRuns_other": "{{count}} ejecuciones más",
       "readFailedTitle": "No se pudieron cargar los chats",
       "runningCount": "{{count}} en ejecución",
       "needsYouCount": "Esperando tu respuesta: {{count}}",
