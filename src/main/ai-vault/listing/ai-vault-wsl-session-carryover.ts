@@ -36,14 +36,16 @@ const isWslSession = (session: AiVaultSession): boolean => isWslUncPath(session.
 export function carryOverUnconfirmedWslSessions(
   scopeKey: string,
   result: AiVaultListResult,
-  wslConfirmed: boolean
+  { wslConfirmed, canWrite }: { wslConfirmed: boolean; canWrite: boolean }
 ): AiVaultListResult {
   if (wslConfirmed) {
-    rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession))
+    if (canWrite) {
+      rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession))
+    }
     return result
   }
   const confirmed = lastConfirmedWslSessions.get(scopeKey)
-  if (confirmed) {
+  if (confirmed && canWrite) {
     // Carrying a scope over is using it: keep the active scope ahead of retired ones.
     rememberConfirmedWslSessions(scopeKey, confirmed)
   }
