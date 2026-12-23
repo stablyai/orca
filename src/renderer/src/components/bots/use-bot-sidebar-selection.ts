@@ -4,6 +4,7 @@ import {
   type ListMultiSelection,
   useListMultiSelection
 } from '@/lib/list-interaction/use-list-multi-selection'
+import { shallow } from '@/store/shallow'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry as BotSidebarListEntry } from '../../../../shared/bots/bot-sidebar-entries'
@@ -100,17 +101,23 @@ function createRowSelection({
   ListMultiSelection<BotSidebarSelectionEntry>,
   'updateSelectionForGesture' | 'selectForContextMenu' | 'clearSelection'
 >) {
-  const rows = new WeakMap<BotSidebarSelectionEntry, BotSidebarRowSelection>()
+  // The list rebuilds its entries when any bot changes. Only reuse gestures for an unchanged entry.
+  const rows = new WeakMap<
+    Bot | BotGroup,
+    { entry: BotSidebarSelectionEntry; selection: BotSidebarRowSelection }
+  >()
   const onClearSelection = () => clearSelection()
   return (entry: BotSidebarSelectionEntry, selectedKeys: ReadonlySet<string>) => {
     const isMultiSelected = selectedKeys.has(entry.id)
     const isBatchSelection = selectedKeys.size > 1
-    const previous = rows.get(entry)
+    const owner = entry.kind === 'bot' ? entry.bot : entry.group
+    const previous = rows.get(owner)
     if (
-      previous?.isMultiSelected === isMultiSelected &&
-      previous.isBatchSelection === isBatchSelection
+      previous?.selection.isMultiSelected === isMultiSelected &&
+      previous.selection.isBatchSelection === isBatchSelection &&
+      shallow(previous.entry, entry)
     ) {
-      return previous
+      return previous.selection
     }
     const next: BotSidebarRowSelection = {
       isMultiSelected,
@@ -119,7 +126,7 @@ function createRowSelection({
       onContextMenuSelect: () => selectForContextMenu(entry),
       onClearSelection
     }
-    rows.set(entry, next)
+    rows.set(owner, { entry, selection: next })
     return next
   }
 }

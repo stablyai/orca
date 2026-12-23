@@ -10,6 +10,7 @@ import {
   slackConfigTokenKind,
   slackTeamState
 } from '../../../../src/shared/connector-bot-slack-contract'
+import { slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
@@ -28,7 +29,13 @@ import { MobileBotTextButton } from '../MobileBotTextButton'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
 import { slackErrorMessage } from './mobile-slack-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
-import { SlackPickStep, SlackProblemStep } from './MobileSlackSetupSteps'
+import {
+  SlackConnectOnly,
+  SlackOrcaStep,
+  SlackPickStep,
+  SlackProblemStep,
+  SlackUncertainStep
+} from './MobileSlackSetupSteps'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import { usePhoneSlackSetup } from './use-phone-slack-setup'
 
@@ -61,7 +68,6 @@ export function MobileBotSlackSetup(props: {
   const { step } = setup
   const [token, setToken] = useState('')
   const [accessPasted, setAccessPasted] = useState(false)
-  const [checked, setChecked] = useState(false)
   const clipboard = useClipboardReader()
   useBackClaim(() => {
     if (step.kind === 'installed') {
@@ -162,22 +168,42 @@ export function MobileBotSlackSetup(props: {
       }
     />
   )
+  const overLimitTeam =
+    step.kind === 'failed' && slackOrcaLimit(step.detail) ? step.teamId : undefined
   const mark = <MobileConnectorLogo source="slack" size={28} />
   const body = (() => {
     switch (step.kind) {
       case 'checking':
         return <MobileStateView loading title={t('bots.slack.setup.checking', 'Checking Slack…')} />
       case 'setting-up':
+      case 'adding':
         return (
           <MobileStateView
             loading
-            title={t('bots.slack.setup.settingUp', 'Setting up your Slack app…')}
+            title={
+              step.kind === 'adding'
+                ? t('bots.slack.orca.adding', 'Adding {{name}} to Slack…', { name: props.botName })
+                : t('bots.slack.setup.settingUp', 'Setting up your Slack app…')
+            }
+          />
+        )
+      case 'orca':
+        return (
+          <SlackOrcaStep
+            step={step}
+            botName={props.botName}
+            online={props.online}
+            onContinue={setup.continueInSlack}
+            onOnly={() => setup.connectOnly(step.teamId)}
           />
         )
       case 'prepare':
         return (
           <>
             <SettingsNote>
+              {step.ownApproval
+                ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: props.botName })} `
+                : null}
               {t(
                 'bots.slack.setup.prepare',
                 'Continue to set up this bot’s Slack app, then approve it in Slack.'
@@ -315,6 +341,7 @@ export function MobileBotSlackSetup(props: {
             client={props.client}
             hostBots={props.hostBots}
             teamIds={step.teamIds}
+            slack={props.slack.view}
             online={props.online}
             onPick={setup.setUp}
             onAnother={setup.pasteToken}
@@ -336,33 +363,11 @@ export function MobileBotSlackSetup(props: {
         )
       case 'uncertain':
         return (
-          <>
-            <SettingsNote>
-              {t(
-                'bots.slack.setup.uncertain',
-                'Slack may have created an app named {{name}} that Orca cannot use. Delete it in Slack app settings if it is there, then set up again.',
-                { name: props.botName }
-              )}
-            </SettingsNote>
-            <SettingsSection>
-              <ListRow
-                title={t(
-                  'bots.slack.setup.uncertainChecked',
-                  'I checked Slack: there is no such app, or I deleted it'
-                )}
-                wrapTitle
-                selected={checked}
-                accessibilityRole="checkbox"
-                onPress={() => setChecked((value) => !value)}
-              />
-              <ListRow
-                title={t('bots.slack.setup.again', 'Set up again')}
-                accent
-                disabled={!checked || !props.online}
-                onPress={() => setup.setUp(step.teamId)}
-              />
-            </SettingsSection>
-          </>
+          <SlackUncertainStep
+            botName={props.botName}
+            online={props.online}
+            onAgain={() => setup.setUp(step.teamId)}
+          />
         )
       case 'failed':
         return (
@@ -383,6 +388,13 @@ export function MobileBotSlackSetup(props: {
       {header}
       {props.banner}
       {body}
+      {overLimitTeam ? (
+        <SlackConnectOnly
+          botName={props.botName}
+          disabled={!props.online}
+          onPress={() => setup.connectOnly(overLimitTeam)}
+        />
+      ) : null}
     </>
   )
 }

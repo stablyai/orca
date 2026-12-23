@@ -395,8 +395,9 @@
   },
   "chat": {
     "botContext": {
-      "memory": "记忆已在此聊天之外编辑",
-      "soul": "已应用更新后的灵魂"
+      "soulUpdated": "灵魂已更新",
+      "bothUpdated": "灵魂与记忆已更新",
+      "memoryUpdated": "记忆已更新"
     },
     "tidyUp": {
       "tidiedMemory": "已整理记忆",
@@ -708,7 +709,9 @@
       "waitingFor": "{{host}} 恢复连接后发送",
       "waiting": "桌面端恢复连接后发送",
       "behind": "等待中 — 前面的消息需要处理",
-      "closed": "Orca 关闭前未发送"
+      "closed": "Orca 关闭前未发送",
+      "member": "请在群聊中发送这条消息。",
+      "unsent": "未发送"
     },
     "receipt": {
       "cancelled": "取消",
@@ -1984,12 +1987,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "再次检查",
       "connectHint": "请在 Orca 桌面端的“设置 → 集成”中添加 Jira 站点，然后再次检查",
-      "connectOnDesktop": "在桌面端连接 Jira",
-      "credentialUnreadable": "Jira 凭据已保存，但无法读取：{{credentialError}}",
-      "connectTitle": "连接你的 Jira 账户",
-      "connectMessage": "直接在“任务”中浏览分配给你的 Jira 问题并开始工作。",
-      "connect": "连接 Jira",
-      "needsNewerOrca": "Jira 需要较新的版本"
+      "credentialUnreadable": "Jira 凭据已保存，但无法读取：{{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "复制代码",
@@ -2470,6 +2468,9 @@
         "changes_one": "{{count}} 项更改",
         "changes_other": "{{count}} 项更改",
         "tidiedMemory": "已整理记忆"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "重置时间未知"
       }
     },
     "hostOfflineBanner": {
@@ -2761,7 +2762,12 @@
       "sessionLimit": "这台电脑上正在听写的设备过多。请等其中一台结束后再试",
       "sessionLost": "听写与电脑的连接已断开。请重试",
       "updateFailed": "更新听写设置失败",
-      "connectionTooSlow": "当前连接过慢，无法使用语音听写。请在网络改善后重试。"
+      "connectionTooSlow": "当前连接过慢，无法使用语音听写。请在网络改善后重试。",
+      "modelInUse": "此语音模型正忙。请稍候再试。",
+      "modelNotDownloadable": "无法下载此语音模型。",
+      "modelUnknown": "此语音模型已不可用。",
+      "modelNotDeletable": "无法删除此语音模型。",
+      "dictationUnavailable": "语音听写当前不可用。"
     },
     "controls": {
       "start": "听写",
@@ -2824,6 +2830,7 @@
     "fileExplorerPanel": {
       "backToSession": "返回会话",
       "closeFiles": "关闭文件",
+      "contentSearchIncomplete": "文件内容的搜索结果可能不完整。",
       "emptyState": "未找到文件",
       "loading": "正在加载文件…",
       "searching": "正在搜索…",
@@ -3277,6 +3284,7 @@
       "serverUpdateAnyway": "仍要更新 {{server}} 吗？",
       "updateAnyway": "仍然更新",
       "notNow": "暂不",
+      "updateAnywayLegacyChats": "当前的聊天和终端可以继续运行。此服务器版本较旧，更新期间发送的消息可能无法送达。请等更新完成后再发送新消息。",
       "updateAnywayUncounted": "Orca 无法统计此主机上的终端数量。只有在该主机上没有终端守护进程运行时才会继续更新，且由 Orca 服务器自身运行的终端都会停止运行。",
       "updateAnywayCounted": "此主机上有终端正在运行。更新期间它们会继续运行，Orca 服务器重启后其窗格会重新连接。",
       "serverUpdatedTo": "{{server}} 已更新到 {{version}}",
@@ -4841,7 +4849,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "找不到该消息",
-      "loading": "正在加载对话…"
+      "loading": "正在加载对话…",
+      "sendInRoom": "请在群聊中发送消息。"
     },
     "contentState": {
       "connectingTo": "正在连接到 {{host}}…",
@@ -4945,7 +4954,8 @@
       "tryAgain": "请重试。",
       "unavailable": "此电脑上无法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 无法检查此终端中正在运行的内容。请重试。",
-      "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。"
+      "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。",
+      "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
     },
     "textSizeSheet": {
       "chatTitle": "聊天文字",
@@ -5955,7 +5965,8 @@
       "updateGitLabItemFailed": "更新 GitLab 条目失败",
       "updateLinearIssueFailed": "更新 Linear 议题失败",
       "updateReviewThreadFailed": "更新审查讨论失败",
-      "updateViewedStateFailed": "更新已查看状态失败"
+      "updateViewedStateFailed": "更新已查看状态失败",
+      "openWorkspace": "打开工作区"
     },
     "itemDetailContent": {
       "checks": "检查项",
@@ -6026,65 +6037,33 @@
       "changeStatusFrom": "更改状态，当前为 {{status}}"
     },
     "listSurface": {
-      "connectLinearButton": "连接 Linear",
       "needsNewerOrca": "任务需要较新的版本",
-      "connectLinearMessage": "直接在“任务”中浏览并开始处理分配给你的 Linear 议题",
-      "connectLinearTitle": "连接你的 Linear 账户",
       "jiraStatusFailed": "读取 Jira 状态失败"
     },
     "options": {
       "all": "全部",
-      "assignedToMe": "分配给我",
       "assignee": "负责人",
-      "board": "看板",
-      "boardDescription": "按组分列显示",
       "closedState": "已关闭",
       "completedState": "已完成",
       "createdState": "我创建的",
-      "githubAssignedIssuesDescription": "分配给你的开放议题",
-      "githubDescription": "议题和 PR",
-      "githubIssuesDescription": "GitHub 议题",
-      "githubOpenIssuesDescription": "开放的 GitHub 议题",
-      "githubProjectsDescription": "GitHub 项目视图",
-      "githubPullRequestsDescription": "GitHub PR",
-      "gitlabAllDescription": "所有 GitLab 状态",
-      "gitlabClosedDescription": "已关闭的议题和合并请求",
-      "gitlabDescription": "议题和合并请求",
-      "gitlabMergedDescription": "已合并的合并请求",
-      "gitlabOpenDescription": "开放的议题和合并请求",
       "identifier": "标识符",
       "issues": "议题",
-      "jiraDescription": "分配给你及由你报告的议题",
       "labels": "标签",
       "linearAllDescription": "所有已连接工作区中的开放议题",
       "linearAssignedDescription": "分配给你的议题",
       "linearCompletedDescription": "最近完成的议题",
       "linearCreatedDescription": "你创建的议题",
-      "linearDescription": "分配给你的议题和团队议题",
-      "list": "列表",
-      "listDescription": "以紧凑行显示议题",
       "mergedState": "已合并",
-      "mine": "我的",
       "myIssues": "我的议题",
-      "myPullRequestsDescription": "你创建的 PR",
-      "myTodos": "我的待办事项",
-      "myTodosDescription": "待处理的 GitLab 待办事项",
-      "needsReview": "待评审",
       "noGrouping": "没有分组",
-      "openPullRequestsDescription": "开放的 PR",
       "openState": "开放",
       "priority": "优先级",
-      "projectMergeRequests": "项目 MR",
-      "projectMergeRequestsDescription": "按仓库查看合并请求和议题",
-      "projects": "项目",
       "repository": "仓库",
-      "repositorySortDescription": "按仓库分组，组内最新活动优先",
-      "pullRequestsKind": "拉取请求",
-      "reviewRequestsDescription": "分配给你的评审请求",
       "status": "状态",
       "team": "团队",
       "updated": "已更新",
-      "updatedSortDescription": "最新活动优先"
+      "newest": "最新",
+      "pullRequests": "拉取请求"
     },
     "pagination": {
       "pageUnreachable": "第 {{page}} 页超出了 GitHub 搜索可返回的范围",
@@ -6095,7 +6074,6 @@
       "view": "视图",
       "showOnRows": "在行中显示",
       "workspace": "工作区",
-      "layout": "布局",
       "groupBy": "分组依据",
       "orderBy": "排序依据",
       "title": "筛选和显示",
@@ -6109,11 +6087,17 @@
       "backToFilter": "返回筛选",
       "which": "范围",
       "show": "显示",
-      "whichAfterSearch": "范围（清除搜索后可更改）",
       "gitlabInbox": "收件箱来源",
       "gitlabInboxDefault": "默认检出",
       "gitlabInboxScope": "所选账户的所有待办事项",
-      "gitlabInboxUnavailable": "不可用"
+      "gitlabInboxUnavailable": "不可用",
+      "boards": "看板",
+      "connect": "连接来源",
+      "connectSources": "连接 {{sources}}",
+      "jiraSite": "Jira 站点",
+      "linearTeams": "Linear 团队",
+      "linearWorkspace": "Linear 工作区",
+      "sources": "来源"
     },
     "itemComments": {
       "noComments": "暂无评论",
@@ -6152,11 +6136,14 @@
       "pullRequestsPlaceholder": "搜索拉取请求",
       "issuesPlaceholder": "搜索议题",
       "sourcePlaceholder": "搜索 {{provider}}",
-      "filter": "筛选"
+      "filter": "筛选",
+      "yourTasksPlaceholder": "搜索你的任务"
     },
     "row": {
       "draft": "草稿",
-      "approved": "已批准"
+      "approved": "已批准",
+      "needsYou": "需要你处理",
+      "workingIn": "正在 {{project}} 中工作"
     },
     "providerItemList": {
       "results": "结果",
@@ -6165,7 +6152,10 @@
       "yourPullRequests": "你的拉取请求",
       "needsYourReview": "需要你评审",
       "openIssues": "未完成的议题",
-      "todos": "待办事项"
+      "closedIssues": "已关闭的议题",
+      "closedPullRequests": "已关闭的拉取请求",
+      "mergedPullRequests": "已合并的拉取请求",
+      "showMore": "显示更多"
     },
     "itemDetailPage": {
       "checkPassed": "已通过",
@@ -6188,7 +6178,6 @@
       "sources_one": "{{count}} 个来源",
       "sources_other": "{{count}} 个来源",
       "unsupportedLayout": "移动端不支持此布局",
-      "updatedSort": "已更新",
       "usesFieldAscending": "按 {{field}} 升序排列",
       "usesFieldDescending": "按 {{field}} 降序排列",
       "usesGitHubRankOrder": "采用 GitHub 排列顺序",
@@ -6293,15 +6282,10 @@
       "originSource": "origin · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "全部",
       "allSites": "所有站点",
       "allTeams": "所有团队",
       "allWorkspaces": "所有工作区",
       "chooseProject": "选择项目",
-      "default": "默认",
-      "issues": "议题",
-      "openState": "开放",
-      "projects": "项目",
       "pullRequests": "PR",
       "teams_one": "{{count}} 个团队",
       "teams_other": "{{count}} 个团队",
@@ -6312,9 +6296,6 @@
       "unassigned": "未分配"
     },
     "screenChrome": {
-      "newGitHubIssue": "新的 GitHub 议题",
-      "newLinearIssue": "新建 Linear 议题",
-      "more": "更多",
       "title": "任务"
     },
     "smartSourceModes": {
@@ -6331,14 +6312,13 @@
       "repoRelativeDirectoriesRequired": "使用仓库相对目录，而不是根目录、绝对路径或父段"
     },
     "taskViewOptions": {
-      "allSubtitle": "所选站点中未解决的议题",
-      "assignedSubtitle": "分配给你的未解决议题",
-      "doneSubtitle": "分配给你且最近已解决的议题",
-      "noGitHubTasks": "暂无 GitHub 任务",
-      "noGitLabTasks": "暂无 GitLab 任务",
-      "noJiraTasks": "暂无 Jira 任务",
       "noLinearTasks": "暂无 Linear 任务",
-      "reportedSubtitle": "你报告的未解决议题"
+      "noClosedIssues": "没有已关闭的议题",
+      "noClosedPullRequests": "没有已关闭的拉取请求",
+      "noMergedPullRequests": "没有已合并的拉取请求",
+      "noOpenIssues": "没有打开的议题",
+      "noOpenPullRequests": "没有打开的拉取请求",
+      "nothingForYou": "没有分配给你的事项"
     },
     "tasksCreateDrawers": {
       "connect": "连接",
@@ -6356,7 +6336,8 @@
       "newIssue": "新建 Issue",
       "create": "创建",
       "fileInRow": "提交到",
-      "connectLinear": "连接 Linear"
+      "connectLinear": "连接 Linear",
+      "source": "创建于"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白终端"
@@ -6459,13 +6440,13 @@
       "createLinearIssueFailed": "创建 Linear 议题失败",
       "createProviderIssueFailed": "创建 {{provider}} 议题失败",
       "createTaskFailed": "创建任务失败",
+      "gitlabInboxSourceUnavailable": "所选收件箱来源不可用。",
       "loadGitLabTasksFailed": "加载 GitLab 任务失败",
       "loadGitHubTasksFailed": "加载 GitHub 任务失败",
       "loadLinearContextFailed": "加载 Linear 上下文失败",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
-      "updateIssueSourceFailed": "更新议题源失败",
-      "gitlabInboxSourceUnavailable": "所选收件箱来源不可用。"
+      "updateIssueSourceFailed": "更新议题源失败"
     },
     "projectBoard": {
       "addProjectFailed": "添加项目失败。",
@@ -6516,9 +6497,6 @@
       "reopenIssueTitle": "重新打开议题",
       "reopenIssueConfirm": "确定重新打开议题 #{{number}}？"
     },
-    "jiraFilters": {
-      "reported": "我报告的"
-    },
     "repositories": {
       "count_one": "{{count}} 个仓库",
       "count_other": "{{count}} 个仓库",
@@ -6549,6 +6527,15 @@
       "target": {
         "gitlabTodo": "GitLab 待办"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。"
+    },
+    "tabs": {
+      "forYou": "与你相关"
     }
   },
   "terminal": {
@@ -6651,6 +6638,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "在计算机上启动",
+      "openOnComputer": "在计算机上打开"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "你的电脑",
       "distroHost": "WSL 发行版 {{distro}}",
@@ -6944,7 +6935,16 @@
       "agentCommandMissing": "自动化智能体未能启动；此主机无法运行其命令（{{missingCommandLine}}）。",
       "agentNoResultWithin6h": "{{agent}} 在 6 小时内未报告结果。请先打开聊天再重新运行。",
       "agentUnconfirmedAfterRestart": "Orca 重启后，{{agent}} 无法确认本次运行。请先打开其工作区再重新运行。",
-      "agentStoppedReporting": "{{agent}} 已停止报告本次运行的结果。请先打开聊天再重新运行。"
+      "agentStoppedReporting": "{{agent}} 已停止报告本次运行的结果。请先打开聊天再重新运行。",
+      "blocked": {
+        "trustWorkspace": "智能体正在等待你信任此文件夹",
+        "update": "智能体正在等待你回应更新提示",
+        "folder": "智能体在询问要在哪个文件夹中工作",
+        "model": "智能体在请你选择模型",
+        "approval": "智能体正在等待你批准一项操作",
+        "signIn": "智能体正在等待你登录",
+        "prompt": "智能体停在了一个需要你回答的提示处"
+      }
     },
     "botTarget": {
       "fieldLabel": "Bot 或项目",
@@ -7121,6 +7121,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 密钥被拒绝。请在设置中更换。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "运行 Vibe 以刷新",
+                "message": "请在运行 Orca 的计算机上打开终端并运行 vibe，等它启动后再尝试获取用量。"
               }
             }
           },
@@ -8328,7 +8334,14 @@
       "readFailedTitle": "无法加载事项",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
       "skillLimit": "消息未发送。请最多选择 {{limit}} 个技能文件后重试",
-      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。"
+      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。",
+      "commentWait": {
+        "working": "正在处理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在压缩聊天…",
+        "starting": "正在启动…",
+        "attention": "在聊天中等你回复"
+      }
     },
     "needs": {
       "permission": "需要权限",
@@ -8440,7 +8453,16 @@
       "controlBriefIfAdded": "你添加的人可以在这里以你的身份操作",
       "controlBriefOnHost": "他们可以在{{computer}}上以你的身份操作",
       "controlBriefIfAddedOnHost": "你添加的人可以在{{computer}}上以你的身份操作",
-      "yourComputer": "你的电脑"
+      "yourComputer": "你的电脑",
+      "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
+      "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
+      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "titleManyGroups": "允许 {{count}} 个群组访问 {{name}} 吗？",
+      "titleManyRoles": "允许 {{count}} 个身份组访问 {{name}} 吗？",
+      "titleMixed": "允许访问 {{name}} 吗？",
+      "confirmRoleScope": "在 {{server}} 中拥有 {{roles}} 身份组的所有人都可以向 {{name}} 提问，包括之后加入的人。",
+      "confirmGroupScopeOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，不能通过私信提问。",
+      "confirmGroupScopeMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，不能通过私信提问。"
     },
     "accessDecide": {
       "expired": "此请求已被回复或已过期",
@@ -8926,7 +8948,8 @@
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
         "notInstalled": "请先将此 bot 添加到 Slack",
-        "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试"
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
+        "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
       "setup": {
         "checking": "正在检查 Slack…",
@@ -9008,6 +9031,14 @@
         "code": "错误代码",
         "computer": "电脑",
         "workspace": "工作区"
+      },
+      "orca": {
+        "only": "仅连接 {{name}}",
+        "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
+        "continue": "在 Slack 中继续",
+        "adding": "正在将 {{name}} 添加到 Slack…",
+        "ownApproval": "Slack 要求单独批准 {{name}}。"
       }
     },
     "cloudSignIn": {
@@ -9108,7 +9139,8 @@
       "backShort": "返回",
       "addGitHubAccess": "添加仓库或组织",
       "addBack": "重新添加",
-      "addBackNamed": "重新添加 {{name}}"
+      "addBackNamed": "重新添加 {{name}}",
+      "manageOn": "在 {{host}} 上管理"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -9506,7 +9538,9 @@
       "needsSlack": "请先将 {{name}} 添加到 Slack，才能从你的工作区中选择人员",
       "noMatchDetail": "可以添加 Slack 工作区 {{workspace}} 中的成员、访客以及来自其他组织的人员。其他人会收到一条私密提示，可借此向你申请访问权限",
       "add": "添加",
-      "allAdded": "他们已经可以提问"
+      "allAdded": "他们已经可以提问",
+      "noneYet": "暂时没有其他人可添加",
+      "needsUpdate": "更新后即可添加来自 {{services}} 的人员"
     },
     "linear": {
       "whoCanAsk": {
@@ -9848,6 +9882,8 @@
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",
+      "reachedTitle": "已达使用上限",
+      "resetsDetail": "重置时间：{{time}}",
       "continues": "将于 {{time}} 继续",
       "hitLimit": "已达上限 · {{time}} 重置"
     },
@@ -9875,6 +9911,32 @@
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
       "unshared": "此智能体已停止共享。",
       "notSent": "未发送，请重试。"
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "搜索角色或人员",
+        "emptyHint": "请他们先在 {{server}} 中提及 @Orca。",
+        "rolesHeading": "Discord 身份组",
+        "peopleIn": "已在 {{server}} 中见到的用户",
+        "noMatch": "未找到与“{{query}}”匹配的身份组或用户"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "请他们先给 {{handle}} 发消息。",
+        "search": "搜索 Telegram 中的用户",
+        "heading": "Telegram 中的用户",
+        "noMatch": "未找到与“{{query}}”匹配的用户"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "将 {{name}} 添加到{{service}}群组，或请他们先给它发消息。",
+        "searchInWithGroups": "搜索 {{org}} 中的群组或人员",
+        "groupsHeading": "{{service}} 群组",
+        "peopleIn": "{{org}} 中的用户",
+        "noMatchWithGroups": "没有与“{{query}}”匹配的群组或人员"
+      }
     }
   },
   "hostMutation": {
