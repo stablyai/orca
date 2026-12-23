@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { RuntimeClient } from '../runtime/client'
+import { getEventTriggersFlag } from './automation-event-triggers-cli'
 import { AUTOMATION_HANDLERS } from './automations'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { applyAutomationLaunchSetupPatch } from '../../shared/automations/launch/automation-launch-setup'
@@ -49,6 +51,16 @@ it.each([[[]], [[['extra-agent-args', '']]], [[['extra-agent-args', '  ']]]] as 
     )
   }
 )
+
+it('rejects a second webhook --on instead of silently replacing the first rule', () => {
+  const on = [
+    'webhook.call where="body.env = production"',
+    'webhook.call where="body.status = failed"'
+  ].join(REPEATED_FLAG_SEPARATOR)
+  expect(() => getEventTriggersFlag(new Map([['on', on]]))).toThrow(
+    expect.objectContaining({ code: 'invalid_argument' })
+  )
+})
 
 describe('automations edit schedule flags', () => {
   it('rejects --trigger none with --schedule before any runtime call, and none alone clears the schedule', async () => {
