@@ -7,6 +7,7 @@ import {
   type JournalConnectorReplyReadOptions,
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
+import { ConnectorFailure } from '../../../../shared/connectors/connector-failure-contract'
 
 // The reply outbox's reads (design item 125 §3), on the journal's reader workers.
 
@@ -151,6 +152,9 @@ export function readOwedJournalConnectorReplies(
     .map(replyRowOf)
 }
 
+/** A saved failure, its fields checked again: one that can't be read shows today's plain line. */
+const savedFailure = (json: unknown) => ConnectorFailure.safeParse(JSON.parse(String(json))).data
+
 function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
   const outcome = JOURNAL_CONNECTOR_REPLY_OUTCOMES.find((known) => known === row.outcome)
   return {
@@ -182,7 +186,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
       : {}),
     // An unfilled row's failure is its usage-limit cut's, kept for that cut's close.
     ...(outcome === undefined && row.failure_json !== null && row.failure_json !== undefined
-      ? { cutFailure: JSON.parse(String(row.failure_json)) }
+      ? { cutFailure: savedFailure(row.failure_json) }
       : {}),
     ...(outcome === undefined
       ? {}
@@ -192,7 +196,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
             answerDeliveryId: String(row.answer_delivery_id),
             ...(row.turn_item_id === null ? {} : { turnItemId: String(row.turn_item_id) }),
             ...(row.prose === null ? {} : { prose: String(row.prose) }),
-            ...(row.failure_json === null ? {} : { failure: JSON.parse(String(row.failure_json)) }),
+            ...(row.failure_json === null ? {} : { failure: savedFailure(row.failure_json) }),
             ...(row.links_json === null ? {} : { links: JSON.parse(String(row.links_json)) }),
             ...(row.took_ms === null || row.took_ms === undefined
               ? {}

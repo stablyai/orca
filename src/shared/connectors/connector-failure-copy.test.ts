@@ -125,7 +125,7 @@ it('words an agent error by its cause as the cloud does, with the number only wh
   ]).toEqual([
     'Claude is unavailable right now (error 503), so Scout stopped. Send again in a moment.',
     'Claude is unavailable right now, so Scout stopped. Send again in a moment.',
-    'Claude is overloaded right now (error 529), so Scout stopped. Send again in a moment.',
+    'Claude is busy right now (error 529), so Scout stopped. Send again in a moment.',
     'Claude lost its connection, so Scout stopped. Send again to retry.',
     'Claude can’t use the model Scout is set to, so Scout stopped. Ask the bot’s owner to pick another in Orca.',
     'Claude ran into an error, so Scout stopped. Send again to retry. Details are in Scout’s chat in Orca.',

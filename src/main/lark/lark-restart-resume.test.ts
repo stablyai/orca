@@ -584,7 +584,7 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
           (op) =>
             op.kind === 'send' &&
             op.messageId !== preRestartStatusCardId &&
-            op.content?.includes('ran into an error, so Scout stopped.')
+            op.content?.includes('stopped before it answered')
         )
       ).toBe(true)
     )

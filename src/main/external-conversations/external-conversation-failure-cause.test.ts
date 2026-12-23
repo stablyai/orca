@@ -3,6 +3,8 @@ import failures from '../../../cloud/packages/connector-contract/src/test-fixtur
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { ConnectorFailure } from '../../shared/connectors/connector-failure-contract'
 import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import claudeConnectionFailed from '../claude/__fixtures__/claude-api-error-connection-failed.json'
+import claudeRateLimited from '../claude/__fixtures__/claude-api-error-429.json'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { createCodexJournalTranslator } from '../codex/structured/journal/codex-structured-journal-translation'
 import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
@@ -32,7 +34,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function claudeFails(result: Record<string, unknown>): AgentJournalRenderItem[] {
+function claudeEnds(...frames: Record<string, unknown>[]): AgentJournalRenderItem[] {
   const translator = createClaudeJournalTranslator({ sink: journal.sink })
   const send = (message: Record<string, unknown>, startsTurn?: true) =>
     translator.handle({
@@ -50,9 +52,14 @@ function claudeFails(result: Record<string, unknown>): AgentJournalRenderItem[] 
     },
     true
   )
-  send({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, ...result })
+  for (const frame of frames) {
+    send(frame)
+  }
   return journal.items()
 }
+
+const claudeFails = (result: Record<string, unknown>) =>
+  claudeEnds({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, ...result })
 
 function codexFails(error: Record<string, unknown>): AgentJournalRenderItem[] {
   const translator = createCodexJournalTranslator({
@@ -127,12 +134,12 @@ it.each([
   [
     { api_error_status: 529, result: 'API Error: 529 Overloaded' },
     { cause: 'overloaded', httpStatus: 529 },
-    `Claude is overloaded right now (error 529), ${again}`
+    `Claude is busy right now (error 529), ${again}`
   ],
   [
     { api_error_status: 429, result: 'API Error: Request rejected (429) · slow down' },
     { cause: 'overloaded', httpStatus: 429 },
-    `Claude is overloaded right now (error 429), ${again}`
+    `Claude is busy right now (error 429), ${again}`
   ],
   // The status is read from its field, never from the words.
   [
@@ -156,7 +163,7 @@ it.each([
   [
     { message: 'Selected model is at capacity.', codexErrorInfo: 'serverOverloaded' },
     { cause: 'overloaded' },
-    `Codex is overloaded right now, ${again}`
+    `Codex is busy right now, ${again}`
   ],
   [
     {
@@ -191,6 +198,23 @@ it.each([
   expect(wire).toEqual({ category: 'agent_error', agentName: 'Codex', ...expected })
   expect(failures.sent).toContainEqual(wire)
   expect(shown).toBe(line)
+})
+
+it('reads the number from the frames Claude Code itself prints for a 429', async () => {
+  const { wire, line } = await posted(claudeEnds(...claudeRateLimited.frames), 'claude')
+  expect(wire).toMatchObject({ category: 'agent_error', cause: 'overloaded', httpStatus: 429 })
+  expect(line).toBe(`Claude is busy right now (error 429), ${again}`)
+})
+
+it('reads a lost connection from the frames Claude Code itself prints, by that code alone', async () => {
+  const { frames } = claudeConnectionFailed
+  const { wire, line } = await posted(claudeEnds(...frames), 'claude')
+  expect(wire).toEqual({ category: 'agent_error', agentName: 'Claude', cause: 'connection_lost' })
+  expect(line).toBe('Claude lost its connection, so Scout stopped. Send again to retry.')
+  journal.close()
+  journal = openStopJournal()
+  const other = frames.map((frame) => ({ ...frame, api_error: 'connection_failed_other' }))
+  expect((await posted(claudeEnds(...other), 'claude')).wire).toMatchObject({ cause: 'other' })
 })
 
 it('never sends the agent’s words: a key, a host and an email stay on the machine', async () => {

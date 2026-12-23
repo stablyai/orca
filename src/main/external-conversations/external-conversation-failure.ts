@@ -14,7 +14,6 @@ import { usageLimitModelFamily } from '../../shared/agent-session/failures/agent
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentErrorCause, type AgentErrorFrame } from './external-conversation-failure-cause'
 import { refused, type Delivery } from './external-conversation-types'
-import type { JournalConnectorReplyOutcome } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { queuedHandOffOutcome } from '../native-chat/agent-session-journal/projection/journal-dispatch-settlement'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
@@ -89,16 +88,6 @@ export function connectorFailure(
     ...(timeZone ? { timeZone } : {}),
     ...(category === 'agent_error' ? agentErrorCause(fact, frame) : {})
   }
-}
-
-/** A recovered row's reason; a turn that died without one still names its agent. */
-export function verdictFailure(
-  { outcome, failure }: { outcome: JournalConnectorReplyOutcome; failure?: ConnectorFailure },
-  agent: string
-): { failure?: ConnectorFailure } {
-  const why =
-    failure ?? (outcome === 'interrupted' ? connectorFailure(undefined, agent) : undefined)
-  return why ? { failure: why } : {}
 }
 
 /** Why the connector hears a send the chat rejected: stopped for a person's Stop, else why it failed. */

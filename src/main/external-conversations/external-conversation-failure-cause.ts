@@ -25,19 +25,30 @@ function framePayload(frame: AgentErrorFrame): Record<string, unknown> | undefin
   }
 }
 
-function frameError(frame: AgentErrorFrame): { status?: number; codexError?: string } {
+type FrameError = { status?: number; internal?: boolean; connectionLost?: boolean }
+
+function frameError(frame: AgentErrorFrame): FrameError {
   const payload = framePayload(frame)
   if (!payload) {
     return {}
   }
   if (frame?.provider === 'claude') {
-    return httpError(payload.api_error_status)
+    return {
+      ...httpError(payload.api_error_status),
+      connectionLost: payload.api_error === 'connection_failed'
+    }
   }
   if (frame?.provider !== 'codex') {
     return {}
   }
   const info = readCodexErrorInfo(isProviderRecord(payload.turn) ? payload.turn : payload)
-  return info ? { ...httpError(info.status), codexError: info.error } : {}
+  return info
+    ? {
+        ...httpError(info.status),
+        internal: info.error === 'internalServerError',
+        connectionLost: CODEX_CONNECTION_ERRORS.has(info.error)
+      }
+    : {}
 }
 
 const httpError = (status: unknown): { status?: number } =>
@@ -53,7 +64,7 @@ export function agentErrorCause(
   if (fact?.kind === 'modelUnavailable') {
     return { cause: 'model_unavailable' }
   }
-  const { status, codexError } = frameError(frame)
+  const { status, internal, connectionLost } = frameError(frame)
   const httpStatus = status === undefined ? {} : { httpStatus: status }
   if (fact?.kind === 'providerUnavailable') {
     return { cause: 'overloaded', ...httpStatus }
@@ -68,13 +79,8 @@ export function agentErrorCause(
   if (status !== undefined && status >= 500) {
     return { cause: 'unavailable', ...httpStatus }
   }
-  if (codexError === 'internalServerError') {
+  if (internal) {
     return { cause: 'unavailable' }
   }
-  return {
-    cause:
-      status === undefined && codexError && CODEX_CONNECTION_ERRORS.has(codexError)
-        ? 'connection_lost'
-        : 'other'
-  }
+  return { cause: status === undefined && connectionLost ? 'connection_lost' : 'other' }
 }

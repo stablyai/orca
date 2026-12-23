@@ -40,8 +40,9 @@ function agentErrorSentence(
   const plain = `${agent} ran into an error, ${stopped} Send again to retry.`
   switch (cause) {
     case 'unavailable':
+      return `${agent} is unavailable right now${code}, ${stopped} Send again in a moment.`
     case 'overloaded':
-      return `${agent} is ${cause} right now${code}, ${stopped} Send again in a moment.`
+      return `${agent} is busy right now${code}, ${stopped} Send again in a moment.`
     case 'connection_lost':
       return `${agent} lost its connection, ${stopped} Send again to retry.`
     case 'model_unavailable':

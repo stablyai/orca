@@ -12,7 +12,7 @@ import type {
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
 import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
-import { connectorFailure, verdictFailure } from './external-conversation-failure'
+import { connectorFailure } from './external-conversation-failure'
 import type {
   ConnectorReplyCutJournal,
   ConnectorReplyJournal
@@ -246,7 +246,7 @@ export class ConnectorReplyRecovery {
         outcome: verdict.outcome,
         answerDeliveryId: heads.get(row) ?? row.deliveryId,
         ...expectOf(row),
-        ...verdictFailure(verdict, this.deps.agentOf(sessionId)),
+        ...(verdict.failure ? { failure: verdict.failure } : {}),
         ...(verdict.prose ? { prose: verdict.prose } : {}),
         ...(verdict.toolsRan ? { toolsRan: verdict.toolsRan } : {})
       }))

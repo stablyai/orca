@@ -1,0 +1,44 @@
+{
+  "capturedWith": "Claude Code 2.1.354 against a local server that answers 429; trimmed",
+  "frames": [
+    {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "error": "rate_limit",
+      "is_api_error_message": true,
+      "api_error_status": 429,
+      "api_error_params": {
+        "server_message": "This request would exceed your rate limit."
+      },
+      "api_error_type": "rate_limit_error",
+      "message": {
+        "model": "<synthetic>",
+        "role": "assistant",
+        "stop_reason": "stop_sequence",
+        "stop_sequence": "",
+        "type": "message",
+        "content": [
+          {
+            "type": "text",
+            "text": "API Error: Request rejected (429) · This request would exceed your rate limit."
+          }
+        ],
+        "id": "message-1"
+      },
+      "uuid": "assistant-1",
+      "session_id": "claude-session-1"
+    },
+    {
+      "type": "result",
+      "subtype": "success",
+      "is_error": true,
+      "num_turns": 1,
+      "stop_reason": "stop_sequence",
+      "terminal_reason": "api_error",
+      "api_error_status": 429,
+      "api_error_type": "rate_limit_error",
+      "result": "API Error: Request rejected (429) · This request would exceed your rate limit.",
+      "session_id": "claude-session-1"
+    }
+  ]
+}
