@@ -24,7 +24,11 @@ function pushWord(words: string[], text: string, joined: boolean): void {
 
 /** Bash and zsh read `{` and `!` as syntax only where a command, or one timed by `time`, starts. */
 function isCommandPrefix(words: readonly string[], word: string): boolean {
-  return COMMAND_PREFIXES.has(word) && words.every((earlier) => /^(?:time|-p)$/.test(earlier))
+  return (
+    COMMAND_PREFIXES.has(word) &&
+    words.length <= 2 &&
+    words.every((earlier) => /^(?:time|-p)$/.test(earlier))
+  )
 }
 
 /** Split commands into unquoted words, in start order; a nested command leaves `()` in its outer command. */
