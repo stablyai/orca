@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
-import { hardenOrchestrationDatabaseFiles } from '../../../runtime/orchestration/db/database-file-permissions'
+import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
@@ -206,6 +206,6 @@ export function rewriteWslMoveOrchestrationHistoryFile(
     rewriteWslMoveOrchestrationHistory(db, scope)
   } finally {
     db.close()
-    hardenOrchestrationDatabaseFiles(databasePath)
+    hardenSqliteDatabaseFiles(databasePath)
   }
 }

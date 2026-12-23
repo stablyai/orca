@@ -67,6 +67,10 @@ export function TerminalQuickCommandScopeField({
         <ToggleGroup
           disabled={disabled}
           type="single"
+          aria-label={t(
+            'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.c25cf350ef',
+            'Scope'
+          )}
           value={selectedScope.type}
           onValueChange={(value) => {
             if (value === 'global') {

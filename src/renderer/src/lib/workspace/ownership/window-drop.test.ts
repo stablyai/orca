@@ -155,19 +155,79 @@ describe('dropOutsideWindow', () => {
     expect(move).not.toHaveBeenCalled()
   })
 
-  it('consumes near-miss edge overshoots as a cancel without resolving a target or detaching', () => {
+  it('cancels near-miss edge overshoots over empty desktop after hit-testing', async () => {
     const dropTarget = vi.fn(async () => null)
     const move = vi.fn()
     installViewportAndDropTarget(dropTarget)
 
-    expect(dropOutsideWindow(makePointerEvent({ clientX: -1, clientY: 300 }), move)).toBe(true)
     expect(
       dropOutsideWindow(
-        makePointerEvent({ clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX - 1, clientY: 300 }),
+        makePointerEvent({ clientX: -1, clientY: 300, screenX: -1, screenY: 300 }),
         move
       )
     ).toBe(true)
-    expect(dropTarget).not.toHaveBeenCalled()
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({
+          clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX - 1,
+          clientY: 300,
+          screenX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX - 1,
+          screenY: 300
+        }),
+        move
+      )
+    ).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledTimes(2)
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it('transfers a release within the 36 px edge margin when hit-testing lands on another Orca window', async () => {
+    const dropTarget = vi.fn(async () => 'win-b')
+    const move = vi.fn(async () => ({ ok: true as const, windowKey: 'win-b' }))
+    installViewportAndDropTarget(dropTarget)
+
+    // Adjacent maximized window on monitor B starts immediately at clientX = 1000.
+    const consumed = dropOutsideWindow(
+      makePointerEvent({
+        clientX: 1012,
+        clientY: 300,
+        screenX: 1012,
+        screenY: 300
+      }),
+      move
+    )
+    expect(consumed).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledWith(1012, 300)
+    expect(move).toHaveBeenCalledWith('win-b', { x: 1012, y: 300 })
+  })
+
+  it('cancels a release within the 36 px edge margin when hit-testing returns the current window or coordinates are non-finite', async () => {
+    const dropTarget = vi.fn(async () => MAIN_WINDOW_KEY)
+    const move = vi.fn()
+    installViewportAndDropTarget(dropTarget)
+
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({ clientX: 1012, clientY: 300, screenX: 1012, screenY: 300 }),
+        move
+      )
+    ).toBe(true)
+    expect(
+      dropOutsideWindow(
+        makePointerEvent({ clientX: Number.NaN, clientY: 300, screenX: 1012, screenY: 300 }),
+        move
+      )
+    ).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(dropTarget).toHaveBeenCalledTimes(1)
     expect(move).not.toHaveBeenCalled()
   })
 

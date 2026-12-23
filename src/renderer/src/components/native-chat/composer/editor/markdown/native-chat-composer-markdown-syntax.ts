@@ -7,6 +7,7 @@ import {
   openingFence,
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+import { remarkSkipImpossibleGfm } from '../../../../../../../shared/markdown/remark-gfm-probes'
 import { doubleTildeStrikethrough } from '../../../../../../../shared/markdown/comment-markdown-remark-plugins'
 
 export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code'
@@ -43,6 +44,7 @@ const parser = unified()
   .data('micromarkExtensions', [{ disable: { null: ['setextUnderline'] } }])
   .use(remarkParse)
   .use([doubleTildeStrikethrough])
+  .use(remarkSkipImpossibleGfm)
   .use(remarkCjkFriendly)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
