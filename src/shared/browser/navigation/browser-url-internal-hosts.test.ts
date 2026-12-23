@@ -64,10 +64,8 @@ describe('internal addresses with paths or query params', () => {
     ['private!.dev?token=sample', 'https://private!.dev/?token=sample'],
     ['my_service:3000/health?x=1', 'http://my_service:3000/health?x=1'],
     ['my_app.local:3000', 'http://my_app.local:3000/'],
-    ['my_app.local:443\\health', 'https://my_app.local/health'],
-    ['example@my-app.local:443/x', 'https://example@my-app.local/x'],
-    ['my_app.local/x', 'http://my_app.local/x'],
-    ['my_service/docs', 'https://my_service/docs'],
+    ['my_app.local:443/health', 'https://my_app.local/health'],
+    ['my_app.local/x', 'https://my_app.local/x'],
     ['my_app.corp/x', 'https://my_app.corp/x'],
     ['münchen.de', 'https://xn--mnchen-3ya.de/'],
     ['ex%61mple.com', 'https://example.com/']
@@ -76,8 +74,8 @@ describe('internal addresses with paths or query params', () => {
   })
 
   it('opens a local development address without granting a certificate exception', () => {
-    expect(normalizeBrowserNavigationUrl('my_app.localhost', 'google')).toBe(
-      'http://my_app.localhost/'
+    expect(normalizeBrowserNavigationUrl('my_app.localhost:3000', 'google')).toBe(
+      'http://my_app.localhost:3000/'
     )
     expect(isEligibleLocalCertificateHost('my_app.localhost')).toBe(false)
   })

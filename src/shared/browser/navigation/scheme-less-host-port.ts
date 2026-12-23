@@ -8,6 +8,7 @@ export function normalizeCertificateHostname(hostname: string): string {
 
 const INTERNAL_HOST_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/
 
+// A development host with an explicit port can include underscores between label characters.
 function isValidNavigationHostname(name: string): boolean {
   if (name.length === 0 || name.length > 253) {
     return false
@@ -21,18 +22,6 @@ function isValidNavigationHostname(name: string): boolean {
 
 export function isValidDnsName(name: string): boolean {
   return !name.includes('_') && isValidNavigationHostname(name)
-}
-
-export function defaultLocalNavigationUrl(input: string, https: URL): URL {
-  const host = normalizeCertificateHostname(https.hostname)
-  // Keep the stricter host rule for addresses containing user information.
-  const validHost = https.username || https.password ? isValidDnsName : isValidNavigationHostname
-  if (!isHttpDefaultLocalHostname(host) || !validHost(host)) {
-    return https
-  }
-  // The HTTPS parser drops an explicit port 443. Check it on the HTTP candidate.
-  const local = new URL(`http://${input}`)
-  return local.port === '443' ? https : local
 }
 
 // Schemes whose `scheme:digits` form is a real URI (tel:911) or must stay rejected (javascript:1), never a host.
