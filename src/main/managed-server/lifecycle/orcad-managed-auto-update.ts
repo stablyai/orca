@@ -33,6 +33,7 @@ const WAITING_CODES: ReadonlySet<string> = new Set<
   'orcad_update_daemon_protocol_unverifiable',
   'orcad_update_ends_in_process_terminals',
   'orcad_update_chats_running',
+  'orcad_update_legacy_chats',
   'orcad_update_chats_uncounted'
 ])
 

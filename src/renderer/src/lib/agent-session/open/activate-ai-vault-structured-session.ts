@@ -73,6 +73,7 @@ export async function activateAiVaultStructuredSession(
     feedback?: StructuredSessionOpenFeedback
     retry: () => Promise<unknown>
     current?: () => boolean
+    preserveSidebar?: boolean
     onSuperseded?: () => void
   },
   target?: RuntimeClientTarget
@@ -80,7 +81,10 @@ export async function activateAiVaultStructuredSession(
   if (!session.structuredSession || options?.current?.() === false) {
     return false
   }
-  if (!options?.deps?.signal) {
+  const { deps, feedback, preserveSidebar } = options ?? {}
+  const { workspaceId, sessionId } = session.structuredSession
+  const groupMember = isBotGroupMemberSession(sessionId)
+  if (!deps?.signal) {
     cancelPendingBotThreadOpen()
   }
   const owner = target ?? ipcOrRuntimeTargetForHostId(session.executionHostId) ?? undefined
@@ -92,28 +96,23 @@ export async function activateAiVaultStructuredSession(
     agent: session.agent
   } as const
   const host = openingPairedHostId(source, owner) ?? LOCAL_EXECUTION_HOST_ID
-  const intent = watchChatOpenIntent(
-    options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
-  )
+  const intent = watchChatOpenIntent(deps?.signal ? undefined : historyChatOpenKey(source, host))
   const current = () => !intent.moved() && options?.current?.() !== false
   try {
     if (
-      !isBotGroupMemberSession(session.structuredSession.sessionId) &&
+      !groupMember &&
       current() &&
-      options?.deps?.current?.() !== false &&
-      focusOpenSessionInTwinRow(
-        session.structuredSession.workspaceId,
-        session.structuredSession.sessionId
-      )
+      deps?.current?.() !== false &&
+      focusOpenSessionInTwinRow(workspaceId, sessionId)
     ) {
       return true
     }
-    if (isBotGroupMemberSession(session.structuredSession.sessionId)) {
+    if (groupMember) {
       const outcome = await openBotGroupMemberRoom(session, host, {
-        current: () => current() && options?.deps?.current?.() !== false,
-        feedback: options?.feedback ?? options?.deps ?? structuredSessionOpenFeedback,
+        current: () => current() && deps?.current?.() !== false,
+        feedback: feedback ?? deps ?? structuredSessionOpenFeedback,
         retry,
-        signal: options?.deps?.signal
+        signal: deps?.signal
       })
       if (outcome === 'superseded') {
         options?.onSuperseded?.()
@@ -122,7 +121,7 @@ export async function activateAiVaultStructuredSession(
     }
     const result = await openDesktopStructuredSessionWhileCurrent(
       source,
-      { target: owner, deps: options?.deps, feedback: options?.feedback, retry },
+      { target: owner, deps, feedback, retry, preserveSidebar },
       current
     )
     if (result.kind === 'superseded') {
@@ -136,6 +135,7 @@ export async function activateAiVaultStructuredSession(
 }
 
 type DesktopStructuredSessionOpenOptions = {
+  preserveSidebar?: boolean
   target?: RuntimeClientTarget
   pairedServer?: string
   allowPairedRedirect?: boolean
@@ -192,6 +192,7 @@ async function openDesktopStructuredSessionWhileCurrent(
       if (!redirect) {
         presentDesktopStructuredSession(answer, source, base, pairedHostId, {
           owner,
+          preserveSidebar: options.preserveSidebar,
           retry: retryOpen
         })
       }
@@ -231,17 +232,14 @@ function presentDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   deps: StructuredSessionOpenFeedback,
   pairedHostId: ExecutionHostId | null,
-  opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
+  opening: { owner: RuntimeClientTarget; preserveSidebar?: boolean; retry?: () => Promise<unknown> }
 ): void {
   if (result.kind === 'opened') {
     const workspace = result.target.worktreeId
     const state = useAppStore.getState()
     // A same-id twin on another host can be selected while the chat lives on this one.
-    const otherHostSelected = selectsOtherHost(
-      state.activeWorkspaceExecutionHostId,
-      pairedHostId,
-      workspace
-    )
+    const selected = state.activeWorkspaceExecutionHostId
+    const otherHostSelected = selectsOtherHost(selected, pairedHostId, workspace)
     const onPairedHost = pairedHostId !== null && pairedHostId !== LOCAL_EXECUTION_HOST_ID
     if (
       (!selectWorkspaceShown(state, workspace) || otherHostSelected) &&
@@ -249,11 +247,12 @@ function presentDesktopStructuredSession(
       (onPairedHost || !activateWslMovedWorkspace(workspace))
     ) {
       // A local open names its host only to move off a paired twin, as every other local open does.
-      if (pairedHostId && (onPairedHost || otherHostSelected)) {
-        activateAndRevealWorktree(workspace, { executionHostId: pairedHostId })
-      } else {
-        activateAndRevealWorktree(workspace)
-      }
+      activateAndRevealWorktree(workspace, {
+        ...(pairedHostId && (onPairedHost || otherHostSelected)
+          ? { executionHostId: pairedHostId }
+          : {}),
+        ...(opening.preserveSidebar ? { revealInSidebar: false, clearSidebarFilters: false } : {})
+      })
     }
   } else if (result.kind === 'failed') {
     const agent = source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? '')

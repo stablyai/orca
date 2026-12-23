@@ -11,7 +11,7 @@ import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai
 export async function launchAiVaultSessionAndReveal(
   args: Parameters<typeof launchAiVaultSessionInNewTab>[0],
   describeFailure: (message: string) => string = (message) => message,
-  shouldReveal: () => boolean = () => true
+  activateWorkspace: (workspaceId: string) => void = activateAiVaultResumeWorkspace
 ): Promise<string | null> {
   const launch = launchAiVaultSessionInNewTab(args)
   if (launch.tabId === null) {
@@ -28,8 +28,8 @@ export async function launchAiVaultSessionAndReveal(
       return null
     }
   }
-  if (shouldReveal() && useAppStore.getState().activeWorktreeId !== args.worktreeId) {
-    activateAiVaultResumeWorkspace(args.worktreeId)
+  if (useAppStore.getState().activeWorktreeId !== args.worktreeId) {
+    activateWorkspace(args.worktreeId)
   }
   notifyAiVaultSessionQueued(args.agent)
   return launch.tabId

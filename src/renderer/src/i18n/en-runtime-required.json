@@ -2102,11 +2102,7 @@
         }
       }
     },
-    "upNext": {
-      "newSuggestions": "{{count}} new suggestions · click to see",
-      "newSuggestions_one": "{{count}} new suggestion · click to see",
-      "newSuggestions_other": "{{count}} new suggestions · click to see"
-    },
+    "upNext": {},
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",
@@ -2136,11 +2132,6 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
-    },
-    "workspaces": {
-      "moreAgents": "{{count}} more agents",
-      "moreAgents_one": "{{count}} more agent",
-      "moreAgents_other": "{{count}} more agents"
     }
   },
   "browser": {

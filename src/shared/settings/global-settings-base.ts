@@ -1,3 +1,4 @@
+import type { SettingsFileState } from './settings-file/settings-file-types'
 import type { SidebarSectionsIntro } from './sidebar-sections-intro'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
@@ -152,6 +153,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatBackgroundCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
+    /** Main-owned: which settings settings.json decides and which changes it still lacks. */
+    settingsFileState?: SettingsFileState
     /** Main sidebar only. Projects and Bots default on, Threads defaults off. */
     showProjectsSection?: boolean
     showBotsSection?: boolean

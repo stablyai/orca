@@ -41,6 +41,7 @@ export async function reopenThread(
   const { workspace: worktreeId, host, chat, agent, provider } = row
   const openChat = (session: Parameters<typeof openAiVaultSessionLazily>[0]): Promise<boolean> =>
     openAiVaultSessionLazily(session, {
+      preserveSidebar: true,
       current: () => !cancelled(),
       retry: () => openChat(session)
     })
@@ -176,10 +177,19 @@ export async function reopenThread(
     await launchAiVaultSessionAndReveal(
       { agent: session.agent, worktreeId, ...startup, deferWorkspaceSelection: true },
       undefined,
-      () =>
-        !cancelled() &&
-        !intent.moved() &&
-        selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id
+      (workspaceId) => {
+        if (
+          !cancelled() &&
+          !intent.moved() &&
+          selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id
+        ) {
+          activateAndRevealWorkspace(workspaceId, {
+            executionHostId: host,
+            revealInSidebar: false,
+            clearSidebarFilters: false
+          })
+        }
+      }
     )
   } catch (error) {
     if (delegated || !superseded()) {

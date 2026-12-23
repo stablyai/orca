@@ -176,7 +176,15 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Wait for a terminal condition',
     usage:
       'orca terminal wait [--terminal <handle>] --for exit|tui-idle [--timeout-ms <ms>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms']
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms'],
+    notes: [
+      'exit waits until the process of the terminal itself ends. A command typed into a shell can finish while the shell stays open, so read the terminal to see that. tui-idle waits until an agent CLI such as Claude Code or Codex stops working and shows its prompt.',
+      'Always pass --timeout-ms. A timeout means the condition has not been met yet, not that the terminal failed.'
+    ],
+    examples: [
+      'orca terminal wait --terminal term_abc123 --for exit --timeout-ms 60000 --json',
+      'orca terminal wait --terminal term_abc123 --for tui-idle --timeout-ms 300000 --json'
+    ]
   },
   {
     path: ['terminal', 'create'],
@@ -209,7 +217,8 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      'This is a request. With --json, result.focus.navigated: false means no window confirmed it, so do not tell the user their screen changed.'
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },
@@ -219,7 +228,10 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Set or clear the title of a terminal tab',
     usage: 'orca terminal rename [--terminal <handle>] [--title <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'title'],
-    notes: ['Omit --title or pass an empty string to reset to the auto-generated title.'],
+    notes: [
+      'Omit --title or pass an empty string to reset to the auto-generated title.',
+      'A chat tab has no terminal handle; rename it with `orca chat rename`.'
+    ],
     examples: [
       'orca terminal rename --terminal term_abc123 --title "RUNNER"',
       'orca terminal rename --terminal term_abc123 --json'
@@ -233,6 +245,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'orca terminal split [--terminal <handle>] [--direction horizontal|vertical] [--command <text>] [--retry-split <leafId>] [--keep-open] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'direction', 'command', 'retry-split', 'keep-open'],
     notes: [
+      '--direction vertical puts the panes side by side; --direction horizontal stacks them.',
       'Run from an orchestration worker, the new pane closes when that worker closes; pass --keep-open to keep it.',
       'A timeout does not mean the split failed: the pane may still open and run --command. Re-run the same command with --retry-split <leafId> from the error to wait for that pane instead of splitting again.'
     ],
