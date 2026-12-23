@@ -79,6 +79,8 @@ export function stripBrowserLocalRuntimeSettings(
     'hostNotifications',
     'jiraIntegrationVisible',
     'linearIntegrationVisible',
+    'defaultTaskSource',
+    'visibleTaskProviders',
     'newTabMenuLayout',
     'floatingTerminalNewTabMenuLayout',
     'terminalThemeDark',
@@ -255,6 +257,16 @@ export function acknowledgedIntegrationVisibility(
     }
   }
   return accepted
+}
+
+export function requiresWriteAck(
+  updates: Partial<GlobalSettings>,
+  runtimeUpdates: Partial<GlobalSettings>
+): boolean {
+  return (
+    Object.keys(integrationVisibilityUpdates(updates)).length > 0 ||
+    typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
+  )
 }
 
 export function requiresPairedHost(updates: Partial<GlobalSettings>): boolean {

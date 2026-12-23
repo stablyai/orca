@@ -12,8 +12,7 @@ import {
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import {
   mergeSettings,
-  integrationVisibilityUpdates,
-  acknowledgedIntegrationVisibility,
+  requiresWriteAck,
   requiresPairedHost,
   stripBrowserLocalRuntimeSettings,
   migrateStoredWebSettings,
@@ -29,6 +28,7 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
+import * as visibility from './web-integration-visibility-sync'
 import { seedBrowserCohortDefaults } from './web-defaults-cohort'
 import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
@@ -139,11 +139,13 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   if (!requestedEnvironment) {
     return settingsForActiveVisibilityOwner(local)
   }
+  const reconcileVisibility = visibility.captureRead(requestedEnvironment)
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
     const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
     const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
+    Object.assign(runtimeSettings, reconcileVisibility(result.settings))
     if (currentEnvironment?.id === requestedEnvironment.id) {
       const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
         result.settings.worktreeVisibilityDefaults
@@ -220,7 +222,7 @@ export async function syncRuntimeBackedSettings(
 ): Promise<GlobalSettings> {
   const requestedEnvironment = requireActiveEnvironmentOrNull()
   if (requestedEnvironment) {
-    const runtimeUpdates = integrationVisibilityUpdates(updates)
+    const { runtimeUpdates, acknowledge } = visibility.captureWrite(requestedEnvironment, updates)
     const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
       updates.worktreeVisibilityDefaults
     )
@@ -253,6 +255,7 @@ export async function syncRuntimeBackedSettings(
               runtimeUpdates
             )
           : await callRuntimeResult<SettingsResult>('settings.update', runtimeUpdates, 15_000)
+        const acceptedVisibility = acknowledge(result.settings)
         chatSettings.publish(requestedEnvironment, result.settings)
         const runtimeSettings = stripBrowserLocalRuntimeSettings(result.settings)
         delete runtimeSettings.activeRuntimeEnvironmentId
@@ -273,14 +276,10 @@ export async function syncRuntimeBackedSettings(
           delete runtimeSettings.worktreeCardStyleInSettings
           delete runtimeSettings.experimentalNewWorktreeCardStyle
         }
-        Object.assign(runtimeSettings, acknowledgedIntegrationVisibility(updates, result.settings))
+        Object.assign(runtimeSettings, acceptedVisibility)
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {
-        if (
-          visibilityDefaults ||
-          Object.keys(integrationVisibilityUpdates(updates)).length > 0 ||
-          typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
-        ) {
+        if (visibilityDefaults || requiresWriteAck(updates, runtimeUpdates)) {
           throw error
         }
         // Why: unpaired/offline web clients still need local settings persistence.
