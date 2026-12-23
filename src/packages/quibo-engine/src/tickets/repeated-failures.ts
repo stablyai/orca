@@ -1,5 +1,5 @@
 import type { Queryable, RepeatedFailure, Timestamp } from '../contracts'
-import { scrubText } from '../mcp/redaction'
+import { scrubText } from '../redaction'
 
 /** Recovery writes it on a ticket whose run was lost; it is how a lost run is counted. */
 export const LEASE_EXPIRED_REASON = 'Queued again after its lease expired'

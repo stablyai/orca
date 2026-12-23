@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { EngineContext, EventStore, TicketEvent } from '../contracts'
+import { scrubDeep } from '../redaction'
 
 const POLL_MS = 250
 const BATCH = 500
@@ -92,7 +93,7 @@ export function createEventStore(context: EngineContext): EventStore {
           event.ticketId,
           JSON.stringify(event.author),
           event.type,
-          JSON.stringify(event.data),
+          JSON.stringify(scrubDeep(event.data, Infinity)),
           context.clock.now()
         ]
       )

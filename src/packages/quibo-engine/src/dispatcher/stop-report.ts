@@ -9,7 +9,7 @@ import type {
   RunSession,
   Ticket
 } from '../contracts'
-import { scrubText } from '../mcp/redaction'
+import { scrubText } from '../redaction'
 import { stripControls } from '../tickets/access'
 
 const REASON_CHARS = 200

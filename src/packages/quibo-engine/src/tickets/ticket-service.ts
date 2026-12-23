@@ -17,6 +17,7 @@ import {
   type TicketService
 } from '../contracts'
 import { readAutoStart } from '../auto-start'
+import { redactSecrets } from '../redaction'
 import {
   forbid,
   requireCreate,
@@ -126,8 +127,8 @@ export function createTicketService(context: EngineContext): TicketService {
         [
           randomUUID(),
           ticket.projectId,
-          ticket.title,
-          ticket.body ?? '',
+          redactSecrets(ticket.title),
+          redactSecrets(ticket.body ?? ''),
           ticket.priority ?? 0,
           ticket.workflowName ?? null,
           at,
@@ -196,9 +197,10 @@ export function createTicketService(context: EngineContext): TicketService {
       return add(actor, ticket, ticket.assignedTo)
     },
     async update(actor, ticketId, expectedVersion, changes) {
-      const entries = COLUMNS.filter(([key]) => changes[key] !== undefined).map(
-        ([key, column]) => ({ key, column, value: changes[key] })
-      )
+      const entries = COLUMNS.filter(([key]) => changes[key] !== undefined).map(([key, column]) => {
+        const value = changes[key]
+        return { key, column, value: typeof value === 'string' ? redactSecrets(value) : value }
+      })
       if (entries.length === 0) {
         throw new EngineError('invalid', 'Nothing to change')
       }
@@ -243,7 +245,7 @@ export function createTicketService(context: EngineContext): TicketService {
         const [row] = await tx.query<MessageRow>(
           `INSERT INTO messages (id, ticket_id, author_id, body, created_at)
            VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING *`,
-          [id, ticketId, actor.memberId, body, now()]
+          [id, ticketId, actor.memberId, redactSecrets(body), now()]
         )
         if (!row) {
           const [first] = await tx.query<MessageRow>('SELECT * FROM messages WHERE id = $1', [id])

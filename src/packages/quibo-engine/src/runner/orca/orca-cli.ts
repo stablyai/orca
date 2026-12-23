@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
+import { redactSecrets } from '../../redaction'
 
 /** Runs a program with an argument array; never through a shell. */
 export type Exec = (
@@ -76,6 +77,8 @@ const terminalList = z.object({
   ),
   truncated: z.boolean()
 })
+// Redacted as it is read: a waiting question is compared with the stored one, and all else follows it.
+const agentText = z.string().transform(redactSecrets).nullish()
 const worktreePs = z.object({
   worktrees: z.array(
     z.object({
@@ -86,10 +89,10 @@ const worktreePs = z.object({
             paneKey: z.string(),
             address: z.string().optional(),
             state: z.string(),
-            prompt: z.string().nullish(),
-            lastAssistantMessage: z.string().nullish(),
+            prompt: agentText,
+            lastAssistantMessage: agentText,
             toolName: z.string().nullish(),
-            toolInput: z.string().nullish(),
+            toolInput: agentText,
             interrupted: z.boolean().optional(),
             restoredUnconfirmed: z.boolean().optional(),
             updatedAt: z.number().nullish()

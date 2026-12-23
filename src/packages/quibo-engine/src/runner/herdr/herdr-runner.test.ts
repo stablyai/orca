@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -133,6 +133,8 @@ describe('herdr runner', () => {
 
   it('keeps a worktree with unpushed work', async () => {
     const session = await runner().start(request())
+    const settings = await readFile(join(cwd, '.claude/settings.local.json'), 'utf8')
+    expect(settings).toContain('secret-guard.mjs')
     git(cwd, 'commit', '--allow-empty', '-m', 'agent work')
     await runner().stop(session)
     expect(await runner().cleanup(session)).toEqual(expect.any(String))

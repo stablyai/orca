@@ -48662,28 +48662,76 @@ async function readProjectFiles(fs, root, patterns2, extensions) {
   return files;
 }
 
+// src/packages/quibo/src/redaction.ts
+var REDACTED = "[redacted]";
+var SHAPES = [
+  [/-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|(?![\s\S]))/g, REDACTED],
+  // `git@` is a user name in every ssh remote, not a credential.
+  [/\b([a-z][a-z0-9+.-]{0,30}:\/\/)(?!git@)[^\s/?#@"']+@/gi, `$1${REDACTED}@`],
+  [/\bBearer\s+(?!\[redacted\])[A-Za-z0-9._~+/=-]+/gi, `Bearer ${REDACTED}`],
+  [/(\bAuthorization["']?\s*:\s*["']?(?:Basic|Token)\s+)[A-Za-z0-9._~+/=-]+/gi, `$1${REDACTED}`],
+  [/(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9_]{20,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])(?:glpat-|npm_|ntn_|PMAK-|qbm_)[A-Za-z0-9_-]{20,}/g, REDACTED],
+  // A digit is required, so a long hyphenated name that starts with `sk-` stays.
+  [/(?<![A-Za-z0-9-])sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{16,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g, REDACTED],
+  [/(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}/g, REDACTED],
+  [/(?<![A-Za-z0-9])xox[a-z]-[A-Za-z0-9-]{10,}/g, REDACTED],
+  [/(\bhooks\.slack\.com\/services\/)[A-Za-z0-9/]+/g, `$1${REDACTED}`],
+  [/(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, REDACTED]
+];
+var LABELLED = /(?<![\w.-])([\w.-]{0,80}?(?:pass(?:word|wd|phrase)|[_-]pass|[_-]pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|dsn|_key)[\w-]{0,40})(\\?["'`]?)(\s{0,4}[=:]\s{0,4})(\\"(?:[^"\\\r\n]|\\(?!"))*\\"|"[^"\r\n]*"|'[^'\r\n]*'|[^\s"'`,;&\\]+)/gi;
+var OPTION = /(?<![\w-])(--?[\w-]{0,40}(?:password|passwd|secret|token|api-?key)\s+)(?!-|\[redacted\])(?=[^\s"']*\d)[^\s"']{6,}/gi;
+var ABOUT = /(?:file|path|dir|names?|count|type|limit|budget|expires(?:[_-]?(?:at|in))?)$/i;
+var NOT_A_VALUE = /^(?:\[redacted\].*|[$<{([*%].*|process\.env\b.*|os\.environ\b.*|import\.meta\b.*|[\w.$]+\(.*|true|false|null|none|nil|undefined|string|number|boolean|unknown|any)$/i;
+function redactLabelled(whole, name, quote, separator, raw2) {
+  const mark = /^(?:\\"|"|')/.exec(raw2)?.[0] ?? "";
+  const value = mark ? raw2.slice(mark.length, -mark.length) : raw2;
+  const assigned = separator === "=";
+  if (!value || ABOUT.test(name) || NOT_A_VALUE.test(value)) {
+    return whole;
+  }
+  if (/^[\d.,]+$/.test(value) && !/pass|pwd/i.test(name)) {
+    return whole;
+  }
+  const strong = /pass|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|dsn/i.test(name);
+  if (!strong && !(assigned && /^[A-Z][A-Z0-9_]*$/.test(name))) {
+    return whole;
+  }
+  return assigned || mark || /\d/.test(value) ? `${name}${quote}${separator}${mark}${REDACTED}${mark}` : whole;
+}
+var BLOB = /https?:\/\/[^\s?#"'<>]+|(?:\b(?:sha\d{1,3}|h1):)?[A-Za-z0-9+/_-]{40,}={0,2}/gi;
+var PUBLIC_DIGEST = /^(?:https?:|sha(?:1|224|256|384|512)[-:]|h1:)/i;
+function redactBlob(run) {
+  if (PUBLIC_DIGEST.test(run) || !/[a-z]/.test(run) || !/[A-Z]/.test(run) || !/\d/.test(run)) {
+    return run;
+  }
+  let pairs = 0;
+  let changes = 0;
+  let before = "";
+  for (const char of run) {
+    const kind = /[a-z]/.test(char) ? "a" : /[A-Z]/.test(char) ? "A" : /\d/.test(char) ? "0" : "";
+    if (kind && before) {
+      pairs++;
+      changes += kind === before ? 0 : 1;
+    }
+    before = kind;
+  }
+  return pairs >= 32 && changes / pairs >= 0.4 ? REDACTED : run;
+}
+function redactSecrets(value) {
+  return SHAPES.reduce((out, [pattern, to]) => out.replace(pattern, to), value).replace(LABELLED, redactLabelled).replace(OPTION, `$1${REDACTED}`).replace(BLOB, redactBlob);
+}
+
 // src/packages/quibo/src/agent-definitions/redaction.ts
 var HIDDEN = "[redacted]";
-var TOKEN_SHAPES = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\bsk-[A-Za-z0-9_-]{16,}/g,
-  /\b(?:gh[pousr]_|github_pat_|glpat-|npm_|ntn_|PMAK-)[A-Za-z0-9_-]{20,}/g,
-  /\bxox[abeoprs]-[A-Za-z0-9-]{10,}/g,
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\bAIza[0-9A-Za-z_-]{35}/g,
-  /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
-  /(?<=\bBearer\s+)[A-Za-z0-9._~+/=-]{16,}/g,
-  /(?<=\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@"']+:[^\s/@"']+(?=@)/gi,
-  /(?<=(?:password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*["']?)(?![$<{[])[^\s"'`,;]{8,}/gi
-];
-function redactText(text3) {
-  return TOKEN_SHAPES.reduce((result, shape) => result.replace(shape, HIDDEN), text3);
-}
 function isObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function keyNames(value) {
-  return isObject2(value) ? Object.keys(value).map(redactText) : [];
+  return isObject2(value) ? Object.keys(value).map(redactSecrets) : [];
 }
 function commandName(command) {
   if (typeof command !== "string" || !command.trim()) {
@@ -48693,7 +48741,7 @@ function commandName(command) {
   if (program.includes("=") || program.includes("$")) {
     return HIDDEN;
   }
-  return redactText(program.split(/[\\/]/).pop() ?? "");
+  return redactSecrets(program.split(/[\\/]/).pop() ?? "");
 }
 function safeUrl(value) {
   if (typeof value !== "string") {
@@ -48705,7 +48753,7 @@ function safeUrl(value) {
   try {
     const url2 = new URL(value);
     const path3 = url2.pathname.split("/").map((part) => part.length >= 20 && /\d/.test(part) ? HIDDEN : part).join("/");
-    return redactText(`${url2.protocol}//${url2.host}${path3}`);
+    return redactSecrets(`${url2.protocol}//${url2.host}${path3}`);
   } catch {
     return HIDDEN;
   }
@@ -48715,7 +48763,7 @@ function sanitizeMcpServer(name, config2) {
   const declared = source.type ?? source.transport;
   const transport = declared === "stdio" || declared === "http" || declared === "sse" ? declared : source.command !== void 0 ? "stdio" : source.url !== void 0 ? "http" : "unknown";
   return {
-    name: redactText(name),
+    name: redactSecrets(name),
     transport,
     command: commandName(source.command),
     url: safeUrl(source.url),
@@ -48741,7 +48789,7 @@ function isObject3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function text(value) {
-  return typeof value === "string" ? redactText(value.trim()) : "";
+  return typeof value === "string" ? redactSecrets(value.trim()) : "";
 }
 function names(value) {
   if (value === void 0 || value === null) {
@@ -48855,7 +48903,7 @@ async function readAgentDefinitions({
         path: result.skills.find((skill) => skill.name === name)?.path ?? null
       })),
       mcpServers: agentServers(meta3.mcpServers, result.mcpServers),
-      prompt: redactText(body.trim())
+      prompt: redactSecrets(body.trim())
     });
   }
   result.instructions = (await load(INSTRUCTION_FILES, [".md"])).map((file2) => file2.path);
@@ -49389,7 +49437,7 @@ async function openDefinition({
 }) {
   const { file: file2 } = await locate(project, path3);
   const content = await readFile3(file2, "utf8");
-  if (redactText(content) !== content) {
+  if (redactSecrets(content) !== content) {
     throw new DefinitionError("This file seems to hold a secret, so edit it outside Quibo");
   }
   check2(content);

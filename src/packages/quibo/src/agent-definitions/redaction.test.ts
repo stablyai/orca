@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { redactText, sanitizeMcpServer } from './redaction'
+import { redactSecrets } from '../redaction'
+import { sanitizeMcpServer } from './redaction'
 import { githubRepository } from './review-state'
 
 describe('agent definition redaction', () => {
@@ -20,11 +21,11 @@ describe('agent definition redaction', () => {
       'password=hunter2hunter2',
       '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----'
     ].join('\n')
-    const redacted = redactText(text)
+    const redacted = redactSecrets(text)
     for (const secret of secrets) {
       expect(redacted).not.toContain(secret)
     }
-    expect(redactText('Use token: ${API_TOKEN} and keep the task-runner-in-review.')).toBe(
+    expect(redactSecrets('Use token: ${API_TOKEN} and keep the task-runner-in-review.')).toBe(
       'Use token: ${API_TOKEN} and keep the task-runner-in-review.'
     )
   })

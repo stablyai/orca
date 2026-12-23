@@ -1,5 +1,6 @@
 import type { RunSession, SessionState } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
+import { removeSecretGuard } from '../secret-guard-settings'
 import { unsavedWork } from './git-workspace'
 import type { createOrcaCli, Exec } from './orca-cli'
 import type { createSessionRecords, SessionRecord } from './session-records'
@@ -31,6 +32,12 @@ export async function cleanupSession(
   if (record.kind === 'folder') {
     await stopSessionLeftovers(record, { exec, records, probe })
     await records.write({ ...record, cleaned: true })
+    const open = (await records.all()).some(
+      (other) => !other.cleaned && other.workspacePath === record.workspacePath
+    )
+    if (!open) {
+      await removeSecretGuard(record.workspacePath)
+    }
     return null
   }
   // Every claim and step of a ticket records its own session in the one worktree.

@@ -12,7 +12,7 @@ import { keepResult } from '../session-usage'
 import { askOwner, endWaits, recordCalls } from '../waiting-agent'
 import { answerOf } from './agent-answer'
 import { cleanupSession } from './cleanup-session'
-import { writeDefinitions } from './definition-files'
+import { writeLaunchFiles } from '../launch-files'
 import { deliverRun, unconfirmedRun } from './deliver-branch'
 import { catchUpWithRemote, existingTicketBranch, onTicketBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
@@ -113,7 +113,7 @@ export function createOrcaRunnerWith(
 
     async function launchIn(workspace: RunWorkspace): Promise<SessionRecord> {
       const prompt = await preparedPrompt(exec, request, workspace)
-      await writeDefinitions(workspace.path, await context.definitions.enabled())
+      await writeLaunchFiles(exec, workspace.path, await context.definitions.enabled())
       const launched = await cli.launchAgent(workspace.selector, options.agent, prompt)
       const { outcome, worktreeId } = launched
       await requirePrompt(cli, launched.prompt?.outcome, outcome.handle)

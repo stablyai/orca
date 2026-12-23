@@ -10,6 +10,7 @@
   },
   "files": [
     "dist",
+    "hooks",
     "migrations"
   ],
   "type": "commonjs",

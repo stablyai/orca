@@ -32,6 +32,7 @@ WORKDIR /app
 COPY --from=dependencies /app /app
 COPY --from=build /app/src/packages/process-host/dist src/packages/process-host/dist
 COPY --from=build /app/src/packages/quibo-engine/dist src/packages/quibo-engine/dist
+COPY src/packages/quibo-engine/hooks src/packages/quibo-engine/hooks
 COPY src/packages/quibo-engine/migrations src/packages/quibo-engine/migrations
 COPY --chmod=755 docker/quibo-engine/entrypoint.sh /app/entrypoint.sh
 COPY docker/quibo-engine/healthcheck.cjs /app/healthcheck.cjs

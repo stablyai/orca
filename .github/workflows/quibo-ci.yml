@@ -110,7 +110,7 @@ jobs:
         run: |
           pnpm --filter @quibo/core test
           pnpm --filter @quibo/engine test
-          pnpm exec vitest run --config config/vitest.config.ts src/main/plugins/installation/plugin-install-trust.test.ts config/scripts/quibo-core-guard.test.mjs config/scripts/verify-quibo-orca-boundary.test.mjs
+          pnpm exec vitest run --config config/vitest.config.ts src/main/plugins/installation/plugin-install-trust.test.ts config/scripts/quibo-core-guard.test.mjs config/scripts/quibo-redaction-copies.test.mjs config/scripts/verify-quibo-orca-boundary.test.mjs
           # Without the database the journey skips itself, so require it first.
           test -n "$QUIBO_ENGINE_TEST_DSN"
           pnpm exec vitest run --config config/vitest.config.ts tests/e2e/golden-journeys/quibo-engine-ticket-run.unit.test.ts

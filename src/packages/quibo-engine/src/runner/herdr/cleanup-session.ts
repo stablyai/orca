@@ -1,5 +1,6 @@
 import type { RunSession, SessionState } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
+import { removeSecretGuard } from '../secret-guard-settings'
 import { unsavedWork } from '../orca/git-workspace'
 import type { createSessionRecords, SessionRecord } from '../orca/session-records'
 import type { HerdrExec } from './herdr-cli'
@@ -38,6 +39,12 @@ export async function cleanupSession(
   await stopSessionLeftovers(record, { exec, records, probe })
   if (record.kind === 'folder') {
     await records.write({ ...record, cleaned: true })
+    const open = (await records.all()).some(
+      (other) => !other.cleaned && other.workspacePath === record.workspacePath
+    )
+    if (!open) {
+      await removeSecretGuard(record.workspacePath)
+    }
     return null
   }
   const unsaved = await unsavedWork(exec, record.workspacePath, record.branch)

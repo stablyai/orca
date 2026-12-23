@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import type { EvaluatedRequirement, EvaluationAnswer, RequirementVerdict } from '../contracts'
+import { redactSecrets } from '../redaction'
 import { stripControls } from '../tickets/access'
 import { parseSaidJson } from '../triage/headless-claude'
 
 const MAX_REQUIREMENTS = 50
 
 const clipped = (max: number) =>
-  z.string().transform((value) => stripControls(value).trim().slice(0, max))
+  z.string().transform((value) => redactSecrets(stripControls(value)).trim().slice(0, max))
 const required = (max: number) => clipped(max).pipe(z.string().min(1))
 
 /** Anything else the model adds, such as a score of its own, is dropped. */

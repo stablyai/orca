@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
+import { redactSecrets } from '../../redaction'
 
 export type HerdrExec = (
   program: string,
@@ -97,7 +98,7 @@ export function createHerdrCli(program: string, session: string | undefined, exe
         String(lines),
         '--format',
         'text'
-      ),
+      ).then(redactSecrets),
     closePane: (paneId: string) => run('pane', 'close', paneId)
   }
 }

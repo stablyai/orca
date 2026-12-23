@@ -10,7 +10,7 @@ import {
   type EngineContext,
   type Queryable
 } from '../contracts'
-import { scrubText } from '../mcp/redaction'
+import { scrubText } from '../redaction'
 
 /** A panel text node holds 16 KiB, so a longer file would be saved cut short. */
 const MAX_CONTENT_BYTES = 16 * 1024

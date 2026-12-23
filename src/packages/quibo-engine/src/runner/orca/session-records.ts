@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunOutcome } from '../../contracts'
+import { scrubDeep } from '../../redaction'
 
 /** `transcriptPath` is where the agent itself said it writes, whatever its profile folder. */
 export type AgentSession = { agent: string; value: string; transcriptPath?: string }
@@ -47,7 +48,9 @@ export function createSessionRecords(directory: string) {
   async function write(record: SessionRecord): Promise<void> {
     await mkdir(directory, { recursive: true, mode: 0o700 })
     const temporary = `${file(record.id)}.${process.pid}.tmp`
-    await writeFile(temporary, JSON.stringify(record), { mode: 0o600 })
+    const { result, waiting, permissionWait } = record
+    const said = scrubDeep({ result, waiting, permissionWait }, Infinity)
+    await writeFile(temporary, JSON.stringify({ ...record, ...said }), { mode: 0o600 })
     await rename(temporary, file(record.id))
   }
 

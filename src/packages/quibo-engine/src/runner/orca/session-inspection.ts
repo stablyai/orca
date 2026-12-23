@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import type { SessionInspection, SessionState } from '../../contracts'
+import { redactSecrets } from '../../redaction'
 import type { createOrcaCli } from './orca-cli'
 import type { SessionRecord } from './session-records'
 import { stateOf, terminalOf } from './session-view'
@@ -70,7 +71,7 @@ export async function readTail(
   }
   return cli
     .readTerminal(record.terminalHandle, TAIL_LINES)
-    .then((read) => read.tail.join('\n'))
+    .then((read) => redactSecrets(read.tail.join('\n')))
     .catch(() => null)
 }
 

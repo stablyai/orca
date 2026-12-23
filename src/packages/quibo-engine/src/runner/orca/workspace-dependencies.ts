@@ -1,6 +1,7 @@
 import { lstat, realpath, unlink } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { EngineError, type RunRequest } from '../../contracts'
+import { redactSecrets } from '../../redaction'
 import type { Exec } from './orca-cli'
 import { promptFor } from './session-view'
 
@@ -75,7 +76,7 @@ export async function prepareDependencies(
   }
   // The agent can still work, and may be the one to fix the install.
   console.error(
-    `[runner] pnpm install failed (exit ${result.code}) in ${workspace}: ${result.stdout.slice(-2000)}`
+    `[runner] pnpm install failed (exit ${result.code}) in ${workspace}: ${redactSecrets(result.stdout).slice(-2000)}`
   )
   return `Installing this checkout's dependencies failed. ${rule}`
 }

@@ -27116,23 +27116,25 @@ var PINNED_OFFLINE_ESCALATION_MS = 30 * 6e4;
 // src/packages/quibo-engine/src/definitions/index.ts
 var import_yaml = __toESM(require_dist());
 
-// src/packages/quibo-engine/src/mcp/redaction.ts
+// src/packages/quibo-engine/src/redaction.ts
 var REDACTED = "[redacted]";
-var PATTERNS = [
+var SHAPES = [
   [/-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|(?![\s\S]))/g, REDACTED],
-  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"']+@/gi, `$1${REDACTED}@`],
-  [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, `Bearer ${REDACTED}`],
-  [/\bqbm_[A-Za-z0-9_-]{20,}/g, REDACTED],
-  [/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/g, REDACTED],
-  [/\bgh[pousr]_[A-Za-z0-9]{36,}/g, REDACTED],
-  [/\bgithub_pat_[A-Za-z0-9_]{22,}/g, REDACTED],
-  [/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, REDACTED],
-  [/\bxox[baprsoe]-[A-Za-z0-9-]{10,}/g, REDACTED],
-  [/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, REDACTED],
-  [
-    /\b([A-Za-z0-9_.-]*(?:password|passwd|pwd|[_-]pass|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|dsn)[A-Za-z0-9_.-]*["']?\s*[=:]\s*["']?)(?!\[redacted\])[^\s"',;&]+/gi,
-    `$1${REDACTED}`
-  ]
+  // `git@` is a user name in every ssh remote, not a credential.
+  [/\b([a-z][a-z0-9+.-]{0,30}:\/\/)(?!git@)[^\s/?#@"']+@/gi, `$1${REDACTED}@`],
+  [/\bBearer\s+(?!\[redacted\])[A-Za-z0-9._~+/=-]+/gi, `Bearer ${REDACTED}`],
+  [/(\bAuthorization["']?\s*:\s*["']?(?:Basic|Token)\s+)[A-Za-z0-9._~+/=-]+/gi, `$1${REDACTED}`],
+  [/(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9_]{20,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])(?:glpat-|npm_|ntn_|PMAK-|qbm_)[A-Za-z0-9_-]{20,}/g, REDACTED],
+  // A digit is required, so a long hyphenated name that starts with `sk-` stays.
+  [/(?<![A-Za-z0-9-])sk-(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{16,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/g, REDACTED],
+  [/(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g, REDACTED],
+  [/(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{35}/g, REDACTED],
+  [/(?<![A-Za-z0-9])xox[a-z]-[A-Za-z0-9-]{10,}/g, REDACTED],
+  [/(\bhooks\.slack\.com\/services\/)[A-Za-z0-9/]+/g, `$1${REDACTED}`],
+  [/(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, REDACTED]
 ];
 
 // src/packages/quibo-engine/src/definitions/index.ts

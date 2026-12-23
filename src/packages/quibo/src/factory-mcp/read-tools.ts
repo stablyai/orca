@@ -3,7 +3,7 @@ import type { HostAgent } from '../bridge/host-contract'
 import type { FactoryTicketRow, PgReader } from '../bridge/pg-reader'
 import type { TicketCli } from '../bridge/ticket-cli'
 import { buildWorkerList } from '../workers/worker-list'
-import { scrubDeep } from './redaction'
+import { scrubDeep } from '../redaction'
 
 export type FactoryProjectSource = {
   id: string

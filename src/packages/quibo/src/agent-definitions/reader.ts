@@ -1,7 +1,8 @@
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { localFileSystem, readProjectFiles, type ProjectFileSystem } from './project-files'
-import { redactText, sanitizeMcpServer, type McpServer } from './redaction'
+import { redactSecrets } from '../redaction'
+import { sanitizeMcpServer, type McpServer } from './redaction'
 
 const patterns = z.array(z.string().trim().min(1)).max(20)
 
@@ -50,7 +51,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function text(value: unknown): string {
-  return typeof value === 'string' ? redactText(value.trim()) : ''
+  return typeof value === 'string' ? redactSecrets(value.trim()) : ''
 }
 
 /** Accepts a YAML list or a comma-separated string; absent is null. */
@@ -187,7 +188,7 @@ export async function readAgentDefinitions({
         path: result.skills.find((skill) => skill.name === name)?.path ?? null
       })),
       mcpServers: agentServers(meta.mcpServers, result.mcpServers),
-      prompt: redactText(body.trim())
+      prompt: redactSecrets(body.trim())
     })
   }
 

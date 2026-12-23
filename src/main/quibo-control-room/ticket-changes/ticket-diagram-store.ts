@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { scrubDeep } from '../../../packages/quibo/src/redaction'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   QuiboTicketDiagramsSchema,
@@ -34,7 +35,7 @@ export async function saveTicketDiagrams(
   const temporary = `${file}.${randomUUID()}.tmp`
   await mkdir(folder(), { recursive: true })
   try {
-    await writeFile(temporary, JSON.stringify(diagrams), { mode: 0o600 })
+    await writeFile(temporary, JSON.stringify(scrubDeep(diagrams, Infinity)), { mode: 0o600 })
     await rename(temporary, file)
   } catch (error) {
     await rm(temporary, { force: true })

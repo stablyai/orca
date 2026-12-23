@@ -1,22 +1,6 @@
+import { redactSecrets } from '../redaction'
+
 const HIDDEN = '[redacted]'
-
-// Best effort: the real rule is that definition files hold no secrets.
-const TOKEN_SHAPES: RegExp[] = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\bsk-[A-Za-z0-9_-]{16,}/g,
-  /\b(?:gh[pousr]_|github_pat_|glpat-|npm_|ntn_|PMAK-)[A-Za-z0-9_-]{20,}/g,
-  /\bxox[abeoprs]-[A-Za-z0-9-]{10,}/g,
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\bAIza[0-9A-Za-z_-]{35}/g,
-  /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
-  /(?<=\bBearer\s+)[A-Za-z0-9._~+/=-]{16,}/g,
-  /(?<=\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@"']+:[^\s/@"']+(?=@)/gi,
-  /(?<=(?:password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*["']?)(?![$<{[])[^\s"'`,;]{8,}/gi
-]
-
-export function redactText(text: string): string {
-  return TOKEN_SHAPES.reduce((result, shape) => result.replace(shape, HIDDEN), text)
-}
 
 export type McpServer = {
   name: string
@@ -32,7 +16,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function keyNames(value: unknown): string[] {
-  return isObject(value) ? Object.keys(value).map(redactText) : []
+  return isObject(value) ? Object.keys(value).map(redactSecrets) : []
 }
 
 /** The program name only: arguments and inline assignments may carry secrets. */
@@ -44,7 +28,7 @@ function commandName(command: unknown): string | null {
   if (program.includes('=') || program.includes('$')) {
     return HIDDEN
   }
-  return redactText(program.split(/[\\/]/).pop() ?? '')
+  return redactSecrets(program.split(/[\\/]/).pop() ?? '')
 }
 
 function safeUrl(value: unknown): string | null {
@@ -62,7 +46,7 @@ function safeUrl(value: unknown): string | null {
       .split('/')
       .map((part) => (part.length >= 20 && /\d/.test(part) ? HIDDEN : part))
       .join('/')
-    return redactText(`${url.protocol}//${url.host}${path}`)
+    return redactSecrets(`${url.protocol}//${url.host}${path}`)
   } catch {
     return HIDDEN
   }
@@ -81,7 +65,7 @@ export function sanitizeMcpServer(name: string, config: unknown): McpServer {
           ? 'http'
           : 'unknown'
   return {
-    name: redactText(name),
+    name: redactSecrets(name),
     transport,
     command: commandName(source.command),
     url: safeUrl(source.url),

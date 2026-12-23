@@ -12,7 +12,7 @@ import {
 import { stopSessionLeftovers } from '../leftover-processes'
 import { keepResult } from '../session-usage'
 import { askOwner, endWaits, recordCalls } from '../waiting-agent'
-import { writeDefinitions } from '../orca/definition-files'
+import { writeLaunchFiles } from '../launch-files'
 import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
 import { catchUpWithRemote } from '../orca/git-workspace'
 import { workspaceOf } from '../orca/session-inspection'
@@ -145,7 +145,7 @@ export function createHerdrRunnerWith(
       await catchUpWithRemote(exec, path, options.remote, branch, request)
     }
     const prompt = await preparedPrompt(exec, request, { path })
-    await writeDefinitions(path, await context.definitions.enabled())
+    await writeLaunchFiles(exec, path, await context.definitions.enabled())
 
     const id = sessionId('herdr', request)
     const name = agentName(id)

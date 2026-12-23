@@ -2,6 +2,7 @@ import { access, readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { scrubDeep } from '../../redaction'
 
 const line = z.object({
   type: z.string(),
@@ -161,5 +162,5 @@ export async function findTranscript(sessionId: string, cwd: string): Promise<st
 export async function readClaudeReport(sessionId: string, cwd: string): Promise<RunReport> {
   const transcript = await findTranscript(sessionId, cwd)
   const text = transcript && (await readFile(transcript, 'utf8').catch(() => null))
-  return text ? parseClaudeTranscript(text) : { summary: '' }
+  return text ? scrubDeep(parseClaudeTranscript(text), Infinity) : { summary: '' }
 }

@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { EngineError, type EngineClient, type Ticket } from '../contracts'
 import { launchNewTicket } from '../client/launch-new-ticket'
-import { scrubText } from './redaction'
+import { scrubText } from '../redaction'
 
 export type McpAuditEntry = {
   time: string

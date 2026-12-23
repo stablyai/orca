@@ -4,6 +4,7 @@ import { keepsOutrun, OUTRUN_REASON } from './dropped-result'
 import { pushRecord, unlessRefused } from './push-records'
 import { flagOutrunRuns, isClaimLost, requeuedUnderRun, runsIn, type Change } from './late-runs'
 import { discard, missingOnCentral } from './discard-refused'
+import { cleanChange } from './clean-change'
 import { createTicket } from './push-new-ticket'
 import { addMilestone, linkTicket, saveGoal } from './push-goals'
 import { lockable } from './locked-row'
@@ -165,14 +166,15 @@ async function addEvent(tx: Queryable, event: Row): Promise<void> {
 }
 
 /** Null when central had already taken the change, so its outcome is unknown. */
-async function apply(tx: Queryable, changes: Change[]): Promise<SyncConflict[] | null> {
+async function apply(tx: Queryable, queued: Change[]): Promise<SyncConflict[] | null> {
   const [fresh] = await tx.query(
     'INSERT INTO applied_changes (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id',
-    [changes[0].change_id]
+    [queued[0].change_id]
   )
   if (!fresh) {
     return null
   }
+  const changes = queued.map(cleanChange)
   const [{ role }] = await tx.query<{ role: string | null }>('SELECT quibo_role() AS role')
   // A viewer may still heartbeat its own machine; everything else is refused as one change.
   if (role === 'viewer' && changes.some((change) => change.table_name !== 'machines')) {

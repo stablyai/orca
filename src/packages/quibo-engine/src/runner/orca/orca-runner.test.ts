@@ -302,8 +302,11 @@ describe('orca runner', () => {
     expect(launch).toContainEqual(
       expect.stringMatching(/^--prompt=Step: build\n\n--force "\$\(boom\)"\n\na; rm -rf \/\n/)
     )
+    const settings = join(root, '.claude/settings.local.json')
+    expect(await readFile(settings, 'utf8')).toContain('secret-guard.mjs')
     await runner().stop(session)
     await runner().cleanup(session)
+    await expect(readFile(settings, 'utf8')).rejects.toThrow('ENOENT')
     expect(ran('worktree rm')).toBe(false)
     expect(await runner().sessions()).toEqual([])
   })

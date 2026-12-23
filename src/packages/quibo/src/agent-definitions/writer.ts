@@ -9,7 +9,7 @@ import {
   SECRET_FILE
 } from './project-files'
 import { DEFAULT_PATHS, splitDefinition, type AgentPaths } from './reader'
-import { redactText } from './redaction'
+import { redactSecrets } from '../redaction'
 
 export type DefinitionKind = 'agent' | 'skill'
 
@@ -101,7 +101,7 @@ export async function openDefinition({
   const { file } = await locate(project, path)
   const content = await readFile(file, 'utf8')
   // Editing needs the raw text, and secrets never reach a panel.
-  if (redactText(content) !== content) {
+  if (redactSecrets(content) !== content) {
     throw new DefinitionError('This file seems to hold a secret, so edit it outside Quibo')
   }
   check(content)

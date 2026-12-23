@@ -9,6 +9,7 @@ import {
   type EngineContext,
   type RunUsage
 } from '../contracts'
+import { scrubDeep } from '../redaction'
 import { writeOwnerOnlyFile } from '../service/env-file'
 import { flagDroppedResult } from '../sync/dropped-result'
 import { stripControls } from '../tickets/access'
@@ -55,7 +56,7 @@ export function keepUnsent(context: EngineContext, entry: Entry): () => void {
   }
   const file = path.join(dir, `${entry.kind}-${randomUUID()}.json`)
   try {
-    writeOwnerOnlyFile(file, JSON.stringify(entry))
+    writeOwnerOnlyFile(file, JSON.stringify(scrubDeep(entry, Infinity)))
   } catch (error) {
     // A full disk must not fail a run the database can still take.
     console.error('[dispatcher] could not keep an unsent write', error)
