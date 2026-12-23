@@ -96,4 +96,26 @@ describe('rankUpdatesForStatusDrop', () => {
     })
     expect([...written]).toEqual([['X', { manualOrder: 3000 }]])
   })
+
+  it('keeps the dragged card between neighbors when no rank fits between them', () => {
+    const ranks = new Map([
+      ['A', 1800000000000],
+      ['B', 1799999999999.9998],
+      ['X', 1000]
+    ])
+    const written = rankUpdatesForStatusDrop({
+      orderedIds: ['A', 'X', 'B'],
+      draggedIds: ['X'],
+      targetGroupIds: ['A', 'B'],
+      rankByWorktreeId: ranks,
+      now: 10000,
+      updates: new Map([['X', { manualOrder: 4500 }]])
+    })
+    const next = new Map(ranks)
+    for (const [id, update] of written) {
+      next.set(id, update.manualOrder)
+    }
+    expect(next.get('A')).toBeGreaterThan(next.get('X')!)
+    expect(next.get('X')).toBeGreaterThan(next.get('B')!)
+  })
 })

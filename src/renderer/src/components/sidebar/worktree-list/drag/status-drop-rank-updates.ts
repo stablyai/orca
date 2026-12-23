@@ -1,4 +1,8 @@
-import type { WorktreeManualOrderUpdate } from './worktree-manual-order-ranks'
+import {
+  buildFallbackManualOrderUpdates,
+  mergeVisibleOrderIntoKnownOrder,
+  type WorktreeManualOrderUpdate
+} from './worktree-manual-order-ranks'
 
 const MANUAL_ORDER_STRIDE = 1000
 
@@ -177,5 +181,43 @@ export function rankUpdatesForStatusDrop(args: {
     previous = rank
     placedWritable = true
   }
-  return bounded
+  const destination = args.orderedIds.filter((id) => lane.has(id))
+  if (ranksDescend(destination, rankAfterUpdates(bounded, args.rankByWorktreeId))) {
+    return bounded
+  }
+  // Why: adjacent doubles can leave no rank strictly between the neighbors.
+  return buildFallbackManualOrderUpdates(
+    mergeVisibleOrderIntoKnownOrder(
+      knownIdsByRank(args.orderedIds, args.rankByWorktreeId),
+      args.orderedIds,
+      args.draggedIds
+    ),
+    args.now
+  )
+}
+
+function rankAfterUpdates(
+  updates: ReadonlyMap<string, WorktreeManualOrderUpdate>,
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+): Map<string, number> {
+  const ranks = new Map(rankByWorktreeId)
+  for (const [id, update] of updates) {
+    ranks.set(id, update.manualOrder)
+  }
+  return ranks
+}
+
+function knownIdsByRank(
+  orderedIds: readonly string[],
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+): string[] {
+  const ids = [...new Set([...(rankByWorktreeId?.keys() ?? []), ...orderedIds])]
+  return ids.sort((left, right) => {
+    const leftRank = currentRank(rankByWorktreeId, left)
+    const rightRank = currentRank(rankByWorktreeId, right)
+    if (leftRank === null || rightRank === null) {
+      return leftRank === rightRank ? 0 : leftRank === null ? 1 : -1
+    }
+    return rightRank - leftRank
+  })
 }
