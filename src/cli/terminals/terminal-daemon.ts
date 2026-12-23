@@ -4,6 +4,7 @@ import {
   type PtyProcessCeilingState
 } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import { printResult } from '../output/command-result-output'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 type SeveredDaemonStatus = {
@@ -54,7 +55,10 @@ function formatDaemonLiveness(daemon: DaemonLiveness | undefined): string[] {
   return lines
 }
 
-export function formatSeveredDaemonStatus(result: SeveredStatusResult): string {
+export function formatSeveredDaemonStatus(
+  result: SeveredStatusResult,
+  serverFlag?: string
+): string {
   const severed = result.severed
   const liveness = formatDaemonLiveness(result.daemon)
   // An exited daemon hosts nothing; do not print stale severed-state details.
@@ -65,15 +69,17 @@ export function formatSeveredDaemonStatus(result: SeveredStatusResult): string {
     `Terminal daemon PID ${severed.pid} is running without its program files (the AppImage it started from is gone).`,
     `It still hosts ${describeSessions(severed.liveSessionCount)}. New terminals are not kept across restarts until it is restarted.`,
     'Restarting ENDS those processes. Agents that support resume can be resumed afterwards; shells and other jobs cannot.',
-    'Run `orca terminal-daemon restart --yes` when your agents are idle.',
+    `Run \`orca terminal-daemon restart --yes${serverFlag ? ` ${serverFlag}` : ''}\` when your agents are idle.`,
     ...liveness
   ].join('\n')
 }
 
 export const TERMINAL_DAEMON_HANDLERS: Record<string, CommandHandler> = {
-  'terminal-daemon status': async ({ client, json }) => {
+  'terminal-daemon status': async ({ flags, client, json }) => {
     const result = await client.call<SeveredStatusResult>('terminalDaemon.severedStatus')
-    printResult(result, json, formatSeveredDaemonStatus)
+    printResult(result, json, (value) =>
+      formatSeveredDaemonStatus(value, followUpServerFlag(flags))
+    )
   },
   'terminal-daemon restart': async ({ client, json, flags }) => {
     const status = await client.call<SeveredStatusResult>('terminalDaemon.severedStatus')

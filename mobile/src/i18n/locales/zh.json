@@ -748,13 +748,13 @@
       "effort": "推理强度",
       "fast": "快速",
       "fastMode": "快速模式",
-      "high": "High",
-      "low": "Low",
-      "max": "Max",
-      "medium": "Medium",
-      "mediumShort": "Med",
-      "minimal": "Minimal",
-      "minimalShort": "Min",
+      "high": "高",
+      "low": "低",
+      "max": "最大",
+      "medium": "中",
+      "mediumShort": "中",
+      "minimal": "最小",
+      "minimalShort": "最小",
       "model": "模型",
       "notSet": "未设置",
       "off": "关闭",
@@ -775,8 +775,8 @@
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "persistent": "持续",
-      "xhigh": "Extra high",
-      "xhighShort": "XHigh"
+      "xhigh": "极高",
+      "xhighShort": "极高"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
@@ -2358,7 +2358,6 @@
         "via": "{{name}}（通过 {{bot}}）"
       },
       "slackMirror": {
-        "retry": "重试",
         "switch": "将此聊天发布到 Slack",
         "delete": "从 Slack 中删除",
         "channel": "同时发布到 {{channel}} 中的话题",

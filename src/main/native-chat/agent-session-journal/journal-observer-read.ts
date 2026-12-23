@@ -72,6 +72,7 @@ export type JournalObserverResult = {
     activeTurnOpener?: AgentJournalRenderItem | null
     /** The command the running turn's shown tool runs. */
     toolCommand?: ConnectorTurnCommand
+    planWrite?: JournalStatusState['planWrite']
     /** The item events (`e41`) whose mail the running turn has: opened it, or the agent took it in midway. */
     activeTurnItemEvents?: string[]
     latestTurn: AgentSessionLatestTurn | null
