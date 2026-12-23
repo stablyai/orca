@@ -243,6 +243,25 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
     expectLifecycle(output)
   })
 
+  itWithBash.each([
+    ['daemon', getDaemonBashShellReadyRcfileContent],
+    ['local PTY', getBashShellReadyRcfileContent],
+    ['legacy', () => getDaemonBashShellReadyRcfileContent().replaceAll(LEGACY_GATE, '0')]
+  ])('keeps $_ as the last argument of the previous command (%s)', (_name, getRcfile) => {
+    const input = [
+      'mkdir "$HOME/made"',
+      'cd "$_" && touch notes; echo "SAME_LINE:$_"',
+      'false last; echo "STATUS:$? $_"',
+      'echo "NEXT_LINE:$_ ${PWD##*/}"',
+      'exit 0\n'
+    ].join('\n')
+    const output = runInteractiveBash("PROMPT_COMMAND='true hook'", tempHome, input, getRcfile())
+
+    expect(output).toContain('SAME_LINE:notes\n')
+    expect(output).toContain('STATUS:1 last\n')
+    expect(output).toContain('NEXT_LINE:STATUS:1 last made\n')
+  })
+
   itWithBash('does not treat a DEBUG trap query as a mutation', () => {
     const profile = [
       'trap \'trap -p DEBUG >/dev/null; printf "QUERY:<%s>\\n" "$BASH_COMMAND"\' DEBUG',
