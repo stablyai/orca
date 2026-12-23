@@ -64,7 +64,13 @@ function source(
   rows: HomeBotRow[],
   hosts: Record<
     string,
-    { mode: 'live' | 'pending' | 'offline'; readAt?: number; agents?: false; failed?: true }
+    {
+      mode: 'live' | 'pending' | 'offline'
+      readAt?: number
+      agentsAt?: number
+      agents?: false
+      failed?: true
+    }
   >
 ): BotWidgetSource {
   return {
@@ -80,12 +86,13 @@ function source(
       }))
     },
     worktreeInfo: Object.fromEntries(
-      Object.entries(hosts).map(([id, { agents }]) => [
+      Object.entries(hosts).map(([id, { agents, readAt = NOON, agentsAt = readAt }]) => [
         id,
         {
           hostId: id,
           totalWorktrees: 0,
           activeCount: 0,
+          countsProvenAt: agentsAt,
           ...(agents === false ? {} : { agents: [] })
         }
       ])
@@ -148,6 +155,24 @@ describe('bot widget snapshot', () => {
         )
       )
     ).toEqual([['a', 'working', true, NOON]])
+  })
+
+  it('dates a state by the older of its bot list and agent reads', () => {
+    const later = NOON + 20 * MINUTE
+    const asks = [row('a', { needsYou: 1 })]
+    const oldList = build(source(asks, { mac: { mode: 'live', readAt: NOON, agentsAt: later } }))
+    const oldAgents = build(source(asks, { mac: { mode: 'live', readAt: later, agentsAt: NOON } }))
+    expect([states(oldList), states(oldAgents)]).toEqual([
+      [['a', 'needsYou', false, NOON]],
+      [['a', 'needsYou', false, NOON]]
+    ])
+    const [now] = buildBotWidgetTimeline({
+      snapshot: oldList,
+      now: later,
+      intlLocale: 'en',
+      t: (_key, text) => text
+    })
+    expect(now.props.bots[0].status).toBe('Needed you')
   })
 
   it('drops a bot once its computer answers without it', () => {

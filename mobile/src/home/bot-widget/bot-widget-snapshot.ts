@@ -41,9 +41,9 @@ export type BotWidgetSource = {
 /** When a computer last confirmed its bots' states, or null while an answer they need is missing. */
 function provenAt(info: HostWorktreeInfo | undefined, listReadAt: number): number | null {
   // Without its agents a live bot reads as idle, so an unread or failed agent list proves nothing.
-  // The later of the two: while connected, the bot list is re-read when the computer says it changed.
-  return info?.agents && !info.catalogUnavailable
-    ? Math.max(listReadAt, info.countsProvenAt ?? 0)
+  // The older of the two: a relayed server's list, or one whose re-read failed, can lag its agents.
+  return info?.agents && info.countsProvenAt !== undefined && !info.catalogUnavailable
+    ? Math.min(listReadAt, info.countsProvenAt)
     : null
 }
 
