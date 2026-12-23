@@ -35,6 +35,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const {
     client,
     createBody,
+    createNotice,
     createTask,
     createTitle,
     createSource,
@@ -48,6 +49,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     selectedCreateTargetLabel,
     selectedHostedRepos,
     setCreateBody,
+    setCreateNotice,
     setCreateSource,
     setCreateTitle,
     setGitHubIssueSourcePreference,
@@ -85,6 +87,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
+    setCreateNotice('')
   }
   // The picker only opens from the open sheet; a sheet that closed another way must not bring it back.
   if (!visible && (pickingFileIn || pickingSource)) {
@@ -110,12 +113,16 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             busy: creatingTask
           }}
         />
+        {createNotice ? <SettingsNote error>{createNotice}</SettingsNote> : null}
         <ListGroup style={groupFieldStyles.underHeader}>
           <MessageBox
             key="title"
             value={createTitle}
             // A title is one line that wraps; Return moves on to the description.
-            onChangeText={(next) => setCreateTitle(next.replace(/\n/g, ' '))}
+            onChangeText={(next) => {
+              setCreateTitle(next.replace(/\n/g, ' '))
+              setCreateNotice('')
+            }}
             placeholder={t('tasks.tasksCreateDrawers.title', 'Title')}
             lines={TITLE_LINES}
             autoFocus
@@ -130,7 +137,10 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             key="description"
             inputRef={bodyRef}
             value={createBody}
-            onChangeText={setCreateBody}
+            onChangeText={(next) => {
+              setCreateBody(next)
+              setCreateNotice('')
+            }}
             placeholder={t('tasks.tasksCreateDrawers.description', 'Description')}
             style={groupFieldStyles.lines}
           />

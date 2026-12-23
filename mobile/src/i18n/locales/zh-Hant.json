@@ -6454,6 +6454,7 @@
     "listErrors": {
       "connectJiraFailed": "連線至 Jira 失敗",
       "connectLinearFailed": "連線至 Linear 失敗",
+      "createIssueUnconfirmed": "此議題可能已建立。建立另一個之前，請先檢查議題。",
       "createLinearIssueFailed": "建立 Linear 議題失敗",
       "createProviderIssueFailed": "建立 {{provider}} 議題失敗",
       "createTaskFailed": "建立任務失敗",

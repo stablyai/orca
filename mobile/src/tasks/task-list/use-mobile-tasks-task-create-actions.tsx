@@ -1,7 +1,10 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
+import { describeLoadError } from '../../components/feedback/load-error-description'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
+import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
@@ -14,6 +17,7 @@ import {
   gitlabIssueCreate,
   linearIssueCreate
 } from '../item-detail/mobile-task-item-state-operations'
+import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { taskRepoPreferenceWrite } from './mobile-task-list-operations'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -43,6 +47,8 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     taskUiReady,
     tasksSupported
   } = model
+  // Not the list's `error`: a reload clears that one, and the sheet covers it.
+  const [createNotice, setCreateNotice] = useState('')
   const createTask = useCallback(async (): Promise<void> => {
     if (!client || !tasksSupported || !taskStateHydrated || creatingTask) {
       return
@@ -52,8 +58,16 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       return
     }
     const generation = client.getGeneration?.()
+    const refreshList = async (): Promise<void> => {
+      const sameConnection =
+        (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+      invalidateTaskStreams?.({ provider: createSource, activeConnection: sameConnection })
+      if (sameConnection && client.getState() === 'connected') {
+        await loadTasks({ silent: true, joinStreams: true })
+      }
+    }
     setCreatingTask(true)
-    setError('')
+    setCreateNotice('')
     try {
       if (createSource === 'github' || createSource === 'gitlab') {
         const repo = hostedRepos.find((entry) => entry.id === createRepoId) ?? hostedRepos[0]
@@ -159,19 +173,25 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       // Text typed while the create ran, here or in a reopened sheet, is not what it sent.
       setCreateTitle((current) => (current === createTitle ? '' : current))
       setCreateBody((current) => (current === createBody ? '' : current))
-      const sameConnection =
-        (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
-      invalidateTaskStreams?.({ provider: createSource, activeConnection: sameConnection })
-      if (sameConnection) {
-        await loadTasks({ silent: true, joinStreams: true })
-      }
+      await refreshList()
     } catch (err) {
       triggerError()
-      setError(
+      if (isRpcDeliveryUnknown(err) || isLogicalClientCutoverError(err)) {
+        setCreateNotice(
+          translate(
+            'tasks.listErrors.createIssueUnconfirmed',
+            'This issue may have been created. Check the issues before creating another.'
+          )
+        )
+        readGitHubListsFresh(client)
+        void refreshList()
+        return
+      }
+      const reason =
         err instanceof Error
           ? err.message
           : translate('tasks.listErrors.createTaskFailed', 'Failed to create task')
-      )
+      setCreateNotice(describeLoadError(reason, translate).message)
     } finally {
       setCreatingTask(false)
     }
@@ -229,7 +249,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     },
     [client, clientRef, invalidateTaskStreams, loadTasks, repoListReload, taskUiReady]
   )
-  return { ...model, createTask, setGitHubIssueSourcePreference }
+  return { ...model, createNotice, setCreateNotice, createTask, setGitHubIssueSourcePreference }
 }
 
 export type TaskCreateActionsModel = ReturnType<typeof useMobileTasksTaskCreateActions>

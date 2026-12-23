@@ -6775,6 +6775,7 @@
     "listErrors": {
       "connectJiraFailed": "Не удалось подключить Jira",
       "connectLinearFailed": "Не удалось подключить Linear",
+      "createIssueUnconfirmed": "Эта задача могла быть создана. Проверьте список задач, прежде чем создавать другую.",
       "createLinearIssueFailed": "Не удалось создать задачу Linear",
       "createProviderIssueFailed": "Не удалось создать задачу {{provider}}",
       "createTaskFailed": "Не удалось создать задачу",

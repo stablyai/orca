@@ -6437,6 +6437,7 @@
     "listErrors": {
       "connectJiraFailed": "连接 Jira 失败",
       "connectLinearFailed": "连接 Linear 失败",
+      "createIssueUnconfirmed": "此 Issue 可能已创建，请先检查 Issue 列表再新建",
       "createLinearIssueFailed": "创建 Linear 议题失败",
       "createProviderIssueFailed": "创建 {{provider}} 议题失败",
       "createTaskFailed": "创建任务失败",

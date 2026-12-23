@@ -6437,6 +6437,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira への接続に失敗しました",
       "connectLinearFailed": "Linear への接続に失敗しました",
+      "createIssueUnconfirmed": "この Issue は作成された可能性があります。別の Issue を作成する前に、Issue 一覧を確認してください。",
       "createLinearIssueFailed": "Linear Issue の作成に失敗しました",
       "createProviderIssueFailed": "{{provider}} Issue の作成に失敗しました",
       "createTaskFailed": "タスクの作成に失敗しました",

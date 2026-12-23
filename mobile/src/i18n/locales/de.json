@@ -6441,6 +6441,7 @@
     "listErrors": {
       "connectJiraFailed": "Verbindung zu Jira fehlgeschlagen",
       "connectLinearFailed": "Verbindung zu Linear fehlgeschlagen",
+      "createIssueUnconfirmed": "Dieses Issue wurde möglicherweise erstellt. Vor dem Erstellen eines weiteren die Issues prüfen.",
       "createLinearIssueFailed": "Linear-Issue konnte nicht erstellt werden",
       "createProviderIssueFailed": "{{provider}}-Issue konnte nicht erstellt werden",
       "createTaskFailed": "Aufgabe konnte nicht erstellt werden",
