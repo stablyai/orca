@@ -56,6 +56,8 @@ export type AgentSessionRefusalOf<C extends AgentSessionWireRefusalCode> = {
     details?: AgentSessionRefusalDetails<K>
     /** This create attempt refused before commit; earlier attempts may still have committed. */
     createAttemptRefusedBeforeCommit?: true
+    /** Live Send now offer only. Durable refusal details never carry a confirmation key. */
+    queuedSpeed?: { current: 'fast' | 'standard'; key: string }
   } & AgentSessionLegacyRefusalFields
 }[C]
 

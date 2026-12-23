@@ -1,0 +1,178 @@
+import { afterEach, expect, it } from 'vitest'
+import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
+import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import {
+  QUEUED_RIG_CALLER,
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
+import {
+  HOST_TEST_SESSION as SESSION,
+  hostTestOperationId
+} from './structured-agent-session-host-test-data.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
+import { leaveUnfinishedWork } from './structured-agent-session-leftover-settlement.test-fixture'
+
+let rig: QueuedMessageTestRig | undefined
+afterEach(async () => {
+  await rig?.dispose()
+  rig = undefined
+})
+
+async function speedTurn(serviceTier = 'priority') {
+  const active = { serviceTier, model: 'model', effort: 'high' }
+  const current = await createQueuedMessageTestRig({
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      captureMessageSteeringInputs: () => ({
+        kind: 'codex',
+        compiler: { active, activeInput: active, defaults: {} }
+      })
+    })
+  })
+  rig = current
+  const finish = await openBatchTurn(current)
+  async function queue(options: Record<string, string>) {
+    const { id, result } = current.send('Leave the API alone', 'queue-if-active', {
+      carried: options
+    })
+    expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+    return id
+  }
+  async function offer(id: string) {
+    const result = await current.sendNow(id)
+    if (
+      result.ok ||
+      result.refusal.code !== 'agent_session_operation_invalid' ||
+      !result.refusal.queuedSpeed
+    ) {
+      throw new Error('expected a speed choice')
+    }
+    expect(result.refusal.message).toBe(QUEUE_BATCH_BLOCK_COPY.settings)
+    return result.refusal.queuedSpeed
+  }
+  function confirm(
+    messageId: string,
+    currentSpeedKey: string,
+    operationId = hostTestOperationId()
+  ) {
+    const fields = { messageId, currentSpeedKey }
+    const params = QueuedMessageSendParams.parse({
+      envelope: current.envelope(fields, 'agentSession.queuedMessageSend', operationId),
+      ...fields
+    })
+    return current.host.queuedMessageSend(QUEUED_RIG_CALLER, params)
+  }
+  return { current, active, finish, queue, offer, confirm }
+}
+
+it.each([
+  ['priority', 'default', 'fast'],
+  ['default', 'priority', 'standard']
+])(
+  'uses %s only for an explicitly confirmed live send instead of %s',
+  async (running, selected, label) => {
+    const { current, queue, offer, confirm } = await speedTurn(running)
+    const id = await queue({ serviceTier: selected, effort: 'high' })
+    const choice = await offer(id)
+    expect(choice.current).toBe(label)
+    expect(await current.handoff(id)).toBeUndefined()
+    const operationId = hostTestOperationId()
+    expect(await confirm(id, choice.key, operationId)).toMatchObject({ ok: true })
+    expect(await confirm(id, choice.key, operationId)).toMatchObject({ ok: true, replayed: true })
+    await eventually(async () =>
+      expect(await current.handoff(id)).toMatchObject({
+        options: { serviceTier: running, effort: 'high' },
+        handedOverAt: expect.any(Number)
+      })
+    )
+    expect(current.dispatch.mock.calls.at(-1)?.[0].liveTurnId).toBe('running-turn')
+    const linked = await current.journal().reads.input({ kind: 'linked-to', messageId: id })
+    expect(linked.submissions).toHaveLength(1)
+    expect(await current.journal().queuedMessages.get(id)).toMatchObject({
+      options: { serviceTier: selected }
+    })
+  }
+)
+
+it('keeps the selected speed when the person leaves the card queued', async () => {
+  const { current, queue, offer, finish } = await speedTurn()
+  const id = await queue({ serviceTier: 'default' })
+  await offer(id)
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(await current.handoff(id)).toBeUndefined()
+  await finish('success')
+  await eventually(async () =>
+    expect(await current.handoff(id)).toMatchObject({
+      options: { serviceTier: 'default' },
+      handedOverAt: expect.any(Number)
+    })
+  )
+})
+
+it('rejects a confirmation for a different card or changed turn settings', async () => {
+  const { current, queue, offer, confirm, active } = await speedTurn()
+  const id = await queue({ serviceTier: 'default' })
+  const other = await queue({ serviceTier: 'default' })
+  const { key } = await offer(id)
+  expect(await confirm(other, key)).toMatchObject({ ok: false })
+  active.serviceTier = 'default'
+  expect(await confirm(id, key)).toMatchObject({ ok: false })
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(await current.handoff(other)).toBeUndefined()
+})
+
+it('rejects the same card on a replacement turn even when the speed and fence match', async () => {
+  const { current, queue, offer, confirm } = await speedTurn()
+  const id = await queue({ serviceTier: 'default' })
+  const { key } = await offer(id)
+  await leaveUnfinishedWork(current)
+  expect(await confirm(id, key)).toMatchObject({
+    ok: false,
+    refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+  })
+  expect(await current.handoff(id)).toBeUndefined()
+  expect((await offer(id)).key).not.toBe(key)
+})
+
+it('requires a new decision after a queued correction is edited', async () => {
+  const { current, queue, offer, confirm } = await speedTurn()
+  const id = await queue({ fastMode: 'false' })
+  const { key } = await offer(id)
+  const cards = current.journal().queuedMessages
+  const row = (await cards.get(id))!
+  expect(
+    await cards.update({
+      messageId: id,
+      expectedBodyFingerprint: row.fingerprint,
+      text: 'A different correction'
+    })
+  ).toMatchObject({ status: 'updated' })
+  expect(await confirm(id, key)).toMatchObject({
+    ok: false,
+    refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+  })
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(await cards.get(id)).toMatchObject({ state: 'waiting' })
+})
+
+it('only offers the speed exception when all other controls match and both tiers are known', async () => {
+  const { current, queue, offer } = await speedTurn()
+  const mismatches: Record<string, string>[] = [
+    { serviceTier: 'default', effort: 'medium' },
+    { serviceTier: 'default', personality: 'pragmatic' },
+    { serviceTier: 'flex' }
+  ]
+  for (const options of mismatches) {
+    const id = await queue(options)
+    const result = await current.sendNow(id)
+    expect(result).toMatchObject({
+      ok: false,
+      refusal: { message: QUEUE_BATCH_BLOCK_COPY.settings }
+    })
+    expect(result).not.toHaveProperty('refusal.queuedSpeed')
+    expect(await current.handoff(id)).toBeUndefined()
+  }
+  expect((await offer(await queue({ serviceTier: 'default' }))).current).toBe('fast')
+})

@@ -28,6 +28,8 @@ import type { CommandReceiptResult } from '../../agent-session-journal/writing/c
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
+import { prepareQueuedSpeedSend } from './structured-agent-session-queued-speed'
+import * as liveInput from '../providers/structured-agent-session-dispatch-input'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
@@ -89,15 +91,15 @@ export function mutateQueued<TValue>(
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
+  params: { envelope: AgentSessionMutationEnvelope; messageId: string; currentSpeedKey?: string }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId, envelope } = params
-  const operationId = params.envelope.clientOperationId
+  const { messageId, envelope, currentSpeedKey } = params
+  const operationId = envelope.clientOperationId
   /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
   let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
-    fields: { messageId },
+    fields: { messageId, currentSpeedKey },
     conversationWrite: true,
     commandReceipt: {
       result: (row) => journalRowReceiptResult(row, 'submission'),
@@ -136,15 +138,11 @@ export async function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      const prepared = await queuedPick.prepareQueuedSendDispatch({
-        context,
-        caller,
-        sessionId: ctx.sessionId,
-        record,
-        row,
-        work,
-        journal: ctx.journal
-      })
+      const { sessionId, journal } = ctx
+      const prepared = await prepareQueuedSpeedSend(
+        { context, caller, sessionId, record, row, work, journal },
+        currentSpeedKey
+      )
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
       }
@@ -155,10 +153,13 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
+      let appended = false
       const submissionId = operationId
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        await ctx.journal.appendSubmission(
+        // A confirmed speed exception must never start a new turn if the live one ends.
+        liveInput.bindLiveBatchTurn(journal, submissionId, prepared.liveTurnId)
+        await journal.appendSubmission(
           {
             clientMessageId: submissionId,
             origin: 'client',
@@ -173,6 +174,7 @@ export async function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt,
           () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
         )
+        appended = true
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
@@ -202,6 +204,10 @@ export async function sendQueuedStructuredAgentMessage(
           }
         }
         throw error
+      } finally {
+        if (prepared.liveTurnId && !appended && !ctx.operationReceipt?.isCommitted()) {
+          liveInput.unbindLiveBatchTurn(journal, submissionId)
+        }
       }
       const submission = await ctx.journal.reads.submission(submissionId)
       if (!submission) {

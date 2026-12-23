@@ -1135,6 +1135,7 @@ import { RespondToQuestionParams } from './structured-agent-session/structured-a
 import {
   QueuedMessageEditHoldParams,
   QueuedMessageMoveParams,
+  QueuedMessageSendParams,
   QueuedMessageUpdateParams
 } from './structured-agent-session/structured-agent-session-queued-edit-params'
 import { RenameParams } from './structured-agent-session/structured-agent-session-rename-params'
@@ -1422,7 +1423,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,
   'agentSession.queuedMessageMove': QueuedMessageMoveParams,
-  'agentSession.queuedMessageSend': QueuedMessageActionParams,
+  'agentSession.queuedMessageSend': QueuedMessageSendParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
   'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,

@@ -36242,5 +36242,13 @@
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"
+  },
+  "queuedSpeed": {
+    "title": "Send at the current speed?",
+    "fastDescription": "This message is queued for Standard. Sending it now uses Fast for this turn only. Your next turn keeps its selected speed.",
+    "standardDescription": "This message is queued for Fast. Sending it now uses Standard for this turn only. Your next turn keeps its selected speed.",
+    "sendFast": "Send now with Fast",
+    "sendStandard": "Send now with Standard",
+    "keep": "Keep queued"
   }
 }
