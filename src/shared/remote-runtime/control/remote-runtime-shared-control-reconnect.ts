@@ -19,6 +19,7 @@ export class SharedControlReconnectScheduler {
   schedule(args: {
     intentionallyClosed: boolean
     delaysMs: readonly number[]
+    notBeforeMs?: number
     open: () => void
   }): void {
     if (this.timer || args.intentionallyClosed) {
@@ -40,16 +41,21 @@ export class SharedControlReconnectScheduler {
     this.attempt = scheduled.reconnectAttempt
   }
 
-  scheduleWithDefaultBackoff(intentionallyClosed: boolean, open: () => void): void {
+  scheduleWithDefaultBackoff(
+    intentionallyClosed: boolean,
+    open: () => void,
+    notBeforeMs = 0
+  ): void {
     this.schedule({
       intentionallyClosed,
       delaysMs: ACTIVE_RECONNECT_DELAYS_MS,
+      notBeforeMs,
       open
     })
   }
 
-  scheduleWithIdleBackoff(intentionallyClosed: boolean, open: () => void): void {
-    this.schedule({ intentionallyClosed, delaysMs: IDLE_RECONNECT_DELAYS_MS, open })
+  scheduleWithIdleBackoff(intentionallyClosed: boolean, open: () => void, notBeforeMs = 0): void {
+    this.schedule({ intentionallyClosed, delaysMs: IDLE_RECONNECT_DELAYS_MS, notBeforeMs, open })
   }
 
   scheduleAfterSocketClose(args: {
@@ -57,6 +63,7 @@ export class SharedControlReconnectScheduler {
     manuallyDisconnected: boolean
     capabilityPaused: boolean
     subscriptionCount: number
+    notBeforeMs?: number
     open: () => void
   }): void {
     if (
@@ -67,16 +74,21 @@ export class SharedControlReconnectScheduler {
       return
     }
     if (args.subscriptionCount > 0) {
-      this.scheduleWithDefaultBackoff(args.intentionallyClosed, args.open)
+      this.scheduleWithDefaultBackoff(args.intentionallyClosed, args.open, args.notBeforeMs)
       return
     }
-    this.scheduleWithIdleBackoff(args.intentionallyClosed, args.open)
+    this.scheduleWithIdleBackoff(args.intentionallyClosed, args.open, args.notBeforeMs)
   }
 
   // Why: OS resume / browser online should advance an already-scheduled reconnect, not start a new one.
   retryNow(): boolean {
     // Wake evidence resets backoff even with an open in flight, without starting a parallel retry (#9092).
     this.attempt = 0
+    return this.endWait()
+  }
+
+  /** Opens now if a retry is waiting. Its count stays: if this one fails too, the next waits longer. */
+  endWait(): boolean {
     if (!this.timer || !this.pendingOpen) {
       return false
     }
@@ -106,14 +118,16 @@ function scheduleSharedControlReconnect(args: {
   intentionallyClosed: boolean
   reconnectAttempt: number
   delaysMs: readonly number[]
+  notBeforeMs?: number
   open: () => void
 }): { timer: ReturnType<typeof setTimeout> | null; reconnectAttempt: number } {
   if (args.current || args.intentionallyClosed) {
     return { timer: args.current, reconnectAttempt: args.reconnectAttempt }
   }
-  const delay = withReconnectJitter(
-    args.delaysMs[Math.min(args.reconnectAttempt, args.delaysMs.length - 1)]
-  )
+  // A wait the host's own refusal set replaces the backoff: it grows and is jittered already.
+  const delay =
+    args.notBeforeMs ||
+    withReconnectJitter(args.delaysMs[Math.min(args.reconnectAttempt, args.delaysMs.length - 1)])
   const timer = setTimeout(args.open, delay)
   if (typeof timer.unref === 'function') {
     timer.unref()

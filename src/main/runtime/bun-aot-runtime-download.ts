@@ -1,6 +1,7 @@
 import { access, chmod, constants as fsConstants, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
+import type { BunAotStagedHelper } from '../../shared/runtime/bun-aot-rollout-policy'
 import { bunAotSqliteLibraryPath } from '../../shared/runtime/bun-aot-sqlite-library'
 import {
   getReleaseRepoForChannel,
@@ -81,10 +82,12 @@ export function bunAotRuntimeBundledPath(
 
 export function bunAotDisabledAfterFailureMarkerPath(
   userDataPath: string,
-  appVersion: string
+  appVersion: string,
+  stagedHelper?: BunAotStagedHelper
 ): string {
   // Stored outside `runtime/bun-aot/<version>` so pruning superseded binaries preserves rollback protection.
-  return join(userDataPath, 'runtime', 'bun-aot-failures', `${appVersion}.marker`)
+  const name = stagedHelper ? `${appVersion}.${stagedHelper}` : appVersion
+  return join(userDataPath, 'runtime', 'bun-aot-failures', `${name}.marker`)
 }
 
 export async function isUsableBunAotBinary(

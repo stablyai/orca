@@ -392,6 +392,7 @@
     },
     "botWindow": {
       "offlineNotice": "Host is offline. Actions are unavailable until it reconnects.",
+      "hostFullNotice": "{{bot}}’s computer has reached its connection limit. Orca will keep trying.",
       "offlineBot": "Offline bot"
     },
     "tabWindow": {
@@ -3786,7 +3787,9 @@
             "gitStatusUnavailable": "Orca couldn't check this workspace's git status. Try again, or delete it from its host-specific sidebar or project list.",
             "gitStatusUnavailableOlderPeer": "Orca couldn't match this git-status failure to a host. Update the older connected peer, or delete the workspace from its host-specific sidebar or project list.",
             "forceNeedsApproval": "Review and confirm this workspace before force deleting it.",
-            "agentStartedSinceConfirmation": "An agent is running in this workspace. Delete it again to review stopping the agent."
+            "agentStartedSinceConfirmation": "An agent is running in this workspace. Delete it again to review stopping the agent.",
+            "hostCollisionUpdateNamedServer": "This workspace exists on multiple hosts at the same path. Update Orca on {{server}} to remove it safely.",
+            "hostCollisionUpdateServer": "This workspace exists on multiple hosts at the same path. Update Orca on the paired server to remove it safely."
           }
         },
         "worktrees": {
@@ -15794,6 +15797,7 @@
             "updateAnyway": "Update anyway",
             "notNow": "Not now",
             "forceUpdate": "Terminals keep running and reconnect after the server restarts.",
+            "forceUpdateLegacyChats": "Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.",
             "forceUpdateUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end."
           },
           "description": "Orca installs itself on an empty SSH host and keeps itself up to date.",
@@ -15862,8 +15866,9 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "chatsRunning": "Not done yet: chats are running on this host. Update when they finish.",
-            "chatsUncounted": "Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.",
+            "chatInterrupted": "Updating could interrupt “{{title}}”. Retry when the chat is idle. Older servers may need the agent to stop first.",
+            "chatsRunning": "Updating restarts the server and could interrupt a chat. Try again when agents finish. Older servers may count idle chats too.",
+            "chatsUncounted": "Orca couldn’t tell whether a restart would interrupt a chat. Try updating again when this host is idle.",
             "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
@@ -31121,6 +31126,7 @@
       "settings": "Bot settings…",
       "share": "Share…",
       "disconnected": "Disconnected",
+      "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
       "permissionNeeded": "Permission needed"
@@ -35876,7 +35882,8 @@
           "workspaceMissing": "Workspace no longer exists",
           "forceNeedsApproval": "Needs confirmation before force delete",
           "hostOwnerUnclear": "Host owner unclear",
-          "removalFailed": "Removal failed"
+          "removalFailed": "Removal failed",
+          "pairedServerUpdateRequired": "Paired server needs an update"
         }
       }
     }
