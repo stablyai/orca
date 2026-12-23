@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod mac_responsibility;
 mod process_inspect;
 mod pty_session;
 mod server;
@@ -1082,6 +1084,8 @@ fn main() {
             eprintln!("orca-terminal-host: --listen requires --token-file");
             std::process::exit(1);
         };
+        #[cfg(target_os = "macos")]
+        mac_responsibility::take_responsibility_for_terminals();
         run_server(ServerCliConfig {
             endpoint,
             token_file: token_path,
