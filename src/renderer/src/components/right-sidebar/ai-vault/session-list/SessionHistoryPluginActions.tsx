@@ -30,6 +30,7 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { pluginHistorySelectionSchema } from '../../../../../../shared/plugins/commands/plugin-session-history'
 import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
+import { pluginHistoryChatId } from '../../../../../../shared/plugins/workers/plugin-history-chat-id'
 import { pluginHistoryWorkspaceIdSchema } from '../../../../../../shared/plugins/workers/plugin-session-reference'
 import { pluginWorkspaceId } from '../../../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -91,27 +92,30 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
   const t = useTranslate()
   const current = usePluginListDerived(historyCommands)
   const worktree = useWorktreeById(workspaceId ?? null, LOCAL_EXECUTION_HOST_ID)
-  const owner = session.structuredSession
+  const chatId = pluginHistoryChatId(session)
   const selection = pluginHistorySelectionSchema.safeParse({
     hostId: session.executionHostId,
     agent: session.agent,
     sessionId: session.sessionId,
-    ...(owner ? { chatId: owner.sessionId } : {}),
-    workspaceId: localWorkspaceId(worktree, owner?.workspaceId)
+    ...(chatId ? { chatId } : {}),
+    workspaceId:
+      session.structuredSession && !chatId
+        ? null
+        : localWorkspaceId(worktree, session.structuredSession?.workspaceId)
   }).data
   // A refresh while the menu is open must never retarget the click.
   const [opened] = useState(() => ({
     id: session.id,
-    historyGeneration: session.historyGeneration,
+    historyToken: session.historyToken,
     selection,
     commands: [...current.values()]
   }))
-  const { historyGeneration } = opened
+  const { historyToken } = opened
   if (
     !current.size ||
     !selection ||
-    historyGeneration === undefined ||
-    session.historyGeneration !== historyGeneration ||
+    historyToken === undefined ||
+    session.historyToken !== historyToken ||
     session.id !== opened.id ||
     selection.agent !== opened.selection?.agent ||
     selection.sessionId !== opened.selection.sessionId ||
@@ -140,7 +144,12 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
           .invokeCommand({
             pluginKey,
             commandId: id,
-            sessionHistory: { revision, historyGeneration, session: selection }
+            sessionHistory: {
+              revision,
+              historyToken,
+              sourcePath: session.filePath,
+              session: selection
+            }
           })
           .catch(() => {
             toast.error(t('auto.App.pluginCommandFailed', 'Could not run the plugin command.'))

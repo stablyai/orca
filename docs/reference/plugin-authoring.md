@@ -211,11 +211,14 @@ the approval prompt. Use `orca plugin update <plugin-key>` to pick up later edit
 Opening the menu sends nothing. Choosing the command in the row's **…** or right-click menu
 passes `{ sessionHistory: { hostId: 'local', agent, sessionId, workspaceId, chatId? } }`.
 See `SessionHistorySelection` in `orca/worker`. The row's `sessionId` can repeat across accounts
-or fall back to the Orca journal ID. Keep the `chatId` when Orca identifies the native owner.
+or fall back to the Orca journal ID. Keep the `chatId` when the local journal identifies the native owner.
+Provider transcripts may share IDs across accounts. An inferred owner alone supplies neither a
+chat ID nor its workspace to the plugin.
 The workspace ID matches `workspace.list` or is `null` if unknown, ambiguous or path-based.
 Never substitute the focused workspace.
 The selection excludes titles, paths and messages and needs no `history:read` grant.
-If a local deletion invalidates the displayed list, refresh History and reopen the menu.
+Only current desktop snapshots can supply a selection. Orca checks the selected source
+again after activation. If it disappears or History changes, refresh and reopen the menu.
 
 The palette and shortcuts still run the same command without a selection. Check
 `args?.sessionHistory` before using the row. That argument is reserved for the menu on opted-in

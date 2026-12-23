@@ -27,6 +27,7 @@ import {
   parseRoutableExecutionHostId,
   type ParsedExecutionHost
 } from '../../../shared/execution-host/execution-host'
+import { historySourceToken } from '../../ai-vault/listing/ai-vault-history-source'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import { clearSessionSearchInService } from '../../ai-vault/scan-service/session-scanner-service-spawn'
 import { searchAllExecutionHosts, type SessionSearchHostLeg } from './ai-vault-search-all-hosts'
@@ -77,8 +78,14 @@ export function registerAiVaultSearchHandlers(
     const result = AiVaultSearchResponseSchema.parse(response)
     if (result.kind === 'results') {
       for (const hit of result.hits) {
-        if (!hit.executionHostId || hit.executionHostId === LOCAL_EXECUTION_HOST_ID) {
-          Object.assign(hit, { historyGeneration })
+        if (
+          (!hit.executionHostId || hit.executionHostId === LOCAL_EXECUTION_HOST_ID) &&
+          hit.source.presence === 'present' &&
+          hit.source.filePath
+        ) {
+          Object.assign(hit, {
+            historyToken: historySourceToken(historyGeneration, hit, hit.source.filePath)
+          })
         }
       }
     }

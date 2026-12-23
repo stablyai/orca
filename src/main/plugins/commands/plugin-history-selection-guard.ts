@@ -1,0 +1,71 @@
+import { historySqliteSource } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isAiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultSessionLogFilePath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/commands/plugin-session-history'
+import { historySourceToken } from '../../ai-vault/listing/ai-vault-history-source'
+import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
+import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
+
+function unavailable(): never {
+  throw new Error('The selected session is no longer current')
+}
+
+export function historySelectionGuard({
+  historyToken,
+  session,
+  sourcePath
+}: PluginSessionHistoryInvocation) {
+  const journal = splitOrcaJournalSessionPath(sourcePath)
+  const { agent, sessionId, chatId } = session
+
+  function assertCurrent(): void {
+    if (
+      historySourceToken(aiVaultSessionListCacheGeneration(), session, sourcePath) !==
+        historyToken ||
+      journal?.orcaSessionId !== chatId
+    ) {
+      unavailable()
+    }
+    if (chatId) {
+      const store = peekOpenedAgentSessionRecordStore()
+      if (!store?.getConversation(chatId) || store.deletedChats.hasSession(chatId)) {
+        unavailable()
+      }
+    }
+  }
+
+  async function verifySource(): Promise<void> {
+    assertCurrent()
+    if (journal) {
+      return
+    }
+    if (!isAiVaultAgent(agent)) {
+      unavailable()
+    }
+    try {
+      const sqlite = historySqliteSource(agent, sourcePath, sessionId)
+      if (sqlite) {
+        const { parseForHost } =
+          await import('../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn')
+        const row = await parseForHost({ ...sqlite, platform: process.platform })
+        if (row?.sessionId !== sessionId) {
+          unavailable()
+        }
+        return
+      }
+      const log = aiVaultSessionLogFilePath({ agent, filePath: sourcePath })
+      if (!(await wslGatedStat(sourcePath, 'scan')).isFile()) {
+        unavailable()
+      }
+      if (log && log !== sourcePath && !(await wslGatedStat(log, 'scan')).isFile()) {
+        unavailable()
+      }
+    } catch {
+      unavailable()
+    }
+  }
+
+  return { assertCurrent, verifySource }
+}

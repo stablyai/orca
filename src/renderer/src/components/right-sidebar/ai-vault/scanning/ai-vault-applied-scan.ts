@@ -50,7 +50,14 @@ export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | n
   const applyScan = useCallback(
     (applied: AiVaultAppliedScan, onApplied?: (result: AiVaultListResult) => void) => {
       const previous = acceptedScanRef.current
-      const result = reuseAiVaultListResult(previous?.result ?? null, applied.result)
+      // A saved or partial list can paint previews, but cannot authorize a plugin handoff.
+      const incoming = applied.stale
+        ? {
+            ...applied.result,
+            sessions: applied.result.sessions.map(({ historyToken: _token, ...row }) => row)
+          }
+        : applied.result
+      const result = reuseAiVaultListResult(previous?.result ?? null, incoming)
       const next =
         previous !== null &&
         previous.result === result &&

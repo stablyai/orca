@@ -22,7 +22,7 @@ export type AiVaultSearchResponse = z.infer<typeof AiVaultSearchResponseSchema>
  */
 export type AiVaultSearchHit = z.infer<typeof AiVaultSearchHitSchema> & {
   /** Added by the desktop after validating local hits, never supplied by a runtime. */
-  historyGeneration?: number
+  historyToken?: string
 }
 export type AiVaultSearchStatus = z.infer<typeof AiVaultSearchStatusSchema>
 /** Only an all-computers merge reports these; a single-host answer omits them. */

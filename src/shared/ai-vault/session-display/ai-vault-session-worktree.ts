@@ -39,7 +39,7 @@ export type AiVaultSessionWorktreeInfo = {
   label: string
   path: string
   worktreeId?: string
-  /** The jump target is a stable display choice among equally plausible workspace owners. */
+  /** The native jump target cannot be confirmed as the session's owner. */
   ambiguousOwner?: true
 }
 
@@ -105,7 +105,7 @@ function resolveWorktreeInfoFromCandidates(
       !candidate.worktree.isArchived
   )
   if (recorded) {
-    return worktreeInfoFromCandidate(recorded)
+    return worktreeInfoFromCandidate(recorded, paneOwnerWorkspaceId)
   }
 
   if (!session.cwd) {
@@ -117,14 +117,13 @@ function resolveWorktreeInfoFromCandidates(
     const byRoot = right.normalizedPathLength - left.normalizedPathLength
     const byDistance = session.cwdAliases?.length
       ? (remainders.get(left) ?? 0) - (remainders.get(right) ?? 0)
-      : byRoot
+      : 0
     return (
       byDistance ||
+      byRoot ||
       Number(left.source === 'prior-path') - Number(right.source === 'prior-path') ||
       Number(right.worktree.id === paneOwnerWorkspaceId) -
-        Number(left.worktree.id === paneOwnerWorkspaceId) ||
-      // Keep the native jump target stable without treating a longer alias as proof of ownership.
-      byRoot
+        Number(left.worktree.id === paneOwnerWorkspaceId)
     )
   })
 
@@ -133,10 +132,11 @@ function resolveWorktreeInfoFromCandidates(
     return unavailableWorktreeInfo(session.cwd)
   }
 
-  const info = worktreeInfoFromCandidate(best)
+  const info = worktreeInfoFromCandidate(best, paneOwnerWorkspaceId)
+  // Alias length breaks native jump ties but cannot establish ownership.
   if (
     best.status === 'active' &&
-    best.worktree.id !== paneOwnerWorkspaceId &&
+    !paneOwnerWorkspaceId &&
     matched.some(
       (other) =>
         other.status === 'active' &&
@@ -150,12 +150,18 @@ function resolveWorktreeInfoFromCandidates(
   return info
 }
 
-function worktreeInfoFromCandidate(candidate: WorktreeCandidate): AiVaultSessionWorktreeInfo {
+function worktreeInfoFromCandidate(
+  candidate: WorktreeCandidate,
+  paneOwnerWorkspaceId?: string | null
+): AiVaultSessionWorktreeInfo {
   return {
     status: candidate.status,
     label: candidate.worktree.displayName || aiVaultWorktreeCompactPath(candidate.path),
     path: candidate.path,
-    worktreeId: candidate.worktree.id
+    worktreeId: candidate.worktree.id,
+    ...(paneOwnerWorkspaceId && paneOwnerWorkspaceId !== candidate.worktree.id
+      ? { ambiguousOwner: true }
+      : {})
   }
 }
 

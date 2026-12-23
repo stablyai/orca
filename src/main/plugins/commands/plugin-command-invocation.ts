@@ -5,27 +5,6 @@ import type { PluginWorkerController } from '../workers/plugin-worker-controller
 import { runPluginReplacementWithinDeadline } from './plugin-command-replacement-deadline'
 import { pluginSessionHistoryRevision } from './plugin-session-history-revision'
 
-async function historySelectionGuard({
-  session,
-  historyGeneration
-}: PluginSessionHistoryInvocation) {
-  const { chatId } = session
-  const { aiVaultSessionListCacheGeneration } =
-    await import('../../ai-vault/listing/cached-session-list')
-  // CLI deletions invalidate the list. Native chats also have per-chat tombstones.
-  const records = chatId
-    ? await import('../../runtime/agent-session/records/agent-session-record-store-slot')
-    : undefined
-  return () => {
-    if (
-      historyGeneration !== aiVaultSessionListCacheGeneration() ||
-      (chatId && records?.peekOpenedAgentSessionRecordStore()?.deletedChats.hasSession(chatId))
-    ) {
-      throw new Error('The selected session is no longer current')
-    }
-  }
-}
-
 export function assertPluginWorkerCommand(
   plugin: ValidDiscoveredPlugin,
   commandId: string,
@@ -63,7 +42,9 @@ export function createPluginCommandInvoker(
     startBy?: number,
     sessionHistory?: PluginSessionHistoryInvocation
   ): Promise<unknown> {
-    const assertCurrent = sessionHistory && (await historySelectionGuard(sessionHistory))
+    const guard =
+      sessionHistory &&
+      (await import('./plugin-history-selection-guard')).historySelectionGuard(sessionHistory)
     const plugin = findApproved(pluginKey)
     if (!plugin) {
       throw new Error(`plugin ${pluginKey} is not enabled`)
@@ -73,19 +54,20 @@ export function createPluginCommandInvoker(
     if (command.sessionHistory && isPluginJsonObject(args) && 'sessionHistory' in args) {
       throw new Error('sessionHistory is reserved for the Session History menu')
     }
-    assertCurrent?.()
+    guard?.assertCurrent()
     const handle = await workers.ensure(plugin)
     if (!handle.commands.includes(commandId)) {
       throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
     }
     if (sessionHistory) {
+      await guard?.verifySource()
       // Activation may outlive the approval under which the menu was opened.
       const current = findApproved(pluginKey)
       if (!current) {
         throw new Error(`plugin ${pluginKey} changed or was disabled during activation`)
       }
       assertPluginWorkerCommand(current, commandId, sessionHistory)
-      assertCurrent?.()
+      guard?.assertCurrent()
       return handle.invokeCommand(commandId, { sessionHistory: sessionHistory.session })
     }
     if (startBy !== undefined && Date.now() > startBy) {

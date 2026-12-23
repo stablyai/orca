@@ -93,7 +93,8 @@ it('binds history selections to the installed copy even when a dev folder overri
   const installed = await discoverPlugin([])
   const selection = pluginSessionHistoryInvocationSchema.parse({
     revision: pluginSessionHistoryRevision(installed),
-    historyGeneration: 0,
+    historyToken: 'a'.repeat(64),
+    sourcePath: '/fixture/example.jsonl',
     session: { hostId: 'local', agent: 'codex', sessionId: 'thread', workspaceId: null }
   })
   expect(assertPluginWorkerCommand(installed, 'save', selection).id).toBe('save')

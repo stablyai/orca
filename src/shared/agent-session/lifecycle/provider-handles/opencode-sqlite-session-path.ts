@@ -34,3 +34,30 @@ export function splitOpenCodeSqliteCandidate(
 export function looksLikeOpenCodeSqliteCandidate(candidatePath: string): boolean {
   return splitOpenCodeSqliteCandidate(candidatePath) !== null
 }
+
+/** Discovery uses db#id, while a listed row can carry the database and ID separately. */
+export function historySqliteSource(
+  agent: string,
+  filePath: string,
+  sessionId?: string
+): {
+  dbPath: string
+  sessionId: string
+  agent: Exclude<SqliteSessionAgent, 'opencode'> | undefined
+} | null {
+  if (
+    agent !== 'opencode' &&
+    agent !== 'opencode2' &&
+    agent !== 'zcode' &&
+    agent !== 'hermes' &&
+    agent !== 'devin'
+  ) {
+    return null
+  }
+  const source =
+    splitOpenCodeSqliteCandidate(filePath, agent) ??
+    (sessionId && agent !== 'devin' && !(agent === 'opencode' && filePath.endsWith('.json'))
+      ? { dbPath: filePath, sessionId }
+      : null)
+  return source && { ...source, agent: agent === 'opencode' ? undefined : agent }
+}

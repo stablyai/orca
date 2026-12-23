@@ -9,7 +9,8 @@ export const pluginHistorySelectionSchema = lazyZodSchema(() =>
 export const pluginSessionHistoryInvocationSchema = lazyZodSchema(() =>
   z.strictObject({
     revision: z.string().regex(/^[a-f0-9]{64}$/),
-    historyGeneration: z.number().int().nonnegative(),
+    historyToken: z.string().regex(/^[a-f0-9]{64}$/),
+    sourcePath: z.string().min(1).max(32768),
     session: pluginHistorySelectionSchema
   })
 )

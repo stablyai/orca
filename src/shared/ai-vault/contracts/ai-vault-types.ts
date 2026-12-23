@@ -117,7 +117,7 @@ export type AiVaultSessionTitleKind = 'named' | 'fallback'
 
 export type AiVaultSession = {
   /** Local desktop snapshot used to reject stale Session History menu actions. */
-  historyGeneration?: number
+  historyToken?: string
   /** Recorded account home; null proves System default, absent means unknown. */
   accountHome?: AgentSessionAccountHome | null
   accountWslDistro?: string | null

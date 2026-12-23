@@ -10,8 +10,7 @@ import {
 
 it.each([
   { path: '/work/real/', cwdAliases: [] },
-  { path: '/work/link', cwdAliases: ['/work/link/src'] },
-  { path: '/work/longer-link', cwdAliases: ['/work/longer-link/src'] }
+  { path: '/work/link', cwdAliases: ['/work/link/src'] }
 ])(
   'keeps the jump target at $path without treating a shared root as proof of ownership',
   ({ path, cwdAliases }) => {
@@ -30,6 +29,36 @@ it.each([
     const closed = resolve(session)
     expect(closed).toMatchObject({ worktreeId: 'folder:a', ambiguousOwner: true })
     expect(canJumpToAiVaultSessionWorktree(closed)).toBe(true)
+  }
+)
+
+it.each([
+  { path: '/home/u/app', priorWorktreeIds: [], ambiguousWithoutPane: true },
+  {
+    path: '/work/moved',
+    priorWorktreeIds: [composeWorktreeId('a', '/home/u/app')],
+    ambiguousWithoutPane: undefined
+  }
+])(
+  'keeps the longer root for $path without attributing a conflicting pane to it',
+  ({ path, priorWorktreeIds, ambiguousWithoutPane }) => {
+    const session = { ...aiVaultSessionAt('/home/u/app/src'), cwdAliases: ['/m/app/src'] }
+    const resolve = createAiVaultSessionWorktreeResolver({
+      repos: [],
+      worktrees: [
+        { id: 'folder:b', path: '/m/app', repoId: 'b', displayName: 'B' },
+        { id: 'folder:a', path, priorWorktreeIds, repoId: 'a', displayName: 'A' }
+      ]
+    })
+
+    const closed = resolve(session)
+    expect(closed).toMatchObject({ worktreeId: 'folder:a', path: '/home/u/app' })
+    expect(closed?.ambiguousOwner).toBe(ambiguousWithoutPane)
+    expect(resolve(session, 'folder:a')?.ambiguousOwner).toBeUndefined()
+    expect(resolve(session, 'folder:b')).toMatchObject({
+      worktreeId: 'folder:a',
+      ambiguousOwner: true
+    })
   }
 )
 
