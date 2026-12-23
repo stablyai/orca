@@ -182,7 +182,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       // A rejected replacement can leave the old preset in place without its device UA.
       if (source !== 'load' && previousHeld?.keepUserAgent && userAgentCleared) {
         previousHeld.keepUserAgent = false
-        Object.assign(attempt, { device: true, touch: attempt.identity })
+        attempt.device = true
       }
     }
     assertRemoteCliBrowserAccess(guestId)
@@ -251,7 +251,6 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       this.viewportPresetByTabId.set(browserTabId, {
         guestWebContentsId,
         requested: override,
-        deferred: attempt.deferred,
         applied: previous?.guestWebContentsId === guestWebContentsId ? previous.applied : null
       })
       this.transientAgentViewportTabIds.add(browserTabId)

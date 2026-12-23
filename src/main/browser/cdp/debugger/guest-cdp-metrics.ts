@@ -161,7 +161,6 @@ export async function trackDebuggerSetting(
 
 export type ViewportAttempt = Partial<Record<Setting, number>> & {
   device?: boolean
-  deferred?: boolean
   onMetricsApplied: (epoch: number) => void
 }
 

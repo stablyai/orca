@@ -42,11 +42,7 @@ export async function applyAgentViewport(
     browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
   if (!registered || !options.hold) {
     const apply = async (attempt?: ViewportAttempt): Promise<void> => {
-      if (attempt && cdp.viewerOwnsViewport(guest)) {
-        attempt.deferred = true
-      } else {
-        await cdp.sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied)
-      }
+      await cdp.sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied)
       if (attempt) {
         assertRemoteCliBrowserAccess(guest.id)
         attempt.touch = beginViewportSetting(guest, 'touch')
