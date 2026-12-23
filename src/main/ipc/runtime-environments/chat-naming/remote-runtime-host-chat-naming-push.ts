@@ -198,9 +198,8 @@ function createPushAttempt(
       return
     }
     // settings.update has no conditional/revision write, so re-read right before sending and
-    // read back after. That narrows the race but cannot close it: a host edit landing between
-    // the final re-read and the host applying this update is already overwritten by then, and
-    // only later mismatches are detected. No atomicity is claimed for that narrow window.
+    // read back after. A host change between this last read and our write is overwritten without
+    // detection (last write wins); the read-back only catches changes made after our write.
     const recheck = await readKnownHostValue(push)
     if (recheck !== hostValue) {
       let rollbackSuspect = false

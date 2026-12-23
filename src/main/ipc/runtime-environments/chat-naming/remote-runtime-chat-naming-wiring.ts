@@ -72,7 +72,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** The host's reported switch, so a per-host edit is never overwritten blindly. */
+/** The host's reported switch, read so a per-host edit already made is seen before pushing. */
 export async function readHostNaming(
   call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
 ): Promise<boolean | undefined> {
