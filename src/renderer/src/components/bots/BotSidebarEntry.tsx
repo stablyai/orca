@@ -6,7 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -43,10 +42,8 @@ import {
 } from './bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 
-// The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
-export const BOT_WORKSPACE_LINE_INDENT = 19
-// The new card style's wider lane; the line itself is always a Compact card.
-const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
+// One small step in from the bot's avatar, so its chats read as nested and titles keep their room.
+export const BOT_WORKSPACE_LINE_INDENT = 16
 
 export { useBotSidebarEntryWorkspaces }
 
@@ -90,7 +87,6 @@ export function BotSidebarEntry({
   )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
@@ -163,11 +159,7 @@ export function BotSidebarEntry({
             'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
             bot.paused && 'opacity-60'
           )}
-          style={{
-            marginLeft: newCardStyle
-              ? BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE
-              : BOT_WORKSPACE_LINE_INDENT
-          }}
+          style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}
         >
           <BotSidebarList
             bot={bot}
