@@ -170,28 +170,6 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
   })
 
-  it('refuses a status to the waiting sibling chat that --chat names beside its item', async () => {
-    const chatId = RANGER_THIRD_CHAT
-    const { uid } = items.add(
-      {
-        ownerBotId: 'ranger',
-        chatId,
-        source: { kind: 'thread', title: null },
-        title: 'Fix the install docs',
-        status: 'working',
-        links: []
-      },
-      { kind: 'bot', botId: 'ranger', chatId }
-    )
-    const to = RANGER_CHAT_ADDRESS
-    const asked = await mail.sent(chatId, { to, type: 'question', body: 'b' })
-    const item = String(items.get(uid)!.number)
-    await expect(
-      mail.send(RANGER_CHAT, { to: 'bot:Ranger', type: 'status', body: 'b', item, chat: chatId })
-    ).rejects.toThrow(`reply --id ${asked.message.id}`)
-    expect(comments(uid)).toEqual([])
-  })
-
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')
     const asked = await mail.sent(RANGER_CHAT, {
@@ -248,6 +226,28 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     db.markWorkerDispatchReady(dispatch.id)
     return handle
   }
+
+  // A worker's would reach the chat that started it as plain mail, without the item.
+  it.each([
+    ["to its bot's other chat", RANGER_CHAT, 'bot:Ranger', 'status'],
+    ['about its own item to another bot', RANGER_THREAD, 'bot:Docs', 'status'],
+    ['from a worker to the chat that started it', null, 'bot:Ranger', 'status'],
+    ['sent without a type', RANGER_CHAT, 'bot:Ranger', undefined]
+  ])('refuses --item with --chat for a status %s', async (_, from, to, type) => {
+    const { uid } = addItem('Fix the install docs')
+    const item = String(items.get(uid)!.number)
+    const params = { to, type, subject: 'FYI', item, chat: RANGER_THREAD }
+    const sent = from
+      ? mail.send(from, params)
+      : harness.call(
+          'orchestration.send',
+          { ...params, from: startWorker() },
+          { runtime: mail.runtime }
+        )
+    await expect(sent).rejects.toThrow('only --type question and --type handoff take the two')
+    expect(comments(uid)).toEqual([])
+    expect(messageCount()).toEqual({ n: 0 })
+  })
 
   it("keeps a worker's status passive while its creator owes a sibling chat a reply", async () => {
     const { uid } = addItem('Fix the install docs')

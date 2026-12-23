@@ -110,43 +110,46 @@ async function chatUnlessClosed(
 }
 
 /** `--item <n>` names the chat that owns item n while it takes mail, else the Home Chat, as the
- *  item's own change mail goes. A `--chat` beside it must name that same chat, and stays the only
- *  place the mail may land. */
+ *  item's own change mail goes. A question or handoff may name that same chat with `--chat` too, which
+ *  is then the only place it may land. */
 async function chatForItem(
   runtime: OrcaRuntimeService,
   to: string,
-  { chat, item }: { chat?: string; item?: string },
+  { chat, item, type }: { chat?: string; item?: string; type?: string },
   /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
   statusSender: Bot | null = null
 ): Promise<string | undefined> {
   if (item === undefined) {
     return chat
   }
+  if (chat !== undefined && type !== 'question' && type !== 'handoff') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Pass --item or --chat, not both: only --type question and --type handoff take the two together. Nothing was sent.'
+    )
+  }
   const bot = addressedBot(runtime, to, '--item', item)
   const record = await resolveItem(runtime.botItems.store(), item)
-  const sendersOwn = record.ownerBotId === statusSender?.id
-  if (!sendersOwn && record.ownerBotId !== bot.id) {
+  if (record.ownerBotId === statusSender?.id) {
+    return undefined
+  }
+  if (record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'invalid_argument',
       `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     )
   }
-  if (chat !== undefined) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-    if (!namesItemChat(runtime, chat, record.chatId)) {
-      throw new OrchestrationError(
-        'invalid_argument',
-        `Item ${record.number} is in chat:${record.chatId}, so pass that chat, or only one of --item and --chat. Nothing was sent.`
-      )
-    }
+  if (chat === undefined) {
+    return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
   }
-  if (sendersOwn) {
-    // The status is refused while the chat it names waits on an answer, so that chat goes along.
-    return record.ownerBotId === bot.id ? chat : undefined
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  if (!namesItemChat(runtime, chat, record.chatId)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Item ${record.number} is in chat:${record.chatId}, so pass that chat, or only one of --item and --chat. Nothing was sent.`
+    )
   }
-  return chat !== undefined || (await botChatTakingMail(runtime, bot, record.chatId))
-    ? record.chatId
-    : undefined
+  return record.chatId
 }
 
 function namesItemChat(runtime: OrcaRuntimeService, chat: string, itemChatId: string): boolean {

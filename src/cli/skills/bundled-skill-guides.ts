@@ -1817,7 +1817,7 @@ const ORCA_CLI_TAKEOVER_REFERENCE_MARKDOWN = [
   "  ```",
   "  When your owner's message `@`-mentions another bot, choose `question` or `handoff` from their words.",
   "- **Answer waiting mail**: reply to its message (`ORCA orchestration reply --id <msg> --body-file <file>`); you can reply to the same message id again with a later result. Answer only what it asks; never send acknowledgements or thanks; write plain sentences with normal spacing.",
-  "- **Mail about an item**: pass `--item <n>` only for the recipient's item it is about; it lands in the chat that owns item `n` (your own included), or the Home Chat once that chat is gone. `--chat` beside it must be that same chat.",
+  "- **Mail about an item**: pass `--item <n>` only for the recipient's item it is about; it lands in the chat that owns item `n` (your own included), or the Home Chat once that chat is gone. `--chat` beside it goes with a `question` or `handoff` only, and must be that same chat.",
   "- **Status never wakes**:",
   "  - Put where your work stands on your item (`ORCA bot item comment <n> --text '...'`) or task (worker); read another bot's status with `ORCA bot item show <n>`.",
   "  - A `--type status` send to a bot with `--item <n>` is recorded on item `n` instead of waking it (an older Orca still delivers it as mail).",
