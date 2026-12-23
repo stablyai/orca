@@ -18,7 +18,7 @@ import {
 } from '../math/mobile-markdown-math-nodes'
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
-import { boundLinkifyUrls, keepUrlUnderscores } from './markdown-linkify-prose-boundary'
+import { boundLinkifyUrls, bordersUrl, keepUrlSuffix } from './markdown-linkify-prose-boundary'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
@@ -74,9 +74,7 @@ function phrasing(
     const token = tokens[index]!
     index += 1
     if (token.type === 'text') {
-      const linkEnd = tokens[index - 2]?.markup.startsWith('_') ? index - 3 : index - 2
-      const link = tokens[linkEnd]?.markup === 'linkify' ? nodes.at(-1) : undefined
-      pushText(nodes, keepUrlUnderscores(link, token.content))
+      pushText(nodes, keepUrlSuffix(tokens, index - 1, nodes.at(-1), token.content))
     } else if (token.type === 'softbreak') {
       pushText(nodes, '\n')
     } else if (token.type === 'hardbreak') {
@@ -99,13 +97,13 @@ function phrasing(
       const label = String(token.meta?.label ?? '')
       nodes.push({ type: 'footnoteReference', identifier: label, label })
     } else if (token.nesting === 1) {
-      const startsInUrl = tokens[index]?.markup === 'linkify'
+      const startsInUrl = token.markup.startsWith('_') && bordersUrl(tokens, index, 1)
       const inner = phrasing(tokens, index, token.type.replace(/_open$/, '_close'))
       index = inner.next + 1
       const previous = nodes.at(-1)
       const before = previous?.type === 'text' ? previous.value.slice(-1) : ''
-      const after = tokens[index]?.type === 'text' ? (tokens[index]?.content[0] ?? '') : ''
-      const endsInUrl = tokens[inner.next - 1]?.markup === 'linkify'
+      const next = tokens[index]
+      const after = next?.type === 'text' ? next.content : ''
       if (token.type === 'link_open') {
         nodes.push({
           type: 'link',
@@ -115,8 +113,10 @@ function phrasing(
       } else if (
         // Keep underscore emphasis literal beside path separators so a/__tests__/x.ts remains whole/tappable.
         token.markup.startsWith('_') &&
-        (!startsInUrl || (/[\\/]/.test(before) && PATH_FLANK.test(after))) &&
-        (PATH_FLANK.test(before) || (!(after === '_' && endsInUrl) && PATH_FLANK.test(after)))
+        (!startsInUrl || (/[\\/]/.test(before) && /^_*[a-zA-Z0-9\\/]/.test(after))) &&
+        (PATH_FLANK.test(before) ||
+          (!(after[0] === '_' && bordersUrl(tokens, inner.next - 1, -1)) &&
+            PATH_FLANK.test(after[0] ?? '')))
       ) {
         pushText(nodes, token.markup)
         for (const child of inner.nodes) {
@@ -128,7 +128,7 @@ function phrasing(
             pushText(nodes, literal)
           }
         }
-        pushText(nodes, keepUrlUnderscores(endsInUrl ? nodes.at(-1) : undefined, token.markup))
+        pushText(nodes, keepUrlSuffix(tokens, inner.next, nodes.at(-1), token.markup))
       } else if (token.type === 'strong_open') {
         nodes.push({ type: 'strong', children: inner.nodes })
       } else if (token.type === 'em_open') {

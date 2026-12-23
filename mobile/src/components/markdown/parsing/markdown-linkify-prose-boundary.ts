@@ -1,5 +1,6 @@
 import type { PhrasingContent } from 'mdast'
 import type MarkdownIt from 'markdown-it'
+import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import {
   findProseUrlEnd,
   splitAtProseUrlTerminators
@@ -7,6 +8,8 @@ import {
 
 type Linkify = MarkdownIt['linkify']
 type Link = NonNullable<ReturnType<Linkify['matchAtStart']>>
+
+const MAX_URL_MARKERS = 64
 
 function trimWebLink(link: Link): Link | null {
   const { raw } = link
@@ -16,7 +19,7 @@ function trimWebLink(link: Link): Link | null {
   let end = raw.length
   while (end && '?!.,:*_~'.includes(raw[end - 1])) {
     // Long punctuation runs would leave thousands of emphasis tokens for markdown-it to parse.
-    if (raw.length - end === 64) {
+    if (raw.length - end === MAX_URL_MARKERS) {
       return link
     }
     end--
@@ -44,13 +47,37 @@ function trimWebLink(link: Link): Link | null {
   }
 }
 
+// markdown-it leaves empty text between nested underscore markers.
+export function bordersUrl(tokens: readonly Token[], index: number, step: -1 | 1): boolean {
+  let token = tokens[index]
+  let remaining = MAX_URL_MARKERS
+  while (
+    remaining-- > 0 &&
+    token &&
+    ((token.type === 'text' && !token.content) ||
+      (token.nesting === step && token.markup.startsWith('_')))
+  ) {
+    index += step
+    token = tokens[index]
+  }
+  return token?.markup === 'linkify'
+}
+
 // Once Markdown has paired emphasis, leftover underscores belong to the URL.
-export function keepUrlUnderscores(previous: PhrasingContent | undefined, text: string): string {
-  const link =
-    previous?.type === 'emphasis' || previous?.type === 'strong'
-      ? previous.children.at(-1)
-      : previous
-  if (text[0] !== '_' || link?.type !== 'link' || !/^https?:\/\//i.test(link.url)) {
+export function keepUrlSuffix(
+  tokens: readonly Token[],
+  end: number,
+  previous: PhrasingContent | undefined,
+  text: string
+): string {
+  if (text[0] !== '_' || !bordersUrl(tokens, end - 1, -1)) {
+    return text
+  }
+  let link = previous
+  while (link?.type === 'emphasis' || link?.type === 'strong') {
+    link = link.children.at(-1)
+  }
+  if (link?.type !== 'link' || !/^https?:\/\//i.test(link.url)) {
     return text
   }
   const label = link.children[0]
