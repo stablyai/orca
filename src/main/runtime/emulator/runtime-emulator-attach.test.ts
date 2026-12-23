@@ -23,6 +23,13 @@ const sim = vi.hoisted(() => ({
 vi.mock('../../emulator/simctl-simulator-devices', async (importOriginal) => ({
   ...(await importOriginal<typeof SimctlSimulatorDevices>()),
   resolveSimulatorUdid: async (device: string) => device,
+  listSimulatorDevices: async () =>
+    ['SIM-A', 'SIM-B', 'SIM-C'].map((udid) => ({
+      udid,
+      name: udid,
+      state: sim.booted.has(udid) ? 'Booted' : 'Shutdown',
+      runtime: 'iOS'
+    })),
   ensureSimulatorBooted: async (udid: string) => {
     if (sim.booted.has(udid)) {
       return false
@@ -314,6 +321,17 @@ describe('an exclusive emulator attach', () => {
     expect(sim.stoppedHelpers).toEqual([])
   })
 
+  it('takes over a simulator that was shut down outside Orca', async () => {
+    const { attach, bridge } = iosHost(['SIM-A'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    sim.booted.delete('SIM-A')
+
+    await attach.attach({ worktree: 'wt2', device: 'SIM-A', exclusive: true })
+
+    expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe('SIM-A')
+    expect(bridge.getActiveForWorktree('wt1')).toBeNull()
+  })
+
   it('lets only one of two workspaces have a simulator both attached while it booted', async () => {
     const bootPolled = Promise.withResolvers<void>()
     const { attach, bridge } = iosHost([])
@@ -326,9 +344,12 @@ describe('an exclusive emulator attach', () => {
     )
     await vi.waitFor(() => expect(sim.booted.has('SIM-A')).toBe(true))
     bootPolled.resolve()
-    const outcomes = (await attaches).map((result) => result.status)
+    const results = await attaches
 
-    expect(outcomes.sort()).toEqual(['fulfilled', 'rejected'])
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'emulator_device_in_use' }
+    })
     expect(await bridge.listActiveSessions()).toHaveLength(1)
     expect(sim.poweredOff).toEqual([])
   })

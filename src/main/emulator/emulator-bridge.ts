@@ -309,7 +309,7 @@ export class EmulatorBridge {
     )
   }
 
-  private async resolveTargetUdid(
+  async resolveTargetUdid(
     opts?: EmulatorTargetOpts
   ): Promise<{ backend: EmulatorBackend; udid: string }> {
     const { backend, device } = await this.resolveTarget(opts)

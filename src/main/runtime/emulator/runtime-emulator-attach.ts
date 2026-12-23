@@ -1,5 +1,9 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
-import { assertDeviceNotInUse, deviceInUseError } from '../../emulator/emulator-device-occupancy'
+import {
+  assertDeviceNotInUse,
+  deviceInUseError,
+  isDeviceInUseError
+} from '../../emulator/emulator-device-occupancy'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
@@ -201,14 +205,14 @@ export class RuntimeEmulatorAttach {
           notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
+        if (params.exclusive) {
+          await assertDeviceNotInUse(bridge, worktreeId, device)
+          assertCurrent()
+        }
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
         if (!params.device && switching && !ofBackend(switching)) {
           throw otherBackendError(switching.backend)
-        }
-        if (params.exclusive) {
-          await assertDeviceNotInUse(bridge, worktreeId, device)
-          assertCurrent()
         }
         await bridge.stopActiveForSwitch(worktreeId)
         assertCurrent()
@@ -234,7 +238,9 @@ export class RuntimeEmulatorAttach {
           throw deviceInUseError(info.deviceUdid)
         }
       } catch (error) {
-        await lease.release({ cleanupIfUnused: true }).catch(() => {})
+        // A device refused here belongs to its holder, so this attach must not request its shutdown.
+        const cleanupIfUnused = !isDeviceInUseError(error)
+        await lease.release({ cleanupIfUnused }).catch(() => {})
         if (error instanceof Error && error.message === 'selector_not_found') {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
