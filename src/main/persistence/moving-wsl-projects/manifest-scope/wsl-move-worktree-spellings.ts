@@ -176,12 +176,10 @@ function renameTabReferences(
       group.recentTabIds = [...new Set(group.recentTabIds.map(rename))]
     }
   }
-  const active = session.activeTabIdByWorktree?.[worktreeId]
-  if (active) {
-    session.activeTabIdByWorktree = {
-      ...session.activeTabIdByWorktree,
-      [worktreeId]: rename(active)
-    }
+  const activeTabs = session.activeTabIdByWorktree
+  const active = activeTabs?.[worktreeId]
+  if (activeTabs && active) {
+    activeTabs[worktreeId] = rename(active)
   }
 }
 
