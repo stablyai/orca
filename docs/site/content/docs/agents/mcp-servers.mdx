@@ -60,7 +60,9 @@ for host in laptop build-box; do
 done
 ```
 
-Keys come only from a file or standard input: `orca mcp add --file server.json`, or `--file -`, with an `mcpServers` block. The commands never print their values. An argument that may hold a key is hidden whole, and the answer says which one, so read that one in your file. To edit a server or sign in to it, use Settings.
+Keys come only from a file or standard input: `orca mcp add --file server.json`, or `--file -`, with an `mcpServers` block. The commands never print the values of headers and environment variables. To edit a server or sign in to it, use Settings.
+
+Orca hides an argument that looks like a key, and says which one it hid, so read that one in your file. A key in a form Orca doesn't know is shown in the answer. The safe way to give a key is as an environment value or a header, from a file or standard input.
 
 ## Sign in once
 
