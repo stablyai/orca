@@ -1,6 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, resolve } from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { isOrcaClaudeChat } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import type { ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
@@ -36,41 +37,60 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
   }
 }
 
+type RefreshCheck = { waiting: Set<() => void>; retry?: NodeJS.Timeout }
+
+const checks = new Map<string, RefreshCheck | null>()
+let batch: Promise<void> | undefined
+
 function waitForRelease(child: ProviderChild, lock: string): Promise<void> {
+  const active = checks.get(lock)
+  if (active === null) {
+    return Promise.resolve()
+  }
+  const check: RefreshCheck = active ?? { waiting: new Set() }
   return new Promise((done) => {
-    const start = performance.now()
-    let finished = false
-    let retry: NodeJS.Timeout | undefined
-    let timeout = setTimeout(finish, 250)
+    const timeout = setTimeout(finish, CLAUDE_REFRESH_WAIT_MS)
     function finish(): void {
-      finished = true
       clearTimeout(timeout)
-      clearTimeout(retry)
       child.off('exit', finish)
+      check.waiting.delete(finish)
+      if (!check.waiting.size && check.retry) {
+        clearTimeout(check.retry)
+        checks.delete(lock)
+      }
       done()
     }
-    async function check(): Promise<void> {
-      const stat = await lstat(lock).catch(() => undefined)
-      if (finished) {
-        return
-      }
-      const elapsed = performance.now() - start
-      if (
-        !stat ||
-        !(stat.isDirectory() || stat.isFile()) ||
-        Date.now() - stat.mtimeMs >= 60_000 ||
-        elapsed >= (retry ? CLAUDE_REFRESH_WAIT_MS : 250)
-      ) {
-        finish()
-        return
-      }
-      if (!retry) {
-        clearTimeout(timeout)
-        timeout = setTimeout(finish, CLAUDE_REFRESH_WAIT_MS - elapsed)
-      }
-      retry = setTimeout(() => void check(), 100)
-    }
     child.once('exit', finish)
-    void check()
+    check.waiting.add(finish)
+    if (!active || check.retry) {
+      checks.set(lock, check)
+      void poll(lock, check)
+    }
   })
+}
+
+async function poll(lock: string, check: RefreshCheck): Promise<void> {
+  clearTimeout(check.retry)
+  check.retry = undefined
+  // A timeout releases the children, but cannot cancel the filesystem operation.
+  const deadline = performance.now() + 250
+  const timeout = setTimeout(() => {
+    checks.set(lock, null)
+    check.waiting.forEach((finish) => finish())
+  }, 250)
+  const stat = await lstat(lock).catch(() => undefined)
+  clearTimeout(timeout)
+  const held = stat && (stat.isDirectory() || stat.isFile()) && Date.now() - stat.mtimeMs < 60_000
+  if (check.waiting.size && held && performance.now() < deadline) {
+    check.retry = setTimeout(() => void poll(lock, check), 100)
+    return
+  }
+  checks.delete(lock)
+  // Let folders that answered together request the same process snapshot.
+  if (checks.size || batch) {
+    await (batch ??= nextTurn().finally(() => {
+      batch = undefined
+    }))
+  }
+  check.waiting.forEach((finish) => finish())
 }

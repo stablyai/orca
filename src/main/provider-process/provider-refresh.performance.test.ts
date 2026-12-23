@@ -27,7 +27,7 @@ it.skipIf(process.platform === 'win32')(
         '-o',
         ownerExecutable
       ])
-      for (const mode of ['other', 'claude', 'saving']) {
+      for (const mode of ['codex', 'claude', 'saving']) {
         const saving = mode === 'saving'
         if (saving) {
           await mkdir(join(dir, '.oauth_refresh.lock'))
@@ -42,42 +42,48 @@ it.skipIf(process.platform === 'win32')(
           fs.rmdirSync('.oauth_refresh.lock')
         }, 300)
       `
-        const managed = spawnManagedProviderProcess(
-          { command: process.execPath, args: ['-e', script], cwd: dir },
-          {
-            site: 'provider-stop',
-            ownerExecutable,
-            policy: claudeChildClosePolicy,
-            inheritedEnv: {
-              HOME: dir,
-              CLAUDE_CONFIG_DIR: '.',
-              ...(mode === 'other' ? {} : { CLAUDE_CODE_ENTRYPOINT: 'orca' })
+        const batch = Array.from({ length: saving ? 1 : 30 }, () => {
+          const managed = spawnManagedProviderProcess(
+            { command: process.execPath, args: ['-e', script], cwd: dir },
+            {
+              site: 'provider-stop',
+              ownerExecutable,
+              policy: claudeChildClosePolicy,
+              inheritedEnv: {
+                HOME: dir,
+                CLAUDE_CONFIG_DIR: '.',
+                ...(mode === 'codex' ? {} : { CLAUDE_CODE_ENTRYPOINT: 'orca' })
+              }
             }
-          }
-        )
-        try {
-          await once(managed.child.stdout, 'data')
+          )
+          const ready = once(managed.child.stdout, 'data')
           const tree = createClaudeChildTreeReaper(managed.child, {
             site: 'provider-stop',
             supervised: true
           })
+          return { ready, close: () => managed.close(tree) }
+        })
+        try {
+          await Promise.all(batch.map(({ ready }) => ready))
           const scans = vi.mocked(readFreshProcessTable).mockClear()
           term.mockClear()
-          const closing = managed.close(tree)
-          if (mode === 'other') {
+          const closing = batch.map(({ close }) => close())
+          if (mode === 'codex') {
             expect(readFreshProcessTable).not.toHaveBeenCalled()
             await Promise.resolve()
             expect(readFreshProcessTable).toHaveBeenCalledTimes(1)
           }
-          const [result] = await Promise.all([closing, managed.close(tree)])
-          expect(result.root).toBe('exited')
+          const results = await Promise.all([...closing, batch[0].close()])
+          for (const result of results) {
+            expect(result.root).toBe('exited')
+          }
           const stop = term.mock.invocationCallOrder[0]
           expect(scans.mock.invocationCallOrder.filter((order) => order < stop)).toHaveLength(1)
           if (saving) {
             expect(await readFile(join(dir, 'login'), 'utf8')).toBe('renewed')
           }
         } finally {
-          await managed.close()
+          await Promise.all(batch.map(({ close }) => close()))
         }
       }
     } finally {
