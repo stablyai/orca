@@ -12,7 +12,7 @@ import {
   JobTrace,
   MergeMr,
   MergeRequestsList,
-  RepoSelector,
+  RepoReadWithWslWake,
   ResolveMRDiscussion,
   RetryJob,
   UpdateIssue,
@@ -37,7 +37,8 @@ export const GITLAB_METHODS = [
         params.page,
         params.perPage,
         params.query,
-        params.involvement
+        params.involvement,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
@@ -51,7 +52,8 @@ export const GITLAB_METHODS = [
         params.state,
         params.page,
         params.perPage,
-        params.query
+        params.query,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({
@@ -66,7 +68,10 @@ export const GITLAB_METHODS = [
         normalized.state,
         normalized.assignee,
         normalized.limit,
-        normalized.page
+        normalized.page,
+        // Raw, so the runtime command can reject an oversized query.
+        params.query,
+        params.wakeWslDistro === true
       )
     }
   }),
@@ -74,8 +79,9 @@ export const GITLAB_METHODS = [
     name: 'gitlab.todos',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoTodos(params.repo)
+    params: RepoReadWithWslWake,
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoTodos(params.repo, params.wakeWslDistro === true)
   }),
   defineMethod({
     name: 'gitlab.diagnoseAuth',
@@ -95,15 +101,17 @@ export const GITLAB_METHODS = [
     name: 'gitlab.listLabels',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoLabels(params.repo)
+    params: RepoReadWithWslWake,
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoLabels(params.repo, params.wakeWslDistro)
   }),
   defineMethod({
     name: 'gitlab.listAssignableUsers',
     permission: 'workspace',
     share: 'not-shared',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listGitLabRepoAssignableUsers(params.repo)
+    params: RepoReadWithWslWake,
+    handler: async (params, { runtime }) =>
+      runtime.listGitLabRepoAssignableUsers(params.repo, params.wakeWslDistro)
   }),
   defineMethod({
     name: 'gitlab.createIssue',
@@ -230,7 +238,8 @@ export const GITLAB_METHODS = [
         params.type,
         params.projectRef,
         params.includeReviewDetails,
-        params.markViewerComments
+        params.markViewerComments,
+        params.wakeWslDistro === true
       )
   }),
   defineMethod({

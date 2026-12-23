@@ -19,7 +19,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import {
   forgetLegacyRelayTarget,
   stopLegacyRelayBridge
-} from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-registry'
+} from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
 
 export async function disconnectRegisteredSshTarget(targetId: string): Promise<void> {
   invalidateConnectAttempt(targetId)
@@ -29,20 +29,24 @@ export async function disconnectRegisteredSshTarget(targetId: string): Promise<v
 
 export async function removeRegisteredSshTarget(
   targetId: string,
-  prepare?: () => Promise<void>
-): Promise<void> {
+  prepare?: () => Promise<undefined | (() => string[])>
+): Promise<string[]> {
   const store = getSshTargetRegistryStore()
   if (!store) {
-    return
+    return []
   }
   // A prepare step shares this lifecycle turn with the delete, so it must run before connect cancellation.
   if (!prepare) {
     invalidateConnectAttempt(targetId)
     clearSshHostServerStatus(targetId)
   }
-  await runTargetLifecycle(targetId, async () => {
+  const failedIds = await runTargetLifecycle(targetId, async () => {
+    const remainingProjects = prepare && (await prepare())
     if (prepare) {
-      await prepare()
+      const pending = remainingProjects?.()
+      if (pending?.length) {
+        return pending
+      }
       invalidateConnectAttempt(targetId)
       clearSshHostServerStatus(targetId)
     }
@@ -51,6 +55,11 @@ export async function removeRegisteredSshTarget(
     } catch (err) {
       // Failed disconnect must not leave removed targets and their leases registered.
       console.warn(`[ssh] Failed to disconnect removed target ${targetId}: ${errorMessage(err)}`)
+    }
+    // Another window may have added a project while the transport closed.
+    const added = remainingProjects?.()
+    if (added?.length) {
+      return added
     }
     persistedStore?.removeSshRemotePtyLeases(targetId)
     forgetLegacyRelayTarget(targetId)
@@ -63,11 +72,16 @@ export async function removeRegisteredSshTarget(
         `[ssh] Failed to clear browser partitions for removed target ${targetId}: ${errorMessage(error)}`
       )
     }
+    return []
   })
+  if (failedIds.length > 0) {
+    return failedIds
+  }
   // Every removal (Settings, CLI, paired client, a recipe VM's cleanup) ends here: the window
   // drops the target's live state, and its rename must not outlive it.
   broadcastSshTargetRemoved(targetId)
   dropRemovedSshTargetDisplayLabel(targetId)
+  return []
 }
 
 function dropRemovedSshTargetDisplayLabel(targetId: string): void {

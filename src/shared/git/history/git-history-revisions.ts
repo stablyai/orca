@@ -3,7 +3,7 @@ import { gitHistoryRefFromFullName } from './git-history-log-parser'
 
 export function isGitHistoryRefName(name: string): boolean {
   return (
-    /^refs\/(heads|remotes|tags)\/[^\s~^:?*[\\]+$/.test(name) &&
+    /^refs\/(heads|remotes|tags)\/[^~^:?*[\\]+$/.test(name) &&
     [...name].every((character) => character.charCodeAt(0) > 32 && character.charCodeAt(0) !== 127)
   )
 }

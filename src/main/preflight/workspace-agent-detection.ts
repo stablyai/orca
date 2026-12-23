@@ -36,12 +36,15 @@ import {
 } from '../runtime/workspaces/catalog/worktree-launch-host-repo'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import {
-  detectInstalledAgents,
   detectInstalledAgentsWithShellPathHydration,
   refreshShellPathAndDetectAgents,
   type RefreshAgentsResult
 } from './agent-detection'
-import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
+import {
+  beginExplicitNativeAgentRefresh,
+  recordExplicitNativeAgentRefresh,
+  revalidateNativeAgentsInBackground
+} from './background-agent-revalidation'
 import {
   agentCommandOverrideDetectionOptions,
   type InstalledAgentDetectionOptions
@@ -210,17 +213,6 @@ export async function assertAgentDetectionHostRunning(host: AgentDetectionHost):
   }
 }
 
-function haveSameDetectedAgents(
-  previous: readonly string[] | undefined,
-  next: readonly string[]
-): boolean {
-  if (!previous || previous.length !== next.length) {
-    return false
-  }
-  const previousSet = new Set(previous)
-  return previousSet.size === next.length && next.every((agent) => previousSet.has(agent))
-}
-
 export async function refreshAgentsOnHost(
   host: AgentDetectionHost,
   options?: InstalledAgentDetectionOptions,
@@ -232,51 +224,28 @@ export async function refreshAgentsOnHost(
   }
   const wsl = getPreflightWslTarget(host.context)
   if (background) {
-    // Background revalidation stays cheap while unchanged; only an actual inventory change retires/notifies host caches.
-    const result = wsl
-      ? {
-          agents: await detectInstalledAgents(host.context, {
-            ...options,
-            refreshWslGuestEnv: true
-          }),
-          addedPathSegments: [],
-          shellHydrationOk: true,
-          pathSource: 'sync_seed_only' as const,
-          pathFailureReason: 'none' as const
-        }
-      : process.platform === 'win32'
-        ? await (async (): Promise<RefreshAgentsResult> => {
-            await refreshAgentCommandSearchPath(true, host.context)
-            return {
-              agents: await detectInstalledAgents(host.context, options),
-              addedPathSegments: [],
-              shellHydrationOk: true,
-              pathSource: 'sync_seed_only',
-              pathFailureReason: 'none'
-            }
-          })()
-        : await refreshShellPathAndDetectAgents(host.context, options, 'if-idle')
-    if (
-      !result.shellHydrationOk &&
-      background.previousAgents.some((agent) => !result.agents.includes(agent))
-    ) {
-      throw new Error(`Background shell hydration failed (${result.pathFailureReason})`)
+    if (wsl) {
+      // Passive revalidation skips wsl.exe login/lookup probes; explicit Refresh still re-probes the guest.
+      return {
+        agents: [...background.previousAgents],
+        addedPathSegments: [],
+        shellHydrationOk: true,
+        pathSource: 'sync_seed_only',
+        pathFailureReason: 'none'
+      }
     }
-    if (haveSameDetectedAgents(background.previousAgents, result.agents)) {
-      return result
-    }
-    if (!wsl) {
-      await refreshAtRestCommandContext(() => captureHostShellEnvironment())
-    }
-    notifyAgentsRefreshedOnHost(false)
-    return result
+    return revalidateNativeAgentsInBackground(host.context, options, background.previousAgents)
   }
   const refresh = async (): Promise<RefreshAgentsResult> => {
+    const generation = !wsl ? beginExplicitNativeAgentRefresh() : 0
     const detect = () =>
       options
         ? refreshShellPathAndDetectAgents(host.context, options)
         : refreshShellPathAndDetectAgents(host.context)
     const result = wsl ? await detect() : await captureHostShellEnvironment(detect)
+    if (!wsl) {
+      recordExplicitNativeAgentRefresh(generation, options, result)
+    }
     notifyAgentsRefreshedOnHost(userInitiated && !wsl)
     return result
   }

@@ -25,7 +25,9 @@ describe('useChangeScopeSync', () => {
     let resolveRetry: (value: GitBranchChangeEntry[]) => void = () => {}
     const loadCommitFiles = vi
       .fn<(item: GitHistoryItem) => Promise<GitBranchChangeEntry[]>>()
-      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(
+        new Error("Error invoking remote method 'git:commitCompare': Error: offline")
+      )
       .mockImplementationOnce(
         () =>
           new Promise((resolve) => {

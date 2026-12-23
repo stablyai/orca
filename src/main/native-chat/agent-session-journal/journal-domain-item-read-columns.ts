@@ -123,9 +123,10 @@ export const JOURNAL_DOMAIN_ITEM_COLUMNS = [
 export function journalDomainItemColumns(
   item: AgentJournalRenderItem,
   payload: string,
-  displayed = item
+  displayed = item,
+  payloadSource?: 'serializedItem'
 ) {
-  const metadata = journalDomainHistoryMetadata(item, payload, displayed)
+  const metadata = journalDomainHistoryMetadata(item, payload, displayed, payloadSource)
   const [, commandEntry, , assistantProse, turnScopeKind] = journalItemStatusMetadata(item)
   const turn = readAgentJournalTurn(item.body)
   const identity = parseAgentJournalItemKey(item.itemId)

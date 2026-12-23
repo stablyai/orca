@@ -1,5 +1,9 @@
 /** Restrict every forwarded browser selector to the host-approved workspace; never widen into desktop worktrees. */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { BrowserError } from '../../browser/browser-error'
 import {
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
@@ -8,7 +12,11 @@ import {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 /** The SSH host a bridged command came from, so its tabs can say who is driving them. */
-export type RemoteCliBrowserController = { targetId: string; hostLabel: string }
+export type RemoteCliBrowserController = {
+  targetId: string
+  hostLabel: string
+  environmentId?: string
+}
 
 type RemoteCliBrowserScope = {
   workspaceId: string
@@ -95,15 +103,28 @@ export function assertRemoteCliBrowserAccess(webContentsId?: number): void {
   captureRemoteCliBrowserRevocation()(webContentsId)
 }
 
+/** Check access before placement, then forward both lifetimes through any remaining waits. */
+export function checkedBrowserCommandSignal(signal?: AbortSignal): AbortSignal | undefined {
+  assertRemoteCliBrowserAccess()
+  signal?.throwIfAborted()
+  const revoked = scope.getStore()?.revoked
+  return revoked && signal ? AbortSignal.any([revoked, signal]) : (revoked ?? signal)
+}
+
 export function resolveRemoteCliBrowserScopeSelector(
   selector: string
-): Promise<{ id: string }> | null {
+): Promise<{ id: string; hostId?: ExecutionHostId }> | null {
   const active = scope.getStore()
   if (!active) {
     return null
   }
   if (selector === `id:${active.workspaceId}`) {
-    return Promise.resolve({ id: active.workspaceId })
+    return Promise.resolve({
+      id: active.workspaceId,
+      ...(active.controller?.environmentId
+        ? { hostId: toRuntimeExecutionHostId(active.controller.environmentId) }
+        : {})
+    })
   }
   return Promise.reject(
     new BrowserError(
