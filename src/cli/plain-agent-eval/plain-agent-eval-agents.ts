@@ -21,7 +21,7 @@ export function agentArgs(agent: EvalAgent, prompt: string, model: string | unde
         '--strict-mcp-config',
         // These reach the real sessions, worktrees and schedules of this computer.
         '--disallowedTools',
-        'SendMessage,ListAgents,EnterWorktree,ExitWorktree,CronCreate,ScheduleWakeup,PushNotification,RemoteTrigger,Artifact,WebFetch,WebSearch'
+        'SendMessage,ListAgents,EnterWorktree,ExitWorktree,CronCreate,CronDelete,CronList,ScheduleWakeup,PushNotification,RemoteTrigger,Artifact,WebFetch,WebSearch'
       ]
     case 'codex':
       return [
