@@ -110,17 +110,11 @@ export function workerDockSummary(
       running++
     }
   }
-  // Beside open work, run failures and ended rows' failures follow its label; alone, they are it.
+  // Beside open work, run failures follow its label; alone, they are it.
   if (endedOnly) {
     failures += runFailures
   }
-  const endedBeside =
-    counted === identities
-      ? 0
-      : identities.filter(
-          (row) => row.ended && row.state === 'failed' && row.runFailures === undefined
-        ).length
-  const endedFailed = endedOnly ? 0 : endedBeside + runFailures
+  const endedFailed = endedOnly ? 0 : runFailures
   // Every listed row, for the all-failed check and whether anything is shown at all.
   const total = counted.length
   const commands = total - workers - subagents

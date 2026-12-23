@@ -24,6 +24,8 @@ export type LiveRailWorkflow = {
   waiting: boolean
   /** Its running row, which keeps the Stop it has as a task; null once it ended. */
   task: LiveRailTask | null
+  /** The run is over; one that only lost contact is not. */
+  ended: boolean
 }
 
 export type LiveRailWork = {
@@ -91,7 +93,8 @@ function pill(kind: LiveRailPillKind, count: number, fields: Partial<LiveRailPil
 export function liveRailOnlyEndedWorkflows(work: LiveRailWork): boolean {
   return (
     work.workflows.length > 0 &&
-    work.workflows.every((workflow) => workflow.run.state !== 'running') &&
+    work.workflows.every((workflow) => workflow.ended) &&
+    !work.plan?.tasks.some((task) => task.status !== 'completed') &&
     !work.tasks.length &&
     !work.unlisted &&
     !work.workers.length
@@ -123,8 +126,9 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   }
   if (work.workflows.length) {
     const running = work.workflows.filter((workflow) => workflow.run.state === 'running')
-    // While one runs the pill speaks for the running ones; ended runs add only their failures.
-    const shown = running.length ? running : work.workflows
+    // While one is open the pill speaks for the open ones; ended runs add only their failures.
+    const open = work.workflows.filter((workflow) => !workflow.ended)
+    const shown = open.length ? open : work.workflows
     pills.push(
       pill('workflows', shown.length, {
         words: 'kind',

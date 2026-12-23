@@ -242,7 +242,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     const workerDock = this.deps.readWorkerDockPresence?.(sessionId)
     const all = (session && this.readChildWork(sessionId)) ?? []
     const views = structuredRunningChildWork(all)
-    // Settled records stay until the next user send, so an ended run is readable that long.
+    // Settled records stay until the next accepted send, so an ended run is readable that long.
     const listed = new Set(views.map((view) => view.id))
     // Capped: an unattended chat can end runs for hours without a send to retire them.
     const finishedRuns = all

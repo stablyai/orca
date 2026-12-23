@@ -269,6 +269,7 @@ function workflowRuns(
             error: run.state === 'failed' ? (view.lastMessage ?? null) : null,
             startedAt: view.firstObservedAt,
             waiting: task?.row.displayState === 'waiting',
+            ended: view.membership === 'settled',
             task
           }
         ]
