@@ -7,11 +7,9 @@
 4 src/renderer/src/components/floating-terminal/workspace/floating-workspace-terminal-actions.ts
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts
 4 src/renderer/src/components/sidebar/workspace-card/activity/worktree-card-send-target-inputs.ts
-4 src/renderer/src/components/sidebar/worktree-list/listing/use-agent-send-target.ts
 1 src/renderer/src/components/status-bar/workspace-storage/decisions/workspace-space-decision-inputs.ts
 2 src/renderer/src/components/tab-bar/terminal-tabs/terminal-tab-activity-status.ts
 1 src/renderer/src/components/tab-group/workspace-model/useTabGroupWorkspaceModel.ts
-4 src/renderer/src/components/terminal-pane/render-health/recovery/terminal-recovery-ledger-test-store.ts
 3 src/renderer/src/components/worktree-jump/state/worktree-jump-palette-status-inputs.ts
 1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-coordinator.ts
 4 src/renderer/src/lib/workspace/persistence/session-write-subscriber.ts
@@ -24,7 +22,6 @@
 1 src/renderer/src/lib/workspace/persistence/workspace-session-view-routing.ts
 17 src/renderer/src/lib/workspace/persistence/workspace-session.ts
 1 src/renderer/src/runtime/browser/client-hosting/client-hosted-browser-row-state.ts
-13 src/renderer/src/runtime/browser/creation/testing/web-runtime-browser-creation-placement-test-rig.ts
 3 src/renderer/src/runtime/hosted-terminals/recovery/adoption/web-session-terminal-recovery-snapshot-validation.ts
 1 src/renderer/src/runtime/hosted-terminals/recovery/surfaces/web-session-terminal-orphan-recovery-surface.ts
 2 src/renderer/src/runtime/hosted-terminals/recovery/surfaces/web-session-terminal-orphan-topology.ts

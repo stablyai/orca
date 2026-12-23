@@ -1,4 +1,5 @@
 import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching'
+import { kittyReportsAllKeysAsEscapeCodes } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { isHangulJamoKeyText } from '../ime/hangul-jamo-key'
 import { getLayoutBaseCharacterForCode } from '../../../../lib/keyboard-layout/layout-base-character'
 import { isTerminalImeCandidateSelectionKeyEvent } from '../ime/terminal-ime-candidate-key-release-guard'
@@ -168,13 +169,13 @@ function isTerminalInterruptCKey(event: XtermBypassEvent): boolean {
   return event.code === 'KeyC' || event.keyCode === 67
 }
 
-function isPlainCtrlC(event: XtermBypassEvent): boolean {
+export function isPlainCtrlC(event: XtermBypassEvent): boolean {
   return (
-    isTerminalInterruptCKey(event) &&
     event.ctrlKey &&
     !event.metaKey &&
     !event.altKey &&
-    !event.shiftKey
+    !event.shiftKey &&
+    isTerminalInterruptCKey(event)
   )
 }
 
@@ -240,10 +241,35 @@ export function isMacNativeMenuChord(event: XtermBypassEvent): boolean {
   return MAC_NATIVE_MENU_CHORDS.some((binding) => keybindingMatchesInput(binding, event, 'darwin'))
 }
 
+/** xterm reports every keypad key as CSI-u, but the kitty protocol sends a key that types text as that text: leave it to the keypress (#49533). */
+export function isKittyNumpadTextKeydown(
+  event: XtermBypassEvent,
+  kittyKeyboardFlags: number
+): boolean {
+  return (
+    event.type === 'keydown' &&
+    kittyKeyboardFlags !== 0 &&
+    !kittyReportsAllKeysAsEscapeCodes(kittyKeyboardFlags) &&
+    event.code?.startsWith('Numpad') === true &&
+    event.key.length === 1 &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    // Composing and 229 keydowns belong to xterm's composition helper.
+    event.isComposing !== true &&
+    event.keyCode !== 229
+  )
+}
+
+type XtermKeyboardBypassOptions = XtermBypassOptions & {
+  /** Whether terminal.paste is bound to this chord; called only for Windows/Linux native paste chords. */
+  matchesPasteBinding: (event: XtermBypassEvent) => boolean
+}
+
 /** Bypass xterm encoding for native clipboard/menu handling or layout-aware text events. */
 export function shouldBypassXtermKeyboardEvent(
   event: XtermBypassEvent,
-  options: XtermBypassOptions
+  options: XtermKeyboardBypassOptions
 ): boolean {
   if (shouldBypassXtermForIosTextEdit(event, options.isIosWeb === true)) {
     return true
@@ -286,8 +312,9 @@ export function shouldBypassXtermKeyboardEvent(
     )
   }
 
-  // Windows/Linux: standard clipboard bindings bubble; Ctrl+C only bubbles
-  // with a selection (otherwise it's SIGINT and must reach the shell).
+  // Windows/Linux: copy chords bubble, Ctrl+C only with a selection (otherwise it's SIGINT).
+  // Native paste chords bubble only while bound to terminal.paste; unbound ones go to xterm,
+  // which in legacy mode encodes only Ctrl+V (Ctrl+Shift+V and Shift+Insert need Kitty mode).
   if (matchesClipboardBinding('Ctrl+Shift+C', event, 'linux')) {
     return true
   }
@@ -296,13 +323,10 @@ export function shouldBypassXtermKeyboardEvent(
   }
   if (
     matchesClipboardBinding('Ctrl+V', event, 'linux') ||
-    matchesClipboardBinding('Ctrl+Shift+V', event, 'linux')
+    matchesClipboardBinding('Ctrl+Shift+V', event, 'linux') ||
+    matchesClipboardBinding('Shift+Insert', event, 'linux')
   ) {
-    return true
+    return options.matchesPasteBinding(event)
   }
-  if (matchesClipboardBinding('Shift+Insert', event, 'linux')) {
-    return true
-  }
-
   return false
 }

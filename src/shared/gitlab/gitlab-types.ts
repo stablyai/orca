@@ -9,7 +9,8 @@ import type {
 import type { HostedReviewDecision } from '../source-control/hosted-review/hosted-review-contracts'
 
 // Why: flat owner/repo is inadequate — projects nest (`group/subgroup/project`) and self-hosted hosts must travel with the path for URL/glab targeting.
-export type GitLabProjectRef = { host: string; path: string }
+// `subfolder` is the instance's relative URL root: API paths omit it, web URLs need it.
+export type GitLabProjectRef = { host: string; path: string; subfolder?: string }
 
 // Retain GitLab-native opened state rather than ambiguously mapping to GitHub open.
 
@@ -78,6 +79,10 @@ export type MRComment = {
   threadId?: string
   /** Whether the discussion has been resolved. Only meaningful when threadId is set. */
   isResolved?: boolean
+  /** True when the note was placed on an older MR head, so `line` may not match the current code. */
+  isOutdated?: boolean
+  /** LEFT notes sit on removed lines, so `line` counts old-file lines. Absent for every other note. */
+  side?: 'LEFT' | 'RIGHT'
   line?: number
   startLine?: number
   /** True when GitLab marks the author as a bot. Mirrors GitHub PRComment.isBot. */
@@ -88,6 +93,9 @@ export type MRComment = {
 
 export type GitLabCommentResult = { ok: true; comment: MRComment } | { ok: false; error: string }
 export type GitLabDiscussionResolveResult = { ok: true } | { ok: false; error: string }
+
+/** `autoMerge`: GitLab will merge once the pipeline passes; the merge request is still open. */
+export type GitLabMergeMRResult = { ok: true; autoMerge?: true } | { ok: false; error: string }
 
 export type GitLabJobTraceResult = { ok: true; trace: string } | { ok: false; error: string }
 
@@ -174,6 +182,7 @@ export type GitLabWorkItem = {
   state: 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
   url: string
   labels: string[]
+  createdAt?: string
   updatedAt: string
   author: string | null
   branchName?: string

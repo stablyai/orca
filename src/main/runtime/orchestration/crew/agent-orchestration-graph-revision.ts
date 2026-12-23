@@ -39,10 +39,7 @@ export class AgentOrchestrationGraphRevision {
     this.dirty = true
   }
 
-  since(base: number | undefined): {
-    agentOrchestrationRevision: number
-    agentOrchestrationByPaneKey?: Contexts
-  } {
+  private refresh(): void {
     const currentTime = this.now()
     const inputs = this.readInputs?.(this.invalidate)
     if (
@@ -66,6 +63,19 @@ export class AgentOrchestrationGraphRevision {
       // Read again: the build consumes queued invalidations and may issue handles itself.
       this.builtFrom = this.readInputs?.(this.invalidate).revisions ?? []
     }
+  }
+
+  /** Current projection, rebuilding only when inputs moved or the clock TTL expired. */
+  current(): Contexts | undefined {
+    this.refresh()
+    return this.hasPublished ? this.published : undefined
+  }
+
+  since(base: number | undefined): {
+    agentOrchestrationRevision: number
+    agentOrchestrationByPaneKey?: Contexts
+  } {
+    this.refresh()
     return base === this.revision || !this.hasPublished
       ? { agentOrchestrationRevision: this.revision }
       : { agentOrchestrationRevision: this.revision, agentOrchestrationByPaneKey: this.published }

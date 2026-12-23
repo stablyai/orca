@@ -116,6 +116,10 @@ export class JsonlRpcPeer {
     return this.terminalError !== undefined
   }
 
+  get requestIdPrefix(): string {
+    return this.idPrefix
+  }
+
   /** A process exit can precede the last bytes already written to stdout. */
   finishOnInputEnd(error: Error): void {
     this.inputEndError = error

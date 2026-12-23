@@ -28,7 +28,8 @@ import {
 } from './claude-background-task-memory'
 import {
   ClaudeBackgroundTaskRowWriter,
-  createClaudeBackgroundTaskTurnOpener
+  createClaudeBackgroundTaskTurnOpener,
+  wakeClaudeTaskNotification
 } from './claude-background-task-row-writer'
 import { observeClaudeBackgroundTaskStart } from './claude-background-task-start'
 import { observeOwnedClaudeBackgroundTaskRoster } from './claude-background-task-roster'
@@ -45,7 +46,8 @@ export type ClaudeBackgroundTaskRowsDeps = {
   taskInvocations?: ClaudeTaskInvocations
   rosteredByEarlierRun?: (taskId: string) => boolean
   /** Reopen provider-resumed turns before journaling output so the session reports working. */
-  openOutputTurn?: (frame: Record<string, unknown>, observedAt: number) => void
+  openOutputTurn?: (frame: Record<string, unknown>, observedAt: number, origin?: string) => void
+  resolveTaskNotificationOrigin?: (taskId: string, toolUseId?: string) => string | undefined
   /** The turn a row written now belongs to: the open one, else the conversation. */
   turnScope: () => AgentJournalTurnScope
   onPersistenceFailure?: (error: Error) => void
@@ -68,7 +70,11 @@ export class ClaudeBackgroundTaskRows {
   constructor(private readonly deps: ClaudeBackgroundTaskRowsDeps) {
     this.taskInvocations = deps.taskInvocations ?? new ClaudeTaskInvocations()
     this.now = deps.now ?? (() => Date.now())
-    this.openTurn = createClaudeBackgroundTaskTurnOpener(deps.openOutputTurn, this.taskInvocations)
+    this.openTurn = createClaudeBackgroundTaskTurnOpener(
+      deps.openOutputTurn,
+      this.taskInvocations,
+      deps.resolveTaskNotificationOrigin
+    )
     this.writer = new ClaudeBackgroundTaskRowWriter(
       deps.sink,
       deps.turnScope,
@@ -96,21 +102,15 @@ export class ClaudeBackgroundTaskRows {
     this.taskInvocations.observe(message)
     this.journaling = { frame: message, observedAt }
     // Claude wakes the lead for any task the lead launched, rowless subagents included; open that turn at the notification, once per frame.
-    const toolUseId =
-      message.subtype === 'task_notification' ? taskAliasId(message.tool_use_id) : undefined
-    const frameId = typeof message.uuid === 'string' ? message.uuid : undefined
-    if (
-      message.type === 'system' &&
-      toolUseId &&
-      this.deps.isForwardedParentTool(toolUseId) &&
-      !(frameId && this.wakeFrames.has(frameId))
-    ) {
-      if (frameId) {
-        this.wakeFrames.set(frameId, true)
-      }
-      const id = canonicalClaudeBackgroundTaskId(message, this.ids)
-      this.openTurn(this.journaling, true, id)()
-    }
+    wakeClaudeTaskNotification({
+      message,
+      ids: this.ids,
+      invocations: this.taskInvocations,
+      wakeFrames: this.wakeFrames,
+      isForwardedParentTool: this.deps.isForwardedParentTool,
+      open: (id, origin) => this.openTurn(this.journaling, true, id, undefined, origin)(),
+      resolveOrigin: this.deps.resolveTaskNotificationOrigin
+    })
     try {
       return this.observeFrame(message)
     } finally {
@@ -162,11 +162,11 @@ export class ClaudeBackgroundTaskRows {
     // A Monitor never opens a row, but one an earlier app opened still settles.
     const dropMonitor =
       selected?.invocation.monitor && !claudeMonitorRowOwnedBySelection(this.rows.get(id), selected)
-    if (selected?.invocation.excluded || dropMonitor) {
+    if (selected?.replayed || selected?.invocation.excluded || dropMonitor) {
       return true
     }
     if (selected?.current === false) {
-      if (message.subtype !== 'task_notification') {
+      if (message.subtype !== 'task_notification' || this.taskInvocations.rostered(id, selected)) {
         return true
       }
       const generation = this.ledgers.generations.next(id)

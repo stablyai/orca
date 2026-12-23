@@ -23,6 +23,8 @@ import {
   urlApprovalProgress
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { nativeChatReceiptCopy } from './native-chat-receipt-copy'
+import { mobileNativeChatApprovalSay } from '../../input/prompts/mobile-native-chat-approval-say'
+import { approvalJournalTitle } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -37,7 +39,11 @@ import {
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
 import { MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import { RECORD_SENTENCE_KEEP, recordSentenceParts } from './native-chat-record-sentence'
 import { MobileNativeChatUrlRequestReceipt } from '../../input/prompts/MobileNativeChatUrlRequest'
 
@@ -111,7 +117,7 @@ function ApprovalRecord({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const record = ownApprovalRecord(body)
+  const record = ownApprovalRecord(body, mobileNativeChatApprovalSay(t))
   const Icon = TONE_ICON[record.tone]
   const parts = recordSentenceParts(approvalSentence(t, record.sentence), {
     tool: record.tool,
@@ -127,7 +133,7 @@ function ApprovalRecord({
   const sentence = parts.map((part) => part.text).join('')
   const row = (
     <MobileNativeChatEventRow
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={preview ? `${sentence} · ${preview}` : sentence}
       timestamp={body.resolution.resolvedAt}
       disclosureKey={disclosureKey}
@@ -286,6 +292,7 @@ function PlanReceipt({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const say = mobileNativeChatApprovalSay(t)
   const { resolution } = body
   const device = nativeChatReceiptDevice(resolution, {
     current: t('chat.receipt.thisPhone', 'this phone'),
@@ -302,14 +309,14 @@ function PlanReceipt({
   return (
     <View style={styles.receipt}>
       <Text selectable={INLINE_TEXT_SELECTION} style={[text, styles.title]}>
-        {body.displayName ?? body.title}
+        {body.displayName ?? approvalJournalTitle(body, say)}
       </Text>
       {body.detail ? (
         <Text selectable={INLINE_TEXT_SELECTION} style={text} numberOfLines={3}>
           {body.detail}
         </Text>
       ) : null}
-      {nativeChatReceiptAnswers(body).map((answer) => (
+      {nativeChatReceiptAnswers(body, say).map((answer) => (
         <Text key={answer.key} selectable={INLINE_TEXT_SELECTION} style={text} numberOfLines={3}>
           {answer.answer ?? copy.unavailable}
         </Text>

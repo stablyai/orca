@@ -29,7 +29,7 @@ import {
   loadPostHogSdk,
   observeTeamPolicyConsentSync
 } from './posthog-transport'
-import { captureOptOutBeforeSdkOptOut } from './opt-out-capture'
+import { captureOptOutThenOptOutSdk } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import {
   resolveTrackedDashboardActive,
@@ -38,6 +38,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
+import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
@@ -64,6 +65,8 @@ let posthog: PostHog | null = null
 let sessionId: string | null = null
 let commonProps: events.CommonProps | null = null
 let shuttingDown = false
+// An accepted opt-out blocks new events at once, even while its save waits for the SDK to load.
+let optOutPending = false
 let storeRef: Store | null = null
 let stopObservingTeamCapabilities: (() => void) | null = null
 
@@ -166,6 +169,7 @@ export function isTelemetryEnabled(): boolean {
     IS_OFFICIAL_BUILD &&
     TELEMETRY_ENABLED &&
     !shuttingDown &&
+    !optOutPending &&
     (posthog ? !posthog.optedOut : postHogStart.isStartDeferred()) &&
     commonProps !== null &&
     storeRef !== null &&
@@ -184,15 +188,11 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
 
   const now = Date.now()
-  const sampleRate = telemetryEventSampleRate(
-    name,
-    props,
-    now,
-    (client) => storeRef?.getSettings().telemetry?.chatMessageSentDays?.[client]
-  )
+  const sampleRate = telemetryEventSampleRate(name, props, now, telemetrySettings)
   // Reject late IPC while the client flushes.
   if (
     shuttingDown ||
+    optOutPending ||
     (!posthog && !postHogStart.isStartDeferred()) ||
     !commonProps ||
     !storeRef ||
@@ -243,17 +243,17 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   ) {
     return false
   }
-  const mainOwnedProps =
+  const captureProps =
     name === 'app_opened'
-      ? { agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true }
+      ? mergeAppOpenedProps(result.props, settings, storeRef.getActivityBarPosition())
       : sampleRate < 1
-        ? { sample_rate: sampleRate }
-        : {}
+        ? { ...result.props, sample_rate: sampleRate }
+        : result.props
 
   if (name === 'native_chat_picker_item_accepted') {
     return rollUpPickerAccept(result.props, now, storeRef, track)
   }
-  enqueueCapture(name, { ...result.props, ...mainOwnedProps })
+  enqueueCapture(name, captureProps)
   noteTelemetryEventQueued(name, result.props, now, storeRef)
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
@@ -282,14 +282,21 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   if (!storeRef) {
     return
   }
-  // Start before consent changes: opt-out must flush held events and enqueue its own event first.
-  await startPostHogClient()
-  const settings = storeRef.getSettings()
-  // Deep-merge opt-in without clobbering installation identity or cohort.
-  storeRef.updateSettings(
-    { telemetry: telemetryWithOptIn(settings, optedIn) },
-    { notifyListeners: true }
-  )
+  optOutPending ||= !optedIn
+  try {
+    // Start before consent changes: opt-out must flush held events and enqueue its own event first.
+    await startPostHogClient()
+    const settings = storeRef.getSettings()
+    // Deep-merge opt-in without clobbering installation identity or cohort.
+    storeRef.updateSettings(
+      { telemetry: telemetryWithOptIn(settings, optedIn) },
+      { notifyListeners: true }
+    )
+  } finally {
+    if (!optedIn) {
+      optOutPending = false
+    }
+  }
 
   const client = posthog
   if (optedIn) {
@@ -300,19 +307,8 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     trackAppOpenedOnce()
     track('telemetry_opted_in', { via })
     telemetryAdmissionListeners.forEach((listener) => listener())
-  } else {
-    if (!client || isConsentEnvOverridden()) {
-      return
-    }
-    try {
-      if (!shuttingDown && commonProps) {
-        await captureOptOutBeforeSdkOptOut(client, commonProps, via)
-      }
-    } catch (err) {
-      console.warn('[telemetry] telemetry_opted_out capture failed before SDK opt-out:', err)
-    } finally {
-      await client.optOut()
-    }
+  } else if (client && !isConsentEnvOverridden()) {
+    await captureOptOutThenOptOutSdk(client, shuttingDown ? null : commonProps, via)
   }
 }
 
@@ -338,9 +334,13 @@ export function trackAppOpenedOnce(): void {
   if (appOpenedTrackedThisSession) {
     return
   }
-  // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
-  appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit() })
-  flushPickerAccepts(Date.now(), storeRef, track)
+  withAppOpenedSigningProvider((signingProps) => {
+    if (!appOpenedTrackedThisSession) {
+      // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
+      appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
+      flushPickerAccepts(Date.now(), storeRef, track)
+    }
+  })
 }
 
 export async function shutdownTelemetry(): Promise<void> {

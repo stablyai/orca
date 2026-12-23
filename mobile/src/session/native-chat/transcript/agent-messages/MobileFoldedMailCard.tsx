@@ -1,4 +1,6 @@
-import { Fragment, memo, useContext, useMemo, useState } from 'react'
+import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { useMobileAgentMessageBotAvatar } from './mobile-agent-message-bot-avatar'
+import { memo, useContext, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Bot, ChevronRight, Terminal } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -22,7 +24,7 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -32,13 +34,12 @@ import {
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
 import {
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow
-} from '../messages/MobileNativeChatEventRow'
-
-const STACK_SIZE = 16
-const STACK_STEP = 11
-const STACK_GAP = 1.5
+  MAIL_TILE_AVATAR,
+  MAIL_TILE_LOGO,
+  MobileAgentMailRow,
+  mobileAgentMailNames,
+  useMobileAgentMailSenderNames
+} from './MobileAgentMailRow'
 
 type MobileFoldedMailCardProps = {
   message: NativeChatMessage
@@ -51,9 +52,9 @@ type MobileFoldedMailCardProps = {
   status?: React.ReactNode
 }
 
-/** Folded orchestration mail burst on mobile: stacked distinct sender icons (max 5 + "+N"),
- *  sender names (or first subject + "and N more" for a single sender), and "N messages".
- *  Expanded, each message renders its own row with sender icon, type badge and subject. */
+/** Folded orchestration mail burst on mobile: one notification row with the latest sender's icon and
+ *  the count on it, the sender names, then the first subject "and N more".
+ *  Opened, each message renders its own row with sender icon, type badge and subject. */
 export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   message,
   from,
@@ -77,38 +78,42 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   const countLabel = t('chat.agentMessage.foldedCount', '{{count}} messages', {
     count: folded.messageCount
   })
-  const singleSenderPreview =
-    folded.singleSender && folded.firstSubject
-      ? t('chat.agentMessage.foldedSinglePreview', '{{subject}}, and {{more}} more', {
-          subject: folded.firstSubject,
-          more: folded.moreMessageCount
-        })
-      : ''
-  const spokenNames = folded.shownSenders
-    .map((sender) => foldedMailSenderLabel(sender, sender.name, unnamed))
+  const names = useMobileAgentMailSenderNames(folded.shownSenders, unnamed)
+  const title = mobileAgentMailNames(names, folded.overflowSenderCount, t)
+  const spokenNames = names
     .join(', ')
     .concat(folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : '')
+  const subjects = folded.firstSubject
+    ? t('chat.agentMessage.foldedSinglePreview', '{{subject}}, and {{more}} more', {
+        subject: folded.firstSubject,
+        more: folded.moreMessageCount
+      })
+    : ''
 
-  const row = (
-    <MobileNativeChatEventRow
+  return (
+    <MobileAgentMailRow
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
-      wordsLines={2}
-      wideIcon
       badge={badge}
-      icon={
-        <MobileFoldedMailIconStack
-          senders={folded.shownSenders}
-          overflow={folded.overflowSenderCount}
+      count={folded.messageCount}
+      leading={
+        <MobileFoldedSenderGlyph
+          sender={folded.items.at(-1)?.sender ?? folded.shownSenders[0]!}
+          size={MAIL_TILE_LOGO}
+          avatarSize={MAIL_TILE_AVATAR}
         />
       }
-      label={`${words} ${spokenNames}${singleSenderPreview ? `: ${singleSenderPreview}` : ''}, ${countLabel}${
+      title={title}
+      preview={subjects || countLabel}
+      timestamp={message.timestamp}
+      waiting={waiting}
+      label={`${words} ${spokenNames}${subjects ? `: ${subjects}` : ''}, ${countLabel}${
         waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''
       }`}
-      timestamp={waiting ? null : message.timestamp}
-      disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
+      sheetTitle={spokenNames}
+      sheetSubtitle={countLabel}
       onLongPress={onLongPress}
-      details={
+      details={() => (
         <View style={styles.list}>
           {folded.items.map((item) => (
             <MobileFoldedMailItemRow
@@ -132,97 +137,32 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
           {canCopy ? (
             <View style={styles.copy}>
               <MobileSourceCopyButton
+                chatAction
                 text={text}
                 accessibilityLabel={t('chat.message.copyMessage', 'Copy message')}
               />
             </View>
           ) : null}
         </View>
-      }
-    >
-      {(open) => (
-        <>
-          {folded.shownSenders.map((sender, index) => (
-            <Fragment key={sender.party.address}>
-              {index > 0 ? ', ' : null}
-              <MobileFoldedSenderName sender={sender} unnamed={unnamed} />
-            </Fragment>
-          ))}
-          {folded.overflowSenderCount > 0 ? ` +${folded.overflowSenderCount}` : null}
-          {singleSenderPreview && !open ? ` ${singleSenderPreview}` : null}
-          {` · ${countLabel}`}
-        </>
       )}
-    </MobileNativeChatEventRow>
+    />
   )
-  return waiting ? <View style={styles.waiting}>{row}</View> : row
 })
 
-function MobileFoldedMailIconStack({
-  senders,
-  overflow
+function MobileFoldedSenderGlyph({
+  sender,
+  size,
+  avatarSize = size
 }: {
-  senders: readonly AgentMessageSender[]
-  overflow: number
+  sender: AgentMessageSender
+  size: number
+  avatarSize?: number
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const surface = colors.chatCanvas
-  const slotCount = senders.length + (overflow > 0 ? 1 : 0)
-  const width = slotCount > 0 ? (slotCount - 1) * STACK_STEP + STACK_SIZE : STACK_SIZE
-  return (
-    <View style={{ width, height: STACK_SIZE }}>
-      {senders.map((sender, index) => {
-        const ring = index > 0 ? STACK_GAP : 0
-        return (
-          <View
-            key={sender.party.address}
-            style={[
-              styles.stackSlot,
-              {
-                left: index * STACK_STEP - ring,
-                top: -ring,
-                width: STACK_SIZE + ring * 2,
-                height: STACK_SIZE + ring * 2,
-                borderWidth: ring,
-                borderColor: surface,
-                backgroundColor: surface,
-                borderRadius: STACK_SIZE / 2 + ring
-              }
-            ]}
-          >
-            <MobileFoldedSenderGlyph sender={sender} size={13} />
-          </View>
-        )
-      })}
-      {overflow > 0 ? (
-        <View
-          style={[
-            styles.stackSlot,
-            styles.overflowChip,
-            {
-              left: senders.length * STACK_STEP - STACK_GAP,
-              top: -STACK_GAP,
-              width: STACK_SIZE + STACK_GAP * 2,
-              height: STACK_SIZE + STACK_GAP * 2,
-              borderWidth: STACK_GAP,
-              borderColor: surface,
-              borderRadius: STACK_SIZE / 2 + STACK_GAP
-            }
-          ]}
-        >
-          <Text style={styles.overflowText}>+{overflow}</Text>
-        </View>
-      ) : null}
-    </View>
-  )
-}
-
-function MobileFoldedSenderGlyph({ sender, size }: { sender: AgentMessageSender; size: number }) {
-  const colors = useMobileColors()
-  const view = useMobileAgentMessageView(sender)
-  if (sender.bot) {
-    return <Bot size={size} color={colors.textPrimary} strokeWidth={2} />
+  const avatar = useMobileAgentMessageBotAvatar(sender)
+  const view = useMobileAgentMessageView(avatar ? undefined : sender)
+  if (avatar) {
+    return <MobileBotAvatar avatar={avatar} size={avatarSize} />
   }
   if (view.agentType) {
     return <MobileAgentIcon agentId={view.agentType} size={size} />
@@ -231,21 +171,6 @@ function MobileFoldedSenderGlyph({ sender, size }: { sender: AgentMessageSender;
     return <Terminal size={Math.max(10, size - 2)} color={colors.textMuted} strokeWidth={2} />
   }
   return <Bot size={size} color={colors.textMuted} strokeWidth={2} />
-}
-
-function MobileFoldedSenderName({
-  sender,
-  unnamed
-}: {
-  sender: AgentMessageSender
-  unnamed: string
-}) {
-  const resolved = useMobileAgentMessageName(sender)
-  return (
-    <MobileNativeChatEventName>
-      {foldedMailSenderLabel(sender, resolved, unnamed)}
-    </MobileNativeChatEventName>
-  )
 }
 
 function MobileFoldedMailItemRow({
@@ -334,24 +259,8 @@ function MobileFoldedMailItemRow({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  waiting: { opacity: 0.7 },
   list: { gap: spacing.xs },
-  copy: { alignSelf: 'flex-start', marginTop: spacing.xxs },
-  stackSlot: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
-  },
-  overflowChip: {
-    backgroundColor: colors.bgRaised
-  },
-  overflowText: {
-    fontSize: 9,
-    fontWeight: '600',
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  },
+  copy: { alignSelf: 'flex-start', marginTop: spacing.xs },
   itemContainer: { gap: spacing.xxs },
   itemRow: {
     flexDirection: 'row',
@@ -380,7 +289,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   typePillText: {
-    fontSize: 10,
+    fontSize: type.badge.fontSize,
     color: colors.textMuted
   },
   itemSubject: {

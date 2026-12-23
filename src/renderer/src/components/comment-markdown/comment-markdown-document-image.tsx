@@ -23,11 +23,13 @@ function handleMarkdownImageClick(
 export function DocumentMarkdownImage({
   alt,
   src,
-  onLinkClick
+  onLinkClick,
+  expandImages = false
 }: {
   alt?: string
   src?: string
   onLinkClick?: CommentMarkdownLinkClickHandler
+  expandImages?: boolean
 }): React.JSX.Element | null {
   const imageUrls = React.useContext(GitHubBodyImageUrlsContext)
 
@@ -58,7 +60,7 @@ export function DocumentMarkdownImage({
   // Relative, data: and blob: links would open nothing, so only web URLs get the fallback.
   const onError = /^https?:\/\//i.test(src) ? (): void => setFailedSrc(src) : undefined
   // Show document screenshots in a viewport lightbox rather than constraining them to the drawer.
-  if (onLinkClick) {
+  if (onLinkClick && !expandImages) {
     const imageClassName = [
       'my-3 max-h-96 max-w-full rounded-md object-contain',
       'outline outline-1 outline-black/10 dark:outline-white/10',

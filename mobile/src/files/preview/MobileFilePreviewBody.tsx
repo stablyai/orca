@@ -1,6 +1,6 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
-import { Alert, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 import { MobileFileMarkdownPreview } from '../markdown/MobileFileMarkdownPreview'
@@ -15,11 +15,11 @@ import { MobileSvgPreview } from './documents/MobileSvgPreview'
 import {
   MobileLoadErrorState,
   MobileOfflineState,
-  MobileStateView
+  MobileStateView,
+  type MobileStateAction
 } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { useCallback } from 'react'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
@@ -31,6 +31,7 @@ import {
 type Props = {
   preview: MobileFilePreviewResult
   client?: MobileFilePreviewRpcSender | null
+  connected: boolean
   worktreeId?: string
   relativePath: string
   title: string
@@ -44,21 +45,24 @@ type Props = {
   onImageError: () => void
   /** The route a Markdown file link resolves against; null where links can't open files. */
   linkParams: MobileFilePreviewRouteParams | null
+  /** Reports failed Markdown file-link opens. */
+  onOpenFileFailed: (message: string) => void
   /** Null where the only retry is a re-dial this document cannot make. */
   onRetry: (() => void) | null
+  /** Action offered instead of Retry when inline preview is unsupported (e.g. Share). */
+  unavailableAction?: MobileStateAction | null
   onTerminalArtifactSourceRefreshed?: (source: MobileTerminalArtifactPreviewSource) => void
 }
 
-export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props) {
+export function MobileFilePreviewBody({
+  preview,
+  linkParams,
+  onOpenFileFailed,
+  ...options
+}: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
-  const onOpenFileFailed = useCallback(
-    (message: string) => {
-      Alert.alert(t('files.filePreviewScreen.openFailed', 'Unable to open file'), message)
-    },
-    [t]
-  )
   const openFile = useMobileMarkdownFileLinkOpener({
     client: options.client,
     linkParams,
@@ -72,7 +76,13 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
     return <MobileOfflineState onReconnect={options.onRetry} />
   }
   if (preview.status === 'error') {
-    return <MobileLoadErrorState error={preview.message} onRetry={options.onRetry} />
+    return (
+      <MobileLoadErrorState
+        error={preview.message}
+        onRetry={options.onRetry}
+        action={preview.unavailable ? options.unavailableAction : undefined}
+      />
+    )
   }
   if (preview.status === 'empty') {
     return options.editable ? (
@@ -87,17 +97,18 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
       <MobileFileMediaPreview
         media={preview.media}
         client={activeClient}
+        connected={options.connected}
         title={options.title}
         refreshTerminalArtifactSource={
           activeClient
-            ? async (source, refusal) => {
+            ? async (source, refusal, signal) => {
                 const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
                   activeClient,
                   source,
                   refusal,
-                  { refreshGrant: true }
+                  { refreshGrant: true, signal }
                 )
-                if (refreshed) {
+                if (refreshed && !signal?.aborted) {
                   options.onTerminalArtifactSourceRefreshed?.(refreshed)
                 }
                 return refreshed
@@ -128,6 +139,7 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
         mode={options.previewMode}
         relativePath={options.relativePath}
         client={options.client}
+        connected={options.connected}
         worktreeId={options.worktreeId}
         content={preview.content}
         truncated={preview.truncated}

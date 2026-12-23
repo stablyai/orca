@@ -21,6 +21,12 @@ const TAB = 'tab-1'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const AGY = 'pty-agy'
 
+class AgyTerminalTestRuntime extends OrcaRuntimeService {
+  pruneDisconnectedPty(ptyId: string): void {
+    this.dropDisconnectedPtyRecord(ptyId)
+  }
+}
+
 let folder: string
 const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
@@ -103,7 +109,7 @@ async function runtimeWithAgyTerminal(
         : {})
     })
   )
-  const runtime = new OrcaRuntimeService(store)
+  const runtime = new AgyTerminalTestRuntime(store)
   createdRuntimes.push(runtime)
   const events: string[] = []
   runtime.setPtyController({
@@ -484,4 +490,19 @@ it('does not mislabel an unnoted healthy B terminal as A during a same-selection
   )
   await settled()
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
+})
+
+it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is pruned without onPtyExit', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  const gone = vi.fn()
+  const unsubscribe = AGY_HOST_SELECTION.onOldLoginsGone(gone)
+  try {
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
+    runtime.noteAntigravityTerminalLaunched(AGY, 'a', null)
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
+    runtime.pruneDisconnectedPty(AGY)
+    expect(gone).toHaveBeenCalledTimes(1)
+  } finally {
+    unsubscribe()
+  }
 })

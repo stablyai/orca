@@ -1,5 +1,6 @@
 // Cache host-shipped sources and install guest overlays without binding the hook listener.
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { getRelayOpenCodePluginPath, type PluginOverlayManager } from '../overlays/plugin-overlay'
 import { resolveOpenCodeSourceConfigDir } from '../overlays/plugin-overlay-env'
@@ -9,6 +10,7 @@ import {
   sanitizeWslHookInstanceKey,
   WSL_HOOK_RELAY_INSTANCE_ENV
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
 export type InstallPluginsResult = {
   installed: {
@@ -27,6 +29,76 @@ export type InstallPluginsResult = {
     pi?: string
     omp?: string
   }
+}
+
+const MAX_GUEST_POLICY_BYTES = 4 * 1024 * 1024
+const MAX_GUEST_DROP_IN_FILES = 64
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readGuestPolicyValue(filePath: string): boolean | undefined {
+  try {
+    const info = statSync(filePath)
+    if (!info.isFile() || info.size > MAX_GUEST_POLICY_BYTES) {
+      return undefined
+    }
+    const parsed = parseJsonWithoutByteOrderMark(readFileSync(filePath, 'utf8'))
+    if (!isPlainObject(parsed)) {
+      return undefined
+    }
+    if (typeof parsed.disableSideloadFlags === 'boolean') {
+      return parsed.disableSideloadFlags
+    }
+    if (
+      isPlainObject(parsed.settings) &&
+      typeof parsed.settings.disableSideloadFlags === 'boolean'
+    ) {
+      return parsed.settings.disableSideloadFlags
+    }
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+function isGuestClaudeSideloadRefused(env: NodeJS.ProcessEnv): boolean {
+  const override = env.CLAUDE_CODE_MANAGED_SETTINGS_PATH?.trim()
+  const managedFile =
+    override && override.toLowerCase().endsWith('.json')
+      ? override
+      : join(override || '/etc/claude-code', 'managed-settings.json')
+  const managedDir =
+    override && override.toLowerCase().endsWith('.json')
+      ? dirname(override)
+      : override || '/etc/claude-code'
+  let effective: boolean | undefined
+  try {
+    const dropInDir = join(managedDir, 'managed-settings.d')
+    const entries = readdirSync(dropInDir)
+      .filter((f) => f.endsWith('.json'))
+      .sort()
+      .toReversed()
+      .slice(0, MAX_GUEST_DROP_IN_FILES)
+    for (const name of entries) {
+      const next = readGuestPolicyValue(join(dropInDir, name))
+      if (next !== undefined) {
+        effective = next
+        break
+      }
+    }
+  } catch {
+    // Missing or unreadable drop-in dir.
+  }
+  if (effective === undefined) {
+    effective = readGuestPolicyValue(managedFile)
+  }
+  if (effective === true) {
+    return true
+  }
+  const configDir = env.CLAUDE_CONFIG_DIR?.trim() || (env.HOME ? join(env.HOME, '.claude') : '')
+  return configDir ? readGuestPolicyValue(join(configDir, 'remote-settings.json')) === true : false
 }
 
 export type InstallPluginsHandler = (params: Record<string, unknown>) => InstallPluginsResult
@@ -158,10 +230,12 @@ export function createInstallPluginsHandler(
       pluginOverlay.installOpenCodeStartupPromptPlugin(env, dir)
     )
     const startupPromptInstalled = promptInstallResults.every(Boolean)
-    const claude = pluginOverlay.claudeAgentView.materialize(
-      env[WSL_HOOK_RELAY_INSTANCE_ENV] ?? 'wsl-claude',
-      env.CLAUDE_CONFIG_DIR
-    )
+    const claude = isGuestClaudeSideloadRefused(env)
+      ? null
+      : pluginOverlay.claudeAgentView.materialize(
+          env[WSL_HOOK_RELAY_INSTANCE_ENV] ?? 'wsl-claude',
+          env.CLAUDE_CONFIG_DIR
+        )
     return {
       installed: {
         opencodeStartupPrompt: startupPromptInstalled,

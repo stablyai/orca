@@ -99,6 +99,7 @@ export function useMobileSessionNativeChatHostOutage(
     MobileSessionController,
     | 'hostId'
     | 'nativeChatOverlayInputLockReason'
+    | 'presentedConnState'
     | 'pairedHostState'
     | 'connectionVerdict'
     | 'showConnectionRetry'
@@ -114,6 +115,14 @@ export function useMobileSessionNativeChatHostOutage(
   const { hostId, forceReconnectHost: forceReconnect } = session
   const savedAt = session.nativeChatController.nativeChatSession.savedAt
   if (session.nativeChatOverlayInputLockReason !== 'disconnected') {
+    return null
+  }
+  // Hide transient self-healing drops during the calm window; escalated verdicts and auth failures still show at once.
+  if (
+    session.presentedConnState === 'connected' &&
+    !isConnectionOutage(session.connectionVerdict) &&
+    session.connectionVerdict.kind !== 'auth-failed'
+  ) {
     return null
   }
   return mobileNativeChatHostOutage(
