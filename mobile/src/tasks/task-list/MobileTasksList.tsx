@@ -93,15 +93,36 @@ function TaskRows({
     handleGitHubPageChange,
     insets,
     listsGitHub,
+    loading,
     refreshTasks,
     refreshing,
     retryGitHubPage,
     setActionItem,
+    taskSort,
     taskUiReady,
+    tasksView,
     workspaceFor
   } = model
   const [scrolled, setScrolled] = useState(false)
-  const displayedEntries = useSteadyEntries(model.displayedEntries, scrolled)
+  const admitRepoSortPages = listsGitHub && tasksView !== 'for-you' && taskSort === 'repository'
+  // Keep steady-anchor tracking on the watermarked list so kept older rows at the tail never block new pages.
+  const steadyBaseEntries = useSteadyEntries(
+    model.steadyBaseEntries,
+    scrolled,
+    admitRepoSortPages
+      ? {
+          admitGitHubPage: githubPaginationLoading && !refreshing && !loading,
+          githubPageCount: githubPages.length
+        }
+      : undefined
+  )
+  const displayedEntries = useMemo(
+    () =>
+      model.keptOtherEntries.length === 0
+        ? steadyBaseEntries
+        : [...steadyBaseEntries, ...model.keptOtherEntries],
+    [model.keptOtherEntries, steadyBaseEntries]
+  )
   const openItem = useCallback(
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {

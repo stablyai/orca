@@ -2,15 +2,24 @@ import { githubRowsPerRepo, refreshGitHubTasks } from './github-task-order'
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
+import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TasksWslWake } from './use-mobile-tasks-provider-load-actions'
 import type { TaskStreamsModel } from './use-task-streams'
-import { listTaskSourceRepos } from '../repositories/hosted-repo-selection'
+import { listTaskSourceRepos, reconcileRepoSelection } from '../repositories/hosted-repo-selection'
+import { useLateServerGitHubListReload } from './use-task-stream-server-repos-sync'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { readTaskListRows } from './task-list-read'
 import { readTaskList, taskListParams } from '../screen-state/task-queries'
 import { taskListKey } from '../screen-state/task-query-storage'
 import { useTaskListCache } from './use-task-list-cache'
+import {
+  activeGitHubListRepoKey,
+  buildTaskListIdentity,
+  matchesRemovedTask,
+  planPostMutationListRefresh,
+  type TaskListRefreshTarget
+} from './task-stream-state-match'
 import { recomputeOn } from '../../hooks/recompute-on'
 
 export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
@@ -28,6 +37,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     linearOrderBy,
     listsGitHub,
     hostId,
+    invalidateTaskStreams,
     loadGenerationRef,
     provider,
     refreshTaskStreams,
@@ -38,7 +48,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     selectedLinearWorkspaceId,
     selectedRepoIds,
     effectiveRepoIds,
-    serverRepoList,
     setError,
     setGithubPages,
     setGithubRepoSources,
@@ -61,8 +70,17 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const [githubPagesShifted, setGithubPagesShifted] = useState(false)
   // Tracks an in-flight user wake so a repo-list refresh in the same Refresh does not downgrade it to passive.
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
-  const { begin, shown, settle, cancelRead, rememberPageCount, revalidating, rowsReadAt } =
-    useTaskListCache(model)
+  const {
+    begin,
+    shown,
+    settle,
+    clearShown,
+    cancelRead,
+    rememberPageCount,
+    isListShown,
+    revalidating,
+    rowsReadAt
+  } = useTaskListCache(model)
   // By content, so re-picking the same repos (a new Set) does not re-read.
   const savedRepoKey = [...selectedRepoIds].sort().join('\n')
   const loadTasks = useMemo(
@@ -70,6 +88,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       recomputeOn(
         [
           appliedQuery,
+          effectiveRepoIds,
           fetchGitHubItemsPage,
           githubKind,
           linearConnected,
@@ -87,6 +106,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               preservePendingWake?: boolean
               /** Re-read after a change to one row: the pages below stay loaded, so the list keeps its place. */
               keepPages?: boolean
+              /** Skip still-fresh unaffected streams (e.g. post-mutation refresh). */
+              joinStreams?: boolean
               /** The row whose change took it off this list, e.g. a closed issue. */
               left?: TaskItem
             } = {}
@@ -115,7 +136,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                 // Until it settles, a load that replaces this one clears its spinner.
                 unsettledLoadRef.current = generation
                 setRefreshing(true)
-                await refreshTaskStreams({ wakeWslDistro: options.wakeWslDistro })
+                await refreshTaskStreams({
+                  wakeWslDistro: options.wakeWslDistro,
+                  join: options.joinStreams
+                })
                 if (isCurrent()) {
                   unsettledLoadRef.current = 0
                   setRefreshing(false)
@@ -124,7 +148,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               return
             }
             const streamsRead = options.silent
-              ? refreshTaskStreams({ wakeWslDistro: options.wakeWslDistro })
+              ? refreshTaskStreams({
+                  wakeWslDistro: options.wakeWslDistro,
+                  join: options.joinStreams
+                })
               : null
             unsettledLoadRef.current = generation
             const wakeWslDistro =
@@ -152,7 +179,11 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               if (!isCurrent()) {
                 return
               }
-              const repos = listTaskSourceRepos(hostedRepos, effectiveRepoIds)
+              const resolvedRepoIds = reconcileRepoSelection(
+                hostedRepos,
+                savedRepoKey ? savedRepoKey.split('\n') : []
+              )
+              const repos = listTaskSourceRepos(hostedRepos, resolvedRepoIds)
               // Project rows match against repos without listing work items; a hosted filter with no repos has nothing to read.
               if (!params || (hosted && repos.length === 0)) {
                 setItems([])
@@ -177,7 +208,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               if (!isCurrent()) {
                 return
               }
-              shown(provider, params)
+              shown(provider, params, hosted ? repos : undefined)
               const { github, items: read } = snapshot
               setItems((current) =>
                 github && keepPages
@@ -185,8 +216,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                       current.filter((item) => item.provider === 'github'),
                       snapshot.items,
                       githubRowsPerRepo(repos.length)
-                    ).filter((item) => item.key !== options.left?.key)
-                  : read
+                    ).filter((item) => !options.left || !matchesRemovedTask(item, options.left))
+                  : options.left
+                    ? read.filter((item) => !matchesRemovedTask(item, options.left!))
+                    : read
               )
               setError(snapshot.notice ?? '')
               if (snapshot.github) {
@@ -196,7 +229,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                 setGithubPages((pages) => [snapshot.items, ...(keepPages ? pages.slice(1) : [])])
                 setGithubPagesShifted(keepPages)
                 setFirstPageIncompleteRepoIds(snapshot.incompleteRepoIds ?? [])
-                if (effectiveRepoIds.size > 0) {
+                if (resolvedRepoIds.size > 0) {
                   const listKey = taskListKey(hostId, params)
                   void countGitHubItemPages(
                     requestClient,
@@ -275,27 +308,82 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       tasksSupported
     ]
   )
-  const currentLoader = useRef<typeof loadTasks | null>(loadTasks)
+  const knownRepos = model.repos ?? model.serverRepoList ?? []
+  const activeRepoKey = activeGitHubListRepoKey(knownRepos, savedRepoKey)
+  const activeListRef = useRef<
+    | (TaskListRefreshTarget & {
+        loadTasks: typeof loadTasks
+        params: ReturnType<typeof taskListParams>
+      })
+    | null
+  >(null)
   useLayoutEffect(() => {
-    currentLoader.current = loadTasks
-    return () => {
-      currentLoader.current = null
+    activeListRef.current = {
+      ...buildTaskListIdentity(model, savedRepoKey, activeRepoKey),
+      loadTasks,
+      items: model.items,
+      params: taskListParams(model, savedRepoKey),
+      repos: knownRepos,
+      githubRepoSources: model.githubRepoSources
     }
-  }, [loadTasks])
-  const captureTaskListRefresh = useCallback((): ((left?: TaskItem) => void) => {
+    return () => {
+      activeListRef.current = null
+    }
+  })
+  const captureTaskListRefresh = useCallback((): ((
+    left?: TaskItem,
+    provider?: TaskProvider,
+    mutatedItem?: TaskItem
+  ) => void) => {
     const generation = client?.getGeneration?.()
-    const loadGeneration = loadGenerationRef.current
-    return (left) => {
-      if (
-        currentLoader.current === loadTasks &&
-        loadGenerationRef.current === loadGeneration &&
-        clientRef.current === client &&
-        client?.getGeneration?.() === generation
-      ) {
-        void loadTasks({ silent: true, keepPages: true, left })
+    const captured = buildTaskListIdentity(
+      { listsGitHub, provider, githubKind, githubMode, appliedQuery },
+      savedRepoKey,
+      activeRepoKey
+    )
+    return (left, mutatedProvider, mutatedItem) => {
+      const sameConnection =
+        clientRef.current === client && client?.getGeneration?.() === generation
+      invalidateTaskStreams?.({
+        provider: mutatedProvider,
+        removed: left,
+        activeConnection: sameConnection
+      })
+      const activeList = activeListRef.current
+      if (!sameConnection || !activeList) {
+        return
+      }
+      const plan = planPostMutationListRefresh({
+        captured,
+        current: activeList,
+        sameLoader: activeList.loadTasks === loadTasks,
+        shownNow: isListShown(activeList.params),
+        isLoading: unsettledLoadRef.current !== 0,
+        left,
+        mutatedProvider,
+        mutatedItem
+      })
+      if (plan.kind === 'reload') {
+        void activeList.loadTasks({ ...plan, joinStreams: true })
+      } else {
+        void refreshTaskStreams({ join: true })
       }
     }
-  }, [client, clientRef, loadTasks, loadGenerationRef])
+  }, [
+    activeRepoKey,
+    appliedQuery,
+    client,
+    clientRef,
+    githubKind,
+    githubMode,
+    invalidateTaskStreams,
+    isListShown,
+    listsGitHub,
+    loadTasks,
+    provider,
+    refreshTaskStreams,
+    savedRepoKey
+  ])
   // Abandoning an in-flight load must release its spinners; a successor load in the same commit re-sets them.
   useEffect(
     () => () => {
@@ -311,22 +399,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     },
     [cancelRead, loadTasks, loadGenerationRef, setLoading, setRefreshing, settle]
   )
-  // A server's repos arriving late join a list that covers them all.
-  const listedServerReposRef = useRef({ serverRepoList, loadTasks })
-  useEffect(() => {
-    const prev = listedServerReposRef.current
-    listedServerReposRef.current = { serverRepoList, loadTasks }
-    if (prev.loadTasks !== loadTasks || connState !== 'connected' || !taskStateHydrated) {
-      return
-    }
-    if (
-      prev.serverRepoList !== serverRepoList &&
-      effectiveRepoIds.size === 0 &&
-      provider === 'github'
-    ) {
-      void loadTasks({ silent: true, preservePendingWake: true })
-    }
-  }, [serverRepoList, loadTasks, effectiveRepoIds.size, provider, connState, taskStateHydrated])
+  useLateServerGitHubListReload(model, loadTasks, clearShown)
   return {
     ...model,
     loadTasks,
