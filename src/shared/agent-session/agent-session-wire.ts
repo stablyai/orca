@@ -35,12 +35,13 @@ import type { AgentSessionStatusPermissionFields } from './options/permissions/a
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
-import type {
+import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
+export type {
   AgentSessionTurnActivity,
   AgentSessionTurnRetryActivity,
-  AgentSessionTurnRetryKind
+  AgentSessionTurnRetryKind,
+  AgentSessionTurnRetryReason
 } from './agent-session-turn-activity-wire'
-export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 export type { AgentSessionNamingError }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */

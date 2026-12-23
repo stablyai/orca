@@ -205,7 +205,7 @@ export async function readHostBots(
     if (
       !reply.accepted ||
       epoch !== generation() ||
-      (options?.signal && statusRuntime && listRuntime && statusRuntime !== listRuntime)
+      ((relay || options?.signal) && statusRuntime && listRuntime && statusRuntime !== listRuntime)
     ) {
       return { kind: 'unreadable' }
     }
