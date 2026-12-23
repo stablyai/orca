@@ -1,6 +1,7 @@
 // Start facts are live-only and expire on a new binding; failures persist until another start unless a later bind supersedes them.
 
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type {
   PaneLaunchStatus,
   PaneResumeOutcome,
@@ -9,7 +10,7 @@ import type {
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { bindingOf, PaneLiveFacts } from './pane-live-facts'
 
-export type PaneStartFact = { status: PaneStartStatus; reason?: string }
+export type PaneStartFact = { status: PaneStartStatus; reason?: string; exitCode?: number }
 
 /** A pane's start status (layout-owner build), given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
@@ -23,6 +24,72 @@ export function markPaneSleeping(
 ): void {
   if (statuses && !statuses.peek(paneKey)) {
     statuses.set(paneKey, { status: 'sleeping' })
+  }
+}
+
+/** Marks a main-retained exited pane scoped to its dead binding so Restart/rebind automatically clears it. */
+export function markPaneExited(
+  statuses: PaneStartStatuses | null | undefined,
+  paneKey: string,
+  exitCode: number,
+  ptyId: string
+): void {
+  statuses?.set(paneKey, { status: 'exited', exitCode }, { ptyId })
+}
+
+/** Clears a stale sleeping status without disturbing active starts, holds or failures. */
+export function clearPaneSleeping(
+  statuses: PaneStartStatuses | null | undefined,
+  paneKey: string
+): void {
+  if (statuses?.peek(paneKey)?.status === 'sleeping') {
+    statuses.clear(paneKey)
+  }
+}
+
+/** Clears stale sleeping statuses for panes currently bound to a terminal that just became live. */
+export function clearSleepingPanesForLivePty(
+  statuses: PaneStartStatuses | null | undefined,
+  ptyId: string,
+  store:
+    | {
+        getWorkspaceSessionHostIds?: () => readonly string[]
+        getWorkspaceSession?: (hostId?: string) => {
+          terminalLayoutsByTabId?: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
+        }
+      }
+    | null
+    | undefined,
+  defaultHostId: string
+): void {
+  if (!statuses || statuses.size === 0 || !store?.getWorkspaceSession) {
+    return
+  }
+  const sleepingKeys: string[] = []
+  for (const [paneKey, fact] of statuses.entries()) {
+    if (fact.status === 'sleeping') {
+      sleepingKeys.push(paneKey)
+    }
+  }
+  if (sleepingKeys.length === 0) {
+    return
+  }
+  const hostIds = store.getWorkspaceSessionHostIds?.() ?? [defaultHostId]
+  for (const paneKey of sleepingKeys) {
+    const parsed = parsePaneKey(paneKey)
+    if (!parsed) {
+      continue
+    }
+    for (const hostId of hostIds) {
+      if (
+        store.getWorkspaceSession(hostId)?.terminalLayoutsByTabId?.[parsed.tabId]?.ptyIdsByLeafId?.[
+          parsed.leafId
+        ] === ptyId
+      ) {
+        statuses.clear(paneKey)
+        break
+      }
+    }
   }
 }
 
@@ -102,6 +169,7 @@ export function withPaneStartFacts(
                       ...pane,
                       ...(fact.status ? { status: fact.status } : {}),
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
+                      ...(fact.exitCode !== undefined ? { exitCode: fact.exitCode } : {}),
                       ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
                       ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
                     }

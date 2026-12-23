@@ -30,6 +30,8 @@ export type GlobalSessionEventArgs = {
   expectedEnvironmentPairingRevision?: number
   expectedTrackingGeneration: number
   visibilityGeneration: number
+  /** A hidden window's wake opened this stream for an agent's attention: when it was hidden. */
+  wakeHiddenSinceMs?: number
   isCurrent: () => boolean
   event: unknown
   response: RuntimeRpcResponse<unknown>
@@ -72,6 +74,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
       expectedEnvironmentPairingRevision,
       expectedTrackingGeneration,
       visibilityGeneration,
+      wakeHiddenSinceMs: args.wakeHiddenSinceMs,
       isCurrent,
       event,
       replayed,
@@ -160,7 +163,11 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             ]
           },
           recovered,
-          event.type === 'updated' && !replayed
+          event.type !== 'updated' || replayed
+            ? false
+            : args.wakeHiddenSinceMs !== undefined
+              ? { wakeHiddenSinceMs: args.wakeHiddenSinceMs, live: true }
+              : true
         )
         coordinator.recordSnapshot(environmentId, recovered, receivedFrame, runtimeId)
       } else {
