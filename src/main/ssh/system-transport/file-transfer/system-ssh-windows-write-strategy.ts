@@ -79,7 +79,11 @@ async function stageThenPublish(
   } catch (error) {
     // No bytes moved on refusal; avoid a pointless cleanup round trip.
     if (!nothingStaged(error)) {
-      await discardStagedWrite(target, stagingPath, options)
+      if (options.signal?.aborted) {
+        void discardStagedWrite(target, stagingPath, options)
+      } else {
+        await discardStagedWrite(target, stagingPath, options)
+      }
     }
     throw error
   }
