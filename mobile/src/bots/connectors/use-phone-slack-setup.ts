@@ -102,10 +102,12 @@ export function usePhoneSlackSetup(props: {
     }
   }
 
-  const showOpened = (orca: SlackOrcaStep) => {
+  // A link that did not open stays, to press again.
+  const showOpened = async (orca: SlackOrcaStep) => {
     if (alive.current && orca.link) {
-      openExternalLink(orca.link.authorizeUrl)
-      setStep({ ...orca, link: null })
+      setStep({ ...orca, busy: true })
+      const opened = await openExternalLink(orca.link.authorizeUrl)
+      show(opened ? { ...orca, link: null } : orca)
     }
   }
 
@@ -159,7 +161,7 @@ export function usePhoneSlackSetup(props: {
       if ('app' in result) {
         show({ kind: 'ready', teamId, link: installLink(result.app), opened: false })
       } else if (orca && result.step.kind === 'orca') {
-        showOpened(result.step)
+        await showOpened(result.step)
       } else {
         show(result.step)
       }
@@ -279,15 +281,14 @@ export function usePhoneSlackSetup(props: {
     }
     // A link works once and Slack doesn't say how it went, so a second press gets a fresh one.
     if (step.link && step.link.expiresAt > Date.now()) {
-      showOpened(step)
+      void showOpened(step)
     } else {
       void setUp(step.teamId, { orca: step })
     }
   }
 
   // Watches for the install while Slack's page is open: every 3 s for 10 minutes, and on return to the app.
-  const link = step.kind === 'ready' ? step.link : null
-  const expired = useLinkExpired(link?.expiresAt ?? null)
+  const expired = useLinkExpired(step.kind === 'ready' ? step.link.expiresAt : null)
   const watching = step.kind === 'orca' || (step.kind === 'ready' && step.opened && !expired)
   const { refresh } = slack
   useEffect(() => (watching ? followInstall(refresh) : undefined), [watching, refresh])
