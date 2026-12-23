@@ -48,18 +48,20 @@ export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlig
     typeof raw.x !== 'number' ||
     !Number.isFinite(raw.x) ||
     typeof raw.y !== 'number' ||
-    !Number.isFinite(raw.y)
+    !Number.isFinite(raw.y) ||
+    typeof raw.detaches !== 'boolean'
   ) {
     return null
   }
+  const at = { x: raw.x, y: raw.y, detaches: raw.detaches }
   if (raw.items === undefined) {
-    return { x: raw.x, y: raw.y }
+    return at
   }
   const label = parseWindowDropLabel(raw.label)
   const named = label ? { label } : {}
   if (!Array.isArray(raw.items)) {
     const tab = parseWindowDropTab(raw.items)
-    return tab && { x: raw.x, y: raw.y, items: tab, ...named }
+    return tab && { ...at, items: tab, ...named }
   }
   const items: WindowDropHighlightItem[] = []
   for (const entry of raw.items) {
@@ -90,5 +92,5 @@ export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlig
     }
     items.push(availability ? { claim, availability } : { claim })
   }
-  return { x: raw.x, y: raw.y, items, ...named }
+  return { ...at, items, ...named }
 }

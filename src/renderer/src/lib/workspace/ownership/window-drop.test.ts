@@ -211,7 +211,7 @@ describe('dropOutsideWindow', () => {
     expect(move).not.toHaveBeenCalled()
   })
 
-  it('transfers a release within the 36 px edge margin when hit-testing lands on another Orca window', async () => {
+  it('transfers a release within the 12 px edge margin when hit-testing lands on another Orca window', async () => {
     const dropTarget = vi.fn(async () => 'win-b')
     const move = vi.fn(async () => ({ ok: true as const, windowKey: 'win-b' }))
     installViewportAndDropTarget(dropTarget)
@@ -219,9 +219,9 @@ describe('dropOutsideWindow', () => {
     // Adjacent maximized window on monitor B starts immediately at clientX = 1000.
     const consumed = dropOutsideWindow(
       makePointerEvent({
-        clientX: 1012,
+        clientX: 1008,
         clientY: 300,
-        screenX: 1012,
+        screenX: 1008,
         screenY: 300
       }),
       move
@@ -230,24 +230,24 @@ describe('dropOutsideWindow', () => {
     await Promise.resolve()
     await Promise.resolve()
 
-    expect(dropTarget).toHaveBeenCalledWith(1012, 300)
-    expect(move).toHaveBeenCalledWith('win-b', { x: 1012, y: 300 }, expect.any(AbortSignal))
+    expect(dropTarget).toHaveBeenCalledWith(1008, 300)
+    expect(move).toHaveBeenCalledWith('win-b', { x: 1008, y: 300 }, expect.any(AbortSignal))
   })
 
-  it('cancels a release within the 36 px edge margin when hit-testing returns the current window or coordinates are non-finite', async () => {
+  it('cancels a release within the 12 px edge margin when hit-testing returns the current window or coordinates are non-finite', async () => {
     const dropTarget = vi.fn(async () => MAIN_WINDOW_KEY)
     const move = vi.fn()
     installViewportAndDropTarget(dropTarget)
 
     expect(
       dropOutsideWindow(
-        makePointerEvent({ clientX: 1012, clientY: 300, screenX: 1012, screenY: 300 }),
+        makePointerEvent({ clientX: 1008, clientY: 300, screenX: 1008, screenY: 300 }),
         move
       )
     ).not.toBe(false)
     expect(
       dropOutsideWindow(
-        makePointerEvent({ clientX: Number.NaN, clientY: 300, screenX: 1012, screenY: 300 }),
+        makePointerEvent({ clientX: Number.NaN, clientY: 300, screenX: 1008, screenY: 300 }),
         move
       )
     ).not.toBe(false)
@@ -321,7 +321,7 @@ describe('createWindowDropHighlightTracker', () => {
     window.cancelAnimationFrame = originalCancelRaf
   })
 
-  it('throttles outside updates per frame, matches the 36 px margin rule, and clears on re-entry or cancel', () => {
+  it('throttles outside updates per frame, matches the 12 px margin rule, and clears on re-entry or cancel', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
     const sent: (WindowDropHighlightRequest | null)[] = []
@@ -364,7 +364,7 @@ describe('createWindowDropHighlightTracker', () => {
     expect(sent).toEqual([])
 
     // Multiple outside moves in one frame coalesce to one IPC; stationary move skips resend.
-    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), source)
+    tracker.update(makePointerEvent({ clientX: 1008, clientY: 300 }), source)
     tracker.update(
       makePointerEvent({
         clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX + 20,
@@ -386,7 +386,7 @@ describe('createWindowDropHighlightTracker', () => {
       source
     )
     flush()
-    expect(sent).toEqual([{ x: 1400, y: 320, items }])
+    expect(sent).toEqual([{ x: 1400, y: 320, detaches: true, items }])
 
     // Distinct moves reuse the built payload with coordinate-only updates; dep change rebuilds at same point.
     tracker.update(
@@ -401,9 +401,9 @@ describe('createWindowDropHighlightTracker', () => {
     flush()
     expect(buildCalls).toBe(1)
     expect(sent).toEqual([
-      { x: 1400, y: 320, items },
-      { x: 1410, y: 320 },
-      { x: 1420, y: 320 }
+      { x: 1400, y: 320, detaches: true, items },
+      { x: 1410, y: 320, detaches: true },
+      { x: 1420, y: 320, detaches: true }
     ])
 
     tracker.update(makePointerEvent({ clientX: 1070, clientY: 320, screenX: 1420, screenY: 320 }), {
@@ -412,7 +412,7 @@ describe('createWindowDropHighlightTracker', () => {
     })
     flush()
     expect(buildCalls).toBe(2)
-    expect(sent.at(-1)).toEqual({ x: 1420, y: 320, items })
+    expect(sent.at(-1)).toEqual({ x: 1420, y: 320, detaches: true, items })
 
     // Re-entering source viewport clears immediately without redundant clears.
     sent.length = 0
@@ -420,16 +420,16 @@ describe('createWindowDropHighlightTracker', () => {
     tracker.update(makePointerEvent({ clientX: 900, clientY: 320 }), source)
     expect(sent).toEqual([null])
 
-    // Inside the 36 px edge margin still queries main for adjacent windows; clear cancels pending frame.
-    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), source)
+    // Inside the 12 px edge margin still queries main for adjacent windows; clear cancels pending frame.
+    tracker.update(makePointerEvent({ clientX: 1008, clientY: 300 }), source)
     flush()
     tracker.update(makePointerEvent({ clientX: 1100, clientY: 300 }), source)
     tracker.clear()
     flush()
     tracker.clear()
-    expect(sent).toEqual([null, { x: 1012, y: 300, items }, null])
+    expect(sent).toEqual([null, { x: 1008, y: 300, detaches: false, items }, null])
 
-    // An empty answer is kept too, until its deps change.
+    // With nothing to move main is told once, so it can refuse; it is asked again when deps change.
     sent.length = 0
     let searches = 0
     const empty = { deps: ['empty'], build: () => (searches++, null) }
@@ -440,6 +440,7 @@ describe('createWindowDropHighlightTracker', () => {
     tracker.update(makePointerEvent({ clientX: 1120, clientY: 300 }), source)
     flush()
     expect(searches).toBe(1)
-    expect(sent).toEqual([{ x: 1120, y: 300, items }])
+    expect(sent[0]).toEqual({ x: 1100, y: 300, detaches: true, items: [] })
+    expect(sent.at(-1)).toEqual({ x: 1120, y: 300, detaches: true, items })
   })
 })

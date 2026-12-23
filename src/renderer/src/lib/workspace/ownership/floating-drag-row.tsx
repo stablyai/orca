@@ -6,13 +6,16 @@ import {
   sidebarDragPreviewGrab,
   type SidebarDragPreview
 } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
-import { floatingDragRowFrameName } from '../../../../../shared/window-ownership/floating-drag-row-contract'
+import {
+  floatingDragRowFrameName,
+  type FloatingRowOutcome
+} from '../../../../../shared/window-ownership/floating-drag-row-contract'
 import type { DropPointerEvent, WindowDrop } from './window-drop-answer'
 import type { WindowOwnershipApi } from '../../../../../preload/api/window-ui/ownership-api'
 
 type RowCopy = {
   readonly element: HTMLElement
-  readonly setRefused: (refused: boolean) => void
+  readonly setOutcome: (outcome: FloatingRowOutcome) => void
   readonly isClosed: () => boolean
   readonly close: () => void
   /** The window size it needs, once it has painted; until then nothing may be shown. */
@@ -21,6 +24,8 @@ type RowCopy = {
 
 /** Room for the row's shadow and its count badge. */
 const EDGE_ROOM_PX = 40
+/** Still easy to read, but clearly not what a drop looks like. */
+const RETURNS_OPACITY = '0.45'
 const REFUSED_OFFSET_X = 16
 const REFUSED_OFFSET_Y = 18
 /** A reorder drifts less than this, so it never opens a window; a row this far left of its list is leaving. */
@@ -142,7 +147,9 @@ function fillRowCopy(copyWindow: Window, lifted: SidebarDragPreview): RowCopy {
   }
   return {
     element,
-    setRefused: (refused) => {
+    setOutcome: (outcome) => {
+      const refused = outcome === 'refused'
+      element.style.opacity = outcome === 'returns' ? RETURNS_OPACITY : ''
       element.style.visibility = refused ? 'hidden' : ''
       pill.style.visibility = refused ? '' : 'hidden'
     },
@@ -250,9 +257,9 @@ export function openFloatingDragRow(
     }
     if (message.type === 'ping') {
       api.send({ type: 'alive', drag })
-    } else if (message.type === 'refused') {
+    } else if (message.type === 'outcome') {
       if (!released) {
-        copy?.setRefused(message.refused)
+        copy?.setOutcome(message.outcome)
       }
     } else if (message.type === 'closed') {
       lose()
@@ -344,7 +351,7 @@ export function openFloatingDragRow(
         event = drop.releasedAt
         follow()
         // Main clears a refusal on every release, so only a move that goes ahead may show the row.
-        void drop.sent.then(() => copy?.setRefused(false))
+        void drop.sent.then(() => copy?.setOutcome('moves'))
         void drop.settled.then(close)
       } else {
         close()
