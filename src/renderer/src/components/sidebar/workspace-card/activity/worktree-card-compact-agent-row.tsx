@@ -23,6 +23,7 @@ import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-na
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
 import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
 import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
@@ -93,19 +94,37 @@ export function getCompactAgentTimestamp(agent: DashboardAgentRowData): number |
   return startedAt > 0 ? startedAt : null
 }
 
-function getCompactAgentTime(
-  agent: DashboardAgentRowData,
-  now: number,
-  intlLocale: string
-): string | null {
-  const at = getCompactAgentTimestamp(agent)
-  return at === null ? null : formatUiShortTimeAgo(at, intlLocale, now)
+function CompactAgentTime({
+  at,
+  highlighted,
+  now
+}: {
+  at: number
+  highlighted: boolean
+  now?: number
+}): React.JSX.Element {
+  const intlLocale = useIntlLocale()
+  const shortTime = useNowSnapshot(
+    30_000,
+    (tick) => formatUiShortTimeAgo(at, intlLocale, now ?? tick),
+    now === undefined
+  )
+  return (
+    <span
+      className={cn(
+        'min-w-6 shrink-0 text-right text-3xs tabular-nums',
+        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
+      )}
+    >
+      {shortTime}
+    </span>
+  )
 }
 
 type CompactAgentRowProps = {
   showModel?: boolean
   agent: DashboardAgentRowData
-  now: number
+  now?: number
   parentConversationDescription?: string
   onActivate: (tabId: string, paneKey: string) => void
   // Send-target mode temporarily turns compact rows into the picker, matching full agent rows.
@@ -126,7 +145,7 @@ type CompactAgentRowProps = {
 export const CompactAgentRow = React.memo(function CompactAgentRow({
   agent,
   showModel = true,
-  now,
+  now: fixedNow,
   parentConversationDescription,
   onActivate,
   sendTargetStatus,
@@ -141,7 +160,6 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   cacheTimerActive = true,
   isUnvisited = false
 }: CompactAgentRowProps) {
-  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
@@ -172,6 +190,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   }
   const stableMessage =
     turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
+  const needsTime = agent.state === 'unverifiable' || agent.childRow?.detail?.kind === 'no-update'
+  const clock = useNow(30_000, fixedNow === undefined && needsTime)
+  const now = fixedNow ?? clock
   const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
   const { leadingText, trailingText } = getCompactAgentLineOrder(agent, primary, secondary, t)
   const shownText = (text: string): string =>
@@ -180,7 +201,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
   const rowTitle = `${shownText(leadingText)}${trailingText ? ` - ${shownText(trailingText)}` : ''}`
   const model = agent.entry.model?.trim() ?? ''
-  const shortTime = getCompactAgentTime(agent, now, intlLocale)
+  const at = getCompactAgentTimestamp(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
   const handleActivate = useCallback(
@@ -194,16 +215,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   )
   const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
-  const timestamp = shortTime ? (
-    <span
-      className={cn(
-        'min-w-6 shrink-0 text-right text-3xs tabular-nums',
-        highlighted ? 'text-foreground/80' : 'text-muted-foreground/85'
-      )}
-    >
-      {shortTime}
-    </span>
-  ) : null
+  const timestamp =
+    at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(

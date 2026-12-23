@@ -1,5 +1,7 @@
+import { realpath } from 'node:fs/promises'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
@@ -39,6 +41,8 @@ async function claudeTranscriptExists(input: {
 export async function claudeLaunchResumesTranscript(input: {
   router: ClaudeProfileRouter | undefined
   leafUuid: string | null
+  /** The chat took over a saved conversation, which has no leaf until its first turn here. */
+  adopted?: boolean
   providerSessionId: string
   claudeConfigDir: string
   recordHome: string
@@ -54,14 +58,15 @@ export async function claudeLaunchResumesTranscript(input: {
   hasTranscript?: typeof claudeTranscriptExists
 }): Promise<boolean> {
   const { router, providerSessionId, claudeConfigDir, cwd, cwdBucketOnly } = input
-  if (!input.ephemeral && !router && !input.followDesktopSelection && input.leafUuid !== null) {
+  const hasHistory = input.leafUuid !== null || input.adopted === true
+  if (!input.ephemeral && !router && !input.followDesktopSelection && hasHistory) {
     return true
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
   if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd, cwdBucketOnly })) {
     return true
   }
-  if (input.leafUuid === null && !input.followDesktopSelection) {
+  if (!hasHistory && !input.followDesktopSelection) {
     return false
   }
   const chatHomes = [input.recordHome, ...(input.launchedHome ? [input.launchedHome] : [])]
@@ -70,7 +75,16 @@ export async function claudeLaunchResumesTranscript(input: {
     : input.followDesktopSelection
       ? chatHomes
       : []
+  // Linked accounts share one projects folder; an unresolved one (null) is always searched.
+  const resolveProjects = async (home: string): Promise<string | null> =>
+    isWslUncPath(home) ? null : realpath(joinClaudeProjectsPath(home, 'projects')).catch(() => null)
+  const searched = new Set([await resolveProjects(claudeConfigDir)])
   for (const home of new Set(otherHomes.filter((home) => home !== claudeConfigDir))) {
+    const projects = await resolveProjects(home)
+    if (projects !== null && searched.has(projects)) {
+      continue
+    }
+    searched.add(projects)
     if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd, cwdBucketOnly })) {
       throw new AgentSessionPreSpawnError(
         new Error('claude transcript is not in the selected account'),
@@ -79,5 +93,5 @@ export async function claudeLaunchResumesTranscript(input: {
     }
   }
   // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
-  return input.leafUuid !== null && !input.ephemeral
+  return hasHistory && !input.ephemeral
 }
