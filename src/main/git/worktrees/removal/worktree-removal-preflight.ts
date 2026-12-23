@@ -9,8 +9,9 @@ import {
 } from '../../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
-import { getBlockingUntrackedStatusEntries } from './worktree-removal-shared-links'
+import { forEachPorcelainV1Record } from '../../source-control/status/porcelain-v1-records'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import { isAtOrInsideLink } from '../../../../shared/git/paths/git-shared-link-rows'
 import type {
   GitWorktreeExecOptions,
   WorktreeRemovalPreflightOptions
@@ -95,12 +96,7 @@ export async function assertWorktreeCleanForRemoval(
   options: WorktreeRemovalPreflightOptions = {},
   adminDirectory?: string
 ): Promise<void> {
-  const {
-    ignoredUntrackedPaths = [],
-    observedUntrackedLinks,
-    discardSubmoduleWork = false,
-    ...gitOptions
-  } = options
+  const { ignoredUntrackedPaths = [], discardSubmoduleWork = false, ...gitOptions } = options
   if (force && discardSubmoduleWork) {
     return
   }
@@ -151,15 +147,7 @@ export async function assertWorktreeCleanForRemoval(
   })
   // Use the same entries for the verdict and the error message.
   const blockingEntries = useNullTerminatedStatus
-    ? await getBlockingUntrackedStatusEntries(
-        stdout,
-        ignoredUntrackedPaths,
-        execution,
-        observedUntrackedLinks
-      ).catch((error: unknown) => {
-        // An index lookup failure cannot establish that a junction is safe to remove.
-        throw new WorktreeStatusRefusal(error instanceof Error ? error.message : String(error))
-      })
+    ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths)
     : null
   if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
     // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
@@ -321,4 +309,27 @@ async function containsSubmoduleCheckout(
     }
   }
   return false
+}
+
+/** Exclude only the untracked shared links tolerated by the caller. */
+function getBlockingUntrackedStatusEntries(
+  status: string,
+  ignoredUntrackedPaths: readonly string[]
+): string[] {
+  const ignored = ignoredUntrackedPaths
+    .map((entry) =>
+      entry
+        .trim()
+        .replace(/^[\\/]+/, '')
+        .replace(/\\/g, '/')
+    )
+    .filter((entry) => entry && !entry.split('/').includes('..'))
+  const blocking: string[] = []
+  forEachPorcelainV1Record(status, (entry, originalPath) => {
+    if (entry.startsWith('?? ') && isAtOrInsideLink(entry.slice(3), ignored)) {
+      return
+    }
+    blocking.push(originalPath ? `${entry.slice(0, 3)}${originalPath} -> ${entry.slice(3)}` : entry)
+  })
+  return blocking
 }

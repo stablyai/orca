@@ -144,7 +144,6 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
-  createdLinkIds?: ReadonlyMap<string, string>
   canSkipLocked?: boolean
   verifyCompanions?: () => Promise<void>
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
@@ -201,12 +200,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
     ? []
-    : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, {
-        ...localOptions,
-        primaryPath: repo.path
-      })
+    : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
-  const observedUntrackedLinks = new Set<string>()
   const preflight = (markerOptions = guard.markerOptions, forcedCheck?: () => void) =>
     assertRegisteredLocalWorktreePreflight(
       repo.path,
@@ -219,8 +214,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       markerMissing,
       markerOptions,
       discardSubmoduleWork,
-      forcedCheck,
-      observedUntrackedLinks
+      forcedCheck
     )
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
@@ -264,26 +258,22 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
-        force ? null : repo.path,
         canonicalWorktreePath,
-        force ? linkedPaths : [...observedUntrackedLinks],
+        linkedPaths,
         guard,
         markerMissing,
-        localOptions,
-        args.createdLinkIds
+        localOptions
       )
   }
 }
 
 /** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
 export async function removeVerifiedWorktreeLinkedPaths(
-  primaryPath: string | null,
   canonicalWorktreePath: string,
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,
   markerMissing: boolean,
-  localOptions: LocalProjectWorktreeGitOptions,
-  createdLinkIds?: ReadonlyMap<string, string>
+  localOptions: LocalProjectWorktreeGitOptions
 ): Promise<void> {
   if (
     !markerMissing &&
@@ -291,10 +281,6 @@ export async function removeVerifiedWorktreeLinkedPaths(
     linkedPaths.length > 0 &&
     (await isAcceptedMarkerStillPresent(canonicalWorktreePath, guard.gitdir, localOptions))
   ) {
-    await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths, {
-      ...localOptions,
-      primaryPath,
-      createdLinkIds
-    })
+    await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
   }
 }

@@ -112,8 +112,7 @@ export async function assertRegisteredLocalWorktreePreflight(
   markerMissing: boolean,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
   discardSubmoduleWork = false,
-  forcedCheck?: () => void,
-  observedUntrackedLinks?: Set<string>
+  forcedCheck?: () => void
 ): Promise<void> {
   try {
     if (markerOptions.forbidAnyMarker) {
@@ -136,7 +135,6 @@ export async function assertRegisteredLocalWorktreePreflight(
           ...markerOptions,
           knownRemovedWorktree: worktree,
           ignoredUntrackedPaths: ignoredLinkedPaths,
-          observedUntrackedLinks,
           discardSubmoduleWork
         },
         true
@@ -146,9 +144,7 @@ export async function assertRegisteredLocalWorktreePreflight(
     } else if (!markerMissing) {
       const preflightOptions: WorktreeRemovalPreflightOptions = {
         ...(hasLocalOptions ? localOptions : {}),
-        ...(ignoredLinkedPaths.length > 0
-          ? { ignoredUntrackedPaths: ignoredLinkedPaths, observedUntrackedLinks }
-          : {}),
+        ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {}),
         ...(discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
       }
       await (Object.keys(preflightOptions).length > 0

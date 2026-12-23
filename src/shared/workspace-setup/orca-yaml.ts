@@ -190,10 +190,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
   return { recipes, diagnostics }
 }
 
-export function parseOrcaYaml(
-  content: string,
-  options?: { includeEmpty?: boolean }
-): OrcaHooks | null {
+export function parseOrcaYaml(content: string): OrcaHooks | null {
   if (!isOrcaYamlTextWithinLimit(content)) {
     return null
   }
@@ -215,9 +212,6 @@ export function parseOrcaYaml(
     return null
   }
 
-  if (root === null && options?.includeEmpty) {
-    return { scripts: {} }
-  }
   const record: OrcaYamlTopLevel | null = asRecord(root)
   if (!record) {
     return null
@@ -241,29 +235,10 @@ export function parseOrcaYaml(
   const environmentRecipes = environmentRecipeParse.recipes
   const environmentRecipeDiagnostics = environmentRecipeParse.diagnostics
   const worktreeRecord = asRecord(record.worktree)
-  // Only an intentional empty declaration can clear a cached exclusion list.
-  if (
-    options?.includeEmpty &&
-    record.worktree !== undefined &&
-    (!worktreeRecord ||
-      (worktreeRecord.sharedDirectories !== undefined
-        ? !Array.isArray(worktreeRecord.sharedDirectories)
-        : worktreeRecord.include !== undefined && !Array.isArray(worktreeRecord.include)))
-  ) {
-    return null
-  }
   const sharedDirectories = worktreeRecord
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []
   const worktreeInclude = worktreeRecord ? normalizeSharedDirectories(worktreeRecord.include) : []
-  if (
-    options?.includeEmpty &&
-    Array.isArray(worktreeRecord?.sharedDirectories) &&
-    worktreeRecord.sharedDirectories.length &&
-    !sharedDirectories.length
-  ) {
-    return null
-  }
 
   if (
     !setup &&
@@ -278,8 +253,7 @@ export function parseOrcaYaml(
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
     sharedDirectories.length === 0 &&
-    worktreeInclude.length === 0 &&
-    !options?.includeEmpty
+    worktreeInclude.length === 0
   ) {
     return null
   }

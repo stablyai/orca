@@ -15,12 +15,7 @@ import {
   type SkippedWorktreeCopyPath,
   type WorktreeCopyBudget
 } from './worktree-include-copy-budget'
-import {
-  getSafeRelativePath,
-  matchesWorktreeLink,
-  type WorktreeSymlinkDetectionOptions
-} from '../../../git/worktrees/content-paths/worktree-symlink-detection'
-import { noteSharedLinkCreated } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getSafeRelativePath } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { copyPath } from '../../../../shared/copy-path'
 
 type WorktreeLinkedPathOptions = {
@@ -158,6 +153,16 @@ async function copyIsCopyOnWrite(
       )
 }
 
+async function targetExists(target: string): Promise<boolean> {
+  try {
+    // lstat preserves even broken preexisting symlinks.
+    await lstat(target)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function materializeWorktreePaths(
   primaryPath: string,
   worktreePath: string,
@@ -194,8 +199,7 @@ async function materializeWorktreePaths(
       continue
     }
 
-    // Preserve broken symlinks as well as existing files.
-    if (await lstat(target).catch(() => null)) {
+    if (await targetExists(target)) {
       continue
     }
 
@@ -245,9 +249,6 @@ async function materializeWorktreePaths(
         () => bytesAreCopied || copyBudget.chargeBytes(measuredBytes),
         worktreePath
       )
-      if (mode === 'share') {
-        await noteSharedLinkCreated(primaryPath, target)
-      }
     } catch (error) {
       if (error instanceof WorktreeCopyBudgetFallbackError) {
         // Failed directory clones can leave reserved contents; file clone publication leaves no partial target.
@@ -308,8 +309,7 @@ export async function createWorktreeSymlinks(
 
 export async function removeWorktreeLinkedPaths(
   worktreePath: string,
-  paths: readonly string[],
-  options: WorktreeSymlinkDetectionOptions & { primaryPath: string | null }
+  paths: readonly string[]
 ): Promise<void> {
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath)
@@ -318,7 +318,8 @@ export async function removeWorktreeLinkedPaths(
     }
     const target = resolve(worktreePath, safePath.rel)
     try {
-      if (await matchesWorktreeLink(worktreePath, safePath.rel, options)) {
+      const s = await lstat(target)
+      if (s.isSymbolicLink()) {
         await unlink(target)
       }
     } catch (error) {
@@ -327,4 +328,17 @@ export async function removeWorktreeLinkedPaths(
       }
     }
   }
+}
+
+/** Unlink configured symlinks before Git removal so shared paths do not look untracked.
+ *
+ *  Safety: only removes entries that are actually symbolic links. A regular
+ *  file or directory at the same path is left alone — we never want to clobber
+ *  something the user created that happens to share a name with a configured
+ *  entry. Missing entries (ENOENT) are silently ignored. */
+export async function removeWorktreeSymlinks(
+  worktreePath: string,
+  paths: readonly string[]
+): Promise<void> {
+  await removeWorktreeLinkedPaths(worktreePath, paths)
 }

@@ -84,8 +84,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
       : null,
     limit,
     // Filtering options affect which rows survive and must participate in the cache key.
-    options.sharedLinkPaths ?? [],
-    options.checkoutLinkPaths ?? []
+    options.sharedLinkPaths ?? []
   ])}`
 }
 
@@ -115,7 +114,9 @@ async function runGetStatus(
   // Verified before the read so a link's rows (a junction's whole tree on Windows) never use up the cap;
   // directory-only Git ignore rules cannot hide a link.
   const [sharedLinks, conflictOperation] = await Promise.all([
-    findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths ?? [], options),
+    findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths ?? [], {
+      wslDistro: options.wslDistro
+    }),
     detectConflictOperation(worktreePath, options)
   ])
   // The paused run's identity is read before the porcelain snapshot starts and again after it ends
