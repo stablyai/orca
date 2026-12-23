@@ -1,14 +1,10 @@
 import { html, Parser, Tokenizer, type DefaultTreeAdapterMap, type Token } from 'parse5'
 import { parser as xmlParser } from 'sax'
 
-type HeadTags = {
-  title: string | null
-  iconHref: string | null
-  meta: Map<string, string>[]
-  closed: boolean
-}
+type Attrs = Map<string, string>
+type HeadTags = { title: string | null; iconHref: string | null; meta: Attrs[]; closed: boolean }
 
-function addTag(tags: HeadTags, name: string, attrs: Map<string, string>): void {
+function addTag(tags: HeadTags, name: string, attrs: Attrs): void {
   if (name === 'meta') {
     tags.meta.push(attrs)
   } else if (attrs.get('rel')?.toLowerCase().split(/\s+/).includes('icon')) {
@@ -18,15 +14,20 @@ function addTag(tags: HeadTags, name: string, attrs: Map<string, string>): void 
 
 const normalizedTitle = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-// parse5 checks for duplicate names against every prior attribute on the tag.
+// Keep the first occurrence without parse5's linear search through every prior attribute.
 class HeadTokenizer extends Tokenizer {
+  private readonly names = new Set<string>()
   protected override _leaveAttrName(): void {
     const tag = this.currentToken
-    if (tag && 'attrs' in tag && tag.attrs.length >= 512) {
-      this.pause()
-      return
+    if (tag && 'attrs' in tag) {
+      if (!tag.attrs.length) {
+        this.names.clear()
+      }
+      if (!this.names.has(this.currentAttr.name)) {
+        this.names.add(this.currentAttr.name)
+        tag.attrs.push(this.currentAttr)
+      }
     }
-    super._leaveAttrName()
   }
 }
 

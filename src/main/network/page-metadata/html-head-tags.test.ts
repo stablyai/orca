@@ -11,7 +11,7 @@ it('uses HTML numeric character-reference replacements in page titles', () => {
 it('skips commented page metadata without treating quoted markers as comments', () => {
   const html = `<script>const marker = "<!--"</script>
     <!-- <title>Old</title><link rel="icon" href="/old.svg"> -->
-    <title>Dashboard</title><link rel="icon" href="/dashboard.svg">`
+    <title>Dashboard</title><link rel="icon" href="/dashboard.svg" HREF="/old.svg">`
   const tags = readHeadTags(html)
   expect(tags.title).toBe('Dashboard')
   expect(tags.iconHref).toBe('/dashboard.svg')

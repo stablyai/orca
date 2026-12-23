@@ -258,13 +258,11 @@ async function loadLinkPreview(url: string): Promise<LinkPreviewResult> {
     })
     // Only a late head can use the extra parse allowance for images.
     const late = performance.now() - start > DEADLINE_MS - PAGE_METADATA_TIMEOUT_MS
-    return { page, signal: late ? lateSignal : pageSignal, timedOut: pageSignal.aborted }
+    return { page, signal: late ? lateSignal : pageSignal }
   })
   if (!load?.page?.metadata) {
-    if (!load || load.page || load.timedOut) {
-      return { kind: 'unavailable', retryable: true }
-    }
-    return UNAVAILABLE
+    // Back off on a missing page. Slot and parser failures can retry immediately.
+    return load?.page === null ? UNAVAILABLE : { kind: 'unavailable', retryable: true }
   }
   const metadata = load.page.metadata
   if (!metadata.title && !metadata.description) {
