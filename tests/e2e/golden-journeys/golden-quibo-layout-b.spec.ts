@@ -151,8 +151,39 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(rows).toHaveCount(1)
       await banner.getByRole('button', { name: 'Open T-104', exact: true }).click()
       await expect(drawer).toContainText('T-104')
+      await expect(drawer.locator('[data-ticket-steps] li')).toHaveText([
+        /Spec: passed/,
+        /Build: now/,
+        /Test: not reached/,
+        /Merge: not reached/
+      ])
+      await expect(drawer.locator('[aria-current="step"][data-stuck]')).toContainText('Build')
+      await expect(drawer.locator('[data-ticket-stuck]')).toHaveText('Needs an owner decision')
       await page.keyboard.press('Escape')
       await expect(drawer).toBeHidden()
+    })
+
+    await test.step('Expand adds the description, and Escape still closes the drawer', async () => {
+      const row = page
+        .getByTestId('quibo-pipeline')
+        .getByRole('button', { name: 'Rotate staging API keys', exact: true })
+      const description = drawer.getByRole('heading', { name: 'Description', exact: true })
+      await row.click()
+      await expect(drawer.getByRole('heading', { name: 'Pull requests' })).toBeVisible()
+      await expect(description).toHaveCount(0)
+      await drawer
+        .getByRole('button', { name: 'Expand for links, full activity, runs & costs' })
+        .click()
+      await expect(description).toBeVisible()
+      await expect(drawer).toContainText('Reached step Build')
+      await drawer.getByRole('button', { name: 'Collapse', exact: true }).click()
+      await expect(description).toHaveCount(0)
+      await drawer
+        .getByRole('button', { name: 'Expand for links, full activity, runs & costs' })
+        .click()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect(row).toBeFocused()
       await page.getByTestId('quibo-nav-tasks').click()
     })
 

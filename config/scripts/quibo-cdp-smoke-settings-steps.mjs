@@ -12,7 +12,7 @@ export const SETTINGS_STEPS = [
   },
   { name: 'Organisation Overview', kind: 'org-page', id: 'overview', text: 'Engine online' },
   { name: 'Organisation Members', kind: 'org-page', id: 'members', text: 'Ada Sample' },
-  { name: 'Organisation Workflows', kind: 'org-page', id: 'workflows', text: 'implement' },
+  { name: 'Organisation Workflows', kind: 'org-page', id: 'workflows', text: 'Spec' },
   { name: 'Organisation Secrets', kind: 'org-page', id: 'secrets', text: 'acme-web' },
   { name: 'Organisation Integrations', kind: 'org-page', id: 'integrations', text: 'Notion for' },
   { name: 'Organisation Remote hosts', kind: 'org-page', id: 'remote-hosts', text: 'build box 1' },

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getAutomationListArrowNavigationTarget,
   getAutomationListEnterNavigationTarget,
@@ -18,6 +18,7 @@ import {
   type PipelineGroupFilter
 } from './quibo-pipeline-status'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
+import { pipelineGroupLabel } from './QuiboPipelineCells'
 import {
   QuiboPipelineEmpty,
   QuiboPipelineNotices,
@@ -38,21 +39,6 @@ export type QuiboPipelineTabProps = QuiboPipelineRowActions &
     state: Pick<QuiboShellState, 'refreshAll'>
     drawer: QuiboTicketDrawer
   }
-
-function groupLabel(group: PipelineGroupFilter, t: Translate): string {
-  switch (group) {
-    case 'all':
-      return t('quibo.shell.factory.filterAll', 'All')
-    case 'running':
-      return t('quibo.shell.factory.filterRunning', 'Running')
-    case 'needs-review':
-      return t('quibo.shell.factory.filterNeedsReview', 'Needs review')
-    case 'stuck':
-      return t('quibo.shell.factory.filterStuck', 'Stuck')
-    case 'merged':
-      return t('quibo.shell.factory.filterMerged', 'Merged')
-  }
-}
 
 type PipelineListProps = QuiboPipelineTabProps & {
   kind: QuiboPipelineListKind
@@ -161,7 +147,7 @@ export function QuiboPipelineTab({
                   aria-pressed={filter.group === group}
                   onClick={() => setFilter({ ...filter, group })}
                 >
-                  {groupLabel(group, t)}
+                  {pipelineGroupLabel(group, t)}
                   <span className="text-muted-foreground tabular-nums">{counts[group]}</span>
                 </Button>
               ))}

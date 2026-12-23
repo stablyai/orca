@@ -282,6 +282,7 @@ export function QuiboShell({
             drawer={drawer}
             state={state}
             notionOrganisationId={orgNotion.organisationId}
+            agents={standingAgents}
             repos={hostRepos}
             worktreesByRepo={worktreesByRepo ?? NO_WORKTREES}
             cloudSessions={cloudSessions}

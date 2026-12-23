@@ -46,6 +46,10 @@ it('acts only on the one ticket a row can mean', () => {
   expect(findDrawerTicket(items(studio), card, 'Umbrella')).toBeNull()
   const twin = ticket('studio', 't2', 'Acme')
   expect(findDrawerTicket(items(studio, twin), card, 'Acme')).toMatchObject({ source: null })
+  // An internal ticket never has a card.
+  const internal = { ...twin, internal: true }
+  expect(findDrawerTicket(items(internal), card, 'Acme')).toBeNull()
+  expect(findDrawerTicket(items(internal, studio), card, 'Acme')).toBe(studio)
 })
 
 it('cannot approve from a card that may mean another ticket', () => {

@@ -141,7 +141,7 @@ export function StatusText({ cell }: { cell: Cell | null }): React.JSX.Element {
   )
 }
 
-function phaseStepLabel(phase: string, distance: number, t: Translate): string {
+export function phaseStepLabel(phase: string, distance: number, t: Translate): string {
   if (distance === 0) {
     return t('quibo.shell.factory.phaseNow', '{{phase}}: now', { phase })
   }

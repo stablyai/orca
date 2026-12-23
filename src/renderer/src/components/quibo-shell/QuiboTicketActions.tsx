@@ -164,9 +164,11 @@ export function QuiboTicketActions({
           {children}
         </div>
       ) : null}
-      {ticket && (waits || approvals.length > 0) ? (
+      {ticket && (ticket.status === 'needs-approval' || approvals.length > 0) ? (
         <QuiboTicketSection id="needs-you" title={t('quibo.shell.nav.needsYou', 'Needs you')}>
-          {ticket.reason ? <p className="text-sm break-words">{ticket.reason}</p> : null}
+          {ticket.reason && ticket.status !== 'needs-owner' ? (
+            <p className="text-sm break-words">{ticket.reason}</p>
+          ) : null}
           {approvals.map((approval) => (
             <Approval
               key={approval.key}

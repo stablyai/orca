@@ -6,6 +6,7 @@ import type {
   QuiboUsageReport
 } from '../../../../shared/quibo/control-room-types'
 import type { NotionTask } from '../../../../shared/notion/notion-tasks'
+import type { QuiboTicketSteps } from '../../../../shared/quibo/ticket-steps'
 import type { QuiboTicketChanges } from '../../../../shared/quibo/ticket-changes'
 import {
   AGENT_STORE,
@@ -23,6 +24,7 @@ import {
 const HOUR_MS = 3_600_000
 const DRAWER = '[data-quibo-ticket-drawer]'
 const ROW = '[data-testid="quibo-tasks-view"] button[aria-selected]:not([role="tab"])'
+const EXPAND_HINT = 'Expand for links, full activity, runs & costs'
 const PR_URL = 'https://github.com/acme-robotics/shop/pull/31'
 
 const later = (hours: number): string => new Date(Date.parse(AT) + hours * HOUR_MS).toISOString()
@@ -152,6 +154,16 @@ const EVALS: QuiboEvalsReport = {
     }
   ]
 }
+const STEP_NAMES = ['Spec', 'Build', 'Test', 'Review', 'Merge']
+const stepsAt = (place: number | null): QuiboTicketSteps => ({
+  status: 'ready',
+  steps: STEP_NAMES.map((name) => ({ name })),
+  place,
+  moves: STEP_NAMES.slice(0, (place ?? -1) + 1).map((name, index) => ({
+    at: later(1 + index / 4),
+    text: `Reached step ${name} (${index + 1} of ${STEP_NAMES.length})`
+  }))
+})
 const CHANGES: QuiboTicketChanges = {
   status: 'nothing-to-compare',
   reason: 'no-branch'
@@ -160,6 +172,8 @@ const CHANGES: QuiboTicketChanges = {
 type DrawerFixture = {
   snapshot?: QuiboOrgSnapshot
   width?: number
+  /** Where the ticket is in its workflow. */
+  place?: number | null
   answers?: Readonly<Record<string, unknown>>
 }
 
@@ -180,7 +194,7 @@ async function pressLabel(label: string): Promise<void> {
 function pipelineTicket(
   title: string,
   labels: readonly string[] = [],
-  { snapshot = SEEDED, width = 1100, answers }: DrawerFixture = {}
+  { snapshot = SEEDED, width = 1100, place = null, answers }: DrawerFixture = {}
 ): ComponentFixture {
   return {
     ...shell(
@@ -206,6 +220,7 @@ function pipelineTicket(
       'quibo.getUsage': USAGE,
       'quibo.getEvals': EVALS,
       'quibo.getTicketChanges': CHANGES,
+      'quibo.getTicketSteps': stepsAt(place),
       ...answers
     })
   }
@@ -221,14 +236,21 @@ function scrolledTo(section: string, opened: ComponentFixture): ComponentFixture
   }
 }
 
-export const compact = pipelineTicket('Checkout page')
-export const expanded = pipelineTicket('Checkout page', ['Expand'])
-export const expandedRest = scrolledTo('links', pipelineTicket('Checkout page', ['Expand']))
-export const fullView = pipelineTicket('Checkout page', ['Open full view'])
-export const narrow = pipelineTicket('Checkout page', [], { width: 640 })
-export const needsApproval = pipelineTicket('Search by order number')
-export const rejecting = pipelineTicket('Search by order number', ['Reject'])
-export const needsOwner = pipelineTicket('Retry failed payments')
+export const compact = pipelineTicket('Checkout page', [], { place: 2 })
+export const expanded = pipelineTicket('Checkout page', ['Expand'], { place: 2 })
+export const expandedRest = scrolledTo(
+  'activity',
+  pipelineTicket('Checkout page', [EXPAND_HINT], { place: 2 })
+)
+export const fullView = pipelineTicket('Checkout page', ['Open full view'], { place: 2 })
+export const narrow = pipelineTicket('Checkout page', [], { width: 640, place: 2 })
+export const stepUnknown = pipelineTicket('Checkout page')
+export const stepsUnread = pipelineTicket('Retry failed payments', [], {
+  answers: { 'quibo.getTicketSteps': undefined }
+})
+export const needsApproval = pipelineTicket('Search by order number', [], { place: 4 })
+export const rejecting = pipelineTicket('Search by order number', ['Reject'], { place: 4 })
+export const needsOwner = pipelineTicket('Retry failed payments', [], { place: 1 })
 export const open = pipelineTicket('Export invoices')
 const HELD: QuiboOrgSnapshot = {
   ...SEEDED,
@@ -236,15 +258,35 @@ const HELD: QuiboOrgSnapshot = {
     ticket.id === OPEN.id ? { ...ticket, awaitingLaunch: true } : ticket
   )
 }
+export const internal = pipelineTicket('Export invoices', [], {
+  snapshot: {
+    ...SEEDED,
+    tickets: SEEDED.tickets.map((ticket) =>
+      ticket.id === OPEN.id ? { ...ticket, internal: true, assignedTo: 'architect' } : ticket
+    )
+  }
+})
 export const waitingForLaunch = pipelineTicket('Export invoices', [], { snapshot: HELD })
 export const waitingForLaunchFull = pipelineTicket('Export invoices', ['Open full view'], {
   snapshot: HELD
 })
 export const doneEvaluated = scrolledTo(
   'evaluation',
-  pipelineTicket('Show the delivery date', ['Expand'])
+  pipelineTicket('Show the delivery date', ['Expand'], { place: 5 })
 )
+export const done = pipelineTicket('Show the delivery date', [], {
+  place: 5,
+  snapshot: {
+    ...SEEDED,
+    tickets: SEEDED.tickets.map((ticket) =>
+      ticket.id === DONE.id
+        ? { ...ticket, lastRun: { machineId: 'studio', claimedAt: later(20) } }
+        : ticket
+    )
+  }
+})
 export const viewerMayNotDecide = pipelineTicket('Search by order number', [], {
+  place: 4,
   snapshot: {
     ...SEEDED,
     actorRole: 'viewer',
@@ -255,7 +297,8 @@ export const olderComputer = pipelineTicket('Checkout page', ['Expand'], {
   snapshot: { ...SEEDED, unread: undefined, claims: [] },
   answers: {
     'quibo.getUsage': { status: 'needs-update', part: 'engine' },
-    'quibo.getEvals': undefined
+    'quibo.getEvals': undefined,
+    'quibo.getTicketSteps': { status: 'needs-update' }
   }
 })
 
@@ -289,7 +332,7 @@ const CARD: NotionTask = {
   lastEditedTime: AT
 }
 
-function notionCard(ok: boolean): ComponentFixture {
+function notionCard(ok: boolean, labels: readonly string[] = []): ComponentFixture {
   const org = { ...ORG, id: 'sample', name: 'Learning Heroes Sample' }
   const answer = stubShell(async () => [org], { ...SEEDED, org }, HEALTH)
   return {
@@ -305,6 +348,9 @@ function notionCard(ok: boolean): ComponentFixture {
         row?.click()
         await waitFor(DRAWER)
         await pause()
+        for (const label of labels) {
+          await pressLabel(label)
+        }
       }
     ),
     setup: () => {
@@ -336,4 +382,5 @@ function notionCard(ok: boolean): ComponentFixture {
 }
 
 export const notion = notionCard(true)
-export const notionUnread = notionCard(false)
+export const notionExpanded = notionCard(true, ['Expand'])
+export const notionUnread = notionCard(false, ['Expand'])

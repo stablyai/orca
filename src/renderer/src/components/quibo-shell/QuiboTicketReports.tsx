@@ -83,7 +83,7 @@ export function QuiboTicketCosts({ ticket, source, computer }: ReportProps): Rea
       {report?.status !== 'ready' ? (
         <NoReport report={report} reachable={reachable} computerName={source.computerName} />
       ) : usage ? (
-        <dl className="flex flex-wrap gap-x-6 gap-y-2">
+        <dl className="flex flex-wrap gap-x-6 gap-y-2 rounded-md border border-border bg-card px-2.5 py-2">
           {[
             {
               label: t('quibo.shell.costs.columnCost', 'Cost (USD)'),
