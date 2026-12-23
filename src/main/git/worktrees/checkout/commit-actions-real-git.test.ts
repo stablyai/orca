@@ -133,11 +133,9 @@ describe('shallow-clone boundary revert guard against the real Git binary', () =
     await commitFile('edit.txt', 'v2\n', 'second')
 
     const shallowPath = join(repoPath, '..', 'shallow-clone')
-    await execFileAsync('git', ['clone', '--depth=1', `file://${repoPath}`, shallowPath], {
-      env: gitEnv
-    })
+    await execFileAsync('git', ['clone', '--depth=1', `file://${repoPath}`, shallowPath])
     const shallowHead = (
-      await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath, env: gitEnv })
+      await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath })
     ).stdout.trim()
 
     const result = await applyCommit(shallowPath, 'revert', shallowHead)
@@ -148,7 +146,7 @@ describe('shallow-clone boundary revert guard against the real Git binary', () =
         "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
     })
     const headAfter = (
-      await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath, env: gitEnv })
+      await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: shallowPath })
     ).stdout.trim()
     expect(headAfter).toBe(shallowHead)
   })
