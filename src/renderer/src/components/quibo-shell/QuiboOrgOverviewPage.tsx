@@ -3,10 +3,12 @@ import { SettingsGroup } from '@/components/settings/section-layout/SettingsGrou
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import { QuiboOrgAutoStart } from './QuiboOrgAutoStart'
+import { QuiboOrgSignOut } from './QuiboOrgSignOut'
 import { computerDotClass } from './quibo-computer-connection'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
 import type { QuiboOrgFacts } from './use-quibo-org-facts'
+import type { QuiboSignOut } from './use-quibo-sign-out'
 
 export function QuiboOrgPageRow({
   label,
@@ -39,12 +41,14 @@ export type QuiboOrgOverviewPageProps = {
   org: QuiboOrgSummary
   entry: QuiboPipelineComputer
   facts: QuiboOrgFacts
+  signOut: QuiboSignOut
 }
 
 export function QuiboOrgOverviewPage({
   org,
   entry,
-  facts: { directory, accounts }
+  facts: { directory, accounts },
+  signOut
 }: QuiboOrgOverviewPageProps): React.JSX.Element {
   const t = useTranslate()
   const computer = formatComputerName(entry.name)
@@ -123,6 +127,7 @@ export function QuiboOrgOverviewPage({
           )}
         </p>
       ) : null}
+      <QuiboOrgSignOut signOut={signOut} />
     </>
   )
 }

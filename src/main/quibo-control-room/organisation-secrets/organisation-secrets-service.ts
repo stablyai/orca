@@ -12,7 +12,12 @@ import { getQuiboOrgSnapshot } from '../control-room-service'
 import { listOrganisationIdentities, type OrganisationIdentity } from '../org-stable-ids'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { organisationAppIds } from './organisation-apps'
-import { appSharing, deliverSecrets, describeAppDelivery } from './secret-delivery'
+import {
+  appSharing,
+  deliverSecrets,
+  describeAppDelivery,
+  withdrawDeliveries
+} from './secret-delivery'
 import {
   changeSecretFile,
   isSameSecret,
@@ -88,15 +93,37 @@ async function syncDeliveries(
   )
   appListsReadAt = Date.now()
   return changeSecretFile(async (file, save) => {
+    // Read again: the person may have signed out of one while the lists were read.
+    const orgIds = (await listOrganisationIdentities()).map(({ id }) => id)
     file.apps = Object.fromEntries(
       orgs.flatMap(({ id }, index) => {
         const apps = lists[index] ?? file.apps[id]
-        return apps ? [[id, apps]] : []
+        return apps && orgIds.includes(id) ? [[id, apps]] : []
       })
     )
     await save()
-    return deliverSecrets({ file, save, orgIds: orgs.map(({ id }) => id), host: runtime })
+    return deliverSecrets({ file, save, orgIds, host: runtime })
   })
+}
+
+/**
+ * Takes back the copies of organisations that are no longer saved on this computer. Their sealed
+ * secrets stay. False when some copy is still there.
+ */
+export async function withdrawForgottenOrganisations(
+  runtime: OrcaRuntimeService
+): Promise<{ complete: boolean }> {
+  try {
+    return await changeSecretFile(async (file, save) => {
+      if (!hasOrganisationSecrets(file)) {
+        return { complete: true }
+      }
+      const orgIds = (await listOrganisationIdentities()).map(({ id }) => id)
+      return { complete: await withdrawDeliveries({ file, save, orgIds, host: runtime }) }
+    })
+  } catch {
+    return { complete: false }
+  }
 }
 
 async function describe(

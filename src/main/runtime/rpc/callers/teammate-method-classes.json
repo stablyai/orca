@@ -1280,6 +1280,7 @@
     "quibo.makeTicketDiagrams",
     "quibo.postTicketDiagrams",
     "quibo.startEvaluation",
+    "quibo.withdrawForgottenSecrets",
     "reference.find",
     "reference.list",
     "repo.add",

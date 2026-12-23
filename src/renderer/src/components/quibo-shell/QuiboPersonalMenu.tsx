@@ -1,13 +1,15 @@
 import type React from 'react'
-import { Bell, CircleUserRound, Keyboard, KeyRound, Palette, UserRound } from 'lucide-react'
+import { Bell, CircleUserRound, Keyboard, KeyRound, LogOut, Palette, UserRound } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { signOutCopy } from './quibo-sign-out-copy'
 import type { QuiboOpenSettings } from './use-quibo-settings-window'
 
 type QuiboPersonalMenuProps = {
@@ -15,13 +17,16 @@ type QuiboPersonalMenuProps = {
   online: boolean
   settingsActive: boolean
   onOpenSettings: QuiboOpenSettings
+  /** Absent where the selected organisation is not saved on this computer. */
+  onSignOut?: () => void
 }
 
 /** The rail's avatar: the user's own settings pages. */
 export function QuiboPersonalMenu({
   online,
   settingsActive,
-  onOpenSettings
+  onOpenSettings,
+  onSignOut
 }: QuiboPersonalMenuProps): React.JSX.Element {
   const t = useTranslate()
   const label = online
@@ -93,6 +98,15 @@ export function QuiboPersonalMenu({
             {item.label}
           </DropdownMenuItem>
         ))}
+        {onSignOut ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="quibo-personal-sign-out" onSelect={onSignOut}>
+              <LogOut />
+              {signOutCopy('action')}
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

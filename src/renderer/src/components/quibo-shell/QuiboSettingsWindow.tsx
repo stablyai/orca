@@ -35,12 +35,14 @@ import { useQuiboOrgFacts } from './use-quibo-org-facts'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import type { QuiboOrgPageId, QuiboSettingsWindowState } from './use-quibo-settings-window'
 import type { QuiboShellState } from './use-quibo-shell-state'
+import type { QuiboSignOut } from './use-quibo-sign-out'
 
 type WindowProps = {
   window: QuiboSettingsWindowState
   state: QuiboShellState
   notion: ReturnType<typeof useQuiboOrgNotion>
   apps: QuiboOrgApps
+  signOut: QuiboSignOut
   settingsSlot: React.ReactNode
   onOpenCosts: () => void
   onOpenAppSecrets: (appId: string) => void
@@ -58,6 +60,7 @@ function OrgPageContent({
   state,
   notion,
   apps,
+  signOut,
   onOpenCosts,
   onOpenAppSecrets
 }: OrgPageProps): React.JSX.Element {
@@ -70,7 +73,7 @@ function OrgPageContent({
   const facts = useQuiboOrgFacts(entry, org.name, true)
   switch (page) {
     case 'overview':
-      return <QuiboOrgOverviewPage org={org} entry={entry} facts={facts} />
+      return <QuiboOrgOverviewPage org={org} entry={entry} facts={facts} signOut={signOut} />
     case 'members':
       return (
         <QuiboOrgDirectoryPage entry={entry} directory={facts.directory} part="members">

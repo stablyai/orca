@@ -39,7 +39,8 @@ import {
   deleteQuiboSecret,
   listQuiboSecrets,
   noticeOrganisationApps,
-  setQuiboSecret
+  setQuiboSecret,
+  withdrawForgottenOrganisations
 } from '../../../../quibo-control-room/organisation-secrets/organisation-secrets-service'
 import { inviteQuiboMember } from '../../../../quibo-control-room/org-invite-member'
 import { getQuiboEvals, getQuiboUsage } from '../../../../quibo-control-room/org-usage'
@@ -247,6 +248,16 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     handler: async (params, context) => {
       peopleOnly(context)
       return deleteQuiboSecret(params, context.runtime)
+    }
+  }),
+  defineMethod({
+    name: 'quibo.withdrawForgottenSecrets',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, context) => {
+      peopleOnly(context)
+      return withdrawForgottenOrganisations(context.runtime)
     }
   })
 ]

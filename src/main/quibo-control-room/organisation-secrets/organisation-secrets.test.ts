@@ -10,7 +10,12 @@ import {
   type SecretStore
 } from '../../../shared/secure-storage/secret-store'
 import { HostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
-import { appSharing, deliverSecrets, describeAppDelivery } from './secret-delivery'
+import {
+  appSharing,
+  deliverSecrets,
+  describeAppDelivery,
+  withdrawDeliveries
+} from './secret-delivery'
 import { changeSecretFile, readSecretFile, type SecretFile } from './secret-file'
 import { CannotSealError, openSecret, sealSecret, type SecretScope } from './secret-sealing'
 
@@ -198,6 +203,46 @@ describe('delivery', () => {
     await bindings.deleteBinding('shop', 'API_KEY')
     await deliver()
     expect(await resolve()).toEqual({ API_KEY: 'org-value-2' })
+  })
+})
+
+describe('signing out', () => {
+  const signOut = (orgIds: string[]): Promise<boolean> =>
+    changeSecretFile(
+      (file, save) => withdrawDeliveries({ file, save, orgIds, host, bindings }),
+      path
+    )
+
+  it('takes back the copies of that organisation only, and keeps its secrets sealed', async () => {
+    configs = { shop: {}, site: {} }
+    await keep(scope('org-a'), 'value-a')
+    await keep(scope('org-b'), 'value-b')
+    await bindings.setBinding({
+      projectId: 'shop',
+      name: 'OWN_KEY',
+      kind: 'host-vault',
+      literalValue: 'app-value'
+    })
+    configs.shop = { secretDeclarations: [{ name: 'OWN_KEY', required: true }] }
+    const apps = { 'org-a': ['shop'], 'org-b': ['site'] }
+    await deliver(apps)
+    expect(await resolve('shop')).toEqual({ API_KEY: 'value-a', OWN_KEY: 'app-value' })
+
+    expect(await signOut(['org-b'])).toBe(true)
+    expect(await resolve('shop')).toEqual({ OWN_KEY: 'app-value' })
+    expect(await resolve('site')).toEqual({ API_KEY: 'value-b' })
+
+    // The last one.
+    expect(await signOut([])).toBe(true)
+    expect(await resolve('site')).toEqual({})
+    expect(await resolve('shop')).toEqual({ OWN_KEY: 'app-value' })
+    expect(configs.shop?.secretDeclarations).toEqual([{ name: 'OWN_KEY', required: true }])
+
+    const { secrets, deliveries } = await readSecretFile(path)
+    expect(deliveries).toEqual([])
+    expect(secrets.map(({ orgId }) => orgId).sort()).toEqual(['org-a', 'org-b'])
+    await deliver(apps)
+    expect(await resolve('shop')).toEqual({ API_KEY: 'value-a', OWN_KEY: 'app-value' })
   })
 })
 

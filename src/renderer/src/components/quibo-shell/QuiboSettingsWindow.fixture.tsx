@@ -225,6 +225,17 @@ export const remoteHosts = settingsWindow(
 export const budgets = settingsWindow(openPage('budgets', '[data-testid="quibo-costs-totals"]'))
 export const workflows = settingsWindow(openPage('workflows'))
 export const members = settingsWindow(openPage('members'))
+export const signOut = settingsWindow(async () => {
+  await openMenuItem('Org settings')
+  ;(await waitFor('[data-testid="quibo-sign-out"]')).click()
+  await waitFor('[data-testid="quibo-sign-out-dialog"]')
+})
+export const signOutFromMenu = settingsWindow(async () => {
+  await settled()
+  const trigger = await waitFor('[data-testid="quibo-personal-menu"]')
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await waitFor('[data-testid="quibo-personal-sign-out"]')
+})
 export const secrets = settingsWindow(openPage('secrets'))
 export const secretsAdd = settingsWindow(async () => {
   await openPage('secrets')()

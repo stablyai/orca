@@ -42,3 +42,14 @@ export const deleteQuiboSecretRpc = (
   target: RuntimeClientTarget,
   address: QuiboSecretAddress
 ): Promise<QuiboSecretsAnswer> => secretsRpc(target, 'quibo.deleteSecret', address, 45_000)
+
+/** After an organisation left this computer: false when an app may still have a copy of its secrets. */
+export async function withdrawForgottenSecrets(): Promise<boolean> {
+  const answer = await callRuntimeRpc<{ complete?: unknown }>(
+    { kind: 'local' },
+    'quibo.withdrawForgottenSecrets',
+    undefined,
+    { timeoutMs: 45_000 }
+  ).catch(() => null)
+  return answer?.complete === true
+}

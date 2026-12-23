@@ -47,6 +47,11 @@ A binding that changed after Quibo made it belongs to the app from then on. When
 secret changes or is deleted, its copies are replaced or removed. Copies are checked when a secret
 changes, when an app's secrets are open, and when the organisation's list of apps is read again.
 
+Signing out of an organisation takes its copies back on that computer, also when it was the last one.
+Its secrets stay sealed in the file. They are given out again after signing in with at least two of the
+same name, engine address and token file path, because that keeps the organisation's stable id. Removing
+an organisation by hand under **Plugins > Quibo Factory** takes them back only while another one is left.
+
 An app gets the copies only when its repository is certainly in this organisation (same Git remote or
 folder) and in no other organisation on the computer. Until the app list of every organisation there has
 been read once, no app gets any.

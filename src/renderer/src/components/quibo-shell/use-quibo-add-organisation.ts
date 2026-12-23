@@ -21,6 +21,8 @@ const EMPTY_DRAFT: OrganisationDraft = { name: '', engineUrl: '', engineTokenFil
 
 export type QuiboAddOrganisation = {
   actions: QuiboAddActions
+  /** This computer's saved plugin settings; null where they cannot be changed from here. */
+  savedSettings: Readonly<Record<string, unknown>> | null
   flow: QuiboAddFlow | null
   /** `finished` ends the setup; without it the next visit continues there. */
   closeFlow: (finished?: boolean) => void
@@ -102,5 +104,15 @@ export function useQuiboAddOrganisation(
     target?.focus()
   }, [])
 
-  return { actions, flow, closeFlow, memory, draft, setDraft, addButtonRef, restoreFocus }
+  return {
+    actions,
+    savedSettings: editable ? (snapshot?.values ?? null) : null,
+    flow,
+    closeFlow,
+    memory,
+    draft,
+    setDraft,
+    addButtonRef,
+    restoreFocus
+  }
 }

@@ -1,0 +1,16 @@
+{
+  "action": "Sign out of this organisation",
+  "title": "Sign out of {{organisation}}?",
+  "removes": "This removes the connection saved on {{computer}}: the organisation’s name, its engine address ({{address}}) and the path to its token file.",
+  "secrets": "Its secrets stay sealed on this computer. Apps here stop getting them, except agents and terminals that are already open. They come back if you sign in again with the same name and engine address.",
+  "keeps": "Nothing else changes: the engine, the token file, the Notion connection, your AI accounts, your apps’ own secrets, your other organisations and your other computers stay as they are. To come back, add the organisation again with +.",
+  "thenOther": "Quibo then opens another of your organisations.",
+  "thenLast": "It is the last organisation saved on this computer. Quibo then shows its start screen, or the organisations of a paired computer that is online.",
+  "thenElsewhere": "It is also saved on {{computers}}, so All Machines keeps listing it.",
+  "missing": "Nothing was changed: this computer no longer has it saved, or the saved list could not be read.",
+  "failed": "Signing out did not finish. {{reason}}",
+  "cancel": "Cancel",
+  "stillCopied": "You are signed out, but Quibo could not take back every copy of its secrets, so new agents on this computer may still get them.",
+  "retry": "Try again",
+  "close": "Close"
+}

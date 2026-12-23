@@ -2490,6 +2490,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.setAutoStart': QuiboSetAutoStartParams,
   'quibo.setSecret': QuiboSetSecretParams,
   'quibo.startEvaluation': QuiboStartEvaluationParams,
+  'quibo.withdrawForgottenSecrets': null,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,

@@ -178,6 +178,14 @@ export async function deliverSecrets(input: DeliveryInput): Promise<boolean> {
   return complete
 }
 
+/** After an organisation left this computer; `orgIds` are the ones that stay. */
+export async function withdrawDeliveries(input: DeliveryInput): Promise<boolean> {
+  const { file, save, orgIds } = input
+  file.apps = Object.fromEntries(Object.entries(file.apps).filter(([id]) => orgIds.includes(id)))
+  await save()
+  return deliverSecrets(input)
+}
+
 /** Names the app has its own Development value for, and names only Quibo put in its list. */
 export async function describeAppDelivery(
   { file, host, bindings = getHostProjectSecretBindingStore() }: Omit<DeliveryInput, 'save'>,

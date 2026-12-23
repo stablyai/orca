@@ -133,3 +133,56 @@ export function removeOrganisationEntry(organisations: unknown, name: string): s
   }
   return kept.length === 0 ? '' : JSON.stringify(kept, null, 2)
 }
+
+export type OrganisationSignOutPlan = {
+  /** In this order; null deletes the key. */
+  writes: { key: 'engineUrl' | 'engineTokenFile' | 'organisations'; value: string | null }[]
+  /** Organisations still saved on this computer afterwards. */
+  left: number
+}
+
+/**
+ * The writes that make this computer forget one organisation. Null when the list cannot be read or
+ * has no such organisation. Only the token file's path goes: the file is the user's own.
+ */
+export function planOrganisationSignOut(
+  saved: SavedSettings,
+  organisation: { name: string; engineUrl: string }
+): OrganisationSignOutPlan | null {
+  const entries = readEntries(saved.organisations)
+  if (!entries) {
+    return null
+  }
+  const matches = (entry: Entry): boolean =>
+    nameOf(entry) === organisation.name && text(entry.engineUrl) === organisation.engineUrl
+  const kept = entries.filter((entry) => !matches(entry))
+  const removed = kept.length < entries.length
+  const single = text(saved.engineUrl)
+  const singleListed = kept.some((entry) => text(entry.engineUrl) === single)
+  // Left behind, the single-engine fields would bring the organisation back.
+  const clearsSingle =
+    single === organisation.engineUrl &&
+    !singleListed &&
+    (removed || nameOf({ engineUrl: single }) === organisation.name)
+  if (!removed && !clearsSingle) {
+    return null
+  }
+  return {
+    writes: [
+      ...(clearsSingle
+        ? ([
+            { key: 'engineUrl', value: null },
+            { key: 'engineTokenFile', value: null }
+          ] as const)
+        : []),
+      ...(removed
+        ? ([
+            { key: 'organisations', value: kept.length ? JSON.stringify(kept, null, 2) : null }
+          ] as const)
+        : [])
+    ],
+    left:
+      kept.filter((entry) => text(entry.engineUrl)).length +
+      (single && !clearsSingle && !singleListed ? 1 : 0)
+  }
+}

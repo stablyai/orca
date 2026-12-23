@@ -25,6 +25,8 @@ Four lines in `src/main` keep "Quibo" where upstream says "Orca", because instal
 - Text that means the Orca product must say "Orca" in English too, but `translate` brands its default. Give the key an entry that says "Orca" in `i18n/quibo/en.json`; `pnpm sync:localization-runtime-catalog` then ships it, and the entry wins over the default. The five `quibo.shell.orca.*` labels work this way.
 - The phone app has its own catalogs in `mobile/src/i18n`, with Orca's text. `mobile-i18n.ts` puts Quibo's name in every string when a language loads (`brandLocaleCatalog`), so new upstream text needs no entry and the phone web bundle gets no extra file. Text only Quibo has, such as Notion's, goes in `mobile/src/i18n/locales`.
 
+- Orca's `protected-copy-keys.json` keeps language packs from rewording destructive confirmations. A confirmation only Quibo has can't be listed there without an Orca edit, so keep its text out of the catalogs in its own JSON, as `sign-out-protected-copy.json` does, and mark the dialog `// @protected-copy scope=file`: a catalog key added there later then fails `verify:localization-protected-copy`.
+
 ## Untranslated messages
 
 Many messages in `src/shared` and `src/main` (host errors, refusals, notices) are plain English with no catalog entry. `display-text.ts` (with `main-display-phrases*.ts` for `src/main`) lists the exact phrases that say "Orca" and swaps the name when the app shows them, so a path, project or bot called Orca is never renamed.
