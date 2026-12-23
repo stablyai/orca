@@ -119,6 +119,7 @@ const LAUNCHERS = new Set([
   'systemd-run',
   'numactl',
   'strace',
+  'bwrap',
   'npx',
   'pnpx',
   'pnx',
@@ -223,6 +224,16 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
         '--verbose --raw --signals --status --read --write --fault --inject --kvm --decode-pids'
     )
   ],
+  [
+    'bwrap',
+    valueFlags(
+      '--args --argv0 --userns --userns2 --pidns --uid --gid --hostname --chdir --unsetenv ' +
+        '--lock-file --sync-fd --remount-ro --exec-label --file-label --proc --dev --tmpfs ' +
+        '--mqueue --dir --seccomp --add-seccomp-fd --block-fd --userns-block-fd --info-fd ' +
+        '--json-status-fd --cap-add --cap-drop --perms --size --overlay-src --tmp-overlay ' +
+        '--ro-overlay --umask'
+    )
+  ],
   ['wsl', WSL_VALUE_FLAGS],
   ['wsl.exe', WSL_VALUE_FLAGS],
   ['npm', LONG_PACKAGE_FLAGS],
@@ -235,6 +246,22 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['bun', PACKAGE_FLAGS],
   ['yarn', PACKAGE_FLAGS]
 ])
+const flagWordCounts = (flags: string, count: number): [string, number][] =>
+  flags.split(' ').map((flag) => [flag, count])
+// `bwrap --ro-bind SRC DEST` takes two words and `--overlay RWSRC WORKDIR DEST` three; skip them all.
+const LAUNCHER_MULTI_VALUE_FLAGS = new Map<string, ReadonlyMap<string, number>>([
+  [
+    'bwrap',
+    new Map([
+      ...flagWordCounts(
+        '--setenv --bind --bind-try --dev-bind --dev-bind-try --ro-bind --ro-bind-try ' +
+          '--bind-fd --ro-bind-fd --file --bind-data --ro-bind-data --symlink --chmod',
+        2
+      ),
+      ['--overlay', 3]
+    ])
+  ]
+])
 // `timeout`, `taskset`, `flock` and `chroot` take a duration, CPU mask, lock file or root before the command.
 const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
   ['timeout', 1],
@@ -246,7 +273,7 @@ const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
 const CHRT_PRIORITY = /^\d+$/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
-export function commandProgramIndex(words: readonly string[]): number {
+export function commandProgramIndex(words: readonly string[], nativeOnly = false): number {
   let launcher = ''
   let launcherIndex = -1
   let launcherValuesLeft = 0
@@ -258,9 +285,9 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     if (launcher && word.startsWith('-')) {
-      if (LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)) {
-        index += 1
-      }
+      index += LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)
+        ? 1
+        : (LAUNCHER_MULTI_VALUE_FLAGS.get(launcher)?.get(word) ?? 0)
       continue
     }
     if (launcherValuesLeft > 0) {
@@ -280,6 +307,9 @@ export function commandProgramIndex(words: readonly string[]): number {
       index += 1
     } else if (!LAUNCHERS.has(name)) {
       return index
+    }
+    if (nativeOnly && (name === 'wsl' || name === 'wsl.exe')) {
+      return -1
     }
     launcher = name
     launcherIndex = index

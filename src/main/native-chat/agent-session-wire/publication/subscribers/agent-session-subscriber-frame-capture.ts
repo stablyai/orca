@@ -142,7 +142,8 @@ const REQUEST_FRAME_ATTEMPTS = 3
  *  authority moved; persistent churn refuses as retryable unavailable history, never mixed state. */
 export async function captureRequestFrame<T>(
   journal: AgentSessionJournal,
-  capture: () => Promise<T | undefined>
+  capture: () => Promise<T | undefined>,
+  signal?: AbortSignal
 ): Promise<T> {
   for (let attempt = 0; attempt < REQUEST_FRAME_ATTEMPTS; attempt += 1) {
     if (journal.isClosed) {
@@ -154,6 +155,7 @@ export async function captureRequestFrame<T>(
     }
   }
   if (journal.isClosed) {
+    signal?.throwIfAborted()
     throw new AgentSessionJournalError(
       'journal_closed',
       `the journal for ${journal.identity.sessionId} is closed`

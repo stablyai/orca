@@ -2,11 +2,10 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestRecord } from '../../../../../bots/bot-request-view'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
-import type { ActingSender } from './bot-recipient'
+import type { ActingMail, ActingSender } from './bot-recipient'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -80,10 +79,15 @@ export function answersRequest(
  *  pairing). That bot is no bot of this Orca's, so only its name is kept, beside its computer. */
 export function botRequestSender(
   bot: Pick<Bot, 'id' | 'name'> | null,
-  paired: PairedSender | undefined
-): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer'> {
+  paired: ActingMail['pairedSender']
+): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless'> {
   if (paired) {
-    return { fromBotId: null, fromBotName: paired.botName, fromPairedComputer: paired.computer }
+    return {
+      fromBotId: null,
+      fromBotName: paired.botName,
+      fromPairedComputer: paired.computer,
+      ...(paired.cardless ? { cardless: true } : {})
+    }
   }
   return {
     fromBotId: bot?.id ?? null,

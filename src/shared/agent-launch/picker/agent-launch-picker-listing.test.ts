@@ -185,3 +185,30 @@ it('listedAgentIds returns enabled detected agents, is null-safe, keeps kept, an
   expect(listed).toEqual([...new Set(listAgentMenuRows(rows).map((row) => row.agent))])
   expect(listed).toEqual(listAgentPickerEntries(entries, '').map((entry) => entry.agent))
 })
+
+it('keeps too-old agents visible unsearched without marking them ready', () => {
+  const rows: NewTabAgentMenuRow[] = [
+    { kind: 'chat', agent: 'claude' },
+    { kind: 'chat-unavailable', agent: 'devin', reason: 'too-old' },
+    { kind: 'chat-unavailable', agent: 'grok', reason: 'not-installed' }
+  ]
+  const entries = agentPickerEntriesFromRows(
+    rows,
+    ['claude'],
+    () => ({ terminal: {}, structured: {} }),
+    (agent) => agent,
+    undefined
+  )
+  expect(listAgentMenuRows(rows).map((row) => row.agent)).toEqual(['claude', 'devin'])
+  expect(listAgentPickerEntries(entries, '').map((entry) => entry.agent)).toEqual([
+    'claude',
+    'devin'
+  ])
+  expect(agentPickerOpeningAgent(entries, 'devin')).toBe('claude')
+  expect(
+    isAgentMenuZeroReady({
+      state: 'settled',
+      rows: [{ kind: 'chat-unavailable', agent: 'devin', reason: 'too-old' }]
+    })
+  ).toBe(true)
+})

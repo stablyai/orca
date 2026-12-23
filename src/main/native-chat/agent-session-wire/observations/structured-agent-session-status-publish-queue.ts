@@ -1,5 +1,6 @@
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { StatusFeedSession } from './structured-agent-session-status-feed-deps'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
 
@@ -97,9 +98,18 @@ export class StructuredAgentSessionStatusPublishQueue {
             await this.deps.readProjection(
               sessionId,
               source,
-              (value) => {
+              (projection) => {
                 const live = this.deps.getSession(sessionId)
                 if (live?.journal === source) {
+                  // The selected tool can hide a concurrent plan write, including its settlement.
+                  const plan = live.lastPlanWrite
+                  const value =
+                    plan &&
+                    plan.epoch === projection.epoch &&
+                    plan.revision !== projection.work?.planWrite?.revision &&
+                    plan.turnItemId === projection.work?.activeTurn?.item.itemId
+                      ? { ...projection, work: { ...projection.work, planWrite: plan } }
+                      : projection
                   this.deps.publishProjection(
                     sessionId,
                     live,
@@ -125,6 +135,14 @@ export class StructuredAgentSessionStatusPublishQueue {
               }
             )
           } catch (error: unknown) {
+            if (
+              source.isClosed &&
+              error instanceof AgentSessionJournalError &&
+              error.code === 'journal_closed' &&
+              this.deps.getSession(sessionId)?.journal !== source
+            ) {
+              return
+            }
             this.deps.logFailure('status-read', 'reading chat status failed', sessionId, error)
           }
           if (invalidated && this.pending.get(sessionId) === state) {
