@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { PushDeviceRegistryStore } from '../devices/device-registry-store.js'
 import { DurablePushStore, DELIVERY_LEASE_MS } from './durable-push-store.js'
 import {
   cleanupDurablePushFixtures,
@@ -32,20 +33,37 @@ describe('durable push acceptance', () => {
     expect(await restarted.claim()).toBeNull()
   })
 
-  it('covers only the accepted destination and sound until the original expiry', async () => {
-    const { store, advance } = await fixture()
-    const alert = { ...notification(1), sound: false }
-    const { receiptId } = await store.accept('host', 'phone', alert, 'request')
-    const pending = (await store.claim())!
-    expect(receiptId).toBe(pending.id)
-    expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
-    await store.finish(pending, undefined, 'phone-a')
-    expect(await store.covers(pending.id, 'phone-b', false)).toBe(false)
-    expect(await store.covers(pending.id, 'phone-a', true)).toBe(false)
-    expect(await store.covers(pending.id, 'phone-a', false)).toBe(true)
-    advance(300_000)
-    expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
-  })
+  it.each(['expiry', 'unpair'])(
+    'covers the accepted destination and sound only until %s',
+    async (end) => {
+      const { store, db, clock, advance } = await fixture()
+      const devices = new PushDeviceRegistryStore(db, clock)
+      const phone = await devices.upsert({
+        hostFingerprint: 'host',
+        deviceId: 'phone',
+        platform: 'android',
+        token: 'token'
+      })
+      if (!phone.ok) {
+        throw new Error('Device registration failed')
+      }
+      const alert = { ...notification(1), sound: false }
+      const { receiptId } = await store.accept('host', phone.registrationId, alert, 'request')
+      const pending = (await store.claim())!
+      expect(receiptId).toBe(pending.id)
+      expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
+      await store.finish(pending, undefined, 'phone-a')
+      expect(await store.covers(pending.id, 'phone-b', false)).toBe(false)
+      expect(await store.covers(pending.id, 'phone-a', true)).toBe(false)
+      expect(await store.covers(pending.id, 'phone-a', false)).toBe(true)
+      if (end === 'expiry') {
+        advance(300_000)
+      } else {
+        await devices.deleteOwned('host', phone.registrationId)
+      }
+      expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
+    }
+  )
 
   it('never extends expiry and refuses conflicting duplicate content', async () => {
     const { store, advance } = await fixture()

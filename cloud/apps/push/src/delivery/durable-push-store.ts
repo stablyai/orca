@@ -63,15 +63,18 @@ export class DurablePushStore {
     return this.database.transaction<PushSendResult>(async (tx) => {
       await tx.lockQuotaScope(`push-events:${host}`)
       const [existing] = await tx.query('SELECT * FROM push_events WHERE event_id = ?', [eventId])
-      if (existing && existing.fingerprint !== fingerprint)
+      if (existing && existing.fingerprint !== fingerprint) {
         return { registrationId, status: 'error' }
+      }
       const expiresAt = existing
         ? Number(existing.expires_at)
         : Math.min(
             notification.expiresAt ?? Infinity,
             now + PUSH_LIMITS.notificationTtlSeconds * 1000
           )
-      if (expiresAt <= now) return { registrationId, status: 'error' }
+      if (expiresAt <= now) {
+        return { registrationId, status: 'error' }
+      }
       if (!existing) {
         const [count] = await tx.query(
           'SELECT COUNT(*) AS total FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?',
@@ -89,9 +92,12 @@ export class DurablePushStore {
         'SELECT event_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
         [eventId, registrationId]
       )
-      if (recipient) return { registrationId, status: 'queued' }
-      if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now))
+      if (recipient) {
         return { registrationId, status: 'queued' }
+      }
+      if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now)) {
+        return { registrationId, status: 'queued' }
+      }
       const batchId = randomUUID()
       const receipt =
         kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
@@ -200,7 +206,9 @@ export class DurablePushStore {
 
   async covers(id: string, recipient: string, sound?: boolean): Promise<boolean> {
     const [row] = await this.background.query(
-      'SELECT state FROM push_delivery_batches WHERE batch_id = ? AND expires_at > ? AND payload_json = ?',
+      `SELECT b.state FROM push_delivery_batches b
+       JOIN push_devices d ON d.registration_id = b.registration_id AND d.host_fingerprint = b.host_fingerprint
+       WHERE b.batch_id = ? AND b.expires_at > ? AND b.payload_json = ? AND d.dead_at IS NULL`,
       [id, this.now(), JSON.stringify(recipient)]
     )
     return row?.state === 'sent' || (sound === false && row?.state === 'sent_silent')

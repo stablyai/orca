@@ -75,9 +75,13 @@ export function pushReceiptHints(
   header: string | undefined,
   count: number
 ): (string | undefined)[] {
-  if (header === 'request') return Array<string>(count).fill('request')
+  if (header === 'request') {
+    return Array<string>(count).fill('request')
+  }
   const hints = header?.split(',', count + 1)
-  if (hints?.length !== count) return []
+  if (hints?.length !== count) {
+    return []
+  }
   return hints.map((hint) => (hint === '-' ? undefined : ReceiptIdSchema.safeParse(hint).data))
 }
 
