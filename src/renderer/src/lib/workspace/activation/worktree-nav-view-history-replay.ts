@@ -32,6 +32,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        replaceRepoSelection: undefined,
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
         openGitHubInitialTab: undefined,
@@ -50,6 +51,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       activeView: 'tasks',
       taskPageData: {
         ...state.taskPageData,
+        replaceRepoSelection: undefined,
         taskSource: 'github',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: entry.workItem,
@@ -72,6 +74,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        replaceRepoSelection: undefined,
         taskSource: 'gitlab',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: undefined,
@@ -93,6 +96,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        replaceRepoSelection: undefined,
         taskSource: 'jira',
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
@@ -112,6 +116,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     githubTaskDrawerWorkItem: null,
     taskPageData: {
       ...state.taskPageData,
+      replaceRepoSelection: undefined,
       taskSource: 'linear',
       openGitHubWorkItem: undefined,
       openGitHubSourceContext: undefined,

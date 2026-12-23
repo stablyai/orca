@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
+import { openRepoTasks } from '../rows/repo-header-open-tasks'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 
@@ -25,6 +26,7 @@ export function useRepoHeaderProjectActions(
       getWorktreeVisibilityDefaults: (repo) =>
         getRepoOwnerWorktreeVisibilityDefaults(repo, settings, worktreeVisibilityDefaultsByHost),
       onOpenRepoSettings: props.handleOpenRepoSettings,
+      onOpenRepoTasks: openRepoTasks,
       onOpenWorktreeVisibility: props.handleOpenWorktreeVisibility,
       onCreateGroupFromRepo: props.handleCreateGroupFromRepo,
       onMoveProjectToGroup: props.handleMoveProjectToGroup,

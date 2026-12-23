@@ -17,7 +17,7 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
     fetchLinearCustomView,
     linearConnected,
     resolvedInitialSelection,
-    setRepoSelection,
+    restoreRepoSelection,
     visibleTaskProviders,
     taskSource,
     setTaskSource,
@@ -60,7 +60,7 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
         visibleTaskProviders
       )
     )
-    setRepoSelection(resolvedInitialSelection)
+    restoreRepoSelection(resolvedInitialSelection)
     const nextGithubMode = taskResumeState?.githubMode ?? 'items'
     setGithubMode(nextGithubMode)
     const preset = taskResumeState?.githubItemsPreset
@@ -114,7 +114,7 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
     setTaskSource,
     setJiraSearchInput,
     setLinearOrderBy,
-    setRepoSelection,
+    restoreRepoSelection,
     setLinearDisplayProperties,
     setLinearIssueFiltersByWorkspaceId,
     setGithubMode,

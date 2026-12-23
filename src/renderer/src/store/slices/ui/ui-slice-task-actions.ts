@@ -86,7 +86,12 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     newWorkspaceDraft: null,
     openTaskPage: (requested = {}, options = {}) => {
       if (!isMainWindow()) {
-        routeAppViewToMainWindow({ view: 'tasks' })
+        routeAppViewToMainWindow({
+          view: 'tasks',
+          ...(data.preselectedRepoId ? { taskPreselectedRepoId: data.preselectedRepoId } : {}),
+          ...(data.replaceRepoSelection ? { taskReplaceRepoSelection: true } : {}),
+          ...(data.taskSource ? { taskSource: data.taskSource } : {})
+        })
         return
       }
       // Every open of a GitHub item is the user's act, even of the item already shown.
@@ -180,7 +185,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         const eligibleRepos = getTaskEligibleRepos(state.repos)
         const selection = getInitialTaskRepoSelection(
           eligibleRepos,
-          data.preselectedRepoId,
+          data.replaceRepoSelection ? data.preselectedRepoId : undefined,
           state.settings?.defaultRepoSelection
         )
         const selectedRepos = eligibleRepos.filter((repo) => selection.has(repo.id))

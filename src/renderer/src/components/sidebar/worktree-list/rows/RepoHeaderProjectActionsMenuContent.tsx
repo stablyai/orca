@@ -5,6 +5,7 @@ import {
   EyeOff,
   FolderInput,
   FolderTree,
+  List,
   // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   SlidersHorizontal,
@@ -35,6 +36,7 @@ import {
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
+import { openRepoTasks, resolveRepoTasksTarget } from './repo-header-open-tasks'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
   RepoHeaderWindowMenuItems,
@@ -82,6 +84,7 @@ export function RepoHeaderProjectActionsMenuContent({
   sideOffset?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const taskTargetRepo = resolveRepoTasksTarget(repo, hostRepos)
   return (
     <DropdownMenuContent
       align={align}
@@ -105,6 +108,14 @@ export function RepoHeaderProjectActionsMenuContent({
         <Shapes className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
       </DropdownMenuItem>
+      {taskTargetRepo ? (
+        <DropdownMenuItem
+          onSelect={() => (actions.onOpenRepoTasks ?? openRepoTasks)(repo, hostRepos)}
+        >
+          <List className="size-3.5" />
+          {t('auto.components.sidebar.repoHeaderProjectActions.openTasks', 'Open Tasks')}
+        </DropdownMenuItem>
+      ) : null}
       {isGitRepoKind(repo) ? (
         <DropdownMenuItem onSelect={() => actions.onOpenWorktreeVisibility(repo)}>
           <Eye className="size-3.5" />

@@ -1,5 +1,5 @@
 import type { TaskPageStoreBindingsModel } from './use-task-page-store-bindings'
-import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
+import { useMemo, useState, useRef, useEffect, useCallback, type SetStateAction } from 'react'
 import {
   getTaskEligibleRepos,
   normalizeTaskRepoSelection,
@@ -43,16 +43,32 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   } = model
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
+  const initialPreselectedRepoId = pageData.replaceRepoSelection
+    ? pageData.preselectedRepoId
+    : undefined
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
     () =>
       getInitialTaskRepoSelection(
         eligibleRepos,
-        pageData.preselectedRepoId,
+        initialPreselectedRepoId,
         settings?.defaultRepoSelection
       ),
-    [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
+    [eligibleRepos, initialPreselectedRepoId, settings?.defaultRepoSelection]
   )
-  const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
+  const [repoSelection, setRepoSelectionState] =
+    useState<ReadonlySet<string>>(resolvedInitialSelection)
+  const lastPageDataRef = useRef(pageData)
+  const pendingPreselectedRepoIdRef = useRef<string | null>(
+    pageData.replaceRepoSelection && pageData.preselectedRepoId ? pageData.preselectedRepoId : null
+  )
+  const explicitShortcutSelectionRef = useRef<boolean>(
+    Boolean(pageData.replaceRepoSelection && pageData.preselectedRepoId)
+  )
+  const setRepoSelection = useCallback((next: SetStateAction<ReadonlySet<string>>) => {
+    pendingPreselectedRepoIdRef.current = null
+    explicitShortcutSelectionRef.current = false
+    setRepoSelectionState(next)
+  }, [])
   const taskPickerGroups = useMemo(
     () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),
     [eligibleRepos, repoSelection]
@@ -68,7 +84,8 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     const prevCount = prevTaskPickerCountRef.current
     prevTaskPickerCountRef.current = taskPickerRepos.length
     const eligibleIds = new Set(eligibleRepos.map((r) => r.id))
-    const wasAll = repoSelection.size === prevCount && prevCount > 0
+    const wasAll =
+      !explicitShortcutSelectionRef.current && repoSelection.size === prevCount && prevCount > 0
     const pruned = new Set<string>()
     for (const id of repoSelection) {
       if (eligibleIds.has(id)) {
@@ -78,18 +95,42 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     if (wasAll) {
       const allNow = new Set(taskPickerRepos.map((repo) => repo.id))
       if (!areStringSetsEqual(allNow, repoSelection)) {
-        setRepoSelection(allNow)
+        setRepoSelectionState(allNow)
       }
       return
     }
     if (pruned.size === 0 && eligibleIds.size === 0) {
       return
     }
+    if (pruned.size === 0 && !pendingPreselectedRepoIdRef.current) {
+      explicitShortcutSelectionRef.current = false
+    }
     const normalized = normalizeTaskRepoSelection(eligibleRepos, pruned)
     if (!areStringSetsEqual(normalized, repoSelection)) {
-      setRepoSelection(normalized)
+      setRepoSelectionState(normalized)
     }
   }, [eligibleRepos, repoSelection, taskPickerRepos])
+  // Run after catalog pruning so a delayed pending preselection wins over sticky-all/default normalization in the same commit.
+  useEffect(() => {
+    if (pageData !== lastPageDataRef.current) {
+      lastPageDataRef.current = pageData
+      if (pageData.replaceRepoSelection && pageData.preselectedRepoId) {
+        pendingPreselectedRepoIdRef.current = pageData.preselectedRepoId
+        explicitShortcutSelectionRef.current = true
+      } else {
+        pendingPreselectedRepoIdRef.current = null
+      }
+    }
+    const pendingRepoId = pendingPreselectedRepoIdRef.current
+    if (!pendingRepoId || !eligibleRepos.some((repo) => repo.id === pendingRepoId)) {
+      return
+    }
+    pendingPreselectedRepoIdRef.current = null
+    const nextSelection = new Set([pendingRepoId])
+    setRepoSelectionState((current) =>
+      areStringSetsEqual(current, nextSelection) ? current : nextSelection
+    )
+  }, [eligibleRepos, pageData])
   const selectedRepos = useMemo(
     () => eligibleRepos.filter((r) => repoSelection.has(r.id)),
     [eligibleRepos, repoSelection]
@@ -188,6 +229,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     resolvedInitialSelection: typeof resolvedInitialSelection
     repoSelection: typeof repoSelection
     setRepoSelection: typeof setRepoSelection
+    restoreRepoSelection: typeof setRepoSelectionState
     taskPickerGroups: typeof taskPickerGroups
     taskPickerRepos: typeof taskPickerRepos
     prevTaskPickerCountRef: typeof prevTaskPickerCountRef
@@ -220,6 +262,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   nextModel.resolvedInitialSelection = resolvedInitialSelection
   nextModel.repoSelection = repoSelection
   nextModel.setRepoSelection = setRepoSelection
+  nextModel.restoreRepoSelection = setRepoSelectionState
   nextModel.taskPickerGroups = taskPickerGroups
   nextModel.taskPickerRepos = taskPickerRepos
   nextModel.prevTaskPickerCountRef = prevTaskPickerCountRef

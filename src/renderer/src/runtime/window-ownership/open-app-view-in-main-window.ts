@@ -22,7 +22,13 @@ function applyMainWindowViewRequest(
       store.openSettingsPage()
       return
     case 'tasks':
-      store.openTaskPage()
+      store.openTaskPage({
+        ...(request.taskPreselectedRepoId
+          ? { preselectedRepoId: request.taskPreselectedRepoId }
+          : {}),
+        ...(request.taskReplaceRepoSelection ? { replaceRepoSelection: true } : {}),
+        ...(request.taskSource ? { taskSource: request.taskSource } : {})
+      })
       return
     case 'automations':
       if (request.automationRunNavigation) {

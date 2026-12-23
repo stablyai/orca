@@ -188,6 +188,7 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     useAppStore.setState((s) => ({
       taskPageData: {
         ...s.taskPageData,
+        replaceRepoSelection: undefined,
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
         openGitHubInitialTab: undefined,
