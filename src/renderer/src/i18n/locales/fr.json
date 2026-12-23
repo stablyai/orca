@@ -988,7 +988,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "Centré sur les PR",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Aperçu",
+        "sampleTitle": "Corriger le total du paiement",
+        "sampleAgentMessage": "Les totaux incluent désormais les taxes"
       },
       "warpThemes": {
         "couldNotReadFile": "Impossible de lire le fichier.",
@@ -3134,7 +3137,7 @@
     "mainWindow": "Fenêtre principale",
     "moveWorkspaceToNewWindow": "Déplacer l’espace de travail vers une nouvelle fenêtre",
     "moveTabToNewWindow": "Déplacer l’onglet vers une nouvelle fenêtre",
-    "moveBackToMainWindow": "Ramener dans la fenêtre principale",
+    "moveBackToMainWindow": "Déplacer vers la fenêtre principale",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -13059,7 +13062,7 @@
             },
             "worktreeCardStyle": {
               "title": "Style des cartes",
-              "description": "Choisissez l'apparence des cartes d'espace de travail dans la barre latérale."
+              "description": "Apparence des cartes d'espace de travail."
             },
             "appRail": {
               "title": "Barre d'application",
@@ -23525,7 +23528,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Erreur temporaire · nouvelle tentative dans {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Erreur temporaire · nouvelle tentative ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Erreur temporaire · nouvelle tentative (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} a atteint sa limite d’utilisation · changement de compte…"
+        "switchingAccounts": "{{agent}} a atteint sa limite d’utilisation · changement de compte…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Délai d'inactivité du flux dépassé",
+        "retryReasonRequestTimedOut": "Délai d'attente de la requête dépassé",
+        "retryReasonConnectionRefused": "Connexion refusée",
+        "retryReasonConnectionClosed": "Connexion fermée",
+        "retryReasonNetworkError": "Erreur réseau"
       },
       "jumpToLatest": "Aller au dernier message",
       "newRowsAnnouncement": "De nouveaux messages sont arrivés en votre absence",
@@ -24971,9 +24980,12 @@
         "alwaysAllow": "Toujours autoriser",
         "thisServer": "ce serveur",
         "title": "{{from}} veut envoyer un message à {{to}} sur cet ordinateur",
-        "notNow": "Pas maintenant",
-        "serverTitle": "Autoriser les agents de {{server}} à écrire aux bots d’ici ?",
-        "serverTitlePills": "Autoriser les agents de <server>{{server}}</server> à écrire aux bots d’ici ?"
+        "accessTitle": "Autoriser {{server}} à écrire à vos bots ?",
+        "about": "À propos de cette demande",
+        "aboutBody": "Un agent sur {{server}} a envoyé un message à l’un de vos bots. Il attend votre décision.",
+        "onceEffect": "Remettre ce message",
+        "alwaysAllowEffect": "Remettre tous les messages de {{server}}",
+        "denyEffect": "Rejeter ce message"
       },
       "clientAsk": {
         "declined": "Refusé",
@@ -27724,10 +27736,11 @@
       "moveToWindow": "Déplacer vers la fenêtre",
       "showWindow": "Afficher la fenêtre",
       "mainWindow": "Fenêtre principale",
-      "moveBackToMainWindow": "Ramener dans la fenêtre principale",
-      "moveCountBackToMainWindow": "Ramener {{count}} dans la fenêtre principale",
+      "moveBackToMainWindow": "Déplacer vers la fenêtre principale",
+      "moveAllBackToMainWindow": "Déplacer les {{count}} vers la fenêtre principale",
+      "moveCountBackToMainWindow": "Déplacer {{count}} vers la fenêtre principale",
       "showHostWindow": "{{host}} (Afficher la fenêtre)",
-      "moveHostBackToMain": "{{host}} (Ramener dans la fenêtre principale)",
+      "moveHostBackToMain": "{{host}} (Déplacer vers la fenêtre principale)",
       "floatingTerminal": "Terminal flottant",
       "busy": "L’espace de travail est déjà en cours de déplacement entre les fenêtres.",
       "archived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre.",
@@ -29423,9 +29436,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Aucun des éléments renvoyés par GitHub ne correspond aux dépôts sélectionnés dans Orca."
-    },
     "layout": {
       "board": "Board",
       "roadmap": "Feuille de route",
@@ -30923,7 +30933,7 @@
       "distroReplacedFoldersUnreadable": "Impossible de vérifier quels dossiers de projet sont dans {{distro}}, rien n’a donc été déplacé. Choisissez à nouveau Déplacer vers l’hôte.",
       "distroReplacedRegistryUnreadable": "Impossible de lire la liste des distributions WSL de Windows, rien n’a donc été déplacé. Choisissez à nouveau Déplacer vers l’hôte.",
       "distroReplacedMoveRunning": "Un déplacement vers l’hôte de {{distro}} est déjà en cours. Choisissez à nouveau Déplacer vers l’hôte quand il sera terminé.",
-      "deferred": "Finalisation de votre déplacement vers l'hôte {{distro}} : certains terminaux sont encore occupés.",
+      "deferred": "Finalisation de votre déplacement vers l'hôte {{distro}} : certains terminaux ou chats sont encore occupés.",
       "stuck": "Un déplacement précédent vers l'hôte {{distro}} n'est pas encore entièrement finalisé.",
       "declined": "Le déplacement est en pause, car vous avez ramené ces projets sur cet ordinateur.",
       "stateLost": "Orca a perdu votre choix précédent pour {{distro}} et ne déplacera donc pas ces projets de lui-même.",
@@ -33183,6 +33193,9 @@
       "moreMatches_one": "{{count}} autre résultat. Saisissez davantage de caractères du nom pour affiner la recherche.",
       "moreMatches_other": "{{count}} autres résultats. Saisissez davantage de caractères du nom pour affiner la recherche.",
       "moreMatches_many": "{{count}} autres résultats. Saisissez davantage de caractères du nom pour affiner la recherche.",
+      "moreRuns_one": "{{count}} autre exécution",
+      "moreRuns_many": "{{count}} autres exécutions",
+      "moreRuns_other": "{{count}} autres exécutions",
       "searchFailed": "Impossible de rechercher dans les chats de ce bot.",
       "hideOlder": "Masquer les plus anciens",
       "delete": "Supprimer le chat",
@@ -35600,7 +35613,6 @@
       "notFound": "Le bot n’est plus disponible.",
       "failed": "Impossible d’ouvrir le bot dans une nouvelle fenêtre.",
       "moveBackFailed": "Impossible de ramener le bot dans la fenêtre principale.",
-      "moveBackToMainWindow": "Ramener dans la fenêtre principale",
       "openCountInNewWindow_one": "Ouvrir {{count}} bot dans une nouvelle fenêtre",
       "openCountInNewWindow_many": "Ouvrir {{count}} bots dans une nouvelle fenêtre",
       "openCountInNewWindow_other": "Ouvrir {{count}} bots dans une nouvelle fenêtre"
@@ -36587,7 +36599,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Ramener",
-      "moveBackToMain": "Ramener dans la fenêtre principale",
       "moveBackToProject": "Ramener dans la fenêtre du projet",
       "moveBackToBot": "Ramener dans la fenêtre du bot"
     },
@@ -36604,6 +36615,14 @@
       "reparentedTitle": "{{name}} a été déplacé vers {{window}} avec son parent",
       "moveFailedNoActiveWorkspace": "Sélectionnez un espace de travail avant de le déplacer vers une nouvelle fenêtre",
       "moveFailedArchived": "Les espaces de travail archivés ne peuvent pas être ouverts dans une nouvelle fenêtre"
+    },
+    "dropHighlight": {
+      "dropHere": "Déposer ici",
+      "dropNamed": "Déposer {{name}} ici",
+      "dropBots": "Déposer {{count}} bots ici",
+      "dropWorkspaces": "Déposer {{count}} espaces de travail ici",
+      "dropItems": "Déposer {{count}} éléments ici",
+      "cannotDropHere": "Impossible de déposer ici"
     }
   },
   "ownership": {
