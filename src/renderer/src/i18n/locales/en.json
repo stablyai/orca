@@ -35490,6 +35490,7 @@
     "loading": "Loading…",
     "choose": "Choose…",
     "automaticHelp": "Update supported CLIs between sessions",
+    "automaticScope": "Auto-update checks eligible {{agent}} installs hourly between sessions. Update other CLIs manually.",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",
     "unchanged": "Unchanged",

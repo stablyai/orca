@@ -4,7 +4,10 @@ import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  isLocalWindowsDesktopClient,
+  isPairedWebClientWindow
+} from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectAgentCliMode } from '@/store/slices/runtime-host-updates/select-agent-cli-mode'
 import { useAppStore } from '@/store/index'
@@ -305,23 +308,21 @@ export function AgentCliUpdateList({
   const t = useTranslate()
   const nonEmptyGroups = groups.filter((group) => group.rows.length > 0)
   const rows = nonEmptyGroups.flatMap((group) => group.rows)
+  const supportedDesktop = !isPairedWebClientWindow() && !isLocalWindowsDesktopClient()
   const mode = useAppStoreFieldsWhen(
-    !isPairedWebClientWindow() && nonEmptyGroups.some((group) => group.hostKey === ''),
+    supportedDesktop && nonEmptyGroups.some((group) => group.hostKey === ''),
     ['settings', 'orcaProfileAuthStatus'],
     selectAgentCliMode,
     'off'
   )
   const multiHost = nonEmptyGroups.length > 1
   const thisComputer = t('agentCliUpdate.thisComputer', 'This computer')
-  const subtitle =
-    rows.length === 0
-      ? thisComputer
-      : multiHost
-        ? t('agentCliUpdate.machinesCount', '{{count}} machines', {
-            count: nonEmptyGroups.length,
-            defaultValue_one: '{{count}} machine'
-          })
-        : (nonEmptyGroups[0]?.label ?? thisComputer)
+  const subtitle = multiHost
+    ? t('agentCliUpdate.machinesCount', '{{count}} machines', {
+        count: nonEmptyGroups.length,
+        defaultValue_one: '{{count}} machine'
+      })
+    : (nonEmptyGroups[0]?.label ?? thisComputer)
 
   const retryable = rows.filter((row) => row.run?.phase === 'failed' && !row.update?.message)
   const startable = rows.filter(
