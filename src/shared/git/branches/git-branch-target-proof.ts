@@ -1,11 +1,12 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import {
-  branchMergesIntoTargetWithoutTreeChanges,
-  branchMergesWithoutTreeChanges,
-  readBranchTreeChanges
+  readBranchTreeChanges,
+  readParentsOfNoOpMerge,
+  readParentsOfNoOpMergeIntoTarget
 } from './git-branch-tree-proof'
 import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
+import { readRepeatEditsVerdict, type RepeatEditsVerdict } from './git-branch-repeat-edit-proof'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
@@ -171,7 +172,7 @@ async function candidateBatchMatchesPatchId(
     if (
       commitPatchId === branchPatchId &&
       commitOid &&
-      (await branchMergesWithoutTreeChanges(runGit, commitOid, branchRef, capabilities))
+      (await readParentsOfNoOpMerge(runGit, commitOid, branchRef, capabilities))
     ) {
       return true
     }
@@ -249,17 +250,22 @@ export async function branchLandsInTarget(
       return false
     }
   }
-  if (
-    await branchMergesIntoTargetWithoutTreeChanges(
-      runGit,
-      targetOid,
-      branchOid,
-      mergeBases,
-      branchChanges ?? [],
-      capabilities
-    )
-  ) {
-    return true
+  const tipParents = await readParentsOfNoOpMergeIntoTarget(
+    runGit,
+    targetOid,
+    branchOid,
+    mergeBases,
+    branchChanges ?? [],
+    capabilities
+  )
+  const readRepeatEdits = () => readRepeatEditsVerdict(runGit, targetOid, branchOid, capabilities)
+  let repeatEdits: RepeatEditsVerdict | undefined
+  if (tipParents) {
+    const hasOneCommit = tipParents.length === 1 && mergeBases.includes(tipParents[0])
+    repeatEdits = hasOneCommit ? 'landed' : await readRepeatEdits()
+    if (repeatEdits === 'landed') {
+      return true
+    }
   }
   const branchOnlyMerges = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
   // Why: the commit proof below skips merges, so it may run only when Git says there are none.
@@ -267,12 +273,17 @@ export async function branchLandsInTarget(
     return false
   }
   if (branchOnlyMerges > 0) {
-    return branchNetPatchMatchesTargetSquashCommit(
-      runGit,
-      targetOid,
-      branchOid,
-      mergeBase,
-      capabilities
+    return (
+      repeatEdits !== 'missing' &&
+      (await branchNetPatchMatchesTargetSquashCommit(
+        runGit,
+        targetOid,
+        branchOid,
+        mergeBase,
+        capabilities
+      )) &&
+      // Why: one landed commit can match what is left of the branch after it undid another.
+      (repeatEdits ?? (await readRepeatEdits())) !== 'missing'
     )
   }
   return branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
