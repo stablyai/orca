@@ -15,7 +15,13 @@ export const BOT_SHARE_ERRORS = {
   /** Signed out of Orca. */
   signIn: 'bot_share_sign_in',
   /** The Orca sign-in needs renewing. */
-  reconnect: 'bot_share_reconnect'
+  reconnect: 'bot_share_reconnect',
+  /** Orca Cloud couldn't be reached while opening a shared link. */
+  unreachable: 'bot_share_unreachable',
+  /** The shared bot package requires a newer Orca schema. */
+  newerSchema: 'bot-package-newer-schema',
+  /** The shared bot package was damaged, unverifiable, or its download grant expired. */
+  packageInvalid: 'bot_share_package_invalid'
 } as const
 
 export type BotShareErrorCode = (typeof BOT_SHARE_ERRORS)[keyof typeof BOT_SHARE_ERRORS]

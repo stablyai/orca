@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee229fcdc0 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..76bb7961fcb56455411e9a060eea9556ce71bb6d 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -53,7 +53,17 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -920,7 +941,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -911,7 +932,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 	let currentIndex = 0;
+ 	while (currentIndex < items.length) {
+ 		const item = items[currentIndex];
+-		if (item.indent === baseIndent) {
++		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
++		if (item.indent <= baseIndent) {
+ 			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
+ 			const mainText = paragraphLines.join("\n").trim();
+ 			const tokens = [];
+@@ -920,7 +942,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -62,7 +72,16 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1076,7 +1097,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -932,7 +954,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 				lookAheadIndex += 1;
+ 			}
+ 			if (nestedItems.length > 0) {
+-				const nestedListItems = buildNestedStructure(nestedItems, Math.min(...nestedItems.map((nestedItem) => nestedItem.indent)), lexer);
++				const nestedListItems = buildNestedStructure(nestedItems, nestedItems[0].indent, lexer);
+ 				tokens.push({
+ 					type: "list",
+ 					ordered: true,
+@@ -1076,7 +1098,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -72,7 +91,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1110,7 +1132,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1110,7 +1133,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -83,7 +102,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c4fe757c6 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..652a087926d8e8074b0d25a06e252996f131cc46 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -137,7 +156,17 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -908,7 +929,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -899,7 +920,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 	let currentIndex = 0;
+ 	while (currentIndex < items.length) {
+ 		const item = items[currentIndex];
+-		if (item.indent === baseIndent) {
++		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
++		if (item.indent <= baseIndent) {
+ 			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
+ 			const mainText = paragraphLines.join("\n").trim();
+ 			const tokens = [];
+@@ -908,7 +930,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -146,7 +175,16 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1064,7 +1085,8 @@ const OrderedList = Node.create({
+@@ -920,7 +942,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 				lookAheadIndex += 1;
+ 			}
+ 			if (nestedItems.length > 0) {
+-				const nestedListItems = buildNestedStructure(nestedItems, Math.min(...nestedItems.map((nestedItem) => nestedItem.indent)), lexer);
++				const nestedListItems = buildNestedStructure(nestedItems, nestedItems[0].indent, lexer);
+ 				tokens.push({
+ 					type: "list",
+ 					ordered: true,
+@@ -1064,7 +1086,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -156,7 +194,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1098,7 +1120,8 @@ const OrderedList = Node.create({
+@@ -1098,7 +1121,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -197,7 +235,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..37f3cc98cab285b79adef2d26d6e39a7
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3bcb37227a 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..b6bc6ef2593d88cb40a6281f5883d458d01a0efb 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -251,7 +289,17 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3b
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -862,7 +883,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -853,7 +874,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 	let currentIndex = 0;
+ 	while (currentIndex < items.length) {
+ 		const item = items[currentIndex];
+-		if (item.indent === baseIndent) {
++		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
++		if (item.indent <= baseIndent) {
+ 			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
+ 			const mainText = paragraphLines.join("\n").trim();
+ 			const tokens = [];
+@@ -862,7 +884,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -260,7 +308,16 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3b
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1018,7 +1039,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -874,7 +896,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 				lookAheadIndex += 1;
+ 			}
+ 			if (nestedItems.length > 0) {
+-				const nestedListItems = buildNestedStructure(nestedItems, Math.min(...nestedItems.map((nestedItem) => nestedItem.indent)), lexer);
++				const nestedListItems = buildNestedStructure(nestedItems, nestedItems[0].indent, lexer);
+ 				tokens.push({
+ 					type: "list",
+ 					ordered: true,
+@@ -1018,7 +1040,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -270,7 +327,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3b
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1052,7 +1074,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1052,7 +1075,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -281,7 +338,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3b
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddbc5033752 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c118b7c785ce12701097a64fef50e07e1d110f98 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -335,7 +392,17 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddb
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -861,7 +882,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -852,7 +873,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 	let currentIndex = 0;
+ 	while (currentIndex < items.length) {
+ 		const item = items[currentIndex];
+-		if (item.indent === baseIndent) {
++		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
++		if (item.indent <= baseIndent) {
+ 			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
+ 			const mainText = paragraphLines.join("\n").trim();
+ 			const tokens = [];
+@@ -861,7 +883,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -344,7 +411,16 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddb
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1017,7 +1038,8 @@ const OrderedList = Node.create({
+@@ -873,7 +895,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 				lookAheadIndex += 1;
+ 			}
+ 			if (nestedItems.length > 0) {
+-				const nestedListItems = buildNestedStructure(nestedItems, Math.min(...nestedItems.map((nestedItem) => nestedItem.indent)), lexer);
++				const nestedListItems = buildNestedStructure(nestedItems, nestedItems[0].indent, lexer);
+ 				tokens.push({
+ 					type: "list",
+ 					ordered: true,
+@@ -1017,7 +1039,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -354,7 +430,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddb
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1051,7 +1073,8 @@ const OrderedList = Node.create({
+@@ -1051,7 +1074,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -365,7 +441,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddb
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e0bcba91f 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..60c3943810b18818a5fe3c4d00abab9a16016297 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -408,7 +484,17 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -356,7 +375,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -347,7 +366,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 	let currentIndex = 0;
+ 	while (currentIndex < items.length) {
+ 		const item = items[currentIndex];
+-		if (item.indent === baseIndent) {
++		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
++		if (item.indent <= baseIndent) {
+ 			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
+ 			const mainText = paragraphLines.join("\n").trim();
+ 			const tokens = [];
+@@ -356,7 +376,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -417,7 +503,16 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -512,7 +531,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -368,7 +388,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 				lookAheadIndex += 1;
+ 			}
+ 			if (nestedItems.length > 0) {
+-				const nestedListItems = buildNestedStructure(nestedItems, Math.min(...nestedItems.map((nestedItem) => nestedItem.indent)), lexer);
++				const nestedListItems = buildNestedStructure(nestedItems, nestedItems[0].indent, lexer);
+ 				tokens.push({
+ 					type: "list",
+ 					ordered: true,
+@@ -512,7 +532,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -427,7 +522,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -546,7 +566,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -546,7 +567,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -438,7 +533,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d1cfd965a 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..1bfdab5406cf8a34b109ba5a511794c478b56d20 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -481,7 +576,17 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -355,7 +374,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -346,7 +365,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 	let currentIndex = 0;
+ 	while (currentIndex < items.length) {
+ 		const item = items[currentIndex];
+-		if (item.indent === baseIndent) {
++		// Orca patch: keep shallower siblings in right-aligned lists; drop when upstream fixes #8445.
++		if (item.indent <= baseIndent) {
+ 			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
+ 			const mainText = paragraphLines.join("\n").trim();
+ 			const tokens = [];
+@@ -355,7 +375,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
@@ -490,7 +595,16 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -511,7 +530,8 @@ const OrderedList = Node.create({
+@@ -367,7 +387,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+ 				lookAheadIndex += 1;
+ 			}
+ 			if (nestedItems.length > 0) {
+-				const nestedListItems = buildNestedStructure(nestedItems, Math.min(...nestedItems.map((nestedItem) => nestedItem.indent)), lexer);
++				const nestedListItems = buildNestedStructure(nestedItems, nestedItems[0].indent, lexer);
+ 				tokens.push({
+ 					type: "list",
+ 					ordered: true,
+@@ -511,7 +531,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -500,7 +614,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -545,7 +565,8 @@ const OrderedList = Node.create({
+@@ -545,7 +566,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,

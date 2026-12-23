@@ -14,7 +14,10 @@ import type {
   BrowserNetworkLogResult
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../browser-error'
-import { parseShellArgs } from '../../../shared/shell-args'
+import { parseShellArgs, UnclosedShellQuoteError } from '../../../shared/shell-args'
+import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { isTeamBrowserAgentCookieAccessBlocked } from '../browser-team-policy'
 import { assertAgentBrowserPassthroughStaysOnPage } from './protocol/agent-browser-passthrough-arguments'
 import {
   resolveCallerPassthroughPaths,
@@ -261,8 +264,22 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string,
     caller?: AgentBrowserPassthroughCaller
   ): Promise<unknown> {
-    const parsed = parseShellArgs(command.trim())
-    assertAgentBrowserPassthroughStaysOnPage(parsed)
+    let parsed: string[]
+    try {
+      parsed = parseShellArgs(command.trim())
+    } catch (error) {
+      if (error instanceof UnclosedShellQuoteError) {
+        throw new BrowserError(
+          'invalid_argument',
+          'Browser command has an unclosed quote. \\" is a literal quote; put a value that ends in a backslash in single quotes, or end it with \\\\.'
+        )
+      }
+      throw error
+    }
+    assertAgentBrowserPassthroughStaysOnPage(parsed, {
+      blockCookies:
+        isTeamBrowserAgentCookieAccessBlocked() && isAgentRpcCaller(getActiveRpcCaller())
+    })
     const args = resolveCallerPassthroughPaths(parsed, caller)
     return this.enqueueTargetedCommand(
       worktreeId,
