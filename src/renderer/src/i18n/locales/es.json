@@ -27957,7 +27957,7 @@
       "more": "Más proveedores",
       "multiple": "{{value0}} activas",
       "noWsl": "WSL no está disponible en este host.",
-      "order": "Arrastra para definir la prioridad. Aún puedes cambiar a cuentas pausadas manualmente.",
+      "order": "Arrastra para definir la prioridad cuando Claude, Codex o Antigravity tenga dos o más cuentas guardadas. Aún puedes cambiar a cuentas pausadas manualmente.",
       "pending": "Termina o cancela el inicio de sesión actual primero.",
       "reapply": "Volver a aplicar cuenta",
       "refresh": "Actualizar uso de Claude y Codex",
