@@ -8,7 +8,7 @@ import { nativeChatScratchFolderName } from '../../native-chat/conversation-file
 import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
-import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { ContentBlock, InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
@@ -24,6 +24,8 @@ import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-s
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
+  /** Per-session context attached only on the wire, outside the user's journal message. */
+  promptContext?: ContentBlock
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
@@ -61,6 +63,7 @@ export async function withAcpSessionOpen<T>(
 }
 
 export type AcpInstructionsDelivery = {
+  skipVisuals?: true
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean

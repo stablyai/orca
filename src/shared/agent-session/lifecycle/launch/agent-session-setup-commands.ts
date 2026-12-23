@@ -38,6 +38,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   },
   { agent: 'opencode2', loginCommand: ['opencode2', 'auth', 'login'] },
   { agent: 'pi', loginCommand: ['pi'], slashCommand: '/login' },
+  {
+    agent: 'mistral-vibe',
+    loginCommand: ['vibe-acp', '--setup'],
+    installCommand: 'uv tool install --python 3.14 mistral-vibe'
+  },
   { agent: 'omp', loginCommand: ['omp'], slashCommand: '/login' },
   {
     agent: 'copilot',

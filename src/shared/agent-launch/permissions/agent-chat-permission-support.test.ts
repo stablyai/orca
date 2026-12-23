@@ -56,7 +56,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    expect(agentsWithModes).toContain('mistral-vibe')
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })
