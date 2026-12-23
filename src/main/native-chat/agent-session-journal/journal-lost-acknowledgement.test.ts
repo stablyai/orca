@@ -29,11 +29,30 @@ afterEach(async () => {
   }
 })
 
+type Move = (journal: SqlAgentSessionJournal) => Promise<unknown>
+
+const append: Move = (journal) =>
+  journal.appendItem(
+    { provider: 'claude', sessionId: IDENTITY.sessionId, uuid: 'answer-1' },
+    {
+      kind: 'message',
+      role: 'assistant',
+      state: 'completed',
+      blocks: [{ type: 'text', text: 'saved' }]
+    },
+    { fence: 1, ownerFence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+
 /** A chat whose next commit lands on disk while `acknowledge` decides what its handle hears. */
-async function openWithHeldAcknowledgement(acknowledge: () => Promise<void>) {
+async function openWithHeldAcknowledgement(acknowledge: () => Promise<void>, move = append) {
   root = mkdtempSync(join(tmpdir(), 'orca-journal-lost-ack-'))
   const database = await openTestAgentSessionDatabase(root)
   const journal = await SqlAgentSessionJournal.open({ database, identity: IDENTITY })
+  // Only a cleared context can be rewound.
+  await journal.write({
+    kind: 'context-clear',
+    boundary: { operationId: 'clear-1', afterFence: 1, clearedAt: 1 }
+  })
   const landed = Promise.withResolvers<void>()
   const write = JournalSqlOwner.prototype.write
   vi.spyOn(JournalSqlOwner.prototype, 'write').mockImplementationOnce(async function (
@@ -45,20 +64,12 @@ async function openWithHeldAcknowledgement(acknowledge: () => Promise<void>) {
     await acknowledge()
     return commit
   })
-  const appended = journal.appendItem(
-    { provider: 'claude', sessionId: IDENTITY.sessionId, uuid: 'answer-1' },
-    {
-      kind: 'message',
-      role: 'assistant',
-      state: 'completed',
-      blocks: [{ type: 'text', text: 'saved' }]
-    },
-    { fence: 1, ownerFence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
+  const moved = move(journal)
   // The caller settles it; a rejection before then is expected.
-  appended.catch(() => {})
-  await landed.promise
-  return { journal, appended }
+  moved.catch(() => {})
+  // A move the writer refuses fails here instead of never landing.
+  await Promise.race([landed.promise, moved])
+  return { journal, moved }
 }
 
 const authority = (journal: SqlAgentSessionJournal) => (): JournalCurrentWorkAuthority => ({
@@ -72,13 +83,13 @@ const authority = (journal: SqlAgentSessionJournal) => (): JournalCurrentWorkAut
   operationalRevision: 0
 })
 
-/** Runs `act` as the second work read starts, once the first was found ahead of the handle. */
-function onSecondWorkRead(journal: SqlAgentSessionJournal, act: () => void): void {
+/** Runs `act` as work read number `nth` starts, every read before it found ahead of the handle. */
+function onWorkRead(journal: SqlAgentSessionJournal, nth: number, act: () => void): void {
   const work = journal.reads.work
   let reads = 0
   vi.spyOn(journal.reads, 'work').mockImplementation((input, options) => {
     reads += 1
-    if (reads === 2) {
+    if (reads === nth) {
       act()
     }
     return work(input, options)
@@ -86,26 +97,39 @@ function onSecondWorkRead(journal: SqlAgentSessionJournal, act: () => void): voi
 }
 
 it('fails a work read once a landed commit can never be acknowledged, instead of retrying forever', async () => {
-  const { journal, appended } = await openWithHeldAcknowledgement(async () => {
+  const { journal, moved } = await openWithHeldAcknowledgement(async () => {
     throw new JournalIndeterminateWriteError('writer exited before acknowledgement')
   })
-  await expect(appended).rejects.toBeInstanceOf(JournalIndeterminateWriteError)
+  await expect(moved).rejects.toBeInstanceOf(JournalIndeterminateWriteError)
   // Ends the endless retry this guards against, so a regression fails at once.
   const retried = new AbortController()
-  onSecondWorkRead(journal, () => retried.abort(new Error('read again')))
+  onWorkRead(journal, 2, () => retried.abort(new Error('read again')))
 
   await expect(
     journal.readWork(authority(journal), { kind: 'state' }, retried.signal)
   ).rejects.toMatchObject({ code: 'journal_position_lost' })
 })
 
-it('keeps reading while a landed commit is still being acknowledged', async () => {
+it.each<[string, Move]>([
+  ['an append', append],
+  [
+    'an imported history',
+    (journal) =>
+      journal.write({ kind: 'epoch-replace', reason: 'legacy_import', fence: 1, items: [] })
+  ],
+  [
+    'a rewind',
+    (journal) =>
+      journal.write({ kind: 'context-rewind', floor: journal.cursor(), fence: 1, items: [] })
+  ]
+])('keeps reading however late %s is acknowledged', async (_name, move) => {
   const acknowledged = Promise.withResolvers<void>()
-  const { journal, appended } = await openWithHeldAcknowledgement(() => acknowledged.promise)
-  onSecondWorkRead(journal, () => acknowledged.resolve())
+  const { journal, moved } = await openWithHeldAcknowledgement(() => acknowledged.promise, move)
+  const before = [journal.cursor(), journal.physicalCursor()]
+  onWorkRead(journal, 20, () => acknowledged.resolve())
 
-  await expect(journal.readWork(authority(journal), { kind: 'state' })).resolves.toMatchObject({
-    kind: 'state'
-  })
-  await appended
+  const work = journal.readWork(authority(journal), { kind: 'state' })
+  await expect(work.finally(acknowledged.resolve)).resolves.toMatchObject({ kind: 'state' })
+  await moved
+  expect([journal.cursor(), journal.physicalCursor()]).not.toEqual(before)
 })
