@@ -4,8 +4,8 @@ import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-ag
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { useAppStore } from '@/store'
 import {
-  useAppStoreKeys2,
-  useAppStoreKeys2When,
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -123,11 +123,10 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
     () => (hasAgents ? createAgentRowsUnreadSelector(agents) : getEmptyUnread),
     [agents, hasAgents]
   )
-  const unread = useAppStoreKeys2When(
+  const unread = useAppStoreFieldsWhen(
     hasAgents,
-    'agentStatusByPaneKey',
-    'acknowledgedAgentsByPaneKey',
-    selectUnread,
+    ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey'],
+    (s) => selectUnread(s.agentStatusByPaneKey, s.acknowledgedAgentsByPaneKey),
     EMPTY_UNREAD
   )
   const lineageTree = useMemo(() => buildAgentRowLineageTree(agents), [agents])
@@ -200,7 +199,8 @@ export function WorktreeCardTitleStatusProvider({
     canFoldBehindSummary
   )
   const foldedBehindSummary = canFoldBehindSummary && !compactRootListExpanded && !pickingSendTarget
-  const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
+  const linesShown =
+    !card.compactLine && showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
   const descendants = lineageDescendantIdentities ?? NO_DESCENDANTS
   const hiddenDescendants = lineageCollapsed ? descendants : NO_DESCENDANTS
   const lineage = useLineageSlotSummary(descendants, lineageCollapsed)
@@ -209,10 +209,9 @@ export function WorktreeCardTitleStatusProvider({
     () => composeWorktreeHostIdentity(worktree.hostId, worktree.id),
     [worktree.hostId, worktree.id]
   )
-  const activityAt = useAppStoreKeys2(
-    'worktreeActivityStamps',
-    'folderActivityStamps',
-    (worktreeActivityStamps, folderActivityStamps) =>
+  const activityAt = useAppStoreFields(
+    ['worktreeActivityStamps', 'folderActivityStamps'],
+    ({ worktreeActivityStamps, folderActivityStamps }) =>
       selectWorkspaceLastActivityAt(
         selectActivityStampsFor({ worktreeActivityStamps, folderActivityStamps }, worktree.id),
         worktree,
@@ -305,10 +304,14 @@ export function WorktreeCardTitleStatusProvider({
   const lineageStatus = lineageLaneStatus(collapsedLineage)
   let childWorking = false
   let childMonitoring = false
+  let childAttention: TitleStatus['ownAttention'] = null
   for (const childStatus of collapsedChildStatuses.values()) {
-    if (childStatus === 'working') {
+    if (childStatus === 'permission') {
+      childAttention = 'needs'
+    } else if (childStatus === 'failed' && childAttention === null) {
+      childAttention = 'failed'
+    } else if (childStatus === 'working') {
       childWorking = true
-      break
     }
     if (childStatus === 'monitoring') {
       childMonitoring = true
@@ -339,7 +342,7 @@ export function WorktreeCardTitleStatusProvider({
       ? 'needs'
       : ownWorktreeStatus === 'failed' && !signals.allSignals.some((s) => s.kind === 'failed')
         ? 'failed'
-        : null
+        : childAttention
   const value = useMemo<TitleStatus>(
     () => ({
       v2,

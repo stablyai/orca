@@ -233,7 +233,8 @@ export function nativeChatTurnAnswerRows(
   }
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
   const splitFrom = new Map<number, number>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     if (row.goalCheckAnswer) {
       answers.add(index)
     }
@@ -303,14 +304,16 @@ export function nativeChatTurnFold({
 }): NativeChatTurnFold {
   const answers = nativeChatTurnAnswerRows(rows)
   const lastWorkByTurn = new Map<string, number>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     if (row.turnKey !== undefined && row.draws && !row.failedHook) {
       lastWorkByTurn.set(row.turnKey, index)
     }
   }
   const foldedRows = new Set<number>()
   const foldableTurnKeys = new Set<string>()
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
     const { turnKey } = row
     // User anchors, durable task/roster reports and turn explanations remain outside the fold.
     if (

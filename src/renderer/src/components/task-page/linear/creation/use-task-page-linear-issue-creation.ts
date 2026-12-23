@@ -63,25 +63,18 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
       select: setSelectedLinearIssue
     }
   })
+  const newLinearIssueTeamMismatch = Boolean(
+    newLinearIssueTargetTeam &&
+    selectedLinearProject &&
+    newLinearIssueProjectId === selectedLinearProject.id &&
+    newLinearIssueTargetTeam.workspaceId !== selectedLinearProject.workspaceId
+  )
   const handleCreateNewLinearIssue = useCallback(async (): Promise<void> => {
     if (!newLinearIssueTargetTeam) {
       return
     }
     const title = newLinearIssueTitle.trim()
-    if (!title || newLinearIssueSubmitting) {
-      return
-    }
-    if (
-      selectedLinearProject &&
-      newLinearIssueProjectId === selectedLinearProject.id &&
-      newLinearIssueTargetTeam.workspaceId !== selectedLinearProject.workspaceId
-    ) {
-      toast.error(
-        translate(
-          'auto.components.TaskPage.1e1b2ad8f2',
-          'Select a team from the project workspace before filing this issue.'
-        )
-      )
+    if (!title || newLinearIssueSubmitting || newLinearIssueTeamMismatch) {
       return
     }
     const origin = committed.current
@@ -184,7 +177,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     newLinearIssueProjectId,
     newLinearIssueLabelIds,
     providerRuntimeContextKey,
-    selectedLinearProject,
+    newLinearIssueTeamMismatch,
     providerRuntimeContextKeyRef,
     setLinearRefreshNonce,
     captureNewLinearIssueDraft,
@@ -192,7 +185,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     beginNewLinearIssue,
     settleNewLinearIssue
   ])
-  const nextModel = Object.assign(model, { handleCreateNewLinearIssue })
+  const nextModel = Object.assign(model, { handleCreateNewLinearIssue, newLinearIssueTeamMismatch })
   return nextModel
 }
 export type TaskPageLinearIssueCreationModel = ReturnType<typeof useTaskPageLinearIssueCreation>

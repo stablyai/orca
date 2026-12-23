@@ -2,6 +2,34 @@ import { describe, expect, it } from 'vitest'
 import { buildMarkdownHeadingSections } from './markdown-heading-outline'
 
 describe('buildMarkdownHeadingSections', () => {
+  it('lists underlined version and bold headings, but not the same text inside a list or quote', () => {
+    const sections = buildMarkdownHeadingSections([
+      '1.2.3',
+      '-----',
+      '**Breaking changes**',
+      '---',
+      '',
+      '1. Install version',
+      '1.2.3',
+      '---',
+      '1. Install version',
+      '',
+      '   1.2.3',
+      '---',
+      '> Rollout notes',
+      '**Breaking changes**',
+      '---',
+      '',
+      '* * *',
+      '---'
+    ])
+
+    expect(sections.map(({ title, startLine, endLine }) => [title, startLine, endLine])).toEqual([
+      ['1.2.3', 1, 2],
+      ['**Breaking changes**', 3, 18]
+    ])
+  })
+
   it('does not treat inline triple-backtick code spans as opening a fenced code block', () => {
     const sections = buildMarkdownHeadingSections([
       '# Intro',

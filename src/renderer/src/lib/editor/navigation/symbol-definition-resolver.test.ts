@@ -199,6 +199,30 @@ describe('import-path-resolver', () => {
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
+
+  it('ignores comments inside and around an ES import clause', () => {
+    const commented = [
+      'import {',
+      '  pay, // legacy alias',
+      '  /* billing */ refund',
+      "} from './billing'"
+    ].join('\n')
+    expect(findLocalSymbolImport(commented, 'pay', 'ecmascript')).toEqual({
+      specifier: './billing',
+      importedName: 'pay'
+    })
+    expect(findLocalSymbolImport(commented, 'refund', 'ecmascript')).toEqual({
+      specifier: './billing',
+      importedName: 'refund'
+    })
+    expect(
+      findLocalSymbolImport(`import pay /* primary */ from './pay'`, 'pay', 'ecmascript')
+    ).toEqual({
+      specifier: './pay',
+      importedName: 'pay',
+      isDefault: true
+    })
+  })
 })
 
 describe('destructured bindings, default imports, shadowing, and cache safety', () => {

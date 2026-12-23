@@ -53,6 +53,97 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     expect(facts?.otherServerAccount?.uid).toBe('0')
   })
 
+  // A server started with `su nobody -c "node …"` sits under its root su parent, whose argv carries the
+  // same entry: the notice names the account the server runs as, not the parent's.
+  it("names the server's own account, not its su parent's", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const orcad = '/srv/.orca-remote/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768'
+    const lines = [
+      `    0 su nobody -s /bin/sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `    0 /usr/bin/su nobody -s /bin/sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `    0 sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `65534 /srv/.orca-remote/1.4.274/node --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe('65534')
+  })
+
+  // A runtime under a home whose path has a space still names its owner; the wrapper still doesn't.
+  it.each([
+    ['sh', 'sh'],
+    ['dash', process.platform === 'darwin' ? '/bin/dash' : 'dash']
+  ])('names a server whose runtime path has a space (%s)', (_label, shell) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const home = '/home/dev box/.orca-remote'
+    const orcad = `${home}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 su nobody -s /bin/sh -c ${home}/bun-runtime ${orcad}`,
+      `65534 ${home}/bun-runtime ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const command = wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` })
+    const [userLine = '', keyLine = '', peerLine = ''] = execFileSync(shell, ['-c', command], {
+      encoding: 'utf8'
+    }).split('\n')
+    expect(readWslAccountFacts(userLine, keyLine, peerLine)?.otherServerAccount?.uid).toBe('65534')
+  })
+
+  // The guard also accepts its own exact runtime path. A peer's runtime path is unknown here, so an
+  // executable path directly before the entry stands in for it; a missing unknown name doesn't.
+  it.each([
+    ['an executable runtime path such as node-22', true],
+    ['a missing path with an unknown name', false]
+  ])('names a server run by %s: %s', (_label, executable) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const runtime = join(dir, 'runtime', 'node-22')
+    if (executable) {
+      mkdirSync(join(dir, 'runtime'))
+      writeFileSync(runtime, '#!/bin/sh\n', { mode: 0o755 })
+    }
+    const orcad = `${dir}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 su nobody -s /bin/sh -c ${runtime} ${orcad}`,
+      `65534 ${runtime} --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe(executable ? '65534' : undefined)
+  })
+
+  // The guard's own example: an executable runtime under a path with ' -- ' in it still counts,
+  // while a wrapper's ' -' arguments (su, sh -c) still don't.
+  it("names a server whose executable runtime path has ' -- ' in it", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const home = join(dir, 'dev -- work')
+    mkdirSync(home)
+    writeFileSync(join(home, 'node'), '#!/bin/sh\n', { mode: 0o755 })
+    const orcad = `${home}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 /usr/bin/su nobody -s /bin/sh -c ${home}/node ${orcad}`,
+      `65534 ${home}/node --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe('65534')
+  })
+
+  // A server whose args start with its entry (no runtime word) leaves the entry's directory as
+  // the "runtime": a directory is searchable (-x) but runs nothing, so it never counts.
+  it('does not take a directory for an executable runtime', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    mkdirSync(join(dir, 'slot-dir'))
+    const orcad = `${dir}/slot-dir/orcad.js --json --bind 127.0.0.1 --port 6768`
+    writeFileSync(join(dir, 'ps'), `65534 ${orcad}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount).toBeUndefined()
+  })
+
   // #65477: stock Fedora WSL has no awk and no procps; the scan reads /proc there instead.
   it.each([
     ['with awk and ps', ''],

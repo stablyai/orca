@@ -18,10 +18,16 @@ import type { NativeChatEditPatch } from '../native-chat-types'
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
 /** Codex rollouts drop the success flag of these command results, so only apply_patch's own
  * success line in their output proves the patch landed. */
-const LANDED_PATCH_OUTPUT_TOOLS = new Set(['exec_command', 'shell_command'])
+export const LANDED_PATCH_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
+  'exec_command',
+  'shell_command'
+])
 /** Every landed apply_patch, intercepted by Codex or run as the real binary, prints this line on
  * stdout (after Codex's `Output:` header where present); a command that only prints a patch never does. */
-const APPLY_PATCH_SUCCESS = /(?:^|\nOutput:\n)Success\. Updated the following files:(?:\n|$)/
+export const APPLY_PATCH_SUCCESS_LINE = 'Success. Updated the following files:'
+const APPLY_PATCH_SUCCESS = new RegExp(
+  `(?:^|\\nOutput:\\n)${APPLY_PATCH_SUCCESS_LINE.replaceAll('.', '\\.')}(?:\\n|$)`
+)
 /** Command tools can quote patches without applying them; LANDED_PATCH_OUTPUT_TOOLS also need
  * APPLY_PATCH_SUCCESS in their output. */
 const COMMAND_PATCH_TOOLS = new Set(['exec', 'shell', 'local_shell', ...LANDED_PATCH_OUTPUT_TOOLS])
@@ -208,6 +214,10 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
       })
     ]
   })
+}
+
+export function isLandedPatchToolOutput(toolName: string, output: string): boolean {
+  return LANDED_PATCH_OUTPUT_TOOLS.has(toolName) && APPLY_PATCH_SUCCESS.test(output)
 }
 
 function patchLanded(toolName: string, output: string | undefined): boolean {
