@@ -10,7 +10,7 @@ import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/exec
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
 import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
 import { acpTextTaskLaunch } from './acp-text-task-launch'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import {
   acpTextTaskCompletion,
   acpTextTaskArgs,
@@ -71,7 +71,9 @@ export class AcpTextTasks {
     observeRoot: (connection: AcpStructuredConnection) => void
   ): Promise<string | null> {
     const { spec } = this.deps
-    const namingPrompt = conversationNameTaskPrompt(input.prompt)
+    const taskPrompt = conversationNameTaskPrompt(input.prompt)
+    // The naming turn runs no command, including one quoted in the first request.
+    const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
     const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     const deadline = new AbortController()
     const timer = setTimeout(
@@ -158,7 +160,7 @@ export class AcpTextTasks {
             envToDelete: [...launch.envToDelete, ...TASK_ENV_TO_DELETE]
           },
           {
-            clientInfo: acpClientInfo(launch.spec, NAMING_CLIENT_INFO),
+            ...acpConnectionProtocolOptions(launch.spec, NAMING_CLIENT_INFO),
             signIn: spec.signIn,
             onPermission: (request) =>
               spec.agent === 'antigravity' ? denyAcpTextTaskPermission(request) : reject(),

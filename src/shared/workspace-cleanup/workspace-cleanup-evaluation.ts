@@ -23,6 +23,7 @@ export type WorkspaceCleanupKeepCause =
   | 'project-off'
   | 'rules-off'
   | 'pinned'
+  | 'locked-by-git'
   | 'no-rule-matched'
   | 'waiting'
   | 'recently-active'
@@ -60,15 +61,25 @@ export type WorkspaceCleanupEvaluation =
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
   'reasons' | 'blockers' | 'lastActivityAt' | 'git'
->
+> & {
+  /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
+  botAssociated?: boolean
+}
 
 const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
   'folder-repo'
 ])
 
+const BOT_HOLD_KEEP_CAUSES: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['bot-work-active', 'bot-work-active'],
+  ['bot-workspace-shared', 'bot-workspace-shared'],
+  ['bot-storage-unverified', 'bot-storage-unverified']
+]
+
 // Priority order: the first present blocker names the keep cause.
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['locked-by-git', 'locked-by-git'],
   ['active-workspace', 'active-workspace'],
   ['live-agent', 'agent-running'],
   ['bot-work-active', 'bot-work-active'],
@@ -83,7 +94,8 @@ const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause]
   ['ignored-files', 'ignored-files'],
   ['unknown-base', 'git-unknown'],
   ['git-status-error', 'git-unknown'],
-  ['ssh-disconnected', 'git-unknown']
+  ['ssh-disconnected', 'git-unknown'],
+  ['wsl-stopped', 'git-unknown']
 ]
 
 type RuleMatch = { reason: WorkspaceCleanupRuleReason } | { waiting: WorkspaceCleanupWaiting }
@@ -191,9 +203,17 @@ export function evaluateWorkspaceCleanup(
   )
   if (!matched) {
     const waiting = closestWaiting(matches)
-    return waiting
-      ? { action: 'keep', cause: 'waiting', waiting }
-      : { action: 'keep', cause: 'no-rule-matched' }
+    if (waiting) {
+      return { action: 'keep', cause: 'waiting', waiting }
+    }
+    if (policy.rules.botWorkspaces.enabled && input.botAssociated) {
+      for (const [blocker, cause] of BOT_HOLD_KEEP_CAUSES) {
+        if (input.blockers.includes(blocker)) {
+          return { action: 'keep', cause }
+        }
+      }
+    }
+    return { action: 'keep', cause: 'no-rule-matched' }
   }
   const { reason } = matched
   if (elapsedMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {

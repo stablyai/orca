@@ -1,4 +1,5 @@
 import {
+  botQueueFollowUpsRead,
   nativeChatCiResultLinesRead,
   nativeChatQueueFollowUpsRead
 } from './mobile-native-chat-host-preference-operations'
@@ -7,15 +8,28 @@ import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../../../transport/connection/shared-client-events'
+import { hostReadClient } from '../../../query/host-read-client'
+import { invalidateHostSettingsCache } from '../../../query/host-settings-query'
 import { nativeChatQueueFollowUps } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 
 /** A desktop chat setting the host pushes live: its read, its change event and its ready-snapshot field. */
 export type MobileNativeChatHostPreferenceKind = {
-  read: typeof nativeChatQueueFollowUpsRead | typeof nativeChatCiResultLinesRead
+  read:
+    | typeof botQueueFollowUpsRead
+    | typeof nativeChatQueueFollowUpsRead
+    | typeof nativeChatCiResultLinesRead
   changed: (event: SharedClientEvent) => unknown
-  snapshotKey: 'nativeChatQueueFollowUps' | 'nativeChatCiResultLines'
+  snapshotKey: 'botQueueFollowUps' | 'nativeChatQueueFollowUps' | 'nativeChatCiResultLines'
   /** What the phone uses while this host hasn't reported the value. */
   unreported: boolean
+}
+
+export const BOT_FOLLOW_UPS_PREFERENCE: MobileNativeChatHostPreferenceKind = {
+  read: botQueueFollowUpsRead,
+  changed: (event) =>
+    event.type === 'botQueueFollowUpsChanged' ? event.queueFollowUps : undefined,
+  snapshotKey: 'botQueueFollowUps',
+  unreported: true
 }
 
 export const QUEUE_FOLLOW_UPS_PREFERENCE: MobileNativeChatHostPreferenceKind = {
@@ -117,7 +131,7 @@ class MobileNativeChatHostPreference {
     const read = (): void => {
       const version = ++this.readVersion
       void this.kind.read
-        .request(this.client)
+        .request(hostReadClient(this.client))
         .then((response) => {
           const preference = this.kind.read.interpret(response)
           if (current() && version === this.readVersion && preference.accepted) {
@@ -143,11 +157,15 @@ class MobileNativeChatHostPreference {
         if (snapshot && typeof snapshot === 'object' && this.kind.snapshotKey in snapshot) {
           value = snapshot[this.kind.snapshotKey]
         } else {
+          invalidateHostSettingsCache(this.client)
           read()
           return
         }
       } else {
         value = this.kind.changed(event)
+        if (typeof value === 'boolean' || event.type === 'settingsChanged') {
+          invalidateHostSettingsCache(this.client)
+        }
       }
       if (typeof value === 'boolean') {
         this.readVersion += 1

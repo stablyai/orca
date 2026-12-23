@@ -367,13 +367,15 @@ describe('antigravity child observer backpressure, roster, label, and timer inva
       await vi.advanceTimersByTimeAsync(2_500)
       expect(readSpy.mock.calls.length).toBe(callsAfterSettling)
 
-      // At 3.0s, the idle poll checks stat once and returns unchanged without reparsing the file.
+      // At 3.0s, the idle poll reads members.json once and settles the unchanged cache without reparsing.
       await vi.advanceTimersByTimeAsync(500)
       await vi.waitFor(() => {
         expect(readSpy.mock.calls.length).toBe(callsAfterSettling + 1)
         expect(vi.getTimerCount()).toBe(1)
       })
-      expect(await readSpy.mock.results.at(-1)?.value).toEqual({ kind: 'unchanged' })
+      const idle = await readSpy.mock.results.at(-1)?.value
+      expect(idle).toMatchObject({ kind: 'unchanged' })
+      expect(idle?.stat?.contentHash).toBeUndefined()
 
       // Snapshot omits workerA (vanished) while keeping B and C: A stops & drains, admitting C.
       writeFileSync(

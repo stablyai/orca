@@ -6,7 +6,6 @@ import {
   applyManualRepoOrder,
   normalizeManualRepoOrder
 } from '../../../../../shared/repository/manual-repo-order'
-import { normalizeWorkspaceCleanupBrowseState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-browse-state'
 import { hydrateFeatureInteractions } from './ui-slice-feature-interactions-hydration'
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { normalizeFeatureTipIds } from '../../../../../shared/feature-education/feature-tips'
@@ -19,9 +18,11 @@ import {
 } from '../../../../../shared/workspace/status/workspace-statuses'
 import { PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../../shared/pets/pet-types'
 import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdown/markdown-toc-panel-width'
+import { clampNativeChatFontSize } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { isReleaseChannel } from '../../../../../shared/updater/release-channel'
@@ -29,7 +30,7 @@ import {
   filterSetupScriptPromptDismissalsToValidRepos,
   sanitizeSetupScriptPromptDismissals
 } from '../../../runtime/repo-hooks/setup-script-prompt'
-import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-models'
+import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import {
   withWslMovedRepoIds,
@@ -63,11 +64,13 @@ import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
 import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
-
-const MAX_LEFT_SIDEBAR_WIDTH = 500
-const MAX_RIGHT_SIDEBAR_WIDTH = 4000
+import {
+  MAX_LEFT_SIDEBAR_WIDTH,
+  MAX_RIGHT_SIDEBAR_WIDTH
+} from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 /** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
 export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -94,8 +97,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         const petId = ui.petId ?? ui.sidekickId
         // Migration: one-shot old-'recent'→'smart' runs in main (_sortBySmartMigrated), not here, so a deliberate 'recent' choice survives restart.
         const sortBy = ui.sortBy
-        const statusBarItemsWithGrok = hydrateStatusBarItems(ui)
         const web = isWebClientLocation()
+        const statusBarItemsWithGrok = hydrateStatusBarItems(ui, { applyDefaults: !web })
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -118,8 +121,9 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             undefined,
             s.combinedDiffFileTreeWidth
           ),
-          sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : true,
-          rightSidebarOpen: typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : true,
+          sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : !isTabWindow(),
+          rightSidebarOpen:
+            typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
@@ -139,6 +143,12 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
+          nativeChatFontSize:
+            typeof ui.nativeChatFontSize === 'number' && Number.isFinite(ui.nativeChatFontSize)
+              ? clampNativeChatFontSize(ui.nativeChatFontSize)
+              : source === 'sync'
+                ? s.nativeChatFontSize
+                : null,
           worktreeCardProperties: normalizeWorktreeCardProperties(ui.worktreeCardProperties),
           _worktreeCardModeDefaulted: ui._worktreeCardModeDefaulted === true,
           showAgentModels: ui.showAgentModels === true,
@@ -151,6 +161,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           statusBarVisible: ui.statusBarVisible ?? true,
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
+          usageMachine: normalizeUsageMachine(ui.usageMachine),
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
           // Why: default true so existing users see the pet on first enabling the flag; only an explicit Hide persists false.
           petVisible: ui.petVisible ?? ui.sidekickVisible ?? true,
@@ -221,17 +232,15 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           usagePercentageDisplayChangeNoticeDismissed:
             ui.usagePercentageDisplayChangeNoticeDismissed === true,
           statusBarCompactChangeNoticeDismissed: ui.statusBarCompactChangeNoticeDismissed !== false,
+          // Absent means a profile saved before the settle rule; only new profiles start false.
+          onboardingSettled: ui.onboardingSettled !== false,
+          localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,
           ...hydrateOneShotNoticesSeen(ui),
           ...hydrateWslMovedSection(ui),
           ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
           workspaceCleanupDismissals: sanitizeWorkspaceCleanupDismissals(
             ui.workspaceCleanup?.dismissals
           ),
-          // Normalize hand-editable mixed-version cleanup state fieldwise; sync broadcasts must preserve locally debounced browse edits.
-          workspaceCleanupBrowse:
-            source !== 'sync'
-              ? normalizeWorkspaceCleanupBrowseState(ui.workspaceCleanup?.browse)
-              : s.workspaceCleanupBrowse,
           // Why: restore only on startup; on 'sync' broadcasts it would clobber the window's current per-window view.
           activeView: source === 'sync' ? s.activeView : sanitizeHydratedActiveView(ui.activeView),
           persistedUIReady: true
@@ -240,9 +249,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         // Capture authoritative baseline before overlaying dirty/in-flight local fields or their diff vanishes (STA-5781). Nonnumeric width fallback may differ from main until the next drag.
         const authoritative = capturePersistedUIWriteBaseline(hydrated)
         const previousBaseline = s.persistedUIWriteBaseline
-        const pending = previousBaseline
-          ? diffPersistedUIWriteFields(capturePersistedUIWriteBaseline(s), previousBaseline)
-          : {}
+        const local = capturePersistedUIWriteBaseline(s)
+        const pending = previousBaseline ? diffPersistedUIWriteFields(local, previousBaseline) : {}
         const { baseline: nextWriteBaseline, localMarks } = hydrateChatReadMarks(
           s,
           authoritative,
@@ -256,8 +264,26 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         // In-flight fields too: a flip-back to the baseline value diffs empty.
         for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
           if (s.persistedUIWriteInFlightCounts[field]) {
-            Object.assign(hydrated, { [field]: s[field] })
+            Object.assign(hydrated, { [field]: local[field] })
           }
+        }
+        if (s.appRailPreview) {
+          // Keep the preview visible while a synced sidebar preference updates its return point.
+          if (s.appRailPreview.sidebarOpen !== hydrated.sidebarOpen) {
+            Object.assign(hydrated, {
+              appRailPreview: { ...s.appRailPreview, sidebarOpen: hydrated.sidebarOpen }
+            })
+          }
+          hydrated.sidebarOpen = s.sidebarOpen
+        }
+        if (s.rightSidebarOpenBeforeBots !== null) {
+          // A bot page keeps its own panel and tab; the workspace choices wait until bots are left.
+          Object.assign(hydrated, {
+            rightSidebarOpen: s.rightSidebarOpen,
+            rightSidebarOpenBeforeBots: hydrated.rightSidebarOpen,
+            rightSidebarTab: s.rightSidebarTab,
+            rightSidebarTabBeforeBots: hydrated.rightSidebarTab
+          })
         }
         if (!web && previousBaseline) {
           // Per key, not whole: a kept local record would resend what the host evicted and drop other devices' marks.

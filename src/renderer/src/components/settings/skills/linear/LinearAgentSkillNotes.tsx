@@ -13,9 +13,9 @@ export function LinearAgentSkillNotes(): React.JSX.Element {
         'auto.components.settings.LinearAgentSkillGuide.notesIntro',
         'Quick reminders once Linear is connected and the skill is installed.'
       )}
-      bodyClassName="py-4"
+      bodyClassName="@container py-4"
     >
-      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+      <div className="grid gap-x-6 gap-y-4 @min-[520px]:grid-cols-2">
         {notes.map((note) => {
           const Icon = note.icon
           return (

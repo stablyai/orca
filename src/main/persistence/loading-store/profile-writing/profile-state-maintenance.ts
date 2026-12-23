@@ -1,41 +1,21 @@
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
-import type { AsyncProfileStateAuthority, ProfileStateMaintenance } from './profile-state-authority'
+import type { ProfileStateMaintenance } from './profile-state-authority'
 import type { StoreDomains } from '../store-domain-composition'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { drainProfileStateOperations } from './profile-state-flush-lifetime'
-import { enqueuePrimaryStateOperation, writeToDiskAsync } from './primary-state-writes'
 import { flushCurrentStateAsync } from './write-flush-barriers'
 import { scheduleFullProfileSave } from './write-scheduling'
 import {
   persistGithubCache,
-  suspendGithubCachePersistence
+  suspendGithubCachePersistence,
+  drainGithubCacheWrites,
+  freezeAndDrainGithubCacheWrites
 } from '../github-cache/github-cache-persistence'
 
 export type ProfileStateMaintenanceOptions = {
   signal?: AbortSignal
   /** Recovery may need to preserve a database whose current state cannot be flushed. */
   flush?: boolean
-}
-
-export function enqueueProfileStateExport(
-  runtime: StoreRuntimeState,
-  domains: StoreDomains,
-  exportState: (authority: AsyncProfileStateAuthority) => Promise<number | undefined>
-): Promise<number | undefined> {
-  if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
-    return Promise.reject(new Error('Cannot export finalized profile persistence'))
-  }
-  const authority = runtime.profileStateAuthority
-  if (!authority?.asynchronous) {
-    return Promise.resolve(undefined)
-  }
-  return enqueuePrimaryStateOperation(domains.writes, async () => {
-    runtime.dirtyProfileStateDomains = null
-    if (!(await writeToDiskAsync(domains.writes, { wholeSessions: true }))) {
-      throw new Error('Profile state changed while preparing its export')
-    }
-    return exportState(authority)
-  })
 }
 
 export function freezeProfileStateWrites(runtime: StoreRuntimeState): void {
@@ -47,6 +27,7 @@ export function freezeProfileStateWrites(runtime: StoreRuntimeState): void {
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   suspendGithubCachePersistence(runtime)
   runtime.profileStateAuthority?.close?.()
 }
@@ -57,6 +38,7 @@ export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState):
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   suspendGithubCachePersistence(runtime)
   try {
     await drainProfileStateOperations([
@@ -65,7 +47,7 @@ export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState):
       drainProfileFileWork(runtime)
     ])
   } finally {
-    runtime.writesFrozen = true
+    await freezeAndDrainGithubCacheWrites(runtime)
     await runtime.profileStateAuthority?.close?.()
   }
 }
@@ -84,6 +66,7 @@ export function beginProfileStateMaintenance(
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
   }
+  runtime.writeTimerKind = null
   suspendGithubCachePersistence(runtime)
   const resumePreference = runtime.activeViewPreference.pauseForMaintenance()
   const resumeScheduling = () => {
@@ -93,30 +76,33 @@ export function beginProfileStateMaintenance(
     resumePreference()
     scheduleFullProfileSave(domains.scheduling)
     // Updates admitted while paused (or a retry it skipped) resume their routine save.
-    persistGithubCache(runtime, 'routine')
+    persistGithubCache(runtime)
   }
-  const paused = pauseProfileState(runtime, domains, options).then((authority) => {
-    let consumed = false
-    return {
-      resume: async () => {
-        if (consumed || runtime.quitFlushStarted || !runtime.profileMaintenancePending) {
-          throw new Error('Profile persistence cannot resume after finalization')
+  // Maintenance may move the profile: the off-main cache save's connection closes first.
+  const paused = drainGithubCacheWrites(runtime)
+    .then(() => pauseProfileState(runtime, domains, options))
+    .then((authority) => {
+      let consumed = false
+      return {
+        resume: async () => {
+          if (consumed || runtime.quitFlushStarted || !runtime.profileMaintenancePending) {
+            throw new Error('Profile persistence cannot resume after finalization')
+          }
+          consumed = true
+          await authority.resume()
+          if (runtime.quitFlushStarted) {
+            await runtime.profileStateAuthority?.close?.()
+            throw new Error('Profile persistence finalized during maintenance admission')
+          }
+          resumeScheduling()
         }
-        consumed = true
-        await authority.resume()
-        if (runtime.quitFlushStarted) {
-          await runtime.profileStateAuthority?.close?.()
-          throw new Error('Profile persistence finalized during maintenance admission')
-        }
-        resumeScheduling()
       }
-    }
-  })
+    })
   const recoverable = paused.catch(async (error: unknown) => {
     if (await canResumeFailedMaintenance(runtime, options, error)) {
       resumeScheduling()
     } else {
-      runtime.writesFrozen = true
+      await freezeAndDrainGithubCacheWrites(runtime)
       await runtime.profileStateAuthority?.close?.()
     }
     throw error
@@ -158,7 +144,6 @@ async function pauseProfileState(
   domains: StoreDomains,
   { signal, flush = true }: ProfileStateMaintenanceOptions
 ): Promise<ProfileStateMaintenance> {
-  const authority = runtime.profileStateAuthority
   signal?.throwIfAborted()
   await drainProfileFileWork(runtime)
   signal?.throwIfAborted()
@@ -171,7 +156,9 @@ async function pauseProfileState(
     signal?.throwIfAborted()
   }
   signal?.throwIfAborted()
-  runtime.writesFrozen = true
+  // Callers move the profile once this resolves: no cache save may still hold its file.
+  await freezeAndDrainGithubCacheWrites(runtime)
+  const authority = runtime.profileStateAuthority
   if (!flush) {
     await authority?.close?.()
     return {

@@ -5,6 +5,10 @@ import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
+import {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
@@ -17,6 +21,11 @@ import {
   readWorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
 import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
+import {
+  batchDispatchReports,
+  readPrints
+} from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -72,6 +81,10 @@ function runRead(
   request: OrchestrationReaderRequest
 ): unknown {
   switch (request.read) {
+    case 'peerWorkerReportPage':
+      return readPeerWorkerReportPage(connection, request.args)
+    case 'consumedWorkerReports':
+      return readConsumedWorkerReports(connection, request.args)
     case 'connectorWorkerCandidates':
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':
@@ -99,6 +112,13 @@ function runRead(
       return readWorkerLineageRows(connection, request.args.dispatchIds)
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
+    case 'linkedWorkerPrints':
+      return readPrints(connection, request.args.kept)
+    case 'linkedWorkerReportsAndReasons':
+      return {
+        reports: batchDispatchReports(connection, request.args.reportDispatchIds),
+        reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
+      }
   }
 }
 

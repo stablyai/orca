@@ -61,6 +61,20 @@ export class AcpTurnMessages {
     return { turn, settled: turn !== undefined && settled(turn) }
   }
 
+  /** A trailing chunk of a message whose turn already settled: no new output. Only `owner`'s
+   *  known-owner branch, a pure map read; a chunk with no known owner reads as new output. */
+  ownedBySettledTurn(update: SessionUpdate | undefined): boolean {
+    if (
+      (update?.sessionUpdate !== 'agent_message_chunk' &&
+        update?.sessionUpdate !== 'agent_thought_chunk') ||
+      !update.messageId
+    ) {
+      return false
+    }
+    const owner = this.owners.get(`message:${providerTimelineKeyPart(update.messageId)}`)
+    return owner !== undefined && (owner.settled === true || this.owners.settled(owner.turn))
+  }
+
   observe(turn: string | undefined, update: SessionUpdate | undefined): void {
     if (
       turn !== undefined &&
@@ -123,7 +137,6 @@ export class AcpTurnMessages {
       chunk ||
       update.sessionUpdate === 'user_message_chunk' ||
       update.sessionUpdate === 'tool_call' ||
-      update.sessionUpdate === 'tool_call_update' ||
       update.sessionUpdate === 'plan' ||
       (this.structuredPlanTasks &&
         (update.sessionUpdate === 'plan_update' || update.sessionUpdate === 'plan_removed'))

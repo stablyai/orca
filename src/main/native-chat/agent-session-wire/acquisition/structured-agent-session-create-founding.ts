@@ -56,6 +56,7 @@ import { observedReceipt } from '../operations/structured-agent-session-operatio
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
+import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
@@ -229,8 +230,9 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              origin: 'client',
-              source: { kind: 'user' },
+              ...(callerKey.startsWith('bot:')
+                ? { origin: 'host' as const }
+                : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined
                 ? openingMessageOptions(candidate.record.options)
                 : {})
@@ -264,6 +266,7 @@ export async function foundConversation(
         }
       }
       committed = true
+      await copyForkedChatScratch(deps, params.fork, sessionId)
     }
     try {
       await options.publishTab?.()
