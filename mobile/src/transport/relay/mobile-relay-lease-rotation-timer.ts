@@ -43,6 +43,16 @@ export class RelayLeaseRotationTimer {
     this.arm(delayMs)
   }
 
+  // A due rotation deferred by a cooldown retries when it ends; gate and unheld waits re-arm on their own signals.
+  rearmAfterCooldown(
+    deferral: { reason: string; remainingMs: number },
+    rotationDue: boolean
+  ): void {
+    if (rotationDue && deferral.reason === 'cooldown') {
+      this.armRetry(Math.max(1, deferral.remainingMs))
+    }
+  }
+
   get pending(): boolean {
     return this.timer != null
   }

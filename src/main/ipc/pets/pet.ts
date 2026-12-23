@@ -1,10 +1,12 @@
+import { focusedWindow } from '../../window/app-window-registry'
+import { resolveSenderWindow } from '../../window/app-window-routing'
 import { translateMain } from '../../i18n/main-i18n'
 import {
   CUSTOM_PET_DEFAULT_LABEL,
   PetImportError,
   type PetImportFailure
 } from '../../../shared/pets/pet-import-failure-copy'
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { copyFile, mkdir, readFile, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -14,7 +16,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { CustomPet } from '../../../shared/pets/pet-types'
 import { importPetBundle } from './pet-bundle-import'
 import { classifyFile } from './pet-image-formats'
-import { MAX_BYTES } from './pet-import-size-limits'
+import { capPetLabel, MAX_BYTES } from './pet-import-size-limits'
 import { getPetsDir, isSafeId, resolvePetFile } from './pet-storage-paths'
 
 // Validate untrusted IPC shape before resolvePetFile applies path constraints.
@@ -43,8 +45,7 @@ async function withPetImportFailure(
 export function registerPetHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('pet:import', (event) =>
     withPetImportFailure(async (): Promise<CustomPet | null> => {
-      const senderWindow =
-        BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow()
+      const senderWindow = resolveSenderWindow(event.sender) ?? focusedWindow()?.window ?? null
       const options: Electron.OpenDialogOptions = {
         title: translateMain('native.dialog.pickPet', 'Pick pet'),
         properties: ['openFile'],
@@ -96,8 +97,7 @@ export function registerPetHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
         throw new PetImportError('saveFailed')
       }
 
-      const rawLabel = basename(src, extname(src)).trim()
-      const label = rawLabel.length > 0 ? rawLabel.slice(0, 40) : CUSTOM_PET_DEFAULT_LABEL
+      const label = capPetLabel(basename(src, extname(src)), CUSTOM_PET_DEFAULT_LABEL)
       return {
         id,
         label,

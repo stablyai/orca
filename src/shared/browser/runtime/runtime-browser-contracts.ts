@@ -10,6 +10,7 @@ import type {
 import type { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../remote-runtime/session-graph/runtime-session-contracts'
 import type {
   BrowserScreencastAgentCursorResult,
+  BrowserScreencastClipboardWriteResult,
   BrowserScreencastContextMenuResult,
   BrowserScreencastDialogClosedResult,
   BrowserScreencastDialogResult,
@@ -31,6 +32,7 @@ export type {
   BrowserFileChooserAnswerResult,
   BrowserFileChooserRequest,
   BrowserScreencastAgentCursorResult,
+  BrowserScreencastClipboardWriteResult,
   BrowserScreencastContextMenuResult,
   BrowserScreencastDialogClosedResult,
   BrowserScreencastDialogResult,
@@ -64,6 +66,16 @@ export type BrowserSnapshotDelta =
 /** A passkey (WebAuthn) request the page is waiting on; Orca's browser has no UI to complete it. */
 export type BrowserPasskeyRequest = { origin: string }
 
+export type BrowserAuthNoticeKind = 'http-auth-error' | 'sign-in-page' | 'not-found-sign-in-prompt'
+
+export type BrowserAuthNotice = {
+  kind: BrowserAuthNoticeKind
+  httpStatus?: number
+  profileId: string
+  profileLabel: string
+  importedFrom?: string
+}
+
 export type BrowserSnapshotResult = {
   browserPageId: string
   snapshot: string | BrowserSnapshotDelta
@@ -71,6 +83,8 @@ export type BrowserSnapshotResult = {
   refs: BrowserSnapshotRef[]
   url: string
   title: string
+  httpStatus?: number
+  authNotice?: BrowserAuthNotice
   passkeyRequest?: BrowserPasskeyRequest
 }
 
@@ -79,6 +93,10 @@ export type BrowserActionEffects = {
   /** Set only when the action changed them. */
   url?: string
   title?: string
+  /** Set when the settled page has an HTTP error status (>= 400). */
+  httpStatus?: number
+  /** Set when a settled navigation looks like a sign-in wall or auth-gated error. */
+  authNotice?: BrowserAuthNotice
   /** A navigation was still loading at the settle cap, so no page changes are listed. */
   loading?: boolean
   loadError?: string
@@ -155,6 +173,7 @@ export type BrowserScreencastResult =
   | BrowserScreencastDriverResult
   | BrowserScreencastDownloadResult
   | BrowserScreencastPrintResult
+  | BrowserScreencastClipboardWriteResult
   | BrowserScreencastViewportUpdatedResult
   | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastErrorResult
@@ -170,6 +189,8 @@ export type BrowserTabInfo = {
   url: string
   title: string
   active: boolean
+  /** Main-frame committed HTTP status code when live and > 0; absent for non-HTTP or unloaded tabs. */
+  httpStatus?: number
   loadError?: BrowserLoadError | null
   certificateFailure?: BrowserCertificateFailure | null
   worktreeId?: string | null
@@ -214,11 +235,14 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
+  /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
+  defaultProfileId?: string | null
   executorRuntimeId?: string
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
-export type BrowserDetectedProfileInfo = { name: string; directory: string }
+export type { BrowserProfileSetDefaultResult } from '../workspaces/browser-workspace-types'
+export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {
   family: BrowserSessionProfileSource['browserFamily']
@@ -241,7 +265,7 @@ export type BrowserCheckResult = { checked: boolean }
 export type BrowserFocusResult = { focused: string }
 export type BrowserClearResult = { cleared: string }
 export type BrowserSelectAllResult = { selected: string }
-export type BrowserKeypressResult = { pressed: string }
+export type BrowserKeypressResult = { pressed: string; clipboardText?: string }
 export type BrowserPdfResult = { data: string }
 /** One slice of a print handed to the viewer; the last slice releases it on the host. */
 export type BrowserReadPrintPdfResult = RuntimeFileReadChunkResult
@@ -258,7 +282,7 @@ export type BrowserCookie = {
 }
 
 export type BrowserCookieGetResult = { cookies: BrowserCookie[] }
-export type BrowserCookieSetResult = { success: boolean }
+export type BrowserCookieSetResult = { set: boolean }
 export type BrowserCookieDeleteResult = { deleted: boolean }
 
 export type BrowserViewportResult = {
@@ -267,6 +291,8 @@ export type BrowserViewportResult = {
   deviceScaleFactor: number
   mobile: boolean
 }
+
+export type BrowserViewportResetResult = { reset: true }
 
 export type BrowserGeolocationResult = {
   latitude: number

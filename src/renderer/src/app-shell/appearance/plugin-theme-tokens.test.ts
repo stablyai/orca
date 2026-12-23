@@ -40,7 +40,7 @@ describe('safePluginThemeTokens', () => {
 
     const nonThinHover = ruleBody(
       mainCss,
-      '.tab-group-split-resize-handle:not(.is-thin):hover::after'
+      '.tab-group-split-resize-handle:not(.is-gutter):hover::after'
     )
     const bandHover = ruleBody(mainCss, '.panel-drag-handle:hover > .panel-drag-handle-band,')
     const lineHover = ruleBody(
@@ -54,5 +54,31 @@ describe('safePluginThemeTokens', () => {
     expect(bandHover).toContain('var(--split-divider-hover-band-mix)')
     expect(lineHover).toContain('var(--split-divider-hover)')
     expect(lineHover).toContain('var(--split-divider-hover-line-mix)')
+  })
+
+  it.each([
+    ['drops only a fill its bold color is unreadable on', '#aaaaaa', undefined, ['fill']],
+    ['keeps that fill when the theme sets a readable code color', '#aaaaaa', '#0a0a0a', []],
+    ['keeps a fill its bold color is readable on', '#f4f4f4', undefined, []],
+    ['drops the fill with a code color unreadable on it', '#aaaaaa', '#999999', ['fill', 'text']],
+    ['checks bold again when the code color cannot be painted', '#aaaaaa', 'bad', ['fill', 'text']]
+  ])('inline code: %s', (_name, fill, text, dropped) => {
+    const theme = {
+      '--background': '#ffffff',
+      '--foreground': '#0a0a0a',
+      '--text-link': '#0a0a0a',
+      '--chat-bold-foreground': '#666666'
+    }
+    const tokens = {
+      ...theme,
+      '--chat-inline-code': fill,
+      ...(text ? { '--chat-inline-code-foreground': text } : {})
+    }
+    const builtIns = { '--editor-surface': '#ffffff', '--chat-canvas': '#ffffff' }
+    expect(safePluginThemeTokens(tokens, 'light', builtIns, hexProbe)).toEqual({
+      ...theme,
+      ...(dropped.includes('fill') ? {} : { '--chat-inline-code': fill }),
+      ...(text && !dropped.includes('text') ? { '--chat-inline-code-foreground': text } : {})
+    })
   })
 })

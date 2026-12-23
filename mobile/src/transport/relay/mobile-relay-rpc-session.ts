@@ -24,8 +24,10 @@ import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-res
 import { RelayDialStageTracker } from './relay-dial-stage'
 import { RelayPendingRequests } from './relay-pending-requests'
 import { MobileRelayConnectWaiters } from './mobile-relay-connect-waiters'
-import { DECISIVE_PROBE_TIMEOUT_MS } from '../rpc/rpc-session-liveness-watchdog'
-import { createMobileRelayLivenessWatchdog } from './mobile-relay-liveness-watchdog'
+import {
+  createMobileRelayLivenessWatchdog,
+  probeRelayOnForeground
+} from './mobile-relay-liveness-watchdog'
 import { createMobileRelayResumeConfirmationTracker } from './mobile-relay-resume-confirmation'
 import type { RelayHostCloseReason } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 
@@ -162,7 +164,8 @@ export function connectMobileRelayRpcSession(args: {
         resolvePostConnectRequestTimeout(budget, requestTimeoutMs),
         false,
         options?.envelope,
-        options?.signal
+        options?.signal,
+        options?.onFrameRefused
       )
     },
     subscribe: (method, params, listener, options) =>
@@ -175,18 +178,13 @@ export function connectMobileRelayRpcSession(args: {
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
     getTranscriptHashB64: () => link.getTranscriptHashB64(),
     isDeviceKeyAuthenticated: () => link.isDeviceKeyAuthenticated(),
+    getAuthenticatedDeviceKeyId: () =>
+      link.isDeviceKeyAuthenticated() ? (keyAuth?.deviceKeyId ?? null) : null,
     onInbound: (listener) => subscribeToSet(inboundListeners, listener),
     onStateChange: (listener) => subscribeToSet(stateListeners, listener),
     notifyForeground: (reason = 'focus') => {
       if (state === 'connected') {
-        if (reason === 'app-resume') {
-          livenessWatchdog.probeAfterBackground(livenessIdentity)
-        } else {
-          livenessWatchdog.probeNow(
-            livenessIdentity,
-            reason === 'network-change' ? DECISIVE_PROBE_TIMEOUT_MS : null
-          )
-        }
+        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason)
       }
     },
     close() {
@@ -245,9 +243,11 @@ export function connectMobileRelayRpcSession(args: {
     timeoutMs = requestTimeoutMs,
     beforeConnected = false,
     envelope?: RpcEnvelopeFields,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    onFrameRefused?: () => void
   ): Promise<RpcResponse> {
     if (closed || (!beforeConnected && state !== 'connected')) {
+      onFrameRefused?.()
       return Promise.reject(new Error('relay session not connected'))
     }
     const id = pending.nextId()
@@ -261,7 +261,8 @@ export function connectMobileRelayRpcSession(args: {
       if (!sendFrame({ id, method, params, envelope }, beforeConnected)) {
         clearTimeout(timer)
         pending.drop(id)
-        return reject(new Error('relay E2EE channel not ready'))
+        onFrameRefused?.()
+        return reject(failure ?? new Error('relay E2EE channel not ready'))
       }
       pending.markWritten(id)
     })

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
 import { stageCredentialFile } from '../credentials/credential-file-io'
-import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from './native-file-credential-stage'
+import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
 
 const MV = '/usr/bin/mv'
 let exchangeSupport: Promise<boolean> | undefined
@@ -59,7 +59,8 @@ export async function exchangeAntigravityCredential(
     const verified = result?.code === 0 && displaced === expected && installed === contents
     keep = !verified && displaced !== contents
     if (!verified) {
-      throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+      const error = new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+      throw keep ? markPublishedError(error) : error
     }
   } finally {
     if (!keep) {

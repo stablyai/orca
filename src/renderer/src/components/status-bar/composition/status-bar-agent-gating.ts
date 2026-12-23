@@ -10,6 +10,7 @@ import { isProviderConfigured } from './status-bar-provider-visibility'
 const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'claude',
   'codex',
+  'gemini',
   'antigravity',
   'kimi',
   'grok',
@@ -30,13 +31,15 @@ export function isStatusBarItemAvailable(
   return detectedAgentIds.includes(id as TuiAgent)
 }
 
-/** Keep Antigravity's toggle available when targeting WSL or backed by a live reading, even if host PATH lacks agy. */
+/** Keep Antigravity's toggle available when configured, targeting WSL, or backed by a live reading. */
 export function isAntigravityStatusBarItemAvailable(
   detectedAgentIds: TuiAgent[] | null,
   antigravity: ProviderRateLimits | null | undefined,
-  antigravityTarget?: RateLimitRuntimeTarget
+  antigravityTarget?: RateLimitRuntimeTarget,
+  antigravityConfigured?: boolean
 ): boolean {
   return (
+    antigravityConfigured === true ||
     antigravityTarget?.runtime === 'wsl' ||
     isProviderConfigured(antigravity) ||
     isStatusBarItemAvailable('antigravity', detectedAgentIds)

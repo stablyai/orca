@@ -79,9 +79,11 @@ export class RpcClientSocketSession {
           return true
         }
       } catch {
-        if (this.options.getCurrentSocket() === this.socket) {
-          this.options.onForcedClose(this)
+        // A close listener can throw after dispatch. Preserve the pending request's unknown delivery.
+        if (this.options.getCurrentSocket() !== this.socket) {
+          return true
         }
+        this.options.onForcedClose(this)
         return false
       }
     }
@@ -110,6 +112,10 @@ export class RpcClientSocketSession {
 
   isDeviceKeyAuthenticated(): boolean {
     return this.authenticatedDeviceKeyId !== null && this.framing?.getAuthKind?.() === 'device-key'
+  }
+
+  getAuthenticatedDeviceKeyId(): string | null {
+    return this.isDeviceKeyAuthenticated() ? this.authenticatedDeviceKeyId : null
   }
 
   close(): void {

@@ -1,6 +1,11 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { isPathOutsideAllowedDirectoriesError } from '../../../../../shared/file-access/local-file-access'
+import {
+  isPathOutsideAllowedDirectoriesError,
+  isUncHostAccessCancelledError
+} from '../../../../../shared/file-access/local-file-access'
+import { withUncHostConfirmation } from './unc-host-confirmation'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -23,7 +28,24 @@ function isInsideLocalWorktree(context: RuntimeFileOperationArgs, filePath: stri
     context.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
     !context.connectionId &&
     !isRemoteRuntimeFileOperation(context, filePath) &&
-    Boolean(context.worktreePath && isPathInsideWorktree(filePath, context.worktreePath))
+    Boolean(
+      context.worktreePath &&
+      isPathInsideWorktree(filePath, context.worktreePath, {
+        foldUnicode: worktreeHostFoldsUnicodeSpellings(
+          context.worktreeId ?? null,
+          context.worktreePath
+        )
+      })
+    )
+  )
+}
+
+async function statUserNamedPathWithUncConfirm(
+  context: RuntimeFileOperationArgs,
+  filePath: string
+): Promise<Awaited<ReturnType<typeof statRuntimePath>>> {
+  return withUncHostConfirmation(() =>
+    statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
   )
 }
 
@@ -33,7 +55,7 @@ export async function statUserOpenedPath(
   filePath: string
 ): Promise<UserOpenedPathStat> {
   if (!isInsideLocalWorktree(context, filePath)) {
-    const stat = await statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
+    const stat = await statUserNamedPathWithUncConfirm(context, filePath)
     return { isDirectory: stat.isDirectory, escapesWorktree: false }
   }
   try {
@@ -46,8 +68,11 @@ export async function statUserOpenedPath(
     }
     let stat: Awaited<ReturnType<typeof statRuntimePath>>
     try {
-      stat = await statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
-    } catch {
+      stat = await statUserNamedPathWithUncConfirm(context, filePath)
+    } catch (error) {
+      if (isUncHostAccessCancelledError(error)) {
+        throw error
+      }
       throw containedError
     }
     return { isDirectory: stat.isDirectory, escapesWorktree: true }

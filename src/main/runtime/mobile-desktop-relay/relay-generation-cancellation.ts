@@ -101,7 +101,7 @@ export function applyRelayedGenerationCancellation(args: {
   request: { id: string; method: string }
   frame: string
   isCurrent: () => boolean
-  replyPhone: (frame: string) => void
+  replyPhone: (frame: string, method?: string) => void
 }): PendingRelayedGeneration | null {
   const cancelOperation = relayedSourceControlGenerationCancelOperation(args.request.method)
   if (cancelOperation) {
@@ -136,7 +136,7 @@ export function applyRelayedGenerationCancellation(args: {
         })
       )
       if (reply) {
-        args.replyPhone(reply)
+        args.replyPhone(reply.frame, reply.method)
       }
     }
   }

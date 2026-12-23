@@ -13,7 +13,8 @@ import {
 } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { ChoiceOccurrence } from './agent-launch-choices'
-import { agentChoiceConfigString, agentChoiceConfigValue } from './agent-choice-cli-apply'
+import { agentChoiceConfigValue } from './agent-choice-cli-apply'
+import { agentChoiceConfigString } from './agent-choice-config-string'
 
 export type { ChoiceOccurrence } from './agent-launch-choices'
 
@@ -124,7 +125,8 @@ export function analyzeChoiceArgs(
           count = !inline && first.analysis.roles[index + 1] === `value:${name}` ? 2 : 1
           lift =
             form.lift !== 'never' &&
-            (!inline || name.startsWith('--')) &&
+            (!inline ||
+              (token[name.length] === '=' && (name.startsWith('--') || name.length > 2))) &&
             !!value &&
             !value.startsWith('-')
           if (form.kind === 'value' && form.recognizes?.(value) === false) {

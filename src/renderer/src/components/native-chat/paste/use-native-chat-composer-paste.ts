@@ -21,12 +21,36 @@ import {
 } from '../attachments/intake/native-chat-attachment-notices'
 
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
+import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../drafts/native-chat-draft-scope'
+import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
+
+function runtimeHostKnownToLackAttachments(owner: NativeChatAttachmentOwner): boolean {
+  if (owner.kind !== 'runtime-session') {
+    return false
+  }
+  const snapshot = readRuntimeHostStatusEntry(owner.environmentId)?.snapshot
+  if (
+    !snapshot ||
+    snapshot.retired ||
+    snapshot.verification !== 'verified' ||
+    snapshot.transport !== 'ready' ||
+    snapshot.pairingRevision !== owner.pairingRevision ||
+    !snapshot.status
+  ) {
+    return false
+  }
+  return !snapshot.status.capabilities?.includes(AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY)
+}
 
 export function useNativeChatComposerPaste({
   targetKey,
   attachmentScopeKey,
+  acceptsImages = true,
   disabled,
   caret,
   resolveAttachmentOwner,
@@ -64,6 +88,7 @@ export function useNativeChatComposerPaste({
     )
 
   const saveClipboardImage = useNativeChatClipboardImagePaste({
+    acceptsImages,
     attachmentScopeKey,
     disabled,
     resolveAttachmentOwner,
@@ -118,6 +143,10 @@ export function useNativeChatComposerPaste({
             if (read.text && canPaste()) {
               insertTypedText(read.text)
             }
+            if (read.text && runtimeHostKnownToLackAttachments(macOwner)) {
+              dropImagePaste(primary.chipId)
+              return
+            }
             chips.reveal()
             void saveClipboardImage(macOwner, primary.chipId, read.text !== '')
           },
@@ -148,8 +177,13 @@ export function useNativeChatComposerPaste({
         return
       }
       const owner = resolveAttachmentOwner()
-      // Rich-text copies often carry an image rendition; a refusal notice beside pasted text reads as a failed paste.
-      if (text && !ownerAcceptsClipboardImage(owner)) {
+      // Rich-text copies often carry an image rendition; a refusal notice beside pasted text reads as a
+      // failed paste. A chat that is not ready yet says so, since that image may be the one meant.
+      if (
+        text &&
+        owner.kind !== 'not-ready' &&
+        (!ownerAcceptsClipboardImage(owner) || runtimeHostKnownToLackAttachments(owner))
+      ) {
         return
       }
       if (owner.kind === 'not-ready') {
@@ -157,8 +191,13 @@ export function useNativeChatComposerPaste({
         return
       }
       const caretAtPaste = caret
+      const stagedRemote =
+        acceptsImages &&
+        owner.kind === 'runtime-session' &&
+        attachmentScopeKey !== undefined &&
+        nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
       // Wait for server acceptance before minting a preview; the operation is visible from the start.
-      const awaitServer = Boolean(text) && owner.kind === 'runtime-session'
+      const awaitServer = Boolean(text) && owner.kind === 'runtime-session' && !stagedRemote
       const { id: pendingId, reveal } = startImageChip(owner, imageFile, {
         deferPreview: awaitServer,
         canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
@@ -176,6 +215,8 @@ export function useNativeChatComposerPaste({
       })
     },
     [
+      acceptsImages,
+      attachmentScopeKey,
       attachCopiedFiles,
       canPaste,
       captureCopiedFiles,
@@ -198,13 +239,14 @@ export function useNativeChatComposerPaste({
       return
     }
     setNotice(null)
-    const insertText = insertCapturedText
-    const attachFiles =
-      captureExternalPaths?.() ?? ((paths: string[]) => attachCopiedFiles(paths, { focus: false }))
+    const attachFiles = captureExternalPaths?.()
+    const gesture = attachFiles?.insertion
     const owner = resolveAttachmentOwner()
     void (async () => {
       // Desktop answers from the same snapshot; a browser read can prompt, so web probes beside text only after typing it.
-      const probeBesideText = ownerAcceptsClipboardImage(owner) && !isWebClientLocation()
+      // A chat that is not ready yet probes too, so an image beside text is reported rather than lost.
+      const probeBesideText =
+        (ownerAcceptsClipboardImage(owner) || owner.kind === 'not-ready') && !isWebClientLocation()
       const read = await readClipboardPasteText(NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES, {
         imageProbe: probeBesideText ? 'always' : 'without-text'
       }).catch((error) => {
@@ -215,12 +257,17 @@ export function useNativeChatComposerPaste({
       })
       if (read && read.copiedFilePaths.length > 0) {
         if (canComplete()) {
-          void attachFiles(read.copiedFilePaths)
+          if (attachFiles) {
+            await attachFiles(read.copiedFilePaths)
+          } else {
+            attachCopiedFiles(read.copiedFilePaths, { focus: false })
+          }
         }
         return
       }
       // Text belongs to the editor even when the attachment host is unavailable.
-      insertText(read?.text ?? '')
+      const besideText = gesture?.besideText ?? ((insert: () => void) => insert())
+      besideText(() => insertCapturedText(read?.text ?? ''))
       if (!ownerAcceptsClipboardImage(owner)) {
         if (read?.hasImage && canPaste()) {
           setNotice(
@@ -242,11 +289,15 @@ export function useNativeChatComposerPaste({
       if (!canComplete()) {
         return
       }
+      if (read?.text && runtimeHostKnownToLackAttachments(owner)) {
+        return
+      }
       // Ownership starts before saving; a thumbnail only supplies its preview.
-      const { id: pendingId, reveal } = startClipboardImageChip(owner)
+      const { id: pendingId, reveal } = startClipboardImageChip(owner, undefined, gesture)
+      gesture?.dispose()
       reveal()
       await saveClipboardImage(owner, pendingId, Boolean(read?.text))
-    })()
+    })().finally(() => gesture?.dispose())
   }, [
     attachCopiedFiles,
     captureExternalPaths,
@@ -260,5 +311,5 @@ export function useNativeChatComposerPaste({
     setNotice
   ])
 
-  return { handlePaste, pasteFromClipboard }
+  return { handlePaste, pasteFromClipboard, startImageChip, saveClipboardImage, canPaste }
 }

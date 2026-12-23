@@ -1,6 +1,10 @@
-import { nativeChatContinuationSendText } from './native-chat-continuation-send'
+import {
+  pendingPiecesRepresentedByUserRow,
+  prepareGluedPendingPiece
+} from './native-chat-glued-pending-match'
 import {
   normalizeNativeChatUserText,
+  normalizedNativeChatUserMessageLines,
   normalizedNativeChatUserMessageText
 } from '../images/native-chat-image-transcript-markers'
 import { isImageRefBlock, type NativeChatMessage } from '../../native-chat-types'
@@ -30,22 +34,27 @@ export function nativeChatPendingContentKey(
   return imagePaths.length > 0 ? `images:${JSON.stringify(imagePaths)}` : 'empty'
 }
 
-function nativeChatUserMessageContentKey(
+// Some CLIs retain pasted attachment paths as prompt text, space-separated or glued.
+export function pastedImagePathPrefixes(imagePaths: readonly string[] | undefined): string[] {
+  const paths = imagePaths?.map(normalizeNativeChatPendingText).filter(Boolean) ?? []
+  return paths.length === 0 ? [] : [...new Set([paths.join(' '), paths.join('')])]
+}
+
+export function nativeChatUserMessageContentKeyFromText(
   message: NativeChatMessage,
-  sentImagePaths?: readonly string[]
+  normalizedText: string | null,
+  sentImagePaths?: readonly string[],
+  prefixes?: readonly string[]
 ): string | null {
   if (message.role !== 'user') {
     return null
   }
-  let text = normalizedNativeChatUserMessageText(message) ?? ''
-  // Some CLIs retain pasted attachment paths as prompt text instead of image markers.
-  const paths = sentImagePaths?.filter(Boolean) ?? []
-  const normalizedPaths = paths.map(normalizeNativeChatPendingText)
-  for (const prefix of [normalizedPaths.join(' '), normalizedPaths.join('')]) {
-    if (prefix && (text === prefix || text.startsWith(`${prefix} `))) {
+  let text = normalizedText ?? ''
+  for (const prefix of prefixes ?? pastedImagePathPrefixes(sentImagePaths)) {
+    if (text === prefix || text.startsWith(`${prefix} `)) {
       text = text.slice(prefix.length).trimStart()
       if (!text) {
-        return nativeChatPendingContentKey({ text: '', imagePaths: paths })
+        return nativeChatPendingContentKey({ text: '', imagePaths: sentImagePaths })
       }
       break
     }
@@ -59,6 +68,19 @@ function nativeChatUserMessageContentKey(
     .filter((path): path is string => Boolean(path))
   const key = nativeChatPendingContentKey({ text: '', imagePaths })
   return key === 'empty' ? null : key
+}
+
+function nativeChatUserMessageContentKey(
+  message: NativeChatMessage,
+  sentImagePaths?: readonly string[]
+): string | null {
+  return message.role === 'user'
+    ? nativeChatUserMessageContentKeyFromText(
+        message,
+        normalizedNativeChatUserMessageText(message),
+        sentImagePaths
+      )
+    : null
 }
 
 export function matchingNativeChatUserContentCounts(
@@ -97,7 +119,7 @@ export function advancedNativeChatUserContentCounts(
   return advanced
 }
 
-export type NativeChatUserRow = { id: string; text: string }
+export type NativeChatUserRow = { id: string; text: string; lines: readonly string[] }
 
 /** User rows that already have a later non-user turn (ready to prune echoes). */
 export function advancedNativeChatUserRows(
@@ -109,7 +131,7 @@ export function advancedNativeChatUserRows(
     if (message.role === 'user') {
       const text = normalizedNativeChatUserMessageText(message)
       if (text) {
-        waiting.push({ id: message.id, text })
+        waiting.push({ id: message.id, text, lines: normalizedNativeChatUserMessageLines(message) })
       }
       continue
     }
@@ -126,7 +148,7 @@ export function matchingNativeChatUserRows(
   for (const message of messages) {
     const text = normalizedNativeChatUserMessageText(message)
     if (text) {
-      rows.push({ id: message.id, text })
+      rows.push({ id: message.id, text, lines: normalizedNativeChatUserMessageLines(message) })
     }
   }
   return rows
@@ -160,42 +182,10 @@ export function countLeadingPendingTextsGluedToUserText(
   return 0
 }
 
-// Continuations can finish outside this queue, so only their prefix must be represented.
-function countLeadingPendingTextsRepresentedByUserText(
-  pieces: readonly { text: string; literal: string; continuation: boolean }[],
-  userText: string
-): number {
-  let cursor = 0
-  let opened = 0
-  for (let index = 0; index < pieces.length; index += 1) {
-    const piece = pieces[index]
-    if (!piece?.text) {
-      return opened
-    }
-    const at = index > 0 && userText[cursor] === ' ' ? cursor + 1 : cursor
-    const literal = piece.continuation && userText.startsWith(piece.literal, at)
-    const text = literal ? piece.literal : piece.text
-    if (!userText.startsWith(text, at)) {
-      return opened
-    }
-    cursor = at + text.length
-    if (
-      piece.continuation &&
-      !literal &&
-      (cursor === userText.length || userText[cursor] === ' ')
-    ) {
-      opened = index + 1
-    }
-    if (cursor === userText.length) {
-      return index > 0 ? index + 1 : opened
-    }
-  }
-  return opened
-}
-
 /** Carry per-send boundaries from the caller; this matcher owns no clock. */
 export type NativeChatGluedUserRow = {
   text: string
+  lines?: readonly string[]
   /** A row may represent only sends issued before it existed. */
   representablePendingIndices: ReadonlySet<number>
 }
@@ -206,35 +196,28 @@ export function selectPendingIndicesRepresentedByUserRows(
   rows: readonly NativeChatGluedUserRow[]
 ): Set<number> {
   const represented = new Set<number>()
-  const remaining = pending.map((entry, index) => {
-    const continuation = nativeChatContinuationSendText(entry.text)
-    return {
-      index,
-      literal: normalizeNativeChatPendingText(entry.text),
-      text: continuation ?? normalizeNativeChatPendingText(entry.text),
-      continuation: continuation !== null
-    }
-  })
+  const remaining = pending.map((entry, index) =>
+    prepareGluedPendingPiece(index, entry.text, pastedImagePathPrefixes(entry.imagePaths))
+  )
   if (rows.length === 0 || (pending.length < 2 && !remaining.some((entry) => entry.continuation))) {
     return represented
   }
   for (const row of rows) {
     const open: typeof remaining = []
     for (const entry of remaining) {
-      if (represented.has(entry.index) || entry.text.length === 0) {
+      if (
+        represented.has(entry.index) ||
+        !row.representablePendingIndices.has(entry.index) ||
+        (entry.text.length === 0 && entry.pathPrefixes.length === 0)
+      ) {
         continue
-      }
-      // A row predating a send ends the adjacent run; skipping it would glue across an invalid boundary.
-      if (!row.representablePendingIndices.has(entry.index)) {
-        break
       }
       open.push(entry)
     }
-    const matched = countLeadingPendingTextsRepresentedByUserText(open, row.text)
-    if (matched === 0) {
+    if (open.length === 0) {
       continue
     }
-    for (let i = 0; i < matched; i += 1) {
+    for (const i of pendingPiecesRepresentedByUserRow(open, row)) {
       const entry = open[i]
       if (!entry) {
         continue

@@ -49,12 +49,3 @@ export function withLinkedItem<O extends object>(
     ? { ...opening, botItem: target.botItem }
     : opening
 }
-
-/** The bot whose page shows a linked item: the item's own bot when its computer lists it. */
-export function linkedItemBot<B extends { id: string }>(
-  bot: B,
-  ownerId: string,
-  hostBots: readonly B[]
-): B {
-  return bot.id === ownerId ? bot : (hostBots.find((one) => one.id === ownerId) ?? bot)
-}

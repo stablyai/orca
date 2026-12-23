@@ -1,6 +1,6 @@
 // One Needs you ask row: chats with live prompts and workers with live approvals bind both their
 // row copy and their inline chips strictly to the live request object; async questions offer Skip.
-import { useMemo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { CircleHelp, Shield } from 'lucide-react-native'
 import { formatBotItemNumber } from '../../../../src/shared/bots/bot-items'
@@ -22,8 +22,8 @@ import { needsYouAskKey, type PhoneAsk } from './phone-needs-you-asks'
 import { chatSessionId } from './use-phone-chat-prompts'
 import { useWaitingChatRequest } from './waiting-chat-current-request'
 
-/** In a group's list: the member an ask is from. */
-export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource }
+/** In a group's list: the member an ask is from, with optional outside source label. */
+export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource; source?: string }
 
 const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
 
@@ -52,14 +52,17 @@ function askLine(ask: PhoneAsk, t: Translate, question: string | undefined): str
   return ask.worker ? `${ask.worker} · ${line}` : line
 }
 
-export type AskRowProps = {
+type AskRowInputs = {
   ask: PhoneAsk
-  owner: PhoneAskOwner | undefined
   now: number
   client: RpcClient | null
   disabled: boolean
-  onOpen: () => void
   onSkipFailed: (message: string) => void
+}
+
+export type AskRowProps = AskRowInputs & {
+  owner: PhoneAskOwner | undefined
+  onOpen: () => void
   answer: NeedsYouAnswer
 }
 
@@ -113,10 +116,10 @@ function AskRowShell({
       }
       disabled={disabled || !ask.open}
       accessibilityRole="button"
-      accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
+      accessibilityLabel={`${t('bots.needs.actionFor', '{{action}}: {{title}}', {
         action: t('bots.needs.open', 'Open'),
         title: askTitle(ask, title)
-      })}
+      })}${owner?.source ? `, ${owner.source}` : ''}`}
       onPress={onOpen}
     />
   )
@@ -266,8 +269,23 @@ function PassiveAskRow({
 }
 
 /** One ask; routes chats with live prompts and workers with live approvals to request-bound rows. */
-export function MobileBotNeedsYouAskRow(props: AskRowProps) {
-  const { ask } = props
+export const MobileBotNeedsYouAskRow = memo(function MobileBotNeedsYouAskRow({
+  ownerOf,
+  onOpenAsk,
+  answerFor,
+  ...row
+}: AskRowInputs & {
+  ownerOf?: (ask: PhoneAsk) => PhoneAskOwner | undefined
+  onOpenAsk: (ask: PhoneAsk) => void
+  answerFor: (key: string) => NeedsYouAnswer
+}) {
+  const { ask } = row
+  const props: AskRowProps = {
+    ...row,
+    owner: ownerOf?.(ask),
+    onOpen: () => onOpenAsk(ask),
+    answer: answerFor(needsYouAskKey(ask))
+  }
   const sessionId = ask.open && 'chat' in ask.open ? chatSessionId(ask.open.chat) : null
   if (sessionId !== null && (ask.approval || ask.question)) {
     return <ChatAskRow {...props} sessionId={sessionId} />
@@ -282,4 +300,4 @@ export function MobileBotNeedsYouAskRow(props: AskRowProps) {
     )
   }
   return <PassiveAskRow {...props} sessionId={sessionId} />
-}
+})

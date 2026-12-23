@@ -1,4 +1,7 @@
-import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import {
+  parsePtySessionId,
+  windowsDriveSeparatorKey
+} from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
@@ -15,13 +18,22 @@ export function worktreePtyOwnership(worktreeId: string): (session: PtyProcessIn
   // A teammate's own workspace's terminals run in its Home, so the Home's removal takes them too.
   const runsHere = (filedIn: string | null | undefined) =>
     !!filedIn && physicalWorkspaceOf(filedIn) === worktreeId
-  return (session) =>
-    session.id.startsWith(prefix) ||
-    runsHere(parsePtySessionId(session.id).worktreeId) ||
-    runsHere(session.worktreeId) ||
-    (cwdFallbackPath !== undefined &&
-      session.worktreeId === undefined &&
-      typeof session.cwd === 'string' &&
-      session.cwd.length > 0 &&
-      isPathInsideOrEqual(cwdFallbackPath, session.cwd))
+  // A terminal minted under the `C:\…` spelling of a re-keyed `C:/…` checkout is still its own.
+  const driveSeparatorKey = windowsDriveSeparatorKey(worktreeId)
+  return (session) => {
+    if (session.id.startsWith(prefix)) {
+      return true
+    }
+    const mintedFor = parsePtySessionId(session.id).worktreeId
+    return (
+      (mintedFor !== null && windowsDriveSeparatorKey(mintedFor) === driveSeparatorKey) ||
+      runsHere(mintedFor) ||
+      runsHere(session.worktreeId) ||
+      (cwdFallbackPath !== undefined &&
+        session.worktreeId === undefined &&
+        typeof session.cwd === 'string' &&
+        session.cwd.length > 0 &&
+        isPathInsideOrEqual(cwdFallbackPath, session.cwd))
+    )
+  }
 }

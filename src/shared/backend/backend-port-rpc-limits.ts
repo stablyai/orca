@@ -1,10 +1,21 @@
 export type BackendChannelLimits = {
   /** Concurrency limit for channels not listed in `channels`. Defaults to 32. */
   defaultLimit?: number
+  requestsPerSecond?: Readonly<Record<string, number>>
   /** Isolated per-channel concurrency limits, keyed by channel name. */
   channels?: Readonly<Record<string, number>>
   /** Maps an RPC method name to its channel name. Defaults to the prefix before `:` or `.`. */
   resolveChannel?: (method: string) => string
+  /** Maximum calls allowed to wait per channel when at the concurrency limit. Absent means reject immediately. */
+  maxWaiting?: number
+  /** Channels that reject immediately even when `maxWaiting` is configured. */
+  neverWait?: readonly string[]
+}
+
+export type BackendPortRpcCallOptions = {
+  idleExempt?: boolean
+  /** Cancels the call only if it aborts while waiting to be sent; ignored once sent. */
+  waitSignal?: AbortSignal
 }
 
 export type BackendPortRpcOptions = {
@@ -28,7 +39,7 @@ export function defaultBackendRpcChannel(method: string): string {
   return separator === -1 ? method : method.slice(0, separator)
 }
 
-function validateLimit(limit: number, label: string): number {
+export function validateRpcLimit(limit: number, label: string): number {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new RangeError(`BackendPortRpc ${label} limit must be a positive integer.`)
   }
@@ -36,13 +47,14 @@ function validateLimit(limit: number, label: string): number {
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  const handle: unknown = timer
   if (
-    typeof timer === 'object' &&
-    timer !== null &&
-    'unref' in timer &&
-    typeof timer.unref === 'function'
+    typeof handle === 'object' &&
+    handle !== null &&
+    'unref' in handle &&
+    typeof handle.unref === 'function'
   ) {
-    timer.unref()
+    handle.unref()
   }
 }
 
@@ -54,17 +66,30 @@ export function readRpcControlField(message: unknown, field: string): string | n
   return typeof value === 'string' ? value : null
 }
 
+export type RpcControlMessage = { kind: 'ping' | 'pong' | 'ack' | 'cancel'; value: string }
+
+export function readRpcControlMessage(message: unknown): RpcControlMessage | null {
+  for (const kind of ['ping', 'pong', 'ack', 'cancel'] as const) {
+    const value = readRpcControlField(message, kind)
+    if (value !== null) {
+      return { kind, value }
+    }
+  }
+  return null
+}
+
 /** Per-channel concurrency pools so one saturated channel can never starve another. */
 export class BackendRpcChannelBudget {
   private readonly defaultLimit: number
   private readonly channelLimits = new Map<string, number>()
   private readonly resolveChannel: (method: string) => string
+  private readonly rates = new Map<string, { limit: number; start: number; used: number }>()
   private readonly counts = new Map<string, number>()
 
   constructor(limits?: BackendChannelLimits) {
     this.defaultLimit =
       limits?.defaultLimit !== undefined
-        ? validateLimit(limits.defaultLimit, 'default')
+        ? validateRpcLimit(limits.defaultLimit, 'default')
         : DEFAULT_MAX_REQUESTS
     this.resolveChannel = limits?.resolveChannel ?? defaultBackendRpcChannel
     if (limits?.channels) {
@@ -72,7 +97,11 @@ export class BackendRpcChannelBudget {
         if (channel.length === 0) {
           throw new RangeError('BackendPortRpc channel name must be non-empty.')
         }
-        this.channelLimits.set(channel, validateLimit(limit, `channel "${channel}"`))
+        const rate = limits.requestsPerSecond?.[channel]
+        if (rate !== undefined) {
+          this.rates.set(channel, { limit: validateRpcLimit(rate, channel), start: 0, used: 0 })
+        }
+        this.channelLimits.set(channel, validateRpcLimit(limit, `channel "${channel}"`))
       }
     }
   }
@@ -85,6 +114,15 @@ export class BackendRpcChannelBudget {
       : { key: DEFAULT_CHANNEL_BUCKET, limit: this.defaultLimit }
   }
 
+  tryAcquireOutgoing(method: string): string | null {
+    const bucket = this.tryAcquire(method)
+    if (bucket !== null && !this.takeRateCredit(bucket)) {
+      this.release(bucket)
+      return null
+    }
+    return bucket
+  }
+
   tryAcquire(method: string): string | null {
     const bucket = this.bucketFor(method)
     const active = this.counts.get(bucket.key) ?? 0
@@ -93,6 +131,26 @@ export class BackendRpcChannelBudget {
     }
     this.counts.set(bucket.key, active + 1)
     return bucket.key
+  }
+
+  hasRateLimit(bucket: string): boolean {
+    return this.rates.has(bucket)
+  }
+
+  takeRateCredit(bucket: string): boolean {
+    const rate = this.rates.get(bucket)
+    if (rate) {
+      const now = performance.now()
+      if (now - rate.start >= 1000) {
+        rate.start = now
+        rate.used = 0
+      }
+      if (rate.used >= rate.limit) {
+        return false
+      }
+      rate.used++
+    }
+    return true
   }
 
   release(bucket: string): void {
@@ -120,6 +178,7 @@ export class BackendRpcStallWatch {
   private readonly sendProbe: (() => void) | undefined
   private readonly onStall: (() => void) | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
+  private probing = false
 
   constructor(
     timeoutMs?: number,
@@ -151,30 +210,39 @@ export class BackendRpcStallWatch {
       if (!isInFlight()) {
         return
       }
-      if (!this.sendProbe) {
-        this.onStall?.()
-        return
-      }
-      try {
-        this.sendProbe()
-      } catch {
-        this.onStall?.()
-        return
-      }
-      const probeTimer = setTimeout(() => {
-        if (this.timer !== probeTimer) {
-          return
-        }
-        this.timer = undefined
-        if (isInFlight()) {
-          this.onStall?.()
-        }
-      }, this.probeTimeoutMs)
-      unrefTimer(probeTimer)
-      this.timer = probeTimer
+      this.probeNow(isInFlight)
     }, this.timeoutMs)
     unrefTimer(timer)
     this.timer = timer
+  }
+
+  probeNow(isActive: () => boolean): void {
+    if (this.probing || !isActive()) {
+      return
+    }
+    this.clear()
+    if (!this.sendProbe) {
+      this.onStall?.()
+      return
+    }
+    try {
+      this.sendProbe()
+    } catch {
+      this.onStall?.()
+      return
+    }
+    this.probing = true
+    const probeTimer = setTimeout(() => {
+      if (this.timer === probeTimer) {
+        this.timer = undefined
+        this.probing = false
+        if (isActive()) {
+          this.onStall?.()
+        }
+      }
+    }, this.probeTimeoutMs)
+    unrefTimer(probeTimer)
+    this.timer = probeTimer
   }
 
   reset(isInFlight: () => boolean): void {
@@ -183,12 +251,13 @@ export class BackendRpcStallWatch {
   }
 
   sync(isInFlight: () => boolean): void {
-    if (!isInFlight()) {
+    if (!this.probing && !isInFlight()) {
       this.clear()
     }
   }
 
   clear(): void {
+    this.probing = false
     if (this.timer !== undefined) {
       clearTimeout(this.timer)
       this.timer = undefined

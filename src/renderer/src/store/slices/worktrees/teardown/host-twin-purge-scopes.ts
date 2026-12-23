@@ -13,6 +13,13 @@ import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-worksp
 import '../../../project-groups/project-group-owner-routing'
 import { getRepoHostSummaries } from '../listing/worktree-host-ownership'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import {
+  getOpenFileExecutionHostId,
+  hasOpenFileExecutionHostEvidence
+} from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import { getBrowserPageRemoteOwnerEnvironmentId } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
+import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import {
   worktreePurgePublishers,
   type PurgePublisher
@@ -54,6 +61,58 @@ function purgedPublisherMatcher(
   }
 }
 
+/** Hosts named by restored ownership or live/stamped surfaces under a folder workspace. */
+function collectFolderSurfaceOwners(s: AppState, workspaceId: string): ExecutionHostId[] {
+  const hosts = new Set<ExecutionHostId>()
+  const add = (hostId: string | null | undefined): void => {
+    const parsed = parseExecutionHostId(hostId)
+    if (parsed) {
+      hosts.add(parsed.id)
+    }
+  }
+  add(s.restoredRuntimeHostIdByWorkspaceSessionKey?.[workspaceId])
+  for (const tab of s.unifiedTabsByWorktree?.[workspaceId] ?? []) {
+    const pages =
+      tab.contentType === 'browser' ? (s.browserPagesByWorkspace?.[tab.entityId] ?? []) : []
+    if (
+      !pages.some(
+        (p) =>
+          getBrowserPageRemoteOwnerEnvironmentId(s, p) !== null ||
+          p.browserRuntimeEnvironmentId === null
+      )
+    ) {
+      add(tab.executionHostId)
+    }
+  }
+  for (const tab of s.tabsByWorktree?.[workspaceId] ?? []) {
+    const live = new Set([...(s.ptyIdsByTabId?.[tab.id] ?? []), ...(tab.ptyId ? [tab.ptyId] : [])])
+    for (const ptyId of collectPtyIdsForTab(s, tab.id, tab.ptyId)) {
+      const host = getPtyExecutionHost(ptyId)
+      if (host && host !== 'foreign') {
+        hosts.add(host)
+      } else if (host === null && live.has(ptyId)) {
+        hosts.add(LOCAL_EXECUTION_HOST_ID)
+      }
+    }
+  }
+  for (const workspace of s.browserTabsByWorktree?.[workspaceId] ?? []) {
+    for (const page of s.browserPagesByWorkspace?.[workspace.id] ?? []) {
+      const envId = getBrowserPageRemoteOwnerEnvironmentId(s, page)
+      if (envId) {
+        hosts.add(toRuntimeExecutionHostId(envId))
+      } else if (page.browserRuntimeEnvironmentId === null) {
+        hosts.add(LOCAL_EXECUTION_HOST_ID)
+      }
+    }
+  }
+  for (const file of s.openFiles ?? []) {
+    if (file.worktreeId === workspaceId && hasOpenFileExecutionHostEvidence(file)) {
+      add(getOpenFileExecutionHostId(file))
+    }
+  }
+  return [...hosts]
+}
+
 /** Resolve surviving publishers and purged attribution with listing rules; legacy unstamped and runtime-proxied SSH rows may be the purged copy, not twins. */
 function resolvePurgedPublishers(
   s: AppState,
@@ -75,6 +134,10 @@ function resolvePurgedPublishers(
           ? [getFolderWorkspaceHostId(folder, groups)]
           : groupHosts
       })
+    // Why surface owners during purge: a surviving host's folder row may not have hydrated yet.
+    if (purgedHosts.size > 0) {
+      hosts.push(...collectFolderSurfaceOwners(s, workspaceId))
+    }
     return {
       survivors: [...new Set(hosts)].filter((hostId) => !purgedHosts.has(hostId)),
       attributedHostIds
@@ -101,6 +164,12 @@ function resolvePurgedPublishers(
           : LOCAL_EXECUTION_HOST_ID)
     )
   }
+  for (const [purgedHost, attributedHostId] of attributedHostIds) {
+    // Why: a surviving copy sharing the SSH host makes the SSH stamp ambiguous, so keep attribution on the removed runtime.
+    if (attributedHostId !== purgedHost && survivors.has(attributedHostId)) {
+      attributedHostIds.set(purgedHost, purgedHost)
+    }
+  }
   return {
     survivors: [...survivors].filter((hostId) => !purgedHosts.has(hostId)),
     attributedHostIds
@@ -110,6 +179,15 @@ function resolvePurgedPublishers(
 /** Every host whose listing publishes this id; empty when no row names it. */
 export function workspacePublishingHosts(s: AppState, workspaceId: string): ExecutionHostId[] {
   return resolvePurgedPublishers(s, workspaceId, new Set()).survivors
+}
+
+/** Hosts outside the purge that publish this id or, for a folder, still hold its surfaces. */
+export function workspaceSurvivingHosts(
+  s: AppState,
+  workspaceId: string,
+  purgedHosts: ReadonlySet<ExecutionHostId>
+): ExecutionHostId[] {
+  return resolvePurgedPublishers(s, workspaceId, purgedHosts).survivors
 }
 
 /** Per attributed host, its twin ids with the hosts that still publish them. */

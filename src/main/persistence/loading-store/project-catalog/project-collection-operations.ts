@@ -2,6 +2,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type {
   Project,
+  ProjectCreateArgs,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -35,10 +36,17 @@ import {
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { keepsWslMovedFolderSessions } from '../../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { removeWslMovedRows } from '../../moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge'
 import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
 } from '../../moving-wsl-projects/cutover-recovery/wsl-move-retained-marks'
+import {
+  FOLDER_SCAN_UPGRADE_SAVE_DOMAINS,
+  upgradeFolderScanGroupToMultiRepoProject,
+  type FolderScanGroupUpgradeResult
+} from '../profile-loading/folder-scan-group-project-migration'
 
 type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -76,6 +84,12 @@ export class ProjectCollectionOperations {
     }
   }
 
+  updateLocalForgottenPaths(
+    ...args: Parameters<ProjectHostPersistenceOperations['updateLocalForgottenPaths']>
+  ) {
+    return getProjectHostOperations(this).updateLocalForgottenPaths(...args)
+  }
+
   getRepos(): Repo[] {
     return getProjectHostOperations(this).getRepos()
   }
@@ -84,8 +98,27 @@ export class ProjectCollectionOperations {
     return getProjectHostOperations(this).getProjects()
   }
 
+  createProject(args: ProjectCreateArgs): Project {
+    return getProjectHostOperations(this).createProject(args)
+  }
+
+  deleteStandaloneProject(target: { projectId: string }): Project | null {
+    return getProjectHostOperations(this).deleteStandaloneProject(target)
+  }
+
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
     return getProjectHostOperations(this).updateProject(id, updates)
+  }
+
+  upgradeProjectGroupToMultiRepoProject(target: { groupId: string }): FolderScanGroupUpgradeResult {
+    const context = this[projectCollectionOperationsContext]
+    const result = upgradeFolderScanGroupToMultiRepoProject(context.runtime.state, target.groupId, {
+      allowCustomHooks: true
+    })
+    if (result.upgraded) {
+      scheduleSave(context.scheduling, FOLDER_SCAN_UPGRADE_SAVE_DOMAINS)
+    }
+    return result
   }
 
   getProjectHostSetups(): ProjectHostSetup[] {
@@ -186,8 +219,10 @@ export class ProjectCollectionOperations {
   }
 
   removeFolderWorkspace(id: string): boolean {
-    const removed = getFolderWorkspaceOperations(this).removeFolderWorkspace(id)
-    if (removed) {
+    const operations = getFolderWorkspaceOperations(this)
+    const keepSessions = keepsWslMovedFolderSessions(operations.getFolderWorkspace(id))
+    const removed = operations.removeFolderWorkspace(id)
+    if (removed && !keepSessions) {
       const workspaceKey = folderWorkspaceKey(id)
       dropOrcadTerminalRestoreHintsForWorktrees(
         this[projectCollectionOperationsContext].runtime.orcadTerminalRestoreHints,
@@ -204,11 +239,15 @@ export class ProjectCollectionOperations {
   /** The WSL mover's retention pass only; returns how many rows changed. */
   setWslMoveRetainedMarks(marks: readonly WslMoveRetainedMark[]): number {
     const { runtime, scheduling } = this[projectCollectionOperationsContext]
-    const changed = applyWslMoveRetainedMarks(runtime.state, marks)
-    if (changed > 0) {
-      scheduleSave(scheduling, ['repos', 'folderWorkspaces'])
-    }
-    return changed
+    return applyWslMoveRetainedMarks(runtime.state, marks, (domains) =>
+      scheduleSave(scheduling, domains)
+    )
+  }
+
+  /** The moved-row purge only: drops local rows, never their sessions or metadata. */
+  purgeWslMovedRows(refs: Parameters<typeof removeWslMovedRows>[1]): number {
+    const { runtime, scheduling } = this[projectCollectionOperationsContext]
+    return removeWslMovedRows(runtime.state, refs, (domains) => scheduleSave(scheduling, domains))
   }
 }
 
@@ -232,28 +271,19 @@ export function getProjectHostOperations(
 function createProjectHostOperations(
   owner: ProjectCollectionOperations
 ): ProjectHostPersistenceOperations {
+  const { runtime, repos, scheduling } = owner[projectCollectionOperationsContext]
   return new ProjectHostPersistenceOperations({
-    state: owner[projectCollectionOperationsContext].runtime.state,
-    gitUsernameCache: owner[projectCollectionOperationsContext].runtime.gitUsernameCache,
+    state: runtime.state,
+    gitUsernameCache: runtime.gitUsernameCache,
     bumpLocalWorktreeScanGeneration,
-    hydrateRepo: (repo) => hydrateRepo(owner[projectCollectionOperationsContext].repos, repo),
+    hydrateRepo: (repo) => hydrateRepo(repos, repo),
     updateRepoBackedProjectHostSetup: (setup, repo, updates) =>
-      updateRepoBackedProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        repo,
-        updates
-      ),
+      updateRepoBackedProjectHostSetup(repos, setup, repo, updates),
     updateIndependentProjectHostSetup: (setup, updates) =>
-      updateIndependentProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        updates
-      ),
-    removeProjectForHost: (target) =>
-      owner[projectCollectionOperationsContext].repos.removeProjectForHost(target),
-    scheduleSave: (domains) =>
-      scheduleSave(owner[projectCollectionOperationsContext].scheduling, domains)
+      updateIndependentProjectHostSetup(repos, setup, updates),
+    removeProjectForHost: (target) => repos.removeProjectForHost(target),
+    scheduleSave: (domains, options) =>
+      scheduleSave(scheduling, domains, undefined, undefined, options)
   })
 }
 

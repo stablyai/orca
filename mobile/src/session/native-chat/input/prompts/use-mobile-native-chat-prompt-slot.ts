@@ -16,6 +16,7 @@ import {
 } from './use-mobile-prompt-typing-deferral'
 import { useMobileNativeChatWorkerApprovalSlot } from './MobileNativeChatWorkerApproval'
 import type { MobileWorkerApprovals } from './use-mobile-worker-approvals'
+import { useMobileNativeChatPromptCardState } from '../../transcript/messages/mobile-native-chat-prompt-card-state'
 
 /** Coordinates prompt deferral while composing, worker approvals, input ownership, and error routing. */
 export function useMobileNativeChatPromptSlot(
@@ -70,9 +71,23 @@ export function useMobileNativeChatPromptSlot(
       ? { title: active.title, expand: () => deferral.expand() }
       : null
   const promptShown = !collapsed && (prompt.ask ?? prompt.permission ?? prompt.question) != null
+  // Scope the card's shown/folded state to the question it renders (approvals and OMP's card never own a question row).
+  const promptCardState = useMobileNativeChatPromptCardState({
+    ask: prompt.ask,
+    askRequiresTerminal: prompt.askRequiresTerminal,
+    permission: prompt.permission,
+    question: prompt.question,
+    promptShown,
+    collapsed
+  })
+  // The agent isn't waiting on a folded async question, so it holds back no worker approval or queued send.
+  const foldedAsyncAsk = prompt.collapsedPrompt != null && prompt.ask?.replyAsMessage === true
+  const chatHasPrompt =
+    !foldedAsyncAsk &&
+    (prompt.ask ?? prompt.permission ?? prompt.question ?? prompt.collapsedPrompt) != null
   const workerApproval = useMobileNativeChatWorkerApprovalSlot(
     chat.workerApprovals,
-    (prompt.ask ?? prompt.permission ?? prompt.question ?? prompt.collapsedPrompt) != null,
+    chatHasPrompt,
     chat.onDismissSendError ? null : chat.sendErrorMessage,
     composerActive
   )
@@ -94,10 +109,13 @@ export function useMobileNativeChatPromptSlot(
       setMobileComposerFocused(composer.composerScopeKey, false)
     }
   }, [promptOwnsInput, composer.composerScopeKey])
-  const onCard = promptOwnsInput && !collapsed && !chat.onDismissSendError
+  const onCard =
+    promptOwnsInput && (!collapsed || workerApproval.card !== null) && !chat.onDismissSendError
   return {
     collapsed,
+    chatHasPrompt,
     promptShown,
+    promptCardState,
     promptDeferred,
     promptOwnsInput,
     workerApproval,

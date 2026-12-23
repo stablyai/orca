@@ -3,6 +3,7 @@ import type {
   MobileDesktopRelayHostListing,
   MobileDesktopRelayHostWatch
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import type { RowsRefresh } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 export type ServerEntry = {
   environmentId: string
@@ -13,6 +14,10 @@ export type ServerEntry = {
   contactGeneration: number
   /** Null until a fetch under this pairing answered. */
   rows: MobileRelayServerWorktreeRow[] | null
+  /** performance.now() when the fetch behind rows was sent; null with them. */
+  rowsSentAt: number | null
+  /** performance.now() when the fetch behind rows landed; null with them. */
+  rowsReceivedAt: number | null
   /** The rows are the server's answer since it last came into contact; else unverifiable. */
   confirmed: boolean
   /** Its repos and project groups as last fetched under this pairing; null until one answered. */
@@ -23,6 +28,8 @@ export type ServerEntry = {
   watchSetup: object | null
   refreshing: Promise<void> | null
   refreshAgain: boolean
+  /** What the next fetch that ends the wait published, shared by every refresh that joined since the last. */
+  published: PromiseWithResolvers<RowsRefresh> | null
 }
 
 export function newPairedServerEntry(
@@ -37,12 +44,21 @@ export function newPairedServerEntry(
     inContact: false,
     contactGeneration: 0,
     rows: null,
+    rowsSentAt: null,
+    rowsReceivedAt: null,
     confirmed: false,
     catalog: null,
     catalogStale: true,
     watch: null,
     watchSetup: null,
     refreshing: null,
-    refreshAgain: false
+    refreshAgain: false,
+    published: null
   }
+}
+
+/** Settles every refresh that joined since the last publication. */
+export function publishRefresh(entry: ServerEntry, stored: boolean): void {
+  entry.published?.resolve({ published: stored })
+  entry.published = null
 }

@@ -14,7 +14,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { makeTestBot } from '../bot.test-fixture'
@@ -115,6 +115,7 @@ beforeEach(() => {
     platformByRepoId: new Map()
   }))
   vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
@@ -163,7 +164,7 @@ beforeEach(() => {
       }
     })
   )
-  dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
+  dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 })
 
 afterEach(() => {
@@ -252,7 +253,7 @@ describe('a workspace teammate on a shared agent', () => {
     expect(await call(TEAMMATE, 'files.readDir', readDir)).toMatchObject({
       result: [{ name: 'README.md' }]
     })
-    expect(read).toHaveBeenCalledWith(`id:${WORKER}`, '')
+    expect(read).toHaveBeenCalledWith(`id:${WORKER}`, '', { allowProjectFolderLinks: true })
     read.mockClear()
     expect(await call(CHATS_ONLY, 'files.readDir', readDir)).toMatchObject({ code: 'not_found' })
     expect(read).not.toHaveBeenCalled()
@@ -342,10 +343,15 @@ describe('a workspace teammate on a shared agent', () => {
 
   it('keeps a teammate’s Needs you count their own after the owner’s items change', async () => {
     // The host counts the owner's own items with no account, and the teammate's with theirs.
-    vi.spyOn(runtime.botItems, 'needsYouCounts').mockImplementation(async (at, accountId) => ({
-      counts: { [SHARED.id]: accountId === 'acct-alice' ? 0 : 3, 'bot-other': 5 },
-      at
-    }))
+    const count = vi
+      .spyOn(runtime.botItems, 'needsYouCounts')
+      .mockImplementation(async (at, options) => ({
+        counts: {
+          [SHARED.id]: options?.teammate?.accountId === 'acct-alice' ? 0 : 3,
+          'bot-other': 5
+        },
+        at
+      }))
     const ownersCounts = { counts: { [SHARED.id]: 3, 'bot-other': 5 }, at: 1 }
     const notice: RuntimeClientEvent = {
       type: 'botsChanged',
@@ -359,6 +365,12 @@ describe('a workspace teammate on a shared agent', () => {
     expect(await call(TEAMMATE, 'bots.list', {})).toMatchObject({
       result: { needsYou: { [SHARED.id]: 0 } }
     })
+    expect(count).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.objectContaining({
+        teammate: expect.objectContaining({ accountId: 'acct-alice', botId: SHARED.id })
+      })
+    )
     const [toOwner] = await clientEvents(OWNER, [notice])
     expect(toOwner).toMatchObject({ needsYou: ownersCounts })
   })
@@ -414,7 +426,7 @@ describe('a workspace teammate on a shared agent', () => {
 describe('a workspace teammate’s calls', () => {
   /** Whether the tier admits `method` with `params`, before its handler runs. */
   async function admits(method: string, params: unknown) {
-    const found = ALL_RPC_METHODS.find((candidate) => candidate.name === method)
+    const found = await dispatcher.ensureMethodLoaded(method)
     if (!found) {
       throw new Error(`no method ${method}`)
     }
@@ -553,8 +565,10 @@ async function openTabStream(scope: RpcCallerScope) {
     fake({ snapshots: [tabs(HOME, [ALICES_CHAT]), tabs(WORKER, [])], changeSequence: 1 })
   )
   const frames: z.infer<typeof StreamedTabs>[] = []
+  const method = 'session.tabs.subscribeAll'
+  await dispatcher.ensureMethodLoaded(method)
   void dispatcher.dispatchStreamingObjects(
-    { id: 't1', authToken: '', method: 'session.tabs.subscribeAll', params: null },
+    { id: 't1', authToken: '', method, params: null },
     (response) => {
       if (response.ok) {
         frames.push(StreamedTabs.parse(response.result))

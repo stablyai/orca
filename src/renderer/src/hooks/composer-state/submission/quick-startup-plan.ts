@@ -139,13 +139,24 @@ export async function prepareQuickComposerStartup(
         agentLaunchChoices: preferences?.agentLaunchChoices ?? input.settings.agentLaunchChoices
       }
     : input.settings
-  const legacy = (text?: string, delivery?: 'draft' | 'auto-submit') =>
+  const legacy = (
+    text?: string,
+    delivery?: 'draft' | 'auto-submit',
+    overrides?: {
+      agent?: TuiAgent | null
+      launchInputs?: WorktreeCreationRequest['launchInputs']
+    }
+  ) =>
     buildQuickComposerStartup({
       ...input,
+      agent: overrides?.agent !== undefined ? overrides.agent : input.agent,
       prompt: text ?? prompt,
       draftPrompt: text !== undefined ? (delivery === 'draft' ? text : null) : draftPrompt,
       settings,
-      launchInputs: input.legacyLaunchInputs ?? input.launchInputs
+      launchInputs:
+        overrides && 'launchInputs' in overrides
+          ? overrides.launchInputs
+          : (input.legacyLaunchInputs ?? input.launchInputs)
     })
   const host = parseExecutionHostId(input.executionHostId)
   const hostComposes =

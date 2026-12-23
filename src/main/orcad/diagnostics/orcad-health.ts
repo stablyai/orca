@@ -31,14 +31,27 @@ type PtySelfTest = {
   durationMs: number
 }
 
+const cachedBuildHashes = new Map<string, string>()
+
 /** Hash launcher contents: inherited version strings cannot prove that rollback replaced a build. */
 export function computeOrcadBuildHash(entryPath = process.argv[1]): string {
   const targetPath = isBunCompiledExecutable(entryPath) ? process.execPath : entryPath
   if (!targetPath) {
     return 'unknown'
   }
+  // Only cache for the default running entry (immutable versioned slot); explicit test paths compute fresh.
+  if (entryPath === process.argv[1]) {
+    const cached = cachedBuildHashes.get(targetPath)
+    if (cached) {
+      return cached
+    }
+  }
   try {
-    return hashOrcadLauncher(targetPath)
+    const hash = hashOrcadLauncher(targetPath)
+    if (entryPath === process.argv[1]) {
+      cachedBuildHashes.set(targetPath, hash)
+    }
+    return hash
   } catch {
     return 'unknown'
   }

@@ -1,19 +1,25 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import {
+  CHAT_TREE_CAPS,
   botOwnChatTree,
   orderBotChats,
-  type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
 import { botChatTreeCursor, mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-model'
+import { shownRowCount } from '../../../../shared/list-overflow'
+import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
+import { copyUtf16SuffixToOwnedString } from '../../../../shared/text/owned-utf16-suffix'
 import { createBotHostRead, useBotHostRead, type BotHostReadState } from './use-bot-host-read'
 import { useBotHostReadState } from './use-bot-host-read-state'
+import { onBotDocumentVisibilityChange } from './bot-visibility-listener'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { withViewerChatTabs } from '../../../../shared/bots/bot-sidebar-chat-groups'
@@ -21,6 +27,31 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 
 /** Work changes come in bursts, so reads start at most this often. */
 const CHAT_TREE_MIN_READ_GAP_MS = 1000
+const KEPT_CHAT_TREES = 20
+const KEPT_COMPACT_CHAT_TREES = 64
+const COMPACT_WORKER_SUMMARY_MAX = 160
+
+function compactChatTreeWorker(worker: BotChatTreeWorker): BotChatTreeWorker {
+  if (!worker.summary || worker.summary.length <= COMPACT_WORKER_SUMMARY_MAX) {
+    return worker
+  }
+  const summary = ellipsizeCodeUnits(worker.summary, COMPACT_WORKER_SUMMARY_MAX - 1)
+  return { ...worker, summary: copyUtf16SuffixToOwnedString(summary, summary.length) }
+}
+
+function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
+  return {
+    ...read,
+    chats: read.chats.map((chat) => {
+      const count = shownRowCount(chat.finishedTotal, CHAT_TREE_CAPS.finishedShown)
+      const finished = chat.finished.slice(0, count).map(compactChatTreeWorker)
+      return finished.length === chat.finished.length &&
+        finished.every((worker, index) => worker === chat.finished[index])
+        ? chat
+        : { ...chat, finished }
+    })
+  }
+}
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
 const chatTreeRead = createBotHostRead<BotChatTreeRead>(
@@ -29,14 +60,14 @@ const chatTreeRead = createBotHostRead<BotChatTreeRead>(
   'Failed to read bot chats:',
   BOT_WORK_KINDS,
   CHAT_TREE_MIN_READ_GAP_MS,
-  true
+  KEPT_CHAT_TREES,
+  {
+    compactForKeep: compactChatTreeForKeep,
+    compactKeepLimit: KEPT_COMPACT_CHAT_TREES
+  }
 )
 
-export type BotChatTree = {
-  /** Home first, then waiting on you, replying, newest; closed last. */
-  chats: BotChatTreeChat[]
-  /** Each of the bot's workspaces by the chat it sits under. */
-  workspaceChats: Record<string, string>
+export type BotChatTree = BotChatTreeRead & {
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
@@ -129,10 +160,10 @@ function watchChangeNotices(bot: BotRef, key: string): ChangeNotices {
     botId: bot.id,
     kinds: chatTreeRead.kinds
   })
-  document.addEventListener('visibilitychange', onVisible)
+  const stopVisibility = onBotDocumentVisibilityChange(onVisible)
   notices.stop = () => {
     stopListening()
-    document.removeEventListener('visibilitychange', onVisible)
+    stopVisibility()
   }
   return notices
 }
@@ -179,6 +210,19 @@ function useChangeUnread(bot: Bot | null): boolean {
   return useSyncExternalStore(subscribe, getUnread, getUnread)
 }
 
+function createTurnAcksSelector(turnPanes: readonly string[]) {
+  let values: number[] = []
+  return ({ acknowledgedAgentsByPaneKey: marks }: AppState) => {
+    for (let i = 0; i < turnPanes.length; i++) {
+      if (!Object.is(values[i], marks[turnPanes[i]] ?? 0)) {
+        values = turnPanes.map((paneKey) => marks[paneKey] ?? 0)
+        break
+      }
+    }
+    return values
+  }
+}
+
 /** The bot's chats with their workers, from its host (a paired server's too); empty until read.
  *  Pass null to read nothing, for a surface that shows no chats (a folded bot, say). */
 const NO_TABS: string[] = []
@@ -192,14 +236,14 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     () => (read?.chats ?? []).flatMap((chat) => (chat.turnDone ? [chat.turnDone.paneKey] : [])),
     [read]
   )
-  const acks = useAppStore(
-    useShallow((s) => turnPanes.map((paneKey) => s.acknowledgedAgentsByPaneKey[paneKey] ?? 0))
-  )
+  const selectAcks = useMemo(() => createTurnAcksSelector(turnPanes), [turnPanes])
+  const acks = useAppStore(selectAcks)
   // A shared agent's host lists its owner's tabs; this window's own say which of this account's
   // chats have one.
   const sharedHome =
     bot && sharedBotHostOf(bot.hostId) ? folderWorkspaceKey(bot.folderWorkspaceId) : null
-  const localTabs = useAppStore(
+  const localTabs = useAppStoreFields(
+    ['unifiedTabsByWorktree'],
     useShallow((s) =>
       sharedHome
         ? (s.unifiedTabsByWorktree[sharedHome] ?? []).flatMap((tab) =>
@@ -273,6 +317,8 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   return {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
+    ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
+    ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
     refreshFailed,
@@ -287,8 +333,15 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
 export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
   const tree = useBotChatTree(bot)
   const own = useMemo(
-    () => botOwnChatTree({ chats: tree.chats, workspaceChats: tree.workspaceChats }),
-    [tree.chats, tree.workspaceChats]
+    () =>
+      botOwnChatTree({
+        chats: tree.chats,
+        workspaceChats: tree.workspaceChats,
+        workspaceChatsByHost: tree.workspaceChatsByHost
+      }),
+    [tree.chats, tree.workspaceChats, tree.workspaceChatsByHost]
   )
   return own.chats === tree.chats ? tree : { ...tree, ...own }
 }
+
+export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []

@@ -1,11 +1,10 @@
 // The `@` list's way into a bot's chats: which bots offer it, the chats one lists (the chats this chat
 // can mail now, joined to the Activity panel's rows by id), and whether a picked chat may be sent.
 import { useCallback, useMemo, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
-import { botHostTarget } from '@/lib/bot-hosts'
-import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { useBots } from '@/lib/bot-catalog'
+import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
@@ -34,19 +33,6 @@ import {
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { useBotHostLabel } from './use-bot-host-label'
 
-/** Whether the computer the chat's agent runs on reads chat picks; an unknown one doesn't. */
-function hostReadsChatPicks(hostId: ExecutionHostId): boolean {
-  if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    return true
-  }
-  const environmentId = runtimeTargetEnvironmentId(botHostTarget(hostId))
-  return (
-    environmentId !== null &&
-    readCachedRuntimeEnvironmentCapability(environmentId, BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY) ===
-      true
-  )
-}
-
 /** `bots` are the chat's host's own; `self` is the bot whose chat this is, if any; `caller` is the
  *  chat's session, as which its chats are read. */
 export function useBotChatPicker(
@@ -55,6 +41,7 @@ export function useBotChatPicker(
   self: Bot | null,
   caller: string | null
 ): NativeChatBotChatPicker {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const [viewing, setViewing] = useState<string | null>(null)
@@ -64,12 +51,22 @@ export function useBotChatPicker(
     setPilled((current) => (current.join('|') === botIds.join('|') ? current : botIds))
   }, [])
   const reads = useBotMentionChatsReads(caller)
-  const capable = hostId !== null && hostReadsChatPicks(hostId)
+  const hostHasChatPicks = useBotHostHas(
+    hostId ?? LOCAL_EXECUTION_HOST_ID,
+    BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY
+  )
+  const hostVerified = useBotHostVerified(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const capable = hostId !== null && hostHasChatPicks
   const botOf = useCallback((botId: string) => bots.find((bot) => bot.id === botId), [bots])
   const viewed = (viewing && botOf(viewing)) || null
+  // A watched pick needs a fresh check on host changes, including disconnects that keep the last bot list.
+  const catalog = useBots(bots.length > 0 && (viewing !== null || pilled.length > 0))
   const watched = useMemo(
-    () => bots.filter((bot) => bot.id === viewing || pilled.includes(bot.id)),
-    [bots, viewing, pilled]
+    () =>
+      catalog.filter(
+        (bot) => bot.hostId === hostId && (bot.id === viewing || pilled.includes(bot.id))
+      ),
+    [catalog, hostId, viewing, pilled]
   )
   useBotMentionChatsWatch(watched, caller)
   const tree = useBotOwnChatTree(viewed)
@@ -116,7 +113,14 @@ export function useBotChatPicker(
             }
           : {
               status: 'ready',
-              chats: mailableChats(read.rows, tree.chats, viewed, viewed.id === self?.id, t)
+              chats: mailableChats(
+                read.rows,
+                tree.chats,
+                viewed,
+                viewed.id === self?.id,
+                t,
+                intlLocale
+              )
             }
     return {
       botId: viewed.id,
@@ -124,7 +128,7 @@ export function useBotChatPicker(
       avatar: <BotAvatar bot={viewed} className="size-4 rounded-sm text-3xs" />,
       chats
     }
-  }, [viewed, reads, tree.chats, self, hostLabel, t])
+  }, [viewed, reads, tree.chats, self, hostLabel, t, intlLocale])
 
   const pick = useCallback(
     (botId: string, chatId: string): NativeChatBotChatPick => {
@@ -134,6 +138,9 @@ export function useBotChatPicker(
         return { state: 'ok' }
       }
       if (!capable) {
+        if (hostId !== null && !hostVerified) {
+          return { state: 'unavailable', why: unreachable(bot) }
+        }
         return {
           state: 'unavailable',
           why: hostLabel
@@ -154,7 +161,7 @@ export function useBotChatPicker(
         requestBotMentionChats(bot, caller)
       )
     },
-    [botOf, capable, hostLabel, reads, unreachable, t, caller]
+    [botOf, capable, hostId, hostLabel, hostVerified, reads, unreachable, t, caller]
   )
 
   return useMemo(() => {
@@ -218,7 +225,8 @@ function mailableChats(
   tree: readonly BotChatTreeChat[],
   bot: Bot,
   self: boolean,
-  t: Translate
+  t: Translate,
+  intlLocale: string
 ): NativeChatMentionChat[] {
   const mailable = new Map(rows.filter(botMentionOffersChat).map((row) => [row.id, row]))
   const listed = tree.filter((chat) => !chat.run && mailable.has(chat.chatId))
@@ -237,7 +245,7 @@ function mailableChats(
         search: `${title}\n${chat.preview ?? ''}\n${chat.originLabel ?? ''}`,
         icon: <BotChatStatusSlot chat={chat} className="h-5 w-4" iconClassName="size-3.5" />,
         line: <BotChatLine bot={bot} chat={chat} folded={false} />,
-        time: chat.lastActiveAt > 0 ? formatShortTimeAgo(chat.lastActiveAt) : null,
+        time: chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale) : null,
         plain: chat.origin === 'home' && !self
       }
     }),
@@ -256,7 +264,7 @@ function mailableChats(
           />
         ),
         line,
-        time: row.lastActivityAt > 0 ? formatShortTimeAgo(row.lastActivityAt) : null,
+        time: row.lastActivityAt > 0 ? formatUiShortTimeAgo(row.lastActivityAt, intlLocale) : null,
         plain: row.home && !self
       }
     })

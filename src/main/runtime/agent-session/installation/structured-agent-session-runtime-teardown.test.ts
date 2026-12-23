@@ -69,7 +69,8 @@ async function openRealStore(directory: string, mode: 'install' | 'observe' = 'i
         : await journalDatabase.installRecords(),
     hostId: 'local',
     legacySessionTabIds: [],
-    deletedChats: await readDeletedChats(journalDatabase)
+    deletedChats: await readDeletedChats(journalDatabase),
+    teammateHomeBots: () => []
   })
   return { journalDatabase, store }
 }
@@ -118,6 +119,7 @@ async function seedLiveChat(
   await store.proveOwner({
     sessionId,
     fence,
+    launchAccount: { kind: 'untracked' },
     ...(handle
       ? {
           link: {
@@ -217,13 +219,12 @@ function makePiJournalSink(
   cursor: () => Promise<{ epoch: string; sequence: number }>
 ): StructuredAgentSessionEventSink {
   const initialCursor = { epoch: 'epoch-1', sequence: 0 }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Pi catch-up and capture read only these six read methods.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Pi catch-up and capture read only these five read methods.
   const reads = {
     cursor,
     physicalCursor: async () => initialCursor,
     hasItems: async () => false,
-    input: async () => ({ submissions: [], latestReceiptSequence: 0 }),
-    visitItems: async () => {},
+    piHistory: async () => ({ accounted: new Set<string>(), ownWorkSequence: 0 }),
     historyItems: async () => []
   } as unknown as NonNullable<
     ReturnType<NonNullable<StructuredAgentSessionEventSink['journalHistory']>>

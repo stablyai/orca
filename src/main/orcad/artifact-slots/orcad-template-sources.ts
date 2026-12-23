@@ -16,6 +16,7 @@ import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtim
 import type { ArtifactSource, ExpectedSha256 } from './orcad-artifact-source-verification'
 import {
   isStandaloneBunTemplateManifest,
+  resolveManifestTarget,
   type OrcadTemplateManifest
 } from './orcad-template-manifest'
 import { OrcadHostUnsupportedError } from '../diagnostics/orcad-host-unavailable'
@@ -26,8 +27,9 @@ export function resolveTemplateArtifactSources(
   manifest: OrcadTemplateManifest,
   mobileWebAssets: readonly string[]
 ): ArtifactSource[] {
-  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
-  const targetManifest = manifest.targets[target]
+  const resolvedTarget = resolveManifestTarget(manifest, target)
+  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, resolvedTarget)
+  const targetManifest = manifest.targets[resolvedTarget]
   if (!targetManifest) {
     if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
       throw new OrcadHostUnsupportedError(
@@ -38,19 +40,19 @@ export function resolveTemplateArtifactSources(
   }
   const packagedRipgrep = orcadTemplatePackagedRipgrep(
     manifest.schemaVersion,
-    target,
+    resolvedTarget,
     targetManifest.packagedRipgrep
   )
   const standalone = isStandaloneBunTemplateManifest(manifest)
   const shared = manifest.packagedCommonPaths
   const targetFiles = new Set(
     standalone
-      ? orcadStandaloneTemplateTargetFilenames(target)
-      : orcadTemplateTargetFilenames(target)
+      ? orcadStandaloneTemplateTargetFilenames(resolvedTarget)
+      : orcadTemplateTargetFilenames(resolvedTarget)
   )
   const allFilenames = standalone
-    ? orcadStandaloneArtifactFilenames(target, mobileWebAssets)
-    : orcadArtifactFilenames(target, mobileWebAssets)
+    ? orcadStandaloneArtifactFilenames(resolvedTarget, mobileWebAssets)
+    : orcadArtifactFilenames(resolvedTarget, mobileWebAssets)
   const required = allFilenames.map((filename) => {
     const rel = shared && Object.hasOwn(shared, filename) ? shared[filename] : undefined
     const root =
@@ -86,7 +88,8 @@ export function resolveExpectedTemplateSha256(
   manifest: OrcadTemplateManifest,
   mobileWebAssets: readonly string[]
 ): Map<string, ExpectedSha256> {
-  const targetManifest = manifest.targets[target]
+  const resolvedTarget = resolveManifestTarget(manifest, target)
+  const targetManifest = manifest.targets[resolvedTarget]
   if (!targetManifest) {
     if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
       throw new OrcadHostUnsupportedError(
@@ -108,8 +111,8 @@ export function resolveExpectedTemplateSha256(
     expected.set(filename, { sha256, label: `orcad template ${filename}` })
   }
   const targetFiles = standalone
-    ? orcadStandaloneTemplateTargetFilenames(target)
-    : orcadTemplateTargetFilenames(target)
+    ? orcadStandaloneTemplateTargetFilenames(resolvedTarget)
+    : orcadTemplateTargetFilenames(resolvedTarget)
   for (const filename of targetFiles) {
     const sha256 = targetManifest.files[filename]
     if (!sha256) {

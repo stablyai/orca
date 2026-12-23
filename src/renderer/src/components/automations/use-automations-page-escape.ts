@@ -1,6 +1,9 @@
-import { useEffect } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import type { AutomationPageBack } from './AutomationsPageFrame'
+import { useCallback, useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { AutomationsPageLocalState } from './use-automations-page-local-state'
 import type { AutomationsPageStoreState } from './use-automations-page-store-state'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -9,12 +12,15 @@ import type { AutomationsPageNavigation } from './automations-page-navigation'
 export function useAutomationsPageEscape({
   store,
   local,
-  navigation
+  navigation,
+  automationName
 }: {
   store: AutomationsPageStoreState
   local: AutomationsPageLocalState
   navigation: AutomationsPageNavigation
-}): void {
+  automationName?: string
+}): AutomationPageBack {
+  const t = useTranslate()
   const { activeModal, closeAutomationsPage } = store
   const {
     createOpen,
@@ -26,13 +32,40 @@ export function useAutomationsPageEscape({
     runPageOrigin,
     runNotFound
   } = local
+  const goBack = useCallback(() => {
+    if (pageView !== 'run' && !isDetailOpen && pageView !== 'runs') {
+      closeAutomationsPage()
+      return
+    }
+    // Preserve Forward when returning to the previous history entry.
+    useAppStore.getState().setAutomationsPageNextVisitMode('return')
+    if (pageView === 'run') {
+      if (!runNotFound || (runNotFound.kind === 'run' && isDetailOpen)) {
+        navigation.returnFromRun(runPageOrigin)
+      } else {
+        navigation.showList()
+      }
+    } else if (isDetailOpen && activePaneTab === 'runs') {
+      navigation.showSelectedAutomation()
+    } else {
+      navigation.showList()
+    }
+  }, [
+    activePaneTab,
+    closeAutomationsPage,
+    isDetailOpen,
+    navigation,
+    pageView,
+    runNotFound,
+    runPageOrigin
+  ])
   useEffect(() => {
     if (createOpen || deleteTarget || externalDeleteTarget || activeModal !== 'none') {
       return
     }
 
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
 
@@ -65,50 +98,24 @@ export function useAutomationsPageEscape({
       }
 
       event.preventDefault()
-      if (pageView !== 'run' && !isDetailOpen && pageView !== 'runs') {
-        closeAutomationsPage()
-        return
-      }
-      // Why: Escape goes to the parent page; when that is the previous history entry, step
-      // back to it rather than adding a new one, so Forward still returns here.
-      useAppStore.getState().setAutomationsPageNextVisitMode('return')
-      // Escape undoes the last step: a run returns where it was opened from.
-      if (pageView === 'run') {
-        if (runNotFound) {
-          if (runNotFound.kind === 'run' && isDetailOpen) {
-            navigation.returnFromRun(runPageOrigin)
-          } else {
-            navigation.showList()
-          }
-          return
-        }
-        navigation.returnFromRun(runPageOrigin)
-        return
-      }
-      if (isDetailOpen) {
-        if (activePaneTab === 'runs') {
-          navigation.showSelectedAutomation()
-          return
-        }
-        navigation.showList()
-        return
-      }
-      navigation.showList()
+      goBack()
     }
 
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [
-    activeModal,
-    activePaneTab,
-    closeAutomationsPage,
-    createOpen,
-    deleteTarget,
-    externalDeleteTarget,
-    isDetailOpen,
-    navigation,
-    pageView,
-    runNotFound,
-    runPageOrigin
-  ])
+  }, [activeModal, createOpen, deleteTarget, externalDeleteTarget, goBack])
+  const listLabel = t('auto.components.automations.AutomationsPage.77c2778945', 'Automations')
+  const runsLabel = t('auto.components.automations.AutomationsPage.0e110a3469', 'Runs')
+  const destination =
+    pageView === 'run'
+      ? runPageOrigin === 'automation'
+        ? (automationName ?? listLabel)
+        : runsLabel
+      : isDetailOpen && activePaneTab === 'runs'
+        ? (automationName ?? listLabel)
+        : listLabel
+  return {
+    label: t('settings.breadcrumb.back', 'Back to {{label}}', { label: destination }),
+    onBack: goBack
+  }
 }

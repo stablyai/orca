@@ -51,15 +51,10 @@ describe('createMermaidRowSizeTracker', () => {
   it('compares a remounted row against the count the list last sized', () => {
     const tracker = createMermaidRowSizeTracker()
     tracker.noteMeasurement('row', row(1), true)
-    // A remount with no cached size (theme switch, LRU eviction) shows source text, shrinking the row; then the diagram regrows it. Both must be absorbed.
+    // A remount with no cached size (first diagram after launch, LRU eviction) shows source text, shrinking the row; then the diagram regrows it. Both must be absorbed.
     const source = 'graph TD; A-->B'
     const { container } = render(
-      <MermaidBlock
-        content={source}
-        isDark={false}
-        renderEnabled={false}
-        pendingContent={<pre>{source}</pre>}
-      />
+      <MermaidBlock content={source} renderEnabled={false} pendingContent={<pre>{source}</pre>} />
     )
     tracker.noteMeasurement('row', container, true)
     expect(tracker.diagramCountChanged('row')).toBe(true)

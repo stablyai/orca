@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { botRequestSentNext, type BotRequestRecord } from './bot-request-view'
+import {
+  botRequestSentNext,
+  botRequestUnansweredText,
+  botRequestView,
+  type BotRequestRecord
+} from './bot-request-view'
 import {
   BOT_REQUEST_UNREAD_NOTE,
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
@@ -32,6 +37,16 @@ it('a handoff or question receipt says delivered is not read, and no longer that
   }
 })
 
+it('has a cross-machine sender with no card pass on the answer and say the recipient has an ended handoff', () => {
+  const sent = record({ fromPairedComputer: 'Laptop', cardless: true, askers: [{ kind: 'owner' }] })
+  expect(botRequestView(sent, 'm1', 'Asker').answerAppears).toContain(
+    'which passes it on to your owner'
+  )
+  expect(botRequestUnansweredText(sent, 'ended')).toBe(
+    "Helper read your handoff and ended its turn without a reply; the job is still Helper's, so don't redo it or call it dropped. Tell your owner in one line that Helper has it."
+  )
+})
+
 it('status and room receipts promise nothing more', () => {
   expect(botRequestSentNext(record({ purpose: 'status' }))).not.toContain(BOT_REQUEST_UNREAD_NOTE)
   const group: NonNullable<BotRequestRecord['group']> = {
@@ -50,10 +65,14 @@ it('only a question or handoff to another computer gets the note', () => {
   expect(['question', 'handoff', 'status'].map(sentRequestAwaitsWord)).toEqual([true, true, false])
 })
 
-it('receipts promise only the not-started notice', () => {
+it('receipts promise only the start-failure notice, and a stopped or closed chat waits for its next turn', () => {
   for (const note of [BOT_REQUEST_UNREAD_NOTE, BOT_REQUEST_UNREAD_NOTE_PAIRED]) {
     expect(note).toMatch(/^Delivered, not read yet: /)
-    expect(note).toContain("agent doesn't start for it")
+    expect(note).toContain('agent fails to start for it')
+    expect(note).toContain(
+      'if that chat is stopped or closed, the message arrives on its next turn'
+    )
+    expect(note).not.toContain("doesn't start for it")
     expect(note).not.toContain("doesn't take it")
   }
 })

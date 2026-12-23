@@ -25,6 +25,10 @@ export function flashFocusedPaneRim(paneElement: HTMLElement): void {
 const PENDING_CHAT_PANE_FLASH_MS = 2_000
 let pendingChatPaneFlash: { tabId: string; cancel: () => void } | null = null
 
+function chatFlashTarget(host: HTMLElement): HTMLElement {
+  return host.querySelector<HTMLElement>('[data-pane-card]') ?? host
+}
+
 /** Flashes a chat tab's pane with the same rim a terminal pane gets: now if it shows, else when it
  *  next shows, unless you click elsewhere first or it takes too long. */
 export function flashChatPaneRim(tabId: string): void {
@@ -33,7 +37,7 @@ export function flashChatPaneRim(tabId: string): void {
     `[data-structured-agent-session-overlay-tab-id="${CSS.escape(tabId)}"]`
   )
   if (pane?.checkVisibility()) {
-    flashFocusedPaneRim(pane)
+    flashFocusedPaneRim(chatFlashTarget(pane))
     return
   }
   const cancel = (): void => {
@@ -56,5 +60,5 @@ export function takePendingChatPaneFlash(tabId: string, pane: HTMLElement): void
     return
   }
   pendingChatPaneFlash.cancel()
-  flashFocusedPaneRim(pane)
+  flashFocusedPaneRim(chatFlashTarget(pane))
 }

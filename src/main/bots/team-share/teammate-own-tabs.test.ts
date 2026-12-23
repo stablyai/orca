@@ -8,6 +8,7 @@ import {
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { showBotSessionTab } from '../bot-session-tab-show'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { bindPaneFirst } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { botShareAsker } from './bot-share-chats'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { setRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
@@ -62,6 +63,34 @@ it('leaves the owner’s Home list byte-identical through a teammate’s reveal,
   expect(savedIds(fresh)).toEqual([O])
   expect(sessions(await fresh.list('owner-desk'))).toEqual([O])
   expect(fresh.mine().chats).toEqual([C, created])
+})
+
+it('reopens a reused empty side chat for the owner whose mobile tab was closed', async () => {
+  const r = await rig()
+  const Started = z.object({ sessionId: z.string() })
+  const startSideChat = async () =>
+    Started.parse(
+      await r.call('owner-phone', 'bots.session.start', { botId: TEAMMATE.botId }, 'mobile')
+    ).sessionId
+  const ownerTabs = async () => sessions(await r.list('owner-phone', r.home, undefined, 'mobile'))
+
+  const first = await startSideChat()
+  const tab = (await r.list('owner-phone', r.home, undefined, 'mobile')).tabs.find(
+    (candidate) => candidate.sessionId === first
+  )
+  if (!tab) {
+    throw new Error('the new side chat has no owner tab')
+  }
+  await r.call(
+    'owner-phone',
+    'session.tabs.close',
+    { worktree: r.home, tabId: tab.id, reason: 'user' },
+    'mobile'
+  )
+  expect(await ownerTabs()).not.toContain(first)
+
+  expect(await startSideChat()).toBe(first)
+  expect(await ownerTabs()).toContain(first)
 })
 
 it('never touches a teammate’s list when the owner’s window drops an empty Home', async () => {
@@ -374,9 +403,11 @@ it('renames a teammate’s terminal in a worker workspace through the host windo
   })
   // A live terminal the window has not published a tab row for yet.
   const tabId = '33333333-3333-4333-8333-333333333333'
+  const leafId = '44444444-4444-4444-8444-444444444444'
+  bindPaneFirst(r.runtime, { worktreeId: r.workspace, tabId, leafId, ptyId: 'pty-worker' })
   r.runtime.registerPty('pty-worker', r.workspace, null, {
     tabId,
-    leafId: '44444444-4444-4444-8444-444444444444',
+    leafId,
     terminalHandle: 'term_worker'
   })
   try {

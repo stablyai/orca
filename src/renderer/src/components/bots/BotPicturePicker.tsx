@@ -1,9 +1,7 @@
-import React, { useId, useRef, useState } from 'react'
-import { Trans } from 'react-i18next'
-import { ImageUp } from 'lucide-react'
+import React, { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { ImageUp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { PICKABLE_BOT_MASCOT_IDS, type BotMascotId } from '../../../../shared/bot-avatar'
@@ -11,31 +9,23 @@ import type { BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { BOT_AVATAR_ACCEPT } from './bot-avatar-intake'
 import { useBotMascotTileLooks, type BotMascotTileLook } from './bot-mascot-look'
 import { BotOutfitBadge, BotPictureLook } from './BotPictureLook'
-import { BotPictureIntakeLine, LineAction } from './BotPictureIntakeLine'
+import { BotPictureIntakeLine } from './BotPictureIntakeLine'
 import {
   useBotAvatarIntakeHost,
   useBotAvatarIntakeState,
   type BotAvatarIntake
 } from './use-bot-avatar-intake'
 import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
-import {
-  GenerateField,
-  GenerateFaceThumb,
-  GenerateFaceTile,
-  useGenerateFace,
-  type GenerateFace,
-  type GenerateFaceDraft
-} from './AvatarGenerateFace'
+import { GenerateField, GenerateFaceTile, type GenerateFace } from './AvatarGenerateFace'
 import { BotPictureRowFold } from './BotPictureRowFold'
-import { readAvatarCapability } from './avatar-generation-capability-store'
 import {
-  CUSTOM_FACE,
-  GENERATE_FACE,
-  isGeneratedCustom,
-  pictureFaceOrder,
-  type GenerateSlot,
-  type PictureFaceKey
-} from './bot-picture-face-order'
+  avatarGenerationApi,
+  readAvatarCapability,
+  refreshAvatarCapability,
+  useAntigravitySignInCheck
+} from './avatar-generation-capability-store'
+import { rememberGeneratedPicture } from './generated-avatar-descriptions'
+import { CUSTOM_FACE, pictureFaceOrder, type PictureFaceKey } from './bot-picture-face-order'
 
 /** For the popover's content around a picker: outlined while a picture is dragged over it. */
 export const BOT_PICTURE_DROP_OUTLINE =
@@ -82,23 +72,24 @@ export function pictureTakesLook(value: BotPictureValue, custom: BotPictureCusto
   return value.kind === 'mascot' || custom === null || Boolean(custom.mascot)
 }
 
-/** A bot's picture: a carousel of the mascots (plus any custom picture); upload, paste or drop your own. */
+/** A bot's picture: a carousel of the mascots (plus any custom picture); upload, paste, drop or
+ *  generate your own. */
 export function BotPicturePicker({
   value,
   custom,
   onChange,
   onUpload,
   onUndo,
-  uploadLink = false,
   color = null,
   onColorChange,
   outfit = null,
   onOutfitChange,
-  descriptionDraft,
   intake: sharedIntake,
   footer,
-  generate: sharedFace,
-  onIntakeStart
+  generate,
+  onIntakeStart,
+  onOpenSignIn,
+  onDone
 }: {
   value: BotPictureValue
   custom: BotPictureCustom | null
@@ -107,8 +98,6 @@ export function BotPicturePicker({
   onUpload: (png: string, after: number) => void
   /** Where a new picture saves at once: puts the previous one back. */
   onUndo?: () => void
-  /** The hint as one caption line with an inline Upload (New bot), not the upload button. */
-  uploadLink?: boolean
   color?: string | null
   /** Shows the color swatches under a mascot. */
   onColorChange?: (color: string | null) => void
@@ -116,40 +105,44 @@ export function BotPicturePicker({
   outfit?: BotAvatarOutfit | null
   /** Shows the outfits under a mascot. */
   onOutfitChange?: (outfit: BotAvatarOutfit | null) => void
-  descriptionDraft?: GenerateFaceDraft
   /** An intake that outlives this picker (New bot's picture button), so a decode survives the popover
    *  closing and one order holds across both surfaces; its owner places the picture. */
   intake?: BotAvatarIntake
-  /** Drawn under the picker, told whether Generate is the current face. */
+  /** Drawn under the picker, told whether the description field is open. */
   footer?: (generating: boolean) => React.ReactNode
-  /** A Generate face that outlives this picker, so a run goes on with the popover closed; its owner
-   *  places the picture made. */
-  generate?: GenerateFace
+  /** Kept by the popover's host, so a run and the picture it made outlive this picker. */
+  generate: GenerateFace
   /** A picture starts being taken in by this picker's own intake; see useBotAvatarIntakeState's onTake. */
   onIntakeStart?: () => () => void
+  /** Closes the host popover or dialog before navigating to Settings › Accounts for sign-in. */
+  onOpenSignIn?: (open: () => void) => void
+  /** The current picture was clicked to pick it: closes the host popover. */
+  onDone?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  // A click onto Generate puts the cursor in its field; arrow keys leave focus on the carousel.
-  const byPointer = useRef(false)
+  const generateRef = useRef<HTMLButtonElement>(null)
   const showingCustom = value.kind === 'custom' && custom !== null
   const mascotIndex = pictureMascotIndex(value, custom)
-  // One step back from the face selected at open reaches Generate; it keeps that place while open.
-  const [generateSlot] = useState<GenerateSlot>(() =>
-    showingCustom
-      ? { before: 'custom', after: custom.after }
-      : { before: 'mascot', index: mascotIndex }
-  )
-  // Generate is current while chosen, even before it holds a picture; selected is applied. Reopened
-  // while a run goes on, or after it failed, the picker opens on it.
-  const [onGenerate, setOnGenerate] = useState(
-    () => sharedFace?.run.kind === 'running' || sharedFace?.run.kind === 'error'
-  )
+  const carouselRef = useRef<HTMLDivElement>(null)
+  const madeSrc = generate.waiting && `data:image/png;base64,${generate.waiting.png}`
+  // Once used, it is the custom picture while it saves; refused, that is put back and this waits again.
+  const face = madeSrc === custom?.src ? { ...generate, waiting: null } : generate
+  const running = face.run.kind === 'running'
+  const preview = running ? null : face.waiting
+  // A picture being made or waiting is the only face, so nothing else can be picked unseen.
+  const undecided = running || preview !== null
+  // The description field shows in the swatches' place, always with an undecided picture. Reopened
+  // after a run failed, the picker opens with it.
+  const [fieldOpen, setFieldOpen] = useState(() => face.run.kind === 'error')
+  const generating = fieldOpen || undecided
   const ownIntake = useBotAvatarIntakeState({
     // A new picture replaces the custom one in place, or lands beside the mascot shown.
     onPicture: (png) => {
-      setOnGenerate(false)
+      setFieldOpen(false)
+      // The newer choice: a generated picture still waiting is discarded.
+      generate.settle()
       onUpload(png, showingCustom ? custom.after : mascotIndex)
     },
     undoable: onUndo !== undefined,
@@ -157,57 +150,48 @@ export function BotPicturePicker({
   })
   const intake = sharedIntake ?? ownIntake
   const outlinePicker = useBotAvatarIntakeHost(rootRef, intake)
-  // Read once, at mount: the face list is final from the first paint. A check still unanswered
-  // at the very first open (just after launch) means no Generate face for that open only.
-  const [withGenerate] = useState(() => (readAvatarCapability()?.length ?? 0) > 0)
-  // With Generate, the user's own picture lives in its slot: one tile, never two. An older
-  // picture with no image (an emoji) keeps its own face.
-  const customInSlot = withGenerate && Boolean(custom?.src) && !custom?.mascot
-  const order = pictureFaceOrder(
-    custom && !customInSlot ? custom.after : null,
-    withGenerate ? generateSlot : null
-  )
-  const currentKey: PictureFaceKey =
-    withGenerate && (onGenerate || (showingCustom && customInSlot))
-      ? GENERATE_FACE
-      : showingCustom
-        ? CUSTOM_FACE
-        : (PICKABLE_BOT_MASCOT_IDS[mascotIndex] ?? PICKABLE_BOT_MASCOT_IDS[0])
-  const generating = currentKey === GENERATE_FACE
+  // Desktop only: a paired web or phone client has no local agents to run.
+  const withGenerate = avatarGenerationApi() !== null
+  // Reopening the popover after signing in (or when the shared face stayed mounted) picks up ready agents.
+  useEffect(() => {
+    if (readAvatarCapability()?.some((entry) => entry.status === 'signed-out')) {
+      refreshAvatarCapability()
+    }
+  }, [])
+  useAntigravitySignInCheck()
+  const order = pictureFaceOrder(custom ? custom.after : null)
+  const currentKey: PictureFaceKey = showingCustom
+    ? CUSTOM_FACE
+    : (PICKABLE_BOT_MASCOT_IDS[mascotIndex] ?? PICKABLE_BOT_MASCOT_IDS[0])
   const lookOf = useBotMascotTileLooks(outfit, 'large')
-  // The description field mounts the first time Generate is current, not with every open, and stays
-  // for the fold back.
+  // The description field mounts the first time it opens, not with every open, and stays for the
+  // fold back.
   const [seenGenerate, setSeenGenerate] = useState(generating)
   if (generating && !seenGenerate) {
     setSeenGenerate(true)
   }
-  // The intake turn a generated picture holds: one taken after it was asked for wins, in any order and
-  // even within one render, since the turn is checked when the picture arrives, not from React state.
-  const generateTurn = useRef<(() => boolean) | null>(null)
-  const ownFace = useGenerateFace(
-    (made) => {
-      const ownTurn = generateTurn.current?.() ?? true
-      // Applied only while Generate is the current face and no picture was taken since it was asked for.
-      if (generating && ownTurn) {
-        onUpload(made.png, -1)
-      }
-      return ownTurn
-    },
-    // A retired mascot keeps its own tile, so Generate never holds it.
-    custom?.src && !custom.mascot ? { src: custom.src, description: custom.description } : null,
-    () => {
-      generateTurn.current = intake.claim()
-    },
-    { draft: descriptionDraft }
-  )
-  const face = sharedFace ?? ownFace
+  const decide = (use: boolean): void => {
+    if (use && preview) {
+      // Its caption is found by the picture, and pictures made since may have pushed it out.
+      rememberGeneratedPicture(preview.png, preview.description)
+      onUpload(preview.png, showingCustom ? custom.after : mascotIndex)
+      intake.saved(preview.png)
+    }
+    // Where it saves at once, it is let go when that save succeeds.
+    if (!use || !onUndo) {
+      face.settle()
+    }
+    setFieldOpen(false)
+    // The pressed button goes with the preview.
+    carouselRef.current?.focus()
+  }
+  // A run in progress shows on the current face.
   const faces: BotPictureFace[] = order.map((key) =>
-    key === GENERATE_FACE
+    running && key === currentKey
       ? {
           key,
           label: t('bots.avatar.generate.face', 'Generate a picture'),
-          render: (current) =>
-            current ? <GenerateFaceTile face={face} /> : <GenerateFaceThumb face={face} />
+          render: () => <GenerateFaceTile face={face} />
         }
       : key === CUSTOM_FACE
         ? custom?.mascot
@@ -215,39 +199,36 @@ export function BotPicturePicker({
           : { key, src: custom?.src ?? null, fallback: custom?.fallback ?? '' }
         : mascotFace(key, lookOf(key), color)
   )
-  // Every picture an intake takes, shared or not and even the same image again, leaves Generate and
-  // wins the slot back from a picture made earlier.
+  const shownFaces = !undecided
+    ? faces
+    : preview
+      ? [{ key: currentKey, src: madeSrc, fallback: '' }]
+      : faces.filter((shown) => shown.key === currentKey)
+  // Every picture an intake takes, shared or not and even the same image again, closes the field.
   const [seenTaken, setSeenTaken] = useState(intake.taken)
   if (intake.taken !== seenTaken) {
     setSeenTaken(intake.taken)
-    setOnGenerate(false)
-    face.supersede()
+    setFieldOpen(false)
   }
   const { line } = intake
+  // Used and waiting again means the save was refused, so it no longer says the picture was updated.
+  const refused = line.kind === 'saved' && line.used === (face.waiting?.png ?? '')
+  const clearLine = useEffectEvent(intake.dismiss)
+  useEffect(() => {
+    if (refused) {
+      clearLine()
+    }
+  }, [refused])
   const dropping = line.kind === 'drop'
   const outfitsId = useId()
   const [outfitsOpen, setOutfitsOpen] = useState(false)
   const dressable = Boolean(onOutfitChange) && !generating && pictureTakesLook(value, custom)
   const select = (key: PictureFaceKey | undefined): void => {
-    // Choosing a picture is the newest action, so one still being read is dropped. Browsing onto an
-    // empty Generate face chooses nothing, and a picture still being read lands as usual.
-    const chooses = key !== undefined && (key !== GENERATE_FACE || face.picture !== null)
-    if (chooses || line.kind === 'error') {
+    // Choosing a picture is the newest action, so one still being read is dropped.
+    if (key !== undefined || line.kind === 'error') {
       intake.dismiss()
     }
-    setOnGenerate(key === GENERATE_FACE)
-    face.setEditing(false)
-    if (key === GENERATE_FACE && !face.picture && byPointer.current) {
-      face.focusField(false)
-    }
-    if (key === GENERATE_FACE) {
-      // The slot's picture becomes the bot's picture again; one made while away is applied now.
-      if (face.made && !isGeneratedCustom(custom?.src, face.made.png)) {
-        onUpload(face.made.png, -1)
-      } else if (face.picture) {
-        onChange({ kind: 'custom' })
-      }
-    } else if (key === CUSTOM_FACE) {
+    if (key === CUSTOM_FACE) {
       onChange({ kind: 'custom' })
     } else if (key) {
       onChange({ kind: 'mascot', index: PICKABLE_BOT_MASCOT_IDS.indexOf(key) })
@@ -256,44 +237,63 @@ export function BotPicturePicker({
   const uploadLine = (
     <BotPictureIntakeLine
       line={line}
+      decide={
+        preview && (
+          <>
+            <Button type="button" variant="disclosure" size="sm" onClick={() => decide(false)}>
+              {t('bots.avatar.generate.discard', 'Discard')}
+            </Button>
+            <Button type="button" size="sm" onClick={() => decide(true)}>
+              {t('bots.new.usePicture', 'Use')}
+            </Button>
+          </>
+        )
+      }
       onUndo={() => {
         intake.dismiss()
-        face.supersede()
-        // An undo isn't an intake turn, so a run still going is stopped here instead.
-        if (face.run.kind === 'running') {
-          face.cancel()
-        }
         onUndo?.()
       }}
     >
-      {uploadLink ? (
-        <span>
-          <Trans
-            i18n={i18n}
-            defaults={t('bots.new.uploadOrPaste', '<upload>Upload</upload> or paste')}
-            components={{ upload: <LineAction onClick={() => fileRef.current?.click()} /> }}
-          />
-        </span>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => fileRef.current?.click()}
-            >
-              <ImageUp />
-              {t('bots.new.uploadPasteOrDrop', 'or upload, paste or drop your own')}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
-            {t('bots.new.pasteHint', 'Paste an image with {{shortcut}}', {
-              shortcut: isMacUserAgent() ? '⌘V' : 'Ctrl+V'
-            })}
-          </TooltipContent>
-        </Tooltip>
-      )}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="disclosure"
+            size="sm"
+            onClick={() => fileRef.current?.click()}
+          >
+            <ImageUp className="size-3.5" />
+            {t('bots.new.upload', 'Upload')}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {t('bots.new.pasteHint', 'Paste an image with {{shortcut}}', {
+            shortcut: isMacUserAgent() ? '⌘V' : 'Ctrl+V'
+          })}
+        </TooltipContent>
+      </Tooltip>
+      {withGenerate ? (
+        <Button
+          type="button"
+          variant="disclosure"
+          size="sm"
+          ref={generateRef}
+          aria-pressed={generating}
+          disabled={running}
+          onClick={() => {
+            setFieldOpen(!generating)
+            if (!generating) {
+              if (line.kind === 'error') {
+                intake.dismiss()
+              }
+              face.focusField()
+            }
+          }}
+        >
+          <Sparkles className="size-3.5 text-ai-action-accent" />
+          {t('bots.avatar.generate.button', 'Generate')}
+        </Button>
+      ) : null}
     </BotPictureIntakeLine>
   )
   return (
@@ -302,21 +302,20 @@ export function BotPicturePicker({
       <div
         ref={rootRef}
         data-dropping={(dropping && outlinePicker) || undefined}
-        onPointerDownCapture={() => {
-          byPointer.current = true
-        }}
-        onKeyDownCapture={() => {
-          byPointer.current = false
-        }}
         className="relative before:pointer-events-none before:absolute before:-inset-x-2.5 before:-top-2.5 before:-bottom-1.5 before:hidden before:rounded-[14px] before:border-[1.5px] before:border-dashed before:border-foreground/35 data-dropping:before:block"
       >
         <BotPictureCarousel
-          faces={faces}
-          index={Math.max(0, order.indexOf(currentKey))}
+          ref={carouselRef}
+          faces={shownFaces}
+          index={undecided ? 0 : Math.max(0, order.indexOf(currentKey))}
           dropping={dropping}
           description={
             generating
-              ? t('bots.avatar.generate.face', 'Generate a picture')
+              ? preview
+                ? t('bots.avatar.generate.unsaved', 'New picture, not saved yet: {{description}}', {
+                    description: preview.description
+                  })
+                : t('bots.avatar.generate.face', 'Generate a picture')
               : showingCustom
                 ? custom.description
                 : t('bots.new.pictureMascot', 'Mascot {{n}} of {{total}}', {
@@ -334,8 +333,19 @@ export function BotPicturePicker({
             ) : null
           }
           onIndexChange={(index) => select(order[index])}
+          onPick={
+            (preview || onDone) &&
+            (() => {
+              if (preview) {
+                return decide(true)
+              }
+              // Picked as shown, so a picture still being read can't replace it after the close.
+              intake.dismiss()
+              onDone?.()
+            })
+          }
         />
-        {/* On Generate the description field takes the swatches' place; the rows cross-fade. */}
+        {/* The description field takes the swatches' place; the rows cross-fade. */}
         <BotPictureRowFold open={!generating}>
           {onColorChange || onOutfitChange ? (
             <BotPictureRowFold open={pictureTakesLook(value, custom)}>
@@ -354,22 +364,25 @@ export function BotPicturePicker({
               />
             </BotPictureRowFold>
           ) : null}
-          {uploadLine}
         </BotPictureRowFold>
-        {withGenerate ? (
+        {seenGenerate ? (
           <BotPictureRowFold open={generating}>
-            {seenGenerate ? (
-              <>
-                <GenerateField face={face} />
-                {/* While the slot holds a picture, Upload stays in reach under its description, as
-                    do a new picture's Undo and errors. */}
-                <BotPictureRowFold open={face.folded || line.kind !== 'hint'}>
-                  {uploadLine}
-                </BotPictureRowFold>
-              </>
-            ) : null}
+            <GenerateField
+              face={face}
+              onClose={() => {
+                if (preview) {
+                  // Nothing to fold back to: the picker closes and the picture still waits.
+                  onDone?.()
+                  return
+                }
+                setFieldOpen(false)
+                generateRef.current?.focus()
+              }}
+              onOpenSignIn={onOpenSignIn}
+            />
           </BotPictureRowFold>
         ) : null}
+        {uploadLine}
         <input
           ref={fileRef}
           type="file"

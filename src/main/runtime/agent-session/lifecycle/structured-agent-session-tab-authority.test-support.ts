@@ -34,6 +34,8 @@ import { withChatTabChanges } from '../../session-tabs/chat/agent-session-tab-la
 import { collectSavedStructuredAgentSessionIds } from './saved-structured-agent-session-restoration'
 import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-apply.test-fixture'
 import { stopStructuredAgentSessionRuntime } from '../installation/structured-agent-session-runtime'
+import { closeBotsDbStores } from '../../../bots/db-worker/bots-db-worker-entry'
+import { inProcessBotsDbWorkerClient } from '../../../bots/bot-work-worker.test-fixture'
 
 export const B = 'chat-b-0002',
   C = 'chat-c-0003',
@@ -50,6 +52,9 @@ async function launchContinuationsSettled(): Promise<void> {
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-tab-authority-'))
   testState.dir = root
+  // An agent launch marks its folder trusted in the home's agent config.
+  vi.stubEnv('HOME', join(root, 'home'))
+  vi.stubEnv('USERPROFILE', join(root, 'home'))
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 // Every runtime a test opened, a reloaded one's predecessor too: each holds `root`'s orchestration
@@ -62,13 +67,15 @@ afterEach(async () => {
   await stopStructuredAgentSessionRuntime()
   await closeTestStores()
   await closeTestJournalHostDatabases()
-  // A connection left open writes its WAL while `root` is removed (ENOTEMPTY on CI).
+  // A connection left open writes its WAL while `root` is removed (ENOTEMPTY on CI); a late writer is retried below.
   for (const runtime of runtimes) {
     runtime.closeOrchestrationDb()
   }
   runtimes.clear()
+  closeBotsDbStores()
   vi.restoreAllMocks()
-  await rm(root, { recursive: true, force: true })
+  vi.unstubAllEnvs()
+  await rm(root, { recursive: true, force: true, maxRetries: 5 })
 })
 
 export class AuthorityRuntime extends OrcaRuntimeService {
@@ -81,6 +88,10 @@ export class AuthorityRuntime extends OrcaRuntimeService {
   closeOrchestrationDb(): void {
     this._orchestrationDb?.close()
     this._orchestrationDb = null
+  }
+
+  protected override createBotsDbWorkerClient() {
+    return inProcessBotsDbWorkerClient()
   }
 
   protected override structuredAgentCatalogDependencies() {
@@ -223,17 +234,6 @@ export async function openAuthorityRuntime(
 
 export function savedIds(rig: AuthorityProfile) {
   return collectSavedStructuredAgentSessionIds(rig.profile.getWorkspaceSession('local'))
-}
-export function replaceSaved(rig: AuthorityProfile, ids: string[]) {
-  const next = withChatTabChanges(
-    'local',
-    getDefaultWorkspaceSession(),
-    rig.workspace,
-    ids.map((sessionId) => ({
-      open: { sessionId, agent: 'codex', tabId: structuredAgentSessionTabId(sessionId) }
-    }))
-  )
-  rig.profile.setWorkspaceSession(next ?? getDefaultWorkspaceSession())
 }
 export async function holdStartup(rig: AuthorityRig) {
   const entered = Promise.withResolvers<void>(),

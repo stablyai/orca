@@ -29,7 +29,8 @@ import {
   retireJournalDomainEditHolds
 } from './journal-domain-edit-leases'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import * as pauses from './journal-domain-queue-pauses'
+import { writeJournalDomainReopenFloor } from './journal-domain-queue-reopen-mark'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
 import {
@@ -108,7 +109,7 @@ export function applyJournalDomainSubmission(
   const floor = facts.reopenFloor
   if (floor?.epoch === target.epoch) {
     const sequence = initial.sequence + 1
-    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence)
+    writeJournalDomainReopenFloor(db, target, sequence, floor)
     appendJournalSqlEvent(
       db,
       target,
@@ -125,6 +126,7 @@ export function applyJournalDomainSubmission(
     })
   }
   const sequence = initial.sequence + result.coordinates.length + 1
+  pauses.protectDraftsOnMailRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
   const options = readAgentSessionExecutionOptions(input.options)
@@ -145,7 +147,8 @@ export function applyJournalDomainSubmission(
       ? { usageLimitContinuation: input.usageLimitContinuation }
       : {}),
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
   const scope = input.handoverRecorded
@@ -218,7 +221,9 @@ export function applyJournalDomainSubmission(
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
         options: input.options ?? null,
-        ...(batch ? { batchMessageIds: batch.map(({ card }) => card.messageId) } : {})
+        ...(batch && batch.length > 1
+          ? { batchMessageIds: batch.map(({ card }) => card.messageId) }
+          : {})
       },
       handover: null,
       handoverPlace: null,
@@ -242,7 +247,7 @@ export function applyJournalDomainSubmission(
       ownerFence: input.fence
     })
   }
-  if (batch && selected && familyId !== undefined) {
+  if (batch && batch.length > 1 && selected && familyId !== undefined) {
     retainQueueBatchFallback(db, target, input, familyId, selected.card)
   }
   for (const row of batch ?? (selected ? [selected] : [])) {
