@@ -207,6 +207,9 @@ function deliver(
     }
   })
   queues.set(key, queued)
+  void queued
+    .catch((error: unknown) => console.error('[bot-item-comments] delivery failed', error))
+    .then(() => queues.get(key) === queued && queues.delete(key))
 }
 
 /** The hook takes each app's own React, as the phone's bundle resolves `react` apart from this file's. */
