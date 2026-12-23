@@ -272,7 +272,7 @@ export async function noticeOrganisationApps(
       return
     }
     const { orgId, orgs } = await readOrgs(orgName)
-    const apps = organisationAppIds(snapshot, runtime)
+    const apps = await organisationAppIds(snapshot, runtime)
     const changed = apps !== null && apps.join('\n') !== file.apps[orgId]?.join('\n')
     if (changed || Date.now() - appListsReadAt > APP_LISTS_STALE_MS) {
       await syncDeliveries(runtime, orgs)
