@@ -2,6 +2,8 @@ import {
   replaceTabBuckets,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
+import { ensureKeyedStoreSync } from '@/store/keyed-subscriptions/keyed-store-sync'
+import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import {
@@ -21,10 +23,13 @@ import {
 import { getTabIdFromPaneKey } from '../../pty/terminal-pty-identities'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 import { sameAiVaultSessionTitle } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { StoreApi } from 'zustand'
+import type { AppState } from '../../../types'
 
 export function createTerminalTabPresentationActions(
   set: TerminalStoreSet,
-  get: TerminalStoreGet
+  get: TerminalStoreGet,
+  api?: Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
 ): Pick<
   TerminalSlice,
   | 'updateTabTitle'
@@ -36,8 +41,40 @@ export function createTerminalTabPresentationActions(
   | 'setRuntimePaneTitle'
   | 'clearRuntimePaneTitle'
 > {
+  if (api) {
+    ensureKeyedStoreSync(api)
+  }
+  const liveTitles = api ? liveTabTitleStoreFor(api) : null
+
   const updateTabTitles: TerminalSlice['updateTabTitles'] = (updates) => {
     if (updates.length === 0) {
+      return
+    }
+    if (liveTitles) {
+      // Compute once against current state so owner-index metadata adoption runs only on the committed map.
+      const currentState = get()
+      const initial = applyTerminalTabTitleUpdates(currentState, updates, liveTitles)
+      if (!initial.patch) {
+        if (initial.liveUpdates) {
+          liveTitles.applyUpdates(initial.liveUpdates)
+        }
+        return
+      }
+      let committedLiveUpdates = initial.liveUpdates ?? null
+      set((state) => {
+        const result =
+          state === currentState
+            ? initial
+            : applyTerminalTabTitleUpdates(state, updates, liveTitles)
+        committedLiveUpdates = result.liveUpdates ?? null
+        if (result.runtimeGraphChanged) {
+          scheduleRuntimeGraphSync()
+        }
+        return result.patch ?? state
+      })
+      if (committedLiveUpdates) {
+        liveTitles.applyUpdates(committedLiveUpdates)
+      }
       return
     }
     set((state) => {
@@ -163,12 +200,14 @@ export function createTerminalTabPresentationActions(
     },
     clearRuntimePaneTitle: (tabId, paneId) => {
       set((s) => {
-        const currentByPane = s.runtimePaneTitlesByTabId[tabId]
-        if (!currentByPane || !(paneId in currentByPane)) {
+        const baselineByPane = s.runtimePaneTitlesByTabId[tabId]
+        const liveByPane = liveTitles?.paneTitles.get(tabId)
+        const effectiveByPane = liveByPane ?? baselineByPane
+        if (!effectiveByPane || !(paneId in effectiveByPane)) {
           return s
         }
-        const prevTitle = currentByPane[paneId]
-        const nextByPane = { ...currentByPane }
+        const prevTitle = effectiveByPane[paneId]
+        const nextByPane = { ...effectiveByPane }
         delete nextByPane[paneId]
         const hasRemainingPanes = Object.keys(nextByPane).length > 0
         const nextAuthoritativeRevisions = clearPaneTitleAuthoritativeRevision(

@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
-import type { AutomationRunWriter } from '../run-history/run-writer'
+import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
   AutomationBotLauncher,
   AutomationLauncher,
@@ -34,12 +34,8 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 
 export { AutomationDispatchCancelledError }
-
-const UNSUPPORTED_AUTOMATION_AGENT_MESSAGE =
-  "This automation's agent is no longer supported. Edit the automation to pick another agent."
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -48,7 +44,7 @@ type DispatchContext = Pick<
   'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
-  runs: AutomationRunWriter
+  runs: CancellableRunWriter
   isActive(): boolean
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
@@ -129,7 +125,7 @@ export async function requestAutomationDispatch(
     })
   }
   const returnDurable = async (current: AutomationRun) => {
-    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await ctx.store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     return current
   }
 
@@ -185,6 +181,7 @@ export async function requestAutomationDispatch(
       automation,
       run,
       target: launchTarget,
+      trackCompletion: ctx.runs.trackCompletion,
       // The status check and the store write share one synchronous step, so a settled run stays settled.
       transition: (result) => {
         const current = readRun()
@@ -207,10 +204,6 @@ export async function requestAutomationDispatch(
           throw new AutomationDispatchCancelledError(
             'The run changed before its agent could launch.'
           )
-        }
-        // Saved automations can name a removed agent (Gemini CLI); refuse before either surface looks it up.
-        if (!isTuiAgent(automation.agentId)) {
-          throw new Error(UNSUPPORTED_AUTOMATION_AGENT_MESSAGE)
         }
         const latestTarget = resolveCurrentTarget()
         if (!latestTarget.ok) {
@@ -263,7 +256,8 @@ export async function runAutomationRequestPrecheck(
   store: Store,
   automationId: string,
   runId: string,
-  resolveTarget: (automation: Automation) => AutomationRunTargetResult
+  resolveTarget: (automation: Automation) => AutomationRunTargetResult,
+  signal: AbortSignal
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -282,6 +276,7 @@ export async function runAutomationRequestPrecheck(
   }
   return await runAutomationPrecheck({
     precheck: automation.precheck,
+    signal,
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }

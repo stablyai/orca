@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import contractJson from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json'
@@ -7,7 +7,12 @@ import {
   MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS,
   parseLocalBuildCompatibility
 } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
-import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS, PROTOCOL_VERSION } from './daemon-protocol-version'
+import {
+  PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
+  PROTOCOL_VERSION,
+  RUST_PTY_HANDOVER_PROTOCOL_VERSION
+} from './daemon-protocol-version'
+import { canTransferBetweenProtocols } from '../launch/daemon-live-handover-gate'
 import {
   PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL,
   providerRelayCapabilities,
@@ -19,7 +24,23 @@ import {
 const SHIPPED: Record<number, string[]> = {
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
-  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  71: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs'
+  ],
+  74: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs',
+    'providerRelayUnendableCap'
+  ]
 }
 
 it('a relay capability ships only with a daemon protocol bump', () => {
@@ -69,11 +90,64 @@ it("the parser accepts our own build's compatibility metadata", () => {
   }
 })
 
-it('native/orca-terminal-host matches PROTOCOL_VERSION', () => {
-  const rustProtocol = readFileSync(
-    resolve(__dirname, '../../../../native/orca-terminal-host/src/protocol.rs'),
+// v75 moved detached orca-terminal-host from pty-host-v1 to pty-host-v2 (Unix PTY pixel dimensions).
+// Pre-v75 daemons stay attached via legacy adapters instead of handing over an old pty-host-v1 binary.
+it('declines cross-protocol handover from pre-v75 pty-host-v1 daemons into v75+', () => {
+  expect(RUST_PTY_HANDOVER_PROTOCOL_VERSION).toBeGreaterThanOrEqual(75)
+  expect(
+    canTransferBetweenProtocols(
+      {
+        protocolVersion: 74,
+        socketPath: '/tmp/daemon-v74.sock',
+        tokenPath: '/tmp/daemon-v74.token',
+        pidPath: '/tmp/daemon-v74.pid'
+      },
+      {
+        protocolVersion: 75,
+        socketPath: '/tmp/daemon-v75.sock',
+        tokenPath: '/tmp/daemon-v75.token'
+      }
+    )
+  ).toBe(false)
+  expect(
+    canTransferBetweenProtocols(
+      {
+        protocolVersion: 75,
+        socketPath: '/tmp/daemon-v75.sock',
+        tokenPath: '/tmp/daemon-v75.token',
+        pidPath: '/tmp/daemon-v75.pid'
+      },
+      {
+        protocolVersion: 76,
+        socketPath: '/tmp/daemon-v76.sock',
+        tokenPath: '/tmp/daemon-v76.token'
+      }
+    )
+  ).toBe(true)
+})
+
+// Keep native/orca-terminal-host a thin OS PTY bridge free of Orca domain or VT emulation state.
+it('native/orca-terminal-host stays free of Orca domain logic and VT emulators', () => {
+  const srcDir = resolve(__dirname, '../../../../native/orca-terminal-host/src')
+  const cargoToml = readFileSync(
+    resolve(__dirname, '../../../../native/orca-terminal-host/Cargo.toml'),
     'utf8'
   )
-  const match = rustProtocol.match(/pub const PROTOCOL_VERSION:\s*u32\s*=\s*(\d+);/)
-  expect(Number(match?.[1])).toBe(PROTOCOL_VERSION)
+  expect(cargoToml).not.toContain('alacritty_terminal')
+  const forbidden = [
+    'alacritty_terminal',
+    'launchNote',
+    'worktreeId',
+    'agentSessionEnsure',
+    'claude',
+    'codex',
+    'opencode',
+    'antigravity'
+  ]
+  for (const file of readdirSync(srcDir).filter((name) => name.endsWith('.rs'))) {
+    const contents = readFileSync(resolve(srcDir, file), 'utf8')
+    for (const token of forbidden) {
+      expect(contents, `${file} must not contain domain token "${token}"`).not.toContain(token)
+    }
+  }
 })

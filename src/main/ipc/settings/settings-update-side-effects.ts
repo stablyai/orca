@@ -5,20 +5,33 @@ import { setMainUiLanguage } from '../../i18n/main-i18n'
 import { rebuildAppMenu } from '../../menu/register-app-menu'
 import { rebuildSystemTrayMenu } from '../../tray/system-tray'
 import { track } from '../../telemetry/client'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import {
   SETTINGS_CHANGED_WHITELIST,
   type SettingsChangedKey
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { AgentAwakeService } from '../../power/agent-awake-service'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  needsFullHookReconcile
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isHookStartupQuitting,
+  pendingAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
-import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { getLoadedBrowserSessionRegistry } from '../../browser/loaded-browser-singletons'
 import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/worktree-root-preparation'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
+import {
+  claimHeldHermesRepair,
+  releaseHeldHermesRepair,
+  hermesSettingsNamedProfile,
+  hermesLaunchNeedsPlugin,
+  hermesSettingsHome
+} from '../../hermes/hermes-arguments-profile'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -30,14 +43,32 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showTitlebarAppName'
 ]
 
+function hermesRepairCurrent(
+  before: GlobalSettings,
+  result: GlobalSettings,
+  latest: GlobalSettings
+): boolean {
+  if (!isAgentStatusHooksEnabledForAgent(latest, 'hermes')) {
+    return false
+  }
+  const home = hermesSettingsHome(latest, '')
+  const profile = hermesSettingsNamedProfile(latest)
+  return (
+    home === hermesSettingsHome(result, '') &&
+    (profile === hermesSettingsNamedProfile(result) ||
+      (profile === null && hermesSettingsHome(before, '') !== home))
+  )
+}
+
 export async function applySettingsUpdateSideEffects(args: {
   store: Store
-  agentAwakeService?: AgentAwakeService
+  managedHooksDispatched?: boolean
+  heldProof?: Promise<void> | null
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
 }): Promise<void> {
-  const { store, agentAwakeService, sanitizedArgs, before, result } = args
+  const { store, sanitizedArgs, before, result } = args
 
   if (
     'experimentalAgentDashboardPopout' in sanitizedArgs &&
@@ -47,15 +78,19 @@ export async function applySettingsUpdateSideEffects(args: {
       enabled: result.experimentalAgentDashboardPopout === true
     })
   }
+  trackAutomaticAccountSwitchingSettingUpdate(before, result, sanitizedArgs)
   const proxySettingsChanged =
     ('httpProxyUrl' in sanitizedArgs && before.httpProxyUrl !== result.httpProxyUrl) ||
     ('httpProxyBypassRules' in sanitizedArgs &&
       before.httpProxyBypassRules !== result.httpProxyBypassRules)
   if (proxySettingsChanged) {
     // Start every authority before yielding so requests cannot enter between their barriers.
+    // Restored sessions can already be active while hub startup is still pending.
+    const activeBrowserProfiles =
+      getLoadedBrowserSessionRegistry()?.listMaterializedProfiles() ?? []
     const [defaultSessionResult, browserSessionsResult] = await Promise.allSettled([
       applyElectronProxySettings(result),
-      applyBrowserSessionProxies(browserSessionRegistry.listProfiles(), result),
+      applyBrowserSessionProxies(activeBrowserProfiles, result),
       applyProxyToElectronUpdaterSession(result)
     ])
     if (defaultSessionResult.status === 'rejected') {
@@ -65,31 +100,67 @@ export async function applySettingsUpdateSideEffects(args: {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
     }
   }
-  if ('computerAwakeMode' in sanitizedArgs || 'keepComputerAwakeWhileAgentsRun' in sanitizedArgs) {
-    agentAwakeService?.setMode(
-      normalizeComputerAwakeMode(result.computerAwakeMode, result.keepComputerAwakeWhileAgentsRun)
-    )
+  const hookSettingChanged = needsFullHookReconcile(before, result, sanitizedArgs)
+  const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
+  const agentViewRelevant =
+    hookSettingChanged ||
+    'claudeSubagentNavigationEnabled' in sanitizedArgs ||
+    before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
+      result.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
+  const birthProof = args.heldProof ?? pendingAgentHookBirthProof()
+  if (birthProof && (agentViewRelevant || hermesOnly)) {
+    await birthProof
   }
-  const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
-  await getClaudeAgentViewService().reconcile(result)
-  const hookSettingChanged =
-    ('agentStatusHooksEnabled' in sanitizedArgs &&
-      before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled) ||
-    ('disabledTuiAgents' in sanitizedArgs &&
-      !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
-  if (hookSettingChanged) {
+  const admitted = result.agentHookAdmission?.version === 3
+  const latestSettings = birthProof ? store.getSettings() : result
+  const quittingAfterProof = Boolean(birthProof && isHookStartupQuitting(store))
+  if (
+    !birthProof ||
+    (agentViewRelevant &&
+      (!quittingAfterProof ||
+        latestSettings.claudeSubagentNavigationEnabled === false ||
+        !isAgentStatusHooksEnabledForAgent(latestSettings, 'claude')))
+  ) {
+    const { getClaudeAgentViewService } = await import('../../claude/agent-view/agent-view-service')
+    const view = getClaudeAgentViewService().reconcile(
+      admitted ? store.getSettings() : latestSettings
+    )
+    if (!args.managedHooksDispatched) {
+      await view
+    }
+  }
+  const hookDirectionCurrent =
+    !birthProof ||
+    (latestSettings.agentStatusHooksEnabled === result.agentStatusHooksEnabled &&
+      haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents) &&
+      (!hermesOnly ||
+        (hermesRepairCurrent(before, result, latestSettings) &&
+          (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false) &&
+          claimHeldHermesRepair(birthProof, store, latestSettings))))
+  if (!args.managedHooksDispatched && (hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
         await Promise.all([
           import('../../agent-hooks/installation/managed-agent-hook-controls'),
           import('../../agent-hooks/installation/install-telemetry')
         ])
-      await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
-        userInitiated: true,
-        shouldHydrateShellPath: app.isPackaged,
-        onInstallError: recordManagedHookInstallFailure,
-        shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-      })
+      const statuses = await applyAgentStatusHooksEnabled(
+        latestSettings.agentStatusHooksEnabled,
+        latestSettings,
+        {
+          agents: hermesOnly ? ['hermes'] : undefined,
+          cleanupOnly: quittingAfterProof,
+          userInitiated: true,
+          shouldHydrateShellPath: app.isPackaged,
+          onInstallError: recordManagedHookInstallFailure,
+          shouldContinue: (agent) =>
+            ((!birthProof && !admitted) || quittingAfterProof || !isHookStartupQuitting(store)) &&
+            isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+        }
+      )
+      if (birthProof && hermesOnly) {
+        releaseHeldHermesRepair(birthProof, store, statuses)
+      }
     } catch (error) {
       console.warn('[settings] failed to reconcile managed agent hooks:', error)
     }

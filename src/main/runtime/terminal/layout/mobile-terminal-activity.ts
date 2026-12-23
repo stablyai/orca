@@ -1,5 +1,4 @@
 import { OrcaRuntimeWithMarkPtyLivenessUnverifiable } from './terminal-input-floor'
-import type { ApplyLayoutResult } from './terminal-layout-state'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
@@ -31,10 +30,22 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
     }
     const prev = previousFloor ?? this.getDriver(ptyId)
     const currentMode = this.getMobileDisplayMode(ptyId)
-    // A deliberate mobile gesture clears desktop mode so phone-fit can reclaim the PTY (docs/mobile-presence-lock.md).
-    if (prev.kind === 'desktop' || currentMode === 'desktop') {
+    const pinnedDesktop = this.mobileDisplayModes.get(ptyId) === 'desktop'
+    // Mobile input clears temporary desktop holds and passive defaults while preserving explicit width choices.
+    if (pinnedDesktop) {
+      if (this.savedPhoneFitBaseline(ptyId)) {
+        const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
+        try {
+          await this.enqueueLayout(ptyId, this.remoteDesktopFloor.getDesktopWidthTarget(ptyId))
+        } finally {
+          releaseFreshLayout()
+        }
+      } else if (this.layouts.get(ptyId)?.kind === 'phone') {
+        await this.applyMobileDisplayMode(ptyId)
+      }
+    } else if (prev.kind === 'desktop' || currentMode === 'desktop') {
       if (currentMode === 'desktop') {
-        this.setMobileDisplayMode(ptyId, 'auto')
+        this.commitMobileDisplayMode(ptyId, 'auto')
       }
       await this.applyMobileDisplayMode(ptyId)
     }
@@ -53,12 +64,22 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
   async updateMobileViewport(
     ptyId: string,
     clientId: string,
-    viewport: { cols: number; rows: number }
+    viewport: { cols: number; rows: number },
+    claim = false
   ): Promise<{ updated: boolean; applied: boolean }> {
     const inner = this.mobileSubscribers.get(ptyId)
     const sub = inner?.get(clientId)
     if (!sub) {
       return { updated: false, applied: false }
+    }
+    if (claim) {
+      if (this.mobileDisplayModes.get(ptyId) !== 'desktop-restore-hold') {
+        return { updated: true, applied: false }
+      }
+      this.mobileDisplayModes.delete(ptyId)
+      const sz = this.lastRendererSizes.get(ptyId) ?? this.getTerminalSize(ptyId)
+      sub.previousCols ??= sz?.cols ?? null
+      sub.previousRows ??= sz?.rows ?? null
     }
     sub.viewport = viewport
     sub.lastActedAt = Date.now()
@@ -68,7 +89,7 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
       // Watching at desktop dims — viewport is informational only.
       return { updated: true, applied: false }
     }
-    if (this.getDriver(ptyId).kind === 'desktop') {
+    if (!claim && this.getDriver(ptyId).kind === 'desktop') {
       return { updated: true, applied: false }
     }
     // Drive PTY dims by the most-recent-actor (just updated to this client).
@@ -83,27 +104,48 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
       driveViewport.rows
     )
 
-    sub.wasResizedToPhone = true
-    // Refresh the current driver's lastActedAt ordering for later actor selection.
-    this.setDriver(ptyId, { kind: 'mobile', clientId })
-
-    const needsFreshSubscribeGuard = !this.layouts.has(ptyId)
-    if (needsFreshSubscribeGuard) {
-      this.freshSubscribeGuard.add(ptyId)
-    }
-    let result: ApplyLayoutResult
-    try {
-      result = await this.enqueueLayout(ptyId, {
-        kind: 'phone',
+    return {
+      updated: true,
+      applied: await this.fitSubscribedPhone(ptyId, winner.clientId, {
         cols: clampedCols,
-        rows: clampedRows,
-        ownerClientId: winner.clientId
+        rows: clampedRows
       })
-    } finally {
-      if (needsFreshSubscribeGuard) {
-        this.freshSubscribeGuard.delete(ptyId)
-      }
     }
-    return { updated: true, applied: result.ok }
+  }
+
+  protected async fitSubscribedPhone(
+    ptyId: string,
+    clientId: string,
+    viewport: { cols: number; rows: number }
+  ): Promise<boolean> {
+    const choice = this.mobileDisplayModeChoices.get(ptyId) ?? Symbol()
+    this.mobileDisplayModeChoices.set(ptyId, choice)
+    const floor = this.beginMobileInputFloor(ptyId, clientId)
+    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
+    try {
+      const result = await this.enqueueLayout(
+        ptyId,
+        { kind: 'phone', ...viewport, ownerClientId: clientId },
+        choice
+      )
+      const live = this.mobileSubscribers.get(ptyId)?.get(clientId)
+      if (
+        result.ok &&
+        live &&
+        this.layouts.get(ptyId) === result.state &&
+        this.mobileDisplayModeChoices.get(ptyId) === choice
+      ) {
+        live.wasResizedToPhone = true
+        await floor?.commit()
+      } else {
+        floor?.rollback()
+      }
+      return result.ok
+    } catch (error) {
+      floor?.rollback()
+      throw error
+    } finally {
+      releaseFreshLayout()
+    }
   }
 }

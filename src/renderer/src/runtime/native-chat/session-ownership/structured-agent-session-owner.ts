@@ -97,6 +97,26 @@ export function structuredAgentSessionCatalogOwnerInputs(
   ]
 }
 
+/** Narrow copy of owner inputs so memoized selectors never retain full store snapshots. */
+export function snapshotStructuredAgentSessionOwnerInputs(
+  state: WorktreeRuntimeOwnerState
+): WorktreeRuntimeOwnerState {
+  return {
+    repos: state.repos,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
+    projectGroups: state.projectGroups,
+    runtimeEnvironments: state.runtimeEnvironments,
+    runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
+    settings: state.settings,
+    restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
+    removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    activeWorktreeId: state.activeWorktreeId,
+    activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
+  }
+}
+
 /** Zero-allocation equality check matching `structuredAgentSessionOwnerInputs`. */
 export function sameStructuredAgentSessionOwnerInputs(
   left: WorktreeRuntimeOwnerState,
@@ -120,10 +140,13 @@ export function sameStructuredAgentSessionOwnerInputs(
 }
 
 /** Inputs to the legacy workspace-owner resolver, compared before scanning chat tabs. */
-export function structuredAgentSessionOwnerInputs(state: WorktreeRuntimeOwnerState): unknown[] {
+export function structuredAgentSessionOwnerInputs(
+  state: WorktreeRuntimeOwnerState,
+  worktreeOwners: unknown = selectWorktreesByRepo(state)
+): unknown[] {
   return [
     state.repos,
-    selectWorktreesByRepo(state),
+    worktreeOwners,
     selectDetectedWorktreesByRepo(state),
     selectFolderWorkspaces(state),
     state.projectGroups,

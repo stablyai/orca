@@ -127,7 +127,7 @@ export const BotsTipSlackVisual = memo(function BotsTipSlackVisual({
                               {done ? (
                                 <BotItemStatusIcon status="done" />
                               ) : (
-                                <AgentWorkingSpinner className="size-2.5 shrink-0" />
+                                <AgentWorkingSpinner size={10} />
                               )}
                               {done
                                 ? t('featureTips.botsTeammate.agentDone', 'Done')

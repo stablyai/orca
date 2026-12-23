@@ -1,8 +1,13 @@
+import { errorStatus } from './managed-agent-hook-status-report'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
+import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
@@ -13,6 +18,7 @@ import { cursorHookService } from '../../cursor/hook-service'
 import { devinHookService } from '../../devin/hook-service'
 import { dshHookService } from '../../dsh/hook-service'
 import { droidHookService } from '../../droid/hook-service'
+import { geminiHookService } from '../../gemini/hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
@@ -27,6 +33,8 @@ export type ManagedAgentHookInstallOptions = {
   cliVersion?: string
   /** Re-checked by installers that await before writing, so a mid-install disable wins. */
   shouldContinue?: () => boolean
+  /** The agents' launch settings, for an agent whose Arguments pick where it runs. */
+  launchSettings?: AgentLaunchProfileSettings
 }
 export type ManagedAgentHookInstaller = readonly [
   HookInstallAgent,
@@ -34,33 +42,46 @@ export type ManagedAgentHookInstaller = readonly [
     options?: ManagedAgentHookInstallOptions
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
-export type ManagedAgentHookScriptRefresher = readonly [HookInstallAgent, () => Promise<void>]
+export type ManagedAgentHookScriptRefreshOptions = {
+  /** Whether to resolve the relocated Windows daemon host path when refreshing scripts; defaults to true. */
+  resolveWindowsRuntimePath?: boolean
+}
+export type ManagedAgentHookScriptRefresher = readonly [
+  HookInstallAgent,
+  (options?: ManagedAgentHookScriptRefreshOptions) => Promise<void>
+]
 export type ManagedAgentHookRemover = readonly [
   HookInstallAgent,
-  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+  (
+    options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>
+  ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 export type ManagedAgentHookAsyncRemover = readonly [
   HookInstallAgent,
   () => Promise<AgentHookInstallStatus>
 ]
-export type ManagedAgentHookStatusReader = readonly [HookInstallAgent, () => AgentHookInstallStatus]
+export type ManagedAgentHookStatusReader = readonly [
+  HookInstallAgent,
+  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
+  ['gemini', () => geminiHookService.install()],
   ['qoder', () => qoderHookService.install()],
   ['qoder-cn', () => qoderCnHookService.install()],
   ['qwen-code', () => qwenCodeHookService.install()],
   ['codebuddy', () => codebuddyHookService.install()],
   ['antigravity', (options) => antigravityHookService.install(options)],
-  ['amp', () => ampHookService.install()],
+  ['amp', (options) => ampHookService.install(options)],
   ['cursor', () => cursorHookService.install()],
   ['droid', () => droidHookService.install()],
   ['command-code', () => commandCodeHookService.install()],
   ['grok', (options) => grokHookService.install(options)],
   ['copilot', () => copilotHookService.install()],
-  ['hermes', () => hermesHookService.install()],
+  ['hermes', (options) => hermesHookService.install(options)],
   ['devin', () => devinHookService.install()],
   ['kimi', () => kimiHookService.install()],
   ['muse', () => museHookService.install()],
@@ -75,11 +96,12 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['claude', () => claudeHookService.refreshManagedScripts()],
   ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
   ['codex', () => codexHookService.refreshManagedScripts()],
+  ['gemini', () => geminiHookService.refreshManagedScripts()],
   ['qoder', () => qoderHookService.refreshManagedScripts()],
   ['qoder-cn', () => qoderCnHookService.refreshManagedScripts()],
   ['qwen-code', () => qwenCodeHookService.refreshManagedScripts()],
   ['codebuddy', () => codebuddyHookService.refreshManagedScripts()],
-  ['antigravity', () => antigravityHookService.refreshManagedScripts()],
+  ['antigravity', (options) => antigravityHookService.refreshManagedScripts(options)],
   ['cursor', () => cursorHookService.refreshManagedScripts()],
   ['droid', () => droidHookService.refreshManagedScripts()],
   ['command-code', () => commandCodeHookService.refreshManagedScripts()],
@@ -98,6 +120,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['claude', () => claudeHookService.remove()],
   ['openclaude', () => openClaudeHookService.remove()],
   ['codex', () => codexHookService.remove()],
+  ['gemini', () => geminiHookService.remove()],
   ['qoder', () => qoderHookService.remove()],
   ['qoder-cn', () => qoderCnHookService.remove()],
   ['qwen-code', () => qwenCodeHookService.remove()],
@@ -109,7 +132,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['command-code', () => commandCodeHookService.remove()],
   ['grok', () => grokHookService.remove()],
   ['copilot', () => copilotHookService.remove()],
-  ['hermes', () => hermesHookService.remove()],
+  ['hermes', (options) => hermesHookService.remove(options)],
   ['devin', () => devinHookService.remove()],
   ['kimi', () => kimiHookService.remove()],
   ['muse', () => museHookService.remove()],
@@ -127,6 +150,7 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['claude', () => claudeHookService.getStatus()],
   ['openclaude', () => openClaudeHookService.getStatus()],
   ['codex', () => codexHookService.getStatus()],
+  ['gemini', () => geminiHookService.getStatus()],
   ['qoder', () => qoderHookService.getStatus()],
   ['qoder-cn', () => qoderCnHookService.getStatus()],
   ['qwen-code', () => qwenCodeHookService.getStatus()],
@@ -147,3 +171,32 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['jcode', () => jcodeHookService.getStatus()],
   ['kiro', () => kiroHookService.getStatus()]
 ]
+
+export function selectedInstallers(options: {
+  agents?: readonly AgentHookTarget[]
+}): readonly ManagedAgentHookInstaller[] {
+  if (!options.agents) {
+    return MANAGED_AGENT_HOOK_INSTALLERS
+  }
+  const allowed = new Set(options.agents)
+  return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
+}
+
+export async function runInstaller(
+  entry: ManagedAgentHookInstaller,
+  onInstallError: ((agent: AgentHookTarget, error: unknown) => void) | undefined,
+  options: ManagedAgentHookInstallOptions
+): Promise<AgentHookInstallStatus> {
+  const [agent, install] = entry
+  try {
+    return await install(options)
+  } catch (error) {
+    console.error(`[agent-hooks] Failed to install ${agent} managed hooks:`, error)
+    try {
+      onInstallError?.(agent, error)
+    } catch (telemetryError) {
+      console.error('[agent-hooks] Failed to record install-failure telemetry:', telemetryError)
+    }
+    return errorStatus(agent, error)
+  }
+}

@@ -46,20 +46,6 @@ function getCrewReadModel(runtime: OrcaRuntimeWithCrewOperations): CrewReadModel
   return model
 }
 
-export function getOrchestrationCrewSnapshot(
-  runtime: OrcaRuntimeWithCrewOperations,
-  party: string
-) {
-  return getCrewReadModel(runtime).read(party)
-}
-
-export function watchOrchestrationCrew(
-  runtime: OrcaRuntimeWithCrewOperations,
-  party: string
-): (wake: () => void) => () => void {
-  return (wake) => getCrewReadModel(runtime).subscribe(wake, party)
-}
-
 /** A chat coordinator's worker approvals: its own mailbox and its Runs', read only on their changes. */
 export function subscribeOrchestrationWorkerApprovals(
   runtime: OrcaRuntimeWithCrewOperations,

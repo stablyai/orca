@@ -1,4 +1,4 @@
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 
 export const mobileOnboardingStylesSheet = themedStyleSheet((colors) => ({
@@ -73,11 +73,9 @@ export const mobileOnboardingStylesSheet = themedStyleSheet((colors) => ({
     marginBottom: spacing.xl
   },
   title: {
+    ...type.pageTitle,
     maxWidth: 420,
     color: colors.textPrimary,
-    fontSize: 26,
-    fontWeight: '700',
-    letterSpacing: -0.3,
     textAlign: 'center'
   },
   body: {

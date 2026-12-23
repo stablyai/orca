@@ -6,9 +6,10 @@ import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
 import {
-  MarkdownPreviewImageContext,
+  MarkdownPreviewDocIndexContext,
   useMarkdownPreviewComponents
 } from '../render-tree/use-markdown-preview-components'
+import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
@@ -32,6 +33,7 @@ export default function MarkdownPreview({
   sourceRuntimeEnvironmentId = undefined,
   scrollCacheKey,
   initialAnchor = null,
+  onInitialAnchorSettled,
   showTableOfContents = false,
   onCloseTableOfContents,
   markdownDocuments = EMPTY_MARKDOWN_DOCUMENTS,
@@ -69,6 +71,7 @@ export default function MarkdownPreview({
     foundation,
     scrollCacheKey,
     initialAnchor,
+    onInitialAnchorSettled,
     content,
     markdownAnnotationsEnabled: annotationsEnabled,
     largePreview,
@@ -99,20 +102,22 @@ export default function MarkdownPreview({
   return (
     <MarkdownPreviewAnnotationContext value={annotationRenderers}>
       <MarkdownPreviewImageContext value={previewImageContext}>
-        <MarkdownPreviewSurface
-          largePreview={largePreview}
-          documentState={documentState}
-          documentSearch={documentSearch}
-          largeNavigationRef={largeNavigationRef}
-          scrollCacheKey={scrollCacheKey}
-          foundation={foundation}
-          viewport={viewport}
-          reviewActions={reviewActions}
-          components={components}
-          filePath={filePath}
-          showTableOfContents={showTableOfContents}
-          onCloseTableOfContents={onCloseTableOfContents}
-        />
+        <MarkdownPreviewDocIndexContext value={foundation.markdownDocumentIndex}>
+          <MarkdownPreviewSurface
+            largePreview={largePreview}
+            documentState={documentState}
+            documentSearch={documentSearch}
+            largeNavigationRef={largeNavigationRef}
+            scrollCacheKey={scrollCacheKey}
+            foundation={foundation}
+            viewport={viewport}
+            reviewActions={reviewActions}
+            components={components}
+            filePath={filePath}
+            showTableOfContents={showTableOfContents}
+            onCloseTableOfContents={onCloseTableOfContents}
+          />
+        </MarkdownPreviewDocIndexContext>
       </MarkdownPreviewImageContext>
       <SelectionAddToChatPopover
         rootRef={foundation.rootRef}

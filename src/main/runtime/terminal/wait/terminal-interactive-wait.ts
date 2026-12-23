@@ -30,6 +30,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import {
   resolveStartupShell,
   type AgentStartupShell
@@ -249,7 +250,11 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
       resolveLocalWindowsAgentStartupShell({
         platform,
         isRemote: Boolean(workspace.connectionId),
-        terminalWindowsShell: this.store?.getSettings().terminalWindowsShell
+        terminalWindowsShell: workspace.connectionId
+          ? undefined
+          : await resolveEffectiveWindowsTerminalShellAsync(
+              this.store?.getSettings().terminalWindowsShell
+            )
       })
     )
     return this.resolveOrchestrationAgentLauncher(selector, platform, shell)

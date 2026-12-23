@@ -6,7 +6,6 @@ import type { BuildActivityEventsArgs } from './activity-event-builder'
 import { capActivityEventsWithHistory, mergeActivityEventsWithHistory } from './activity-event-cap'
 import {
   assembleFromCachedSlots,
-  createActivityEventCollector,
   patchLiveAgentRecord,
   patchPaneEntryRecord
 } from './activity-event-collector'
@@ -229,6 +228,8 @@ export function applyIncrementalActivityPaneUpdates(params: {
   )
 
   let events = previousResult.output.events
+  // Derived from history only, so a working-only change keeps it.
+  let readOverflow = previousResult.output.readOverflow
   let history = previousResult.history
   let working = previousResult.working
   if (anyEventsChanged) {
@@ -254,15 +255,19 @@ export function applyIncrementalActivityPaneUpdates(params: {
       working = nextWorking
       events = mergeActivityEventsWithHistory(history, working)
     } else {
-      const collector = createActivityEventCollector()
+      // Aliased and duplicate pane keys take the full path. Only the events need rebuilding here.
+      const allEvents: ActivityEvent[] = []
       for (const paneKey of statuses.keys()) {
         const build = cache.live.get(paneKey)?.build
         if (build) {
-          collector.push(build.events, build.rowEntry)
+          for (const event of build.events) {
+            allEvents.push(event)
+          }
         }
       }
-      const capped = capActivityEventsWithHistory(collector.events)
+      const capped = capActivityEventsWithHistory(allEvents)
       events = capped.events
+      readOverflow = capped.readOverflow
       history = capped.history
       working = capped.working
     }
@@ -270,9 +275,10 @@ export function applyIncrementalActivityPaneUpdates(params: {
 
   const output: ActivityEventsBuildOutput =
     events === previousResult.output.events &&
+    readOverflow === previousResult.output.readOverflow &&
     liveAgentByPaneKey === previousResult.output.liveAgentByPaneKey &&
     paneEntryByPaneKey === previousResult.output.paneEntryByPaneKey
       ? previousResult.output
-      : { events, liveAgentByPaneKey, paneEntryByPaneKey }
+      : { events, readOverflow, liveAgentByPaneKey, paneEntryByPaneKey }
   return { output, history, working, hasAliasedOrDuplicatePaneKey: false }
 }

@@ -5,6 +5,9 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
+import type { MobileNativeChatSavedTargetSelection } from './mobile-native-chat-saved-drafts'
+import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
+export { MobileNativeChatDraftDestination }
 import type {
   MobileDictationAnchor,
   MobileDictationPreview
@@ -15,33 +18,12 @@ export type MobileNativeChatDraftInputs = {
   files: readonly PendingNativeChatFile[]
   skills: readonly AgentJournalSkillRef[]
   pending?: number
+  targetSelection?: MobileNativeChatSavedTargetSelection
+  targetSelectionTouched?: true
 }
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()
 const listeners = new Map<string, Set<() => void>>()
-// Operations capture this object: hand-back redirects it; Cancel removes its right to publish.
-export class MobileNativeChatDraftDestination {
-  private redirectedTo: MobileNativeChatDraftDestination | null = null
-  private open = true
-
-  constructor(private readonly initialScope: string) {}
-
-  get scope(): string {
-    return this.redirectedTo?.scope ?? this.initialScope
-  }
-
-  get active(): boolean {
-    return this.open && (this.redirectedTo?.active ?? true)
-  }
-
-  redirect(to: MobileNativeChatDraftDestination): void {
-    this.redirectedTo = to
-  }
-
-  close(): void {
-    this.open = false
-  }
-}
 const destinations = new Map<string, MobileNativeChatDraftDestination>()
 export function mobileNativeChatDraftDestination(scope: string): MobileNativeChatDraftDestination {
   let destination = destinations.get(scope)
@@ -198,11 +180,16 @@ export function pruneMobileNativeChatTabInputs(
 // Read when dictation starts: where its text will land and how to put it there.
 export type MobileNativeChatTextDestination = {
   scope: string | null
+  /** The question its draft answers, if any. */
+  question?: string | null
   anchor: MobileDictationAnchor | null
   insert: (text: string) => boolean | void
 }
 // The words heard so far, drawn in grey where the destination will put them.
-export type MobileNativeChatDictationPreview = MobileDictationPreview & { scope: string | null }
+export type MobileNativeChatDictationPreview = MobileDictationPreview & {
+  scope: string | null
+  question?: string | null
+}
 const textDestinations = new Map<string, () => MobileNativeChatTextDestination>()
 let focusedScope: string | null = null
 export function registerMobileNativeChatTextDestination(

@@ -1,6 +1,11 @@
+import {
+  mergeSharedServers,
+  privateClaudeEnv,
+  selectSharedSettings
+} from './claude-profile-private-settings'
+
 // Unknown state belongs to the profile; only deliberate user configuration is shared.
 const SHARED_CONFIG_KEYS = [
-  'apiKeyHelper',
   'installMethod',
   'autoUpdates',
   'autoUpdatesProtectedForNative',
@@ -79,12 +84,12 @@ function selectConfigFields(
 export function selectSharedClaudeProfileState(
   source: Record<string, unknown>
 ): Record<string, unknown> {
-  const shared = selectConfigFields(source, SHARED_CONFIG_KEYS)
+  const shared = selectSharedSettings(selectConfigFields(source, SHARED_CONFIG_KEYS))
   if (isPlainRecord(source.projects)) {
     const projects: Record<string, unknown> = {}
     for (const [path, entry] of Object.entries(source.projects)) {
       if (isPlainRecord(entry)) {
-        const selected = selectConfigFields(entry, SHARED_PROJECT_KEYS)
+        const selected = selectSharedSettings(selectConfigFields(entry, SHARED_PROJECT_KEYS))
         if (Object.keys(selected).length > 0) {
           projects[path] = selected
         }
@@ -122,6 +127,9 @@ function mergeProjects(current: unknown, source: Record<string, unknown>): unkno
       projects[path] = {
         ...own,
         ...entry,
+        ...(isPlainRecord(entry.mcpServers)
+          ? { mcpServers: mergeSharedServers(own?.mcpServers, entry.mcpServers) }
+          : {}),
         ...(own?.hasTrustDialogAccepted === true ? { hasTrustDialogAccepted: true } : {})
       }
     }
@@ -162,8 +170,10 @@ export function mergeClaudeProfileState(
       config[key] = mergeRejectedApiKeys(current[key], value)
     } else if (key === 'projects' && isPlainRecord(value)) {
       config[key] = mergeProjects(current[key], value)
+    } else if (key === 'env' && isPlainRecord(value)) {
+      config.env = { ...value, ...privateClaudeEnv(current.env) }
     } else if (key === 'mcpServers' && isPlainRecord(current[key]) && isPlainRecord(value)) {
-      config[key] = { ...current[key], ...value }
+      config[key] = { ...current[key], ...mergeSharedServers(current[key], value) }
     } else {
       config[key] = value
     }

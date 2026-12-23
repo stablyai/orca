@@ -22,8 +22,6 @@ const hoisted = vi.hoisted(() => ({
   rpc: vi.fn<
     (target: unknown, method: string, params: unknown, options?: unknown) => Promise<unknown>
   >(),
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; supplies only the fields this path reads
-  crew: null as unknown,
   /** The runtime that answers the unary read; the stream credits RUNTIME. */
   replyRuntime: 'runtime-a'
 }))
@@ -46,13 +44,6 @@ vi.mock('./worker-dock-feed', () => ({
     loadWindow: async () => {},
     readLosses: () => 0
   })
-}))
-vi.mock('../../../../orchestration-crew/use-native-chat-crew', async (original) => ({
-  ...(await original<object>()),
-  useNativeChatCrew: () => hoisted.crew
-}))
-vi.mock('../NativeChatCrewBackgroundTasksStatus', () => ({
-  NativeChatCrewBackgroundTasksStatus: () => <div>crew strip</div>
 }))
 
 const SESSION = 'session-synthetic'
@@ -161,10 +152,6 @@ function renderStrip() {
     switchTarget: (next: RuntimeClientTarget) => {
       target = next
       rendered.rerender(view())
-    },
-    crew: (on: boolean) => {
-      hoisted.crew = on ? { summary: { status: 'ok', agents: 1 }, rows: [] } : null
-      rendered.rerender(view())
     }
   }
 }
@@ -188,7 +175,6 @@ beforeEach(() => {
         commandDetails: authority
       }) as never
   )
-  hoisted.crew = null
   hoisted.replyRuntime = RUNTIME
   hoisted.rpc.mockReset()
   hoisted.rpc.mockImplementation(async (_target, method) =>
@@ -310,73 +296,6 @@ describe('Worker Dock command dialog', () => {
     expect(pre()).toBe(EXACT)
     expect(commandReads()).toHaveLength(2)
   })
-
-  it('after a crew comes and goes it reappears on its own with a fresh read, focus inside it', async () => {
-    credit()
-    const strip = renderStrip()
-    await openRow()
-    await screen.findByRole('button', { name: 'Copy command' })
-    hoisted.crew = { summary: { status: 'ok', agents: 1 }, rows: [] }
-    strip.again()
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    hoisted.crew = null
-    strip.again()
-    const dialog = await screen.findByRole('dialog')
-    // The shared dialog's own initial focus, unchanged by this dialog.
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
-    await screen.findByRole('button', { name: 'Copy command' })
-    expect(pre()).toBe(EXACT)
-    expect(commandReads()).toHaveLength(2)
-  })
-
-  it('a target switch and switch back while a crew hides the dialog never revive it or its held reply', async () => {
-    credit()
-    const held = holdReplies()
-    const strip = renderStrip()
-    await openRow()
-    await waitFor(() => expect(commandReads()).toHaveLength(1))
-    strip.crew(true)
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    strip.switchTarget({ kind: 'environment', environmentId: 'env-synthetic' })
-    strip.switchTarget(LOCAL)
-    strip.crew(false)
-    await act(async () => held.answer({ command: EXACT }))
-    // Closed by the target change while hidden: it does not come back, and nothing was copied.
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(writes).toEqual([])
-    // A fresh opening on current credit recovers.
-    hoisted.rpc.mockImplementation(async (_target, method) =>
-      method === 'agentSession.backgroundCommand' ? { command: EXACT } : { ok: false }
-    )
-    await openRow()
-    await screen.findByRole('button', { name: 'Copy command' })
-    expect(pre()).toBe(EXACT)
-  })
-
-  for (const how of ['Escape', 'Close'] as const) {
-    it(`after a crew comes and goes, ${how} returns focus to the row now on screen, never the page`, async () => {
-      credit()
-      const strip = renderStrip()
-      const dialog = await openRow()
-      await screen.findByRole('button', { name: 'Copy command' })
-      strip.crew(true)
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-      strip.crew(false)
-      const again = await screen.findByRole('dialog')
-      expect(again).not.toBe(dialog)
-      if (how === 'Escape') {
-        fireEvent.keyDown(again, { key: 'Escape' })
-      } else {
-        fireEvent.click(again.querySelector('[data-slot="dialog-close"]')!)
-      }
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-      const row = [...document.querySelectorAll<HTMLElement>('[data-worker-dock-open]')].find(
-        (candidate) => candidate.dataset.workerDockOpen?.includes(TUPLE.childWorkId)
-      )
-      await waitFor(() => expect(document.activeElement).toBe(row))
-      expect(document.activeElement).not.toBe(document.body)
-    })
-  }
 
   it('Copy withdrawn while it has focus hands focus to Close', async () => {
     credit()

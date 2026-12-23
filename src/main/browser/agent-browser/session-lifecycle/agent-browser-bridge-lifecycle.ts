@@ -140,7 +140,10 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
 
       const proxy = new CdpWsProxy(
         wc,
-        () => this.browserManager.holdPaintForCapture(webContentsId),
+        (purpose) =>
+          purpose === 'screenshot'
+            ? this.browserManager.holdPaintForScreenshot(webContentsId)
+            : this.browserManager.holdPaintForCapture(webContentsId),
         () => this.browserManager.guardUserFocusForAgentInput(webContentsId),
         (input) => this.browserManager.showAgentPointer(wc, input)
       )
@@ -199,6 +202,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     }
 
     this.sessions.delete(sessionName)
+    session.clearChildFrameNavListener?.()
     this.pendingSessionCreation.delete(sessionName)
     // Retirement preserves the live page's routes for its replacement session.
     if (options.keepQueuedCommands && session.activeInterceptPatterns.length > 0) {

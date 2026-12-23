@@ -114,13 +114,18 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
   } else if (
     fromHook &&
     !exit &&
-    (rootVerdict === 'unknown' || rootVerdict === 'unattached') &&
+    (rootVerdict === 'unknown' ||
+      rootVerdict === 'unattached' ||
+      (rootVerdict === undefined && sender?.platform === 'win32')) &&
     !(recorded?.process && sender && isSameAgentProcess(recorded.process, sender))
   ) {
     // Unproven evidence records nothing over an association; into an empty slot a generic unknown
     // keeps main's captured process as a fallback, while an unverified tmux session stays status-only.
     event =
-      rootVerdict === 'unknown' && !owned && event.agentPresence?.process
+      rootVerdict === 'unknown' &&
+      !owned &&
+      sender?.platform !== 'win32' &&
+      event.agentPresence?.process
         ? { ...event, agentPresence: { ...event.agentPresence, fallback: true as const } }
         : { ...event, agentPresence: undefined }
   }
@@ -151,7 +156,13 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
       }
     : refused
       ? undefined
-      : transitionHookPresence(event, previousBinding, fromHook)
+      : transitionHookPresence(
+          event,
+          previousBinding,
+          fromHook,
+          context.continuesOwnerSession,
+          context.continuesFromSession
+        )
   const matched = Boolean(
     fromHook &&
     scopedSource &&
@@ -163,9 +174,20 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
       (incoming.agentPresence?.process &&
         isSameAgentProcess(owner.process, incoming.agentPresence.process)))
   )
+  // A verified process-less continuation advances the owner's session for identity checks too.
+  const effectiveOwner =
+    owner &&
+    !owner.process &&
+    context.continuesOwnerSession &&
+    transitioned?.agentPresence &&
+    !transitioned.agentPresence.ended &&
+    transitioned.agentPresence.agent === owner.agent &&
+    transitioned.agentPresence.session === context.event.providerSession?.id
+      ? transitioned.agentPresence
+      : owner
   return {
     ...context,
-    owner,
+    owner: effectiveOwner,
     statusAdmissionSession,
     acquired,
     transitioned,
@@ -185,7 +207,9 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
 function transitionHookPresence(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
-  fromHook: boolean
+  fromHook: boolean,
+  continuesOwnerSession = false,
+  continuesFromSession?: string
 ): AgentHookEventPayload | undefined {
   const recorded = previous?.agentPresence
   const sender = incoming.agentPresence?.process
@@ -217,10 +241,39 @@ function transitionHookPresence(
     }
     if (fromOwner) {
       // The owner's own hook keeps how it was recorded: a fallback is never proved by itself.
-      const { suspended: _suspended, session, ...kept } = owner
+      // Scoped-session agents keep their admitted root binding; relayed events carry the relay's owner verdict.
+      const { suspended: _suspended, session: ownerSession, ...kept } = owner
+      const session = hasSeparateHookSessionAdmission(owner.agent)
+        ? ownerSession
+        : incoming.connectionId
+          ? (incoming.agentPresence?.session ?? ownerSession)
+          : owner.agent === incoming.payload.agentType
+            ? (incoming.providerSession?.id ?? ownerSession)
+            : ownerSession
       return {
         ...incoming,
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
+      }
+    }
+    // Without a recorded process, only an explicit continuation (e.g. Claude /clear)
+    // replacing the owning session advances it; arbitrary hooks or another Claude clearing do not.
+    const replacedSession =
+      continuesFromSession ??
+      (previous?.payload.agentType === owner.agent ? previous.providerSession?.id : undefined)
+    if (
+      !owner.process &&
+      continuesOwnerSession &&
+      (!incoming.connectionId || !incoming.agentPresence?.process) &&
+      owner.agent === incoming.payload.agentType &&
+      !hasSeparateHookSessionAdmission(owner.agent) &&
+      owner.session !== undefined &&
+      incoming.providerSession?.id &&
+      incoming.providerSession.id !== owner.session &&
+      replacedSession === owner.session
+    ) {
+      return {
+        ...incoming,
+        agentPresence: { ...owner, session: incoming.providerSession.id }
       }
     }
     // Why: nested agents inherit ORCA_PANE_KEY; their hooks update status, never ownership.

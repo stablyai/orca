@@ -1,3 +1,8 @@
+import { agentCliPolicy } from '../../shared/updater/agent-cli-update-mode'
+import type {
+  AccountDeletionPreviewResult,
+  AccountDeletionStartResult
+} from '../../shared/orca-profiles/account-deletion'
 import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
@@ -15,6 +20,10 @@ import {
   selectCurrentOrcaProfileOrg,
   signOutCurrentOrcaProfile
 } from './cloud-auth/profile-cloud-service'
+import {
+  previewCurrentOrcaAccountDeletion,
+  startCurrentOrcaAccountDeletion
+} from './cloud-auth/account-deletion-service'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
 import { openOrcaCloudConsole } from './cloud-console/cloud-console-link'
 import type {
@@ -112,6 +121,8 @@ export class OrcaAccountService {
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
+    } else if (result.status === 'failed') {
+      console.warn('[orca-account] Sign-in failed:', result.error)
     }
     return result
   }
@@ -136,14 +147,12 @@ export class OrcaAccountService {
     return result
   }
 
-  /** `onCreated` runs before the account hooks, for per-profile setup the caller owns. */
   async createCloudLinked(
     args: CreateCloudLinkedOrcaProfileArgs,
-    onCreated?: (profileId: string) => void
+    initialize?: (profileId: string) => void | Promise<void>
   ): Promise<CreateCloudLinkedOrcaProfileResult> {
-    const result = await createCloudLinkedOrcaProfile(this.userDataPath(), args)
+    const result = await createCloudLinkedOrcaProfile(this.userDataPath(), args, initialize)
     if (result.status === 'created') {
-      onCreated?.(result.profile.id)
       this.hooks.onAuthMutation?.()
     }
     return result
@@ -153,12 +162,26 @@ export class OrcaAccountService {
     return openOrcaCloudConsole(this.userDataPath(), section, this.openBrowser)
   }
 
+  accountDeletionPreview(): Promise<AccountDeletionPreviewResult> {
+    return previewCurrentOrcaAccountDeletion(this.userDataPath())
+  }
+
+  accountDeletionStart(email: string, expectedUserId: string): Promise<AccountDeletionStartResult> {
+    return startCurrentOrcaAccountDeletion(this.userDataPath(), email, expectedUserId)
+  }
+
   async refreshAuth(options?: {
     notifyUnchanged?: boolean
   }): Promise<RefreshCurrentOrcaProfileAuthResult> {
     const previous = options?.notifyUnchanged === false ? this.getAuthStatus() : undefined
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
-    if (result.status === 'refreshed' && (!previous || authPolicyChanged(previous, result.auth))) {
+    const statusChanged =
+      result.status === 'refreshed' ||
+      (result.status === 'reconnect-required' && previous?.state !== result.auth.state) ||
+      (result.status === 'failed' &&
+        previous !== undefined &&
+        previous.managedGate?.blocked !== result.auth.managedGate?.blocked)
+    if (statusChanged && (!previous || authPolicyChanged(previous, result.auth))) {
       this.hooks.onAuthMutation?.()
     }
     return result
@@ -191,8 +214,11 @@ export class OrcaAccountService {
 
 function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAuthStatus): boolean {
   return (
+    agentCliPolicy(previous) !== agentCliPolicy(next) ||
     previous.cloud?.activeOrgId !== next.cloud?.activeOrgId ||
     previous.state !== next.state ||
+    previous.managedGate?.blocked !== next.managedGate?.blocked ||
+    previous.managedGate?.reason !== next.managedGate?.reason ||
     JSON.stringify(previous.capabilities?.flags) !== JSON.stringify(next.capabilities?.flags) ||
     JSON.stringify(previous.capabilities?.teamPolicy) !==
       JSON.stringify(next.capabilities?.teamPolicy)

@@ -19,7 +19,7 @@ import {
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
-  stampTerminalHistoryResizeModel,
+  stampTerminalHistoryResizeModelAsync,
   readTerminalHistoryMetaFromDir,
   updateTerminalHistoryMeta,
   writeTerminalHistoryMeta,
@@ -183,12 +183,12 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
   }
 
-  /** At log capacity, return needs-checkpoint so the caller can checkpoint and reset the log. */
+  /** checkpoint-due appended but wants compaction; needs-checkpoint (log full) appended nothing. */
   appendIncrements(
     sessionId: string,
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'needs-checkpoint'> {
+  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
     const writer =
       !this.disabledSessions.has(sessionId) && records.length > 0
         ? this.writers.get(sessionId)
@@ -242,7 +242,7 @@ export class HistoryManager {
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
-        stampTerminalHistoryResizeModel(writer.dir, resizeModel)
+        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel)
       }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)

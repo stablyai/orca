@@ -56,7 +56,7 @@ export function bindBrowserClientPageChromeListeners(
           faviconDocumentUrlByGuest.set(webview, documentUrl)
         }
         updatePageState(browserPageId, { faviconUrl: icon })
-        publishFavicon(icon)
+        publishFavicon(null)
       }
     )
   }
@@ -64,7 +64,8 @@ export function bindBrowserClientPageChromeListeners(
     // The page's loopback is the remote machine's, but the tab strip loads the icon from this one.
     const faviconUrl = remoteTabFaviconUrl(pickDisplayableFaviconUrl(event.favicons))
     const documentUrl = guestUrl()
-    if (!faviconUrl && isChromeExtensionPageUrl(documentUrl)) {
+    const isExtensionDocument = isChromeExtensionPageUrl(documentUrl)
+    if (!faviconUrl && isExtensionDocument) {
       showExtensionPageFavicon()
       return
     }
@@ -73,7 +74,7 @@ export function bindBrowserClientPageChromeListeners(
       faviconDocumentUrlByGuest.set(webview, documentUrl)
     }
     updatePageState(browserPageId, { faviconUrl })
-    publishFavicon(faviconUrl)
+    publishFavicon(isExtensionDocument ? null : faviconUrl)
   }
   const onDidNavigate = (event: { url?: string }): void => {
     if (isChromeExtensionPageUrl(event.url)) {

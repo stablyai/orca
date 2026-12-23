@@ -2,6 +2,9 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 export const GIT_GRAPH_ROW_HEIGHT = 24
+// The sticky column header is the scroller's first child: it covers the top of the viewport, and
+// rows start below it in flow, so scrollTop still maps to the first row the header leaves visible.
+export const GIT_GRAPH_HEADER_HEIGHT = 28
 const OVERSCAN = 12
 
 function visibleRange(top: number, height: number) {
@@ -24,7 +27,7 @@ export function useGitGraphViewport(
     if (!element) {
       return
     }
-    const next = visibleRange(element.scrollTop, element.clientHeight)
+    const next = visibleRange(element.scrollTop, element.clientHeight - GIT_GRAPH_HEADER_HEIGHT)
     if (measured.current.first === next.first && measured.current.last === next.last) {
       return
     }
@@ -68,9 +71,10 @@ export function useGitGraphViewport(
       }
       const start = index * GIT_GRAPH_ROW_HEIGHT
       const end = start + GIT_GRAPH_ROW_HEIGHT
+      const rowsHeight = element.clientHeight - GIT_GRAPH_HEADER_HEIGHT
       const max = Math.max(0, element.scrollHeight - element.clientHeight)
-      if (end >= element.scrollTop + element.clientHeight) {
-        element.scrollTop = index === count - 1 ? max : Math.min(max, end - element.clientHeight)
+      if (end >= element.scrollTop + rowsHeight) {
+        element.scrollTop = index === count - 1 ? max : Math.min(max, end - rowsHeight)
       } else if (start <= element.scrollTop) {
         element.scrollTop = start
       }

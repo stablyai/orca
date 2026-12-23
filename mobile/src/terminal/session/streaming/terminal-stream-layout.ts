@@ -35,12 +35,14 @@ export function acceptTerminalLayoutSeq(
 /** Adopts a stream event's display mode for `handle`. */
 export function terminalDisplayModeAdopter(
   setTerminalModes: Dispatch<SetStateAction<Map<string, MobileDisplayMode>>>,
-  handle: string
+  handle: string,
+  modesRef?: { current: Map<string, MobileDisplayMode> }
 ): (displayMode: unknown) => void {
   return (displayMode) => {
     if (displayMode !== 'auto' && displayMode !== 'phone' && displayMode !== 'desktop') {
       return
     }
+    modesRef?.current.set(handle, displayMode)
     // Reuse mode Map on no-op frames so every stream pass cannot rerender the route.
     setTerminalModes((prev) =>
       prev.get(handle) === displayMode ? prev : new Map(prev).set(handle, displayMode)

@@ -4,7 +4,6 @@ import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-works
 import { presentAgentLaunchTab } from './agent-launch-tab-presentation'
 import { useAppStore } from '../../../../store/index'
 import { resolveUnifiedTabCreatePlacement } from '../../../../store/slices/tabs/tabs-create-placement'
-import { insertUnifiedTabAfterAnchor } from '../../../workspace/tabs/unified-tab-anchor-insertion'
 import { rememberAgentLaunchPanePrompt } from './agent-launch-pane-prompt'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AgentLaunchPlacementReceipt } from '../../../../../../shared/agent-launch/contracts/agent-launch-intent'
@@ -91,18 +90,11 @@ export function publishAgentLaunchTab(
     agentLaunchPane: launchPaneFor(request),
     launchAgent: request.launchAgent,
     viewMode: request.viewMode,
+    ...(placement.anchorTabId ? { afterTabId: placement.anchorTabId } : {}),
     ...(focuses ? {} : { activate: false, recordInteraction: false })
   })
   if (request.prompt) {
     rememberAgentLaunchPanePrompt(tabId, request.prompt)
-  }
-  if (placement.anchorTabId) {
-    const unifiedTabId = useAppStore
-      .getState()
-      .unifiedTabsByWorktree[worktreeId]?.find((item) => item.entityId === tab.id)?.id
-    if (unifiedTabId) {
-      insertUnifiedTabAfterAnchor(worktreeId, unifiedTabId, placement.anchorTabId)
-    }
   }
   presentAgentLaunchTab(request.viewer, worktreeId, tab.id, leafId)
   const landed = landedGroupId(worktreeId, tab.id) ?? placement.groupId ?? ''

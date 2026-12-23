@@ -1,4 +1,10 @@
-import { awaitProviderChildSpawn, directOwnerUnreaped, type ProviderChild } from './provider-child'
+import {
+  awaitProviderChildSpawn,
+  directOwnerUnreaped,
+  ignoreProviderTransportError,
+  type ProviderChild
+} from './provider-child'
+import { ProviderStderrTail, STDERR_TAIL_MAX_CHARS } from './provider-stderr-tail'
 import { DirectProviderChild } from './direct-provider-child'
 import { registerAgentProcess } from '../memory/agent-process-registry'
 import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
@@ -18,6 +24,7 @@ import {
 } from './provider-process-teardown'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { providerSpawnAbsence, type ProviderSpawnAbsence } from './provider-executable-missing'
+import type { ProviderRelayFailure } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
   acceptProviderWriterClose,
   closeProviderProcess,
@@ -28,7 +35,13 @@ import {
   type ProviderProcessTree
 } from './provider-process-close'
 
-export const STDERR_TAIL_MAX_CHARS = 8192
+export { STDERR_TAIL_MAX_CHARS }
+
+export type ProviderRelayStopReason =
+  | ProviderRelayFailure
+  | 'idle-stopped'
+  | 'cap-stopped'
+  | 'closed'
 
 export type ProviderProcessExit = {
   code: number | null
@@ -36,6 +49,10 @@ export type ProviderProcessExit = {
   processless: boolean
   /** Root absence is known independently of the missing CLI wait status. */
   outcomeLost?: true
+  /** The CLI's native owner ended without reporting it, as when both are killed from outside Orca. */
+  ownerLost?: true
+  /** Why the terminal daemon stopped a relayed agent itself; absent for the agent's own exit. */
+  relayStop?: ProviderRelayStopReason
 }
 
 type ManagedProviderProcessOptions = {
@@ -80,6 +97,8 @@ export type ManagedProviderProcess = {
   readonly spawnAbsence: ProviderSpawnAbsence | null
   /** The last 8 KiB of stderr, which the managed process drains so the child never blocks on it. */
   stderrTail(): string
+  /** Stops stderr capture after retirement while leaving an inherited pipe open and draining. */
+  detachStderr?: () => void
   onExit(listener: (exit: ProviderProcessExit) => void): void
   terminateTree(): Promise<ProviderProcessTeardownVerdict>
   /** A close joining one already in flight shares that close's grace. */
@@ -126,34 +145,8 @@ export function spawnManagedProviderProcess(
   let spawnError: unknown = null
   let lastCloseResult: ProviderProcessCloseResult | null = null
   const exitProof = new RetryableProcessExitProof(options.acceptClose ?? acceptProviderWriterClose)
-  let stderrTail = ''
-  let stderrLine = ''
-  let lineCut = false
-  const lineMaxChars = options.stderrLineMaxChars ?? STDERR_TAIL_MAX_CHARS
-  // Drop truncated lines: an unclassified suffix may contain a private sign-in URL.
-  const retainLine = (line: string, cut: boolean): void => {
-    if (line && !options.onStderrLine?.(line, cut) && !cut) {
-      stderrTail = `${stderrTail}${line}\n`.slice(-STDERR_TAIL_MAX_CHARS)
-    }
-  }
-  // Drain stderr so a full pipe cannot block the child.
-  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-    if (options.onStderrLine) {
-      const lines = (stderrLine + chunk).split('\n')
-      const pending = lines.pop() ?? ''
-      // Keep the prompt prefix until the complete line can be classified.
-      lines.forEach((line, index) => retainLine(line, index === 0 && lineCut))
-      lineCut = (lines.length === 0 && lineCut) || pending.length > lineMaxChars
-      stderrLine = pending.slice(0, lineMaxChars)
-    } else {
-      stderrTail = (stderrTail + chunk).slice(-STDERR_TAIL_MAX_CHARS)
-    }
-    options.onOutput?.()
-  })
-  child.stderr.once('end', () => retainLine(stderrLine, lineCut))
-  if (options.onOutput) {
-    observeReaderOutput(child.stdout, options.onOutput)
-  }
+  let stderrDetached = false
+  const stderr = new ProviderStderrTail(child, options)
   let resolveExit = (): void => {}
   const exitPromise = new Promise<void>((resolve) => {
     resolveExit = resolve
@@ -166,37 +159,54 @@ export function spawnManagedProviderProcess(
     releaseAgentMemory?.()
     releaseAgentMemory = null
   }
+  const onChildExit = (code: number | null, signal: NodeJS.Signals | null): void =>
+    observeExit({
+      code,
+      signal,
+      processless: false,
+      // Only a native owner loses an outcome; Orca never signals it, and it ignores TERM, INT and HUP.
+      ...(child.outcomeLost ? { outcomeLost: true, ownerLost: true } : {})
+    })
+  const onChildError = (error: unknown): void => {
+    spawnFailed ||= child.pid === undefined
+    spawnError ??= error
+  }
+  const onChildClose = (code: number | null, signal: NodeJS.Signals | null): void => {
+    retireAgentMemory()
+    if (spawnFailed && child.pid === undefined) {
+      observeExit({ code, signal, processless: true })
+    }
+  }
+  const releaseChildErrorListener = (): void => {
+    child.off('error', onChildError)
+    child.off('error', ignoreProviderTransportError)
+    child.on('error', ignoreProviderTransportError)
+  }
   const observeExit = (exit: ProviderProcessExit): void => {
     if (observed) {
       return
     }
     observed = exit
+    child.off('exit', onChildExit).off('close', onChildClose)
+    if (stderrDetached) {
+      releaseChildErrorListener()
+    }
     retireAgentMemory()
     resolveExit()
-    for (const listener of listeners) {
-      listener(exit)
-    }
+    listeners.forEach((listener) => listener(exit))
     listeners.clear()
   }
-  child.on('exit', (code, signal) =>
-    observeExit({
-      code,
-      signal,
-      processless: false,
-      ...(child.outcomeLost ? { outcomeLost: true } : {})
-    })
-  )
-  child.on('error', (error) => {
-    spawnFailed ||= child.pid === undefined
-    spawnError ??= error
-  })
-  child.on('close', (code, signal) => {
-    retireAgentMemory()
-    const processless = spawnFailed && child.pid === undefined
-    if (processless) {
-      observeExit({ code, signal, processless })
+  const detachStderr = (): void => {
+    if (stderrDetached) {
+      return
     }
-  })
+    stderrDetached = true
+    stderr.detach()
+    if (observed) {
+      releaseChildErrorListener()
+    }
+  }
+  child.on('exit', onChildExit).on('error', onChildError).on('close', onChildClose)
   // Hosted launches publish their pid only once the agent host starts them.
   void awaitProviderChildSpawn(child).then(() => {
     // A chat running Orca's copy holds that release until it exits.
@@ -297,7 +307,8 @@ export function spawnManagedProviderProcess(
     get spawnAbsence() {
       return spawnAbsence()
     },
-    stderrTail: () => stderrTail,
+    stderrTail: () => stderr.read(),
+    detachStderr,
     get lastCloseResult() {
       return lastCloseResult
     },
@@ -315,20 +326,4 @@ export function spawnManagedProviderProcess(
       return known ? Promise.resolve(known) : close(tree, closeOptions)
     }
   }
-}
-
-/** A premature data listener would drain stdout before a late reader can subscribe. */
-function observeReaderOutput(
-  stdout: Pick<NodeJS.ReadableStream, 'on' | 'removeListener'>,
-  onOutput: () => void
-): void {
-  const onSubscribe = (event: string | symbol): void => {
-    if (event !== 'data' && event !== 'readable') {
-      return
-    }
-    stdout.removeListener('newListener', onSubscribe)
-    // newListener fires before registration; attach after the reader via a microtask.
-    queueMicrotask(() => stdout.on('data', onOutput))
-  }
-  stdout.on('newListener', onSubscribe)
 }

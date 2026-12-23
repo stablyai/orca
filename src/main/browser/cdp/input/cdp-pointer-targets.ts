@@ -1,12 +1,14 @@
 import type { WebContents } from 'electron'
 import type { BrowserMouseModifier } from '../../../../shared/rpc-contract/browser/browser-params'
+import {
+  BROWSER_MOUSE_BUTTONS,
+  type BrowserMouseButton
+} from '../../../../shared/browser/browser-mouse-buttons'
 export type { BrowserMouseModifier }
 
 type CdpMouseButton = 'left' | 'middle' | 'right'
 
-const CDP_POINTER_BUTTON_ORDER = ['left', 'right', 'middle', 'back', 'forward'] as const
-
-export type CdpPointerButton = (typeof CDP_POINTER_BUTTON_ORDER)[number]
+export type CdpPointerButton = BrowserMouseButton
 
 const CDP_POINTER_BUTTON_MASKS = {
   left: 1,
@@ -36,7 +38,7 @@ export function cdpPointerButtonMask(button: CdpPointerButton): number {
 }
 
 export function cdpPointerButtonFromMask(buttons: number): CdpPointerButton | 'none' {
-  for (const button of CDP_POINTER_BUTTON_ORDER) {
+  for (const button of BROWSER_MOUSE_BUTTONS) {
     if ((buttons & CDP_POINTER_BUTTON_MASKS[button]) !== 0) {
       return button
     }
@@ -177,6 +179,8 @@ export function mobileTouchClickExpression(
       const clickY = clamp(inputY, rect.top + 1, rect.bottom - 1);
       const score = Math.hypot(clickX - inputX, clickY - inputY) + Math.hypot(dx, dy) * 0.25;
       if (!best || score < best.score) best = { score, x: clickX, y: clickY, target };
+      // Exact direct hit at [0, 0] has score 0 and cannot be beaten by any ring offset.
+      if (score === 0) break;
     }
     if (best && allowDomActivation && dispatchClick(best.target, best.x, best.y)) {
       return { x: best.x, y: best.y, adjusted: true, handled: true };
