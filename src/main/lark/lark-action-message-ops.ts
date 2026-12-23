@@ -168,12 +168,12 @@ export async function handleLarkEdit(
     const { client, existing } = owned
     const place = { chatId: existing.chatId ?? owned.dest.chatId }
     const text = await larkMentionText(client, place, rawText)
+    const card = await buildAnswerCard(text)
     const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
     if (aborted) {
       return aborted
     }
     if (existing.msgType === 'interactive') {
-      const card = buildAnswerCard(text)
       if (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
         return {
           ok: false,

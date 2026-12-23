@@ -6,7 +6,8 @@ import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/j
 import type { BotGroupTurn } from '../../../src/shared/bots/bot-group'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
-import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import type { MobileBotGroupSession } from './MobileBotGroupReader'
 
 vi.mock('react-native', () => ({
   View: 'View',

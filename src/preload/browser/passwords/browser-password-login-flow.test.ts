@@ -262,31 +262,62 @@ describe('browser password login detection invariants', () => {
     expect(offeredCreds()).toEqual([null, 'good-4'])
   })
 
-  it('preserves cross-document form-return checks for unnamed forms and password->username reloads', async () => {
+  it('preserves form-return checks across changed action paths, unnamed forms, and password->username reloads', async () => {
     const app = document.body.appendChild(document.createElement('div'))
     const summary = (
       kind: BrowserPasswordFormSummary['kind'],
       usernameFieldName: string | null,
+      passwordFieldName: string | null,
       action: string | null
     ): BrowserPasswordFormSummary => ({
       formSignature: 'next',
       kind,
       usernameFieldName,
-      passwordFieldName: null,
+      passwordFieldName,
       action
     })
 
     app.innerHTML = `<form action="https://app.example.com/auth"><input type="password" name="password"><button type="submit">Sign in</button></form>`
     fillAndSubmit(app.querySelector('form')!, null, 'bad-step2')
     crossDocNavigate(activeTracker!, [
-      summary('username-only', 'email', 'https://app.example.com/auth')
+      summary('username-only', 'email', null, 'https://app.example.com/auth')
     ])
     await vi.advanceTimersByTimeAsync(3500)
     expect(offers).toEqual([])
 
+    const loginHtml = (action: string) =>
+      `<form action="${action}"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`
+    app.innerHTML = loginHtml('https://app.example.com/login')
+    fillAndSubmit(app.querySelector('form')!, 'alice@example.com', 'bad-path-retry')
+    crossDocNavigate(activeTracker!, [
+      summary('login', 'email', 'password', 'https://app.example.com/login/retry')
+    ])
+    await vi.advanceTimersByTimeAsync(3500)
+    expect(offers).toEqual([])
+
+    // Same-document spinner retry whose remounted form posts to a rotated action path.
+    app.innerHTML = loginHtml('https://app.example.com/auth/attempt-1')
+    fillAndSubmit(app.querySelector('form')!, 'alice@example.com', 'bad-spa-path')
+    app.textContent = 'Signing in…'
+    await vi.advanceTimersByTimeAsync(1000)
+    app.innerHTML = loginHtml('https://app.example.com/auth/attempt-2')
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(offers).toEqual([])
+
+    // Genuine login that lands on a password-change form still offers to save.
+    app.innerHTML = loginHtml('https://app.example.com/login')
+    fillAndSubmit(app.querySelector('form')!, 'alice@example.com', 'good-login')
+    crossDocNavigate(activeTracker!, [
+      summary('change', 'email', 'password', 'https://app.example.com/settings/password')
+    ])
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(offeredCreds()).toEqual(['alice@example.com', 'good-login'])
+
+    activeOffer = null
+    offers = []
     const unnamed = renderLogin(app, 'unnamed')
     fillAndSubmit(unnamed, 'alice@example.com', 'bad-post')
-    crossDocNavigate(activeTracker!, [summary('login', null, null)])
+    crossDocNavigate(activeTracker!, [summary('login', null, null, null)])
     await vi.advanceTimersByTimeAsync(3500)
     expect(offers).toEqual([])
 

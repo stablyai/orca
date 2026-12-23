@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, memo, useMemo, useState } from 'react'
 import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -26,7 +26,7 @@ const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityA
  * its newest bot would and opens in place, its bots indented under a thin line. A search shows one
  * flat list.
  */
-export function MobileHomeBotsList(props: {
+export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   rows: readonly HomeBotRow[]
   listedRows: readonly HomeBotRow[]
   folders: readonly HomeBotFolder[]
@@ -44,14 +44,28 @@ export function MobileHomeBotsList(props: {
   const t = useMobileTranslation()
   const { rows, listedRows, folders, asks, narrowed } = props
   const arranged = useMemo(() => {
-    const asking = [...asks.keys()].flatMap((key) => listedRows.filter((row) => row.key === key))
-    const rest = listedRows.filter((row) => !asks.has(row.key))
+    const askingByKey = new Map<string, HomeBotRow>()
+    const rest: HomeBotRow[] = []
+    for (const row of listedRows) {
+      if (asks.has(row.key)) {
+        askingByKey.set(row.key, row)
+      } else {
+        rest.push(row)
+      }
+    }
+    const asking: HomeBotRow[] = []
+    for (const key of asks.keys()) {
+      const row = askingByKey.get(key)
+      if (row) {
+        asking.push(row)
+      }
+    }
     const { loose, folders: filed } = arrangeByFolders(
       rest,
       { folders: [...folders] },
       (row) => row.key
     )
-    const hostLabels = new Map(folders.map((folder) => [folder.id, folder.hostLabel]))
+    const foldersById = new Map(folders.map((folder) => [folder.id, folder]))
     const names = new Map<string, number>()
     for (const { name } of filed) {
       names.set(name, (names.get(name) ?? 0) + 1)
@@ -60,19 +74,20 @@ export function MobileHomeBotsList(props: {
       ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
       ...filed.map((folder): Entry => {
         const members = [...folder.rows].sort(newestFirst)
-        const source = folders.find((each) => each.id === folder.id)
+        const source = foldersById.get(folder.id)
+        const hostLabel = source?.hostLabel ?? ''
         return {
           kind: 'folder',
           at: members[0]?.activityAt ?? 0,
           folder: {
             ...folder,
             keys: source?.keys ?? [],
-            hostLabel: source?.hostLabel ?? '',
+            hostLabel,
             rows: members,
             // Two desktops' folders with one name say whose each is.
             title:
-              (names.get(folder.name) ?? 0) > 1 && hostLabels.get(folder.id)
-                ? `${folder.name} · ${hostLabels.get(folder.id)}`
+              (names.get(folder.name) ?? 0) > 1 && hostLabel
+                ? `${folder.name} · ${hostLabel}`
                 : folder.name
           }
         }
@@ -96,12 +111,10 @@ export function MobileHomeBotsList(props: {
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   // Seed once per folder so a refresh cannot change the phone's disclosure state.
   let seeded: Map<string, boolean> | undefined
-  for (const { folder } of arranged.entries.flatMap((entry) =>
-    entry.kind === 'folder' ? [entry] : []
-  )) {
-    if (!folds.has(folder.id)) {
+  for (const entry of arranged.entries) {
+    if (entry.kind === 'folder' && !folds.has(entry.folder.id)) {
       seeded ??= new Map(folds)
-      seeded.set(folder.id, folder.folded)
+      seeded.set(entry.folder.id, entry.folder.folded)
     }
   }
   if (seeded) {
@@ -183,4 +196,4 @@ export function MobileHomeBotsList(props: {
       })}
     </>
   )
-}
+})

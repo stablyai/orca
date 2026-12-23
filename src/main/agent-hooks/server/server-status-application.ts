@@ -298,11 +298,12 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     }
   }
 
-  /** Sequence every ingress with runtime provenance, including hook/OSC precedence. */
+  /** Sequence every ingress with runtime provenance; `evidence` is what arrived when the row keeps another origin. */
   protected stampObservation(
     payload: AgentHookEventPayload,
     origin: AgentStatusObservationOrigin,
-    observedAt: number
+    observedAt: number,
+    evidence = origin
   ): AgentStatusObservation {
     return this.observations.observe(payload.paneKey, {
       origin,
@@ -314,7 +315,7 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
       kind: payload.providerSessionOnly
         ? 'identity-only'
         : // Replay and OSC restate status rather than establish a fresh transition.
-          payload.isReplay === true || origin === 'osc'
+          payload.isReplay === true || evidence === 'osc'
           ? 'snapshot'
           : 'transition'
     })

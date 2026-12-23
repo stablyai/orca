@@ -20,6 +20,7 @@ import {
   resolveAvailableBunAotBinary,
   resolveBunAotTarget
 } from './bun-aot-runtime-download'
+import { clearStagedBunAotHelperFailures } from './bun-aot-staged-rollout'
 
 export {
   bunAotRuntimeBundledPath,
@@ -176,7 +177,10 @@ export class BunAotRuntimeManager {
   }
 
   async clearFailureCircuitBreaker(): Promise<void> {
-    await clearBunAotDisabledAfterFailureMarker(this.userDataPath, this.appVersion)
+    await Promise.all([
+      clearBunAotDisabledAfterFailureMarker(this.userDataPath, this.appVersion),
+      clearStagedBunAotHelperFailures(this.userDataPath, this.appVersion)
+    ])
     this.options?.onCircuitBreakerCleared?.()
   }
 
@@ -240,6 +244,7 @@ export class BunAotRuntimeManager {
       await runManagedBunAotDownload({
         url: bunAotRuntimeDownloadUrl(this.appVersion, target.platform, target.arch),
         installPath: bunAotRuntimeInstallPath(this.userDataPath, this.appVersion),
+        platform: target.platform,
         signal: controller.signal,
         stallTimeoutMs: BUN_AOT_STALL_TIMEOUT_MS,
         progressIntervalMs: PROGRESS_BROADCAST_INTERVAL_MS,

@@ -11,18 +11,17 @@ import {
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../shared/bot-types'
+import { foundAsMember, type BotPeopleFound } from '../../../../shared/bots/bot-people-found'
 import { memberSearchText } from '../../../../shared/bots/bot-member-search-text'
 import { BotMemberAvatar, BotOwnerAvatar } from './bot-connector-people'
-import type { BotWhoCanAskFound, BotWhoCanAskService } from './BotWhoCanAskList'
+import type { BotWhoCanAskService } from './BotWhoCanAskList'
 
 const SEARCH_DEBOUNCE_MS = 250
 
 type Search =
   | { status: 'loading' }
-  | { status: 'ready'; found: BotWhoCanAskFound }
+  | { status: 'ready'; found: BotPeopleFound }
   | { status: 'failed'; error: string }
-
-type Found = BotWhoCanAskFound['members'][number]
 
 /** One connector's people for `query`, debounced; the Share dialog's Add field searches with it too. */
 export function useMemberSearch(
@@ -56,18 +55,6 @@ export function useMemberSearch(
 
 const matches = (name: string, needle: string): boolean =>
   needle === '' || name.toLowerCase().includes(needle)
-
-// Saved as the chips draw it: a found person's picture is kept, their handle isn't; an app,
-// Discord role, or Feishu/Lark group is marked so, so it draws as one.
-export const asMember = (found: Found, service: Pick<BotWhoCanAskService, 'stamp'>): BotMember => ({
-  id: found.id,
-  name: found.name,
-  ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}),
-  ...(found.app ? { kind: 'app' as const } : {}),
-  ...(found.role ? { kind: 'role' as const } : {}),
-  ...(found.group ? { kind: 'group' as const } : {}),
-  ...service.stamp
-})
 
 function PersonLabel({ name, handle }: { name: string; handle?: string }): React.JSX.Element {
   return (
@@ -190,18 +177,20 @@ export function BotWhoCanAskPicker({
     <>
       {addableRoles.length > 0 && service.rolesHeading ? (
         <CommandGroup heading={service.rolesHeading}>
-          {addableRoles.map((role) => pickRow(asMember(role, service), role.handle, role.color))}
+          {addableRoles.map((role) =>
+            pickRow(foundAsMember(role, service.stamp), role.handle, role.color)
+          )}
         </CommandGroup>
       ) : null}
       {addableGroups.length > 0 && service.groupsHeading ? (
         <CommandGroup heading={service.groupsHeading}>
-          {addableGroups.map((group) => pickRow(asMember(group, service), group.handle))}
+          {addableGroups.map((group) => pickRow(foundAsMember(group, service.stamp), group.handle))}
         </CommandGroup>
       ) : null}
       {addablePeople.length > 0 ? (
         <CommandGroup heading={service.peopleHeading}>
           {addablePeople.map((person) =>
-            pickRow(asMember(person, service), person.handle, person.color)
+            pickRow(foundAsMember(person, service.stamp), person.handle, person.color)
           )}
         </CommandGroup>
       ) : null}
