@@ -8,6 +8,7 @@ import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
@@ -76,14 +77,21 @@ export function resolveEnvironmentHomeSkillsRoot(
   return agentHome ? join(agentHome, 'skills') : null
 }
 
+// Pi and Prime Agent expand a leading `~` themselves; Copilot and Droid read it as a relative path.
 const HOME_SKILL_ENV_OVERRIDES: Readonly<
-  Partial<Record<AgentType, { variable: string; subSegments: readonly string[] }>>
+  Partial<
+    Record<AgentType, { variable: string; subSegments: readonly string[]; expandsHome?: true }>
+  >
 > = {
   copilot: { variable: 'COPILOT_HOME', subSegments: ['skills'] },
   droid: { variable: 'FACTORY_HOME_OVERRIDE', subSegments: ['.factory', 'skills'] },
   dsh: { variable: 'DSH_HOME', subSegments: ['skills'] },
-  pi: { variable: 'PI_CODING_AGENT_DIR', subSegments: ['skills'] },
-  'prime-agent': { variable: 'PRIME_AGENT_CODING_AGENT_DIR', subSegments: ['skills'] }
+  pi: { variable: 'PI_CODING_AGENT_DIR', subSegments: ['skills'], expandsHome: true },
+  'prime-agent': {
+    variable: 'PRIME_AGENT_CODING_AGENT_DIR',
+    subSegments: ['skills'],
+    expandsHome: true
+  }
 }
 
 /** Resolve an agent's own home skill folder, honoring its host env override when valid. */
@@ -94,7 +102,10 @@ export function resolveHomeSkillFolderRoot(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   const override = HOME_SKILL_ENV_OVERRIDES[owner]
-  const relocated = override ? normalizedRoot(env[override.variable]) : null
+  const value = override ? env[override.variable]?.trim() : undefined
+  const relocated = normalizedRoot(
+    value && override?.expandsHome ? expandLeadingHomePath(value, homeDir) : value
+  )
   return relocated && override
     ? join(relocated, ...override.subSegments)
     : join(homeDir, ...defaultSegments)

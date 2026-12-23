@@ -44,4 +44,20 @@ describe('Home skill folder environment overrides', () => {
     expect(pathOf('home-pi')).toBe(join(homeDir, '.pi', 'agent', 'skills'))
     expect(pathOf('home-prime-agent')).toBe(join(homeDir, '.prime', 'agent', 'skills'))
   })
+
+  it('expands a leading ~ only for the agents that expand it themselves', () => {
+    const homeDir = join(tmpdir(), 'home-tilde-test')
+    vi.stubEnv('COPILOT_HOME', '~/moved')
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', '~/moved')
+    vi.stubEnv('PI_CODING_AGENT_DIR', '~/moved-pi')
+    vi.stubEnv('PRIME_AGENT_CODING_AGENT_DIR', '~/moved-prime')
+
+    const sources = buildSkillDiscoverySources({ homeDir, includeCwd: false })
+    const pathOf = (id: string) => sources.find((source) => source.id === id)?.path
+
+    expect(pathOf('home-copilot')).toBe(join(homeDir, '.copilot', 'skills'))
+    expect(pathOf('home-droid')).toBe(join(homeDir, '.factory', 'skills'))
+    expect(pathOf('home-pi')).toBe(join(homeDir, 'moved-pi', 'skills'))
+    expect(pathOf('home-prime-agent')).toBe(join(homeDir, 'moved-prime', 'skills'))
+  })
 })
