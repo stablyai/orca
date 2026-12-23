@@ -146,7 +146,7 @@ YAML shared paths normalize backslashes to `/`, remove a leading `./` and traili
 Use **one entry per line**. Blank lines and lines starting with `#` are ignored; inline comments are not stripped. Only existing, gitignored entries are copied.
 
 - **Literal paths** are lines without `*`, `?`, or a leading `!`. They are anchored to the repository root, so `.env` means only the root `.env`. Backslashes, a leading `./`, and trailing `/` are normalized and duplicates are removed. Use relative paths without traversal or `.git`.
-- **Patterns** are all other lines. Git matches them with its own `.gitignore` rules: `**/.envrc` matches at any depth, a leading `/` anchors to the root, a trailing `/` matches only directories, and `!` excludes what an earlier pattern matched. Use `/` as the separator. `!` does not remove a literal path.
+- **Patterns** are all other lines. Git matches them with its own `.gitignore` rules: `**/.envrc` matches at any depth, a leading `/` anchors to the root, a trailing `/` matches only directories, and `!` excludes what an earlier pattern matched. Use `/` as the separator. As in `.gitignore`, `!` cannot exclude a file inside a directory that already matched, so write `cache/*` rather than `cache/` before `!cache/secret.json`. `!` does not remove a literal path.
 
 Orca searches inside `node_modules/` or a gitignored directory only when a pattern spells out that directory's name. `**/.envrc` therefore does not look inside `node_modules/`, while `**/generated-src/jooq/**` does look inside `generated-src/`. A directory that contains another worktree is never copied by a pattern.
 

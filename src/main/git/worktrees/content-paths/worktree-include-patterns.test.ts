@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -78,9 +78,23 @@ it('keeps literal lines anchored to the repo root when patterns are present', as
   ])
 })
 
+it('copies the rest of a matched folder when a literal line names a file inside it', async () => {
+  write('.agent/deep/one.json')
+  write('.agent/deep/two.json')
+  expect(await resolveLines('.agent/deep/one.json', '**/.agent*/')).toEqual([
+    '.agent/deep/one.json',
+    '.agent/deep/two.json',
+    '.agent/settings.json'
+  ])
+})
+
 it('never copies a folder that holds another worktree', async () => {
   git('worktree', 'add', '-q', join(repo, '.agent/worktrees/one'), '-b', 'one')
   write('.agent/worktrees/one/.envrc')
   expect(await resolveLines('.agent/**')).toEqual(['.agent/settings.json'])
   expect(await resolveLines('.agent*')).toEqual([])
+  // Junctions need no privilege on Windows, and a copy would follow either kind of link.
+  symlinkSync(join(repo, '.agent/worktrees/one'), join(repo, 'one.log'), 'junction')
+  symlinkSync(join(repo, 'node_modules'), join(repo, 'dangling.log'), 'junction')
+  expect(await resolveLines('*.log')).toEqual(['dangling.log', 'debug.log', 'keep-out.log'])
 })

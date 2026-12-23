@@ -1,4 +1,4 @@
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat, readdir, readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -120,7 +120,10 @@ async function resolvePatterns(
   }
   try {
     const matches = await findWorktreeIncludePatternPaths(repoPath, patterns, options)
-    const copyable = matches.filter(isSafeIncludePath).sort()
+    const copyable = matches
+      // The copier trims names, which would point it at a different file.
+      .filter((path) => isSafeIncludePath(path) && path === path.trim())
+      .sort()
     if (copyable.length > WORKTREE_INCLUDE_MAX_PATTERN_MATCHES) {
       console.warn(
         `[worktree-include] ${WORKTREE_INCLUDE_FILE} patterns match ${copyable.length} paths; copying the first ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES}`
@@ -132,6 +135,25 @@ async function resolvePatterns(
     console.warn(`[worktree-include] Failed to match ${WORKTREE_INCLUDE_FILE} patterns:`, error)
     return []
   }
+}
+
+/** The copier skips a folder that already exists, so one holding a literal entry is listed by its contents. */
+async function expandAroundLiterals(
+  repoPath: string,
+  path: string,
+  literals: ReadonlySet<string>
+): Promise<string[]> {
+  if (literals.has(path)) {
+    return []
+  }
+  if (![...literals].some((literal) => literal.startsWith(`${path}/`))) {
+    return [path]
+  }
+  const children = await readdir(join(repoPath, path))
+  const expanded = await Promise.all(
+    children.sort().map((name) => expandAroundLiterals(repoPath, `${path}/${name}`, literals))
+  )
+  return expanded.flat()
 }
 
 /** Copy only existing, gitignored paths; failures return [] so inclusion cannot block creation. */
@@ -151,7 +173,16 @@ export async function resolveWorktreeIncludePaths(
       resolvePatterns(repoPath, patterns, options)
     ])
     // Literal entries go first so a broad pattern cannot use up their copy budget.
-    return [...new Set([...literalPaths, ...patternPaths])]
+    if (literalPaths.length === 0) {
+      return patternPaths
+    }
+    const literalSet = new Set(literalPaths)
+    const expanded = await mapWithConcurrency(
+      patternPaths,
+      WORKTREE_INCLUDE_PATH_STAT_CONCURRENCY,
+      (path) => expandAroundLiterals(repoPath, path, literalSet)
+    )
+    return [...literalPaths, ...expanded.flat()]
   } catch (error) {
     console.warn(`[worktree-include] Failed to resolve ${WORKTREE_INCLUDE_FILE} paths:`, error)
     return []

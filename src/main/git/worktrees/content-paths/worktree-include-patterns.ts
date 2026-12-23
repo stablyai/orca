@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs/promises'
-import { isAbsolute, relative, sep } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -11,6 +12,7 @@ import { supportsGitHookRun } from '../creation/git-hook-run-support'
 const LIST_TIMEOUT_MS = 30_000
 // Windows caps a whole command line at 32,767 characters.
 const MAX_ARGUMENT_CHARS = 24_000
+const REALPATH_CONCURRENCY = 32
 const NODE_MODULES = 'node_modules'
 
 type IgnoredEntry = { path: string; isDirectory: boolean }
@@ -98,35 +100,33 @@ function intersect(
   ]
 }
 
+function isInside(folder: string, path: string): boolean {
+  const fromFolder = relative(folder, path)
+  return fromFolder !== '..' && !fromFolder.startsWith(`..${sep}`) && !isAbsolute(fromFolder)
+}
+
 /** Copying a linked worktree would leave two checkouts claiming one registration. */
 async function withoutLinkedWorktrees(
   repoPath: string,
   entries: readonly IgnoredEntry[]
 ): Promise<IgnoredEntry[]> {
-  if (!entries.some((entry) => entry.isDirectory)) {
-    return [...entries]
-  }
   const root = await realpath(repoPath)
   const worktrees = await Promise.all(
-    (await listLinkedWorktreePaths(repoPath)).map(async (worktreePath) =>
-      relative(root, await realpath(worktreePath).catch(() => worktreePath))
-        .split(sep)
-        .join('/')
-    )
+    (await listLinkedWorktreePaths(repoPath)).map((path) => realpath(path).catch(() => path))
   )
-  const nested = worktrees.filter(
-    (path) => path && path !== '..' && !path.startsWith('../') && !isAbsolute(path)
-  )
-  return entries.filter(({ path }) => {
-    const holdsWorktree = nested.some(
-      (worktree) =>
-        worktree === path || worktree.startsWith(`${path}/`) || path.startsWith(`${worktree}/`)
-    )
+  const allowed = await mapWithConcurrency(entries, REALPATH_CONCURRENCY, async (entry) => {
+    const path = join(root, entry.path)
+    // Copies follow a top-level link, so its target counts; the repo itself is a checkout too.
+    const target = await realpath(path).catch(() => path)
+    const holdsWorktree =
+      [root, ...worktrees].some((worktree) => isInside(target, worktree)) ||
+      worktrees.some((worktree) => isInside(worktree, path))
     if (holdsWorktree) {
-      console.warn(`[worktree-include] Skipping "${path}": it contains another worktree`)
+      console.warn(`[worktree-include] Skipping "${entry.path}": it contains another worktree`)
     }
     return !holdsWorktree
   })
+  return entries.filter((_, index) => allowed[index])
 }
 
 /** Gitignored paths matching .gitignore-style patterns; git does the matching so the rules are exactly its own. */
