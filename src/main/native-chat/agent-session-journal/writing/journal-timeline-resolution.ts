@@ -1,3 +1,4 @@
+import { resolveCodexHelperTool } from '../../../codex/structured/journal/codex-kept-tool'
 import { isDeepStrictEqual } from 'node:util'
 import {
   agentJournalItemKey,
@@ -53,6 +54,7 @@ type TimelineItemResolution =
       change: 'open' | 'update' | 'close'
       keepsSavedCall?: true
     }
+  | { kind: 'codex-kept-tool'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only over its own row still there: a late addition that a rewind since may have cut. */
   | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
@@ -155,6 +157,8 @@ function resolveTimelineItem(
   reservedBytes: number
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
+    case 'codex-kept-tool':
+      return resolveCodexHelperTool(view, resolution)
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
     case 'literal-if-present':

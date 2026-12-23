@@ -12,12 +12,13 @@ export function writeMcpAppRow(
   sink: StructuredAgentSessionEventSink,
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
-  options: StructuredAgentSessionItemAppendOptions
+  options: StructuredAgentSessionItemAppendOptions,
+  kind: 'literal-if-present' | 'codex-kept-tool' = 'literal-if-present'
 ): void {
   if (sink.tryReviseResolvedItemAndPublish) {
     sink.tryReviseResolvedItemAndPublish(
       estimateStructuredAgentSessionItemBytes(identity, body),
-      { kind: 'literal-if-present', identity, body },
+      { kind, identity, body },
       options
     )
     return

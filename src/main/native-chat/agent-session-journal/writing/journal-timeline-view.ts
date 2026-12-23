@@ -17,7 +17,8 @@ import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session
 /** Named selections a timeline resolution reads at its write position; never the whole chat. */
 export type JournalTimelineView = {
   item(itemId: string): AgentJournalRenderItem | null
-  itemBody(itemId: string): AgentJournalItemBody | null
+  /** Preview reads tool and diff digests without loading output blobs or text tails. */
+  itemBody(itemId: string, output?: 'preview'): AgentJournalItemBody | null
   hasVisibleProviderItemKey(key: string): boolean
   /** The most recently written turn row. */
   newestTurn(): AgentJournalRenderItem | null

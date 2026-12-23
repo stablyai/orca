@@ -112,6 +112,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   input: unknown
   /** Provider-supplied identity within this item stream; optional for mixed-version peers. */
   callId?: string
+  /** A helper's live key omits its own turn, and Codex can reuse the call ID. */
+  codexHelperTurnId?: string
   state: AgentJournalToolCallState
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */

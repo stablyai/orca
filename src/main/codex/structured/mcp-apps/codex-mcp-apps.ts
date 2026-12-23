@@ -15,6 +15,7 @@ import {
   isRecord,
   type CodexMcpRequest
 } from '../session-lifecycle/codex-mcp-server-status'
+import type { JournalStepOutcome } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 
 // Codex asks no one before an app-server tool call; the person may take a while to confirm.
@@ -78,6 +79,11 @@ function readResource(request: CodexMcpRequest, threadId: string, server: string
   )
 }
 
+function appResourceUri(item: CodexThreadItem) {
+  const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
+  return readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
+}
+
 /** Snapshots the app a completed MCP tool call rendered; any failure leaves the plain tool row. */
 export class CodexMcpAppCapture {
   // One capture at a time, so a burst of results holds one document in memory, not one each.
@@ -85,6 +91,23 @@ export class CodexMcpAppCapture {
   private queued = 0
 
   constructor(private readonly request: () => CodexMcpRequest | null) {}
+
+  /** A newer live write can arrive before the journal acknowledges the snapshot. */
+  afterSnapshot(threadId: string, item: CodexThreadItem, capture: () => void) {
+    if (item.type !== 'mcpToolCall' || item.status !== 'completed' || !appResourceUri(item)) {
+      return undefined
+    }
+    const key = JSON.stringify([threadId, item.id])
+    const previous = rowWriters.get(key)
+    return (result: JournalStepOutcome) => {
+      if (
+        rowWriters.get(key) === previous &&
+        (result.kind === 'committed' || result.reason === 'item-settled')
+      ) {
+        capture()
+      }
+    }
+  }
 
   /** Called for each live write of an item's row; a completed MCP App call captures its app, and
    *  `attach` adds it to the row unless a later write has claimed that row since. */
@@ -98,8 +121,7 @@ export class CodexMcpAppCapture {
     const writer = {}
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
-    const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
-    const resourceUri = readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
+    const resourceUri = appResourceUri(item)
     const { server, tool } = item
     if (
       !request ||

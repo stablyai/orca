@@ -9,6 +9,7 @@ import {
 } from './journal-domain-item-normalization'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
 import { assertJournalDomainItemAuthority } from './journal-domain-item'
+import { journalItemOutputPreview } from './journal-stored-output'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 
 /** Typed named selections used only during the owning synchronous writer command. */
@@ -21,14 +22,18 @@ export function journalDomainTimelineReads(
   const prefix = [target.sessionId, target.epoch] as const
   const decode = (row: Record<string, unknown> | undefined): AgentJournalRenderItem | null =>
     row ? readJournalStoredItem(db, prefix, row.payload_json) : null
-  const item = (key: string) =>
-    decode(
-      db
-        .prepare(`SELECT payload_json FROM journal_items
+  const item = (key: string, output?: 'preview') => {
+    const row = db
+      .prepare(`SELECT payload_json FROM journal_items
     WHERE session_id=? AND epoch=? AND hidden=0 AND item_id=COALESCE((SELECT item_id FROM journal_item_aliases
       WHERE session_id=? AND epoch=? AND provider_item_id=?),?)`)
-        .get(...prefix, ...prefix, key, key)
-    )
+      .get(...prefix, ...prefix, key, key)
+    if (!row || output !== 'preview') {
+      return decode(row)
+    }
+    const stored: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
+    return journalItemOutputPreview(stored)
+  }
   function* withKeyPrefix(keyPrefix: string) {
     let after: string | null = null
     const matching: Record<string, unknown>[] = []
@@ -75,7 +80,7 @@ export function journalDomainTimelineReads(
   }
   return {
     item,
-    itemBody: (key) => item(key)?.body ?? null,
+    itemBody: (key, output) => item(key, output)?.body ?? null,
     hasVisibleProviderItemKey: (key) => {
       if (itemFence === undefined) {
         throw new Error('journal warning selection omitted its writer fence')
