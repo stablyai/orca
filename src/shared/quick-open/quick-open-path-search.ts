@@ -1,7 +1,7 @@
 import {
   filenameContainsSeparatorVariant,
   matchQuickOpenSeparatorAlternatives,
-  separatorEquivalentPrefixEnd
+  filenamePrefixBonus
 } from './quick-open-separator-match'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 import {
@@ -237,6 +237,17 @@ function scoreQuickOpenTerms(
             : matchQuickOpenSeparatorAlternatives(term, file.lowerPath, boundaries))
       }
       termScore = fallback === null ? null : fallback + 10
+    } else if (
+      termScore !== null &&
+      withoutSeparators !== undefined &&
+      !file.lowerFilename.includes(term)
+    ) {
+      // Why: a folder matching `quick-open` literally must not hide the filename `QuickOpen.tsx`'s bonus.
+      const filenameStart = file.lowerPath.lastIndexOf('/', file.lowerPath.length - 2) + 1
+      const filenameMatch = fuzzyMatchIndexedFile(term, file, withoutSeparators, filenameStart)
+      if (filenameMatch !== null) {
+        termScore = Math.min(termScore, filenameMatch + 10)
+      }
     }
     if (termScore === null) {
       return null
@@ -328,27 +339,4 @@ function fuzzyMatchIndexedFile(
     score -= filenamePrefixBonus(file.lowerFilename, query, queryWithoutSeparators)
   }
   return score
-}
-
-/**
- * An exact filename or `query.ext` scores 100, any other filename prefix 50. The name starts after
- * one leading `.` unless the query starts with one, so `env` is exact for `.env`.
- */
-function filenamePrefixBonus(
-  filename: string,
-  query: string,
-  queryWithoutSeparators: string | undefined
-): number {
-  const nameStart = filename.charCodeAt(0) === 46 && query.charCodeAt(0) !== 46 ? 1 : 0
-  let prefixEnd = -1
-  if (queryWithoutSeparators === undefined) {
-    prefixEnd = filename.startsWith(query, nameStart) ? nameStart + query.length : -1
-  } else if (queryWithoutSeparators !== '') {
-    // A separator-only query gets no bonus, so literal separators rank above their substitutes.
-    prefixEnd = separatorEquivalentPrefixEnd(filename, queryWithoutSeparators, nameStart)
-  }
-  if (prefixEnd === -1) {
-    return 0
-  }
-  return prefixEnd === filename.length || filename.lastIndexOf('.') === prefixEnd ? 100 : 50
 }
