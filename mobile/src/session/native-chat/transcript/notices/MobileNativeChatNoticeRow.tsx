@@ -57,6 +57,7 @@ import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatBotNotice, mobileNativeChatIsBotNotice } from './MobileNativeChatBotNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
+import { nativeChatVoiceTranscriptSpeaker } from '../../../../../../src/shared/native-chat/native-chat-voice-transcript'
 import { MobileNativeChatSessionDivider } from './MobileNativeChatSessionDivider'
 import { mobileNativeChatSessionContinuation } from './mobile-native-chat-boundary-notice'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
@@ -128,6 +129,18 @@ export function MobileNativeChatNoticeRow({
   }
   if (mobileNativeChatIsBotNotice(notice)) {
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
+  }
+  const speaker = nativeChatVoiceTranscriptSpeaker(notice.presentation)
+  if (speaker) {
+    const label =
+      speaker === 'user'
+        ? t('chat.liveVoice.transcriptYou', 'You, by voice')
+        : t('chat.liveVoice.transcriptVoice', 'Codex voice')
+    return (
+      <MobileNativeChatQuietNotice
+        {...quiet}
+      >{`${label}: ${notice.text}`}</MobileNativeChatQuietNotice>
+    )
   }
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)

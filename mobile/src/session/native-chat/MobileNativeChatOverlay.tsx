@@ -38,6 +38,8 @@ import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-hos
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { MobileLiveVoiceControls } from './live-voice/MobileLiveVoiceControls'
+import { useMobileLiveVoice } from './live-voice/use-mobile-live-voice'
 
 export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
@@ -53,6 +55,7 @@ export type MobileNativeChatOverlayProps = {
   onOpenFile: (pathText: string, cwd?: string) => void
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
+  allowLiveVoice?: boolean
   onMicPress: (() => void) | undefined
   micActive: boolean
   micStarting: boolean
@@ -95,10 +98,11 @@ export function MobileNativeChatOverlayContent({
   onOpenFile,
   images,
   structuredComposer = null,
-  onMicPress,
+  onMicPress: dictationPress,
   micActive,
   micStarting,
   micProcessing,
+  allowLiveVoice = false,
   dictationMode,
   onMicPressIn,
   onMicPressOut,
@@ -120,6 +124,18 @@ export function MobileNativeChatOverlayContent({
 }: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
+  const structuredDraft = controller.nativeChatStructured && controller.chatDraftKey
+  const voice = useMobileLiveVoice({
+    client: imageSource?.client ?? null,
+    sessionId: allowLiveVoice && structuredDraft ? sessionId : null,
+    scopeKey: sendSurfaceId,
+    connection: connState,
+    dictating: micActive || micStarting || micProcessing
+  })
+  const liveVoiceControls = (
+    <MobileLiveVoiceControls voice={voice} setComposerText={controller.setChatComposerText} />
+  )
+  const onMicPress = voice?.active ? undefined : dictationPress
   const fullContent = useMobileNativeChatMessageDetail(
     session.messages,
     controller.nativeChatItemSource
@@ -368,6 +384,7 @@ export function MobileNativeChatOverlayContent({
                       contextUsage={controller.nativeChatContextUsage}
                       promptSuggestion={controller.nativeChatPromptSuggestion}
                       structuredComposer={structuredComposer}
+                      liveVoiceControls={liveVoiceControls}
                       keyboardInset={keyboardInset}
                     />
                   </MobileNativeChatNoticeContext.Provider>

@@ -17,7 +17,7 @@ import type {
   NativeChatLiveTurnIndicator,
   NativeChatSettledTurns
 } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
@@ -103,5 +103,6 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     askRequiresTerminal?: boolean
     promptKey?: string | null
     onOpenFile?: (relativePath: string) => void
+    liveVoiceControls?: ReactNode
     keyboardInset?: number
   }

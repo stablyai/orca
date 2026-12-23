@@ -1,8 +1,8 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Autorisez Orca à utiliser l'appareil photo pour scanner des QR codes.",
+    "NSCameraUsageDescription": "Orca utilise la caméra pour scanner les codes QR et prendre des photos pendant les appels vocaux. Les photos envoyées vont à OpenAI.",
     "NSLocalNetworkUsageDescription": "Orca se connecte à l'application sur votre ordinateur via votre LAN.",
-    "NSMicrophoneUsageDescription": "Autorisez Orca à utiliser votre micro pour la dictée vocale, transcrite sur ce téléphone ou sur votre ordinateur associé.",
+    "NSMicrophoneUsageDescription": "Orca utilise votre micro pour la dictée sur ce téléphone ou votre ordinateur associé et envoie l’audio à OpenAI pendant les appels vocaux en direct.",
     "NSPhotoLibraryAddUsageDescription": "Autorisez Orca à enregistrer des images de vos sessions dans Photos.",
     "NSPhotoLibraryUsageDescription": "Autorisez Orca à joindre des photos de votre photothèque à une session de terminal sur votre ordinateur appairé."
   }

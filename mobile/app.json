@@ -37,7 +37,7 @@
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "NSLocalNetworkUsageDescription": "Orca connects to the desktop app on your LAN.",
-        "NSMicrophoneUsageDescription": "Allow Orca to use your microphone for voice dictation, transcribed on this phone or on your paired computer.",
+        "NSMicrophoneUsageDescription": "Orca uses your microphone for dictation on this phone or your paired computer, and sends audio to OpenAI during live voice calls.",
         "NSPhotoLibraryUsageDescription": "Allow Orca to attach photos from your library to a terminal session on your paired desktop.",
         "NSPhotoLibraryAddUsageDescription": "Allow Orca to save images from your sessions to Photos.",
         "NSAppTransportSecurity": {
@@ -132,8 +132,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Orca to use the camera for QR code scanning.",
-          "microphonePermission": "Allow Orca to use your microphone for voice dictation sent to your paired desktop for transcription.",
+          "cameraPermission": "Orca uses the camera to scan QR codes and take photos for live voice. Photos you send go to OpenAI.",
+          "microphonePermission": "Orca uses your microphone for dictation on this phone or your paired computer, and sends audio to OpenAI during live voice calls.",
           "recordAudioAndroid": false
         }
       ],
