@@ -202,6 +202,8 @@ export async function admitStructuredAgentSessionSend(
     ))
       ? 'queue'
       : requested
+  // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
+  assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(

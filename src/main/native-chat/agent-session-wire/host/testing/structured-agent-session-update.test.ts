@@ -187,12 +187,24 @@ it('blocks a direct turn asking for approval while restart eligibility is checke
   }
 })
 
-it('allows streamed text but cancels shutdown on an approval admitted after the final check', async () => {
+it('preserves a restart through a refused send and streamed text until an approval arrives', async () => {
   const rig = await createQueuedMessageTestRig({ restartable: true, recoveryCapsule: true })
+  const admission = new TerminalUpdateAdmission()
+  bindOrcadStopTerminalAdmission(admission)
   try {
     await startContinuableTurn(rig)
-    const { recheckBeforeStop } = await rig.host.assessUpdateChats(() => true, true)
+    const deadline = admission.close(60_000, 'update')
+    const { recheckBeforeStop } = await rig.host.assessUpdateChats(
+      () => admission.ownsFence('update', deadline),
+      true
+    )
     expect(recheckBeforeStop?.(false)).toBe(false)
+    const send = rig.send('One more thing', 'queue-if-active')
+    expect(await send.result).toMatchObject({
+      ok: false,
+      refusal: { code: 'execution_owner_reconciling' }
+    })
+    expect(recheckBeforeStop?.(true)).toBe(true)
     const turn = { provider: 'codex', threadId: THREAD, turnId: 'turn-working' } as const
     const scope = { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     rig
@@ -210,6 +222,7 @@ it('allows streamed text but cancels shutdown on an approval admitted after the 
     await rig.host.flushStreamedEvents(SESSION)
     expect(recheckBeforeStop?.(true)).toBe(false)
   } finally {
+    admission.close(0, 'update')
     await rig.dispose()
   }
 })
