@@ -3,7 +3,6 @@ import { useAppStore } from '../../../store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import type {
   TerminalQuickCommand,
@@ -49,11 +48,7 @@ export function useTerminalQuickCommandEditor({
 
   const openQuickCommandEditor = useCallback(
     (scope: TerminalQuickCommandScope, hostId: ExecutionHostId): void => {
-      const isFolderScope =
-        scope.type === 'repo' && parseWorkspaceKey(scope.repoId)?.type === 'folder'
-      setQuickCommandDraft(
-        createTerminalQuickCommandDraft(isFolderScope ? { type: 'global' } : scope)
-      )
+      setQuickCommandDraft(createTerminalQuickCommandDraft(scope))
       setQuickCommandEditorHostId(hostId)
       setQuickCommandEditorOpen(true)
     },
