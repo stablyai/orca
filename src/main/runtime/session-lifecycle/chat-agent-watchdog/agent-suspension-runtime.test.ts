@@ -227,8 +227,11 @@ it('ends the suspension once the stopped agent is proven gone after a later comm
   // Another agent run meanwhile ended: its proof names its own process, which the stopped one never reported.
   host.observeWorkerAgentExit(paneKey, { pid: 4242, platform: 'linux', startTime: 'other-agent' })
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
-  // Where no host names a process, the ended row's other conversation tells another agent's end.
+  // Where no host names a process, only the stopped job's own conversation tells its end.
   agentRow.providerSession = { key: 'session_id', id: 'other-conversation' }
+  host.observeWorkerAgentExit(paneKey)
+  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  agentRow.providerSession = undefined
   host.observeWorkerAgentExit(paneKey)
   expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   agentRow.providerSession = { key: 'session_id', id: 'session-1' }

@@ -103,8 +103,8 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
 
   /** The hook server proved the pane's agent gone: its process, probed again at a later mark (`kill %1`), or the
    *  shell alone. Where no host can prove it (SSH, WSL) the stop's own mark stands as an exit, so only a command
-   *  started since then lets the proof end the stop. A proof naming a local process, or a conversation other than
-   *  the one a stopped job named, is another agent's end for a stopped job that had no process. */
+   *  started since then lets the proof end the stop. A stopped job with no process ends only on a proof naming no
+   *  process and the job's own conversation: anything else may be another agent's end, and a lost hold runs it twice. */
   override observeWorkerAgentExit(paneKey: string, endedProcess?: AgentProcessIdentity): void {
     const endedSession = this.paneConversation(paneKey)
     super.observeWorkerAgentExit(paneKey, endedProcess)
@@ -121,11 +121,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       return
     }
     for (const job of jobs) {
-      if (
-        !job.process &&
-        job.commandSince &&
-        !(job.sessionId && endedSession && job.sessionId !== endedSession)
-      ) {
+      if (!job.process && job.commandSince && job.sessionId && job.sessionId === endedSession) {
         this.endStoppedJob(ptyId, job, 'exited')
       }
     }
