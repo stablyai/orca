@@ -2,6 +2,7 @@ import {
   runtimeHostStatusBlockedReason,
   runtimeHostStatusError,
   runtimeHostStatusFailure,
+  runtimeHostStatusTimeout,
   UNREACHED_RUNTIME_HOST_CODES,
   uncheckedRuntimeHostStatusSnapshot,
   type RuntimeHostStatusResponse,
@@ -15,6 +16,7 @@ let publicationSequence = 0
 type Waiter = {
   resolve: (response: RuntimeHostStatusResponse) => void
   cleanup: () => void
+  recheck?: () => void
 }
 
 type StatusOwnerOptions = {
@@ -128,22 +130,23 @@ export class RuntimeHostStatusOwner {
         release()
         reject(options.signal?.reason)
       }
-      const timer = setTimeout(() => {
+      const timeout = (): void => {
         release()
-        resolve(
-          runtimeHostStatusFailure(
-            'runtime_unavailable',
-            this.snapshot.transport === 'ready'
-              ? 'Status request timed out.'
-              : 'Timed out waiting for the remote Orca runtime.'
-          )
-        )
-      }, options.timeoutMs ?? REQUEST_TIMEOUT_MS)
+        resolve(runtimeHostStatusTimeout(this.snapshot.transport))
+      }
+      let timer = setTimeout(timeout, options.timeoutMs ?? REQUEST_TIMEOUT_MS)
       const waiter: Waiter = {
         resolve,
         cleanup: () => {
           clearTimeout(timer)
           options.signal?.removeEventListener('abort', abort)
+        }
+      }
+      if (retry === 'send' && this.requestKind === 'send' && options.timeoutMs === undefined) {
+        waiter.recheck = () => {
+          clearTimeout(timer)
+          timer = setTimeout(timeout, REQUEST_TIMEOUT_MS)
+          delete waiter.recheck
         }
       }
       this.waiters.add(waiter)
@@ -206,7 +209,7 @@ export class RuntimeHostStatusOwner {
     this.settleWaiters()
   }
 
-  private startRequest(kind: 'wsl' | 'send' | 'recheck' | null = null): void {
+  private startRequest(kind: 'wsl' | 'send' | null = null, recheck = false): void {
     if (this.disposed || this.request || this.snapshot.verification === 'blocked') {
       return
     }
@@ -214,7 +217,7 @@ export class RuntimeHostStatusOwner {
     const controller = new AbortController()
     this.request = controller
     this.requestKind = kind ? 'fresh' : 'ordinary'
-    if (this.snapshot.verification !== 'verified' && (!kind || kind === 'send')) {
+    if (!recheck && kind !== 'wsl' && this.snapshot.verification !== 'verified') {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller, kind === 'send')
@@ -241,7 +244,10 @@ export class RuntimeHostStatusOwner {
       (this.requestKind === 'send' ||
         (this.requestKind === 'wsl' && response.error.code !== 'runtime_unavailable'))
     ) {
-      this.startRequest('recheck')
+      for (const waiter of this.waiters) {
+        waiter.recheck?.()
+      }
+      this.startRequest(this.requestKind, true)
       return
     }
     this.complete(response, sending)
