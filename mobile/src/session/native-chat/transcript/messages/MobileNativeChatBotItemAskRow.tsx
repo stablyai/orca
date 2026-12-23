@@ -1,14 +1,17 @@
 // The bot asked you something. Its ready answers are the buttons; without any, Answer puts you in the
 // message box. Answered, the question stays as the bot's words with your answer under it.
 import { useContext, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
+import { ChevronRight } from 'lucide-react-native'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
+import { BotChatOpenContext } from '../../../../bots/bot-item-open'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { spacing } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemImageThumb } from '../../../../bots/items/MobileBotItemImageThumb'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
@@ -22,12 +25,19 @@ import {
   sendMobileBotQuestionAnswer,
   useMobileBotQuestionSupport
 } from '../bot-questions/mobile-bot-question-send'
-import { CHAT_CARD_INSET, chatCardQuestionType } from '../kit/mobile-native-chat-card-layout'
+import {
+  CHAT_CARD_INSET,
+  chatCardQuestionType,
+  chatCardTextType
+} from '../kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCard } from '../kit/MobileNativeChatCard'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { botItemsCardFrom, type BotItemsCardRow } from './mobile-native-chat-bot-items-card'
-import { stylesSheet as messageStylesSheet } from './mobile-native-chat-message-styles'
+import {
+  stylesSheet as messageStylesSheet,
+  TRANSCRIPT_CHEVRON_SIZE
+} from './mobile-native-chat-message-styles'
 
 const PICTURE = 132
 const ANSWERED_PICTURE = 88
@@ -49,10 +59,12 @@ export function MobileNativeChatBotItemAskRow({
   open: ((itemUid: string) => void) | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const identity = useContext(MobileNativeChatBotIdentityContext)
   const answering = useContext(MobileBotQuestionAnsweringContext)
+  const openChat = useContext(BotChatOpenContext)
   const support = useMobileBotQuestionSupport()
   const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
   const images = row.askPreview?.images?.length ? row.askPreview.images : null
@@ -131,6 +143,11 @@ export function MobileNativeChatBotItemAskRow({
     : []
   // Only a question another of the bot's chats asked says where it is from.
   const { chat } = botItemsCardFrom(row, note, t)
+  const fromChatLabel = chat
+    ? t('chat.question.fromChat', 'From {{chat}}', { chat: chat.name })
+    : null
+  const openOriginChat =
+    chat && openChat && (chat.chatId || chat.home) ? () => openChat(chat) : null
   return (
     <MobileNativeChatCard
       id={row.key}
@@ -139,9 +156,9 @@ export function MobileNativeChatBotItemAskRow({
       text={
         readMore
           ? t('chat.question.readMore', 'Tap to read more')
-          : chat
-            ? t('chat.question.fromChat', 'From {{chat}}', { chat: chat.name })
-            : null
+          : openOriginChat
+            ? null
+            : fromChatLabel
       }
       problem={error ? { tone: 'red', text: error } : null}
       later={{
@@ -196,6 +213,28 @@ export function MobileNativeChatBotItemAskRow({
       fontScale={fontScale}
       testID="bot-item-chat-ask-row"
     >
+      {openOriginChat && chat && fromChatLabel ? (
+        <View style={styles.fromChatRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={fromChatLabel}
+            accessibilityHint={t('bots.items.menu.openChat', 'Open {{chat}}', { chat: chat.name })}
+            hitSlop={{ top: 4, bottom: 12, left: 8, right: 8 }}
+            onPress={openOriginChat}
+            style={({ pressed }) => [styles.fromChat, pressed && pressedStyle]}
+            testID="bot-item-chat-ask-from-chat"
+          >
+            <Text numberOfLines={1} style={[styles.fromChatText, chatCardTextType(fontScale)]}>
+              {fromChatLabel}
+            </Text>
+            <ChevronRight
+              size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+              strokeWidth={2}
+              color={colors.textMuted}
+            />
+          </Pressable>
+        </View>
+      ) : null}
       {images ? (
         <View style={styles.picture}>
           <MobileBotItemImageThumb
@@ -272,6 +311,18 @@ function AnsweredQuestion({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  fromChatRow: {
+    paddingHorizontal: CHAT_CARD_INSET,
+    alignItems: 'flex-start'
+  },
+  fromChat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    maxWidth: '100%',
+    paddingVertical: spacing.xxs
+  },
+  fromChatText: { flexShrink: 1, color: colors.textMuted },
   picture: { marginTop: spacing.md, marginHorizontal: CHAT_CARD_INSET },
   words: { color: colors.chatForegroundStrong },
   answeredPicture: { marginTop: spacing.sm },

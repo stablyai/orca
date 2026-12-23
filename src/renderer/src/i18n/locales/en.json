@@ -7479,7 +7479,9 @@
             "6d0a8cd179": "Show pet",
             "1fbc51cc77": "Hide pet",
             "petFallbackLabel": "Pet",
-            "petHiddenLabel": "{{pet}} hidden"
+            "petHiddenLabel": "{{pet}} hidden",
+            "showOutsideWindow": "Show outside Orca window",
+            "outsideUnavailable": "Not on Wayland"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "No external ports detected",
@@ -19928,6 +19930,8 @@
           "94756f08ba": "Switch to inline diff",
           "c98ce191da": "This diff has no modified-side file to open",
           "9b80bbe1de": "Open file tab",
+          "executableAdded": "Executable bit added",
+          "executableRemoved": "Executable bit removed",
           "f0fd4174b5": "Open file tab to use rich markdown editing",
           "a10d9b8337": "Open file",
           "2076ecfc9c": "Previous change",
@@ -21723,7 +21727,9 @@
           "remote": "Remote",
           "historyUnavailable_one": "Run history is unavailable for {{count}} automation. Counts include available history only.",
           "historyUnavailable_other": "Run history is unavailable for {{count}} automations. Counts include available history only.",
-          "searchLabel": "Search runs"
+          "searchLabel": "Search runs",
+          "noLoadedMatches": "No matches in loaded runs",
+          "loadMore": "Load more runs"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Automations breadcrumb"
@@ -30415,6 +30421,11 @@
       "importKittyConfig": "Import Kitty Config",
       "pickAppIcon": "Choose app icon",
       "appIconImage": "App icon image"
+    },
+    "pet": {
+      "openOrca": "Open Orca",
+      "moveInside": "Move back into Orca",
+      "hide": "Hide pet"
     }
   },
   "taskProviders": {
@@ -32482,6 +32493,7 @@
       "deliveryUnconfirmed": "Delivery unconfirmed",
       "starting": "Starting…",
       "notStarted": "Not started",
+      "noBotAsked": "No bot was asked. Mention one with @Name or change Replies.",
       "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
       "claimWindowFailed": "Could not add this group to this window.",
