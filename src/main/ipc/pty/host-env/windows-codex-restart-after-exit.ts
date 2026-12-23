@@ -173,6 +173,10 @@ export async function prepareWindowsCodexAccountRestartAfterExit(args: {
       stop: async () => {}
     })
     const resolved = prepared ? await prepared.preparation : null
+    if (prepared && resolved?.outcome === 'fresh') {
+      // Unverifiable resumes refuse the account move but keep the launcher's fresh-start recovery.
+      return { prepared }
+    }
     if (!prepared || resolved?.outcome !== 'resume') {
       return await fallbackOldSession()
     }

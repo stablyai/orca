@@ -166,4 +166,27 @@ describe('Windows Codex restart after-exit preparation retries', () => {
     expect(ctx.codexRestartKeptOldAccount).toBeUndefined()
     expect(ctx.releaseWindowsWriterHold).toBe(releaseHold)
   })
+
+  it('lets an unverifiable after-exit resume use the launcher fresh-start recovery', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    const prepareCodexResumeHome = vi.fn(
+      ({ providerSession }: PrepareCodexResumeHomeArgs): PreparedCodexResumeHome | null =>
+        providerSession
+          ? {
+              providerSession,
+              preparation: Promise.resolve({ outcome: 'fresh', claimedCodexProvenance: true })
+            }
+          : null
+    )
+    const { ctx, entry } = makeSpawnContext(prepareCodexResumeHome, NEW_HOME)
+
+    await prepareRuntimePtySpawn(ctx, entry)
+
+    expect(prepareCodexResumeHome).toHaveBeenCalledTimes(1)
+    expect(ctx.launchCommand).toBe('codex')
+    expect(ctx.codexResumeArgvDropped).toBe(true)
+    expect(ctx.agentResumeUnavailable).toBe(true)
+    expect(ctx.codexResumeUnavailable).toBe(true)
+    expect(ctx.codexRestartKeptOldAccount).toBeUndefined()
+  })
 })
