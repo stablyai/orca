@@ -61,14 +61,20 @@ function stepPhase({ index, steps }: TicketPlace): string | null {
   return isWork(step) ? 'in-progress' : 'review'
 }
 
+/** The run is over, but its result is not in until someone merges or closes the pull request. */
+export const waitsForPullRequest = ({
+  status,
+  facts
+}: Pick<EngineTicket, 'status' | 'facts'>): boolean =>
+  status === 'done' && (facts?.prState === 'open' || facts?.prState === 'draft')
+
 /** The step decides, because a status such as needs-approval can come at any of them. */
 function phaseOf({
   status,
   place,
   facts
 }: Pick<EngineTicket, 'status' | 'place' | 'facts'>): string {
-  // The run is over, but its result is not in until someone merges or closes the pull request.
-  if (status === 'done' && (facts?.prState === 'open' || facts?.prState === 'draft')) {
+  if (waitsForPullRequest({ status, facts })) {
     return 'review'
   }
   const parked = status === 'waiting' && place?.steps[place.index]?.kind === 'check'

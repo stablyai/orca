@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { NotionTask } from '../../../../shared/notion/notion-tasks'
 import type { QuiboEngineTicket } from '../../../../shared/quibo/control-room-types'
+import { QuiboTicketFactsSchema } from '../../../../shared/quibo/ticket-facts-schema'
 import { computeTabCounts } from '../task-page/split-list/task-split-list-model'
 import { countSprintTasks } from './quibo-sprint-counts'
 import { buildTaskItems } from './quibo-task-items'
@@ -64,4 +65,13 @@ it('leaves cancelled work out of every row and agrees with the Open count of Tas
   expect(
     countSprintTasks(buildTaskItems([], ['cancelled', 'cancelled'].map(ticket)))
   ).toMatchObject({ open: 0, total: 0, done: 0 })
+})
+
+it('counts a finished ticket as in review until its pull request is merged or closed', () => {
+  const finished = (['draft', 'open', 'merged', 'closed'] as const).map((prState, index) => ({
+    ...ticket('done', index),
+    facts: QuiboTicketFactsSchema.parse({ prState })
+  }))
+
+  expect(countSprintTasks(buildTaskItems([], finished))).toMatchObject({ review: 2, done: 2 })
 })

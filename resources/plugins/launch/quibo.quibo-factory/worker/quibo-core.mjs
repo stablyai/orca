@@ -49789,12 +49789,16 @@ function stepPhase({ index, steps }) {
   }
   return isWork(step) ? "in-progress" : "review";
 }
+var waitsForPullRequest = ({
+  status,
+  facts
+}) => status === "done" && (facts?.prState === "open" || facts?.prState === "draft");
 function phaseOf({
   status,
   place,
   facts
 }) {
-  if (status === "done" && (facts?.prState === "open" || facts?.prState === "draft")) {
+  if (waitsForPullRequest({ status, facts })) {
     return "review";
   }
   const parked = status === "waiting" && place?.steps[place.index]?.kind === "check";

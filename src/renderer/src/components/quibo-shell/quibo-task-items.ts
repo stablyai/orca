@@ -1,3 +1,4 @@
+import { waitsForPullRequest } from '../../../../packages/quibo/src/bridge/engine-reader'
 import type { NotionTask } from '../../../../shared/notion/notion-tasks'
 import type { QuiboEngineTicket } from '../../../../shared/quibo/control-room-types'
 import { notionTaskToNormalized } from '../task-page/notion/notion-task-adapter'
@@ -15,7 +16,11 @@ export const engineTaskId = (ticketId: string): string => `${ENGINE_PREFIX}${tic
 export const engineTicketId = (taskId: string): string =>
   taskId.startsWith(ENGINE_PREFIX) ? taskId.slice(ENGINE_PREFIX.length) : taskId
 
-function engineStatusCategory(status: string): NormalizedStatusCategory {
+function engineStatusCategory(ticket: QuiboEngineTicket): NormalizedStatusCategory {
+  const { status } = ticket
+  if (waitsForPullRequest(ticket)) {
+    return 'in_review'
+  }
   if (status === 'running' || status === 'stopping') {
     return 'in_progress'
   }
@@ -34,6 +39,9 @@ function engineStatusCategory(status: string): NormalizedStatusCategory {
 function engineStatusLabel(ticket: QuiboEngineTicket): string {
   if (waitsForLaunch(ticket)) {
     return 'Waiting for Launch'
+  }
+  if (waitsForPullRequest(ticket)) {
+    return 'In review'
   }
   const map: Record<string, string> = {
     open: 'Not started',
@@ -55,7 +63,7 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
     title: `${ticket.cardId} · ${ticket.title}`,
     url: '',
     status: engineStatusLabel(ticket),
-    category: engineStatusCategory(ticket.status),
+    category: engineStatusCategory(ticket),
     priority: null,
     assignees: [],
     editedAt: ticket.updatedAt
