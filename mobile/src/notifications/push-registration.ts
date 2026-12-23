@@ -261,7 +261,7 @@ export async function setNotificationDeliveryPreferences(
 ): Promise<void> {
   consentGeneration++
   await saveNotificationDeliveryPreferences(value)
-  await reconcileAllHosts()
+  void reconcileAllHosts()
 }
 
 // Offline hosts retain the registration until unpaired or its mobile-use lease expires.
