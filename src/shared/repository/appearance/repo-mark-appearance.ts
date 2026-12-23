@@ -30,7 +30,7 @@ export function repoMarkKey(
 const LETTERS_GROUP = '\0letters'
 const HOME_GROUP = '\0home'
 
-// The seeded home-folder project is named `~`, which has no letters and would show as `?`.
+// Legacy home projects named `~` have no letters and would show as `?`.
 const HOME_PROJECT_ICON: RepoIcon = { type: 'lucide', name: 'House' }
 const isHomeProjectName = (displayName: string): boolean => displayName.trim() === '~'
 
@@ -43,7 +43,7 @@ function glyphKey(icon: RepoIcon): string | null {
   if (icon?.type === 'letters') {
     return LETTERS_GROUP
   }
-  return icon.name
+  return icon.name === 'House' ? HOME_GROUP : icon.name
 }
 
 type MarkEntry = { repo: RepoMarkInput; icon: RepoIcon }
@@ -95,7 +95,7 @@ export function resolveRepoMarkAppearances(
       repoMarkKey(a).localeCompare(repoMarkKey(b))
   )
   for (const entry of withDefaultIcons(ordered)) {
-    const key = entry.icon === HOME_PROJECT_ICON ? HOME_GROUP : glyphKey(entry.icon)
+    const key = glyphKey(entry.icon)
     if (key === null) {
       result.set(repoMarkKey(entry.repo), {
         icon: entry.icon,

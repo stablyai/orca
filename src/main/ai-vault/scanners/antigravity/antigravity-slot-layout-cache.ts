@@ -4,6 +4,7 @@ import {
   DIRECTORY_MTIME_GRANULARITY_MS,
   type SessionDiscoveryStatCache
 } from '../../discovery/session-discovery-stat-cache'
+import { firstVisibleAntigravityArtifactFileName } from './antigravity-session-artifacts'
 import {
   ANTIGRAVITY_FULL_TRANSCRIPT_FILE,
   ANTIGRAVITY_TRANSCRIPT_FILE
@@ -17,6 +18,15 @@ export type DirIdentity = {
   dev: number
   ino: number
   mtimeMs: number
+}
+
+export type CachedSlotConversation = {
+  convDev: number
+  convIno: number
+  convMtimeMs: number
+  observedAt: number
+  artifactFileName: string | null
+  hasSystemDir: boolean
 }
 
 export type CachedSlotLogs = {
@@ -36,6 +46,7 @@ export type CachedSlotBrain = {
   brainMtimeMs: number
   observedAt: number
   conversationIds: readonly string[]
+  conversationsById: Map<string, CachedSlotConversation>
   logsByConversationId: Map<string, CachedSlotLogs>
 }
 
@@ -118,12 +129,17 @@ export async function resolveCachedSlotBrain(
     return null
   }
   const conversationIds = entries.filter((e) => e.isDirectory()).map((e) => e.name)
+  const conversationsById = new Map<string, CachedSlotConversation>()
   const logsByConversationId = new Map<string, CachedSlotLogs>()
   if (cached) {
     for (const convId of conversationIds) {
-      const existing = cached.logsByConversationId.get(convId)
-      if (existing) {
-        logsByConversationId.set(convId, existing)
+      const existingConv = cached.conversationsById.get(convId)
+      if (existingConv) {
+        conversationsById.set(convId, existingConv)
+      }
+      const existingLogs = cached.logsByConversationId.get(convId)
+      if (existingLogs) {
+        logsByConversationId.set(convId, existingLogs)
       }
     }
   }
@@ -133,10 +149,58 @@ export async function resolveCachedSlotBrain(
     brainMtimeMs: brainStat.mtimeMs,
     observedAt: Date.now(),
     conversationIds,
+    conversationsById,
     logsByConversationId
   }
   storeCachedSlotBrain(slotDir, next)
   return next
+}
+
+export async function resolveCachedSlotConversation(
+  brain: CachedSlotBrain,
+  brainDir: string,
+  convId: string,
+  fs: SlotDirFs,
+  statCache?: SessionDiscoveryStatCache
+): Promise<{ convDir: string; conversation: CachedSlotConversation } | null> {
+  const convDir = join(brainDir, convId)
+  const convStat = await fs.lstatDirIdentity(convDir)
+  if (convStat === null) {
+    brain.conversationsById.delete(convId)
+    brain.logsByConversationId.delete(convId)
+    return null
+  }
+  const cached = brain.conversationsById.get(convId)
+  if (
+    cached &&
+    matchesDirIdentity(cached.convDev, cached.convIno, cached.convMtimeMs, convStat) &&
+    canReuseDirCache(cached.observedAt, cached.convMtimeMs, statCache)
+  ) {
+    return { convDir, conversation: cached }
+  }
+  const entries = await fs.readDirSafe(convDir)
+  if (!entries) {
+    brain.conversationsById.delete(convId)
+    brain.logsByConversationId.delete(convId)
+    return null
+  }
+  const artifactFileName = firstVisibleAntigravityArtifactFileName(entries)
+  const hasSystemDir = entries.some(
+    (entry) => entry.isDirectory() && entry.name === '.system_generated'
+  )
+  const next: CachedSlotConversation = {
+    convDev: convStat.dev,
+    convIno: convStat.ino,
+    convMtimeMs: convStat.mtimeMs,
+    observedAt: Date.now(),
+    artifactFileName,
+    hasSystemDir
+  }
+  brain.conversationsById.set(convId, next)
+  if (!hasSystemDir) {
+    brain.logsByConversationId.delete(convId)
+  }
+  return { convDir, conversation: next }
 }
 
 export async function resolveCachedConversationLogs(

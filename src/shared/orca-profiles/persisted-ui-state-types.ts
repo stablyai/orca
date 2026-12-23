@@ -38,6 +38,7 @@ import type {
 import type { WorkspaceStatusDefinition } from '../worktree/types'
 import type { PersistedAutomationHostFilter } from '../automations/ownership/automation-host-filter'
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
+import type { BotFolderMirror } from '../bots/bot-folder-mirror'
 import type { BotSidebarView } from '../bots/bot-sidebar-view'
 
 export type PersistedUIState = {
@@ -118,6 +119,7 @@ export type PersistedUIState = {
   hideBotCreatedWorkspaces?: boolean
   /** The Bots section's Bot options. Absent means Manual order, nothing hidden. */
   botSidebarView?: BotSidebarView
+  botSidebarFolders?: BotFolderMirror
   /** The Bots section's host filter; null means all hosts. Separate from the projects' and Agents'. */
   botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
@@ -156,7 +158,10 @@ export type PersistedUIState = {
   workspaceBoardColumnWidth?: number
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
+  sidebarThreadsHeight?: number | null
   sidebarProjectsFirst?: boolean
+  /** How many sidebar sections sit above Threads; absent keeps it last. */
+  sidebarThreadsPosition?: number
   syncTaskStatusFromWorkspaceBoard?: boolean
   /** Migrate reversed defaults once; never infer later user order from IDs/labels. */
   _workspaceStatusesDefaultOrderMigrated?: boolean
@@ -187,6 +192,8 @@ export type PersistedUIState = {
   _museStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on DeepSeek status item. */
   _deepseekStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on Mistral Vibe status item. */
+  _mistralVibeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]

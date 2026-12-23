@@ -1,22 +1,43 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { focusManager, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query'
+import {
+  focusManager,
+  useQueryClient,
+  type Query,
+  type QueryClient,
+  type QueryKey
+} from '@tanstack/react-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../transport/connection/shared-client-events'
-import type { HostQuerySignal, HostSignalEvent } from './host-query'
+import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
 import { hostScopeKey, type HostQueryKey } from './host-query-key'
 import { invalidateHostSettingsCache } from './host-settings-query'
+
+export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: 'ready' | 'end' }>
+
+export type HostQuerySignal = {
+  events: readonly HostSignalEvent['type'][]
+  floorMs?: number
+  // Narrows a listed event to the queries it names; without it every query in the family is stale.
+  matches?: (
+    event: HostSignalEvent,
+    target: HostQueryKey[3],
+    key?: HostQueryKey,
+    source?: RpcClient
+  ) => boolean
+  catchUp?: (key: QueryKey, duplicate: boolean) => boolean
+}
 
 function signalOf(query: Query): HostQuerySignal | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hostQueryOptions writes `signal` from the family's HostQuerySignal.
   return query.meta?.signal as HostQuerySignal | undefined
 }
 
-function targetOf(query: Query): HostQueryKey[3] {
+function keyOf(query: Query): HostQueryKey {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: signalledQueries scans only host-scoped keys, which hostQueryKey builds.
-  return (query.queryKey as HostQueryKey)[3]
+  return query.queryKey as HostQueryKey
 }
 
 // What to do once a read already out settles: read again, or only mark the answer stale.
@@ -36,27 +57,20 @@ function afterReadsOf(queryClient: QueryClient): Map<string, AfterRead> {
     const after = pending.get(query.queryHash)
     if (type === 'updated' && after && query.state.fetchStatus === 'idle') {
       pending.delete(query.queryHash)
-      if (after === 'refetch') {
+      const onFocus = () => query.observers.some((o) => o.shouldFetchOnWindowFocus())
+      if (after === 'refetch' && query.isActive() && (focusManager.isFocused() || !onFocus())) {
         refetchHostQueryAfterInFlight(queryClient, query)
       } else {
-        void markStale(queryClient, query)
+        query.invalidate()
       }
     }
   })
   return pending
 }
 
-function markStale(queryClient: QueryClient, query: Query): Promise<void> {
-  return queryClient.invalidateQueries({
-    queryKey: query.queryKey,
-    exact: true,
-    refetchType: 'none'
-  })
-}
-
 // A read already out may predate the change, and its answer would clear the mark; mark again once it lands.
 function markStaleAfterInFlight(queryClient: QueryClient, query: Query): void {
-  void markStale(queryClient, query)
+  query.invalidate()
   const pending = afterReadsOf(queryClient)
   if (query.state.fetchStatus === 'fetching' && !pending.has(query.queryHash)) {
     pending.set(query.queryHash, 'stale')
@@ -72,10 +86,9 @@ export function refetchHostQueryAfterInFlight(queryClient: QueryClient, query: Q
     afterReadsOf(queryClient).set(query.queryHash, 'refetch')
     return
   }
-  void queryClient.refetchQueries(
-    { queryKey: query.queryKey, exact: true, type: 'active' },
-    { cancelRefetch: false }
-  )
+  if (query.isActive() && !query.isStatic()) {
+    void query.fetch().catch(() => {})
+  }
 }
 
 type RouterHandle = {
@@ -101,6 +114,8 @@ function startHostEventRouter(
   }
   // When the stream last said it was live (0: never); a replayed ready may have missed events since.
   let readyAt = 0
+  let subscriptionId: string | undefined
+  let same = false
   const floorTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const signalledQueries = (matches: (signal: HostQuerySignal, query: Query) => boolean): Query[] =>
     queryClient.getQueryCache().findAll({
@@ -144,7 +159,7 @@ function startHostEventRouter(
   const catchUp = (readSince: number): void => {
     for (const query of signalledQueries(() => true)) {
       if (query.state.fetchStatus === 'fetching') {
-        if (readSince === Infinity) {
+        if (readSince === Infinity && signalOf(query)?.catchUp?.(query.queryKey, same) !== false) {
           onChange(query)
         }
         continue
@@ -152,10 +167,12 @@ function startHostEventRouter(
       if (query.state.dataUpdatedAt >= readSince) {
         continue
       }
+      if (signalOf(query)?.catchUp?.(query.queryKey, same) === false) {
+        continue
+      }
+      query.invalidate()
       if (readsNow(query)) {
-        void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true })
-      } else {
-        void markStale(queryClient, query)
+        refetchHostQueryAfterInFlight(queryClient, query)
       }
     }
   }
@@ -170,6 +187,8 @@ function startHostEventRouter(
     if (event.type === 'ready') {
       // Events are not queued while disconnected or between a stream's end and its reopen.
       if (!('joined' in event)) {
+        same = ready && subscriptionId === event.subscriptionId
+        subscriptionId = event.subscriptionId
         invalidateHostSettingsCache(client)
       }
       if ('replayed' in event) {
@@ -192,9 +211,13 @@ function startHostEventRouter(
       invalidateHostSettingsCache(client)
     }
     const signalled: HostSignalEvent = event
-    const named = (signal: HostQuerySignal, query: Query): boolean =>
-      signal.events.includes(signalled.type) &&
-      (signal.matches?.(signalled, targetOf(query), query.queryKey) ?? true)
+    const named = (signal: HostQuerySignal, query: Query): boolean => {
+      const key = keyOf(query)
+      return (
+        signal.events.includes(signalled.type) &&
+        (signal.matches?.(signalled, key[3], key, client) ?? true)
+      )
+    }
     for (const query of signalledQueries(named)) {
       onChange(query)
     }

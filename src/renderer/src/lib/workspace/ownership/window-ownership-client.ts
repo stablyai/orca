@@ -29,6 +29,7 @@ import {
 import {
   botClaimsForWindowKey,
   claimsForWindowKey,
+  hasWorkspaceOwners,
   isValidOwnershipSnapshot,
   ownerWindowKeyOfAgentSession as resolveAgentSessionOwnerKey,
   ownerWindowKeyOfProject as resolveProjectOwnerKey,
@@ -66,7 +67,8 @@ export {
   claimWindowItems,
   focusWindowByKey,
   releaseWindowItem,
-  releaseWindowItems
+  releaseWindowItems,
+  waitForInitialOwnershipSync
 } from './window-ownership-rpc'
 
 const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
@@ -226,7 +228,7 @@ export function setWindowOwnershipSnapshot(
   } else if (
     !valid ||
     (snapshot.claims.length === 0 &&
-      Object.keys(snapshot.ownerByWorkspace).length === 0 &&
+      !hasWorkspaceOwners(snapshot) &&
       Object.keys(snapshot.splitByWorkspace ?? {}).length === 0)
   ) {
     ownershipSnapshotHydrated = false
@@ -302,9 +304,7 @@ export function isWorkspaceOwnedByThisWindow(
   snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): boolean {
   const thisKey = currentWindowKey()
-  const owners = snapshot.ownerByWorkspace
-  // Fast path with one window: empty non-main map means main owns everything.
-  if (thisKey === MAIN_WINDOW_KEY && Object.keys(owners).length === 0) {
+  if (thisKey === MAIN_WINDOW_KEY && !hasWorkspaceOwners(snapshot)) {
     return true
   }
   return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot) === thisKey

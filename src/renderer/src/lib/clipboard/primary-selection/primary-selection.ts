@@ -1,4 +1,7 @@
-import type { ReadClipboardTextOptions } from '../../../../../shared/clipboard/clipboard-text'
+import {
+  isClipboardTextTooLargeError,
+  type ReadClipboardTextOptions
+} from '../../../../../shared/clipboard/clipboard-text'
 
 export const PRIMARY_SELECTION_MAX_LENGTH = 65_536
 const PRIMARY_SELECTION_MAX_BYTES = PRIMARY_SELECTION_MAX_LENGTH * 4
@@ -107,7 +110,7 @@ export async function readPrimarySelectionText(): Promise<string> {
     return await selectionClipboardApi.readSelectionClipboardText({
       maxBytes: PRIMARY_SELECTION_MAX_BYTES
     })
-  } catch {
-    return primarySelectionText
+  } catch (error) {
+    return isClipboardTextTooLargeError(error) ? '' : primarySelectionText
   }
 }
