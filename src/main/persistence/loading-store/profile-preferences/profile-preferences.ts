@@ -20,8 +20,8 @@ import {
   type FeatureInteractionOperations
 } from '../../applying-settings/feature-interaction-recording'
 
-import { pendingAudience, trackAudience } from './android-audience'
-import type { ProfilePreferencesRuntime } from './profile-preferences-runtime'
+import { pendingAudience, trackAudience, type AudienceRuntime } from './android-audience'
+import type { StoreRuntimeState } from '../store-runtime-state'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
@@ -31,6 +31,28 @@ import {
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
+
+type ProfilePreferencesRuntime = Pick<
+  StoreRuntimeState,
+  | 'activeViewPreference'
+  | 'dataFile'
+  | 'githubCacheDirty'
+  | 'githubCachePersistedAt'
+  | 'githubCacheLegacyFileHash'
+  | 'githubCachePersistenceDisabled'
+  | 'githubCachePersistTimer'
+  | 'githubCacheRetryDelayMs'
+  | 'githubCacheWriteListeners'
+  | 'profileMaintenancePending'
+  | 'quitFlushStarted'
+  | 'writesFrozen'
+  | keyof AudienceRuntime
+  | 'protectedSecrets'
+  | 'runDurableMutation'
+  | 'settingsChangeListeners'
+  | 'state'
+  | 'uiChangeListeners'
+>
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
 type ProfilePreferencesContext = {
@@ -43,11 +65,7 @@ export class ProfilePreferences {
   readonly [profilePreferencesContext]: ProfilePreferencesContext
 
   constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
-    this[profilePreferencesContext] = {
-      runtime,
-      scheduling,
-      switchWrites: {}
-    }
+    this[profilePreferencesContext] = { runtime, scheduling, switchWrites: {} }
   }
 
   getSettings(): GlobalSettings {
@@ -81,15 +99,15 @@ export class ProfilePreferences {
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
     const { runtime, scheduling, switchWrites } = this[profilePreferencesContext]
+    const audienceBaseline = runtime.state.settings
     const ui = runtime.state.ui
-    const previous = runtime.state.settings
     return updateSettingsOperation(
       {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
         scheduleSave: () => {
-          trackAudience(runtime, previous, updates)
+          trackAudience(runtime, audienceBaseline, updates)
           recordSwitchWrites(switchWrites, updates)
           scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
@@ -183,10 +201,8 @@ export class ProfilePreferences {
   }
 
   getUI(): PersistedState['ui'] {
-    return getPersistedUI(
-      this[profilePreferencesContext].runtime.state,
-      this[profilePreferencesContext].runtime.activeViewPreference.get()
-    )
+    const { state, activeViewPreference } = this[profilePreferencesContext].runtime
+    return getPersistedUI(state, activeViewPreference.get())
   }
 
   updateUI(updates: Partial<PersistedState['ui']>): void {
