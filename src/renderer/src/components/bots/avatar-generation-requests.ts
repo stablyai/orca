@@ -273,6 +273,16 @@ function botRequest(key: string): Request | null {
   return null
 }
 
+/** The bot was deleted: ends its run and drops its waiting picture. */
+export function forgetBotPicture(bot: BotRef): void {
+  const key = botRefKey(bot)
+  const request = botRequest(key)
+  if (request) {
+    cancelRun(request)
+  }
+  setWaitingPicture(key, null)
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
