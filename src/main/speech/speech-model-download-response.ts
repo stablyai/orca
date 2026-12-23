@@ -32,8 +32,11 @@ export const DOWNLOAD_IDLE_TIMEOUT_MS = 120_000
 export const DOWNLOAD_RETRY_DELAYS_MS = [1_000, 2_000, 4_000]
 // Count consecutive stalls; progressing retries remain subject to the absolute request ceiling.
 export const MAX_NO_PROGRESS_ATTEMPTS = DOWNLOAD_RETRY_DELAYS_MS.length + 1
-// Bound tiny segments absolutely; 4096 covers ~1GB at ~256KB per range.
-export const MAX_TOTAL_DOWNLOAD_REQUESTS = 4_096
+// Bound tiny segments absolutely: one request per ~128KB range plus 1024 for retried failures,
+// at least 4096.
+export function maxTotalDownloadRequests(expectedBytes: number): number {
+  return Math.max(4_096, Math.ceil(expectedBytes / 131_072) + 1_024)
+}
 // Surface longer Retry-After windows for manual retry instead of stalling indefinitely.
 export const MAX_RETRY_AFTER_MS = 120_000
 export function getHeaderValue(value: string | string[] | undefined): string | undefined {
