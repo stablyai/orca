@@ -1,5 +1,6 @@
-import { rename, rm } from 'node:fs/promises'
+import { lstat, rename, rm } from 'node:fs/promises'
 import { join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
 import {
   SKILL_DELETE_PLACEMENT_KINDS,
@@ -184,17 +185,19 @@ export async function readSkillDeleteJournalOrSetAsideUnparsable(
   return null
 }
 
-/** The staged delete moved its skill away, so one here now is newer. */
-async function skillReinstalledAt(
-  canonicalPath: string,
+/** The staged delete moved its skill away, so one here now is newer; unreadable counts as present. */
+async function skillReinstalled(
+  journal: SkillDeleteJournalV1,
   filesystem: SkillInstallFilesystem
 ): Promise<boolean> {
-  const skillFile = join(canonicalPath, SKILL_FILE_NAME)
-  const inspection = (await filesystem.inspectPaths?.([skillFile]))?.get(skillFile)
-  if (!inspection) {
-    throw new Error('skill-delete-recovery-uninspectable')
+  const skillFile = join(journal.canonicalPath, SKILL_FILE_NAME)
+  const missing = await lstat(skillFile).then(() => false, isDefinitiveAbsence)
+  if (!missing || !journal.wslDistro) {
+    return !missing
   }
-  return inspection.kind !== 'missing'
+  // A disconnected WSL share can look empty to the host.
+  const inspections = await filesystem.inspectPaths?.([skillFile])
+  return inspections?.get(skillFile)?.kind !== 'missing'
 }
 
 /** Removes only the deleted install's state: a later install at this path keeps its own. */
@@ -204,13 +207,15 @@ export async function removeDeletedSkillState(
   filesystem: SkillInstallFilesystem
 ): Promise<void> {
   const { canonicalPath, receiptInstalledAt } = journal
-  const reinstalled = await skillReinstalledAt(canonicalPath, filesystem)
+  const reinstalled = await skillReinstalled(journal, filesystem)
   if (!reinstalled) {
     await discardSkillPlacementTransaction(stateDirectory, canonicalPath, filesystem)
   }
   const receipt = await readSkillInstallReceipt(stateDirectory, canonicalPath)
   // Journals from older versions do not name their receipt.
-  if (!reinstalled || (receiptInstalledAt && receipt?.installedAt === receiptInstalledAt)) {
+  const ownsReceipt =
+    receiptInstalledAt === undefined ? !reinstalled : receipt?.installedAt === receiptInstalledAt
+  if (ownsReceipt) {
     await removeSkillInstallReceipt(stateDirectory, canonicalPath)
   }
 }

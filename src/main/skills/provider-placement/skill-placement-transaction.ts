@@ -246,7 +246,13 @@ export async function discardSkillPlacementTransaction(
   }
   for (const action of journal.actions) {
     await filesystem.remove(action.stagingPath)
-    await filesystem.remove(action.backupPath)
+    // A backup edited since holds the only copy of those edits.
+    if (
+      (await placementPathExists(action.backupPath)) &&
+      (await placementBackupMatchesPrevious(journal, action, filesystem))
+    ) {
+      await filesystem.remove(action.backupPath)
+    }
   }
   await rm(skillPlacementJournalPath(stateDirectory, canonicalPath), { force: true })
 }

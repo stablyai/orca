@@ -221,13 +221,13 @@ export async function settleSkillInstallBeforeDelete(
       throw error
     }
     // An edited skill never matches the update, so drop the replaced version directly.
+    await filesystem.remove(journal.stagingPath)
     await removeJournalOwnedSkill(
       journal.backupPath,
       journal.backupDigest,
       journal.backupFileModes,
       filesystem
     )
-    await filesystem.remove(journal.stagingPath)
     await rm(skillInstallJournalPath(stateDirectory, canonicalPath), { force: true })
   }
 }
