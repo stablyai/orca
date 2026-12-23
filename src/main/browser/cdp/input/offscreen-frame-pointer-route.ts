@@ -28,9 +28,8 @@ import { coverFrameSessionWithFileChooserInterception } from './file-chooser-fra
 import { assertFrameAnswered, assertFrameResponsive, isRecord } from './cross-site-frame-hit-test'
 import { PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
 
-// Why: Chromium's hit test can miss out-of-process frames on offscreen pages and in webview guests,
-// so page-level CDP mouse input over a cross-site frame lands in its parent. Send it to the frame's
-// own session instead.
+// Why: Chromium can't hit-test out-of-process frames on offscreen pages, so page-level CDP mouse
+// input over a cross-site frame lands in its parent. Send it to the frame's own session instead.
 
 // A press keeps its frame until release, as Chromium's mouse capture does for a drag.
 const pressedRouteByGuest = new WeakMap<WebContents, PointerRoute>()

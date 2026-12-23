@@ -98,8 +98,8 @@ export function sendGuestCdpCommand(
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
     if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
-      // Page-level CDP input over a cross-site frame can land in its parent; only bare hover stays native.
-      if (guest.isOffscreen() || inputParams.type !== 'mouseMoved' || inputParams.buttons) {
+      // Page-level CDP wheels miss cross-site frames when the top document cannot scroll or is clipped.
+      if (guest.isOffscreen() || inputParams.type === 'mouseWheel') {
         return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
           readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
         })
