@@ -94,19 +94,22 @@ export function ProjectMembersSection({
     [members]
   )
 
-  const linkedPaths = useMemo(
-    () =>
-      new Set(
-        members
-          .map((m) => m.sourcePath ?? (m.repoId ? repoById.get(m.repoId)?.path : undefined))
-          .filter((p): p is string => Boolean(p))
-          .map(pathKey)
-      ),
-    [members, repoById]
-  )
-
   const repoHostId = getRepoExecutionHostId(repo)
   const isLocalHost = repoHostId === LOCAL_EXECUTION_HOST_ID
+  const linkedPaths = useMemo(() => {
+    const paths = new Set<string>()
+    for (const member of members) {
+      const linked = member.repoId ? repoById.get(member.repoId) : undefined
+      const hostId = linked
+        ? getRepoExecutionHostId(linked)
+        : (member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID)
+      const path = linked?.path ?? member.sourcePath
+      if (path && hostId === repoHostId) {
+        paths.add(pathKey(path))
+      }
+    }
+    return paths
+  }, [members, repoById, repoHostId])
 
   const availableRepos = useMemo(
     () =>
