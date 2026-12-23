@@ -130,14 +130,24 @@ export class AcpPromptTurns {
     }
     const { extension, update } = input
     const mapped = extension?.disposition === 'map' ? extension : undefined
-    const { notices, completedId, recoveredIds } = prompt.compaction
-    // Retries and recovered warnings cannot turn a newer refusal into a quotation.
-    if (
-      update?.sessionUpdate === 'agent_message_chunk' &&
-      (this.dialect.providerRetry?.(update) ||
-        (mapped?.provisionalFailure && update.messageId && recoveredIds?.has(update.messageId)))
-    ) {
-      return true
+    const { notices, completedId } = prompt.compaction
+    if (update?.sessionUpdate === 'agent_message_chunk') {
+      if (this.dialect.providerRetry?.(update)) {
+        return true
+      }
+      if (mapped?.provisionalFailure) {
+        const completion = completedId ?? null
+        if (update.messageId) {
+          // A replay from before recovery cannot turn a newer refusal into a quotation.
+          const messages = (prompt.compaction.completionByMessage ??= new Map())
+          const prior = messages.get(update.messageId)
+          if (prior !== undefined && prior !== completion) {
+            return true
+          }
+          messages.set(update.messageId, completion)
+        }
+        prompt.compaction.completionAtNotice = completion
+      }
     }
     const { handled } = notices.resolve(
       { ...input, turn: prompt.turn },
@@ -162,7 +172,7 @@ export class AcpPromptTurns {
     }
     const consumed = absorbAcpCompactionFrame(prompt, mapped, update, this.dialect)
     if (prompt.compaction.completedId !== completedId) {
-      prompt.compaction.recoveredIds = notices.recover(prompt.turn, recoveredIds)
+      notices.take(prompt.turn)
     }
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
@@ -182,7 +192,6 @@ export class AcpPromptTurns {
     if (!compaction) {
       return false
     }
-    compaction.quotedNotice = true
     // Skip a leading OMP diagnostic, but keep a continuation of the command reply.
     if (entry.extension.commitOnlyOnFailure && !compaction.reply) {
       return false

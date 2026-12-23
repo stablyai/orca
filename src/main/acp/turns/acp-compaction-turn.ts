@@ -34,10 +34,10 @@ export type AcpCompaction = {
   failure?: AcpTurnFailureEvidence
   startedId?: string
   completedId?: string
-  cancelledId?: string
-  quotedNotice?: true
-  // Even an unkeyed recovery needs confirmation if a later start changes the active ID.
-  recoveredIds?: Set<string>
+  cancelledIds?: Set<string>
+  // null means the notice preceded the first completion.
+  completionAtNotice?: string | null
+  completionByMessage?: Map<string, string | null>
   /** The agent restated context usage during the compaction. */
   usageReported?: true
 }
@@ -69,8 +69,10 @@ export function readAcpCompactionUpdate(
     ) {
       compaction.completedId = report.compactionId
     }
-    if (report.status === 'cancelled' && report.compactionId === compaction.startedId) {
-      compaction.cancelledId = report.compactionId
+    if (report.status === 'cancelled') {
+      // A start can arrive after its cancellation or after a patch for another ID.
+      const cancelled = (compaction.cancelledIds ??= new Set())
+      cancelled.add(report.compactionId)
     }
     // Agents report a failed compaction here and still end the prompt normally.
     if (report.status === 'failed') {
@@ -168,7 +170,8 @@ export function acpCompactionEnd(
     ]
   }
   const cancelled =
-    compaction.cancelledId !== undefined && compaction.cancelledId === compaction.startedId
+    compaction.startedId !== undefined &&
+    compaction.cancelledIds?.has(compaction.startedId) === true
   const failed = acpStopReasonFailed(stopReason)
   if (failed) {
     // After a matched cancellation only the RPC itself can establish a provider failure.
@@ -193,6 +196,7 @@ export function acpCompactionEnd(
   const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
   const completed =
     compaction.completedId !== undefined &&
+    compaction.completedId !== compaction.completionAtNotice &&
     (compaction.startedId === undefined || compaction.completedId === compaction.startedId)
   const endedNormally =
     stopReason === 'end_turn' && reply === undefined && !compaction.failure && !cancelled
@@ -200,7 +204,7 @@ export function acpCompactionEnd(
     endedNormally &&
     !completed &&
     ((input.dialect.compactCommandIsOptional && compaction.reply !== '') ||
-      ((compaction.quotedNotice || compaction.recoveredIds) && !tokens))
+      (compaction.completionAtNotice !== undefined && !tokens))
   const verdict = structuredCompactionOutcome({
     compacted: endedNormally && !unconfirmed,
     interruptRequested: stopReason === 'cancelled' || cancelled,

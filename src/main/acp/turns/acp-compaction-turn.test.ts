@@ -35,15 +35,24 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
   const success = { type: 'turn.end', outcome: 'success' }
   expect(finish([start, warning, stale])).toMatchObject(refusal)
   expect(finish([warning, completed]).at(-1)).toMatchObject(success)
-  expect(finish([warning, completed, { ...start, compactionId: 'new' }])[0]).toMatchObject({
-    body: { failure: { kind: 'compactionUnconfirmed' } }
-  })
+  const unconfirmed = { body: { failure: { kind: 'compactionUnconfirmed' } } }
+  const prose = {
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'Retry later.' }
+  }
+  expect(finish([start, completed, warning, prose])[0]).toMatchObject(unconfirmed)
+  expect(finish([warning, completed, { ...start, compactionId: 'new' }])[0]).toMatchObject(
+    unconfirmed
+  )
   expect(finish([start, warning, completed, warning]).at(-1)).toMatchObject(success)
   const next = { ...warning, messageId: 'step-6' }
-  expect(finish([start, warning, completed, next, warning, completed])).toMatchObject(refusal)
+  expect(finish([start, warning, prose, completed, next, warning, completed])).toMatchObject(
+    refusal
+  )
 
   const stopped = [start, warning, cancelled, stale]
   const cancellation = [{ type: 'turn.end', outcome: 'cancellation' }]
+  expect(finish([cancelled, start])).toMatchObject(cancellation)
   expect(finish(stopped)).toMatchObject(cancellation)
   expect(finish(stopped, new AcpAgentError(-32603, 'admitted_turn_failed'))).toMatchObject(
     cancellation
