@@ -13,7 +13,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   removeMissingWorktreeRegistration,
@@ -53,7 +54,7 @@ export async function removeRegisteredLocalWorktree(
   repoId: string,
   registeredWorktree: GitWorktreeInfo,
   removalHostId: ExecutionHostId,
-  removedPushTarget: GitPushTarget | undefined,
+  removedMeta: WorktreeMeta | undefined,
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
   hasLocalWorktreeGitOptions: boolean,
   deleteBranch: boolean,
@@ -92,7 +93,7 @@ export async function removeRegisteredLocalWorktree(
     cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
-      removedPushTarget,
+      removedMeta,
       context.store,
       localWorktreeGitOptions
     )
@@ -127,7 +128,7 @@ export async function removeRegisteredLocalWorktree(
       removalHostId,
       result,
       registeredWorktree.head,
-      removedPushTarget
+      removedMeta?.pushTarget
     )
     await purgeRemoved(true)
     context.runtime.publishWorktreeRemovalChange(repoId)
@@ -261,7 +262,7 @@ export async function removeRegisteredLocalWorktree(
           removalHostId,
           removalResult,
           refreshedRegisteredWorktree.head,
-          removedPushTarget
+          removedMeta?.pushTarget
         )
         await purgeRemoved(true)
       }

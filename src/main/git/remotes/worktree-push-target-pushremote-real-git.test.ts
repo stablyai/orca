@@ -13,6 +13,7 @@ import {
   hasBranchConfigUsingRemote,
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
+import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
 import { configureCreatedWorktreePushTargetWithExec } from './worktree-push-target-setup'
 
@@ -119,11 +120,21 @@ it('keeps tracking refs when a new workspace claims the path before branch clean
   await cleanupUnusedWorktreePushTargetRemoteWithExec(
     repoPath,
     id,
-    { ...remote, branchName: 'old', remoteCreated: true },
+    { pushTarget: { ...remote, branchName: 'old', remoteCreated: true } },
     store,
     execGit,
     'local'
   )
+
+  store.setWorktreeMeta(
+    hostWorktreeTarget({ id: composeWorktreeId('repo', join(repoPath, 'gone')), hostId: 'local' }),
+    {
+      pushTarget: { ...remote, branchName: 'gone', remoteCreated: true }
+    }
+  )
+  await reconcileOrphanedPrRemotesWithExec(repoPath, 'repo', store, execGit, [
+    join(repoPath, 'slot')
+  ])
 
   const refs = await execGit(['for-each-ref', '--format=%(refname)', 'refs/remotes'], repoPath)
   expect(refs.stdout.trim()).toBe('refs/remotes/pr-alice/next')

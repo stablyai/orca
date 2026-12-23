@@ -1,7 +1,7 @@
 import {
   hasWorktreeConversationLinks,
-  hasWorktreePushTarget,
-  type PushTargetQuery
+  getWorktreePushTargetAliases,
+  type WorktreePushTargetRow
 } from '../worktree-metadata/worktree-host-meta-projection'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
@@ -103,8 +103,12 @@ export class MetadataLineageOperations {
     )
   }
 
-  hasWorktreePushTarget(query: PushTargetQuery): boolean {
-    return hasWorktreePushTarget(this[metadataLineageOperationsContext].runtime.state, query)
+  getWorktreePushTargetAliases(hostId: ExecutionHostId, repoId: string): WorktreePushTargetRow[] {
+    return getWorktreePushTargetAliases(
+      this[metadataLineageOperationsContext].runtime.state,
+      hostId,
+      repoId
+    )
   }
 
   hasWorktreeConversationLinks(getHosts: () => ReadonlySet<ExecutionHostId>): boolean {

@@ -932,7 +932,7 @@ function isPushTargetRemoteCreatedByKnownWorktree(
 export async function cleanupUnusedWorktreePushTargetRemote(
   repoPath: string,
   removedWorktreeId: string,
-  target: GitPushTarget | undefined,
+  removed: Pick<WorktreeMeta, 'instanceId' | 'pushTarget'> | undefined,
   store: WorktreePushTargetStore,
   gitOptions: { wslDistro?: string } = {},
   preservedBranchHostId?: ExecutionHostId
@@ -941,7 +941,7 @@ export async function cleanupUnusedWorktreePushTargetRemote(
     await cleanupUnusedWorktreePushTargetRemoteWithExec(
       repoPath,
       removedWorktreeId,
-      target,
+      removed,
       store,
       (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
       preservedBranchHostId
@@ -954,7 +954,8 @@ export async function cleanupUnusedWorktreePushTargetRemote(
     repoPath,
     getRepoIdFromWorktreeId(removedWorktreeId),
     store,
-    gitOptions
+    gitOptions,
+    preservedBranchHostId
   )
 }
 

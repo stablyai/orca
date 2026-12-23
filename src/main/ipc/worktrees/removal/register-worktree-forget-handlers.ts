@@ -222,7 +222,7 @@ export function registerWorktreeForgetHandlers(
       await cleanupUnusedWorktreePushTargetRemote(
         repo.path,
         args.worktreeId,
-        cleanupTarget.pushTarget,
+        cleanupTarget,
         store,
         localWorktreeGitOptions,
         cleanupTarget.hostId

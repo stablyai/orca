@@ -103,7 +103,7 @@ export async function forceDeletePreservedBranch(
   await cleanupUnusedWorktreePushTargetRemote(
     repo.path,
     removalTarget.id,
-    target.pushTarget,
+    target,
     store,
     options,
     getRepoExecutionHostId(repo)
