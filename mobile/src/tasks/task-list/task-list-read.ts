@@ -10,6 +10,8 @@ import {
 } from '../providers/mobile-task-source-search-operations'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
+import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
+import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import {
@@ -22,6 +24,7 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
+import { initialGitHubStreamPagination } from './task-stream-pagination'
 import {
   shouldWakeWslForRepo,
   type ProviderLoadActionsModel,
@@ -32,10 +35,7 @@ export type TaskListReadInput = Pick<
   ProviderLoadActionsModel,
   | 'appliedQuery'
   | 'fetchGitHubItemsPage'
-  | 'gitlabFilter'
-  | 'gitlabView'
   | 'jiraConnection'
-  | 'jiraFilter'
   | 'linearFilter'
   | 'linearOrderBy'
   | 'provider'
@@ -43,6 +43,9 @@ export type TaskListReadInput = Pick<
   | 'selectedLinearWorkspaceId'
 > & {
   client: RpcClient
+  gitlabFilter?: GitLabFilter
+  gitlabView?: GitLabView
+  jiraFilter?: JiraIssueFilter
   // GitHub and GitLab only: the hosted repos the filter covers, already resolved.
   repos: RepoSummary[]
   wakeWslDistro?: TasksWslWake
@@ -58,7 +61,7 @@ export async function readTaskListRows(
   if (provider === 'jira') {
     const { issues, jqlRejection } = await fetchJiraTaskIssues(client, {
       query: appliedQuery,
-      filter: input.jiraFilter,
+      filter: input.jiraFilter ?? 'assigned',
       siteId: input.jiraConnection.selection
     })
     const reason = jqlRejection?.reason ? [jqlRejection.reason] : []
@@ -133,6 +136,7 @@ export async function readTaskListRows(
         countedTotalPages: null
       },
       incompleteRepoIds: page.incompleteRepoIds,
+      pagination: initialGitHubStreamPagination(page.items, repos.length),
       notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
     }
   }
@@ -157,7 +161,7 @@ export async function readTaskListRows(
     try {
       const reply = await gitlabWorkItemSearchRead.request(client, {
         repo: `id:${repo.id}`,
-        state: input.gitlabFilter,
+        state: input.gitlabFilter ?? 'opened',
         page: 1,
         perPage: GITLAB_PER_PAGE,
         query: appliedQuery.trim() || undefined,

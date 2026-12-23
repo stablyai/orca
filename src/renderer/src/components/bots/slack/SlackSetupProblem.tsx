@@ -55,6 +55,8 @@ export function slackSetupProblem(
     case 'prepare':
     case 'token':
     case 'setting-up':
+    case 'adding':
+    case 'orca':
     case 'ready':
     case 'waiting':
     case 'uncertain':
@@ -86,7 +88,7 @@ export function useResumeWhenHostReturns(
   }
   const failedBefore = hostDown && step === failedWhileUp
   useEffect(() => {
-    const pending = step.kind === 'checking' || step.kind === 'setting-up'
+    const pending = step.kind === 'checking' || step.kind === 'setting-up' || step.kind === 'adding'
     if (hostDown && (pending || (failedForHost(step) && !failedBefore))) {
       waited.current = true
     } else if (waited.current && step.kind === 'failed' && failedForHost(step)) {

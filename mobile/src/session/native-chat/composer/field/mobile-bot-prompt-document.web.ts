@@ -141,7 +141,7 @@ export function createBotPillViews() {
 }
 
 type FieldState = { skill: string; locked: boolean }
-const fieldKey = new PluginKey<FieldState>('mobileFieldState')
+export const fieldKey = new PluginKey<FieldState>('mobileFieldState')
 const pillFlushKey = new PluginKey('mobilePillFlush')
 const SKILL_STYLE =
   'color: var(--mobile-skill-token); background-color: var(--mobile-skill-surface)'
