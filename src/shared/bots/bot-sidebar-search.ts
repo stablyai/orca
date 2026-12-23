@@ -11,8 +11,8 @@ export type FoldedBotSearchText = {
   ends: readonly number[] | null
 }
 
-// Printable ASCII folds by plain lowercasing with no change in length.
-const PRINTABLE_ASCII = /^[ -~]*$/
+// ASCII including whitespace folds by plain lowercasing with no change in length.
+const PLAIN_ASCII = /^[\r\n\t -~]*$/
 const COMBINING_MARK = /\p{M}/u
 const COMBINING_MARKS = /\p{M}/gu
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
@@ -33,7 +33,7 @@ function foldCluster(cluster: string): string {
 
 /** Folds case and accents one character (with its combining marks) at a time, keeping where each came from. */
 export function foldBotSearchText(text: string): FoldedBotSearchText {
-  if (PRINTABLE_ASCII.test(text)) {
+  if (PLAIN_ASCII.test(text)) {
     return { folded: text.toLowerCase(), starts: null, ends: null }
   }
   let folded = ''
