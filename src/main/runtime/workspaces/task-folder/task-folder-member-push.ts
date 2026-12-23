@@ -1,3 +1,6 @@
+import { lstat } from 'node:fs/promises'
+import path from 'node:path'
+import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { prepareWorktreePushTarget } from '../../../ipc/worktrees/worktree-remote'
 import { readOperationInProgress } from '../../../git/source-control/mutations/git-conflict-operation'
@@ -127,6 +130,11 @@ export async function pushFoundCompanionMember(
   forceWithLease?: boolean | GitPushLease,
   setUpstream?: boolean
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
+  // Older workspaces may have no creation-time marker to check after the push.
+  if (!member.gitMarkerInode) {
+    const marker = await lstat(path.join(member.checkoutPath, '.git'))
+    member = { ...member, gitMarkerInode: `${marker.dev}:${marker.ino}` }
+  }
   await assertMemberIdentity(member)
   const runMemberGit = async (gitArgs: string[]): Promise<{ stdout: string }> => ({
     stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
@@ -178,18 +186,13 @@ export async function pushFoundCompanionMember(
         (await resolveFirstPublishRemote(member.checkoutPath, destinationBranch)),
       'remote'
     )
-    const shouldSetUpstream =
+    setUpstream =
+      setUpstream ||
       Boolean(resolution.remote) ||
       !(await hasConfiguredUpstream(member.checkoutPath, destinationBranch))
-    if (shouldSetUpstream) {
-      pushFlags.push('-u')
-    }
     if (resolution.requireAbsentRemoteBranch) {
       pushFlags.push(`--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`)
     }
-  }
-  if (setUpstream && !pushFlags.includes('-u')) {
-    pushFlags.push('-u')
   }
   if (forceWithLease && typeof forceWithLease === 'object') {
     const { upstreamName, upstreamOid } = forceWithLease
@@ -216,7 +219,10 @@ export async function pushFoundCompanionMember(
   } else if (forceWithLease && !pushFlags.some((flag) => flag.startsWith('--force-with-lease'))) {
     pushFlags.push('--force-with-lease')
   }
-  await reviewedStatus(member, expectedStatus)
+  const { headOid } = await reviewedStatus(member, expectedStatus)
+  if (!headOid) {
+    throw new Error('No reviewed commit to push. Commit changes and refresh before pushing.')
+  }
   await assertMemberIdentity(member)
   if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
     throw new Error('Finish or abort the git am in progress before pushing.')
@@ -226,8 +232,32 @@ export async function pushFoundCompanionMember(
     ...pushFlags,
     '--end-of-options',
     effectiveRemote,
-    `${sourceRef}:refs/heads/${destinationBranch}`
+    // A bare OID refspec can resolve to a branch named after the OID.
+    `${headOid}^{commit}:refs/heads/${destinationBranch}`
   ])
+  // Pushing an immutable commit leaves Git without a local branch for --set-upstream.
+  if (setUpstream) {
+    const writeTrackingKey = (key: string, value: string) =>
+      retryOnGitLockContention(async () => {
+        await assertMemberIdentity(member)
+        await runTaskFolderGit(member.checkoutPath, [
+          'config',
+          '--local',
+          '--replace-all',
+          `branch.${branch}.${key}`,
+          value
+        ])
+      })
+    try {
+      await writeTrackingKey('remote', effectiveRemote)
+      await writeTrackingKey('merge', `refs/heads/${destinationBranch}`)
+    } catch (error) {
+      throw new Error(
+        `Pushed successfully, but could not set upstream. Check the tracking settings for "${branch}" before pushing again. ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
+      )
+    }
+  }
   const pushUrl = (
     await runTaskFolderGit(member.checkoutPath, [
       'remote',
