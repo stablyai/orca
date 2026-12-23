@@ -80,7 +80,7 @@ export class CdpPageCaptureCommands {
       const result = await captureScreenshot(
         this.webContents,
         params,
-        this.holdPaint,
+        () => this.holdPaint('screenshot'),
         captureOversizedViewportScreenshot
       )
       this.responder.sendResult(clientId, result, client)

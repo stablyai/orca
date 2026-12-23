@@ -169,16 +169,15 @@ export function CommentLocationLabel({
 }: {
   comment: PRComment
   className: string
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element | null {
-  const { path, line } = comment
+  const { path } = comment
   if (!path) {
     return null
   }
   const lineRange = formatLineRange(comment)
   const label = `${basename(path)}${lineRange ? `:${lineRange}` : ''}`
-  // Why: LEFT threads count old-file lines, so the working copy has no matching line (as with inline placement).
-  if (!onOpenLocation || !line || comment.side === 'LEFT') {
+  if (!onOpenLocation) {
     return (
       <span className={className} title={path}>
         {label}
@@ -195,7 +194,11 @@ export function CommentLocationLabel({
       title={path}
       onClick={(event) => {
         event.stopPropagation()
-        onOpenLocation(path, comment.startLine ?? line)
+        // LEFT threads count old-file lines, so there is no line to jump to in the working copy.
+        onOpenLocation(
+          path,
+          comment.side === 'LEFT' ? undefined : (comment.startLine ?? comment.line)
+        )
       }}
     >
       {label}

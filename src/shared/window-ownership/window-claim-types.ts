@@ -1,3 +1,4 @@
+import type { BotChatFold } from '../bots/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
 import {
@@ -86,10 +87,17 @@ export type WindowOwnershipView = {
   readonly split?: WindowSplitSelection
 }
 
+export type PersistedMixedWindowClaim = {
+  readonly index: number
+  readonly claim: BotWindowClaim | WorkspaceWindowClaim
+}
+
 export type WindowOwnershipPayload = {
   readonly v: typeof WINDOW_OWNERSHIP_PAYLOAD_VERSION
   readonly claims: readonly WindowClaim[]
   readonly view: WindowOwnershipView
+  /** Downgrade-safe storage for opposite-kind claims in a mixed sidebar window; decoded back into `claims`. */
+  readonly mixedClaims?: readonly PersistedMixedWindowClaim[]
 }
 
 export type WindowOwnershipSnapshot = {
@@ -98,8 +106,19 @@ export type WindowOwnershipSnapshot = {
   readonly ownerByWorkspace: Readonly<Record<string, string>>
   /** Sparse: per split workspace, the tabs each tab window holds (absent with no tab window). */
   readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
+  /** Sparse: per directly claimed workspace or bot home, the non-main window it lands in if only its own claim is released. */
+  readonly releaseOwnerByWorkspace?: Readonly<Record<string, string>>
+  /** Sparse: per workspace nested under a claimed one, the nearest such workspace or bot home. */
+  readonly enclosingClaimByWorkspace?: Readonly<Record<string, WorkspaceIdentity>>
   /** Transient local old->new workspace ID pairs carried on an upgrade broadcast so renderers rekey selection before reconciling ownership. */
   readonly migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
+  /** Transient: the folds of each window a move just took something from, so it arrives as it was. */
+  readonly foldsByWindow?: Readonly<Record<string, WindowFolds>>
+}
+
+export type WindowFolds = {
+  readonly collapsedGroups: string[]
+  readonly botChatFolds: Record<string, BotChatFold>
 }
 
 export type WorkspaceSplitWindow = Readonly<{
@@ -107,6 +126,10 @@ export type WorkspaceSplitWindow = Readonly<{
   tabIds: readonly string[]
   /** Agent session entity ids drawn in this tab window's groups (independent of tab id format). */
   agentSessionIds?: readonly string[]
+  /** Browser tab/page ids drawn in this tab window's groups (for snapshot-backed page owner lookup). */
+  browserPageIds?: readonly string[]
+  /** The workspace has a group chat open, or its layout can't be read. */
+  mayHaveRoom?: true
 }>
 
 export type WorkspaceIdentity = HostScopedWorktreeKey
@@ -262,22 +285,30 @@ export function isNonFloatingWindowClaim(claim: WindowClaim): boolean {
   return !isFloatingTerminalWindowClaim(claim)
 }
 
-/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal (W11). */
-export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
+/** True for a secondary sidebar window's claims: bot and/or non-floating workspace claims (plus optional floating terminal). */
+export function isSidebarWindowClaims(claims: readonly WindowClaim[]): boolean {
   const first = claims[0]
-  if (first?.kind !== 'bot') {
+  if (!first) {
     return false
   }
-  return claims.every((claim) => claim.kind === 'bot' || isFloatingTerminalWindowClaim(claim))
+  if (
+    first.kind !== 'bot' &&
+    (first.kind !== 'workspace' || isFloatingTerminalWindowClaim(first))
+  ) {
+    return false
+  }
+  return claims.every((claim) => claim.kind === 'bot' || claim.kind === 'workspace')
 }
 
-/** True for a workspace window's claims: one or more non-floating workspace claims (claims[0] non-floating), plus at most the floating terminal (W11). */
-export function isWorkspaceWindowClaims(claims: readonly WindowClaim[]): boolean {
-  const first = claims[0]
-  if (first?.kind !== 'workspace' || isFloatingTerminalWindowClaim(first)) {
-    return false
+/** Persisted window kind derived from the primary non-floating claim so window-list.json stays aligned with claims[0]. */
+export function persistedKindForWindowClaims(
+  claims: readonly WindowClaim[]
+): 'project' | 'bot' | 'workspace' | 'tab' | undefined {
+  const primary = claims.find(isNonFloatingWindowClaim) ?? claims[0]
+  if (!primary) {
+    return undefined
   }
-  return claims.every((claim) => claim.kind === 'workspace')
+  return primary.kind === 'group' ? 'tab' : primary.kind
 }
 
 /** True for a tab window's claims: group claims only, all of one workspace (S3). */
