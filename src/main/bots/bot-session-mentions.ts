@@ -3,6 +3,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import {
+  BOT_HOME_CHAT_TARGET,
   botMentionContext,
   botMentionTokens,
   mentionedBots,
@@ -20,6 +21,11 @@ import type { KnownPairedBotRoster } from './paired-bot-rosters'
 function checkedChat(rows: readonly BotChatRow[] | null, chatId: string): BotMentionChat {
   if (!rows) {
     return { refused: 'unverifiable' }
+  }
+  if (chatId === BOT_HOME_CHAT_TARGET) {
+    return rows.some((entry) => entry.home && entry.self)
+      ? { refused: 'self' }
+      : { id: BOT_HOME_CHAT_TARGET, title: 'Home Chat' }
   }
   const row = rows.find((entry) => entry.id === chatId)
   if (!row) {

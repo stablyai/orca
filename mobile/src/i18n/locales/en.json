@@ -6911,6 +6911,7 @@
       "defaultChatRoutingTitle": "Default chat routing",
       "defaultChatRoutingHome": "Home Chat",
       "defaultChatRoutingPerSourceSession": "One chat per source session",
+      "defaultChatRoutingNew": "New chat per invocation",
       "defaultChatRoutingDetail": "Applies to workspace @mentions and agent requests when no chat is picked.",
       "paused": "Paused",
       "editIdentity": "Edit {{name}}’s name and picture",

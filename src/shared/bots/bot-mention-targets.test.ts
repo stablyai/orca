@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { doesBotNoticeAffectCatalog, doesBotNoticeAffectPurposes } from './bot-change-scope'
-import { botMentionTokens } from './bot-mention-context'
+import {
+  BOT_HOME_CHAT_TARGET,
+  botChatIdLabel,
+  botMentionContext,
+  botMentionLabel,
+  botMentionToken,
+  botMentionTokens
+} from './bot-mention-context'
 import {
   botMentionServer,
   botMentionServerHost,
@@ -257,4 +264,25 @@ describe('shared cross-host bot mention targets', () => {
       expect([...matched]).toEqual([['local', 'inst-local']])
     }
   )
+
+  it('round-trips the explicit home chat mention sentinel and renders its label and context', () => {
+    const bot = { id: 'bot-docs', name: 'Docs' }
+    const token = botMentionToken(bot, BOT_HOME_CHAT_TARGET)
+    expect(token).toBe('[Bot: Docs](bot-chat:bot-docs/home)')
+    expect(botMentionTokens(token)).toEqual([{ name: 'Docs', id: 'bot-docs', chatId: 'home' }])
+    expect(botChatIdLabel(BOT_HOME_CHAT_TARGET)).toBe('Home Chat')
+    expect(botMentionLabel({ name: 'Docs', chatId: BOT_HOME_CHAT_TARGET })).toBe(
+      '@Docs › Home Chat'
+    )
+    expect(
+      botMentionContext([
+        {
+          id: bot.id,
+          name: bot.name,
+          purpose: 'Maintains documentation',
+          chat: { id: BOT_HOME_CHAT_TARGET, title: 'Home Chat' }
+        }
+      ])
+    ).toContain('--chat home')
+  })
 })

@@ -50,6 +50,7 @@ export async function resolveDefaultChatRoutingPlan(
   inGroupScope: boolean,
   landsIn: string | null
 ): Promise<{
+  openNewChat: boolean
   perSourceIdentity: SourceSessionBindingIdentity | null
   sendLandsIn: string | null
 }> {
@@ -62,19 +63,19 @@ export async function resolveDefaultChatRoutingPlan(
     !receiving.homeFallback &&
     purpose !== 'status' &&
     acting.bot?.id !== target.id
+  const routing = usesDefaultRouting ? botDefaultChatRouting(target) : 'home'
+  const openNewChat = routing === 'new'
   const perSourceIdentity =
-    usesDefaultRouting && botDefaultChatRouting(target) === 'per_source_session'
-      ? await resolveSourceSessionBindingKey(source)
-      : null
+    routing === 'per_source_session' ? await resolveSourceSessionBindingKey(source) : null
   // Keep the per-source token stable across create and reuse so same-turn bare retries dedupe.
   const sendLandsIn = inGroupScope
     ? landsIn
-    : receiving.newChat
+    : receiving.newChat || openNewChat
       ? BOT_REQUEST_NEW_CHAT_LANDING
       : perSourceIdentity
         ? botRequestPerSourceLanding(perSourceIdentity.scopeKey, perSourceIdentity.sourceKey)
         : landsIn
-  return { perSourceIdentity, sendLandsIn }
+  return { openNewChat, perSourceIdentity, sendLandsIn }
 }
 
 async function resolveSourceSessionBindingKey(input: {

@@ -41,15 +41,22 @@ export function BotDefaultChatRoutingRow({
           'bots.settingsView.defaultChatRouting.perSourceSessionDetail',
           'Each source session gets its own side chat and reuses it unless a chat is picked.'
         )
-      : t(
-          'bots.settingsView.defaultChatRouting.homeDetail',
-          'Workspace @mentions and requests go to Home Chat unless a chat is picked.'
-        )
+      : routing === 'new'
+        ? t(
+            'bots.settingsView.defaultChatRouting.newDetail',
+            'Each request starts a fresh side chat unless a chat is picked.'
+          )
+        : t(
+            'bots.settingsView.defaultChatRouting.homeDetail',
+            'Workspace @mentions and requests go to Home Chat unless a chat is picked.'
+          )
 
   const label = (mode: BotDefaultChatRouting): string =>
     mode === 'per_source_session'
       ? t('bots.settingsView.defaultChatRouting.perSourceSession', 'One chat per source session')
-      : t('bots.settingsView.defaultChatRouting.home', 'Home Chat')
+      : mode === 'new'
+        ? t('bots.settingsView.defaultChatRouting.new', 'New chat per invocation')
+        : t('bots.settingsView.defaultChatRouting.home', 'Home Chat')
 
   const onChange = (value: string): void => {
     const next = BOT_DEFAULT_CHAT_ROUTING_MODES.find((mode) => mode === value)

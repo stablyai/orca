@@ -151,7 +151,7 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
 /** Default chat routing choices in Settings display order. Future modes append here. */
-export const BOT_DEFAULT_CHAT_ROUTING_MODES = ['home', 'per_source_session'] as const
+export const BOT_DEFAULT_CHAT_ROUTING_MODES = ['home', 'per_source_session', 'new'] as const
 export const BotDefaultChatRoutingSchema = lazyZodSchema(() =>
   z.enum(BOT_DEFAULT_CHAT_ROUTING_MODES)
 )

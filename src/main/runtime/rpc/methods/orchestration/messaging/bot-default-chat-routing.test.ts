@@ -445,4 +445,75 @@ describe('per-bot default chat routing', () => {
     )
     expect(updated.bot.defaultChatRouting).toBe('home')
   })
+
+  it('opens a fresh side chat per request in new mode, keeps dedupe and overrides, and exempts status/self/group', async () => {
+    docs().defaultChatRouting = 'new'
+    journals[WORKSPACE_A] = runningTurnItems({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'turn new' }]
+    })
+    const firstNew = { to: 'bot:Docs', type: 'question', subject: 'N1', body: 'Body 1' }
+    await mail.send(WORKSPACE_A, firstNew)
+    const dupNew = await mail.sent(WORKSPACE_A, firstNew)
+    await mail.send(WORKSPACE_A, { to: 'bot:Docs', type: 'handoff', subject: 'N2', body: 'Body 2' })
+    await mail.send(WORKSPACE_A, {
+      to: 'bot:Docs',
+      type: 'question',
+      subject: 'Home override',
+      chat: 'home'
+    })
+    await mail.send(WORKSPACE_A, {
+      to: 'bot:Docs',
+      type: 'question',
+      subject: 'Named override',
+      chat: DOCS_THREAD
+    })
+    await mail.send(WORKSPACE_A, { to: 'bot:Docs', type: 'status', subject: 'FYI' })
+    await expect(
+      mail.send(DOCS_CHAT, { to: 'bot:Docs', type: 'handoff', subject: 'Self' })
+    ).rejects.toThrow(/already in that chat/)
+
+    peerScope.mockResolvedValue({
+      group: { id: 'group-1' },
+      source: { sessionId: RANGER_GROUP },
+      target: { sessionId: DOCS_GROUP },
+      rootRequestId: 'root-2',
+      rootSequence: 1,
+      operationId: 'op-2',
+      originalHumanInstruction: 'ship it'
+    })
+    await mail.send(RANGER_GROUP, { to: 'bot:Docs', type: 'handoff', subject: 'Group bare' })
+    peerScope.mockResolvedValue(null)
+
+    const rangerCtx: RpcContext = {
+      runtime: mail.runtime,
+      orchestrationCaller: caller(RANGER_THREAD)
+    }
+    const itemInNew = await addItem({ title: 'New mode item', forBot: 'Docs' }, rangerCtx)
+
+    expect(dupNew.duplicate).toBe(true)
+    expect(startBotSession).toHaveBeenCalledTimes(3)
+    expect(items.get(itemInNew.item.uid)?.chatId).toBe(SIDE_CHAT_3)
+    expect(delivered()).toEqual([
+      `orca_session_id:${SIDE_CHAT_1}`,
+      `orca_session_id:${SIDE_CHAT_2}`,
+      `orca_session_id:${DOCS_CHAT}`,
+      `orca_session_id:${DOCS_THREAD}`,
+      `orca_session_id:${DOCS_CHAT}`,
+      `orca_session_id:${DOCS_GROUP}`,
+      `orca_session_id:${SIDE_CHAT_3}`
+    ])
+    expect(mail.db.db.prepare('SELECT COUNT(*) AS n FROM bot_source_chat_bindings').get()).toEqual({
+      n: 0
+    })
+
+    // Anonymous CLI and paired-server mail also open fresh side chats in new mode.
+    await harness.call(
+      'orchestration.send',
+      { from: 'cli_script', to: 'bot:Docs', type: 'question', subject: 'Anon new' },
+      { runtime: mail.runtime }
+    )
+    expect(startBotSession).toHaveBeenCalledTimes(4)
+  })
 })

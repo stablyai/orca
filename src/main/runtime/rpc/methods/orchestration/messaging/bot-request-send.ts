@@ -175,7 +175,7 @@ async function admitBotRequestMail(
   })
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
-  const { perSourceIdentity, sendLandsIn } = await resolveDefaultChatRoutingPlan(
+  const { openNewChat, perSourceIdentity, sendLandsIn } = await resolveDefaultChatRoutingPlan(
     args,
     target,
     purpose,
@@ -288,7 +288,7 @@ async function admitBotRequestMail(
     return admit(sessionAddress(groupScope.target.sessionId)).receipt
   }
   // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
-  if (receiving.newChat) {
+  if (receiving.newChat || openNewChat) {
     return inNewChat()
   }
   // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.

@@ -31799,7 +31799,9 @@
       "mentionOwnChats": "Your other chats",
       "mentionLabelChat": "Mentioned bot: {{name}}, chat",
       "mentionDefaultSessionChat": "Session chat (default)",
-      "mentionDefaultSessionChatDetail": "Creates and reuses one side chat for this session"
+      "mentionDefaultSessionChatDetail": "Creates and reuses one side chat for this session",
+      "mentionDefaultNewChat": "New chat (default)",
+      "mentionDefaultNewChatDetail": "Starts a new side chat for every request"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "avatar": {
@@ -34220,8 +34222,10 @@
         "title": "Default chat routing",
         "home": "Home Chat",
         "perSourceSession": "One chat per source session",
+        "new": "New chat per invocation",
         "homeDetail": "Workspace @mentions and requests go to Home Chat unless a chat is picked.",
-        "perSourceSessionDetail": "Each source session gets its own side chat and reuses it unless a chat is picked."
+        "perSourceSessionDetail": "Each source session gets its own side chat and reuses it unless a chat is picked.",
+        "newDetail": "Each request starts a fresh side chat unless a chat is picked."
       }
     },
     "items": {

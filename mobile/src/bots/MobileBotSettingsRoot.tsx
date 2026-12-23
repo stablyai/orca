@@ -75,9 +75,13 @@ function defaultChatRoutingLabel(
   t: ReturnType<typeof useMobileTranslation>,
   routing: BotDefaultChatRouting
 ) {
-  return routing === 'per_source_session'
-    ? t('bots.settings.defaultChatRoutingPerSourceSession', 'One chat per source session')
-    : t('bots.settings.defaultChatRoutingHome', 'Home Chat')
+  if (routing === 'per_source_session') {
+    return t('bots.settings.defaultChatRoutingPerSourceSession', 'One chat per source session')
+  }
+  if (routing === 'new') {
+    return t('bots.settings.defaultChatRoutingNew', 'New chat per invocation')
+  }
+  return t('bots.settings.defaultChatRoutingHome', 'Home Chat')
 }
 
 /** Default chat routing, as a pick-one page. */
