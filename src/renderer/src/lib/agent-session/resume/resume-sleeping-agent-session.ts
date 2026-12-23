@@ -189,7 +189,9 @@ function replayParkedWorktreeResumeSweep(
   const isActive = useAppStore.getState().activeWorktreeId === worktreeId
   // Drop park-time skipClaimKeys; an in-place wake that failed since parking must remain resumable.
   resumeSleepingAgentSessionsForWorktree(worktreeId, {
-    ...(options?.onSessionLaunched ? { onSessionLaunched: options.onSessionLaunched } : {}),
+    ...(options?.onSessionLaunched
+      ? { onSessionLaunched: options.onSessionLaunched, wakeRecords: options.wakeRecords }
+      : {}),
     ...(isActive ? {} : { suppressNavigation: true })
   })
 }
