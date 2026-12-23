@@ -285,7 +285,8 @@ export function botGroupDraftAudience(
   const text = group.legacyMentions ? draft.trimStart() : draft
   const prose = replaceImageReferences(text, () => '')
   const all = roomMentions(prose, group, bots)
-  const compact = noCommand || prose !== text ? null : botGroupCompactCommand(prose, all)
+  const compact =
+    noCommand || prose !== text ? null : botGroupCompactCommand(prose, all, group.legacyMentions)
   const mentions = all.filter(
     ({ match, start, end }) =>
       start < (compact?.at ?? Infinity) && !(match === 'none' && end === prose.length)

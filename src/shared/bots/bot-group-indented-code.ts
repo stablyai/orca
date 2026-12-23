@@ -1,9 +1,7 @@
 import {
   columns,
   leadingSpace,
-  openingFence,
-  parseListItem,
-  type ListItem
+  openingFence
 } from '../native-chat/input/composer/native-chat-markdown-lines'
 
 export const INDENTED_CODE = /^(?: {4}| {0,3}\t)[ \t]*\S/m
@@ -15,7 +13,7 @@ export function blankCodeBlocks(text: string): string {
   if (!text.includes('@') || !/(?: {4}|\t|```|~~~)/.test(text)) {
     return text
   }
-  const items: ListItem[] = []
+  const items: { column: number; delimiter: string }[] = []
   let paragraph = false
   let fence: string | undefined
   return text.replace(/([^\r\n]*)(\r\n?|\n|$)/g, (whole, line: string, end: string) => {
@@ -23,7 +21,7 @@ export function blankCodeBlocks(text: string): string {
     const body = line.slice(space.length)
     const indent = columns(space)
     const mask = () => ' '.repeat(line.length) + end
-    const container = items.at(-1)?.contentColumn ?? 0
+    const container = items.at(-1)?.column ?? 0
     if (fence && (indent >= container || !body)) {
       if (indent < container + 4 && body.startsWith(fence) && /^(?:`+|~+)[ \t]*$/.test(body)) {
         fence = undefined
@@ -36,40 +34,52 @@ export function blankCodeBlocks(text: string): string {
       return whole
     }
     let depth = items.length
-    while (depth && indent < items[depth - 1].contentColumn) {
+    while (depth && indent < items[depth - 1].column) {
       depth--
     }
-    if (indent >= (items[depth - 1]?.contentColumn ?? 0) + 4) {
+    if (indent >= (items[depth - 1]?.column ?? 0) + 4) {
       return paragraph ? whole : mask()
     }
-    const listed = parseListItem(line)
-    const sibling =
-      listed?.ordered &&
-      items.some(
-        (item) => item.width === indent && item.ordered?.delimiter === listed.ordered?.delimiter
-      )
-    const item =
-      paragraph && !sibling && listed?.ordered && listed.ordered.number !== 1 ? null : listed
-    const content = item ? line.slice(item.contentStart) : body
-    const boundary =
-      BLOCK_BOUNDARY.test(content) || (paragraph && !item && /^(?:=+|-+)[ \t]*$/.test(body))
-    const marker = openingFence(content)?.marker
-    // A lazy continuation can omit the list indentation without leaving the item.
-    if (paragraph && !item && !boundary && !marker) {
-      return whole
-    }
-    items.length = depth
-    if (item) {
-      items.push(item)
-      // More than four columns of padding put code on the marker line itself.
-      const width = item.ordered ? item.ordered.digits + 1 : 1
-      if (columns(leadingSpace(body.slice(width)), indent + width) > 4) {
-        paragraph = false
+    let content = body
+    let column = indent
+    // A thematic break owns the whole line, even when it looks like nested bullets.
+    while (content !== body || !BLOCK_BOUNDARY.test(body)) {
+      const match = /^([-+*]|\d{1,9}[.)])([ \t]+|$)/.exec(content)
+      if (!match) {
+        break
+      }
+      const [, bullet, space] = match
+      const delimiter = bullet.slice(-1)
+      const sibling = items[depth]?.delimiter === delimiter
+      const rest = content.slice(match[0].length)
+      if (
+        paragraph &&
+        !sibling &&
+        (!rest || (bullet.length > 1 && Number.parseInt(bullet, 10) !== 1))
+      ) {
+        break
+      }
+      column += bullet.length
+      const padding = columns(space, column)
+      column += padding > 4 || !rest ? 1 : padding
+      items.length = depth
+      items.push({ column, delimiter })
+      depth++
+      paragraph = false
+      if (padding > 4) {
         return mask()
       }
+      content = rest
+    }
+    const boundary =
+      BLOCK_BOUNDARY.test(content) || (paragraph && /^(?:=+|-+)[ \t]*$/.test(content))
+    const marker = openingFence(content)?.marker
+    // A lazy continuation may omit list indentation without leaving the item.
+    if (!paragraph || boundary || marker) {
+      items.length = depth
     }
     fence = marker
-    paragraph = !marker && !boundary
+    paragraph = Boolean(content) && !marker && !boundary
     return fence ? mask() : whole
   })
 }

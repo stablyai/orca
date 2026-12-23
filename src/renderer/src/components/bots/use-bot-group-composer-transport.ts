@@ -43,7 +43,7 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
-  group: BotGroup | undefined
+  group: (BotGroup & { legacyMentions?: boolean }) | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
   chosen: BotGroupSession | undefined
@@ -200,7 +200,8 @@ export function useBotGroupComposerTransport(props: {
       if (sent === null) {
         return { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
       }
-      const command = group && botGroupCompactCommand(sent, roomMentions(sent, group, bots))
+      const command =
+        group && botGroupCompactCommand(sent, roomMentions(sent, group, bots), group.legacyMentions)
       return { text: sent, ...(command ? { command: true } : {}) }
     },
     ...commands,

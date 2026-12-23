@@ -11,7 +11,7 @@ import type { NativeChatStructuredComposerTransport } from '../native-chat/compo
 
 /** The room composer's commands: `/compact` goes out as a post its host runs, any other is refused. */
 export function useBotGroupCommands(
-  group: BotGroup | undefined,
+  group: (BotGroup & { legacyMentions?: boolean }) | undefined,
   bots: readonly Bot[]
 ): Pick<NativeChatStructuredComposerTransport, 'conversationCommands' | 'dispatchCommand'> {
   const t = useTranslate()
@@ -29,7 +29,7 @@ export function useBotGroupCommands(
       // An older host would pay for a reply to these words, `@Name` first or not.
       const compact =
         group !== undefined &&
-        botGroupCompactCommand(text, roomMentions(text, group, bots)) !== null
+        botGroupCompactCommand(text, roomMentions(text, group, bots), group.legacyMentions) !== null
       // A second slash in the first token indicates a path. Command arguments may contain paths too.
       const refused = compact ? !hostCompacts : /^\/[^\s/]*(?:\s|$)/.test(text)
       return refused

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { botGroupPostReach } from './bot-group-post-reach'
 import { botGroupCompactCommand } from './bot-group-compact-command'
 import { botGroupDraftAudience, roomMentions } from './bot-group-mentions'
 
@@ -66,4 +67,11 @@ it.each([
   ['/compact what @Sage Bot said [Image](orca-image:map)', ['sage']]
 ])('%j is read by the bots its label names', (text, ids) => {
   expect(botGroupDraftAudience(text, group, bots)).toMatchObject({ ids })
+})
+
+it('keeps carriage-return compaction instructions out of legacy recipients', () => {
+  const room = { ...group, legacyMentions: true }
+  const text = '@Scout\r    /compact keep @Sage Bot'
+  expect(botGroupDraftAudience(text, room, bots)).toMatchObject({ ids: ['scout'] })
+  expect(botGroupPostReach(text, 0, room, bots).audience).toEqual(['scout'])
 })

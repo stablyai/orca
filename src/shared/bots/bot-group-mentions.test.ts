@@ -113,6 +113,9 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
 })
 
 it.each([
+  '- - item\n\n      @Bob check\n\n        @everyone',
+  '- [x] # Heading\n      @Bob check',
+  '- \n      @everyone\n\n@Bob check',
   '    @everyone\n@Bob check',
   '\u00a0\n\n    @everyone\n\n@Bob check',
   '=\n    @Bob check',

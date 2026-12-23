@@ -10,7 +10,8 @@ const SEPARATORS = /[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*/uy
  *  before `at` address it; everything after steers the summary, as in any chat. */
 export function botGroupCompactCommand(
   text: string,
-  mentions: readonly BotGroupMention[]
+  mentions: readonly BotGroupMention[],
+  legacy = false
 ): { at: number; command: NonNullable<AgentJournalMessageItem['command']> } | null {
   const skip = (from: number) => {
     SEPARATORS.lastIndex = from
@@ -23,7 +24,8 @@ export function botGroupCompactCommand(
     }
   }
   const instructions = agentSessionCompactCommandArgument(text.slice(at))
-  if (instructions === null || INDENTED_CODE.test(text.slice(0, at + 1))) {
+  const code = legacy ? /\n(?: {4}| {0,3}\t)[ \t]*\S/ : INDENTED_CODE
+  if (instructions === null || code.test(text.slice(0, at + 1))) {
     return null
   }
   return { at, command: { name: 'compact', ...(instructions ? { instructions } : {}) } }

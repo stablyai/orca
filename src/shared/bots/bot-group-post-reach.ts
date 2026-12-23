@@ -15,7 +15,9 @@ export function botGroupPostReach(
 } {
   // An image needs an agent to look at it, so that post stays a message.
   const compact =
-    images === 0 ? botGroupCompactCommand(text, roomMentions(text, group, bots)) : null
+    images === 0
+      ? botGroupCompactCommand(text, roomMentions(text, group, bots), group.legacyMentions)
+      : null
   const audience = botGroupAudience(
     stripSentImagePromptMarkers(text, images).slice(0, compact?.at),
     group,
