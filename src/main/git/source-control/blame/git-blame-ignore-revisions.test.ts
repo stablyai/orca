@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import * as stampedGitConfig from '../input-stamps/stamped-git-config'
 import { getBlame } from './git-blame-read'
 
 installRealWorkerThreadChildProcesses()
@@ -48,6 +49,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
   if (root) {
     await removeTree(root)
   }
@@ -105,4 +107,17 @@ it('does not share attribution between worktrees with different ignore settings'
     kind: 'ready',
     commits: [{ author: 'Formatter Two' }]
   })
+})
+
+it('reuses blame by commit, still ignoring revisions, where the host cannot see the config (WSL)', async () => {
+  vi.spyOn(stampedGitConfig, 'readStampedGitConfig').mockResolvedValue(null)
+  await writeFile(join(repo, 'ignore-revisions'), `${firstFormat}\n${secondFormat}\n`)
+  await git(repo, ['config', 'blame.ignoreRevsFile', 'ignore-revisions'])
+  const blame = await getBlame(repo, 'code.js')
+  expect(blame).toMatchObject({ kind: 'ready', commits: [{ author: 'Original' }] })
+  if (blame.kind !== 'ready') {
+    throw new Error('Expected a committed blame baseline')
+  }
+  expect(await getBlame(repo, 'code.js', {}, blame.headOid)).toEqual({ kind: 'unchanged' })
+  expect(await getBlame(repo, 'code.js')).toBe(blame)
 })

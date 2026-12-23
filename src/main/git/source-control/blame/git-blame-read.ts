@@ -45,25 +45,25 @@ export async function getBlame(
     wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
   }
   const repoRoot = resolveWorktreeHostPath(head.root, ignoreOptions)
-  if (!repoRoot) {
-    return UNAVAILABLE
-  }
-  const ignoreIdentity = await readBlameIgnoreRevisionsIdentity(repoRoot, ignoreOptions)
+  const readIgnoreIdentity = async (): Promise<string | null> =>
+    repoRoot ? readBlameIgnoreRevisionsIdentity(repoRoot, ignoreOptions) : null
+  const ignoreIdentity = await readIgnoreIdentity()
+  // Inputs this host cannot see leave reuse to the commit alone, apart from verified results.
   const baseline =
     ignoreIdentity === null
-      ? null
-      : `${committedBaseline}${ignoreIdentity ? `+ignore:${ignoreIdentity}` : ''}`
-  if (baseline !== null && baseline === knownHeadOid) {
+      ? `${committedBaseline}+unverified`
+      : `${committedBaseline}${ignoreIdentity && `+ignore:${ignoreIdentity}`}`
+  if (baseline === knownHeadOid) {
     return { kind: 'unchanged' }
   }
   const fileName = basename(filePath)
   const repoPath = `${head.prefix}${fileName}`
-  const key = `${head.commonDir}\0${baseline ?? committedBaseline}\0${repoPath}`
-  const cached = baseline === null ? undefined : blameCache.get(key)
+  const key = `${head.commonDir}\0${baseline}\0${repoPath}`
+  const cached = blameCache.get(key)
   if (cached) {
     return cached
   }
-  const load = async (): Promise<GitBlameResult> => {
+  return blameReadDedupe.run(key, async () => {
     const result = await readBlame(
       fileDir,
       fileName,
@@ -72,11 +72,9 @@ export async function getBlame(
       options,
       ignoreIdentity === ''
     )
-    const reusable =
-      baseline !== null &&
-      (await readBlameIgnoreRevisionsIdentity(repoRoot, ignoreOptions)) === ignoreIdentity
+    const reusable = (await readIgnoreIdentity()) === ignoreIdentity
     if (result.kind === 'ready') {
-      // The renderer also compares ready tokens. Changed or unstampable inputs need the actual result.
+      // The renderer also compares ready tokens, so inputs that changed meanwhile need the actual result.
       result.headOid = reusable
         ? baseline
         : `${committedBaseline}+blame:${createHash('sha256')
@@ -87,8 +85,7 @@ export async function getBlame(
       blameCache.set(key, result)
     }
     return result
-  }
-  return baseline === null ? load() : blameReadDedupe.run(key, load)
+  })
 }
 
 async function resolveHead(
