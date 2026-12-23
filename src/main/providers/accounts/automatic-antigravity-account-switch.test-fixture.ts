@@ -54,7 +54,7 @@ export function storedAccount(
     authMethod: 'consumer',
     createdAt: NOW,
     updatedAt: NOW,
-    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage }] } : {})
+    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage, source: 'active' as const }] } : {})
   }
 }
 
@@ -133,7 +133,6 @@ export async function createAgyHarness(
       }
     },
     () => NOW,
-    undefined,
     undefined,
     () => true
   )
