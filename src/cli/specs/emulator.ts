@@ -29,11 +29,28 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'tap'],
-    summary: 'Tap at normalized 0..1 coords (preferred for single taps)',
+    summary: 'Tap an element by its label, or at normalized 0..1 coords',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<x> <y>' },
-    usage: 'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y'],
+    usage:
+      'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]\n       orca emulator tap --label <text> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y', 'label'],
     positionalArgs: ['x', 'y']
+  },
+  {
+    path: ['emulator', 'wait'],
+    summary: 'Wait until an element with a label is on screen, or with --gone until it is not',
+    usage:
+      'orca emulator wait --label <text> [--gone] [--timeout-ms <ms>] [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'device',
+      'emulator',
+      'worktree',
+      'label',
+      'gone',
+      'timeout-ms'
+    ],
+    notes: ['Waits 10000 ms by default.']
   },
   {
     path: ['emulator', 'type'],

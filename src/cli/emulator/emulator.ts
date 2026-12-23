@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
@@ -142,7 +143,11 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
       return `Attached to ${udid}${stream ? ` (preview: ${stream})` : ''}`
     })
   },
-  'emulator tap': async ({ flags, client, cwd, json }) => {
+  'emulator tap': async (context) => {
+    const { flags, client, cwd, json } = context
+    if (flags.has('label')) {
+      return tapEmulatorLabel(context)
+    }
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const x = getRequiredFiniteNumber(flags, 'x')
     const y = getRequiredFiniteNumber(flags, 'y')
@@ -157,6 +162,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(res, json, () => `Tapped (${x}, ${y})`)
   },
+  'emulator wait': waitForEmulatorLabel,
   'emulator type': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const text = getRequiredStringFlag(flags, 'text')

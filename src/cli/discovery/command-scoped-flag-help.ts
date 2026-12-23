@@ -145,6 +145,15 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
+  'emulator tap': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label'
+  },
+  'emulator wait': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label',
+    gone: '--gone                 Wait until no element with the label is on screen'
+  },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',
     column: '--column <n>           Cursor column (1-based; requires --line)',

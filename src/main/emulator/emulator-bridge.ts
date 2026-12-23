@@ -158,9 +158,9 @@ export class EmulatorBridge {
     return this.stopActiveManagedForWorktree(worktreeId, { shutdownDevice: true })
   }
 
-  async tap(x: number, y: number, opts?: EmulatorTargetOpts): Promise<void> {
+  async tap(x: number, y: number, opts?: EmulatorTargetOpts, fromAxFrame = false): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
-    await backend.tap(device, x, y)
+    await backend.tap(device, x, y, fromAxFrame)
   }
 
   async gesture(points: EmulatorGesturePoint[], opts?: EmulatorTargetOpts): Promise<void> {

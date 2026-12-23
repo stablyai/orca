@@ -68,7 +68,8 @@ export type EmulatorBackend = {
   shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void>
   isSessionReusable(info: EmulatorSessionInfo): Promise<boolean>
 
-  tap(deviceId: string, x: number, y: number): Promise<void>
+  /** iOS taps use the portrait device frame unless `fromAxFrame`; Android always follows the rotation. */
+  tap(deviceId: string, x: number, y: number, fromAxFrame?: boolean): Promise<void>
   // Android ignores the iOS gesture URL and uses its own device control channel.
   gesture(deviceId: string, points: EmulatorGesturePoint[], wsUrl: string | null): Promise<void>
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.

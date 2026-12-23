@@ -28,6 +28,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'grant-desktop-control',
   'force',
   'fresh',
+  'gone',
   'full',
   'full-tree',
   'help',
