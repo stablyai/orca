@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import type { RuntimeTerminalDriverState } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import {
   isInsideHiddenTree,
   shouldFocusMobileDriverAction
@@ -11,6 +12,7 @@ import {
 
 type Props = {
   driver: RuntimeTerminalDriverState
+  worktreeId: string
   onTakeBack: () => void | Promise<void>
   onTakeBackAll: () => void | Promise<void>
 }
@@ -19,6 +21,7 @@ const OVERLAY_TITLE_ID = 'browser-mobile-driver-overlay-title'
 
 export function BrowserMobileDriverOverlay({
   driver,
+  worktreeId,
   onTakeBack,
   onTakeBackAll
 }: Props): ReactElement | null {
@@ -45,7 +48,9 @@ export function BrowserMobileDriverOverlay({
       !isMobileDriving ||
       !root ||
       isInsideHiddenTree(root) ||
-      root.closest('[data-unfocused-split-group]')
+      root.closest('[data-unfocused-split-group]') ||
+      // Another grid view cell is in use; an unfocused cell is visible but must not take focus.
+      !mayTakeWorkspaceFocus(worktreeId)
     ) {
       return
     }
@@ -54,7 +59,7 @@ export function BrowserMobileDriverOverlay({
     if (shouldFocusMobileDriverAction(document.activeElement, document.body, paneScope)) {
       takeBackButtonRef.current?.focus()
     }
-  }, [isMobileDriving])
+  }, [isMobileDriving, worktreeId])
 
   if (!isMobileDriving) {
     return null

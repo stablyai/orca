@@ -22,8 +22,10 @@ function SplitNode({
   worktreeId,
   focusedGroupId,
   isWorktreeActive,
+  isWorktreeFocused,
   hasSplitGroups,
   edgesByGroupId,
+  rootTouchesTopEdge,
   reservedTopRightWidth,
   touchesTopRight,
   markdownAnnotationsEnabled,
@@ -35,8 +37,10 @@ function SplitNode({
   worktreeId: string
   focusedGroupId?: string
   isWorktreeActive: boolean
+  isWorktreeFocused: boolean
   hasSplitGroups: boolean
   edgesByGroupId: ReadonlyMap<string, TabGroupEdgeTouch>
+  rootTouchesTopEdge: boolean
   reservedTopRightWidth: number | undefined
   touchesTopRight: boolean
   markdownAnnotationsEnabled: boolean
@@ -50,21 +54,24 @@ function SplitNode({
     // A host drawing its own window chrome sits away from the app's sidebars; a teammate's workspace reserves in its viewing row.
     const reserveAppChrome =
       reservedTopRightWidth === undefined && !isPersonWorkspaceKey(worktreeId)
+    // A grid view cell's header sits above the tree, so its strips are off the window's top row.
+    const reserveWindowCorner = reserveAppChrome && rootTouchesTopEdge
     return (
       <TabGroupPanel
         groupId={node.groupId}
         worktreeId={worktreeId}
         isVisible={isWorktreeActive}
-        // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
-        isFocused={isWorktreeActive && node.groupId === focusedGroupId}
+        // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the focused worktree's focused group.
+        isFocused={isWorktreeFocused && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
         isTopEdge={edges.top}
-        isShellTopStrip={edges.top && reserveAppChrome}
+        isShellTopStrip={edges.top && reserveWindowCorner}
         outerEdges={edges}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         reservedRightWidth={edges.top && edges.right ? reservedTopRightWidth : undefined}
-        reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveAppChrome}
-        reserveCollapsedSidebarHeaderSpace={edges.top && edges.left && reserveAppChrome}
+        reserveClosedExplorerToggleSpace={edges.top && edges.right && reserveWindowCorner}
+        reserveCollapsedSidebarHeaderSpace={edges.top && edges.left && reserveWindowCorner}
+        showsBotChrome={edges.top && edges.right && reserveAppChrome}
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -93,8 +100,10 @@ function SplitNode({
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
+          isWorktreeFocused={isWorktreeFocused}
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
+          rootTouchesTopEdge={rootTouchesTopEdge}
           reservedTopRightWidth={reservedTopRightWidth}
           touchesTopRight={touchesTopRight && !isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -132,8 +141,10 @@ function SplitNode({
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
+          isWorktreeFocused={isWorktreeFocused}
           hasSplitGroups={hasSplitGroups}
           edgesByGroupId={edgesByGroupId}
+          rootTouchesTopEdge={rootTouchesTopEdge}
           reservedTopRightWidth={reservedTopRightWidth}
           touchesTopRight={touchesTopRight && isHorizontal}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
@@ -151,21 +162,27 @@ export function TabGroupSplitNodeTree({
   worktreeId,
   focusedGroupId,
   isWorktreeActive,
+  isWorktreeFocused = isWorktreeActive,
   isTabDragActive,
   hoveredTabInsertion,
   reservedTopRightWidth,
-  markdownAnnotationsEnabled = true
+  markdownAnnotationsEnabled = true,
+  rootTouchesTopEdge = true
 }: {
   layout: TabGroupLayoutNode
   worktreeId: string
   focusedGroupId?: string
   isWorktreeActive: boolean
+  /** False for a visible grid view member that does not own keyboard focus. */
+  isWorktreeFocused?: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
   /** Px width of chrome the host draws over the top-right strip, in place of the app's sidebar and window controls. */
   reservedTopRightWidth?: number
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
+  /** False when host chrome sits above the tree, so its tab rows need not clear the window-corner controls. */
+  rootTouchesTopEdge?: boolean
 }): React.JSX.Element {
   const hasSplitGroups = layout.type === 'split'
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
@@ -176,8 +193,10 @@ export function TabGroupSplitNodeTree({
       worktreeId={worktreeId}
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
+      isWorktreeFocused={isWorktreeFocused}
       hasSplitGroups={hasSplitGroups}
       edgesByGroupId={edgesByGroupId}
+      rootTouchesTopEdge={rootTouchesTopEdge}
       reservedTopRightWidth={reservedTopRightWidth}
       touchesTopRight
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}

@@ -1,4 +1,5 @@
 import { reconcileTerminalProbeHolds } from './terminal-provider-probe-holds'
+import { mountVisibleGridViewMembers } from './grid-view-member-mounts'
 import { useAppStore } from '../../../store/index'
 import {
   canAdmitTerminalTabsForStartup,
@@ -41,9 +42,10 @@ export function collectImmediateActivationTerminalTabIds(args: {
   worktreeTabs: readonly Pick<TerminalTab, 'id'>[]
   worktreeGroups: readonly Pick<TabGroup, 'activeTabId'>[]
   unifiedTabs: readonly Pick<Tab, 'id' | 'contentType' | 'entityId'>[]
-  activeTabId: string | null
+  /** activeTabId and activeTabType are read only for a group-less legacy workspace. */
+  activeTabId?: string | null
   rememberedActiveTabId: string | null | undefined
-  activeTabType: string | undefined
+  activeTabType?: string
   activityTerminalPortals: readonly Pick<ActivityTerminalPortalTarget, 'worktreeId' | 'tabId'>[]
   pendingStartupByTabId: Readonly<Record<string, unknown>>
 }): Set<string> {
@@ -239,6 +241,18 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       })
     }
     mountedWorktreeIdsRef.current.add(renderedActiveWorktreeId)
+    mountVisibleGridViewMembers(controller, storeState, (workspaceId) =>
+      collectImmediateActivationTerminalTabIds({
+        worktreeId: workspaceId,
+        worktreeTabs: tabsByWorktree[workspaceId] ?? [],
+        worktreeGroups: groupsByWorktree[workspaceId] ?? [],
+        unifiedTabs: storeState.unifiedTabsByWorktree[workspaceId] ?? [],
+        rememberedActiveTabId: activeTabIdByWorktree[workspaceId],
+        activityTerminalPortals,
+        pendingStartupByTabId
+      })
+    )
+    // The active workspace is touched last, so it stays the most recent.
     touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, renderedActiveWorktreeId)
   } else {
     lastActivationWorktreeIdRef.current = null

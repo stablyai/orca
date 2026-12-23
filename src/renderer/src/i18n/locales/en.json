@@ -9698,7 +9698,10 @@
           "projectGroupSubmenu": "Project Group",
           "muteNotifications": "Mute Notifications",
           "unmuteNotifications": "Unmute Notifications",
-          "copyAutoNameError": "Auto-Name Error"
+          "copyAutoNameError": "Auto-Name Error",
+          "removeFromGridView": "Remove from Grid View",
+          "addToGridView": "Add to Grid View",
+          "gridViewFull": "Grid View holds up to {{maxWorkspaces}} workspaces. Remove one to add another."
         },
         "WorktreeList": {
           "7a8b9c0d1e": "Update required",
@@ -22899,6 +22902,18 @@
         "statusErrorTitle": "Unable to verify organization access",
         "statusErrorDescription": "Orca could not check your organization sign-in status. Try again to continue.",
         "retryStatusCheck": "Retry"
+      },
+      "workspace-grid-view": {
+        "WorkspaceGridViewCellHeader": {
+          "cellNameWithProject": "{{workspaceName}} ({{projectName}})",
+          "removeFromGridView": "Remove from Grid View",
+          "removeNamedFromGridView": "Remove from Grid View: {{workspaceName}}"
+        },
+        "WorkspaceGridViewEmptyCell": {
+          "openingWorkspace": "Opening workspace…",
+          "openNamedWorkspace": "Open Workspace: {{workspaceName}}",
+          "openWorkspace": "Open Workspace"
+        }
       },
       "runtimeAccess": {
         "rejectedHost": {

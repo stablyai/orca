@@ -20,6 +20,8 @@ import { useBrowserHistoryShortcut } from '../../history/use-browser-history-sho
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'
 import { useWebviewDragPassthroughActive } from '../../host-guest/drag/use-webview-drag-passthrough-active'
 import { appStoreActions } from '@/store/actions'
+import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
+import { useWorkspaceFocusClaim } from '@/lib/workspace/grid-view/use-owns-workspace-focus'
 
 /** Frames an address-bar grab keeps retrying before it lets the guest have focus back. */
 const ADDRESS_BAR_FOCUS_FRAMES = 6
@@ -30,6 +32,7 @@ const GUEST_ATTACH_WAIT_FRAMES = 120
 export function useBrowserPageChromeFocus({
   browserTabId,
   workspaceId,
+  worktreeId,
   isActive,
   chromeShortcutScope,
   addressBarInputRef,
@@ -38,6 +41,8 @@ export function useBrowserPageChromeFocus({
 }: {
   browserTabId: string
   workspaceId: string
+  /** The page's workspace; in an unfocused grid view cell it stays visible but must not take focus. */
+  worktreeId: string
   isActive: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
   addressBarInputRef: RefObject<HTMLInputElement | null>
@@ -54,6 +59,8 @@ export function useBrowserPageChromeFocus({
 } {
   useBrowserHistoryShortcut({ browserTabId, workspaceId, isActive, chromeShortcutScope })
   const consumeAddressBarFocusRequest = appStoreActions.consumeAddressBarFocusRequest
+  // Pending requests wait in the queue while another grid view cell owns the keyboard.
+  const { canClaimFocus, claimsFocusNow } = useWorkspaceFocusClaim(worktreeId, isActive)
   const keepAddressBarFocusRef = useRef(false)
   const addressBarFocusGrabRef = useRef<(() => void) | null>(null)
   // Why a layout effect: it lands before the previous render's passive cleanups read it.
@@ -69,7 +76,8 @@ export function useBrowserPageChromeFocus({
   const focusAddressBarNow = useCallback(
     (selection?: BrowserAddressBarSelection) => {
       const input = addressBarInputRef.current
-      if (!input) {
+      // Lifecycle handlers call this directly while a grab's latch is up, so ownership is checked here too.
+      if (!input || !mayTakeWorkspaceFocus(worktreeId)) {
         return false
       }
       guestFocus.blur()
@@ -82,17 +90,17 @@ export function useBrowserPageChromeFocus({
       }
       return document.activeElement === input
     },
-    [addressBarInputRef, guestFocus]
+    [addressBarInputRef, guestFocus, worktreeId]
   )
 
   const focusGuestNow = useCallback(() => {
-    // Do not blur without an attached guest; body focus would strand shortcuts.
-    if (!guestFocus.isAttached()) {
+    // Do not blur without an attached guest (body focus would strand shortcuts) or from an unfocused cell.
+    if (!guestFocus.isAttached() || !mayTakeWorkspaceFocus(worktreeId)) {
       return false
     }
     addressBarInputRef.current?.blur()
     return guestFocus.focus()
-  }, [addressBarInputRef, guestFocus])
+  }, [addressBarInputRef, guestFocus, worktreeId])
 
   /** Hold the bar against delayed focus theft; retain a canceller for deactivation and clear the latch on every ending, including panes without local load handlers. */
   const startAddressBarFocusGrab = useCallback(
@@ -112,7 +120,9 @@ export function useBrowserPageChromeFocus({
         keepAddressBarFocusRef.current = false
       }
       const focusAddressBar = (): void => {
-        if (cancelled) {
+        // Also stop when another grid view cell takes the keyboard mid-grab; cancel() ignores a stale grab.
+        if (cancelled || !mayTakeWorkspaceFocus(worktreeId)) {
+          cancel()
           return
         }
         // Retry only after focus theft; retaking an already-focused bar would reset the caret over new typing.
@@ -133,11 +143,11 @@ export function useBrowserPageChromeFocus({
       focusAddressBar()
       return cancel
     },
-    [addressBarInputRef, cancelAddressBarFocusGrab, focusAddressBarNow]
+    [addressBarInputRef, cancelAddressBarFocusGrab, focusAddressBarNow, worktreeId]
   )
 
   useEffect(() => {
-    if (!isActive) {
+    if (!claimsFocusNow()) {
       return
     }
     // Why: one-shot, so revisiting the tab later doesn't steal focus from the page again.
@@ -145,7 +155,7 @@ export function useBrowserPageChromeFocus({
       return
     }
     return startAddressBarFocusGrab()
-  }, [browserTabId, consumeAddressBarFocusRequest, isActive, startAddressBarFocusGrab])
+  }, [browserTabId, claimsFocusNow, consumeAddressBarFocusRequest, startAddressBarFocusGrab])
 
   useEffect(() => {
     if (!isActive) {
@@ -186,7 +196,8 @@ export function useBrowserPageChromeFocus({
         if (cancelled) {
           return
         }
-        if (!stillWanted()) {
+        // Why the cell check: selecting another grid view cell mid-wait hands it the keyboard for good.
+        if (!stillWanted() || !mayTakeWorkspaceFocus(worktreeId)) {
           settled = true
           return
         }
@@ -218,18 +229,20 @@ export function useBrowserPageChromeFocus({
       return ({ requeue = true }: { requeue?: boolean } = {}): boolean => {
         cancelled = true
         window.cancelAnimationFrame(frameId)
-        // Requeue active StrictMode/dependency retries, but drop departed panes so revisiting cannot steal focus.
-        if (requeue && !settled && waitedFrames < GUEST_ATTACH_WAIT_FRAMES && isActiveRef.current) {
+        // Requeue active StrictMode/dependency retries, but drop departed panes and cells that lost the
+        // keyboard, so revisiting cannot steal focus.
+        const stillOwned = isActiveRef.current && mayTakeWorkspaceFocus(worktreeId)
+        if (requeue && !settled && waitedFrames < GUEST_ATTACH_WAIT_FRAMES && stillOwned) {
           queueBrowserFocusRequest({ pageId: browserTabId, target: 'webview' })
         }
         return settled || attempts > 0
       }
     },
-    [browserTabId, focusGuestNow, guestFocus]
+    [browserTabId, focusGuestNow, guestFocus, worktreeId]
   )
 
   useEffect(() => {
-    if (!isActive) {
+    if (!claimsFocusNow()) {
       return
     }
     const focusTarget = consumeBrowserFocusRequest(browserTabId)
@@ -246,8 +259,8 @@ export function useBrowserPageChromeFocus({
     return () => void cancelGuestFocus()
   }, [
     browserTabId,
+    claimsFocusNow,
     cancelAddressBarFocusGrab,
-    isActive,
     startAddressBarFocusGrab,
     startGuestFocusRetry
   ])
@@ -258,7 +271,8 @@ export function useBrowserPageChromeFocus({
     }
     const handleBrowserFocusRequest = (event: Event): void => {
       const detail = (event as CustomEvent<BrowserFocusRequestDetail>).detail
-      if (!detail || detail.pageId !== browserTabId) {
+      // Left queued while another grid view cell owns the keyboard; the consuming effect claims it later.
+      if (!detail || detail.pageId !== browserTabId || !mayTakeWorkspaceFocus(worktreeId)) {
         return
       }
       const focusTarget = consumeBrowserFocusRequest(browserTabId)
@@ -288,23 +302,31 @@ export function useBrowserPageChromeFocus({
     cancelAddressBarFocusGrab,
     isActive,
     startAddressBarFocusGrab,
-    startGuestFocusRetry
+    startGuestFocusRetry,
+    worktreeId
   ])
 
-  // Why an effect event: a split focused mid-retry must not re-run the effect and cancel it.
+  // Why an effect event: a split focused mid-retry must not re-run the effect and cancel it. Focus
+  // that reached this page's address bar (e.g. keyboard focus selecting the cell) stays there.
   const isSplitFocused = useEffectEvent(
-    () => chromeShortcutScope === 'focused' || chromeShortcutScope === 'owned-target-focused'
+    () =>
+      (chromeShortcutScope === 'focused' || chromeShortcutScope === 'owned-target-focused') &&
+      document.activeElement !== addressBarInputRef.current
   )
   const dragPassthroughActive = useWebviewDragPassthroughActive(isActive)
   const focusedForActivationRef = useRef(false)
   // Why: a restarted activation keeps the focus it began from, so a user choice made before the restart still wins.
   const activationFocusAtRequestRef = useRef<{ element: Element | null } | null>(null)
+  // Set when the cell lost the keyboard while its page stayed active (an unfocused grid view cell).
+  const handoffAwaitsCellFocusRef = useRef(false)
   // Why: switching to a page hands it the keyboard, as for terminals (#20533); declared after the
-  // address-bar effects so a new blank tab's grab has already raised the latch.
+  // address-bar effects so a new blank tab's grab has already raised the latch. A grid view cell
+  // that gains the keyboard counts as a switch, so losing it resets the handoff like deactivation.
   useEffect(() => {
-    if (!isActive) {
+    if (!canClaimFocus) {
       focusedForActivationRef.current = false
       activationFocusAtRequestRef.current = null
+      handoffAwaitsCellFocusRef.current = isActive
       return
     }
     // Why before the drag guard: a page activated mid-drag still yields to focus the user picks during it.
@@ -317,18 +339,21 @@ export function useBrowserPageChromeFocus({
     }
     focusedForActivationRef.current = true
     // Why the focused split only: never pull the keyboard across splits.
+    // Why a frame first when the cell gains the keyboard: a click into its address bar selects the
+    // cell before focus lands there, and the user's focus must win the first attempt.
     const cancelGuestFocus = startGuestFocusRetry({
-      firstAttempt: 'now',
+      firstAttempt: handoffAwaitsCellFocusRef.current ? 'next-frame' : 'now',
       focusAtRequest: activationFocusAtRequestRef.current.element,
       stillWanted: () => !inputLocked && isSplitFocused() && !keepAddressBarFocusRef.current
     })
+    handoffAwaitsCellFocusRef.current = false
     return () => {
       // Why: no requeue, since leaving the tab drops an activation; but a re-run that cancels it while waiting for the guest to attach (StrictMode remount as Settings closes) must retry.
       if (!cancelGuestFocus({ requeue: false })) {
         focusedForActivationRef.current = false
       }
     }
-  }, [dragPassthroughActive, inputLocked, isActive, startGuestFocusRetry])
+  }, [canClaimFocus, dragPassthroughActive, inputLocked, isActive, startGuestFocusRetry])
 
   return { focusAddressBarNow, focusGuestNow, startAddressBarFocusGrab, keepAddressBarFocusRef }
 }

@@ -149,6 +149,7 @@ export function BrowserPagePane({
   } = useBrowserPageChromeFocus({
     browserTabId: browserTab.id,
     workspaceId,
+    worktreeId,
     isActive,
     chromeShortcutScope,
     addressBarInputRef,
