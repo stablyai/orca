@@ -18,6 +18,7 @@ import {
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getAllDaemonAdapters,
@@ -263,16 +264,14 @@ export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessio
 }
 
 /** Terminals the degraded provider ran in-process; none outside degraded mode. */
-export async function countInProcessFallbackTerminals(): Promise<number> {
-  return adapter instanceof DegradedDaemonPtyProvider
-    ? (await adapter.fallback.listProcesses()).length
-    : 0
+export async function listInProcessFallbackTerminals(): Promise<PtyProcessInfo[]> {
+  return adapter instanceof DegradedDaemonPtyProvider ? adapter.fallback.listProcesses() : []
 }
 
 /** Every terminal that ends with this process: degraded fallback ones, or all of them when no daemon is installed. */
 export async function countInProcessTerminals(): Promise<number> {
   if (adapter) {
-    return countInProcessFallbackTerminals()
+    return (await listInProcessFallbackTerminals()).length
   }
   const local = getLocalPtyProvider()
   // A disconnected daemon provider stays installed as the local provider; it cannot be counted here.

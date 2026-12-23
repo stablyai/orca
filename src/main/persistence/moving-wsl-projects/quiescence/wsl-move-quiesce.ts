@@ -102,6 +102,7 @@ export type WslMoveQuiesceResult =
       failedWorktreeIds?: string[]
       pauseReason?: WslMovePauseReason
       liveSessionIds?: string[]
+      terminalNames?: string[]
       detail?: string
       /** False if journal removal failed and the fence remains. */
       fenceLifted: boolean
@@ -226,10 +227,19 @@ async function proveAndRecord(
     sessionIds
   })
   if (proof.verdict === 'live') {
-    return refuse({ reason: 'terminals-live', liveSessionIds: proof.sessionIds })
+    return refuse({
+      reason: 'terminals-live',
+      liveSessionIds: proof.sessionIds,
+      terminalNames: proof.terminalNames
+    })
   }
   if (proof.verdict === 'unverifiable') {
-    return refuse({ reason: 'exit-unverifiable', detail: proof.reason })
+    return refuse({
+      reason: 'exit-unverifiable',
+      detail: proof.reason,
+      pauseReason: proof.pauseReason,
+      terminalNames: proof.terminalNames
+    })
   }
   const quiesced: WslMoveCutover = {
     ...fenced,

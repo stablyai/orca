@@ -24,6 +24,7 @@ describe('wslMoveQuiesceRefusal', () => {
   it.each([
     [{ reason: 'terminals-live' }, 'terminals_live'],
     [{ reason: 'exit-unverifiable', detail: 'x' }, 'exit_unverifiable'],
+    [{ reason: 'exit-unverifiable', pauseReason: 'exit_daemon_silent' }, 'exit_daemon_silent'],
     [{ reason: 'sleep-failed', detail: 'project_move_pause_renderer_timeout' }, 'window'],
     [{ reason: 'renderer-unavailable', detail: 'renderer_unavailable' }, 'window'],
     [{ reason: 'sleep-timed-out', detail: 'worktree_sleep_timeout' }, 'window'],
