@@ -632,6 +632,16 @@ it('shares an acquisition and announces only a new backend incarnation', async (
   }))
   const client = await import('../../preload/usage/backend-port-client')
   const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+  const { terminalPreviewApi } = await import('../../preload/api/terminal/terminal-preview-bridge')
+  const offData = terminalPreviewApi.onData(() => {})
+  const recovered = Promise.withResolvers<void>()
+  const previewResets: string[] = []
+  const offPreview = terminalPreviewApi.onDeliveryChanged?.((available) => {
+    if (available) {
+      previewResets.push(incarnation)
+      recovered.resolve()
+    }
+  })
   const unsubscribe = ptyApi.onData(() => {})
   expect(ptyApi.getPtyDataListenerCount()).toBe(1)
   ptyApi.rendererDispatcherReady()
@@ -639,25 +649,34 @@ it('shares an acquisition and announces only a new backend incarnation', async (
   const offReset = ptyApi.onDeliveryReset?.(() => resets.push(incarnation))
   const restarts: string[] = []
   const off = client.onReconnected(() => restarts.push(incarnation))
-  for (const next of ['one', 'one', 'two']) {
-    incarnation = next
-    if (ports.length) {
-      ipc.emit('backend:connectionChanged', {}, { connected: true })
-    }
+  const exercisePort = async (): Promise<void> => {
     await expect(
       Promise.all([
         client.backendUsageTransport.invoke('claudeUsage:getSummary'),
         client.invokeDirect('pty:writeAccepted')
       ])
     ).resolves.toEqual(['claudeUsage:getSummary', 'pty:writeAccepted'])
-    ports.at(-1)?.close()
+    await terminalPreviewApi.ack('a', 1)
   }
+  await exercisePort()
+  ports[0]!.close()
+  await recovered.promise
+  await exercisePort()
+  ipc.emit('backend:connectionChanged', {}, { connected: false })
+  incarnation = 'two'
+  ipc.emit('backend:connectionChanged', {}, { connected: true })
+  await exercisePort()
+  offData()
+  ports.at(-1)?.close()
+  expect(received.map((frames) => frames.at(-1))).toEqual(Array(3).fill('terminalPreview:ack'))
   unsubscribe()
   expect(ptyApi.getPtyDataListenerCount()).toBe(0)
   expect(received.map((frames) => frames[0])).toEqual(Array(3).fill('pty:rendererDispatcherReady'))
   expect(ports).toHaveLength(3)
   expect(resets).toEqual(['one', 'two'])
   expect(restarts).toEqual(['two'])
+  expect(previewResets).toEqual(['one', 'two'])
+  offPreview?.()
   offReset?.()
   off()
 })

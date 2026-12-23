@@ -10,7 +10,8 @@ import {
   installSharedBotHostCatalog,
   isSharedBotHostOnceListed,
   readSharedBotHosts,
-  readTeamSharingOffered
+  readTeamSharingOffered,
+  setSharedBotSidebarOrder
 } from './shared-bot-host-catalog'
 import { selectExecutionHostDisplayLabel } from '../display/execution-host-display-label'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -352,5 +353,39 @@ describe('whether a host is a shared agent’s, once main has listed them', () =
     changed({ hosts: [HOST], sharing: true })
     await vi.waitFor(() => expect(answer).toBe(true))
     await expect(isSharedBotHostOnceListed('paired-env')).resolves.toBe(false)
+  })
+})
+
+describe('setSharedBotSidebarOrder rollback', () => {
+  it('rolls back when main refuses the save and restores the last confirmed order across overlapping rejections', async () => {
+    changed({ hosts: [{ ...HOST, sidebarOrder: 1 }], sharing: true })
+    const hostId = toRuntimeExecutionHostId(HOST.environmentId)
+
+    // Refused save (returns false) rolls back and rejects.
+    window.api.sharedBotHosts.setSidebarOrder = vi.fn().mockResolvedValue(false)
+    await expect(setSharedBotSidebarOrder(hostId, 0)).rejects.toThrow()
+    expect(readSharedBotHosts()[0]?.sidebarOrder).toBe(1)
+
+    // Two overlapping saves that both reject restore the original confirmed order (1), not save A's optimistic order (2).
+    const deferred: { reject: (error: Error) => void }[] = []
+    window.api.sharedBotHosts.setSidebarOrder = vi.fn(
+      () =>
+        new Promise<boolean>((_resolve, reject) => {
+          deferred.push({ reject })
+        })
+    )
+    const first = setSharedBotSidebarOrder(hostId, 2)
+    expect(readSharedBotHosts()[0]?.sidebarOrder).toBe(2)
+    const second = setSharedBotSidebarOrder(hostId, 3)
+    expect(readSharedBotHosts()[0]?.sidebarOrder).toBe(3)
+
+    deferred[0]?.reject(new Error('first failed'))
+    await expect(first).rejects.toThrow('first failed')
+    // Second save is still pending, so its optimistic order remains until it settles.
+    expect(readSharedBotHosts()[0]?.sidebarOrder).toBe(3)
+
+    deferred[1]?.reject(new Error('second failed'))
+    await expect(second).rejects.toThrow('second failed')
+    expect(readSharedBotHosts()[0]?.sidebarOrder).toBe(1)
   })
 })

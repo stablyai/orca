@@ -14,7 +14,8 @@ import {
   flushEditorViewsForSave,
   hasPendingEditorBufferChange
 } from '../flush/editor-pending-flush'
-import { createAutoSaveHolds, editorPathHoldKey } from '../../autosave/editor-autosave-holds'
+import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
+import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
 import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
@@ -97,7 +98,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     // Explicit saves bypass autosave suspension but remain guarded; only Overwrite grants conflict consent.
     if (
       trigger === 'autosave' &&
-      (isAutosaveSuspendedForFile(liveFile) || holds.isHeld(state, liveFile))
+      (isAutosaveSuspendedForFile(liveFile, state) || holds.isHeld(state, liveFile))
     ) {
       return 'failed'
     }
@@ -271,8 +272,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     }
     const viewIds = editorBufferSiblingViewIds(store.getState(), view.id)
     // Serialize edit, unstaged-diff and combined-diff writes to the same physical file.
-    return withEditorFileWriteLock(editorPathHoldKey(store.getState(), view, view.filePath), () =>
-      writeSave(view.id, viewIds, request)
+    return withEditorFileWriteLock(
+      editorPhysicalFileKey(store.getState(), view, view.filePath),
+      () => writeSave(view.id, viewIds, request)
     )
   })
 

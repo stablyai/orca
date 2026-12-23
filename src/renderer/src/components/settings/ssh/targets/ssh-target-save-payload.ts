@@ -3,26 +3,28 @@ import type {
   SshTargetUpdateInput
 } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import {
+  parseSshHostInput,
   getDefaultSshTargetLabel,
   getSshTargetDraftConnectionFields,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
 import { translate } from '../../../../i18n/i18n'
 
-type SshTargetSavePayload = {
+export type SshTargetSavePayload = {
   target: SshTargetCreateInput
   updates: SshTargetUpdateInput
 }
 
 type SshTargetSavePayloadResult =
   | { ok: true; payload: SshTargetSavePayload }
-  | { ok: false; error: string }
+  | { ok: false; field: 'host' | 'port'; error: string }
 
 export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePayloadResult {
   const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
   if (!host) {
     return {
       ok: false,
+      field: 'host',
       error: translate(
         'auto.components.settings.SshPane.0e5aa04161',
         'Host or SSH config alias is required'
@@ -33,6 +35,7 @@ export function buildSshTargetSavePayload(form: EditingTarget): SshTargetSavePay
   if (Number.isNaN(port) || port < 1 || port > 65535) {
     return {
       ok: false,
+      field: parseSshHostInput(form.host)?.invalidPort ? 'host' : 'port',
       error: translate(
         'auto.components.settings.SshPane.4db9afce1c',
         'Port must be between 1 and 65535'

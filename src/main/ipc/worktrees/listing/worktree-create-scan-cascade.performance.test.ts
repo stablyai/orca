@@ -68,6 +68,7 @@ import {
   consumePreparedWorktreeCreate,
   prepareWorktreeCreateForRepo
 } from '../../../workspaces/creation/preparation/worktree-create-preparation'
+import { listPreparations } from '../../../workspaces/creation/preparation/worktree-create-preparation-pool'
 import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/worktree-logic'
 
 const execFileAsync = promisify(execFile)
@@ -342,9 +343,8 @@ async function preparedDesktopCreate(name: string, harness: ReturnType<typeof re
   // createLocalWorktree rearms once the create finishes; a burst arms a replacement at once.
   const preparations = await listedPreparations()
   attempt.rearm?.()
-  for (let poll = 0; poll < 100 && (await listedPreparations()) === preparations; poll += 1) {
-    await settle(10)
-  }
+  // Listing during the replacement's git worktree add can race a half-written commondir.
+  await Promise.all(listPreparations().map((entry) => entry.ready))
   if ((await listedPreparations()) !== preparations) {
     notice(gitCommon)
     await settle(1_000)

@@ -1,5 +1,9 @@
 import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-session-handover-dispatch'
-import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
+import {
+  CODEX_MESSAGE_CONTROL_KEYS,
+  codexMessageInputOptions,
+  structuredMessageSteeringOptionsDiffer
+} from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournalReads } from '../../agent-session-journal/journal-reads'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -45,4 +49,39 @@ export function codexTurnOptionsDiffer(
     acquisitionGeneration: child.generation
   }) ?? { kind: 'codex-unavailable' }
   return structuredMessageSteeringOptionsDiffer(input, options)
+}
+
+/** Codex's steer carries no settings, so one choosing others than the running turn's waits for a
+ *  new turn. Work is read only when the settings differ. */
+export async function codexSteerNeedsNewTurn(
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'> | null | undefined,
+  options: AgentSessionExecutionOptions | undefined,
+  child: StructuredAgentSessionProviderChild | null | undefined,
+  readWork: () => Promise<{ activeTurnId(): string | null } | null>,
+  adapter: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
+): Promise<boolean> {
+  if (
+    record?.provider !== 'codex' ||
+    !child ||
+    !codexTurnOptionsDiffer(record, options, child, adapter)
+  ) {
+    return false
+  }
+  return ((await readWork())?.activeTurnId() ?? null) !== null
+}
+
+/** Whether a card's Codex choices differ from any send still opening a turn, which it would join
+ *  as a steer. Identical choices resolve alike, so only those may hand over before it opens. */
+export function codexChoicesDifferFromOpeningSends(
+  record: Pick<AgentSessionRecord, 'providerSwitchedAtFence'> | null,
+  options: AgentSessionExecutionOptions | undefined,
+  opening: readonly AgentJournalSubmission[]
+): boolean {
+  const choices = codexMessageInputOptions(options ?? {})
+  return opening.some((submission) => {
+    const opener = codexMessageInputOptions(
+      effectiveHandoverExecutionOptions(record, submission) ?? {}
+    )
+    return CODEX_MESSAGE_CONTROL_KEYS.some((key) => choices[key] !== opener[key])
+  })
 }
