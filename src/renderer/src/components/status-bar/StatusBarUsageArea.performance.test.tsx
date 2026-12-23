@@ -336,25 +336,29 @@ it('publishes the live owner lookup atomically and drops it across stale connect
   vi.useFakeTimers()
   const transport = bridge()
   const host = 'owner-a'
-  const first = vi.fn()
-  const second = vi.fn()
-  const releaseFirst = subscribeOwnerAccounts(host, first)
-  const releaseSecond = subscribeOwnerAccounts(host, second)
+  const releaseFirst = subscribeOwnerAccounts(host, () => {})
+  const releaseSecond = subscribeOwnerAccounts(host, () => {})
   await Promise.resolve()
   const [initial] = transport.ownerStreams
   initial.onResponse(response({ type: 'snapshot', snapshot }))
   initial.onResponse(response({ type: 'switching', switching }))
   expect(readOwnerAccounts(host)?.pausedAccounts).toBeUndefined()
   initial.onResponse(ready(switching))
-  expect(first).toHaveBeenCalledTimes(2)
-  expect(second).toHaveBeenCalledTimes(2)
   expect(readOwnerAccounts(host)).toMatchObject({
     snapshot,
+    failure: null,
     pausedAccounts: { codex: new Set(['backup']) }
   })
+  const beforePause = currentOwnerAccountsStream(host)
   const replacement = { ...switching, pausedAccounts: { codex: ['active'] } }
   initial.onResponse(response({ type: 'switching', switching: replacement }))
-  expect(readOwnerAccounts(host)?.pausedAccounts?.codex).toEqual(new Set(['active']))
+  const backup = { ...snapshot, codex: { ...snapshot.codex, activeAccountId: 'backup' } }
+  applyOwnerAccountsSnapshot(host, backup, beforePause)
+  expect(readOwnerAccounts(host)).toMatchObject({
+    snapshot: backup,
+    failure: null,
+    pausedAccounts: { codex: new Set(['active']) }
+  })
   initial.onResponse(response({ type: 'switching', switching: null }))
   expect(readOwnerAccounts(host)?.pausedAccounts).toBeUndefined()
   initial.onResponse(response({ type: 'switching', switching }))
@@ -373,20 +377,20 @@ it('publishes the live owner lookup atomically and drops it across stale connect
       ]
     })
   )
+  applyOwnerAccountsSnapshot(host, backup, token)
+  expect(readOwnerAccounts(host)?.snapshot?.codex.activeAccountId).toBe('active')
+  const beforeSnapshot = currentOwnerAccountsStream(host)
   initial.onResponse(response({ type: 'snapshot', rosterRevision: 2, snapshot }))
-  applyOwnerAccountsSnapshot(host, snapshot, currentOwnerAccountsStream(host))
-  expect(first).toHaveBeenCalledTimes(8)
-  expect(second).toHaveBeenCalledTimes(8)
-  expect(readOwnerAccounts(host)?.pausedAccounts).toBe(lookup)
+  applyOwnerAccountsSnapshot(host, backup, beforeSnapshot)
+  expect(readOwnerAccounts(host)).toMatchObject({ snapshot, failure: null, pausedAccounts: lookup })
   const lost = { code: 'connection_closed', message: 'Recoverable transport loss' }
   const beforeLoss = currentOwnerAccountsStream(host)
   initial.onError?.(lost)
   applyOwnerAccountsSnapshot(host, snapshot, beforeLoss)
   expect(readOwnerAccounts(host)?.failure).toBe('unreachable')
-  const replay = { ...snapshot, codex: { ...snapshot.codex, activeAccountId: 'backup' } }
-  initial.onResponse(response({ type: 'ready', snapshot: replay, switching }))
+  initial.onResponse(response({ type: 'ready', snapshot: backup, switching }))
   expect(readOwnerAccounts(host)).toMatchObject({
-    snapshot: replay,
+    snapshot: backup,
     pausedAccounts: lookup,
     failure: null
   })

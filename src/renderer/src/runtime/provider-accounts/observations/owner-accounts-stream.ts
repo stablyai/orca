@@ -50,6 +50,7 @@ export type OwnerAccountsState = {
 
 type Stream = {
   state: OwnerAccountsState | null
+  observationRevision: number
   live: boolean
   listeners: Set<() => void>
   close: () => void
@@ -124,6 +125,7 @@ function notifyPauseChange(environmentId: string, previous: PausedAccountLookup 
 
 function publish(environmentId: string, stream: Stream, state: OwnerAccountsState): void {
   const previous = readObservedOwnerPausedAccounts(environmentId)
+  stream.observationRevision += 1
   stream.state = state
   stream.live = state.failure === null && state.snapshot !== null
   rememberCachedState(environmentId, state)
@@ -244,6 +246,7 @@ export function subscribeOwnerAccounts(environmentId: string, listener: () => vo
   if (!stream) {
     stream = {
       state: readCachedState(environmentId),
+      observationRevision: 0,
       live: false,
       listeners: new Set(),
       close: () => {}
@@ -274,12 +277,12 @@ export function readOwnerAccounts(environmentId: string): OwnerAccountsState | n
   return streams.get(environmentId)?.state ?? readCachedState(environmentId)
 }
 
-/** Each connection installs a new close function and each observation replaces state. */
-export type OwnerAccountsStreamToken = Pick<Stream, 'close' | 'state'>
+/** Each connection installs a new close function. Pause changes leave the observation current. */
+export type OwnerAccountsStreamToken = Pick<Stream, 'close' | 'observationRevision'>
 
 export function currentOwnerAccountsStream(environmentId: string): OwnerAccountsStreamToken | null {
   const stream = streams.get(environmentId)
-  return stream ? { close: stream.close, state: stream.state } : null
+  return stream ? { close: stream.close, observationRevision: stream.observationRevision } : null
 }
 
 /**
@@ -292,7 +295,12 @@ export function applyOwnerAccountsSnapshot(
   startedOn: OwnerAccountsStreamToken | null
 ): void {
   const stream = streams.get(environmentId)
-  if (stream && startedOn && stream.close === startedOn.close && stream.state === startedOn.state) {
+  if (
+    stream &&
+    startedOn &&
+    stream.close === startedOn.close &&
+    stream.observationRevision === startedOn.observationRevision
+  ) {
     publish(
       environmentId,
       stream,
