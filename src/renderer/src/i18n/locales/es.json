@@ -23335,6 +23335,7 @@
         "stale": "La revisión ha caducado. Comprueba la versión actual.",
         "unavailable": "No se pudo obtener la lista de hooks. Vuelve a intentarlo en un chat de Codex activo.",
         "failed": "No se pudo verificar la revisión del hook.",
+        "unconfirmed": "Es posible que se haya guardado la confianza para esta versión, pero no se pudo confirmar.",
         "commandChanged": "Cambió el comando o la herramienta.",
         "matcherChanged": "Cambió la condición de ejecución.",
         "settingsChanged": "Cambió la configuración de ejecución.",

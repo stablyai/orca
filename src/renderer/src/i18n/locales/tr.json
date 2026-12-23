@@ -23421,6 +23421,7 @@
         "stale": "İnceleme güncelliğini yitirdi. Geçerli sürümü yeniden inceleyin.",
         "unavailable": "Kanca listesi kullanılamıyor. Etkin bir Codex sohbetinde yeniden deneyin.",
         "failed": "Kanca incelemesi doğrulanamadı.",
+        "unconfirmed": "Bu sürüm için güven kaydedilmiş olabilir, ancak doğrulanamadı.",
         "commandChanged": "Komut veya araç değişti.",
         "matcherChanged": "Çalıştırma koşulu değişti.",
         "settingsChanged": "Çalıştırma ayarları değişti.",

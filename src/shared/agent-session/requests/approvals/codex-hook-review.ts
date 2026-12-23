@@ -23,7 +23,7 @@ export type CodexHookReviewEntry = {
 
 export type CodexHookReviewResult =
   | { status: 'review'; reviewId: string; incomplete: boolean; hooks: CodexHookReviewEntry[] }
-  | { status: 'trusted' | 'stale' | 'unavailable' | 'refused' | 'failed' }
+  | { status: 'trusted' | 'stale' | 'unavailable' | 'refused' | 'failed' | 'unconfirmed' }
 
 export type CodexHookReview = (
   sessionId: string,

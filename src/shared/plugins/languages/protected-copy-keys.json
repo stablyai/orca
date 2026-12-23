@@ -1817,6 +1817,7 @@
     "components.native-chat.hookReview.trust",
     "components.native-chat.hookReview.trusted",
     "components.native-chat.hookReview.unavailable",
+    "components.native-chat.hookReview.unconfirmed",
     "components.native-chat.hookReview.unknownChange",
     "components.native-chat.hookReview.working",
     "components.native-chat.htmlPreview",

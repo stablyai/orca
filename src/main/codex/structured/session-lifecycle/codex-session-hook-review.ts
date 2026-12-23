@@ -136,6 +136,7 @@ export function createCodexHookReview<T extends ReviewSession>(
       return { status: 'stale' }
     }
     state.busy = true
+    let writeSent = false
     const request = connection.request.bind(connection)
     try {
       const previous = state.review
@@ -198,6 +199,7 @@ export function createCodexHookReview<T extends ReviewSession>(
       ) {
         return { status: 'stale' }
       }
+      writeSent = true
       await request('config/batchWrite', {
         edits: [
           {
@@ -220,12 +222,13 @@ export function createCodexHookReview<T extends ReviewSession>(
         approved.currentHash !== fresh.currentHash ||
         approved.trustStatus !== 'trusted'
       ) {
-        return { status: 'stale' }
+        return { status: 'unconfirmed' }
       }
       state.approved.set(approved.key, approved)
       return { status: 'trusted' }
     } catch {
-      return { status: 'failed' }
+      // Codex may have saved the trust before the request or the read-back failed.
+      return { status: writeSent ? 'unconfirmed' : 'failed' }
     } finally {
       state.busy = false
     }

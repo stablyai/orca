@@ -23448,6 +23448,7 @@
         "stale": "審查已過期，請重新檢查目前的版本。",
         "unavailable": "無法取得掛鉤清單，請在執行中的 Codex 聊天中重試。",
         "failed": "無法驗證掛鉤審查結果。",
+        "unconfirmed": "對此版本的信任可能已儲存，但無法確認。",
         "commandChanged": "指令或工具已變更。",
         "matcherChanged": "比對條件已變更。",
         "settingsChanged": "執行設定已變更。",

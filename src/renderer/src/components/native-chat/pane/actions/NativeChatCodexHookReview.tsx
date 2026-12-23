@@ -68,7 +68,7 @@ function HookReviewDialog({
       callRuntimeRpc<CodexHookReviewResult>({ kind: 'local' }, 'agentSession.hookReview', {
         sessionId,
         ...operation
-      }).catch(() => ({ status: 'failed' })),
+      }).catch(() => ({ status: operation.action === 'trust' ? 'unconfirmed' : 'failed' })),
     [sessionId]
   )
   useEffect(() => {
@@ -187,6 +187,14 @@ function HookReviewDialog({
               {t(
                 'components.native-chat.hookReview.failed',
                 'The hook review could not be verified.'
+              )}
+            </p>
+          ) : null}
+          {result?.status === 'unconfirmed' ? (
+            <p role="alert">
+              {t(
+                'components.native-chat.hookReview.unconfirmed',
+                'Trust for this version may have been saved, but it could not be confirmed.'
               )}
             </p>
           ) : null}

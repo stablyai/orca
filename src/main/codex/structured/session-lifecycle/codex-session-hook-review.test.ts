@@ -30,6 +30,8 @@ function rig() {
   let missingFingerprint = false
   let omitBaseline = false
   let accountChange: (() => void) | undefined
+  let failReadBack = false
+  let written = false
   const requestFor =
     (trustStore: Map<string, string>) =>
     async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
@@ -45,6 +47,7 @@ function rig() {
           reloadUserConfig: true
         })
         trustStore.set(definition.key, hash)
+        written = true
         return {}
       }
       if (method === 'config/read') {
@@ -66,6 +69,9 @@ function rig() {
         }
       }
       expect(method).toBe('hooks/list')
+      if (failReadBack && written) {
+        throw new Error('connection lost')
+      }
       expect(params).toEqual(params?.threadId ? { threadId: 'thread' } : { cwds: ['/work'] })
       if (params?.cwds) {
         accountChange?.()
@@ -131,6 +137,9 @@ function rig() {
     restart: () => {
       review = createCodexHookReview(sessions)
     },
+    loseReadBack: () => {
+      failReadBack = true
+    },
     switchAccountDuringReview: () => {
       accountChange = () => sessions.set('chat', session('second'))
     }
@@ -175,6 +184,14 @@ describe('Codex hook review', () => {
     expect(await switched.trust(beforeSwitch.reviewId)).toEqual({ status: 'unavailable' })
     expect(switched.trusted.has(definition.key)).toBe(false)
     expect(switched.secondAccount).toEqual(new Map([['unrelated-other-account', 'unchanged']]))
+  })
+
+  it('does not report a saved trust as failed when the read-back is lost', async () => {
+    const { list, trust, trusted, loseReadBack } = rig()
+    const { reviewId } = await list()
+    loseReadBack()
+    expect(await trust(reviewId)).toEqual({ status: 'unconfirmed' })
+    expect(trusted.has(definition.key)).toBe(true)
   })
 
   it('retains both a changed declaration and changed plugin content in the review', async () => {

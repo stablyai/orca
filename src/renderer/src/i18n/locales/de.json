@@ -23418,6 +23418,7 @@
         "stale": "Die Prüfung ist veraltet. Prüfe die aktuelle Version erneut.",
         "unavailable": "Die Hook-Liste ist nicht verfügbar. Versuche es in einem laufenden Codex-Chat erneut.",
         "failed": "Die Hook-Prüfung konnte nicht bestätigt werden.",
+        "unconfirmed": "Das Vertrauen für diese Version wurde möglicherweise gespeichert, konnte aber nicht bestätigt werden.",
         "commandChanged": "Befehl oder Werkzeug wurde geändert.",
         "matcherChanged": "Die Ausführungsbedingung wurde geändert.",
         "settingsChanged": "Die Ausführungseinstellungen wurden geändert.",

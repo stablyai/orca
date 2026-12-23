@@ -23762,6 +23762,7 @@
         "stale": "La vérification a expiré. Examinez de nouveau la version actuelle.",
         "unavailable": "La liste des hooks est indisponible. Réessayez dans une conversation Codex active.",
         "failed": "La vérification du hook n’a pas pu être confirmée.",
+        "unconfirmed": "La confiance pour cette version a peut-être été enregistrée, mais cela n’a pas pu être confirmé.",
         "commandChanged": "La commande ou l’outil a changé.",
         "matcherChanged": "La condition d’exécution a changé.",
         "settingsChanged": "Les paramètres d’exécution ont changé.",

@@ -23477,6 +23477,7 @@
         "stale": "The review is out of date. Check the current version again.",
         "unavailable": "The active Codex hook list is unavailable. Open a running Codex chat and try again.",
         "failed": "The hook review could not be verified.",
+        "unconfirmed": "Trust for this version may have been saved, but it could not be confirmed.",
         "commandChanged": "The command or tool changed.",
         "matcherChanged": "The matching condition changed.",
         "settingsChanged": "The execution settings changed.",

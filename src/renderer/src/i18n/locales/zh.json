@@ -22730,6 +22730,7 @@
         "stale": "审查已过期，请重新检查当前版本。",
         "unavailable": "无法获取钩子列表，请在正在运行的 Codex 聊天中重试。",
         "failed": "无法验证钩子审查结果。",
+        "unconfirmed": "对此版本的信任可能已保存，但无法确认。",
         "commandChanged": "命令或工具已更改。",
         "matcherChanged": "匹配条件已更改。",
         "settingsChanged": "执行设置已更改。",

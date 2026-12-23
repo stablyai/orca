@@ -24405,6 +24405,7 @@
         "stale": "A revisão expirou. Confira a versão atual novamente.",
         "unavailable": "A lista de hooks está indisponível. Tente novamente em um chat ativo do Codex.",
         "failed": "Não foi possível verificar a revisão do hook.",
+        "unconfirmed": "A confiança nesta versão pode ter sido salva, mas não foi possível confirmar.",
         "commandChanged": "O comando ou a ferramenta mudou.",
         "matcherChanged": "A condição de execução mudou.",
         "settingsChanged": "As configurações de execução mudaram.",
