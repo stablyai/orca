@@ -270,7 +270,10 @@ function isWorkerDoneSend(method: string, params: unknown): boolean {
 }
 
 /** Mutations whose handler checkpoints before its effect; a pending row without one never reached it. */
-export const CHECKPOINT_RESUMED_METHODS: ReadonlySet<string> = new Set(['agent.send'])
+export const CHECKPOINT_RESUMED_METHODS: ReadonlySet<string> = new Set([
+  'agent.send',
+  'agent.steer'
+])
 
 export function readPendingCheckpoint(receipt: string | null): unknown {
   if (!receipt) {

@@ -14,6 +14,9 @@ import {
   isBareStructuredAgentSessionClearCommand,
   isBareStructuredAgentSessionCompactCommand
 } from '../../../shared/agent-session/view/structured-agent-session-composer'
+import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import type { RpcContext } from '../rpc/core'
 import {
@@ -27,9 +30,9 @@ import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
-type SendRequest = { id: string; text: string; now?: boolean }
+type SendRequest = { id: string; text: string; now?: boolean; steer?: true }
 
-/** `orca agent send`: one message into the chat an Orca session ID names, on this host, answered
+/** `orca agent send` and `steer`: one message into the chat an Orca session ID names, on this host, answered
  *  at admission with a receipt `agent wait` judges. Terminals are refused before any wake or write. */
 export async function sendToAgentConversation(
   ctx: RpcContext,
@@ -42,7 +45,7 @@ export async function sendToAgentConversation(
     // Without a request ID there is no receipt to wait on and no safe retry.
     throw new AgentConversationRefusal(
       CODES.sendUnkeyed,
-      'This client sent `agent send` without a request ID, so Orca did not send it. Use the Orca CLI. Nothing was sent.'
+      `This client sent \`agent ${request.steer ? 'steer' : 'send'}\` without a request ID, so Orca did not send it. Use the Orca CLI. Nothing was sent.`
     )
   }
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
@@ -74,7 +77,8 @@ export async function sendToAgentConversation(
       operationId: target.chat.operationId,
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
-      delivery: request.now ? 'now' : 'queue',
+      delivery: request.now || request.steer ? 'now' : 'queue',
+      ...(target.chat.liveTurnId ? { liveTurnId: target.chat.liveTurnId } : {}),
       personsMessage: true
     }
   })
@@ -124,9 +128,12 @@ function textBody(text: string): AgentJournalMessageItem {
   return { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
 }
 
-/** A lone `/compact` runs the chat's compaction, as the composer's does; `--now` still steers it in as text. */
+/** A lone `/compact` runs the chat's compaction, as the composer's does; `--now` and `steer` send it as text. */
 function agentSendBody(canCompact: boolean, request: SendRequest): AgentJournalMessageItem {
-  return canCompact && !request.now && isBareStructuredAgentSessionCompactCommand(request.text)
+  return canCompact &&
+    !request.now &&
+    !request.steer &&
+    isBareStructuredAgentSessionCompactCommand(request.text)
     ? structuredAgentSessionCompactBody()
     : textBody(request.text)
 }
@@ -185,9 +192,12 @@ async function admitTarget(
     const command = request.text.trimEnd().toLowerCase()
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `\`orca agent send\` can't run ${command} on a chat. Clear the conversation in Orca instead. Nothing was sent.`
+      `\`orca agent ${request.steer ? 'steer' : 'send'}\` can't run ${command} on a chat. Clear the conversation in Orca instead. Nothing was sent.`
     )
   }
+  const liveTurnId = request.steer
+    ? await requireSteerableTurn(host, sessionId, orcaSessionId, writable.provider)
+    : undefined
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())
   const cursor = await (await host.journalReads(sessionId)).cursor()
@@ -205,11 +215,49 @@ async function admitTarget(
         operationId,
         fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
         epoch: cursor.epoch,
-        fence: writable.lease.runtimeFence
+        fence: writable.lease.runtimeFence,
+        ...(liveTurnId ? { liveTurnId } : {})
       }
     },
     body
   }
+}
+
+/** The running turn `agent steer` may join, refused before anything could start or cancel one. */
+async function requireSteerableTurn(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  orcaSessionId: string,
+  provider: StructuredAgentId
+): Promise<string> {
+  const refusal = (
+    code: typeof CODES.steerNotRunning | typeof CODES.steerUnsupported,
+    why: string
+  ) => new AgentConversationRefusal(code, `Agent ${orcaSessionId} ${why} Nothing was sent.`)
+  const work = await host.currentWork(sessionId)
+  const turnId = work?.activeTurnId() ?? null
+  if (turnId === null || isStructuredAgentSessionCommandTurnId(turnId)) {
+    throw refusal(
+      CODES.steerNotRunning,
+      'has no running turn to steer. Use `orca agent send` to start or queue one.'
+    )
+  }
+  if (work?.hasActionablePrompt()) {
+    throw refusal(
+      CODES.steerNotRunning,
+      'is waiting for a person to answer before it can continue.'
+    )
+  }
+  // The same test mail uses: `queue` steering means joining a turn cancels its prompt.
+  const steering =
+    host.deps.adapter.steeringMode?.(sessionId) ?? host.deps.agents.capabilities(provider)?.steering
+  if (steering !== 'inject') {
+    throw refusal(
+      CODES.steerUnsupported,
+      "can't take a message into its running turn without cancelling that turn. Use `orca agent send` to queue it."
+    )
+  }
+  return turnId
 }
 
 function receiptOf(

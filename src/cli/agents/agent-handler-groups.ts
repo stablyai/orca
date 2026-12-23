@@ -28,7 +28,7 @@ export const AGENT_HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'agent-send-wait',
-    keys: ['agent send', 'agent wait'],
+    keys: ['agent send', 'agent steer', 'agent wait'],
     load: async () => (await import('./agent-send-wait.js')).AGENT_SEND_WAIT_HANDLERS
   },
   {

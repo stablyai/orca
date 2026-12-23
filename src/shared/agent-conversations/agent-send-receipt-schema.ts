@@ -13,7 +13,9 @@ function checkpointShape() {
       fingerprint: z.string().min(1),
       commandFingerprint: z.string().min(1).optional(),
       epoch: z.string().min(1),
-      fence: z.number()
+      fence: z.number(),
+      /** `agent steer` only: the one turn the message may join. */
+      liveTurnId: z.string().min(1).optional()
     })
   })
 }

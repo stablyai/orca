@@ -97,6 +97,21 @@ it('a wait on an older host says nothing about the send', async () => {
   expect(call).toHaveBeenCalledTimes(1)
 })
 
+it('a steer on an older host is refused by name, never retried as a send', async () => {
+  const { call, client } = olderHost()
+  const flags = new Map<string, string | boolean>([
+    ['id', ID],
+    ['text', 'hello']
+  ])
+
+  await expect(
+    AGENT_SEND_WAIT_HANDLERS['agent steer']!({ flags, client, cwd: '/', json: true })
+  ).rejects.toThrow(
+    "This Orca host doesn't have `orca agent steer` yet. Update Orca on build-box. Nothing was sent."
+  )
+  expect(call.mock.calls.map(([method]) => method)).toEqual(['agent.steer'])
+})
+
 it('a retried send carries the replay-only contract; a fresh one carries none', () => {
   expect(
     buildRuntimeRequestEnvelope('agent.send', { orchestrationReplayOnly: true }, 'request', {})

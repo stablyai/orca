@@ -64,13 +64,29 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'steer'],
+    summary: "Add a message to a chat agent's running turn",
+    usage: 'orca agent steer <id> <text> [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'retry-request'],
+    positionalArgs: ['id', 'text'],
+    notes: [
+      '<text> joins the turn the agent is running, the way that agent takes mid-turn input: Codex reads it at its next step, so a long tool call delays it; Claude stops the step in progress to read it, then carries on. <id> and `--environment` work as for `agent send`.',
+      'Refused, with nothing sent, when no turn is running, the agent is waiting for a person, or it can only take a message by cancelling its turn. It never starts a turn or queues a follow-up.',
+      '"Accepted" means the chat took the message, not that the agent read it. If the turn ends before the message can join it, `orca agent wait <request-id>` reports refused.',
+      'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier steer and never sends twice.'
+    ],
+    examples: [
+      'orca agent steer orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Skip the e2e suite" --json'
+    ]
+  },
+  {
     path: ['agent', 'wait'],
-    summary: 'Wait for the turn that took an `agent send` message to end',
+    summary: 'Wait for the turn that took an `agent send` or `steer` message to end',
     usage: 'orca agent wait <request-id> [--timeout <seconds>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'request-id', 'timeout'],
     positionalArgs: ['request-id'],
     notes: [
-      '<request-id> is the one `orca agent send` printed. Run it against the same host as the send (the same `--environment`).',
+      '<request-id> is the one `orca agent send` or `steer` printed. Run it against the same host as the send (the same `--environment`).',
       "done: the turn that took the message ended, with its outcome; only success means it answered. shared: the message joined a turn another message opened. timed_out: still queued or running when --timeout ran out (default 60, at most 600). unproven: Orca can't tell which turn handled it, or the host no longer keeps the send's receipt. fenced: the chat's conversation was replaced. refused: the agent refused it before any turn.",
       'Exits 0 only for done; 2 for timed_out; 1 otherwise. Read the reply with `orca agent read <id>`.'
     ],

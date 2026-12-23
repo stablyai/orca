@@ -36,6 +36,10 @@ import {
 } from '../operations/structured-agent-session-target-selection'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
+  bindLiveBatchTurn,
+  unbindLiveBatchTurn
+} from '../providers/structured-agent-session-dispatch-input'
+import {
   compactionAdmissionBlocked,
   type ConversationCommandAdmissionContext
 } from '../operations/structured-conversation-command-admission'
@@ -44,6 +48,8 @@ export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
   steerIntoTurnItemId?: string
+  /** `agent steer`: join only this running turn, keeping the settings it already runs with. */
+  liveTurnId?: string
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
@@ -65,6 +71,7 @@ export type StructuredSendAdmissionParams = {
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
   | 'steerIntoTurnItemId'
+  | 'liveTurnId'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
   | 'admitting'
@@ -117,6 +124,10 @@ export async function admitStructuredAgentSessionSend(
     })
     targetSelection = undefined
   }
+  // A staged switch or changed setting waits for the next turn: the running one is being joined.
+  if (params.liveTurnId !== undefined) {
+    targetSelection = undefined
+  }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
   // records the typed agentSwitchFailed card and clears the stale staged pick.
@@ -152,7 +163,7 @@ export async function admitStructuredAgentSessionSend(
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
   const captured =
-    staleOptionsAgent || staleSwitchFence
+    staleOptionsAgent || staleSwitchFence || params.liveTurnId !== undefined
       ? { options: undefined }
       : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
@@ -202,6 +213,9 @@ export async function admitStructuredAgentSessionSend(
       ? 'queue'
       : requested
   let refused: { error: unknown } | undefined
+  const messageId = params.envelope.clientOperationId
+  // Held through handover, so the provider rejects the message rather than opening a new turn.
+  bindLiveBatchTurn(ctx.journal, messageId, params.liveTurnId)
   try {
     const commit = await ctx.journal.write(
       {
@@ -224,6 +238,7 @@ export async function admitStructuredAgentSessionSend(
         fromAgent: !fromPerson && params.body.from !== undefined,
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
+        ...(params.liveTurnId !== undefined ? { liveTurnId: params.liveTurnId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
@@ -267,6 +282,7 @@ export async function admitStructuredAgentSessionSend(
       return null
     }
     if (result.kind === 'refused') {
+      unbindLiveBatchTurn(ctx.journal, messageId)
       return { ok: false as const, refusal: result.refusal }
     }
     if (result.kind !== 'admitted') {

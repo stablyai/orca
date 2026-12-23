@@ -1,3 +1,4 @@
+import { isAgentMessageMethod } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
   isOrchestrationMutation,
   isRetiredOrchestrationMethod,
@@ -41,10 +42,10 @@ export function orchestrationMigrationFence(
   )
 }
 
-/** An `agent send --retry-request`, which may only replay the receipt of its original request. */
+/** An `agent send` or `steer` with `--retry-request`, which may only replay the receipt of its original request. */
 function isKeyedAgentSend(request: RpcRequest): boolean {
   return (
-    request.method === 'agent.send' &&
+    isAgentMessageMethod(request.method) &&
     typeof request.orchestrationRequestId === 'string' &&
     request.orchestrationRequestId.length > 0
   )
