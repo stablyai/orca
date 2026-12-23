@@ -242,6 +242,41 @@ describe('dispatch worker reads stay off the runtime thread', () => {
     expect(mainWorkerRecordSql).toEqual([])
   })
 
+  // #79303: this join ran on main, which stopped for hours when the read never returned.
+  it('reads server-owned workers on the reader and leaves them out when that read fails', async () => {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'Remote', taskTitle: 'Remote' })
+    db.db
+      .prepare(
+        `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, server_name, state)
+         VALUES ('conv_1', 'run_legacy_local', 'env_srv', 'fp_peer', 'fp_home', 'Build Box', 'open')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, agent)
+         VALUES ('ctx_remote', 'conv_1', 'run_legacy_local', 'env_srv', ?, 'dispatched', 'ready', 'codex')`
+      )
+      .run(task.id)
+    watchThreads()
+
+    const workers = await readWorkers(createRuntime(), ['ctx_remote', 'ctx_gone'])
+
+    expect(workers.get('ctx_remote')).toMatchObject({
+      state: 'working',
+      title: 'Remote',
+      host: 'env_srv',
+      hostName: 'Build Box'
+    })
+    expect(workers.get('ctx_gone')).toBeNull()
+    expect(readerReads.at(-1)).toBe('serverOwnedWorkerRows')
+    expect(mainWorkerRecordSql).toEqual([])
+
+    db.db.exec('DROP TABLE remote_run_links')
+    const unread = await readWorkers(createRuntime(), ['ctx_remote', 'ctx_gone'])
+    expect(unread.size).toBe(0)
+    expect(mainWorkerRecordSql).toEqual([])
+  })
+
   it('compacts large Task spec and result payloads on the reader thread while preserving title and summary', async () => {
     const hugeSpec = `Fix orchestration stalls\n${'x'.repeat(20_000)}`
     const hugeBody = `Concise worker report summary. ${'y'.repeat(20_000)}`
