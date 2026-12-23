@@ -1,14 +1,18 @@
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
-/* Bold and headings stand out by weight alone, in the text color around them (body text in
-   replies, the bubble's color in user messages); a theme may still color bold. :where keeps this
-   below the link-label rule, so bold link text takes the link color. */
 .native-chat-markdown :where(strong) {
   color: var(--chat-bold-foreground, currentColor);
 }
 
-/* Match chat headings' semibold; inherited `bolder` resolved to 700 and outweighed them. */
 .native-chat-markdown :is(strong, b) {
   font-weight: 600;
+}
+
+/* Only reply prose gets stronger emphasis. Keep headings semibold and let link colors win. */
+:where([data-native-chat-message-author='agent'])
+  > .native-chat-markdown
+  :is(strong, b):not(:where(h1, h2, h3, h4, h5, h6, [role='heading']) *) {
+  font-weight: 700;
+  color: var(--chat-bold-foreground, var(--chat-foreground-strong));
 }
 
 .native-chat-markdown h1 {
@@ -38,7 +42,7 @@
 }
 
 /* File links wrap inline code, so formatted labels follow the link color. */
-.native-chat-markdown a :is(code, strong) {
+.native-chat-markdown a :is(code, strong, b) {
   color: inherit;
 }
 
