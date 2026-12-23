@@ -16,6 +16,7 @@ import type {
   ChatAgentWatchdogRecord
 } from './chat-agent-watchdog-types'
 import { readKernelOomKillSince } from './chat-agent-oom-probe'
+import { isLocalPtyCensusComplete } from '../../../memory/local-pty-census'
 import { ChatAgentHistoryKeeper } from './chat-agent-history-keeper'
 import { chatTabPaneKey } from './chat-tab-pane-key'
 import type { PaneAgentRestartResult } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
@@ -44,7 +45,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     return registered
   }
 
-  /** Boot restores PTYs without registerPty, so a headless host watches its restored chats before any client asks. */
+  /** Boot restores PTYs without registerPty, so a headless host watches its restored chats before any client asks,
+   *  complete census or not: the watchdog keeps an unlisted restored chat's record until a complete one. */
   startChatAgentWatchdogAtBoot(): void {
     this.kickChatAgentHeartbeat()
   }
@@ -161,6 +163,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     this.chatAgentHistory = history
     const watchdog = new ChatAgentWatchdog({
       listChatPanes: () => this.listChatAgentPanes(),
+      censusComplete: isLocalPtyCensusComplete,
       readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
       readOomKill: readKernelOomKillSince,
       restart: (pane, record, guard) => this.restartChatAgentPane(pane, record, guard),

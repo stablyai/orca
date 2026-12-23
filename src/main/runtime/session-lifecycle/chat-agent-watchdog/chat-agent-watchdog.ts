@@ -50,6 +50,7 @@ export class ChatAgentWatchdog {
     for (const [paneKey, record] of saved) {
       if (!this.records.has(paneKey)) {
         this.records.set(paneKey, record)
+        this.closedPanes.noteRestored(paneKey)
       }
     }
   }
@@ -328,7 +329,8 @@ export class ChatAgentWatchdog {
   private forgetClosedPanes(open: ReadonlySet<string>): void {
     const closed = this.closedPanes.sweep(
       this.records.keys(),
-      (paneKey) => open.has(paneKey) || this.restartsInFlight.has(paneKey)
+      (paneKey) => open.has(paneKey) || this.restartsInFlight.has(paneKey),
+      this.deps.censusComplete?.() ?? true
     )
     for (const paneKey of closed) {
       this.replacedShells.forget(paneKey)

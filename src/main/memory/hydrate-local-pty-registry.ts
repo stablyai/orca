@@ -28,6 +28,7 @@ import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktr
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
 import { listRegisteredPtys, registerPty } from './pty-registry'
+import { isLocalPtyCensusComplete, markLocalPtyCensusComplete } from './local-pty-census'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -47,14 +48,13 @@ type LocalRepoCatalog = {
 export const LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS = 5_000
 export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 
-let hasHydrated = false
 let hydrationInFlight: Promise<boolean> | null = null
 
 export function hydrateLocalPtyRegistryAtBoot(
   store: HydrationStore,
   onHydratedPty?: (ptyId: string, worktreeId: string) => void
 ): Promise<boolean> {
-  if (hasHydrated) {
+  if (isLocalPtyCensusComplete()) {
     return Promise.resolve(true)
   }
   if (hydrationInFlight) {
@@ -72,7 +72,7 @@ export function hydrateLocalPtyRegistryAtBoot(
   )
     .then((complete) => {
       if (complete) {
-        hasHydrated = true
+        markLocalPtyCensusComplete()
       }
       return complete
     })

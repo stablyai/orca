@@ -342,3 +342,44 @@ describe('ChatAgentWatchdog resume in flight', () => {
     expect(timers).toEqual([])
   })
 })
+
+describe('ChatAgentWatchdog after an incomplete terminal census', () => {
+  it('keeps a restored chat it has not listed until a complete census, whatever started the heartbeat', async () => {
+    let censusComplete = false
+    const saves: string[][] = []
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [],
+      censusComplete: () => censusComplete,
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: (records) => saves.push([...records.keys()]),
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        'tab-1:leaf-1',
+        {
+          seenPtyId: 'pty-1',
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+
+    for (let beat = 0; beat < 60; beat++) {
+      await watchdog.tick()
+    }
+    expect(watchdog.recordOf('tab-1:leaf-1')).not.toBeNull()
+    expect(saves).toEqual([])
+
+    censusComplete = true
+    for (let beat = 0; beat < 30; beat++) {
+      await watchdog.tick()
+    }
+    expect(watchdog.recordOf('tab-1:leaf-1')).toBeNull()
+    expect(saves).toEqual([[]])
+  })
+})
