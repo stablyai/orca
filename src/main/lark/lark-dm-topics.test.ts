@@ -100,10 +100,13 @@ describe('Lark direct message topics', () => {
         return turn
       })
     }
-    const card = (kind: 'send' | 'reply', targetId: string, words = '"action":"stop"') =>
+    const card = (kind: 'send' | 'reply' | 'topic', targetId: string, words = '"action":"stop"') =>
       vi.waitFor(() => {
         const op = h.server.ops.find(
-          (o) => o.kind === kind && o.targetId === targetId && o.content?.includes(words)
+          (o) =>
+            (kind === 'topic' ? o.kind === 'reply' && o.replyInThread === true : o.kind === kind) &&
+            o.targetId === targetId &&
+            o.content?.includes(words)
         )
         if (!op) {
           throw new Error(`nothing with ${words} in ${targetId}`)
@@ -179,8 +182,8 @@ describe('Lark direct message topics', () => {
     expect(again.asker?.context).toEqual([])
 
     await w.card('send', DM)
-    expect((await w.card('reply', 'om_root_bug')).content).toContain(BUG)
-    expect((await w.card('reply', 'om_root_report')).content).toContain(REPORT)
+    expect((await w.card('topic', 'om_root_bug')).content).toContain(BUG)
+    expect((await w.card('topic', 'om_root_report')).content).toContain(REPORT)
     expect(w.server.ops.filter((op) => op.kind === 'send').every((op) => op.targetId === DM)).toBe(
       true
     )
@@ -192,7 +195,7 @@ describe('Lark direct message topics', () => {
     const stateFile = join(dir, 'state.json')
     const first = await world({ stateFile })
     await first.ask('om_1', 'why?', 'bug')
-    await first.card('reply', 'om_root_bug')
+    await first.card('topic', 'om_root_bug')
     first.service.stop()
     await first.stateStore.flush()
 
@@ -201,14 +204,14 @@ describe('Lark direct message topics', () => {
     w.emit(BUG, question())
     w.emit(BUG, question('orca'))
     for (const by of ['agent', 'orca']) {
-      const { content } = await w.card('reply', 'om_root_bug', `Which colour (${by})?`)
+      const { content } = await w.card('topic', 'om_root_bug', `Which colour (${by})?`)
       expect(content).toContain('Blue')
       expect(content).toContain('"action":"answer"')
     }
     w.owe(BUG, 'om_1', 'Step 3 needs a newer compiler.')
     w.owe(MAIN, 'om_0', 'Main chat answer.')
     w.service.repliesFilled()
-    await w.card('reply', 'om_root_bug', 'Step 3 needs a newer compiler.')
+    await w.card('topic', 'om_root_bug', 'Step 3 needs a newer compiler.')
     await w.card('send', DM, 'Main chat answer.')
     const path = join(dir, 'notes.txt')
     writeFileSync(path, 'notes')
@@ -247,7 +250,7 @@ describe('Lark direct message topics', () => {
     const w = await world({ scout: { recalledMessageIds } })
     recalledMessageIds.push('om_root_bug', 'om_root_group')
     await w.ask('om_1', 'why?', 'bug')
-    await w.card('reply', 'om_1')
+    await w.card('topic', 'om_1')
     w.owe(BUG, 'om_1', 'Direct answer.')
     const input = { threadId: 'omt_group', rootId: 'om_root_group', text: '@_user_1 hi' }
     for (const id of ['om_g1', 'om_g2']) {
@@ -256,8 +259,8 @@ describe('Lark direct message topics', () => {
     }
     w.owe(`${APP_SCOUT}:omt_group`, 'om_g2', 'Group answer.')
     w.service.repliesFilled()
-    await w.card('reply', 'om_1', 'Direct answer.')
-    await w.card('reply', 'om_g2', 'Group answer.')
+    await w.card('topic', 'om_1', 'Direct answer.')
+    await w.card('topic', 'om_g2', 'Group answer.')
   })
 
   it('asks on the newest message when the one the running card opened on was recalled', async () => {
@@ -270,7 +273,7 @@ describe('Lark direct message topics', () => {
     }
     recalledMessageIds.push('om_g1')
     w.emit(`${APP_SCOUT}:omt_group`, question())
-    expect((await w.card('reply', 'om_g2', 'Which colour (agent)?')).content).toContain('Blue')
+    expect((await w.card('topic', 'om_g2', 'Which colour (agent)?')).content).toContain('Blue')
   })
 
   it('stops only the topic whose Stop was pressed, and passes /new to that topic alone', async () => {
@@ -279,7 +282,7 @@ describe('Lark direct message topics', () => {
     await w.ask('om_1', 'plain')
     await w.ask('om_2', 'why?', 'bug')
     await w.ask('om_3', 'add June', 'report')
-    const { messageId } = await w.card('reply', 'om_root_bug')
+    const { messageId } = await w.card('topic', 'om_root_bug')
     const ack = await w.server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_owner_ada' },
       action: { tag: 'button', value: { action: 'stop', externalId: BUG } },
