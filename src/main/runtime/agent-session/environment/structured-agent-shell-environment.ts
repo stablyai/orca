@@ -1,3 +1,4 @@
+import { CATALOG_ENV } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   createWindowsAppPathSnapshot,
@@ -269,9 +270,8 @@ export function createStructuredAgentEnvironmentResolvers(
                 agent,
                 structuredAgentEnvironmentIdentity(
                   Object.fromEntries(
-                    Object.entries(effective).filter(([key]) =>
-                      process.platform === 'win32' ? key.toUpperCase() !== 'PATH' : key !== 'PATH'
-                    )
+                    // Prompt and version-manager session keys differ in every capture.
+                    Object.entries(effective).filter(([key]) => CATALOG_ENV.test(key))
                   )
                 )
               ]
