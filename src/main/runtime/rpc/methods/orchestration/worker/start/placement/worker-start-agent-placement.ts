@@ -256,6 +256,7 @@ function launchedWorkerReceipt(
     runtime: args.runtime,
     agent: args.agent,
     chat: session !== null,
+    requested: args.launch.preferences,
     terminal
   })
   return savedArguments && receipt.effective

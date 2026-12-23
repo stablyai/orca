@@ -1,4 +1,7 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { AgentModelOptionChoices } from '../../../../../../../../shared/agent-launch/choices/agent-launch-choices'
+import type { SessionOptionValue } from '../../../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { tokenizeStartupCommand } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveCopilotUserLaunchArgs } from '../../../../../../../copilot/copilot-acp-user-launch-args'
@@ -16,19 +19,41 @@ export function savedArgumentNames(tokens: readonly string[]): string[] {
     .map((token) => /^(--[a-z]+(?:-[a-z]+)*|-[a-zA-Z])(?:=|$)/.exec(token)?.[1] ?? '(redacted)')
 }
 
-/** Saved flags a terminal launch kept; undefined when its recorded arguments can't account for one. */
-export function terminalSavedArguments(
-  saved: readonly string[],
+/** Settings saves a `--model` or `--reasoning-effort` typed into Arguments as a choice, outside the text. */
+function savedChoiceFlags(
+  choices: AgentModelOptionChoices | undefined
+): { key: 'model' | 'effort'; flag: string; value: string }[] {
+  const model = choices?.model
+  const effort = choices?.options?.effort
+  return [
+    ...(model ? [{ key: 'model' as const, flag: '--model', value: model }] : []),
+    ...(effort ? [{ key: 'effort' as const, flag: '--reasoning-effort', value: effort }] : [])
+  ]
+}
+
+/** Saved flags a terminal launch kept; undefined when its recorded launch can't account for one. */
+export function terminalSavedArguments(args: {
+  saved: readonly string[]
+  choices?: AgentModelOptionChoices
+  requested?: AgentLaunchPreferences
   launchedArgs: string
-): string[] | undefined {
-  const launched = tokenizeStartupCommand(launchedArgs, 'posix')
-  if (!launched.ok) {
+  launchedOptions?: Readonly<Record<string, SessionOptionValue>>
+}): string[] | undefined {
+  const launched = tokenizeStartupCommand(args.launchedArgs, 'posix')
+  // Unrequested saved choices; the launch's own options say which of them it applied.
+  const choices = savedChoiceFlags(args.choices).filter(({ key }) => !args.requested?.[key])
+  if (!launched.ok || (choices.length > 0 && !args.launchedOptions)) {
     return undefined
   }
-  const names = savedArgumentNames(saved)
+  const names = savedArgumentNames(args.saved)
   const kept = new Set(savedArgumentNames(launched.tokens))
   return names.every((name) => kept.has(name) || REPLACED_BY_LAUNCH_PREFERENCES.has(name))
-    ? names.filter((name) => kept.has(name))
+    ? [
+        ...names.filter((name) => kept.has(name)),
+        ...choices
+          .filter(({ key, value }) => args.launchedOptions?.[key] === value)
+          .map(({ flag }) => flag)
+      ]
     : undefined
 }
 
@@ -37,20 +62,32 @@ export function appliedSavedArguments(args: {
   runtime: OrcaRuntimeService
   agent: TuiAgent | undefined
   chat: boolean
-  terminal: Pick<RuntimeTerminalCreate, 'launchConfig'> | undefined
+  requested: AgentLaunchPreferences | undefined
+  terminal: Pick<RuntimeTerminalCreate, 'launchConfig' | 'ptyId' | 'incarnationId'> | undefined
 }): string[] | undefined {
-  if (args.agent !== 'copilot' || (!args.chat && !args.terminal?.launchConfig)) {
+  const { agent, terminal } = args
+  if (agent !== 'copilot' || (!args.chat && !terminal?.launchConfig)) {
     return undefined
   }
   try {
+    const settings = args.runtime.requireStore().getSettings()
     // What the chat's own launch reads and filters.
-    const saved = structuredAgentConfiguredArgs(
-      args.agent,
-      args.runtime.requireStore().getSettings()
-    )
-    return args.chat
-      ? savedArgumentNames(resolveCopilotUserLaunchArgs(saved))
-      : terminalSavedArguments(saved, args.terminal?.launchConfig?.agentArgs ?? '')
+    const saved = structuredAgentConfiguredArgs(agent, settings)
+    if (args.chat) {
+      return savedArgumentNames(resolveCopilotUserLaunchArgs(saved))
+    }
+    return terminalSavedArguments({
+      saved,
+      choices: settings.agentLaunchChoices?.[agent],
+      requested: args.requested,
+      launchedArgs: terminal?.launchConfig?.agentArgs ?? '',
+      launchedOptions: terminal?.ptyId
+        ? args.runtime.terminalRunFacts.readUntypedLaunchSessionOptions(
+            terminal.ptyId,
+            terminal.incarnationId ?? null
+          )
+        : undefined
+    })
   } catch {
     // Arguments the launch itself refuses; its own error reports them.
     return undefined
