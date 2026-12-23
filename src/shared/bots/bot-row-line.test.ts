@@ -1,7 +1,8 @@
 // A side chat's name is often just its first message, so a bot's row line never says it, and still
-// points at that chat; a thread keeps the place people know it by.
+// points at that chat; a thread and a group chat keep the place people know them by.
 import { expect, it } from 'vitest'
 import { chatPaneKey } from '../agent-session/view/chat-pane-address'
+import { botRowLimit } from './bot-usage-limit-stop'
 import {
   botRowLineText,
   botRowPreviewPaneKey,
@@ -31,6 +32,14 @@ const SLACK: BotRowLineLink = {
   lastTurn: 'conversation'
 }
 
+const ROOM = 'bot-group-member-1'
+const SIDE_TITLE = 'can you compare the two signup forms from last…'
+const CHATS = [
+  { paneKey: chatPaneKey('side-a'), title: SIDE_TITLE },
+  { paneKey: chatPaneKey('side-b'), title: SIDE_TITLE },
+  { paneKey: chatPaneKey(ROOM), title: 'Launch room' }
+]
+
 function lineOf(...rows: Row[]) {
   const line = selectBotRowLine(
     {
@@ -38,10 +47,7 @@ function lineOf(...rows: Row[]) {
       rows,
       chatSessionId: 'home',
       links: [SLACK],
-      chats: ['side-a', 'side-b'].map((chat) => ({
-        paneKey: chatPaneKey(chat),
-        title: 'can you compare the two signup forms from last…'
-      })),
+      chats: CHATS,
       waits: [],
       now: 100
     },
@@ -92,4 +98,27 @@ it('keeps a thread’s place', () => {
   expect(lineOf({ chat: 'slack', state: 'working', at: 5, says: null }).text).toBe(
     'Replying in #releases'
   )
+})
+
+it('keeps a group chat’s room name', () => {
+  expect(lineOf({ chat: ROOM, state: 'done', at: 5, says: 'Agenda is set' }).text).toBe(
+    'Launch room · Agenda is set'
+  )
+  expect(lineOf({ chat: ROOM, state: 'working', at: 5, says: null }).text).toBe(
+    'Replying in Launch room'
+  )
+})
+
+it('leaves a side chat’s name out of a usage-limit stop, and keeps a thread’s and a room’s', () => {
+  const placeOf = (sessionId: string) =>
+    botRowLimit(
+      { sessionId, name: `${sessionId} name`, agent: 'claude', at: 200, auto: false },
+      null,
+      false,
+      { chatSessionId: 'home', chats: CHATS },
+      (_key, fallback) => fallback
+    )?.place
+  expect(placeOf('side-a')).toBeNull()
+  expect(placeOf('slack')).toBe('slack name')
+  expect(placeOf(ROOM)).toBe('Launch room')
 })

@@ -198,7 +198,7 @@ export function useBotRowLine(
     },
     t
   )
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, { chatSessionId: bot.chatSessionId, chats }, t)
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status =
     pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
@@ -344,7 +344,7 @@ function BotRowPlaceLabel({
   place: BotRowPlace
   quiet: boolean
 }): React.JSX.Element {
-  const SourceIcon = CONNECTOR_SOURCE_ICONS[place.source]
+  const SourceIcon = place.source ? CONNECTOR_SOURCE_ICONS[place.source] : undefined
   return (
     <span className={cn('font-medium', !quiet && 'text-foreground')}>
       {SourceIcon ? <SourceIcon className="mr-1 inline-block size-3 align-[-2px]" /> : null}
