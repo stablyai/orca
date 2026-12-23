@@ -178,6 +178,10 @@ export class ClaudeBackgroundTaskTracker {
       this.settle(id, settledState)
       return true
     }
+    // Only an explicit aggregate roster supersedes terminal or excluded task evidence.
+    if (this.terminalTaskIds.has(id)) {
+      return false
+    }
     const existing = this.tasks.get(id)
     const patchKind =
       'task_type' in patch ? classifyClaudeBackgroundTaskKind(patch.task_type) : undefined
