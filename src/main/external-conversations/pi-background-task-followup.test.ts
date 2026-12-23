@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
@@ -48,6 +48,12 @@ const conversation = {
 const paneKey = chatPaneKey(target.sessionId)
 const account = telegramReplyAccount(BOT_ID)
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(1_700_000_000_000)
+})
+afterEach(() => vi.useRealTimers())
 
 it.each([
   'origin',
@@ -201,6 +207,7 @@ it.each([
     turns.receive({ type: 'message_end', message })
   }
   const start = () => {
+    vi.setSystemTime(Date.now() + 1000)
     turns.receive({ type: 'agent_start' })
     turns.receive({
       type: 'response',
@@ -386,6 +393,7 @@ it.each([
       await admit('local', localBody)
       start()
     } else {
+      vi.setSystemTime(Date.now() + 1000)
       turns.receive({ type: 'agent_start' })
     }
     turns.receive({ type: 'turn_start' })
@@ -411,6 +419,8 @@ it.each([
         text: 'Explicit answer.',
         turnId: Date.now()
       })
+      // connectorPostAttempts captures the real clock at module load; bracket it with fixed bounds.
+      vi.setSystemTime(4_000_000_000_000)
     }
     const second = await finish('Background work complete.')
     const secondRead = await second.readTurn()

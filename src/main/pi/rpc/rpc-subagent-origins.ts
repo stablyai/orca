@@ -11,7 +11,7 @@ import type { PiRpcPromptDelivery } from './prompts/rpc-prompt-delivery'
 import { piRpcMessageSchema } from './rpc-protocol'
 
 const MAX_TRACKED_RUNS = 512
-const runId = z.string().min(1).max(256)
+const runId = lazyZodSchema(() => z.string().min(1).max(256))
 const launchDetails = lazyZodSchema(() =>
   z.object({ details: z.object({ runId, asyncId: runId }) })
 )
