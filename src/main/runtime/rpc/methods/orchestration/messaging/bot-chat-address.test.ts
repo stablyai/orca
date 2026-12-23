@@ -4,6 +4,7 @@ import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
 import {
+  botSessionTabsMock,
   DOCS_CHAT,
   memoryBotItemsRemote,
   RANGER_CHAT,
@@ -129,10 +130,12 @@ describe('orchestration.send --item with --chat', () => {
     expect(recipients()).toEqual([{ to_handle: `orca_session_id:${RANGER_THREAD}` }])
   })
 
-  it("stays with the named chat, not the Home Chat, when the item's chat takes no mail", async () => {
+  it("sends nothing, not even to the Home Chat, when the item's chat can't be reached", async () => {
     setStructuredAgentSessionHost(null)
-    await send({ chat: RANGER_THREAD })
-    expect(recipients()).toEqual([{ to_handle: `orca_session_id:${RANGER_THREAD}` }])
+    // Without the session host the real lookup finds no bot for any chat.
+    vi.spyOn(botSessionTabsMock, 'botOfSession').mockReturnValue(null)
+    await expect(send({ chat: RANGER_THREAD })).rejects.toThrow('Ranger has no chat')
+    expect(recipients()).toEqual([])
   })
 
   it.each([RANGER_CHAT, 'new'])(

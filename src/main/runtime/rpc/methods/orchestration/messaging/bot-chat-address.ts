@@ -141,7 +141,8 @@ async function chatForItem(
     }
   }
   if (sendersOwn) {
-    return undefined
+    // The status is refused while the chat it names waits on an answer, so that chat goes along.
+    return record.ownerBotId === bot.id ? chat : undefined
   }
   return chat !== undefined || (await botChatTakingMail(runtime, bot, record.chatId))
     ? record.chatId

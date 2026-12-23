@@ -170,6 +170,28 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
   })
 
+  it('refuses a status to the waiting sibling chat that --chat names beside its item', async () => {
+    const chatId = RANGER_THIRD_CHAT
+    const { uid } = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId,
+        source: { kind: 'thread', title: null },
+        title: 'Fix the install docs',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'ranger', chatId }
+    )
+    const to = RANGER_CHAT_ADDRESS
+    const asked = await mail.sent(chatId, { to, type: 'question', body: 'b' })
+    const item = String(items.get(uid)!.number)
+    await expect(
+      mail.send(RANGER_CHAT, { to: 'bot:Ranger', type: 'status', body: 'b', item, chat: chatId })
+    ).rejects.toThrow(`reply --id ${asked.message.id}`)
+    expect(comments(uid)).toEqual([])
+  })
+
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')
     const asked = await mail.sent(RANGER_CHAT, {
