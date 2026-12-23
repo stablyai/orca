@@ -31148,7 +31148,7 @@
       "chat": "チャット"
     },
     "workspaces": {
-      "showMore": "さらに {{count}} 個を表示",
+      "showMore": "さらに {{count}} 件を表示",
       "showFewer": "表示数を減らす",
       "hideBotWorkspaces": "ボットのワークスペースを非表示",
       "hideBotWorkspacesAria": "ボットが作成または引き継いだワークスペースを、プロジェクト内ではなくボットの下にのみ表示します",
@@ -31497,7 +31497,7 @@
       "signInMissing": "{{agent}} はサインインしていません",
       "signedIn": "サインイン済み",
       "unconfirmed": "未確認",
-      "uses": "使用",
+      "uses": "用途",
       "wontStart": "起動しません",
       "finishInBrowser": "ブラウザで完了",
       "cantReach": "接続できません",
@@ -31523,7 +31523,7 @@
       "newBot": "新規ボット…",
       "newBotNote": "このワークスペース用に設定する",
       "pick": "ボット",
-      "hasIt": "引き渡し済み",
+      "hasIt": "現在の担当",
       "goal": "ボットに何を任せますか？",
       "optional": "(任意)",
       "goalPlaceholder": "例: 金曜日までにマージする",
@@ -31561,7 +31561,7 @@
       "yesterdayAt": "昨日 {{time}}",
       "today": "今日",
       "yesterday": "昨日",
-      "lastLooked": "最後の見回り {{when}}",
+      "lastLooked": "前回の見回り {{when}}",
       "lastTidied": "最後の整理 {{when}}",
       "toolsFrom": "{{agent}} から {{count}} 件",
       "toolsMore": "{{agent}} からさらに {{count}} 件",
@@ -31738,7 +31738,7 @@
         "does": "ユーザー向けのリリースノートを新機能、修正、変更の 3 項目に分けて下書きします。",
         "reports": "ここで、依頼したとき",
         "example1": "1.5 の下書き：新機能 4 件、修正 9 件、変更 2 件。",
-        "example2": "主な変更：bot 間でスキルを共有できるようになりました。"
+        "example2": "主な変更：ボット間でスキルを共有できるようになりました。"
       },
       "ci-failures": {
         "name": "CI の失敗",
@@ -31747,7 +31747,7 @@
         "watches": "選んだリポジトリでのチェックの実行結果",
         "does": "結果が不安定なチェックと実際の障害を区別し、各失敗の理由を説明して、不安定なチェックを一覧にします。",
         "reports": "ここで、毎週月曜の午前 9 時とチェックの失敗時",
-        "needsSetup": "GitHub ではまだ失敗をブランチ別に絞り込めません。そのため bot はリポジトリ内の失敗をすべて確認し、無関係なものを除外します。失敗 1 件につき 1 ターンを使います。",
+        "needsSetup": "GitHub ではまだ失敗をブランチ別に絞り込めません。そのためボットはリポジトリ内の失敗をすべて確認し、無関係なものを除外します。失敗 1 件につき 1 ターンを使います。",
         "example1": "#4130 の型チェック：エクスポート名の変更が 2 か所の呼び出しに反映されていません。1 コミットで修正できます。",
         "example2": "今週最も不安定だったのは terminal-resize テストで、30 回中 4 回失敗しました。",
         "schedules": {
@@ -31788,7 +31788,7 @@
         "does": "未回答の質問をリンク付きで一覧にし、すでに Linear の Issue があるものを示します。",
         "reports": "ここで、月曜から金曜の 2 時間おきに",
         "example1": "午前 11 時以降、#help に新規質問が 3 件。最も古いのは 2 時間前の「SSH のリモート接続が頻繁に切れる」です。",
-        "example2": "「bot をエクスポートできますか？」にはすでに SUP-212 があります。",
+        "example2": "「ボットをエクスポートできますか？」にはすでに SUP-212 があります。",
         "schedules": {
           "unanswered": {
             "when": "月曜から金曜の午前 9 時から午後 5 時まで、2 時間おき",
@@ -31804,7 +31804,7 @@
         "does": "フィードバックを引用と件数付きでテーマ別にまとめ、既存の Linear の Issue にリンクします。",
         "reports": "ここで、毎週月曜の午前 9 時",
         "example1": "最多テーマ：Windows のターミナルへの貼り付け。7 人、関連 Issue は ORC-640。",
-        "example2": "今週は新たに 3 人が bot のエクスポートを希望しました。",
+        "example2": "今週は新たに 3 人がボットのエクスポートを希望しました。",
         "schedules": {
           "weekly-themes": {
             "when": "毎週月曜の午前 9 時",
@@ -31883,7 +31883,7 @@
         "watches": "渡した Slack のスレッドとドキュメント",
         "does": "課題、決定事項、対象範囲、未解決の疑問点を 1 ページの仕様書にまとめます。",
         "reports": "ここで、依頼したとき",
-        "example1": "下書き：「bot の共有 v2」。決定事項 3 件、未解決の疑問点 2 件。",
+        "example1": "下書き：「ボットの共有 v2」。決定事項 3 件、未解決の疑問点 2 件。",
         "example2": "ドキュメントとしてあなたの Drive に保存しました。"
       },
       "backlog-cleanup": {
@@ -32032,7 +32032,7 @@
       "hostNoBots": "{{host}} の Orca はまだボットを実行できません",
       "fromTemplate": "テンプレート",
       "purposeLabel": "人物像",
-      "purposePlaceholder": "何者で、何をするか",
+      "purposePlaceholder": "このボットの役割と実行内容",
       "pasteHint": "{{shortcut}} で画像を貼り付け",
       "changePicture": "画像を変更",
       "hostNeedsServer": "Orca サーバーが必要",
@@ -32446,7 +32446,7 @@
       "rename": "名前を変更",
       "resume": "ボットを再開",
       "pause": "ボットを一時停止",
-      "copyPath": "パスのコピー",
+      "copyPath": "パスをコピー",
       "markRead": "既読マークを付ける",
       "markUnread": "未読としてマークする",
       "delete": "ボットを削除",
@@ -32515,10 +32515,10 @@
         "snoozeEnded": "スヌーズが早めに終了しました",
         "waitingOn": "待機対象",
         "setWait": "が待機 {{name}} を設定しました",
-        "waitWokeOn": "待機 {{name}} が起動しました: {{event}}",
-        "waitWoke": "待機 {{name}} が起動しました",
-        "waitWokeAtDeadline": "待機 {{name}} が期限に起動しました",
-        "waitExpired": "待機 {{name}} は起動せずに期限切れになりました",
+        "waitWokeOn": "待機 {{name}} がトリガーされました: {{event}}",
+        "waitWoke": "待機 {{name}} がトリガーされました",
+        "waitWokeAtDeadline": "待機 {{name}} が期限に達した時点でトリガーされました",
+        "waitExpired": "待機 {{name}} は発動せずに期限切れになりました",
         "waitCancelled": "待機 {{name}} はキャンセルされました",
         "openChat": "チャットを開く",
         "onPr": "PR #{{number}}",
@@ -32665,7 +32665,7 @@
           "prReview": "PR レビュー",
           "prUpdate": "PR 更新",
           "securityAlert": "セキュリティアラート",
-          "slackReaction": "Slack リアクション",
+          "slackReaction": "Slack の絵文字反応",
           "slackReply": "Slack 返信",
           "webhook": "Webhook"
         },
@@ -32722,7 +32722,7 @@
         "send": "送信",
         "sending": "送信中…",
         "changeAnswer": "{{question}}: {{answer}}。回答を変更",
-        "heldImagesLimit": "回答は1件のコメントとして送信され、画像は{{max}}枚までです。保留中の回答を先に送信するか、いくつか削除してください。",
+        "heldImagesLimit": "回答は 1 件のコメントとして送信され、画像は {{max}} 枚まで添付できます。保留中の回答を先に送信するか、画像をいくつか削除してください。",
         "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}件までです。保留中の回答を先に送信するか、いくつか削除してください。",
         "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。",
         "suggested": "おすすめ",
@@ -32763,7 +32763,7 @@
         "busy": "別の作業を完了中…",
         "compacting": "チャットを圧縮中…",
         "starting": "起動中…",
-        "attention": "チャットで返答待ち"
+        "attention": "チャットであなたの対応を待っています"
       }
     },
     "search": {
@@ -32841,10 +32841,10 @@
       "open": "オープン",
       "actions": "チャットの操作",
       "needsYouCount": "対応待ち {{count}} 件",
-      "older": "古い{{count}}件を表示",
+      "older": "以前の {{count}} 件を表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
       "searchFailed": "このボットのチャットを検索できませんでした。",
-      "hideOlder": "古い項目を隠す",
+      "hideOlder": "以前のチャットを隠す",
       "personHome": "{{name}} のホーム",
       "noMessages": "まだメッセージはありません",
       "searchPerson": "{{name}} のチャットを検索",
@@ -32852,7 +32852,7 @@
       "noneFromPerson": "{{name}} のチャットはありません。",
       "noneFromYou": "自分のチャットはありません。",
       "filter": {
-        "label": "人で絞り込む",
+        "label": "ユーザーで絞り込む",
         "you": "自分",
         "everyone": "全員"
       },
@@ -33370,7 +33370,7 @@
     "webhooks": {
       "hookCount": "フック {{count}} 件",
       "hookCount_other": "フック {{count}} 件",
-      "lastCallLower": "最後の呼び出し {{ago}}",
+      "lastCallLower": "前回の呼び出し {{ago}}",
       "noCallsLower": "呼び出しなし",
       "status": {
         "paused": "一時停止中",
@@ -33379,7 +33379,7 @@
         "on": "オン",
         "orphaned": "未接続",
         "pending": "セットアップ中",
-        "lastCall": "最後の呼び出し {{ago}}",
+        "lastCall": "前回の呼び出し {{ago}}",
         "signatureValid": "{{sender}} の署名は有効です"
       },
       "setUpDraft": "次の条件で Webhook を設定してください ",
@@ -33592,7 +33592,7 @@
       "tryAgain": "再試行",
       "subtitle": "新規ボット · {{agent}} で動作",
       "reading": "環境を把握しています…",
-      "read": "環境を把握しています",
+      "read": "環境の把握",
       "notSignedInOnHost": "{{host}} で {{agent}} にサインインしていません。",
       "notSignedInOnBotComputer": "このボットを実行しているコンピュータで {{agent}} にサインインしていません。",
       "notSignedInOnWindows": "Windows で {{agent}} にサインインしていません。WSL 内でサインインしている場合は、WSL ホスト上にボットを作成してください。",
@@ -33706,7 +33706,7 @@
         "filterShow": "表示する項目の範囲",
         "filterEverywhere": "すべての場所",
         "allClearInGroup": "{{group}} に対応が必要な項目はありません",
-        "showEverywhere": "すべての場所を表示",
+        "showEverywhere": "すべての場所から表示",
         "sourceBotSettings": "ボット設定"
       },
       "panel": {
@@ -33883,7 +33883,7 @@
       "signedOut": "サインアウト済み · {{via}}",
       "signIn": "サインイン",
       "signInAgainMenu": "もう一度サインイン",
-      "uses": "使用",
+      "uses": "用途",
       "people": "ユーザー",
       "peopleNote": "{{bot}} に質問できる人は誰でも使えます",
       "signInLabel": "サインイン",
@@ -34212,7 +34212,7 @@
       "tidyUpNotApplied": "前回の整理の変更を保存できなかったため、何も変更されていません。",
       "toolGone": "このボットにはそのツールがなくなりました。",
       "toolDetailsInvalid": "ツールの詳細が無効です。名前、URL または実行ファイル、値を確認してください。",
-      "toolDestinationChanged": "認証情報の送信先が変わりました。保存した値を入力し直すか、その行を削除してください。",
+      "toolDestinationChanged": "認証情報の対象が変わりました。保存した値を入力し直すか、その行を削除してください。",
       "toolSavedValueGone": "その保存済みの値は使用できなくなりました。入力し直すか、その行を削除してください。",
       "toolValueMissing": "各行に値を入力するか、行を削除してください。",
       "toolCredentialsUnreadable": "ボットに保存されたツールの認証情報を読み取れません。ツールの値を入力し直してください。",
@@ -34247,7 +34247,7 @@
       "groupBotGone": "選択したボットは利用できなくなりました。",
       "groupLocalOnly": "グループは現在、このローカルホスト上のボットにのみ対応しています。",
       "groupChanged": "グループが変更されました。このダイアログを開き直してもう一度お試しください。",
-      "groupReplierGone": "ルームの返信で現在のメンバーを選択してください。",
+      "groupReplierGone": "「返信:」で現在のメンバーを選択してください。",
       "groupEmptyBeforeThread": "すべてのボットがこのグループを退出しました。スレッドを開始する前にボットを追加してください。",
       "groupNeedsLocalBot": "このグループには、このコンピューター上のボットが少なくとも 1 つ必要です。",
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
@@ -34427,7 +34427,7 @@
       "importSetupFile": "ファイルをインポート",
       "hostChoice": {
         "description": "{{bot}} が Gmail、カレンダー、ドライブにサインインする方法を選択してください。",
-        "orca": "Orca ホスト",
+        "orca": "Orca でホスト",
         "soon": "近日公開",
         "orcaNote": "Google でサインイン。",
         "self": "セルフホスト",
@@ -34759,7 +34759,7 @@
       "removeAccess": "アクセス権を削除…",
       "noMatch": "一致するメンバーはいません。",
       "newSinceLooked": "前回確認以降の新着",
-      "emptyNote": "チームメンバーはこのコンピューター上で動作する {{name}} 専用のワークスペースを使用します。作業内容はオーナーからも確認できます。",
+      "emptyNote": "チームメンバーには、このコンピュータ上で動作する {{name}} との自分専用ワークスペースが付与されます。作業内容はオーナーからも確認できます。",
       "shareButton": "共有",
       "viewing": "{{name}} さんのワークスペースを表示中",
       "back": "戻る",
@@ -35122,7 +35122,7 @@
       "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
-      "title": "新機能：ボットがメッセージを早めに読みます",
+      "title": "新機能：ボットが追加メッセージをより早く読み取るようになりました",
       "details": "詳細"
     },
     "followUpsChangeDialog": {
@@ -35130,7 +35130,7 @@
       "description": "ボットの作業中に送ったメッセージの処理方法です。",
       "steerTitle": "次のステップで処理",
       "steerTag": "変更後の既定の動作",
-      "steerDescription": "修正が早く反映されます。ボットが作業の途中で方針を変えることがあります。",
+      "steerDescription": "追加メッセージへの対応が速くなり、修正も早く反映されます。ボットが作業の途中で方針を変えることがあります。",
       "queueTitle": "作業の完了を待つ",
       "queueTag": "従来の動作",
       "queueDescription": "現在の作業は中断されず、メッセージは順番待ちになります。",
