@@ -1,3 +1,4 @@
+import { openDroppedChat } from '../../native-chat/linked-tabs/drop-linked-chat'
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -22,7 +23,7 @@ import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history
 import { useAppStore } from '@/store/index'
 import { resolveDropZone } from './tab-drop-zone'
 import { translate } from '@/i18n/i18n'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+
 import type { TabDropZone } from './tab-drag-data'
 
 type PaneDropTarget = {
@@ -177,11 +178,7 @@ export default function AiVaultSessionDropLayer({
         return true
       }
       if (payload.structuredSession) {
-        // Use Resume’s reveal path because activating a chat by ID alone cannot reopen its closed tab.
-        void activateAiVaultStructuredSession({
-          ...payload,
-          executionHostId: payload.sessionExecutionHostId
-        })
+        openDroppedChat(worktreeId, dropTarget.groupId, payload)
         return true
       }
 

@@ -1,3 +1,4 @@
+import { useRoomTabPresentation } from './use-room-tab-presentation'
 import { memo } from 'react'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
@@ -24,7 +25,7 @@ import {
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useLiveTabLabel,
   useLiveTerminalTabTitle
@@ -43,13 +44,7 @@ import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
-import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
-import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
-import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
-import { toast } from 'sonner'
-import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
@@ -141,7 +136,7 @@ function TabBarItemRow({
     isBotChat
   )
   const chatLabel = preWork?.label ?? liveTabLabel
-  const room = useBotGroupTabInfo(item.type === 'room' ? item.data.entityId : null, liveTabLabel, t)
+  const room = useRoomTabPresentation(item.type === 'room' ? item.data : null, liveTabLabel, t)
   const effectiveItem: TabBarItem =
     item.type === 'terminal' && liveTerminalTitle !== item.data.title
       ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
@@ -158,19 +153,6 @@ function TabBarItemRow({
       item.type === 'agent-session' &&
       sideChatPinRefusedByRule(item.data, pinRule) &&
       isPinRefusedSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
-  )
-  // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
-  const roomUnread = useAppStoreFields(
-    ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
-    (s) =>
-      item.type === 'room' &&
-      botGroupRoomSessions(item.data.entityId).some((session) =>
-        terminalTabHasUnreadActivity({
-          terminalTabId: session.id,
-          unreadTerminalTabs: s.unreadTerminalTabs,
-          unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
-        })
-      )
   )
   const terminalDisambiguation =
     displayTitleOverride !== undefined && displayTitleBase !== undefined
@@ -329,19 +311,7 @@ function TabBarItemRow({
         onActivate={actions.activateAgentSession}
         onToggleExpand={() => {}}
         canSplitTerminal={false}
-        // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
-        onSetCustomTitle={(_tabId, name) => {
-          renameBotGroupRoom(
-            effectiveItem.data.entityId,
-            name,
-            effectiveItem.data.customLabel ?? effectiveItem.data.label
-          ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
-        }}
-        identityIcon={<BotGroupTabIcon members={room.members} />}
-        identityDetail={
-          room.members.length > 0 ? room.members.map((member) => member.name).join(', ') : undefined
-        }
-        unread={roomUnread}
+        {...room.props}
       />
     )
   }

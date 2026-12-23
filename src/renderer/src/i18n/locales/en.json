@@ -1,4 +1,9 @@
 {
+  "linkedChat": {
+    "pickHost": "Chat by host",
+    "unavailable": "This chat is unavailable. Open it in its original workspace first.",
+    "newChat": "New {{agent}} chat"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
