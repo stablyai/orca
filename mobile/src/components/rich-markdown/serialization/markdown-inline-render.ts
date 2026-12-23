@@ -73,6 +73,9 @@ export function bareUrlHtml(url: string, tail: string): string {
   return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}>${link}</a>${text}`
 }
 
+// Preserve an existing path's spelling unless the reader would take adjacent text into it.
+export const OPEN_PATH_ATTRIBUTE = 'data-open-path'
+
 function linkTarget(target: string): [string, string] {
   const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
   return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
@@ -185,7 +188,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       }
       emitBracket(start, link, () => {
         const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
-        return `<a href="${escapeAttr(href)}"${title}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+        const original =
+          href.includes('(') && !href.includes(')')
+            ? ` ${OPEN_PATH_ATTRIBUTE}="${escapeAttr(href)}"`
+            : ''
+        return `<a href="${escapeAttr(href)}"${title}${original}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)

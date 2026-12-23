@@ -5,17 +5,26 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { AppState } from '../../types'
+import { directHostByRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-direct-hosts'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Read-only lookups of the persisted workspace flag and the row it lives on.
 
-/** Same-id folder rows: the on-screen host's, else the first. */
+/** Same-id folder rows: the on-screen host's, else the first the sidebar lists. */
 export function folderRowToMark(
   state: AppState,
   worktreeId: string,
   folderWorkspaceId: string
 ): FolderWorkspace | undefined {
-  return folderRowOnHost(state, folderWorkspaceId, onScreenHostId(state, worktreeId))
+  const onScreenHost = onScreenHostId(state, worktreeId)
+  const row = folderRowOnHost(state, folderWorkspaceId, onScreenHost)
+  if (!row || onScreenHost) {
+    return row
+  }
+  const directHostId = directHostByRelayedWslHost(state, state.runtimeStatusByEnvironmentId).get(
+    getFolderWorkspaceHostId(row, state.projectGroups)
+  )
+  return (directHostId && folderRowOnHost(state, folderWorkspaceId, directHostId)) || row
 }
 
 /** The folder row on `host`, or the first same-id row when no host is named. */

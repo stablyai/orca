@@ -111,7 +111,7 @@ export function PRCommentsList(
                   chevron={false}
                   flush
                   disabled={commentsLoading || resolveCommentsWithAIDisabled}
-                  title={
+                  disabledReason={
                     resolveCommentsWithAIDisabled ? resolveCommentsWithAIDisabledReason : undefined
                   }
                   onClick={() => onResolveSelectedCommentsWithAI?.(selectedGroups)}
@@ -124,26 +124,31 @@ export function PRCommentsList(
               <>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label={t(
-                        'auto.components.right.sidebar.checks.panel.content.d7a2f9c401',
-                        'Send unresolved {{value0}} comments',
-                        { value0: reviewKind }
-                      )}
-                      disabled={commentsLoading || resolveCommentsWithAIDisabled}
-                      title={
-                        resolveCommentsWithAIDisabled
-                          ? resolveCommentsWithAIDisabledReason
-                          : undefined
-                      }
-                      onClick={() => onResolveSelectedCommentsWithAI?.(selectableGroups)}
+                    <span
+                      className="inline-flex"
+                      aria-disabled={commentsLoading || resolveCommentsWithAIDisabled || undefined}
                     >
-                      <Sparkles className="size-3" />
-                    </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className="text-muted-foreground hover:text-foreground"
+                        aria-label={t(
+                          'auto.components.right.sidebar.checks.panel.content.d7a2f9c401',
+                          'Send unresolved {{value0}} comments',
+                          { value0: reviewKind }
+                        )}
+                        aria-description={
+                          resolveCommentsWithAIDisabled
+                            ? resolveCommentsWithAIDisabledReason
+                            : undefined
+                        }
+                        disabled={commentsLoading || resolveCommentsWithAIDisabled}
+                        onClick={() => onResolveSelectedCommentsWithAI?.(selectableGroups)}
+                      >
+                        <Sparkles className="size-3" />
+                      </Button>
+                    </span>
                   </TooltipTrigger>
                   <TooltipContent side="top" sideOffset={4}>
                     {resolveCommentsWithAIDisabled && resolveCommentsWithAIDisabledReason
@@ -218,28 +223,30 @@ export function PRCommentsList(
             {onAddComment && !isAddingComment && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={
-                      comments.length === 0
-                        ? t(
-                            'auto.components.right.sidebar.checks.panel.content.7440d09d2c',
-                            'Start conversation'
-                          )
-                        : t(
-                            'auto.components.right.sidebar.checks.panel.content.2b2be92919',
-                            'Add comment'
-                          )
-                    }
-                    disabled={commentsDisabled}
-                    title={commentsDisabled ? commentsDisabledReason : undefined}
-                    className="text-muted-foreground hover:text-foreground"
-                    onClick={startAddComment}
-                  >
-                    <Plus className="size-3" />
-                  </Button>
+                  <span className="inline-flex" aria-disabled={commentsDisabled || undefined}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={
+                        comments.length === 0
+                          ? t(
+                              'auto.components.right.sidebar.checks.panel.content.7440d09d2c',
+                              'Start conversation'
+                            )
+                          : t(
+                              'auto.components.right.sidebar.checks.panel.content.2b2be92919',
+                              'Add comment'
+                            )
+                      }
+                      aria-description={commentsDisabled ? commentsDisabledReason : undefined}
+                      disabled={commentsDisabled}
+                      className="text-muted-foreground hover:text-foreground"
+                      onClick={startAddComment}
+                    >
+                      <Plus className="size-3" />
+                    </Button>
+                  </span>
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={4}>
                   {commentsDisabled && commentsDisabledReason

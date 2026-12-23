@@ -5,6 +5,32 @@ function notebookWith(metadata: Record<string, unknown>): string {
   return JSON.stringify({ metadata, cells: [{ cell_type: 'code', source: 'int main() {}' }] })
 }
 
+describe('parseIpynb saved stream output', () => {
+  it('shows only the final state of carriage-return progress in both on-disk forms', () => {
+    const progress = (text: string | string[]) => ({ output_type: 'stream', name: 'stdout', text })
+    const notebook = parseIpynb(
+      JSON.stringify({
+        cells: [
+          {
+            cell_type: 'code',
+            source: '',
+            outputs: [
+              progress(' 10%\r 50%\r100%\ndone\n'),
+              progress([' 10%\r', ' 50%\r', '100%\n', 'done\n']),
+              progress(' 50%\r100%\r\r')
+            ]
+          }
+        ]
+      })
+    )
+    expect(notebook.cells[0].outputs).toEqual([
+      { kind: 'stream', name: 'stdout', text: '100%\ndone\n' },
+      { kind: 'stream', name: 'stdout', text: '100%\ndone\n' },
+      { kind: 'stream', name: 'stdout', text: '100%\r\r' }
+    ])
+  })
+})
+
 describe('parseIpynb kernel language', () => {
   it.each(['C++', 'c++', 'C++11', 'C++14', 'C++17', 'C++20', 'C++23'])(
     'maps the %s kernel to Monaco cpp',

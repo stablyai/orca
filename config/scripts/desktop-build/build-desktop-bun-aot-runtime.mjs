@@ -4,6 +4,7 @@
 // - `daemon-entry` & `daemon-relay-entry`
 // - `session-scanner-service-entry`
 // - `computer-sidecar`
+// `--core` builds a separate dev-only binary that also holds the desktop core and its workers.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -24,7 +25,11 @@ import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
-import { resolveBundledBunAotCliVersion } from '../../bundled-bun-aot-runtime.cjs'
+import {
+  bunAotSqliteLibraryPath,
+  resolveBundledBunAotCliVersion
+} from '../../bundled-bun-aot-runtime.cjs'
+import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-sqlite-macos.mjs'
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
@@ -38,14 +43,22 @@ function argValue(flag) {
 }
 
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
+const includeCore = argv.includes('--core')
 const outDir = resolve(
-  argValue('--out-dir') ?? argValue('--out') ?? join(ROOT, 'out', 'desktop-bun-aot')
+  argValue('--out-dir') ??
+    argValue('--out') ??
+    join(ROOT, 'out', includeCore ? 'desktop-bun-aot-core' : 'desktop-bun-aot')
 )
 const shouldSmoke = argv.includes('--smoke')
 const disableTrim = argv.includes('--no-trim')
 const keepFunctionSource = argv.includes('--keep-function-source')
 const isReleaseAsset = argv.includes('--release-asset')
 const recordOrder = argv.includes('--record-order')
+if (includeCore && (isReleaseAsset || recordOrder)) {
+  throw new Error(
+    '--core is a development build; it cannot be released or record an order profile.'
+  )
+}
 const disableAotOrder = argv.includes('--no-aot-order')
 const defaultOrderFilePath = join(ROOT, 'config/scripts/desktop-build/orca-runtime-aot.order')
 const hasExplicitOrderFlag = argv.includes('--aot-order')
@@ -75,7 +88,7 @@ if (recordOrder && !bunSupportsOrder) {
 const exeSuffix = process.platform === 'win32' ? '.exe' : ''
 const binaryFileName = isReleaseAsset
   ? `orca-runtime-${process.platform}-${process.arch}${exeSuffix}`
-  : `orca-runtime${exeSuffix}`
+  : `orca-runtime${includeCore ? '-core' : ''}${exeSuffix}`
 const runtimeBinPath = join(outDir, binaryFileName)
 const entryPoint = join(ROOT, 'config/scripts/desktop-build/orca-runtime-bun-entry.ts')
 const bundledWorkerEntries = [
@@ -88,15 +101,25 @@ const bundledWorkerEntries = [
   join(ROOT, 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts')
 ]
 
+const core = includeCore
+  ? (await import('./desktop-core-aot-entries.mjs')).desktopCoreBuildArgs(
+      bundledWorkerEntries,
+      ROOT
+    )
+  : { entries: [], externalModules: [], defineArgs: [] }
+
 const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
 
 const buildHashPath = join(outDir, '.build-hash')
 const sha256Path = `${runtimeBinPath}.sha256`
+const sqliteLibraryPath = bunAotSqliteLibraryPath(runtimeBinPath)
 if (!recordOrder) {
   mkdirSync(outDir, { recursive: true })
   rmSync(runtimeBinPath, { force: true })
   rmSync(sha256Path, { force: true })
+  rmSync(sqliteLibraryPath, { force: true })
+  rmSync(`${sqliteLibraryPath}.sha256`, { force: true })
   rmSync(buildHashPath, { force: true })
 }
 
@@ -105,11 +128,19 @@ const stageDir =
   shouldSmoke || recordOrder ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
 const buildBinPath = stageDir ? join(stageDir, binaryFileName) : runtimeBinPath
 
-const externalModules = ['electron', 'node-pty', '@parcel/watcher', 'fsevents', 'cpu-features']
+const externalModules = [
+  'electron',
+  'node-pty',
+  '@parcel/watcher',
+  'fsevents',
+  'cpu-features',
+  ...core.externalModules
+]
 const bunArgs = [
   'build',
   entryPoint,
   ...bundledWorkerEntries,
+  ...core.entries,
   '--compile',
   '--minify',
   '--no-compile-autoload-dotenv',
@@ -127,7 +158,8 @@ const bunArgs = [
   '--define',
   '__ORCA_BUNDLED_AOT_WORKERS__=true',
   '--define',
-  '__ORCA_DESKTOP_AOT_USAGE_ONLY__=true',
+  `__ORCA_DESKTOP_AOT_USAGE_ONLY__=${String(!includeCore)}`,
+  ...core.defineArgs,
   '--outfile',
   buildBinPath,
   ...externalModules.flatMap((mod) => ['--external', mod])
@@ -148,6 +180,23 @@ function promoteBinary(sourcePath, targetPath) {
       return
     }
     throw error
+  }
+}
+
+/** Without its library the chat host must exit before ready, which moves chats to Electron. */
+function assertChatHostNeedsBundledSqlite(binPath, cwd) {
+  const loneBinPath = join(cwd, 'orca-runtime-without-sqlite')
+  copyFileSync(binPath, loneBinPath)
+  const res = spawnSync(loneBinPath, ['--orca-internal-child', 'utility-worker-host-entry'], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 30_000
+  })
+  rmSync(loneBinPath, { force: true })
+  if (res.error || res.status !== 1 || !res.stderr.includes('Fatal startup error')) {
+    throw new Error(
+      `Chat host started without its SQLite library (status=${res.status}): ${res.stderr}`
+    )
   }
 }
 
@@ -201,6 +250,9 @@ try {
     chmodSync(buildBinPath, 0o755)
   }
   verifyNativeBinaryFormat(buildBinPath, process.platform, process.arch)
+  if (process.platform === 'darwin') {
+    await buildSqliteMacos({ arch: process.arch, output: bunAotSqliteLibraryPath(buildBinPath) })
+  }
 
   const binaryBytes = readFileSync(buildBinPath)
   const fullSha256 = createHash('sha256').update(binaryBytes).digest('hex')
@@ -252,6 +304,20 @@ try {
         throw new Error(
           `internal cli --version mismatch: expected ${cliVersion}, got ${cliVer.res.stdout.trim()}`
         )
+      }
+      const sqliteProbe = runProbe('orca-runtime SQLite probe', [
+        '--orca-internal-child',
+        'sqlite-probe'
+      ])
+      const sqlite = JSON.parse(sqliteProbe.res.stdout)
+      if (sqlite.octets !== 2 || sqlite.jsonRows !== 2 || sqlite.matches !== 1) {
+        throw new Error(`SQLite probe returned unexpected results: ${sqliteProbe.res.stdout}`)
+      }
+      if (process.platform === 'darwin') {
+        if (sqlite.version !== SQLITE_MACOS_PIN.version) {
+          throw new Error(`Loaded SQLite ${sqlite.version}, expected ${SQLITE_MACOS_PIN.version}`)
+        }
+        assertChatHostNeedsBundledSqlite(buildBinPath, isolatedCwd)
       }
       const daemonCheck = runProbe(
         'orca-runtime --orca-internal-child daemon-entry (load-check)',
@@ -500,7 +566,7 @@ try {
       })
       const scannerMs = (performance.now() - scannerStart).toFixed(1)
       console.log(
-        `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-scan=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
+        `[build-desktop-bun-aot] Smoke PASSED: sqlite=${sqlite.version}, cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-scan=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
       )
       if (orderOutDir) {
         const orderInputs = ['daemon', 'scanner', 'backend', 'utility', 'relay', 'cli'].map(
@@ -527,10 +593,22 @@ try {
   }
 
   if (!recordOrder) {
+    if (process.platform === 'darwin') {
+      promoteBinary(bunAotSqliteLibraryPath(buildBinPath), sqliteLibraryPath)
+    }
     promoteBinary(buildBinPath, runtimeBinPath)
     writeFileSync(buildHashPath, `${buildHash}\n`)
     if (isReleaseAsset) {
       writeFileSync(sha256Path, `${fullSha256}  ${binaryFileName}\n`)
+      if (process.platform === 'darwin') {
+        const librarySha256 = createHash('sha256')
+          .update(readFileSync(sqliteLibraryPath))
+          .digest('hex')
+        writeFileSync(
+          `${sqliteLibraryPath}.sha256`,
+          `${librarySha256}  ${bunAotSqliteLibraryPath(binaryFileName)}\n`
+        )
+      }
     }
     console.log(
       `[build-desktop-bun-aot] Built ${runtimeBinPath} in ${(compileMs / 1000).toFixed(1)}s (raw=${rawMb}MB${gzipInfo}, trim=${disableTrim ? 'off' : 'on'}, aotOrder=${useAotOrder ? 'on' : 'off'}, buildHash=${buildHash})`

@@ -30,6 +30,7 @@ import {
   readHasBot,
   readHasSyncedBot,
   readBotHostIds,
+  readBotRoster,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
@@ -80,14 +81,25 @@ const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, 
 const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
-/** Every listed host's bots; `enabled: false` reads nothing, for shared surfaces that only need bots on a bot's page. */
-export function useBots(enabled = true): readonly Bot[] {
-  const read = enabled ? readBots : readNoBots
+/** Roster readers follow the bots in order and observe host availability and activity separately. */
+export function useBots(
+  enabled = true,
+  updates: 'catalog' | 'roster' = 'catalog',
+  select?: (bots: readonly Bot[]) => readonly Bot[]
+): readonly Bot[] {
+  const source = updates === 'roster' ? readBotRoster : readBots
+  const active = select ? () => select(source()) : source
+  const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
+
+/** Starts the listing, like useBots, and follows whether it contains any bots. */
+export function useBotPresence(): boolean {
+  return useCatalogRead(readHasAnyBot)
+}
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
  *  surface listed and starts no listing itself; reads nothing while disabled. */
@@ -252,9 +264,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   }
 }
 
-/** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */
-export async function forgetBotMemory(bot: BotRef, fact: string): Promise<void> {
-  await callBotRpc(bot, 'bots.memory.forget', { botId: bot.id, fact })
+/** Takes every line stating the words of the fact on `line` out of the bot's MEMORY.md on its
+ *  host, so no turn end puts them back. */
+export async function forgetBotMemory(bot: BotRef, line: string): Promise<void> {
+  await callBotRpc(bot, 'bots.memory.forget', { botId: bot.id, fact: line })
 }
 
 /** A new fact in the bot's MEMORY.md, or `fact` (its words as shown) reworded. */

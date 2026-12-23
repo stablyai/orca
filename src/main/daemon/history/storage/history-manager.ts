@@ -183,12 +183,12 @@ export class HistoryManager {
     this.disabledSessions.delete(sessionId)
   }
 
-  /** At log capacity, return needs-checkpoint so the caller can checkpoint and reset the log. */
+  /** checkpoint-due appended but wants compaction; needs-checkpoint (log full) appended nothing. */
   appendIncrements(
     sessionId: string,
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'needs-checkpoint'> {
+  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
     const writer =
       !this.disabledSessions.has(sessionId) && records.length > 0
         ? this.writers.get(sessionId)

@@ -45,7 +45,8 @@ export const WindowClaimParams = lazyZodSchema(() => {
     target: Target,
     dropPoint: z.object({ x: z.number(), y: z.number() }).optional(),
     cause: z.enum(['user', 'agent']).optional(),
-    select: z.boolean().optional()
+    select: z.boolean().optional(),
+    sourceWindowKey: z.string().min(1).optional()
   }
   return z.union([
     z.object({ item: buildClaimItemSchema(), ...Common }),
@@ -57,10 +58,16 @@ export const WindowReleaseParams = lazyZodSchema(() =>
   z.union([
     z.object({
       windowKey: z.string().min(1),
-      item: buildWindowClaimSchema().optional()
+      item: buildWindowClaimSchema().optional(),
+      targetWindowKey: z.string().min(1).optional(),
+      sourceWindowKey: z.string().min(1).optional(),
+      select: z.boolean().optional()
     }),
     z.object({
-      items: z.array(buildWindowClaimSchema()).min(1)
+      items: z.array(buildWindowClaimSchema()).min(1),
+      targetWindowKey: z.string().min(1).optional(),
+      sourceWindowKey: z.string().min(1).optional(),
+      select: z.boolean().optional()
     })
   ])
 )
