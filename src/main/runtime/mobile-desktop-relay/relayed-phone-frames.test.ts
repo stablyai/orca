@@ -66,6 +66,7 @@ describe('rewriteRelayedPhoneRequest', () => {
       id: 'r1',
       deviceToken: DESKTOP_TOKEN,
       executionHost: 'runtime:env-1',
+      personAsked: true,
       method: 'terminal.unsubscribe',
       params: {
         subscriptionId: `terminal-1:${DESKTOP_TOKEN}`,
@@ -230,7 +231,7 @@ describe('RelayedPhoneReplies', () => {
     )
     expect(endReply?.method).toBeUndefined()
     expect(relay.binary(output(1))).toBeNull()
-    expect(relay.takeOpenRequestIds()).toEqual([])
+    expect(relay.takeOpenRequests()).toEqual([])
   })
 
   it('reports unfinished requests, and swallows replies to requests the relay sent itself', () => {
@@ -239,7 +240,7 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('mine', { swallowReplies: true })
     expect(relay.text('{"id":"mine","ok":true,"result":{},"_meta":{"runtimeId":"h"}}')).toBeNull()
     relay.noteForwarded('mine-2', { swallowReplies: true })
-    expect(relay.takeOpenRequestIds()).toEqual(['open'])
+    expect(relay.takeOpenRequests().map(([id]) => id)).toEqual(['open'])
   })
 
   it('bounds swallow tombstones with a FIFO cap when a host silently drops internal replies (STA-21589)', async () => {

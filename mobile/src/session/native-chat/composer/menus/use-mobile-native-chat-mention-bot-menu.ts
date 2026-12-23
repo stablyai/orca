@@ -15,6 +15,7 @@ import {
   botMentionChatsMatching,
   botMentionToken
 } from '../../../../../../src/shared/bots/bot-mention-context'
+import { crossHostBotMentionToken } from '../../../../../../src/shared/bots/bot-mention-targets'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'
@@ -117,7 +118,7 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
                 kind: 'bot',
                 id: `bot:${bot.key}`,
                 bot,
-                chats: bots.chatPicks && !bot.paused,
+                chats: bots.chatPicks && !bot.paused && !bot.server && !bot.client,
                 section: ranked.recentCount > 0 && index < ranked.recentCount ? 'recent' : 'bots'
               }
             ]
@@ -129,7 +130,7 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
   )
 
   const openChats = (row: BotRow, mention: Mention | null): void => {
-    if (mention) {
+    if (mention && !row.bot.server && !row.bot.client) {
       setDrill({ botKey: row.bot.key, triggerKey: mention.triggerKey, query: mention.query })
       bots?.readChats(row.bot.key)
     }
@@ -140,7 +141,12 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
     switch (row.kind) {
       case 'bot': {
         const current = bots ? preparedOf(bots.bots).byKey.get(row.bot.key) : undefined
-        if (!current || current.paused) {
+        if (
+          !current ||
+          current.paused ||
+          current.server !== row.bot.server ||
+          current.client !== row.bot.client
+        ) {
           return null
         }
         // The chat's own bot alone is this chat: its row opens its other chats instead.
@@ -150,7 +156,7 @@ export function useMobileNativeChatMentionBotMenu(bots: MentionBots | undefined)
         }
         setDrill(null)
         recordMobileNativeChatRecentMention(current.key)
-        return botMentionToken(current)
+        return crossHostBotMentionToken(current, { server: current.server, client: current.client })
       }
       case 'bot-back':
         setDrill(null)

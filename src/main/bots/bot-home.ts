@@ -11,10 +11,12 @@ import { normalizeRuntimePathForComparison } from '../../shared/file-access/cros
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
+import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
 import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
@@ -287,6 +289,18 @@ export async function writeBotHome(
     if ((await fs.readText(path)) !== file.text) {
       await fs.writeText(path, file.text)
     }
+  }
+}
+
+/** Refuses an edit of a saved bot whose home is gone: remaking it would leave an empty bot in its place. */
+export async function assertBotHomePresent(
+  folder: string,
+  fs: Pick<BotHomeFilesystem, 'fileMissing'> = localBotHomeFilesystem
+): Promise<void> {
+  if (await fs.fileMissing(folder)) {
+    throw new InvalidArgumentError(
+      `This bot's folder was moved or deleted. Restore it to ${collapseHomePath(folder, homedir())} to make changes.`
+    )
   }
 }
 
