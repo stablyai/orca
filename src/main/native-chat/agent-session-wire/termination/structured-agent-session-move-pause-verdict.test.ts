@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -9,6 +9,7 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
+import * as runtimeAttribution from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
 import { judgeStructuredAgentSessionMovePause } from './structured-agent-session-move-pause-verdict'
 
 const PID_ONLY: AgentSessionOwnerProbe = { outcome: 'indeterminate', reason: 'pid present only' }
@@ -21,9 +22,23 @@ const GONE: AgentSessionOwnerProbe = { outcome: 'pid-absent' }
 let rig: QueuedMessageTestRig | undefined
 let probe: AgentSessionOwnerProbe
 afterEach(async () => {
+  vi.restoreAllMocks()
   await rig?.dispose()
   rig = undefined
 })
+
+/** The app crashes and starts again as another run, which opens the same store. */
+async function nextAppRun(current: QueuedMessageTestRig, run: string): Promise<void> {
+  vi.spyOn(runtimeAttribution, 'agentSessionRuntimeIncarnation').mockReturnValue(run)
+  await current.crashRestartHostFromDisk()
+}
+
+/** This app run gives up the crashed chat's claim without proof. */
+async function giveUpClaim(current: QueuedMessageTestRig): Promise<void> {
+  probe = PID_ONLY
+  await current.store.reconcileOnRestart({ probe: async () => probe, now: NOW })
+  await current.host.collaboratorsForTests().runtimeState.resolveRecovery(SESSION)
+}
 
 /** A chat whose app crashed mid-turn, as the next app run loads it. */
 async function crashedChat(hasOpenDispatch = () => false): Promise<QueuedMessageTestRig> {
@@ -33,7 +48,7 @@ async function crashedChat(hasOpenDispatch = () => false): Promise<QueuedMessage
     hostDeps: { hasOpenDispatch }
   })
   await rig.workingSend()
-  await rig.crashRestartHostFromDisk()
+  await nextAppRun(rig, 'run-2')
   return rig
 }
 const sleep = (current: QueuedMessageTestRig, projectMove: boolean) =>
@@ -53,11 +68,10 @@ describe("a project move's pause of a crashed chat", () => {
   it('takes a claim given up without proof only once a later app run loads it', async () => {
     probe = PID_ONLY
     const current = await crashedChat()
-    await current.store.reconcileOnRestart({ probe: async () => probe, now: NOW })
-    await current.host.collaboratorsForTests().runtimeState.resolveRecovery(SESSION)
+    await giveUpClaim(current)
     await expect(sleep(current, true)).resolves.toEqual(refused('chat_released_this_run'))
 
-    await current.crashRestartHostFromDisk()
+    await nextAppRun(current, 'run-3')
     await expect(sleep(current, true)).resolves.toEqual({
       stoppedSessionIds: [SESSION],
       unprovenSessionIds: [SESSION]
@@ -73,9 +87,8 @@ describe("a project move's pause of a crashed chat", () => {
     probe = PID_ONLY
     let unfinished = false
     const current = await crashedChat(() => unfinished)
-    await current.store.reconcileOnRestart({ probe: async () => probe, now: NOW })
-    await current.host.collaboratorsForTests().runtimeState.resolveRecovery(SESSION)
-    await current.crashRestartHostFromDisk()
+    await giveUpClaim(current)
+    await nextAppRun(current, 'run-3')
     unfinished = true
     await expect(sleep(current, true)).resolves.toEqual(refused('chat_unverifiable'))
   })
@@ -107,36 +120,51 @@ describe('judging a chat whose claim an earlier app run gave up', () => {
       record?: Partial<AgentSessionRecord> | null
       starting?: boolean
       owned?: boolean
+      child?: boolean
+      lease?: Partial<AgentSessionRecord['lease']>
+      claimProbe?: AgentSessionOwnerProbe
+      /** Judged in the run that gave the claim up. */
+      sameRun?: boolean
       agentProbe?: AgentSessionOwnerProbe
     } = {}
   ) {
     probe = PID_ONLY
     const current = await crashedChat()
-    await current.store.reconcileOnRestart({ probe: async () => probe, now: NOW })
-    await current.host.collaboratorsForTests().runtimeState.resolveRecovery(SESSION)
-    await current.crashRestartHostFromDisk()
-    const record = current.store.getRecord(SESSION)!
+    await giveUpClaim(current)
+    if (!over.sameRun) {
+      await nextAppRun(current, 'run-3')
+    }
+    const stored = current.store.getRecord(SESSION)!
+    const record = { ...stored, ...over.record, lease: { ...stored.lease, ...over.lease } }
+    const { sessions } = current.host.collaboratorsForTests()
+    if (over.child) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a child's presence is read.
+      vi.spyOn(sessions, 'get').mockReturnValue({ child: {} } as ReturnType<typeof sessions.get>)
+    }
     return judgeStructuredAgentSessionMovePause(
       {
         store: {
-          getRecord: () => (over.record === null ? null : { ...record, ...over.record }),
+          getRecord: () => (over.record === null ? null : record),
           replacedRuntime: current.store.replacedRuntime
         },
         adapter: { hasOwnedAcquisition: () => over.owned === true },
-        sessions: current.host.collaboratorsForTests().sessions,
+        sessions,
         starting: () => over.starting === true,
         probeRecord: async ({ lease }) =>
-          lease.ownerProcess?.pid === agent.pid ? (over.agentProbe ?? PID_ONLY) : PID_ONLY
+          lease.ownerProcess?.pid === agent.pid
+            ? (over.agentProbe ?? PID_ONLY)
+            : (over.claimProbe ?? PID_ONLY)
       },
       SESSION
     )
   }
 
-  it('refuses one this build cannot read, or that is starting here', async () => {
+  it('refuses one this build cannot read, or that runs or starts here', async () => {
     await expect(judge({ record: null })).resolves.toEqual({
       paused: false,
       refusal: 'chat_unreadable'
     })
+    await expect(judge({ child: true })).resolves.toMatchObject({ refusal: 'chat_running' })
     await expect(judge({ starting: true })).resolves.toMatchObject({ refusal: 'chat_running' })
     await expect(judge({ owned: true })).resolves.toMatchObject({ refusal: 'chat_running' })
   })
@@ -147,9 +175,42 @@ describe('judging a chat whose claim an earlier app run gave up', () => {
       refusal: 'chat_running'
     })
     await expect(judge({ record })).resolves.toMatchObject({ refusal: 'chat_unverifiable' })
-    await expect(judge({ record, agentProbe: GONE })).resolves.toEqual({
+  })
+
+  it('takes a gone terminal-host agent as proof only for the claim it ran under', async () => {
+    const run = (fence: number) => ({ lastRunPlacement: { ...relayed, fence } })
+    const released = { lease: { runtimeFence: 5 }, agentProbe: GONE }
+    // Given up in this run, so only proof can pause it.
+    await expect(judge({ ...released, record: run(4), sameRun: true })).resolves.toEqual({
       paused: true,
       proven: true
     })
+    await expect(judge({ ...released, record: run(3), sameRun: true })).resolves.toEqual({
+      paused: false,
+      refusal: 'chat_released_this_run'
+    })
+    // A later start's claim, still held, needs its own proof.
+    const held = {
+      record: run(4),
+      agentProbe: GONE,
+      lease: { runtimeFence: 5, claimStatus: 'reserved' as const, reservedSpawnToken: 'later' }
+    }
+    await expect(judge(held)).resolves.toMatchObject({ refusal: 'chat_unverifiable' })
+    await expect(
+      judge({ ...held, claimProbe: { outcome: 'reservation-unused' } })
+    ).resolves.toEqual({ paused: true, proven: true })
+  })
+
+  it('no longer asks about a terminal-host agent already proven gone', async () => {
+    const record = { lastRunPlacement: { ...relayed, rootExited: true as const } }
+    await expect(judge({ record, agentProbe: SAME_PROCESS })).resolves.toEqual({
+      paused: true,
+      proven: false
+    })
+  })
+
+  it('needs proof for a claim still held with no process recorded', async () => {
+    const lease = { claimStatus: 'reserved' as const, reservedSpawnToken: 'token' }
+    await expect(judge({ lease })).resolves.toMatchObject({ refusal: 'chat_unverifiable' })
   })
 })

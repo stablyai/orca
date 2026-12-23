@@ -10,6 +10,7 @@ import {
   isProvenAliveProbe,
   isProvenDeadProbe
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -47,13 +48,27 @@ export async function judgeStructuredAgentSessionMovePause(
     return refuse('chat_running')
   }
   const { lease } = record
-  const process = lease.ownerProcess ?? relayedAgent(record)
-  if (process || agentSessionLeaseMayBeHeld(lease)) {
-    const probe = await host.probeRecord({ ...record, lease: { ...lease, ownerProcess: process } })
+  const relayed = lease.ownerProcess ? null : relayedRun(record)
+  if (relayed) {
+    const ownerProcess = relayed.agent
+    const probe = await host.probeRecord({ ...record, lease: { ...lease, ownerProcess } })
+    if (!isProvenDeadProbe(probe)) {
+      return refuse(isProvenAliveProbe(probe) ? 'chat_running' : 'chat_unverifiable')
+    }
+  }
+  if (agentSessionLeaseMayBeHeld(lease)) {
+    const probe = await host.probeRecord(record)
     if (isProvenDeadProbe(probe) || probe.outcome === 'reservation-unused') {
       return { paused: true, proven: true }
     }
     return refuse(isProvenAliveProbe(probe) ? 'chat_running' : 'chat_unverifiable')
+  }
+  // The gone agent settles its own run's claim, never one taken after it.
+  if (
+    relayed &&
+    lease.runtimeFence === nextAgentSessionFence({ ...lease, runtimeFence: relayed.fence })
+  ) {
+    return { paused: true, proven: true }
   }
   // Every release without proof moves the fence, so an unmoved one was given up before this run.
   return host.store.replacedRuntime(sessionId)?.fence === lease.runtimeFence
@@ -62,7 +77,7 @@ export async function judgeStructuredAgentSessionMovePause(
 }
 
 /** The terminal host can keep this run's agent going after its claim is given up. */
-function relayedAgent(record: AgentSessionRecord) {
+function relayedRun(record: AgentSessionRecord) {
   const placement = agentSessionRunPlacement(record)
-  return placement?.kind === 'relayed' && !placement.rootExited ? placement.agent : null
+  return placement?.kind === 'relayed' && !placement.rootExited ? placement : null
 }

@@ -59,7 +59,7 @@ describe('wsl_move chats paused without proof', () => {
   it('counts each chat once on the final row', async () => {
     const sleepWorkspaces = vi.fn(async () => ({
       failedWorktreeIds: [],
-      unprovenChatIds: ['chat-a', 'chat-b']
+      unprovenChatIds: ['chat-a']
     }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tracker reads only these.
     const deps = {
@@ -75,7 +75,7 @@ describe('wsl_move chats paused without proof', () => {
     expect(sleepWorkspaces).toHaveBeenNthCalledWith(1, ['w1'], ['w2'])
     const [started, finished] = rows('wsl_move')
     expect(started).not.toHaveProperty('unproven_chats_bucket')
-    expect(finished).toMatchObject({ outcome: 'finished', unproven_chats_bucket: '2_5' })
+    expect(finished).toMatchObject({ outcome: 'finished', unproven_chats_bucket: '1' })
     expect(wslMoveSchema.parse(finished)).toEqual(finished)
     expect(JSON.stringify(finished)).not.toContain('chat-a')
   })
