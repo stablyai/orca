@@ -1,3 +1,4 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { getGitHubMutationTarget } from '@/components/github/github-work-item-mutation-target'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
@@ -58,6 +59,7 @@ export function ConversationTab({
   repoId,
   sourceContext,
   body,
+  bodyUnavailable = false,
   bodyImageUrls,
   comments,
   files,
@@ -79,6 +81,7 @@ export function ConversationTab({
   repoId: string | null
   sourceContext?: TaskSourceContext | null
   body: string
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   files: GitHubPRFile[]
@@ -96,6 +99,7 @@ export function ConversationTab({
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { announce, statusRegion } = useStatusAnnouncement()
   const authorLabel = item.author ?? t('auto.components.PullRequestPage.77d9388fb0', 'unknown')
   const [replyingTo, setReplyingTo] = useState<number | null>(null)
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
@@ -196,7 +200,7 @@ export function ConversationTab({
       })
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
-      toast.success(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
+      announce(translate('auto.components.PullRequestPage.9b4190dc98', 'Description updated.'))
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??
@@ -206,6 +210,7 @@ export function ConversationTab({
       setBodySaving(false)
     }
   }, [
+    announce,
     bodyChanged,
     resolvedBodyDraft,
     bodySaving,
@@ -303,6 +308,8 @@ export function ConversationTab({
           bodySaving={bodySaving}
           bodyChanged={bodyChanged}
           body={body}
+          bodyUnavailable={bodyUnavailable}
+          onRetryBody={onMutated}
           bodyImageUrls={bodyImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}
           bodyTextareaRef={bodyTextareaRef}
@@ -368,6 +375,7 @@ export function ConversationTab({
       </div>
 
       {rightPanel}
+      {statusRegion}
     </div>
   )
 }

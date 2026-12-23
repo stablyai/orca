@@ -1,6 +1,7 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
 import { BackgroundMountTabOwners, EMPTY_WORKTREE_IDS } from './background-mount-tab-owners'
+import { preserveParkedWatcherOnEviction } from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
 
 export { BackgroundMountTabOwners } from './background-mount-tab-owners'
 
@@ -158,6 +159,9 @@ function pruneWorktreeBackgroundMountTabs(
       })
     } else {
       restrictions.delete(worktreeId)
+      if (liveTabIds.size > 0 && mountedWorktreeIds.has(worktreeId)) {
+        preserveParkedWatcherOnEviction(worktreeId)
+      }
       mountedWorktreeIds.delete(worktreeId)
       byWorktree.delete(worktreeId)
     }

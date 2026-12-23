@@ -166,6 +166,20 @@ export function nativeChatCompletedTaskCount(list: NativeChatTaskList): number {
   return list.tasks.filter((task) => task.status === 'completed').length
 }
 
+/** Content plus occurrence is the only identity the providers give these entries. */
+export function occurrenceKeyed<T>(
+  items: readonly T[],
+  content: (item: T) => string
+): [T, string][] {
+  const seen = new Map<string, number>()
+  return items.map((item) => {
+    const signature = content(item)
+    const occurrence = seen.get(signature) ?? 0
+    seen.set(signature, occurrence + 1)
+    return [item, `${signature}:${occurrence}`]
+  })
+}
+
 export function nativeChatTaskLabel(task: NativeChatTask): string {
   return task.status === 'in_progress' && task.activeForm ? task.activeForm : task.content
 }

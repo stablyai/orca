@@ -5,7 +5,6 @@ import type {
   WorkerThreadRequestOwner,
   WorkerThreadRequestQueueOptions
 } from './worker-thread-transport'
-import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 
 export type { WorkerThreadRequestOwner, WorkerThreadRequestQueueOptions }
 
@@ -25,6 +24,7 @@ export class WorkerThreadRequestQueue<
 
   constructor(private readonly options: WorkerThreadRequestQueueOptions<TRequest>) {
     this.host = new LazyWorkerThreadHost<TResponse>({
+      name: options.name,
       factory: options.factory,
       idleTeardownMs: options.idleTeardownMs,
       onMessage: (response) => this.onMessage(response),
@@ -143,7 +143,7 @@ export class WorkerThreadRequestQueue<
     // A shared signal is already aborted before its remaining listeners run.
     while (this.queue[0]) {
       const head = this.queue[0]
-      if (head.signal?.aborted) {
+      if (head.signal?.aborted || this.options.stillWanted?.(head.request) === false) {
         this.queue.shift()
         this.settle(head, () =>
           head.reject(head.signal?.reason ?? new Error('Worker request aborted'))
@@ -170,6 +170,13 @@ export class WorkerThreadRequestQueue<
     }
     const worker = this.queue[0]?.targetWorker ?? this.host.ensure()
     if (!worker) {
+      if (this.host.isRetiring) {
+        this.host.waitForRetirement(
+          () => this.pump(),
+          () => this.failQueuedAsUnavailable()
+        )
+        return
+      }
       this.failQueuedAsUnavailable()
       return
     }
@@ -287,14 +294,10 @@ export class WorkerThreadRequestQueue<
   private failQueuedAsUnavailable(): void {
     const pending = this.queue
     this.queue = []
-    const failure = this.host.spawnFailure
-    const paused =
-      failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
-    const reason = this.host.isRetiring
-      ? 'previous worker still exiting'
-      : paused
-        ? failure.message
-        : 'worker spawn failed'
+    if (pending.length === 0) {
+      return
+    }
+    const reason = this.host.warnUnavailable(pending.length)
     for (const call of pending) {
       this.settle(call, () => call.reject(this.options.createUnavailableError(reason)))
     }
