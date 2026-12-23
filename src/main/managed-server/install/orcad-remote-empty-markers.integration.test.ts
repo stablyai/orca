@@ -217,6 +217,27 @@ describeOnPosix('PID marker writes', () => {
       .toBe(`${own || marker}|${marker}|end`)
   })
 
+  it.each([
+    ['64 KB pages', 'echo 65536'],
+    ['an unknown page size', 'exit 1']
+  ])('a nohup launch leaves malloc alone on a host with %s', async (_kind, getconf) => {
+    writeFileSync(join(versionDir, 'daemon-entry.js'), 'ORCA_HOST_MALLOC_TUNABLES')
+    const bin = join(versionDir, 'stub-bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'getconf'), `#!/bin/sh\n${getconf}\n`, { mode: 0o755 })
+    const command = launch('nohup', "console.log(`${process.env.GLIBC_TUNABLES ?? 'unset'}|end`)")
+    const { GLIBC_TUNABLES: _inherited, ...env } = process.env
+    execFileSync('/bin/sh', ['-c', command], {
+      stdio: 'ignore',
+      env: { ...env, PATH: `${bin}:${env.PATH}` }
+    })
+    await expect
+      .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8').trim(), {
+        timeout: 10_000
+      })
+      .toBe('unset|end')
+  })
+
   // A duplicate launch while a slot process is already live must preserve its PID and readiness (#59592).
   it('a duplicate launch preserves a live incumbent PID and readiness markers', async () => {
     const command = launch(

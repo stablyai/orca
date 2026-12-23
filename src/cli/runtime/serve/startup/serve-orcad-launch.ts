@@ -133,6 +133,22 @@ function slotClaimsMallocTunables(entry: string): boolean {
   }
 }
 
+function hasFourKbPages(): boolean {
+  if (process.arch === 'x64') {
+    return true
+  }
+  try {
+    const auxv = readFileSync('/proc/self/auxv')
+    for (let at = 0; at + 16 <= auxv.length; at += 16) {
+      // AT_PAGESZ
+      if (auxv.readBigUInt64LE(at) === 6n) {
+        return auxv.readBigUInt64LE(at + 8) === 4096n
+      }
+    }
+  } catch {}
+  return false
+}
+
 /** A standalone selection has an empty `entry`: the compiled orcad runs its embedded server. */
 export function orcadServeProcessSpec(
   selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
@@ -146,7 +162,9 @@ export function orcadServeProcessSpec(
 ): ProcessSpec {
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
-    ...(slotClaimsMallocTunables(selection.entry) ? hostMallocTunablesSpawnEnv(baseEnv) : {}),
+    ...(slotClaimsMallocTunables(selection.entry)
+      ? hostMallocTunablesSpawnEnv(baseEnv, hasFourKbPages())
+      : {}),
     // The desktop's profile: its instance lock makes the two refuse each other.
     ORCA_USER_DATA: userDataPath,
     ORCA_VERSION: selection.version,
