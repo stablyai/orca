@@ -11,6 +11,8 @@ export type AuthenticatedRuntimeChannel = {
   state: () => 'connecting' | 'open' | 'closed'
   sendText: (plaintext: string) => boolean
   sendBinary: (plaintext: Uint8Array<ArrayBufferLike>) => boolean
+  /** Bytes taken but not yet on the wire, where the channel can tell. */
+  backlogBytes?: () => number
   close: () => void
 }
 
@@ -27,12 +29,21 @@ export type AuthenticatedRuntimeChannelEvents = {
   /** Any inbound traffic, transport pings and pongs included. */
   onActivity?: () => void
   onRoundTrip?: (rttMs: number) => void
+  /** Relay only: the link's own credential was installed, or its expiry renewed. */
+  onCredentialKept?: () => void
   /** Once, for any end the channel's owner didn't ask for with close(). */
   onClosed: (
     error: RemoteRuntimeClientError,
     cause: SharedControlSocketCloseCause,
-    close?: { code: number; reason: string }
+    close?: ChannelClose
   ) => void
+}
+
+export type ChannelClose = {
+  code: number
+  reason: string
+  /** Relay refused the dial in its hello, so the code is its verdict and not how a link ended. */
+  rejectedByRelayHello?: boolean
 }
 
 export type AuthenticatedRuntimeChannelOpener = (
