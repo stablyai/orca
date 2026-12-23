@@ -61,6 +61,7 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       mkdirSync(runtime, { recursive: true })
       writeFileSync(join(runtime, '.cli-enabled'), '1\n')
       writeFileSync(join(runtime, 'orca-runtime'), `#!/bin/sh\necho "${output}"\n`, { mode: 0o755 })
+      writeFileSync(join(runtime, 'orca-runtime.libsqlite3.dylib'), '')
     }
 
     it('reads the version once and falls back to the capital-Orca runtime', () => {
@@ -103,6 +104,7 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       const bundled = join(resources, 'runtime/bun-aot/orca-runtime')
       mkdirSync(dirname(bundled), { recursive: true })
       writeFileSync(bundled, '#!/bin/sh\necho "bundled"\n', { mode: 0o755 })
+      writeFileSync(`${bundled}.libsqlite3.dylib`, '')
       // Without .cli-enabled, bundled runtime must stay dormant on Electron.
       expect(run().stdout.trim()).toBe('electron')
       const markerDir = join(custom, 'runtime/bun-aot/1.2.3')

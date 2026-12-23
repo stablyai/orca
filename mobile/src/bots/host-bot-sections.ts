@@ -114,6 +114,10 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       listings.flatMap((listing) =>
         listing.kind === 'listed' ? [[listing.hostId, listing.workspaceLineage] as const] : []
       )
+    ),
+    listings.reduce(
+      (count, listing) => count + (listing.kind === 'listed' ? listing.bots.length : 0),
+      0
     )
   )
   const hosts: BotHostNames = new Map(
