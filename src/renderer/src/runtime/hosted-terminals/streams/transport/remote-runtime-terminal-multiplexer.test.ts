@@ -55,7 +55,7 @@ it('pins WSL to its parent and refuses a re-registration during setup even at th
   expect(frames).not.toContain(TerminalStreamOpcode.Subscribe)
 })
 
-it.each(['end', 'early end', 'transport close'])(
+it.each(['end', 'early end', 'end on a shared channel', 'transport close'])(
   'releases the observer abort listener on %s in a teammate view without a catalog entry',
   async (termination) => {
     const { signal } = new AbortController()
@@ -72,6 +72,17 @@ it.each(['end', 'early end', 'transport close'])(
         end = () => {
           if (termination === 'transport close') {
             callbacks.onClose?.()
+          } else if (termination === 'end on a shared channel') {
+            // An older relay renumbered the outer id, never the nested one.
+            callbacks.onResponse({
+              ok: true,
+              result: {
+                type: 'error',
+                streamId: 9,
+                message: 'Remote runtime connection closed.',
+                ended: { streamId: 1, verdict: 'exited' }
+              }
+            })
           } else {
             callbacks.onResponse({ ok: true, result: { type: 'end', streamId: 1 } })
           }
