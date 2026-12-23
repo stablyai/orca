@@ -267,7 +267,9 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     const turnStarted =
       baseline.status === 'working' ||
       baseline.workingSequence > permissionBaseline.workingSequence ||
-      (baseline.explicitWorkingStartedAt ?? 0) > (permissionBaseline.explicitWorkingStartedAt ?? 0)
+      (!baseline.historicalHookStart &&
+        (baseline.explicitWorkingStartedAt ?? 0) >
+          (permissionBaseline.explicitWorkingStartedAt ?? 0))
     if (turnStarted) {
       return 'ready'
     }

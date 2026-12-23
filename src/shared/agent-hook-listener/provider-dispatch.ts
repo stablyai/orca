@@ -11,6 +11,7 @@ import { readFirstString } from './interactive-tool'
 import type { HookListenerState } from './listener-state'
 import type { ExtractedPromptText } from './prompt-fields'
 import { isNewTurnEvent } from './provider-event-routing'
+import { submittedPromptDigest } from './submitted-prompt-digest'
 import { readJcodeTurnPrompt } from './providers/jcode/jcode-turn-prompt'
 import type { AntigravityTranscriptOrigin } from './pane-provider-session'
 import { normalizeAntigravityEvent } from './providers/antigravity/antigravity-events'
@@ -41,6 +42,7 @@ export type ProviderDispatchResult = {
   payload: ParsedAgentStatusPayload | null
   resolvedPromptText: string
   promptInteractionKey?: string
+  submittedPromptDigest?: string
   hasTranscriptPromptEvidence: boolean
   /** The event the payload was normalized as, which a provider may restate (Codex ended turns, Pi subagent starts). */
   eventName: unknown
@@ -262,12 +264,17 @@ export function normalizeProviderEvent(input: {
     case 'kiro':
       payload = normalizeKiroEvent(state, eventName, promptText, paneKey, hookPayload)
   }
+  const key = input.extractedPrompt.source
+  const original = key ? hookPayload[key === 'role_user_text' ? 'text' : key] : undefined
   const replyCandidate = state.eventReplyCandidate
   state.eventReplyCandidate = undefined
 
   return {
     payload,
     resolvedPromptText,
+    submittedPromptDigest: isNewTurnEvent(source, eventName)
+      ? submittedPromptDigest(original)
+      : undefined,
     promptInteractionKey,
     hasTranscriptPromptEvidence,
     eventName,

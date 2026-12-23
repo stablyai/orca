@@ -71,6 +71,8 @@ export type AgentHookRelayEnvelope = {
   connectionId: null
   /** Distinguish same-prompt retries from cached-prompt tool events. */
   hasExplicitPrompt?: boolean
+  /** Transient identity of an explicit prompt, before display normalization. */
+  submittedPromptDigest?: string
   /** In-memory turn dedupe key; excluded from telemetry. */
   promptInteractionKey?: string
   /** Hook discriminator preserved for main-process transition rules. */

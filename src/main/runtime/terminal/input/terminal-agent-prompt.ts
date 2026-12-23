@@ -216,6 +216,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     } finally {
       renderGate?.dispose()
     }
+    // A retry can inspect an older receipt while this send checks for a held Enter.
+    const requestId = options.acceptQueued && !withheldFor ? options.requestId : undefined
+    const payload = activeWrite.pastePayload
+    const forgetRequest = this.trackPromptRequest(ptyId, generation, requestId, baseline, payload)
     const agent = this.getPtyAgent(ptyId)
     // Why: the joined write follows the foreground agent but the retry the launch agent, so OMP run in another agent's pane keeps one Enter.
     const submits = withheldFor
@@ -236,13 +240,12 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               readActivity,
               assertWritable: () => assertWritable(admissionSignal),
               prompt: activeWrite.prompt,
-              heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
-                writeHostPlatform,
-                agent,
-                activeWrite.pastePayload
-              )
+              heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(writeHostPlatform, agent, payload)
             }
-          ))
+          ).catch((error: unknown) => {
+            forgetRequest()
+            throw error
+          }))
     const bytesWritten = activeWrite.pasteByteLength * pasteWrites + submits
     if (bytesWritten > 0) {
       await options.afterWrite?.(ptyId)
@@ -276,15 +279,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     options.onInputAccepted?.({ handle, accepted: true, bytesWritten, prompt: inputAccepted })
     // Without a lifecycle verifier, report accepted input; inability to prove submission must not fail Dispatch.
     if (!settlementAgent || withheldFor) {
+      forgetRequest()
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    this.registerAgentPromptRequest(
-      ptyId,
-      generation,
-      options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
-    )
     const prompt = await settleAcceptedAgentPromptDelivery({
       inputAccepted,
       baseline,
@@ -298,7 +295,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           baseline.explicitWorkingStartedAt,
           evidence
         ),
-      forgetRequest: () => this.forgetAgentPromptRequest(ptyId, generation, options.requestId!),
+      forgetRequest,
       markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
       signal: observationSignal,
       timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs

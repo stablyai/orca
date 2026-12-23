@@ -63,6 +63,7 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
       }
       const {
         promptInteractionKey: _promptInteractionKey,
+        submittedPromptDigest: _submittedPromptDigest,
         // Facets are stitched at publication; discard any copy that reached the map.
         programStatus: _programStatus,
         programStatusOnly: _programStatusOnly,

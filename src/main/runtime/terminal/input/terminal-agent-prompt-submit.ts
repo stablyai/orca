@@ -1,3 +1,4 @@
+import { promptQueueKey } from './terminal-agent-status-and-submission'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
   agentPromptObservationSignal,
@@ -16,8 +17,6 @@ import {
 } from './agent-prompt-permission-hold'
 
 export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRuntimeWithWriteTerminalAgentPrompt {
-  private readonly agentPromptSubmissionQueues = new Map<string, PrioritySemaphore>()
-
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
 
   /** Every prompt write judges a restored permission wait on the screen as it is now (#35962). */
@@ -40,7 +39,7 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     submit: () => Promise<T>
   ): Promise<T> {
     assertAgentPromptRequestActive(signal)
-    const queueKey = `${ptyId}\u0000${generation}`
+    const queueKey = promptQueueKey(ptyId, generation)
     const queue = this.agentPromptSubmissionQueues.get(queueKey) ?? new PrioritySemaphore(1)
     this.agentPromptSubmissionQueues.set(queueKey, queue)
     const release = await queue.acquire(0, signal).catch((error: unknown) => {

@@ -272,6 +272,7 @@ export function normalizeHookPayload(
             dispatched.resolvedPromptText,
             dispatched.hasTranscriptPromptEvidence
           ),
+    submittedPromptDigest: dispatched.submittedPromptDigest,
     promptInteractionKey: dispatched.promptInteractionKey,
     hookEventName: typeof dispatched.eventName === 'string' ? dispatched.eventName : undefined,
     providerPromptId:

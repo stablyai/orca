@@ -40,6 +40,7 @@ export type RemoteAgentStatusEnvelope = {
   launchToken?: string
   hostTurnRevision?: unknown
   hasExplicitPrompt?: boolean
+  submittedPromptDigest?: unknown
   promptInteractionKey?: string
   agentPresence?: unknown
   endedByUser?: unknown
@@ -74,6 +75,7 @@ export type RemoteAgentStatusEnvelope = {
 }
 
 export type RemoteEnvelopeFields = {
+  submittedPromptDigest?: string
   hookEventName?: string
   source?: AgentHookSource
   providerPromptId?: string
@@ -144,6 +146,7 @@ export function resolveStatedPayload(
 }
 
 export function normalizeRemoteEnvelopeFields(envelope: {
+  submittedPromptDigest?: unknown
   hookEventName?: string
   source?: unknown
   providerPromptId?: unknown
@@ -192,6 +195,12 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   return {
     hookEventName,
     source,
+    submittedPromptDigest:
+      !envelope.isReplay &&
+      typeof envelope.submittedPromptDigest === 'string' &&
+      /^[a-f0-9]{64}$/.test(envelope.submittedPromptDigest)
+        ? envelope.submittedPromptDigest
+        : undefined,
     providerPromptId:
       source === 'claude'
         ? normalizeClaudePromptId(envelope.providerPromptId)
