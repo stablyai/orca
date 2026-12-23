@@ -264,6 +264,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
         'components.settings.nativeChat.promptSuggestionsSearchGhost',
         'ghost text'
       ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.promptSuggestionsSearchAgents',
+        'ACP Antigravity OpenCode Grok'
+      ),
       // Russian wording for both the old «промпт» and the glossary «запрос» spellings; users search either.
       'Предлагаемые промпты',
       'следующий промпт',
