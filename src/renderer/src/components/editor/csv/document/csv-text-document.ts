@@ -5,6 +5,7 @@ import { assertCsvTableEditBytes } from './csv-table-edit-budget'
 import { editCsvTextCells } from './csv-text-cell-edits'
 import { csvRecordTokens } from './csv-source-record'
 import { serializeCsvRecord } from './csv-serialization'
+import { detectCsvDelimiter, isBlankCsvSniffText } from './csv-delimiter-detection'
 import { CsvPreviewError } from '../csv-preview-error'
 
 export type CsvTextDocument = {
@@ -190,7 +191,37 @@ export function mutateCsvTextDocument(
     parts.push(ending)
     previousEnding = ending
   }
-  const result = parts.join('')
+  let result = parts.join('')
+  if (
+    document.delimiter === ';' &&
+    detectCsvDelimiter('', result) !== ';' &&
+    detectCsvDelimiter('', document.source) === ';'
+  ) {
+    const header = parts.findIndex((part, index) => index % 2 === 1 && !isBlankCsvSniffText(part))
+    if (header !== -1) {
+      const record = parts[header]!
+      const tokens: string[] = []
+      parseCsv(record, ';', {
+        stripBom: false,
+        retainRows: false,
+        onField: (start, end) => tokens.push(record.slice(start, end))
+      })
+      const values = rows[(header - 1) / 2]!
+      const quoted = serializeCsvRecord(values, ';', values, tokens, { quoteCommas: true })
+      if (quoted !== record) {
+        parts[header] = quoted
+        const candidate = parts.join('')
+        if (detectCsvDelimiter('', candidate) === ';') {
+          assertCsvTableEditBytes(
+            bytes +
+              measureUtf8ByteLength(quoted).byteLength -
+              measureUtf8ByteLength(record).byteLength
+          )
+          result = candidate
+        }
+      }
+    }
+  }
   parseCsv(result, document.delimiter, {
     maxCells: 1024 * 1024 + 1,
     maxColumns: CSV_MAX_COLUMNS,
