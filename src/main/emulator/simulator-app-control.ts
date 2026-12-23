@@ -1,10 +1,10 @@
 import { runProcess } from '@orca/process-host'
-import { SIMULATOR_INSTALL_TIMEOUT_MS } from '../../shared/emulator/simulator-install-timeouts'
+import {
+  SIMULATOR_INSTALL_TIMEOUT_MS,
+  SIMULATOR_LAUNCH_TIMEOUT_MS
+} from '../../shared/emulator/simulator-app-timeouts'
 import { EmulatorError } from './emulator-errors'
 import { mapSimctlError } from './simctl-simulator-devices'
-
-// Shorter than the CLI's 60 s request, so a stalled launch reports its own error.
-const LAUNCH_TIMEOUT_MS = 45_000
 
 async function simctl(args: string[], timeoutMs: number): Promise<void> {
   const program = 'xcrun'
@@ -38,5 +38,5 @@ export async function launchSimulatorApp(
   if (activity !== undefined) {
     throw new EmulatorError('emulator_unsupported', '--activity applies only to Android.')
   }
-  await simctl(['launch', udid, bundleId], LAUNCH_TIMEOUT_MS)
+  await simctl(['launch', udid, bundleId], SIMULATOR_LAUNCH_TIMEOUT_MS)
 }
