@@ -172,8 +172,7 @@ function readCachedSafeStorageKey(
       },
       (error) => {
         entry.sequence = ++CursorKeychainPrompt.sequence
-        entry.timedOut =
-          error?.code === 'ETIMEDOUT' || (error?.killed === true && error.signal === 'SIGTERM')
+        entry.timedOut = error?.code === 'ETIMEDOUT'
         entry.settled = true
         entry.failed = true
         return null
