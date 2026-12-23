@@ -17,30 +17,54 @@ export function preserveLiteralProseEntities(editor: Editor): void {
     node: JSONContent,
     parentNode?: JSONContent
   ): string => {
-    // Tiptap drops marks from whitespace-only text, which would lose a link labelled `&nbsp;`.
-    if (/^\u00a0+$/.test(text) && node.marks?.length === 1 && node.marks[0].type === 'link') {
-      return '&nbsp;'.repeat(text.length)
-    }
-    // The serializer counts raw or `&nbsp;` spacing as an empty document, and trimming removes it.
-    if (
-      /^\u00a0+$/.test(text) &&
-      !node.marks?.length &&
-      parentNode?.type === 'paragraph' &&
-      parentNode.content?.length === 1
-    ) {
-      return '&#160;'.repeat(text.length)
-    }
     const encoded = encode(text, node, parentNode)
     // Unchanged output covers code, whose literal entity text must not be decoded.
-    return encoded === text
-      ? encoded
-      : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
+    const prose =
+      encoded === text
+        ? encoded
+        : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
+    return losesMarkedEdgeSpaces(node, parentNode) ? encodeEdgeSpaces(prose) : prose
   }
 }
 
+const WIDE_SPACE = /[^\S\t\n\v\f\r ]/g
+
+/** Write no-break and other non-ASCII spaces at the edges as references where parsing would trim them. */
+export function encodeEdgeSpaces(markdown: string): string {
+  return markdown.replace(/^\s+|(?<!\s)\s+$/g, (run) =>
+    run.replace(WIDE_SPACE, (space) => `&#${space.charCodeAt(0)};`)
+  )
+}
+
+/** Tiptap moves edge spaces out of a mark, and drops the mark from text that is only spaces. */
+function losesMarkedEdgeSpaces(node: JSONContent, parentNode?: JSONContent): boolean {
+  const marks = node.marks ?? []
+  if (marks.length === 0 || node.text === node.text?.trim() || hasMark(marks, 'code')) {
+    return false
+  }
+  // A details summary is this node's only direct text, and its renderer escapes every `&` again.
+  if (parentNode?.type === 'details') {
+    return false
+  }
+  const siblings = parentNode?.content ?? []
+  const index = siblings.indexOf(node)
+  // `**` cannot open or close between a letter and the `&` or `;` of a reference.
+  return (
+    hasMark(marks, 'link') ||
+    !(
+      /[\p{L}\p{N}]$/u.test(siblings[index - 1]?.text ?? '') ||
+      /^[\p{L}\p{N}]/u.test(siblings[index + 1]?.text ?? '')
+    )
+  )
+}
+
+function hasMark(marks: NonNullable<JSONContent['marks']>, type: string): boolean {
+  return marks.some((mark) => mark.type === type)
+}
+
 const ENTITY_REFERENCE = /&(?:#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);/g
-// Decoded ASCII whitespace would change how the saved Markdown parses.
-const ASCII_WHITESPACE = /^[\t\n\f\r ]$/
+// Decoded, these could start a paragraph, math, a bare link or an image, and the serializer cannot escape them.
+const UNESCAPABLE_SYNTAX = /^[\t\n\f\r $@:./!]$/
 const ENTITY_FOR_TIPTAP: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 
 /** Tiptap decodes only `&amp;`, `&lt;`, `&gt;` and `&quot;`; decode every other reference in prose. */
@@ -48,7 +72,7 @@ export function decodeProseEntities(text: string): string {
   return text.replace(ENTITY_REFERENCE, (reference) => {
     const decoded = decodeHtmlTextCharacterReferences(reference)
     // An unknown name can still decode a legacy prefix, such as `&copycat;`, which leaves its `;`.
-    if (ASCII_WHITESPACE.test(decoded) || (decoded.length > 1 && decoded.endsWith(';'))) {
+    if (UNESCAPABLE_SYNTAX.test(decoded) || (decoded.length > 1 && decoded.endsWith(';'))) {
       return reference
     }
     return ENTITY_FOR_TIPTAP[decoded] ?? decoded
