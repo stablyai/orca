@@ -7,6 +7,11 @@ import {
   shouldSurfaceBrowserError
 } from '../screencast/mobile-browser-frame-state'
 
+export type SendBrowserRequest = (
+  send: BrowserPageCommandSend,
+  options?: { showBusy?: boolean; suppressError?: boolean; timeoutMs?: number }
+) => Promise<unknown | null>
+
 export type BrowserPageParams = { worktree: string; page: string }
 // Centralize current-page guard, busy state and 15s default; caller supplies client/page/send options.
 export type BrowserPageCommandSend<Value = unknown> = (

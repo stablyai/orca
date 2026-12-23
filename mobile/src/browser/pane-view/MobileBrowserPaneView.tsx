@@ -137,7 +137,14 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     disabled: controlsDisabled,
     getKeyboardHeight: currentSoftKeyboardHeight,
     reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
-    pageInput
+    pageInput,
+    pageId: tab.browserPageId,
+    url: tab.url,
+    onClipboardError: () =>
+      onToast(
+        t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard"),
+        1500
+      )
   })
   // While typing, a tap on the page (the next field, say) keeps the keyboard up.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
@@ -294,6 +301,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           keyboardLift={keyboardLift}
           hostPlatform={hostPlatform}
           onKey={typing.pressKey}
+          onPaste={typing.paste}
           onDone={typing.blur}
         />
       ) : null}

@@ -33,7 +33,11 @@ export const BROWSER_TEXT_METHODS = [
     share: 'not-shared',
     params: KeyboardInsert,
     handler: async (params, { runtime }) => {
-      await assertRpcClipboardTextWriteWithinLimit(params.text)
+      if ('text' in params) {
+        await assertRpcClipboardTextWriteWithinLimit(params.text)
+      } else if (params.paste !== 'capture') {
+        await assertRpcClipboardTextWriteWithinLimit(params.paste.text)
+      }
       return runtime.browserKeyboardInsertText(params)
     }
   })

@@ -21,3 +21,5 @@ export const browserCertificateProceedReplySchema = z.looseObject({
   ok: z.boolean(),
   reason: salvagedOptional('reason', z.string())
 })
+
+export const browserPasteTargetSchema = z.looseObject({ fieldToken: z.uuid() })

@@ -13,10 +13,9 @@ import type { BrowserScreencastFrameMetadata } from '../screencast/browser-scree
 import {
   browserDialogAccept,
   browserDialogDismiss,
-  browserInsertText,
   browserPointerClick
 } from './mobile-browser-command-operations'
-import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
+import type { BrowserPageParams, SendBrowserRequest } from './use-mobile-browser-request'
 import {
   computeBrowserTouchClickRadiusCss,
   mapScreenToBrowserPoint,
@@ -28,12 +27,9 @@ import type { BrowserDialogState } from '../screencast/mobile-browser-stream-eve
 import { useMobileBrowserWheelQueue } from './use-mobile-browser-wheel-queue'
 import { useMobileBrowserPageInputQueue } from './use-mobile-browser-page-input-queue'
 
-const TOUCH_CLICK_RADIUS_DIP = 14
-type SendBrowserRequest = (
-  send: BrowserPageCommandSend,
-  options?: { showBusy?: boolean; suppressError?: boolean; timeoutMs?: number }
-) => Promise<unknown | null>
+import { useMobileBrowserTextInput } from './use-mobile-browser-text-input'
 
+const TOUCH_CLICK_RADIUS_DIP = 14
 type MobileBrowserCommandArgs = {
   client: RpcClient | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
@@ -193,30 +189,9 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     [onToast]
   )
 
-  const sendText = useCallback(
-    async (text: string): Promise<boolean> => {
-      let unconfirmed = false
-      const result = await sendBrowserRequest(
-        async (rpc, page, options) => {
-          try {
-            browserInsertText.interpret(
-              await browserInsertText.request(rpc, { ...page, text }, options)
-            )
-            return true
-          } catch (error) {
-            unconfirmed = isRpcDeliveryUnknown(error)
-            throw error
-          }
-        },
-        { suppressError: true }
-      )
-      if (result === null) {
-        reportTypingFailure(unconfirmed)
-        return false
-      }
-      return true
-    },
-    [reportTypingFailure, sendBrowserRequest]
+  const { sendText, preparePaste } = useMobileBrowserTextInput(
+    sendBrowserRequest,
+    reportTypingFailure
   )
 
   const sendKeypress = useCallback(
@@ -254,7 +229,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     [onToast, reportTypingFailure, sendBrowserRequest, writeClipboard]
   )
 
-  const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
+  const pageInput = useMobileBrowserPageInputQueue({
+    preparePaste,
+    sendText,
+    sendKeypress,
+    mountedRef
+  })
 
   const sendPointerClick = useCallback(
     (point: BrowserPoint, button: 'left' | 'right') => {

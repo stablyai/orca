@@ -2,7 +2,6 @@ import WebSocket from 'ws'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { BrowserError } from '../../../browser/browser-error'
-import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
 import type {
   AgentBrowserTab,
   ExternalChromiumBrowserSession
@@ -20,6 +19,12 @@ const CdpReply = lazyZodSchema(() =>
 )
 const AttachedSession = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 
+export type ExternalChromiumPageCdpSender = (
+  method: string,
+  params?: Record<string, unknown>,
+  sessionId?: string
+) => Promise<unknown>
+
 export type ExternalChromiumPageCdpOptions = {
   timeoutMs?: number
   tab?: AgentBrowserTab
@@ -33,7 +38,7 @@ export async function withExternalChromiumPageCdp<T>(
   session: PageInputSession,
   browser: Pick<ExternalChromiumBrowserSession, 'readTabs'>,
   agentPageId: string,
-  run: (send: CdpCommandSender, tab: AgentBrowserTab) => Promise<T>,
+  run: (send: ExternalChromiumPageCdpSender, tab: AgentBrowserTab) => Promise<T>,
   options?: ExternalChromiumPageCdpOptions
 ): Promise<T> {
   const deadline = options?.timeoutMs !== undefined ? Date.now() + options.timeoutMs : undefined
@@ -62,7 +67,10 @@ export async function withExternalChromiumPageCdp<T>(
     const { sessionId } = AttachedSession.parse(
       await call('Target.attachToTarget', { targetId: tab.targetId, flatten: true })
     )
-    return await run((method, params) => call(method, params, sessionId), tab)
+    return await run(
+      (method, params, overrideSessionId) => call(method, params, overrideSessionId ?? sessionId),
+      tab
+    )
   } catch (error) {
     failed = true
     throw error
