@@ -1341,7 +1341,7 @@
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 4 src/main/workspace-hooks/hooks.ts
-4 src/main/workspace-hooks/issue-command-file.ts
+3 src/main/workspace-hooks/issue-command-file.ts
 6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
