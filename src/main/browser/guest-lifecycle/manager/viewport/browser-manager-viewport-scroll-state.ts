@@ -147,12 +147,8 @@ export abstract class BrowserManagerViewportScrollState {
     const prior = previous?.guestWebContentsId === guest ? previous : undefined
     const requested = retainCurrent ? (prior?.requested ?? null) : size
     if (guest !== undefined) {
-      this.viewportPresetByTabId.set(tab, {
-        guestWebContentsId: guest,
-        requested,
-        applied: prior?.applied ?? null,
-        deferred: prior?.deferred
-      })
+      const base = prior ?? { guestWebContentsId: guest, applied: null }
+      this.viewportPresetByTabId.set(tab, { ...base, requested })
     }
     this.clearStaleScrollBounds(tab, previous?.requested, requested)
   }

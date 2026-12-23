@@ -141,17 +141,18 @@ export class CdpDebuggerChannel {
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
-    if (
-      this.devicePresetClient &&
-      this.getClient() === this.devicePresetClient &&
-      sessionId === undefined &&
-      method === 'Emulation.setDeviceMetricsOverride' &&
-      viewerOwnsViewport(this.webContents)
-    ) {
-      this.devicePresetClient = null
-      const { width, height, deviceScaleFactor, mobile } = params
-      this.deferredDeviceMetrics = { width, height, deviceScaleFactor, mobile }
-      return Promise.resolve({})
+    const client = this.devicePresetClient
+    if (client && this.getClient() === client && sessionId === undefined) {
+      const metrics = method === 'Emulation.setDeviceMetricsOverride'
+      if (metrics && !this.deferredDeviceMetrics && viewerOwnsViewport(this.webContents)) {
+        const { width, height, deviceScaleFactor, mobile } = params
+        this.deferredDeviceMetrics = { width, height, deviceScaleFactor, mobile }
+        return Promise.resolve({})
+      }
+      if (this.deferredDeviceMetrics && method === 'Emulation.setTouchEmulationEnabled') {
+        this.devicePresetClient = null
+        return Promise.resolve({})
+      }
     }
     return sendGuestCdpCommand(this.webContents, method, params, sessionId, { fromDebugger: true })
   }

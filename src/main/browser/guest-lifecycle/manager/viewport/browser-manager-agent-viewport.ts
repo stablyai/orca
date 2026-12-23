@@ -114,16 +114,16 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
                 ownsMetrics() && restore(all ? undefined : 'only')
               void this.enqueueViewportOp(browserTabId, reapply).catch(() => {})
             }
-            late = () => runOutsideRemoteCliBrowserScope(retry)
-            // The helper's live preset survives a failed hold unless access ended.
-            const restoreNow =
-              revoked || (attempt.device === 'live' ? appliedEpoch !== undefined : attempt.device)
-            if (restoreNow && (kind === 'held' || appliedEpoch !== undefined)) {
-              await runOutsideRemoteCliBrowserScope(() =>
-                restore(ownsMetrics() ? undefined : 'preserve')
-              )
-            } else if (appliedEpoch !== undefined) {
-              late()
+            // A live device is already active even if the duplicate hold fails.
+            if (revoked || attempt.device !== 'live') {
+              late = () => runOutsideRemoteCliBrowserScope(retry)
+              if ((revoked || attempt.device) && (kind === 'held' || appliedEpoch !== undefined)) {
+                await runOutsideRemoteCliBrowserScope(() =>
+                  restore(ownsMetrics() ? undefined : 'preserve')
+                )
+              } else if (appliedEpoch !== undefined) {
+                late()
+              }
             }
           }
         }
@@ -177,7 +177,8 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
           !this.canOverrideUserAgentOverCdp(guest)
       } else if (keepUserAgent && source === 'agent') {
         attempt.device = options.device
-        attempt.touch = attempt.identity = cdp.readSettingsEpoch()
+        attempt.identity = cdp.readSettingsEpoch()
+        attempt.touch = options.device === 'live' ? attempt.identity : undefined
         this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       }
       // A rejected replacement can leave the old preset in place without its device UA.

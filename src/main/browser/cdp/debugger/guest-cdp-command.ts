@@ -40,16 +40,12 @@ const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
 
 export const { bumpGuestDeviceMetricsEpoch, readGuestDeviceMetricsEpoch } = metrics
 
-// The viewer still owns the size until Chromium confirms its final clear.
 export function viewerOwnsViewport(guest: WebContents): boolean {
   const owner = guestOwner(guest)
-  return (
-    !!owner &&
-    !owner.disposed &&
-    !guest.isDestroyed() &&
-    !guest.isCrashed() &&
-    isEmbedderSizedScreencastGuest(guest)
-  )
+  if (!owner || owner.disposed) {
+    return false
+  }
+  return !guest.isDestroyed() && !guest.isCrashed() && isEmbedderSizedScreencastGuest(guest)
 }
 
 export function sendGuestViewportOverride(
