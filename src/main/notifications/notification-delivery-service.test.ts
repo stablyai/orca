@@ -105,6 +105,7 @@ it('collapses only repeats of a command notice key, never other alerts in the wo
     }),
     findActiveWindow: () => null,
     isWindowVisible: () => true,
+    isAppFocused: () => true,
     setTrayAttention: () => {},
     isNotificationSupported: () => true,
     dispatchMobileNotification: vi.fn(),
