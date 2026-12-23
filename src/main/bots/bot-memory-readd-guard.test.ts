@@ -12,36 +12,39 @@ const tidyUpRemoval = (line: string): BotMemoryHistoryRow => ({
   undoable: true
 })
 
-describe('linesToKeepOut', () => {
-  it('keeps out a reworded line of the same date that lost its source mark', () => {
-    const moved =
-      '- 2026-12-01 Shipped PR #420 for checkout retry logic \u00b7 from: Slack, Dana <https://acme.slack.com/archives/C01/p1700000>'
-    const added = '- 2026-12-01 Shipped PR #420 for checkout retry'
+const MARK = ' \u00b7 from: Slack, Dana <https://acme.slack.com/archives/C01/p1700000>'
+const RETRY = 'Checkout service retry limit for failed card payments in production is'
+const DEPLOY = 'PR #420 for acme/web checkout retry logic, tests green, staging deploy:'
 
-    expect(linesToKeepOut([added], [tidyUpRemoval(moved)], '', NOW)).toEqual([added])
+describe('linesToKeepOut', () => {
+  it.each([
+    [
+      'an unrelated fact with the same date and mark',
+      `- 2026-12-01 Approved${MARK}`,
+      `- 2026-12-01 Blocked${MARK}`
+    ],
+    [
+      'a changed value on the same date',
+      `- 2026-12-01 ${RETRY} 3 attempts`,
+      `- 2026-12-01 ${RETRY} 5 attempts`
+    ],
+    [
+      'a changed status, the removed line marked',
+      `- 2026-12-01 ${DEPLOY} pending${MARK}`,
+      `- 2026-12-01 ${DEPLOY} merged`
+    ]
+  ])('leaves in %s', (_case, moved, added) => {
+    expect(linesToKeepOut([added], [tidyUpRemoval(moved)], '', NOW)).toEqual([])
   })
 
   it.each([
+    ['without its date', `- 2026-12-01 ${RETRY} 3 attempts`, `- ${RETRY} 3 attempts now`],
     [
-      'another PR number',
-      '- 2026-12-01 Merged PR #420 for acme/web: checkout retry logic, tests green, deployed to staging',
-      '- 2026-12-22 Merged PR #431 for acme/web: checkout retry logic, tests green, deployed to staging'
-    ],
-    [
-      'a corrected value',
-      '- 2026-12-01 Checkout service retry limit for failed card payments in production is 3 attempts',
-      '- 2026-12-22 Checkout service retry limit for failed card payments in production is 5 attempts'
+      'under a new date with its mark copied',
+      `- 2026-12-01 Web deploys freeze Friday evening${MARK}`,
+      `- 2026-12-22 Web deploys freeze Friday evening UTC${MARK}`
     ]
-  ])('leaves in a newer line with the same template and %s', (_case, moved, added) => {
-    expect(linesToKeepOut([added], [tidyUpRemoval(moved)], '', NOW)).toEqual([])
-  })
-
-  it('does not keep out an unrelated short fact sharing the same date and provenance mark', () => {
-    const moved =
-      '- 2026-12-01 Approved \u00b7 from: Slack, Dana <https://acme.slack.com/archives/C01/p1700000>'
-    const added =
-      '- 2026-12-01 Blocked \u00b7 from: Slack, Dana <https://acme.slack.com/archives/C01/p1700000>'
-
-    expect(linesToKeepOut([added], [tidyUpRemoval(moved)], '', NOW)).toEqual([])
+  ])('keeps out a reworded line put back %s', (_case, moved, added) => {
+    expect(linesToKeepOut([added], [tidyUpRemoval(moved)], '', NOW)).toEqual([added])
   })
 })

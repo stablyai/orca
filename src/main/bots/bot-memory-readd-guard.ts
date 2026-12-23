@@ -22,9 +22,24 @@ const OWNER_ASKED = 0.5
 const plainText = (text: string): string =>
   lineWords(text).join(' ') || text.replace(/\s+/g, ' ').trim().toLowerCase()
 
+/** A fact's key words without its source mark; its date counts as one word that any date matches. */
+const factWords = (text: string): Set<string> => keyWords(text).add('<date>')
+
+/** The words holding a number, so another PR number or value never reads as the same fact. */
+const numberWords = (words: ReadonlySet<string>): string =>
+  [...words]
+    .filter((word) => /\p{N}/u.test(word))
+    .toSorted()
+    .join(' ')
+
+/** What a near match compares: the whole line, and the fact alone. */
+const matchWords = (line: string, text: string) => {
+  const fact = factWords(text)
+  return { line: keyWords(line), fact, numbers: numberWords(fact) }
+}
+
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
- *  near enough, that `ownerWords` doesn't ask for. Near enough needs the same date: a reworded
- *  line under another date can be a real update. */
+ *  near enough, that `ownerWords` doesn't ask for. */
 export function linesToKeepOut(
   added: readonly string[],
   history: readonly BotMemoryHistoryRow[],
@@ -37,16 +52,21 @@ export function linesToKeepOut(
   if (moved.length === 0) {
     return []
   }
-  const movedFacts = moved.map(botMemoryLineFact)
+  const movedFacts = moved.map((line) => ({ line, text: botMemoryLineFact(line).text }))
   const words = new Set(movedFacts.map(({ text }) => plainText(text)).filter((word) => word !== ''))
-  const movedWords = movedFacts.map(({ date, text }) => ({ date, words: keyWords(text) }))
+  const movedWords = movedFacts.map(({ line, text }) => matchWords(line, text))
   return added.filter((line) => {
     const { date, text } = botMemoryLineFact(line)
-    const mine = keyWords(text)
+    const mine = matchWords(line, text)
     return (
       (words.has(plainText(text)) ||
         movedWords.some(
-          (old) => old.date === date && wordSimilarity(old.words, mine) >= SAME_LINE
+          (old) =>
+            old.numbers === mine.numbers &&
+            wordSimilarity(old.line, mine.line) >= SAME_LINE &&
+            // A shared source mark alone can't make two facts alike. An undated line skips this: no
+            // tidy-up would take it out again.
+            (date === null || wordSimilarity(old.fact, mine.fact) >= SAME_LINE)
         )) &&
       lineCoverage(text, ownerWords) < OWNER_ASKED
     )

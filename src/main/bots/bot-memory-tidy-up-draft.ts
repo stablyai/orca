@@ -279,8 +279,8 @@ export function tidyUpFileLines(
     if (!plan.replaced.has(key)) {
       return [`${line.trimEnd()} · moved ${today}`]
     }
-    const [fact] = parseBotMemoryFacts(line)
-    return [`- ${fact?.date ? `${fact.date} ` : ''}~~${fact?.text ?? line}~~ · replaced ${today}`]
+    const { date, text } = botMemoryLineFact(line)
+    return [`- ${date ? `${date} ` : ''}~~${text}~~ · replaced ${today}`]
   })
   if (archived.length > 0) {
     files.set(TIDY_UP_ARCHIVE, archived)
