@@ -1,3 +1,4 @@
+import { resizeNativePty } from '../../pty/resize-native-pty'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
@@ -48,9 +49,7 @@ export function createDaemonPtySubprocessHandle(args: {
   /** Output buffered before this handle subscribed; replayed ahead of live events. */
   startupEvents?: ConptyStartupEvents
 }): SubprocessHandle {
-  const reportsChildExitStatus = args.reportsChildExitStatus
-  const shellPath = args.shellPath
-  const proc = args.process
+  const { reportsChildExitStatus, shellPath, process: proc } = args
   // node-pty exposes destroy at runtime but omits it from IPty.
   const nativeProc: DisposableNativePty = proc
   const physical = args.physicalOwner ?? createDaemonPtyPhysicalOwner(proc, args.shellPath)
@@ -217,12 +216,12 @@ export function createDaemonPtySubprocessHandle(args: {
     onInputClosed: (cb) => {
       inputClosedListener = cb
     },
-    resize: (cols, rows) => {
+    resize: (cols, rows, cell) => {
       if (dead || ioFailed || masterRetired || !isValidPtySize(cols, rows)) {
         return
       }
       try {
-        proc.resize(cols, rows)
+        resizeNativePty(proc, cols, rows, cell)
       } catch {
         failIo('resize')
       }

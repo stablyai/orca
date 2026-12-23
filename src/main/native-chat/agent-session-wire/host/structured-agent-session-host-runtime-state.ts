@@ -51,10 +51,17 @@ export class StructuredAgentSessionHostRuntimeState {
     private readonly childWork?: Pick<
       StructuredAgentSessionClientDelivery,
       'childWorkOpen' | 'drainChildWork'
-    >
+    >,
+    onStartSettled?: (sessionId: string) => void
   ) {
-    this.acquireAborts = new StructuredAgentSessionAcquireAborts((id) => this.refreshActivity(id))
-    this.startFlights = new StructuredAgentSessionStartFlights((id) => this.refreshActivity(id))
+    const onFlightChanged = (id: string): void => {
+      this.refreshActivity(id)
+      if (!this.acquireAborts.has(id) && !this.startFlights.has(id)) {
+        onStartSettled?.(id)
+      }
+    }
+    this.acquireAborts = new StructuredAgentSessionAcquireAborts(onFlightChanged)
+    this.startFlights = new StructuredAgentSessionStartFlights(onFlightChanged)
     this.startupAttempts = new StructuredAgentSessionStartupAttempts({
       ...(deps.startupLimits ? { limits: deps.startupLimits } : {}),
       settled: recordAgentSessionStartup,
@@ -75,21 +82,19 @@ export class StructuredAgentSessionHostRuntimeState {
         this.acquireAborts.abort(sessionId, new StructuredAgentSessionStartupContractError(agent))
       }
     })
-    this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
+    const leaseBase = {
       store: deps.store,
-      probe: (record) => this.probeRecord(record),
+      probe: (record: AgentSessionRecord) => this.probeRecord(record),
       ...(deps.probeOwners ? { probeMany: deps.probeOwners } : {}),
+      now: () => this.deps.now?.() ?? Date.now()
+    }
+    this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
+      ...leaseBase,
       holdsLiveChild: heldProviderChildReader(sessions, deps.adapter),
-      now: () => deps.now?.() ?? Date.now(),
       // Ownership errors remain transient/visible; only sink I/O failure may force provider shutdown.
       logger: deps.logger
     })
-    this.reconcileLeases = createRestartReconciler({
-      store: deps.store,
-      probe: (record) => this.probeRecord(record),
-      ...(deps.probeOwners ? { probeMany: deps.probeOwners } : {}),
-      now: () => this.deps.now?.() ?? Date.now()
-    })
+    this.reconcileLeases = createRestartReconciler(leaseBase)
   }
 
   hasDeliveryWork(sessionId: string): boolean {
@@ -204,13 +209,9 @@ export class StructuredAgentSessionHostRuntimeState {
   }
 
   eventSinkFor(sessionId: string): DeferredStructuredAgentSessionEventSink {
-    const existing = this.currentEventSink(sessionId)
-    if (existing) {
-      return existing
-    }
-    const created = this.mintEventSink(sessionId)
-    this.eventSinks.set(sessionId, created)
-    return created
+    const sink = this.currentEventSink(sessionId) ?? this.mintEventSink(sessionId)
+    this.eventSinks.set(sessionId, sink)
+    return sink
   }
 
   sealEventSink = (sessionId: string): void => this.eventSinks.get(sessionId)?.seal()
@@ -311,10 +312,8 @@ export class StructuredAgentSessionHostRuntimeState {
 
   probeOwner(sessionId: string): Promise<AgentSessionOwnerProbe> {
     const record = this.deps.store.getRecord(sessionId)
-    if (
-      !record ||
-      (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
-    ) {
+    const lease = record?.lease
+    if (!lease || (lease.ownerProcess === null && lease.claimStatus !== 'reserved')) {
       return Promise.resolve({ outcome: 'reservation-unused' })
     }
     // Live reservations require strict processless proof before another writer can spawn.

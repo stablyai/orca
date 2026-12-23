@@ -4,6 +4,7 @@ import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-s
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionChangeSurface } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   MobileHarnessSwitchUnavailableReason,
   StructuredAgentSessionHostSupport
@@ -53,6 +54,8 @@ export type MobileStructuredHarnessSwitch = {
     fastMode?: string
     serviceTier?: string
     modelLabel?: string
+    /** Set when the bot's agent was changed outside this chat, e.g. 'cli'. */
+    changedVia?: AgentSessionChangeSurface
   } | null
   queuedSwitchAgent: string | null
   selectedAgent: string | null
@@ -60,6 +63,8 @@ export type MobileStructuredHarnessSwitch = {
   targetSelection?: StructuredAgentSessionTargetSelection
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
+  /** Label the pick or host stage carried; unset when targetModelLabel is a fallback. */
+  pickedModelLabel?: string
   unavailableReason: MobileHarnessSwitchUnavailableReason | null
   switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
   cancelSwitch: () => Promise<boolean>
@@ -122,10 +127,12 @@ export type StructuredMobileSession = Omit<
     unresolvedFailureRows: ReadonlySet<string>
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
+    preWorkAgent: string | null
     harnessSwitch: MobileStructuredHarnessSwitch
   }
 
 export type MobileStructuredAgentSessionArgs = {
+  botChat?: boolean
   itemLink?: MobileSessionItemLink
   client: RpcClient | null
   /** The paired host the route opened: its query cache holds the chat's last model lists. */

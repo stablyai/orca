@@ -1,9 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
+  loadNoWslMoves,
+  seedRecordedWslMove
+} from '../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { markWslMovedChatRecordUnreadable } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
+  findDeletedStaleWorktreeMeta,
   removeStillStaleWorktreeMeta,
   type StaleWorktreeMetaCandidate,
   WORKTREE_META_GC_GRACE_MS
@@ -66,5 +74,38 @@ describe('removeStillStaleWorktreeMeta', () => {
       composeWorktreeHostIdentity('local', keptKey)
     ])
     expect(Object.keys(state.worktreeMetaByIdentity)).toEqual(['id-kept'])
+  })
+})
+
+describe('findDeletedStaleWorktreeMeta and moved WSL repos', () => {
+  const cleanups: (() => void)[] = []
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0).toReversed()) {
+      cleanup()
+    }
+    vi.restoreAllMocks()
+  })
+  // A row-less moved repo's checkout behind a drive unmapped since reads as a missing folder.
+  const missing = join(tmpdir(), `orca-gc-unmapped-${process.pid}-${Date.now()}`)
+  const orphanState = (repoId: string) => {
+    const state = getDefaultPersistedState('/home/test')
+    state.worktreeMeta[`${repoId}::${missing}`] = idleMeta()
+    return state
+  }
+
+  it('keeps a recorded moved repo row-less checkout metadata', async () => {
+    cleanups.push((await seedRecordedWslMove()).cleanup)
+
+    expect(await findDeletedStaleWorktreeMeta(orphanState('repo-1'), NOW)).toEqual([])
+    expect(await findDeletedStaleWorktreeMeta(orphanState('other'), NOW)).toHaveLength(1)
+  })
+
+  it('keeps row-less checkout metadata while the moved-chat record is unreadable', async () => {
+    cleanups.push(loadNoWslMoves())
+    expect(await findDeletedStaleWorktreeMeta(orphanState('other'), NOW)).toHaveLength(1)
+
+    markWslMovedChatRecordUnreadable()
+
+    expect(await findDeletedStaleWorktreeMeta(orphanState('other'), NOW)).toEqual([])
   })
 })

@@ -256,7 +256,7 @@ describe('restart-recovered worker fences after entry', () => {
     const reporter = resolveWorkerReporterIdentity(runtime, db, {
       from: STALE_HANDLE,
       authority: undefined,
-      hasSessionCaller: false,
+      sessionCaller: undefined,
       evidence: workerEnv().orchestrationCompatibilityEvidence
     })
 
@@ -275,7 +275,7 @@ describe('restart-recovered worker fences after entry', () => {
     const reporter = resolveWorkerReporterIdentity(runtime, db, {
       from: STALE_HANDLE,
       authority: undefined,
-      hasSessionCaller: false,
+      sessionCaller: undefined,
       evidence: workerEnv().orchestrationCompatibilityEvidence,
       candidateDispatchId: dispatchId
     })
@@ -297,7 +297,7 @@ describe('restart-recovered worker fences after entry', () => {
     const reporter = resolveWorkerReporterIdentity(runtime, db, {
       from: STALE_HANDLE,
       authority: undefined,
-      hasSessionCaller: false,
+      sessionCaller: undefined,
       evidence: workerEnv().orchestrationCompatibilityEvidence,
       candidateDispatchId: dispatchId
     })
@@ -311,7 +311,7 @@ describe('restart-recovered worker fences after entry', () => {
     const reporter = resolveWorkerReporterIdentity(runtime, db, {
       from: STALE_HANDLE,
       authority: undefined,
-      hasSessionCaller: false,
+      sessionCaller: undefined,
       evidence: workerEnv().orchestrationCompatibilityEvidence
     })
     expect(reporter.processIncarnation()).toBe(INCARNATION)
@@ -338,7 +338,7 @@ describe('restart-recovered worker fences after entry', () => {
     const reporter = resolveWorkerReporterIdentity(runtime, db, {
       from: STALE_HANDLE,
       authority: undefined,
-      hasSessionCaller: false,
+      sessionCaller: undefined,
       evidence: workerEnv().orchestrationCompatibilityEvidence
     })
     expect(reporter.processIncarnation()).toBe(INCARNATION)

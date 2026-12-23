@@ -52,6 +52,20 @@ function ends(overrides: Partial<RestartCutTurnEndsDeps> = {}) {
 }
 
 describe('restartCutTurnEnds', () => {
+  it('keeps the result of a recovery that finishes during the offer read', async () => {
+    let pending: Promise<boolean> | undefined = Promise.resolve(true)
+    const ended: (number | null)[] = []
+    const immediate = await ends({
+      startRetryResult: () => pending,
+      offeredCuts: async () => {
+        pending = undefined
+        return new Map([['chat-1', CUT]])
+      },
+      onDeferredEnd: (event) => ended.push(event.turnId)
+    })
+    expect([...immediate, ...ended]).toEqual([])
+  })
+
   it('ends a linked turn dismissed after another restart dropped its timer', async () => {
     const ended: string[] = []
     await ends({

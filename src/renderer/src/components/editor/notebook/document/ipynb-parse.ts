@@ -24,6 +24,10 @@ export type IpynbCell = {
 }
 
 export type ParsedIpynb = {
+  /** Mutations splice into this validated source using the raw index of each visible cell. */
+  readonly sourceText: string
+  readonly visibleIndices: readonly number[]
+  readonly nbformatMinor: number
   language: string
   cells: IpynbCell[]
 }
@@ -51,12 +55,33 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function concatIpynbMultilineString(value: unknown): string {
+/** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
+export function collapseCarriageReturns(text: string): string {
+  if (!text.includes('\r')) {
+    return text
+  }
+  // Why: the lookbehinds keep both passes linear; `^` with `m` would also restart after every U+2028/U+2029.
+  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
+}
+
+export function isVisibleIpynbCell(
+  value: unknown
+): value is Record<string, unknown> & { cell_type: IpynbCellKind } {
+  return (
+    isRecord(value) &&
+    (value.cell_type === 'markdown' || value.cell_type === 'raw' || value.cell_type === 'code')
+  )
+}
+
+function concatIpynbMultilineString(value: unknown, mode: 'text' | 'traceback' = 'text'): string {
   if (Array.isArray(value)) {
     let result = ''
     for (let i = 0; i < value.length; i += 1) {
       const item = String(value[i] ?? '')
-      result += i < value.length - 1 && !item.endsWith('\n') ? `${item}\n` : item
+      result += item
+      if (mode === 'traceback' && i < value.length - 1 && !item.endsWith('\n')) {
+        result += '\n'
+      }
     }
     return result.replace(/\r\n/g, '\n')
   }
@@ -120,7 +145,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: concatIpynbMultilineString(rawOutput.text)
+      text: collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
     }
   }
 
@@ -129,7 +154,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
       kind: 'error',
       name: typeof rawOutput.ename === 'string' ? rawOutput.ename : '',
       message: typeof rawOutput.evalue === 'string' ? rawOutput.evalue : '',
-      traceback: concatIpynbMultilineString(rawOutput.traceback)
+      traceback: concatIpynbMultilineString(rawOutput.traceback, 'traceback')
     }
   }
 
@@ -143,17 +168,10 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
 }
 
 function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null {
-  if (!isRecord(rawCell)) {
+  if (!isVisibleIpynbCell(rawCell)) {
     return null
   }
-  const kind =
-    rawCell.cell_type === 'markdown' || rawCell.cell_type === 'raw' || rawCell.cell_type === 'code'
-      ? rawCell.cell_type
-      : null
-  if (kind === null) {
-    return null
-  }
-
+  const kind = rawCell.cell_type
   const outputs = Array.isArray(rawCell.outputs)
     ? rawCell.outputs
         .map(parseIpynbOutput)
@@ -181,12 +199,21 @@ export function parseIpynb(content: string): ParsedIpynb {
   }
 
   const language = getPreferredLanguage(parsed)
-  const cells = parsed.cells
-    .map((cell) => parseCell(cell, language))
-    .filter((cell): cell is IpynbCell => cell !== null)
+  const cells: IpynbCell[] = []
+  const visibleIndices: number[] = []
+  for (const [index, value] of parsed.cells.entries()) {
+    const cell = parseCell(value, language)
+    if (cell) {
+      cells.push(cell)
+      visibleIndices.push(index)
+    }
+  }
 
   return {
     language,
-    cells
+    cells,
+    sourceText: content,
+    visibleIndices,
+    nbformatMinor: typeof parsed.nbformat_minor === 'number' ? parsed.nbformat_minor : 0
   }
 }

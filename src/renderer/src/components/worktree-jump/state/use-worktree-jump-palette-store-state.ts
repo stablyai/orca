@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
@@ -8,7 +8,8 @@ import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/liv
 import type { AppState } from '@/store/types'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
-import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import type { PaletteSettingsState } from './palette-settings-load'
+import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { dedupePaletteWorktrees } from '@/lib/workspace/search/palette-repo-resolution'
@@ -40,19 +41,30 @@ const NO_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
 const NO_WORKSPACES: Worktree[] = []
 const NO_UNIFIED_TABS: AppState['unifiedTabsByWorktree'] = {}
 const NO_BROWSER_PAGES: AppState['browserPagesByWorkspace'] = {}
+const NO_SETTINGS_SECTIONS: SettingsNavSection[] = []
 const NO_OPEN_FILES: AppState['openFiles'] = []
 
 export function useWorktreeJumpPaletteStoreState({
   visible,
   lingering,
-  resultsReady
+  includesSettings,
+  settingsState,
+  paintReady
 }: {
   visible: boolean
   lingering: boolean
+  includesSettings: boolean
+  settingsState: PaletteSettingsState
   /** False for the opening frame: result sources stay empty so the input paints first. */
-  resultsReady: boolean
+  paintReady: boolean
 }) {
-  useTranslation()
+  useUiLanguageRevision()
+  const settingsStatus = Array.isArray(settingsState) ? ('ready' as const) : settingsState
+  const settingsUnavailable = settingsStatus === 'failed' || settingsStatus === 'timed-out'
+  const waitingForSettings = includesSettings && settingsStatus !== 'ready' && !settingsUnavailable
+  // Retry keeps explicit fallback choices available while the default is still being ranked.
+  const resultsReady = paintReady && (!waitingForSettings || settingsStatus === 'retrying')
+
   // Freeze age labels for one palette session; live status dots own their clock separately.
   // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
   const paletteNowMs = useMemo(() => Date.now(), [visible])
@@ -194,8 +206,6 @@ export function useWorktreeJumpPaletteStoreState({
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
   const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
-  const settingsSections = useSettingsNavigationMetadata(undefined, resultsReady)
-
   return {
     visible,
     resultsReady,
@@ -267,7 +277,11 @@ export function useWorktreeJumpPaletteStoreState({
     openNewBrowserTabInActiveWorkspace,
     openNewMarkdownInActiveWorkspace,
     openNewTerminalTabInActiveWorkspace,
-    settingsSections,
+    settingsSections: Array.isArray(settingsState) ? settingsState : NO_SETTINGS_SECTIONS,
+    settingsStatus,
+    includesSettings,
+    waitingForSettings,
+    settingsUnavailable,
     statusInputsLingering: lingering
   }
 }

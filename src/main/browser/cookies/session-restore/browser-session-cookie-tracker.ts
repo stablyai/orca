@@ -1,9 +1,11 @@
 import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
+import type { SessionCookieSnapshotUnreadReason } from './browser-session-cookie-snapshot-file'
 import {
   liveCookieScopeKey,
   liveCookieSignature,
   noteScopeChange,
+  savedCookieLiveSignature,
   valueScopeChange,
   type ScopeChange
 } from './browser-session-cookie-scopes'
@@ -27,12 +29,15 @@ export type SessionCookieTracker = {
    * this launch writes over it only for a full clear (or removes it with the profile).
    */
   savedFile: 'same' | 'stale' | 'unread'
+  unreadReason: SessionCookieSnapshotUnreadReason | null
   /** Set once the one timer retry of a failed clear's rewrite has run: later saves write only real changes. */
   rewriteRetried: boolean
   /** Consecutive autonomous capture failures without a new cookie event. */
   captureFailures: number
   /** Set until the file has been read: a save before then would compare against nothing. */
   reading: boolean
+  /** Set when quit aborted a launch restore before its cookies were written into the live jar. */
+  restoreAborted: boolean
   /**
    * Saved cookies launch could not put back in the jar, by scope. A scope can hold several
    * partitioned twins, so each is kept as saved until an authorized CDP read shows that one live.
@@ -105,9 +110,11 @@ export function createSessionCookieTracker(
     saved: new Map(),
     alternates: [],
     savedFile: 'same',
+    unreadReason: null,
     rewriteRetried: false,
     captureFailures: 0,
     reading: false,
+    restoreAborted: false,
     unrestored: new Map(),
     fullRead: false,
     changedScopes: new Map(),
@@ -164,9 +171,13 @@ export function createSessionCookieTracker(
       // Even an insert matching the file counts: it may be a partitioned twin, which this event can't
       // show. A removal or an expiring cookie can hide a partition change, so only CDP can tell.
       // In a scope launch couldn't restore, the jar may hold another cookie: only CDP can tell.
-      const unrestored = tracker.unrestored.has(key)
+      const unrestored = tracker.unrestored.get(key)
+      // A retry can emit its insert before the write resolves. Projection still fences unconfirmed scopes.
+      const retryInsert =
+        tracker.reading &&
+        unrestored?.some((saved) => savedCookieLiveSignature(saved) === liveCookieSignature(cookie))
       const change: ScopeChange =
-        unrestored || removed || !cookie.session ? 'other' : valueScopeChange()
+        (unrestored && !retryInsert) || removed || !cookie.session ? 'other' : valueScopeChange()
       noteScopeChange(tracker.changedScopes, key, change)
       if (tracker.changedDuringSave) {
         noteScopeChange(tracker.changedDuringSave, key, change)
