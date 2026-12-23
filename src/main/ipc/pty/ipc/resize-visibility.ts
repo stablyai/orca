@@ -23,6 +23,7 @@ import {
 import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import {
   invalidateHiddenRendererPtyTail,
+  isExitedUnownedPty,
   revealHiddenRendererPty,
   updateHiddenRendererPtyClaim,
   type HiddenRendererPtyClaim
@@ -154,6 +155,14 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       !args.id ||
       !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
     ) {
+      return
+    }
+    if (!args.visible && isExitedUnownedPty(session, args.id)) {
+      // Panes release after the exit; syncing would recreate state here and in the daemon that nothing clears.
+      rendererVisibilityKnownPtys.delete(args.id)
+      visibleRendererPtys.delete(args.id)
+      visibleRendererPtySince.delete(args.id)
+      session.backgroundedDeliverySyncByPty.delete(args.id)
       return
     }
     // Preserve hidden-at-production origin through batching even if visibility changes before flush.
