@@ -29,7 +29,7 @@ export type NativeChatVisualImageCall = (params: {
 type ImagePage = Extract<AgentSessionReadVisualImageResult, { base64: string }>
 
 // Anything malformed proves nothing about the file.
-function isImagePage(value: unknown): value is ImagePage {
+export function isNativeChatVisualImagePage(value: unknown): value is ImagePage {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -116,7 +116,7 @@ async function readImage(
       }
       continue
     }
-    if (!isImagePage(first) || first.offset !== 0) {
+    if (!isNativeChatVisualImagePage(first) || first.offset !== 0) {
       return { read: UNAVAILABLE, spent }
     }
     if (first.sizeBytes > maxBytes) {
@@ -133,10 +133,10 @@ async function readImage(
       if (next === 'unreachable') {
         return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
       }
-      spent += isImagePage(next) ? decodedLength(next.base64) : 0
+      spent += isNativeChatVisualImagePage(next) ? decodedLength(next.base64) : 0
       // The file changed between pages: start over once.
       if (
-        !isImagePage(next) ||
+        !isNativeChatVisualImagePage(next) ||
         next.revision !== first.revision ||
         next.offset !== offset ||
         !next.base64
@@ -255,4 +255,16 @@ export async function readNativeChatVisualImages(args: {
     revisions.push(read.ok ? read.revision.slice(0, 12) : read.reason)
   }
   return { reads, revision: revisions.join('.'), hasRetryableFailure }
+}
+
+/** What a placeholder says for each image that can't be shown. */
+export function visualImageLabels(
+  translate: (key: string, fallback: string) => string
+): NativeChatVisualImageLabels {
+  return {
+    not_found: translate('components.native-chat.visualImageNotFound', 'Image not found'),
+    not_an_image: translate('components.native-chat.visualImageNotAnImage', 'Not an image file'),
+    too_large: translate('components.native-chat.visualImageTooLarge', 'Image too large'),
+    unavailable: translate('components.native-chat.visualImageUnavailable', 'Image unavailable')
+  }
 }

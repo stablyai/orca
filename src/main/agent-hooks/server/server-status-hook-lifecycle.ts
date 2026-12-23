@@ -94,6 +94,25 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return Boolean(row && row.connectionId === null && row.agentPresence?.process)
   }
 
+  /** A moved pane's mod keeps posting its launch pane key, so aliases of these panes count too. A view
+   *  counts only while its session is the pane's live Claude; with hooks off it can't change, so none do. */
+  claudeSubagentInView(paneKeys: Iterable<string>): boolean {
+    const views = this.claudeAgentViews.subagentViewSessions
+    if (!this.statusHooksEnabled || views.size === 0) {
+      return false
+    }
+    const stable = new Set([...paneKeys].map((key) => this.resolvePaneKeyAlias(key)))
+    for (const [viewKey, sessionId] of views) {
+      if (
+        stable.has(this.resolvePaneKeyAlias(viewKey)) &&
+        this.claudeAgentViews.isLive(viewKey, sessionId)
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** Whether the pane's agent can take typed input now: its process runs and isn't stopped by job
    *  control (Ctrl-Z, then another program in front). A silent idle mod proves neither. */
   async agentAcceptsInput(paneKey: string): Promise<boolean> {
@@ -149,8 +168,19 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return committed
   }
 
-  setStatusHooksEnabled(enabled: boolean): void {
+  setStatusHooksEnabled(
+    enabled: boolean,
+    allowLocalHook?: typeof this.allowLocalHook,
+    firstLocalHook?: typeof this.firstLocalHook
+  ): void {
+    const filterChanged = this.allowLocalHook !== allowLocalHook
+    this.allowLocalHook = allowLocalHook
+    this.firstLocalHook = firstLocalHook
     if (enabled === this.statusHooksEnabled) {
+      if (enabled && this.server && filterChanged) {
+        this.activateClaudeHelperObservations()
+        this.startOpenCodeBinderLoop()
+      }
       return
     }
     this.claudeContinuations.requests.clear()

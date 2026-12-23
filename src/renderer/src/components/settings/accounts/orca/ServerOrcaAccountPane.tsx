@@ -2,7 +2,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-host-orca-account'
 import { useHostBots } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { BotHostSignInControl } from '../../../bots/BotConnectorsHostNotice'
 import { useBotHostLabel } from '../../../bots/use-bot-host-label'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -28,12 +28,10 @@ export function ServerOrcaAccountPane({
   const host =
     useBotHostLabel(hostId) ??
     t('components.settings.notifications.server.fallbackHost', 'this server')
-  const isWslHost = useAppStore((s) =>
-    s.runtimeEnvironments.some(
-      (env) => env.id === environmentId && isWslHostRuntimeEnvironment(env)
-    )
+  const isWslHost = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    runtimeEnvironments.some((env) => env.id === environmentId && isWslHostRuntimeEnvironment(env))
   )
-  const wslState = useAppStore((s) => s.wslHostStatuses[environmentId]?.state)
+  const wslState = useAppStoreEntry('wslHostStatuses', environmentId, (entry) => entry?.state)
   const wslReady = wslState === 'ready'
   const wslConnecting = wslState === 'connecting' || wslState === 'reconnecting'
   // E9: never wake a stopped WSL distro just to inspect its account status or bots.
@@ -76,11 +74,7 @@ export function ServerOrcaAccountPane({
     (account?.state === 'signed-out' || account?.state === 'reconnect-required')
   return (
     <div className="space-y-6">
-      <OrcaAccountHeader
-        name={canRead ? account?.displayName : undefined}
-        connected={canRead && account?.state === 'signed-in'}
-        line={line}
-      >
+      <OrcaAccountHeader name={canRead ? account?.displayName : undefined} line={line}>
         {canSignIn && (hasBots || isWslHost) ? (
           <BotHostSignInControl
             hostId={hostId}
