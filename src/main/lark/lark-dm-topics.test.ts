@@ -230,12 +230,11 @@ describe('Lark direct message topics', () => {
         await held
         return getMessage.apply(this, args)
       })
-    const first = w.push('om_1', 'Do not send yet', 'bug')
+    await w.push('om_1', 'Do not send yet', 'bug')
     await vi.waitFor(() => expect(spy).toHaveBeenCalled())
-    const second = w.push('om_2', 'Send the summary', 'bug')
-    await new Promise((resolve) => setTimeout(resolve, 60))
+    // Acknowledged only once it was handed on, so it is under way while the first is still held.
+    await w.push('om_2', 'Send the summary', 'bug')
     release()
-    await Promise.all([first, second])
     await vi.waitFor(() => expect(w.fake.turns).toHaveLength(2))
     expect(w.fake.turns.map((t) => [t.kind, t.deliveryId, t.asker?.context?.length])).toEqual([
       ['start', 'om_1', 1],
