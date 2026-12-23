@@ -22,7 +22,7 @@ import {
 import { removeSymlinkOrJunction } from '../runtime/workspaces/task-folder/task-folder-symlink'
 
 type TaskFolderArgs = Parameters<typeof maybeMaterializePlainFolderTaskFolder>[0]
-type MaterializedTaskFolder = Awaited<ReturnType<typeof materializeCompanionMembersForWorktree>>
+type MaterializedTaskFolder = Awaited<ReturnType<typeof maybeMaterializePlainFolderTaskFolder>>
 type CompanionStore = Parameters<typeof cleanupStoredWorktreeCompanions>[0] & object
 
 /** A copy a workspace create just made: its workspace folder, and a way to remove it again. */
@@ -71,13 +71,15 @@ async function materializeCopyCompanions(
   const anchorLink = path.join(taskRootPath, plan.anchor.segment)
   try {
     await fs.symlink(worktreePath, anchorLink, process.platform === 'win32' ? 'junction' : 'dir')
-    return await materializeCompanionMembersForWorktree({
+    const { staleBaseWarning, ...companions } = await materializeCompanionMembersForWorktree({
       plan,
       taskRootPath,
       anchorCheckoutPath: worktreePath,
       branchName,
       memberBaseBranches: args.memberBaseBranches
     })
+    // Why: upstream's folder create reads the TaskFolder's notice as `warning`.
+    return { ...companions, ...(staleBaseWarning ? { warning: staleBaseWarning } : {}) }
   } catch (error) {
     await removeSymlinkOrJunction(anchorLink).catch(() => undefined)
     await fs.rmdir(taskRootPath).catch(() => undefined)
