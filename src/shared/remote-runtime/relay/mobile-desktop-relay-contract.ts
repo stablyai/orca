@@ -6,6 +6,7 @@ import {
 import { DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY } from '../pairing/delegated-phone-server-offer-contract'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../sidebar-list/feed/sidebar-inputs-switch'
 
+// Only redeem link setup and queue refusals. Dispatch and peer checks keep their own errors.
 export const RELAY_REQUEST_NOT_FORWARDED = 'relay_not_forwarded'
 
 // Send executionHost only after capability negotiation: older desktops ignore it and would execute locally.

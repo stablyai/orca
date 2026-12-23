@@ -108,9 +108,7 @@ export class MobileDesktopRelay {
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
-    const pending = redeem ? link.pendingRedemptions : undefined
-    pending?.add(request.id)
-    link.replies.noteForwarded(request.id, {
+    const redemption = link.replies.noteForwarded(request.id, {
       method: request.method,
       browserScreencast:
         request.method === 'status.get'
@@ -159,9 +157,6 @@ export class MobileDesktopRelay {
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
           })
           if (preflightFrame === null || !this.isCurrent(link) || pendingGeneration?.canceled) {
-            if (pending && this.isCurrent(link)) {
-              pending.delete(request.id)
-            }
             return this.binaryLanes.release(link, request.id)
           }
           outgoing = preflightFrame
@@ -172,8 +167,8 @@ export class MobileDesktopRelay {
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
-        } else {
-          pending?.delete(request.id)
+        } else if (redemption) {
+          redemption.forwarded = true
         }
       },
       () => {}
