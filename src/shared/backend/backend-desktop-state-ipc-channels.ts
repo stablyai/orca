@@ -58,5 +58,6 @@ export const BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS = [
 
 export const BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS = [
   'settings:changed',
+  'settings:file-status-changed',
   'ui:stateChanged'
 ] as const

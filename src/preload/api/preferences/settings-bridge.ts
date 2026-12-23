@@ -54,6 +54,9 @@ export const settingsApi = {
   getFileStatus: (args?: { create?: boolean }): Promise<SettingsFileStatus | null> =>
     ipcRenderer.invoke('settings:file-status', args),
 
+  onFileStatusChanged: (callback: () => void): (() => void) =>
+    subscribeToIpc('settings:file-status-changed', () => callback()),
+
   listFonts: (): Promise<string[]> => ipcRenderer.invoke('settings:listFonts'),
 
   previewGhosttyImport: (

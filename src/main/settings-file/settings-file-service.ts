@@ -45,6 +45,7 @@ export type SettingsFileAppliedListener = (change: {
 export class SettingsFileService {
   private readonly defaults = getDefaultSettings(homedir())
   private readonly appliedListeners = new Set<SettingsFileAppliedListener>()
+  private readonly statusListeners = new Set<() => void>()
   private values: SettingsFileValues | null = null
   private lastText: string | null = null
   private status: Omit<SettingsFileStatus, 'path' | 'pendingCount'> = {
@@ -96,9 +97,11 @@ export class SettingsFileService {
     this.saveState({ ...this.readState(), paused: true })
   }
 
-  startWatching(): void {
+  /** Resolves once later edits are noticed; the caller then reads what changed before that. */
+  async startWatching(): Promise<void> {
     if (!this.closed) {
       this.watch ??= watchSettingsFile(this.path, () => void this.refresh())
+      await this.watch.ready
     }
   }
 
@@ -144,6 +147,11 @@ export class SettingsFileService {
     return () => this.appliedListeners.delete(listener)
   }
 
+  onStatusChanged(listener: () => void): () => void {
+    this.statusListeners.add(listener)
+    return () => this.statusListeners.delete(listener)
+  }
+
   async close(): Promise<void> {
     if (this.closed) {
       return
@@ -154,8 +162,27 @@ export class SettingsFileService {
     await this.queue
   }
 
+  private notifyStatusChanged(): void {
+    for (const listener of this.statusListeners) {
+      try {
+        listener()
+      } catch (error) {
+        console.error('[settings-file] A status listener failed:', error)
+      }
+    }
+  }
+
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(task)
+    const run = this.queue.then(async () => {
+      const before = this.getStatus()
+      try {
+        return await task()
+      } finally {
+        if (!isDeepStrictEqual(before, this.getStatus())) {
+          this.notifyStatusChanged()
+        }
+      }
+    })
     this.queue = run.catch(() => undefined)
     return run
   }

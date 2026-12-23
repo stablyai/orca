@@ -27,3 +27,10 @@ export function onSettingsFileApplied(
     )
   })
 }
+
+export function onSettingsFileStatusChanged(
+  store: Store,
+  listener: () => void
+): (() => void) | undefined {
+  return settingsFileFor(store)?.onStatusChanged(listener)
+}

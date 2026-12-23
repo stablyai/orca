@@ -20,6 +20,7 @@ import {
   testState
 } from '../persistence/persistence-test-harness'
 import type { Store } from '../persistence/loading-store/store'
+import type { StoreRuntimeState } from '../persistence/loading-store/store-runtime-state'
 import { SettingsFileService } from './settings-file-service'
 import { closeSettingsFile, startSettingsFile } from './settings-file-startup'
 
@@ -198,6 +199,50 @@ describe('settings.json', () => {
     writeFileSync(path, '{"terminalFontSize": 18}')
     await service.refresh()
     expect(fileValues()).toEqual({ terminalFontSize: 18, theme: 'dark' })
+  })
+
+  it('lets a later outside edit win once a repaired file is readable but not writable', async () => {
+    writeFileSync(path, '{"terminalFontSize": oops')
+    const { store, service } = await launch()
+    store.updateSettings({ terminalFontSize: 25 })
+    writeFileSync(path, '{"terminalFontSize": 18}')
+    chmodSync(path, 0o444)
+    await service.refresh()
+    expect(store.getSettings().terminalFontSize).toBe(25)
+
+    chmodSync(path, 0o644)
+    writeFileSync(path, '{"terminalFontSize": 16}')
+    chmodSync(path, 0o444)
+    await service.refresh()
+
+    expect(store.getSettings().terminalFontSize).toBe(16)
+    chmodSync(path, 0o644)
+  })
+
+  it('takes a change back out of the file when saving it to the profile fails', async () => {
+    writeFileSync(path, '{"terminalFontSize": 12}')
+    const { store, service } = await launch()
+    let failSave!: (error: Error) => void
+    const runtime: StoreRuntimeState = Reflect.get(store, 'runtime')
+    vi.spyOn(runtime, 'runDurableMutation').mockImplementationOnce(async (mutate) => {
+      const { rollback } = mutate()
+      await new Promise<void>((_resolve, reject) => (failSave = reject)).catch((error) => {
+        rollback?.()
+        throw error
+      })
+      throw new Error('unreachable')
+    })
+    const saving = store.updateSettingsAndFlush({ terminalFontSize: 20 })
+    await service.flush()
+    expect(fileValues()).toEqual({ terminalFontSize: 20 })
+
+    failSave(new Error('disk full'))
+    await expect(saving).rejects.toThrow('disk full')
+    await Promise.resolve()
+    await service.flush()
+
+    expect(store.getSettings().terminalFontSize).toBe(12)
+    expect(fileValues()).toEqual({ terminalFontSize: 12 })
   })
 
   it('writes a change on the next launch when Orca stopped before saving the file', async () => {

@@ -49,9 +49,9 @@ export async function startSettingsFile(
   // A stalled network home folder must not hold the first window; the file still applies later.
   await withTimeout(started, START_TIMEOUT_MS, undefined)
   setTimeout(() => {
-    service.startWatching()
     void service
-      .refresh()
+      .startWatching()
+      .then(() => service.refresh())
       .then(() => reportSettingsFile(service.getStatus()))
       .catch(() => {})
   }, WATCH_DELAY_MS).unref?.()

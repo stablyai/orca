@@ -1,3 +1,4 @@
+import { notifySettingsApplied, type SettingsAppliedListener } from './settings-applied-listeners'
 import { flushProfileSettings, type SettingsFlushOptions } from './settings-flush'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
@@ -91,10 +92,9 @@ export class ProfilePreferences {
     return () => listeners.delete(listener)
   }
 
-  /** Runs inside every settings write, including those that notify nobody, before its save. */
-  onSettingsApplied(
-    listener: (previous: GlobalSettings, next: GlobalSettings) => void
-  ): () => void {
+  /** Runs inside every settings write, including those that notify nobody, before its save, and
+   *  again when a failed save takes the change back. */
+  onSettingsApplied(listener: SettingsAppliedListener): () => void {
     const listeners = this[profilePreferencesContext].runtime.settingsAppliedListeners
     listeners.add(listener)
     return () => listeners.delete(listener)
@@ -128,15 +128,7 @@ export class ProfilePreferences {
       updates,
       options
     )
-    if (runtime.state.settings !== previous) {
-      for (const listener of runtime.settingsAppliedListeners) {
-        try {
-          listener(previous, runtime.state.settings)
-        } catch (error) {
-          console.error('[persistence] A settings listener failed:', error)
-        }
-      }
-    }
+    notifySettingsApplied(runtime, previous)
     return runtime.state.settings
   }
 

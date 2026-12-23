@@ -23,6 +23,7 @@ import {
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
 import {
   onSettingsFileApplied,
+  onSettingsFileStatusChanged,
   readSettingsFileStatus
 } from '../../settings-file/settings-file-ipc'
 import { settingsFileFor } from '../../settings-file/settings-file-startup'
@@ -201,6 +202,13 @@ export function registerSettingsHandlers(
     }
     const { applySettingsUpdateSideEffects } = await import('./settings-update-side-effects')
     await applySettingsUpdateSideEffects({ store, sanitizedArgs: updates, before, result })
+  })
+  onSettingsFileStatusChanged(store, () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('settings:file-status-changed')
+      }
+    }
   })
   const settingsFile = settingsFileFor(store)
   if (settingsFile) {

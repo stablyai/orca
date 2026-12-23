@@ -7,12 +7,12 @@ import {
 
 const RETRY_MS = 60_000
 
-export type SettingsFileWatch = { close: () => void }
+/** After `ready`, a read misses no later change. */
+export type SettingsFileWatch = { close: () => void; ready: Promise<void> }
 
 /** Watches the folders holding the file and its link target, so replacing either is noticed. */
 export function watchSettingsFile(path: string, onChange: () => void): SettingsFileWatch {
   let closed = false
-  let linkWatch: DirectoryEntryWatch | null = null
   let targetWatch: DirectoryEntryWatch | null = null
   let watchedTarget: string | null = null
   const retries = new Set<ReturnType<typeof setTimeout>>()
@@ -38,31 +38,32 @@ export function watchSettingsFile(path: string, onChange: () => void): SettingsF
     targetWatch = null
     watchedTarget = target
     if (target !== null && target !== path) {
-      targetWatch = watchDirectoryEntries(dirname(target), [basename(target)], onChange, () => {
+      targetWatch = watchDirectoryEntries(dirname(target), [basename(target)], changed, () => {
         watchedTarget = null
         retry(() => void followTarget())
       })
+      await targetWatch.ready
     }
   }
 
-  const watchLink = (): void => {
-    linkWatch = watchDirectoryEntries(
-      dirname(path),
-      [basename(path)],
-      () => {
-        void followTarget().then(onChange)
-      },
-      () => retry(watchLink)
-    )
+  // Either file can become a link to somewhere else.
+  function changed(): void {
+    void followTarget().then(onChange)
   }
 
-  watchLink()
-  void followTarget()
+  const watchLink = (): DirectoryEntryWatch =>
+    watchDirectoryEntries(dirname(path), [basename(path)], changed, () =>
+      retry(() => (linkWatch = watchLink()))
+    )
+
+  let linkWatch = watchLink()
+  const ready = Promise.all([linkWatch.ready, followTarget()]).then(() => {})
   return {
+    ready,
     close: () => {
       closed = true
       retries.forEach(clearTimeout)
-      linkWatch?.close()
+      linkWatch.close()
       targetWatch?.close()
     }
   }

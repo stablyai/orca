@@ -38,6 +38,7 @@ export type SettingsApi = {
   listFonts: () => Promise<string[]>
   /** Desktop only: rereads settings.json. `create` makes the file when there is none. */
   getFileStatus?: (args?: { create?: boolean }) => Promise<SettingsFileStatus | null>
+  onFileStatusChanged?: (callback: () => void) => () => void
   previewGhosttyImport: (
     source?: TerminalConfigImportSource
   ) => Promise<TerminalConfigImportPreview>

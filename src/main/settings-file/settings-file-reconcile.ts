@@ -49,7 +49,8 @@ export function reconcileSettingsFile(args: {
   for (const key of PORTABLE_SETTING_KEYS) {
     const waiting = Object.hasOwn(state.pending, key) ? state.pending[key] : undefined
     if (waiting && fileUnchangedSince(waiting, values, key)) {
-      pending[key] = waiting
+      // Once the file is readable its value is known, so a later edit to it can win.
+      pending[key] = baseFor(values, key)
       continue
     }
     if (values.has(key)) {

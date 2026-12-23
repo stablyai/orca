@@ -122,9 +122,11 @@ export function SettingsFileSetting(): React.JSX.Element | null {
     }
     read()
     window.addEventListener('focus', read)
+    const unsubscribe = window.api.settings.onFileStatusChanged?.(read)
     return () => {
       current = false
       window.removeEventListener('focus', read)
+      unsubscribe?.()
     }
   }, [settings])
 
