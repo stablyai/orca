@@ -33,6 +33,7 @@ export async function recordRawRoutes(
         pending?.add(pattern)
       }
     } else if (action === 'route' && pattern) {
+      owed.delete(pattern)
       pending?.delete(pattern)
       installed.add(pattern)
     } else if (action === 'unroute') {
