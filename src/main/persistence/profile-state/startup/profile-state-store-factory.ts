@@ -38,6 +38,7 @@ export function createProfileStateStore(
       ...prepared,
       store: new Store({
         dataFile: options.dataFile,
+        profileStateLocation: { databaseFile: options.databaseFile, profileId: options.profileId },
         storageAuthority: options.storageAuthority,
         profileStateAuthority: initialState.authority,
         initialAuthorityState: initialState

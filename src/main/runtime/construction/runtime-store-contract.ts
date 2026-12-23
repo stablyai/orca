@@ -152,6 +152,7 @@ export type RuntimeStore = {
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
+    runtimePairingHttpsOnly?: GlobalSettings['runtimePairingHttpsOnly']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
     nativeChatAutoName?: GlobalSettings['nativeChatAutoName']
     antigravityChatNaming?: GlobalSettings['antigravityChatNaming']
@@ -301,7 +302,5 @@ export type RuntimeStore = {
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
-  updateSettingsAndFlush?: Store['updateSettingsAndFlush']
-  isWritesFrozen?: Store['isWritesFrozen']
-  onSettingsChanged?: Store['onSettingsChanged']
-}
+  getSettledRuntimePairingHttpsOnly?: Store['getSettledRuntimePairingHttpsOnly']
+} & Partial<Pick<Store, 'updateSettingsAndFlush' | 'isWritesFrozen' | 'onSettingsChanged'>>

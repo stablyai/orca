@@ -26,7 +26,11 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
-import { recordSwitchWrites, type SwitchWrites } from './settings-flush-rollback'
+import {
+  recordSwitchWrites,
+  settledRuntimePairingHttpsOnly,
+  type SwitchWrites
+} from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 type ProfilePreferencesRuntime = Pick<
@@ -40,6 +44,7 @@ type ProfilePreferencesRuntime = Pick<
   | 'githubCachePersistTimer'
   | 'githubCacheRetryDelayMs'
   | 'githubCacheWriteListeners'
+  | 'profileStateLocation'
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
   | 'writesFrozen'
@@ -78,6 +83,10 @@ export class ProfilePreferences {
     return committedHooks
       ? { ...runtime.state.settings, ...committedHooks }
       : runtime.state.settings
+  }
+
+  getSettledRuntimePairingHttpsOnly(): GlobalSettings['runtimePairingHttpsOnly'] {
+    return settledRuntimePairingHttpsOnly(this[profilePreferencesContext].runtime)
   }
 
   onSettingsChanged(

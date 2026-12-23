@@ -20,6 +20,14 @@ import type {
   RelayRevokeOutboxItem
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { PairingOfferUnavailableReason } from '../../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+import {
+  hasRawControlCharacters,
+  isBrowserLinkAllowedForUrl,
+  isRuntimePairingHttpsOnlyEnabled,
+  isWellFormedText,
+  type BrowserLinkUnavailableReason
+} from '../../../../shared/remote-runtime/pairing/browser-link-https-policy'
+import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export const DEFAULT_WS_PORT = 6768
 
@@ -166,14 +174,91 @@ export type MobilePairingConnectionContext = Readonly<{
 
 // Keepalive counts as traffic at both ends so long polls survive 30s/60s idle limits (design §3.1).
 
-export function createWebClientUrl(endpoint: string, pairingUrl: string): string {
-  const url = new URL(endpoint)
-  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+// Total by design: unsupported schemes and malformed endpoints reject as null instead
+// of throwing or being coerced to http, so direct callers cannot mint a downgraded link.
+export function createWebClientUrl(endpoint: string, pairingUrl: string): string | null {
+  if (
+    hasRawControlCharacters(endpoint) ||
+    !isWellFormedText(endpoint) ||
+    !isWellFormedText(pairingUrl)
+  ) {
+    return null
+  }
+  let url: URL
+  try {
+    url = new URL(endpoint)
+  } catch {
+    return null
+  }
+  if (!url.hostname || url.username || url.password || url.hash || url.port === '0') {
+    return null
+  }
+  if (url.protocol === 'wss:' || url.protocol === 'https:') {
+    url.protocol = 'https:'
+  } else if (url.protocol === 'ws:' || url.protocol === 'http:') {
+    url.protocol = 'http:'
+  } else {
+    return null
+  }
   url.pathname = webClientPathForEndpoint(url.pathname)
   url.search = ''
   // Credential-bearing pairing fragments stay out of proxy logs and Referer headers.
-  url.hash = `pairing=${encodeURIComponent(pairingUrl)}`
+  try {
+    url.hash = `pairing=${encodeURIComponent(pairingUrl)}`
+  } catch {
+    return null
+  }
   return url.toString()
+}
+
+export function readPersistedRuntimePairingHttpsOnly(
+  runtime: Pick<OrcaRuntimeService, 'requireStore'>
+): boolean | 'unreadable' {
+  try {
+    const store = runtime.requireStore()
+    return isRuntimePairingHttpsOnlyEnabled(
+      store.getSettledRuntimePairingHttpsOnly
+        ? store.getSettledRuntimePairingHttpsOnly()
+        : store.getSettings().runtimePairingHttpsOnly
+    )
+  } catch {
+    // Fail closed: an unknown policy must not release a plain-HTTP link.
+    return 'unreadable'
+  }
+}
+
+export function resolveRuntimeBrowserLink(args: {
+  endpoint: string
+  pairingUrl: string
+  scope: DeviceScope
+  httpsOnly: boolean | 'unreadable'
+  webClientRoot?: string
+}): { webClientUrl: string | null; browserLinkUnavailableReason?: BrowserLinkUnavailableReason } {
+  if (!args.webClientRoot || args.scope !== 'runtime') {
+    return { webClientUrl: null }
+  }
+  const webClientUrl = createWebClientUrl(args.endpoint, args.pairingUrl)
+  if (!webClientUrl) {
+    return { webClientUrl: null }
+  }
+  if (!isBrowserLinkAllowedForUrl(webClientUrl, args.httpsOnly !== false)) {
+    return {
+      webClientUrl: null,
+      browserLinkUnavailableReason:
+        args.httpsOnly === 'unreadable' ? 'https_only_unreadable' : 'https_only_required'
+    }
+  }
+  return { webClientUrl }
+}
+
+export type CreatedPairingOffer = {
+  available: true
+  pairingUrl: string
+  endpoint: string
+  deviceId: string
+  webClientUrl: string | null
+  browserLinkUnavailableReason?: BrowserLinkUnavailableReason
+  offerExpiresAt: number | null
 }
 
 export function webClientPathForEndpoint(pathname: string): string {

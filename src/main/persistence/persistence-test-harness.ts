@@ -44,6 +44,10 @@ export function createSqliteTestStore(
     const store = new StoreConstructor({
       ...options,
       dataFile: path,
+      profileStateLocation: options.profileStateLocation ?? {
+        databaseFile,
+        profileId: 'persistence-test'
+      },
       profileStateAuthority: authority
     })
     stores.add(store)

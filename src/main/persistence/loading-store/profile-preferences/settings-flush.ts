@@ -1,8 +1,12 @@
+import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ProfilePreferences, ProfilePreferencesContext } from './profile-preferences'
 import { notifySettingsApplied } from './settings-applied-listeners'
 import {
   createSettingsFlushRollback,
+  httpsOnlyWriteFor,
+  reconcileHttpsOnlyAfterIndeterminate,
+  runDurableSettingsWrite,
   shouldRollbackSettingsOnIndeterminate
 } from './settings-flush-rollback'
 
@@ -34,55 +38,68 @@ export async function flushProfileSettings(
       }
     }
   }
-  await runtime.runDurableMutation(() => {
-    const previous = runtime.state.settings
-    if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-      return { value: undefined, persist: false }
-    }
-    if (options.deriveUpdates) {
-      updates = { ...updates, ...options.deriveUpdates(previous) }
-    }
-    const next = owner.updateSettings(updates)
-    // Launches and startup can read settings while a durable save is still tentative.
-    if (
-      updates.agentHookAdmission?.version === 3 ||
-      (previous.agentHookAdmission?.version === 3 && 'disabledTuiAgents' in updates)
-    ) {
-      context.committedHooks = {
-        agentHookAdmission: previous.agentHookAdmission,
-        agentStatusHooksEnabled: previous.agentStatusHooksEnabled,
-        disabledTuiAgents: previous.disabledTuiAgents
+  let httpsOnlyWrite: ReturnType<typeof httpsOnlyWriteFor> | undefined
+  try {
+    await runDurableSettingsWrite(runtime, updates, () => {
+      const previous = runtime.state.settings
+      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
+        return { value: undefined, persist: false }
       }
-    }
-    const previousEntries = new Map(Object.entries(previous))
-    const updateKeys = new Set(Object.keys(updates))
-    changed = Object.entries(next).filter(
-      ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-    )
-    const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
-    // Never let a later unrelated flush persist an unconfirmed choice.
-    return {
-      value: undefined,
-      writtenHostIds: [],
-      rollback: () => {
-        context.committedHooks = undefined
-        const tentative = runtime.state.settings
-        rollback()
-        // After the failed save has unwound: a listener may write settings itself.
-        queueMicrotask(() => notifySettingsApplied(runtime, tentative))
-        // A later matching edit looked unchanged against the tentative settings.
-        if (enablingRail) {
-          try {
-            publishLiveChanges()
-          } catch (error) {
-            console.error('[preferences] Settings rollback listener failed:', error)
-          }
+      if (options.deriveUpdates) {
+        updates = { ...updates, ...options.deriveUpdates(previous) }
+      }
+      const next = owner.updateSettings(updates)
+      if ('runtimePairingHttpsOnly' in updates) {
+        httpsOnlyWrite = httpsOnlyWriteFor(previous, next)
+      }
+      // Launches and startup can read settings while a durable save is still tentative.
+      if (
+        updates.agentHookAdmission?.version === 3 ||
+        (previous.agentHookAdmission?.version === 3 && 'disabledTuiAgents' in updates)
+      ) {
+        context.committedHooks = {
+          agentHookAdmission: previous.agentHookAdmission,
+          agentStatusHooksEnabled: previous.agentStatusHooksEnabled,
+          disabledTuiAgents: previous.disabledTuiAgents
         }
-      },
-      rollbackOnIndeterminate:
-        !!context.committedHooks || shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
+      }
+      const previousEntries = new Map(Object.entries(previous))
+      const updateKeys = new Set(Object.keys(updates))
+      changed = Object.entries(next).filter(
+        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
+      )
+      const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
+      // Never let a later unrelated flush persist an unconfirmed choice.
+      return {
+        value: undefined,
+        writtenHostIds: [],
+        rollback: () => {
+          context.committedHooks = undefined
+          const tentative = runtime.state.settings
+          rollback()
+          // After the failed save has unwound: a listener may write settings itself.
+          queueMicrotask(() => notifySettingsApplied(runtime, tentative))
+          // A later matching edit looked unchanged against the tentative settings.
+          if (enablingRail) {
+            try {
+              publishLiveChanges()
+            } catch (error) {
+              console.error('[preferences] Settings rollback listener failed:', error)
+            }
+          }
+        },
+        rollbackOnIndeterminate:
+          !!context.committedHooks || shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
+      }
+    })
+  } catch (error) {
+    if (httpsOnlyWrite && profileStateWriterFailureOutcome(error) === 'indeterminate') {
+      await reconcileHttpsOnlyAfterIndeterminate(runtime, httpsOnlyWrite, (value) =>
+        notifySettingsChanged({ runtimePairingHttpsOnly: value })
+      )
     }
-  })
+    throw error
+  }
   context.committedHooks = undefined
   options.onCommitted?.()
   publishLiveChanges(options.originWebContentsId)

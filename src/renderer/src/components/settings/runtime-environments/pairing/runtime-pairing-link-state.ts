@@ -1,4 +1,8 @@
 import type { RuntimePairingReach } from '../../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import {
+  isBrowserLinkAllowedForUrl,
+  type BrowserLinkUnavailableReason
+} from '../../../../../../shared/remote-runtime/pairing/browser-link-https-policy'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 export const RUNTIME_PAIRING_LOOPBACK_ADDRESS = '127.0.0.1'
@@ -62,6 +66,7 @@ export const runtimePairingLinkCache: {
   generatedAddress: string | null
   runtimePairingUrl: string | null
   webClientUrl: string | null
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
   runtimePairingDeviceId: string | null
   grantStatus: 'unknown' | 'unused' | 'used' | 'removed'
   expiresAt: number | null
@@ -72,6 +77,7 @@ export const runtimePairingLinkCache: {
   generatedAddress: null,
   runtimePairingUrl: null,
   webClientUrl: null,
+  browserLinkUnavailableReason: null,
   runtimePairingDeviceId: null,
   grantStatus: 'unknown',
   expiresAt: null
@@ -80,21 +86,61 @@ export const runtimePairingLinkCache: {
 export function clearGeneratedRuntimePairingLink(): void {
   runtimePairingLinkCache.runtimePairingUrl = null
   runtimePairingLinkCache.webClientUrl = null
+  runtimePairingLinkCache.browserLinkUnavailableReason = null
   runtimePairingLinkCache.runtimePairingDeviceId = null
   runtimePairingLinkCache.grantStatus = 'unknown'
   runtimePairingLinkCache.generatedAddress = null
   runtimePairingLinkCache.expiresAt = null
 }
 
+// Cached or late-arriving links minted before the toggle flipped must not stay copyable.
+export function resolveVisibleBrowserLink(args: {
+  webClientUrl: string | null
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+  httpsOnly: boolean
+}): {
+  webClientUrl: string | null
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+} {
+  if (!args.webClientUrl || !args.httpsOnly) {
+    return {
+      webClientUrl: args.webClientUrl,
+      browserLinkUnavailableReason: args.browserLinkUnavailableReason
+    }
+  }
+  return isBrowserLinkAllowedForUrl(args.webClientUrl, true)
+    ? {
+        webClientUrl: args.webClientUrl,
+        browserLinkUnavailableReason: args.browserLinkUnavailableReason
+      }
+    : { webClientUrl: null, browserLinkUnavailableReason: 'https_only_required' }
+}
+
+// A mint-time withholding reason outlives the toggle: guidance must not demand HTTPS once it is off.
+export function resolveBrowserLinkUnavailableGuidance(args: {
+  browserLinkUnavailableReason: BrowserLinkUnavailableReason | null
+  httpsOnly: boolean
+}): 'https_only_required' | 'https_only_unreadable' | 'https_only_disabled' | 'unavailable' {
+  if (args.browserLinkUnavailableReason === 'https_only_unreadable') {
+    return 'https_only_unreadable'
+  }
+  if (args.browserLinkUnavailableReason !== 'https_only_required') {
+    return 'unavailable'
+  }
+  return args.httpsOnly ? 'https_only_required' : 'https_only_disabled'
+}
+
 export function cacheGeneratedRuntimePairingLink(args: {
   address: string
   pairingUrl: string
   webClientUrl: string | null
+  browserLinkUnavailableReason?: BrowserLinkUnavailableReason | null
   deviceId: string
   expiresAt: number | null
 }): void {
   runtimePairingLinkCache.runtimePairingUrl = args.pairingUrl
   runtimePairingLinkCache.webClientUrl = args.webClientUrl
+  runtimePairingLinkCache.browserLinkUnavailableReason = args.browserLinkUnavailableReason ?? null
   runtimePairingLinkCache.runtimePairingDeviceId = args.deviceId
   runtimePairingLinkCache.grantStatus = 'unknown'
   runtimePairingLinkCache.generatedAddress = args.address

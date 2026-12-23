@@ -62,6 +62,7 @@ export const mobileApi = {
         available: true
         pairingUrl: string
         webClientUrl: string | null
+        browserLinkUnavailableReason?: 'https_only_required' | 'https_only_unreadable'
         endpoint: string
         deviceId: string
         expiresAt: number | null

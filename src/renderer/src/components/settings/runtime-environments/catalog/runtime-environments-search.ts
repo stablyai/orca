@@ -86,6 +86,14 @@ export const getRuntimeEnvironmentsSearchEntry = createLocalizedCatalog(
         'access link'
       ),
       ...translateSearchKeyword(
+        'auto.components.settings.runtime.environments.search.httpsKeyword',
+        'https'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.runtime.environments.search.httpsOnlyKeyword',
+        'https-only'
+      ),
+      ...translateSearchKeyword(
         'auto.components.settings.runtime.environments.search.installKeyword',
         'install server'
       ),

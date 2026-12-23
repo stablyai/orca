@@ -47,6 +47,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
+import { applyRuntimePairingHttpsOnlyUpdate } from './runtime-pairing-https-only-update'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -99,6 +100,7 @@ export function updateSettings(
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }
+  applyRuntimePairingHttpsOnlyUpdate(operations.state.settings, updates, sanitizedUpdates)
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
   }

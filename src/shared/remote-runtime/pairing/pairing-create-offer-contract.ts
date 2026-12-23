@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { MobilePairingConnectionMode } from './mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '../relay/mobile-relay-mint-failure'
+import type { BrowserLinkUnavailableReason } from './browser-link-https-policy'
 
 export const PAIRING_CREATE_OFFER_METHOD = 'pairing.createOffer'
 
@@ -13,6 +14,8 @@ export const PairingCreateOfferParamsSchema = lazyZodSchema(() =>
       relay: z.boolean().optional(),
       grantDesktopControl: z.boolean().optional(),
       rotate: z.boolean().optional(),
+      /** One-shot tightening only: the host's persisted HTTPS-only setting can never be loosened by a caller. */
+      httpsOnly: z.boolean().optional(),
       /** The terminal `orca pair` ran in; one a paired client opened tags the offer with that client. */
       callerTerminalHandle: z.string().min(1).max(256).optional()
     })
@@ -22,6 +25,9 @@ export const PairingCreateOfferParamsSchema = lazyZodSchema(() =>
     })
     .refine((params) => params.scope === 'runtime' || params.grantDesktopControl !== true, {
       message: 'desktop control can be granted only to a runtime client'
+    })
+    .refine((params) => params.scope === 'runtime' || params.httpsOnly !== true, {
+      message: 'HTTPS-only applies only to a runtime browser link'
     })
 )
 
@@ -36,6 +42,8 @@ export type PairingCreateOfferResult =
       endpoint: string | null
       deviceId: string
       webClientUrl: string | null
+      /** Set when HTTPS-only withheld the browser link; the native pairing link still works. */
+      browserLinkUnavailableReason?: BrowserLinkUnavailableReason
       connectionMode: MobilePairingConnectionMode | null
       /** Terminal QR text for mobile offers; runtime clients paste the URL. */
       qr: string | null

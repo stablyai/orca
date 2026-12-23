@@ -50,7 +50,7 @@ export async function handleSettingsSet(
   _agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>,
-  pendingRailSaves?: Set<Promise<GlobalSettings>>,
+  pendingDurableSaves?: Set<Promise<GlobalSettings>>,
   hostEffects?: SettingsSetHostEffects
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
@@ -171,8 +171,20 @@ export async function handleSettingsSet(
   const enablingRailAndInbox =
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
   let result: GlobalSettings
+  // Settled reads wait only for HTTPS-only saves; other saves keep upstream reply timing.
+  const trackHttpsOnlySave = 'runtimePairingHttpsOnly' in sanitizedArgs
   if (saveConsent) {
-    result = await saveConsent(event.sender.id, hooks?.deriveUpdates)
+    const save = saveConsent(event.sender.id, hooks?.deriveUpdates)
+    if (trackHttpsOnlySave) {
+      pendingDurableSaves?.add(save)
+    }
+    try {
+      result = await save
+    } finally {
+      if (trackHttpsOnlySave) {
+        pendingDurableSaves?.delete(save)
+      }
+    }
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
     const edited = new Set<string>()
@@ -196,11 +208,11 @@ export async function handleSettingsSet(
           return !superseded
         }
       })
-      pendingRailSaves?.add(save)
+      pendingDurableSaves?.add(save)
       try {
         result = await save
       } finally {
-        pendingRailSaves?.delete(save)
+        pendingDurableSaves?.delete(save)
       }
     } finally {
       unsubscribe()
@@ -211,9 +223,22 @@ export async function handleSettingsSet(
   } else if (
     hooks ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs ||
+    // A browser-link security preference must be durable before its reply can confirm it.
+    'runtimePairingHttpsOnly' in sanitizedArgs
   ) {
-    result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
+    const save = store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
+    // Settled reads must wait out an HTTPS-only save, or they publish the tentative value.
+    if (trackHttpsOnlySave) {
+      pendingDurableSaves?.add(save)
+    }
+    try {
+      result = await save
+    } finally {
+      if (trackHttpsOnlySave) {
+        pendingDurableSaves?.delete(save)
+      }
+    }
   } else {
     result = store.updateSettings(sanitizedArgs, updateOptions)
   }

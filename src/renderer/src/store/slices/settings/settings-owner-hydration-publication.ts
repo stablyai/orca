@@ -8,6 +8,7 @@ import {
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
 import { migrateLegacyBrowserUseOptOut } from '@/lib/browser/browser-use-setup-state'
+import { invalidateHttpsOnlyWritesForObservation } from './worktree-visibility-settings-write'
 
 export type SettingsStateSetter = Parameters<StateCreator<AppState, [], []>>[0]
 type SettingsStateGetter = Parameters<StateCreator<AppState, [], []>>[1]
@@ -131,6 +132,7 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
   get: SettingsStateGetter
 }): Promise<void> {
   if (args.deferPublication) {
+    invalidateHttpsOnlyWritesForObservation(args.get().settings, args.settings)
     args.set((state) => ({
       settings: args.settings,
       worktreeVisibilityDefaultsByHost: args.settings.worktreeVisibilityDefaults
@@ -148,6 +150,7 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
       if (!args.shouldPublish()) {
         return
       }
+      invalidateHttpsOnlyWritesForObservation(args.get().settings, hydrated.settings)
       args.set((state) => ({
         settings:
           state.settings === settingsAtHydrationStart

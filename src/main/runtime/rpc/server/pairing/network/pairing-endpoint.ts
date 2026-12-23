@@ -71,7 +71,7 @@ function parseHostOverride(value: string): { hostname: string; port: string } | 
     const rawIpVersion = isIP(value)
     const explicitPort = rawIpVersion === 6 ? null : getExplicitPort(value)
     // Why: port zero is a bind-time request, not an endpoint a remote client can dial.
-    if (explicitPort === '0') {
+    if (explicitPort !== null && Number(explicitPort) === 0) {
       return null
     }
     if (rawIpVersion !== 6 && value.endsWith(':')) {
@@ -84,7 +84,8 @@ function parseHostOverride(value: string): { hostname: string; port: string } | 
       url.password ||
       url.pathname !== '/' ||
       url.search ||
-      url.hash
+      url.hash ||
+      url.port === '0'
     ) {
       return null
     }

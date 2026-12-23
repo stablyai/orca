@@ -129,6 +129,7 @@ export async function requestRuntimePairingOffer(
     grants?: readonly RuntimeDeviceGrant[]
     offerTtlMs?: number
     createdByDeviceId?: string
+    httpsOnly?: boolean
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
@@ -159,7 +160,8 @@ export async function requestRuntimePairingOffer(
     reach: thisComputerOnly ? 'this-computer' : 'network',
     grants: args.grants,
     offerTtlMs: args.offerTtlMs,
-    createdByDeviceId: args.createdByDeviceId
+    createdByDeviceId: args.createdByDeviceId,
+    httpsOnly: args.httpsOnly
   })
 }
 
@@ -227,7 +229,8 @@ export async function createOwnerPairingOffer(
       address: params.address,
       rotate: params.rotate,
       grants: params.grantDesktopControl ? ['desktop-control'] : [],
-      createdByDeviceId
+      createdByDeviceId,
+      httpsOnly: params.httpsOnly
     },
     lookup
   )
@@ -241,6 +244,9 @@ export async function createOwnerPairingOffer(
     endpoint: offer.endpoint,
     deviceId: offer.deviceId,
     webClientUrl: offer.webClientUrl,
+    ...(offer.browserLinkUnavailableReason
+      ? { browserLinkUnavailableReason: offer.browserLinkUnavailableReason }
+      : {}),
     connectionMode: null,
     qr: null
   }
