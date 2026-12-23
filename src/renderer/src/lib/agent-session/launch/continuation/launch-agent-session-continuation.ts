@@ -29,6 +29,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host
 import { botOfHomeWorkspace } from '../../../../../../shared/bots/bot-homes'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import {
+  scheduleContinuationOriginalInterrupt,
+  supportsContinuationInterruptDestination,
+  type ContinuationOriginalInterrupt
+} from './continuation-original-interrupt'
 
 type LaunchAgentSessionContinuationArgs = {
   agent: TuiAgent
@@ -39,6 +44,7 @@ type LaunchAgentSessionContinuationArgs = {
   launchChoice?: AgentLaunchChoice
   launchSource: LaunchSource
   signal?: AbortSignal
+  interruptOriginal?: ContinuationOriginalInterrupt
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
@@ -120,6 +126,7 @@ export async function launchAgentSessionContinuation({
   launchChoice,
   launchSource,
   signal,
+  interruptOriginal,
   sessionOptions,
   chatSessionOptions,
   agentArgs,
@@ -194,6 +201,14 @@ export async function launchAgentSessionContinuation({
   const workspace = state.getKnownWorktreeById(worktreeId, executionHostId)
   const workspaceName =
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
+  const interrupt = supportsContinuationInterruptDestination({
+    agent,
+    route: plan.route,
+    executionHostId
+  })
+    ? interruptOriginal
+    : undefined
+  const startedAt = Date.now()
   const result = launchAgentInNewTabWithOutcome({ ...delivery, agentSessionLaunchPlan: plan })
   if (!result || 'refused' in result) {
     return false
@@ -248,6 +263,16 @@ export async function launchAgentSessionContinuation({
         console.error('Agent session continuation prompt delivery failed', error)
         notifyDeliveryFailed(label, prompt)
       })
+  }
+  if (interrupt) {
+    scheduleContinuationOriginalInterrupt({
+      interrupt,
+      result,
+      route: plan.route,
+      startedAt,
+      prompt,
+      isDeliveryUnconfirmed: () => deliveryUnconfirmed
+    })
   }
   return true
 }
