@@ -5,7 +5,7 @@ import {
   getHostSectionCollapseKey
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import {
-  getRepoIdsFromHeaderRowKey,
+  getHeaderRowTargetHostIds,
   getSidebarRowRevealAncestorKeys,
   unfoldTargetHostSection
 } from './reveal-ancestors'
@@ -24,7 +24,6 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import {
-  getRepoExecutionHostIdOrDefault,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -285,11 +284,7 @@ export function preparePendingSidebarRowReveal(
       ? [getCollapseKeyHostId(row.key, collapseKey)]
       : []
   })
-  const targetHostIds = new Set(
-    getRepoIdsFromHeaderRowKey(request.rowKey, args.repoMap, args.projectGrouping).map((repoId) =>
-      getRepoExecutionHostIdOrDefault(args.repoMap.get(repoId), args.defaultHostId)
-    )
-  )
+  const targetHostIds = getHeaderRowTargetHostIds({ ...args, rowKey: request.rowKey })
   const foldedTargetHostId = foldedCopyHostIds.find((hostId) => targetHostIds.has(hostId))
   if (!foldedTargetHostId && unfoldTargetHostSection(args, request.rowKey, targetHostIds)) {
     return false

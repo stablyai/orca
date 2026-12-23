@@ -53,20 +53,28 @@ const groupHeader = (hostId: 'local' | 'ssh:box') =>
   }) as const
 
 /** The keys one reveal pass toggles for the remote project, and whether it is ready to scroll. */
-function reveal(renderRows: RevealArgs['renderRows'], collapsed: string[]) {
+function reveal(
+  renderRows: RevealArgs['renderRows'],
+  collapsed: string[],
+  target: { rowKey: string; groups: ProjectGroup[]; repo: Repo } = {
+    rowKey: 'repo:r',
+    groups: [group],
+    repo: remoteRepo
+  }
+) {
   const toggled: string[] = []
   const ready = preparePendingSidebarRowReveal(
     {
       groupBy: 'repo',
       renderRows,
-      repoMap: new Map([[remoteRepo.id, remoteRepo]]),
-      projectGroups: [group],
+      repoMap: new Map([[target.repo.id, target.repo]]),
+      projectGroups: target.groups,
       collapsedGroups: new Set(collapsed),
       toggleGroup: (key) => toggled.push(key),
       defaultHostId: 'local',
       scrollRef: { current: null }
     },
-    { rowKey: 'repo:r', behavior: 'auto' }
+    { rowKey: target.rowKey, behavior: 'auto' }
   )
   return { toggled, ready }
 }
@@ -97,6 +105,23 @@ it("unfolds the target's host and group, one pass at a time, and leaves the loca
     projectGroup: undefined
   }
   expect(reveal([...remoteOpen, target], [localFold])).toEqual({ toggled: [], ready: true })
+})
+
+it("opens a nested group's own host and leaves the same-named local parent folded", () => {
+  const nested: ProjectGroup = { ...group, id: 'H', name: 'H', parentGroupId: 'G' }
+  const emptyRemoteNested: ProjectGroup = { ...nested, connectionId: 'box' }
+  const rows = [...localRows, hostHeader('ssh:box', ['project-group:G', 'project-group:H'])]
+  const opensRemoteHost = { toggled: ['host:ssh:box'], ready: false }
+
+  const withRemoteRepo = {
+    rowKey: 'project-group:H',
+    groups: [group, nested],
+    repo: { ...remoteRepo, projectGroupId: 'H' }
+  }
+  expect(reveal(rows, [localFold, 'host:ssh:box'], withRemoteRepo)).toEqual(opensRemoteHost)
+
+  const withoutRepos = { ...withRemoteRepo, groups: [group, emptyRemoteNested], repo: remoteRepo }
+  expect(reveal(rows, [localFold, 'host:ssh:box'], withoutRepos)).toEqual(opensRemoteHost)
 })
 
 it('does not open a folded host section that lacks the requested header', () => {

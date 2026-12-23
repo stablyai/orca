@@ -1,6 +1,11 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostIdOrDefault,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getProjectGroupExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { createProjectGroupHostLookup } from '../../../../../../shared/sidebar-list/hosts/project-group-host-ids'
 import {
   getProjectGroupHeaderKey,
   PROJECTS_SECTION_GROUP_KEY
@@ -93,6 +98,34 @@ export function getSidebarRowRevealAncestorKeys(args: {
     }
   }
   return [...keys]
+}
+
+/** The hosts whose section can draw this header: its projects' hosts, or an empty group's own host. */
+export function getHeaderRowTargetHostIds(args: {
+  rowKey: string
+  repoMap: Map<string, Repo>
+  projectGroups: readonly ProjectGroup[]
+  projectGrouping?: ProjectGroupingModel
+  defaultHostId: ExecutionHostId
+}): Set<ExecutionHostId> {
+  if (!args.rowKey.startsWith('project-group:')) {
+    return new Set(
+      getRepoIdsFromHeaderRowKey(args.rowKey, args.repoMap, args.projectGrouping).map((repoId) =>
+        getRepoExecutionHostIdOrDefault(args.repoMap.get(repoId), args.defaultHostId)
+      )
+    )
+  }
+  const groupId = args.rowKey.slice('project-group:'.length)
+  const projectHostIds = createProjectGroupHostLookup(
+    [...args.repoMap.values()],
+    args.projectGroups,
+    args.defaultHostId
+  )(groupId)
+  if (projectHostIds.length > 0) {
+    return new Set(projectHostIds)
+  }
+  const group = args.projectGroups.findLast((candidate) => candidate.id === groupId)
+  return new Set(group ? [getProjectGroupExecutionHostIdForRows(group, args.defaultHostId)] : [])
 }
 
 /** A found row lives in the Projects list, so a folded Projects section is its outermost collapsed
