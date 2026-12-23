@@ -341,7 +341,7 @@ function RightSidebarInner(): React.JSX.Element {
       >
         <div
           data-right-sidebar-panel-column=""
-          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden"
+          className="flex flex-col flex-1 min-w-0 bg-app-canvas overflow-hidden right-sidebar-fullscreen-reveal-inset"
           {...seamBand}
         >
           {activityBarPosition === 'top' ? (
@@ -385,24 +385,26 @@ function RightSidebarInner(): React.JSX.Element {
               onContextMenu={contextPlugin.onContextMenu}
               onPointerDown={contextPlugin.onPointerDown}
             >
-              <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
-                <TooltipProvider>
-                  <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
-                    {sideActivityBarIcons}
-                  </SortableContext>
-                  {hiddenActiveItem && (
-                    <TopActivityOverflowMenu
-                      items={[hiddenActiveItem]}
-                      activeTab={effectiveTab}
-                      onSelect={selectActivityTab}
-                      checksStatus={checksStatus}
-                      arrangementItems={orderedItems}
-                      activityBarPosition={activityBarPosition}
-                      onChangeActivityBarPosition={setActivityBarPosition}
-                      isBotPage={isBotPage}
-                    />
-                  )}
-                </TooltipProvider>
+              <div className="flex flex-col w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset right-sidebar-fullscreen-reveal-inset">
+                <div className="flex min-h-0 flex-1 flex-col items-center overflow-x-hidden overflow-y-auto scrollbar-sleek">
+                  <TooltipProvider>
+                    <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
+                      {sideActivityBarIcons}
+                    </SortableContext>
+                    {hiddenActiveItem && (
+                      <TopActivityOverflowMenu
+                        items={[hiddenActiveItem]}
+                        activeTab={effectiveTab}
+                        onSelect={selectActivityTab}
+                        checksStatus={checksStatus}
+                        arrangementItems={orderedItems}
+                        activityBarPosition={activityBarPosition}
+                        onChangeActivityBarPosition={setActivityBarPosition}
+                        isBotPage={isBotPage}
+                      />
+                    )}
+                  </TooltipProvider>
+                </div>
               </div>
             </ContextMenuTrigger>
             <ActivityBarPositionMenuHost

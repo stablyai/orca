@@ -104,4 +104,11 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     const entry = fullSenderWindow(event)
     return entry !== null && entry.window.isMaximized()
   })
+
+  // A reloaded renderer misses the enter event; expose current full screen state for its seed.
+  ipcMain.removeHandler?.('window:isFullScreen')
+  ipcMain.handle('window:isFullScreen', (event): boolean => {
+    const entry = fullSenderWindow(event)
+    return entry !== null && entry.window.isFullScreen()
+  })
 }
