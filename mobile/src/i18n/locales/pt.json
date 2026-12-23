@@ -2835,7 +2835,12 @@
       "sessionLimit": "Há dispositivos demais ditando neste computador. Tente de novo quando um deles terminar.",
       "sessionLost": "O ditado perdeu a conexão com o computador. Tente novamente.",
       "updateFailed": "Falha ao atualizar as configurações de ditado",
-      "connectionTooSlow": "A conexão está lenta demais para ditado por voz. Tente novamente quando a conexão melhorar."
+      "connectionTooSlow": "A conexão está lenta demais para ditado por voz. Tente novamente quando a conexão melhorar.",
+      "modelInUse": "Este modelo de voz está ocupado. Aguarde um momento e tente novamente.",
+      "modelNotDownloadable": "Este modelo de voz não pode ser baixado.",
+      "modelUnknown": "Este modelo de voz não está mais disponível.",
+      "modelNotDeletable": "Este modelo de voz não pode ser excluído.",
+      "dictationUnavailable": "O ditado por voz não está disponível no momento."
     },
     "controls": {
       "start": "Ditar",

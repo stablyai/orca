@@ -2779,7 +2779,12 @@
       "sessionLimit": "這台電腦上正在聽寫的裝置過多。請等其中一台結束後再試。",
       "sessionLost": "聽寫功能與電腦的連線已中斷。請再試一次。",
       "updateFailed": "無法更新聽寫設定",
-      "connectionTooSlow": "連線速度過慢，無法進行語音聽寫。請在連線改善後重試。"
+      "connectionTooSlow": "連線速度過慢，無法進行語音聽寫。請在連線改善後重試。",
+      "modelInUse": "此語音模型目前忙碌中。請稍候再試。",
+      "modelNotDownloadable": "無法下載此語音模型。",
+      "modelUnknown": "此語音模型已無法使用。",
+      "modelNotDeletable": "無法刪除此語音模型。",
+      "dictationUnavailable": "語音聽寫目前無法使用。"
     },
     "controls": {
       "start": "聽寫",
