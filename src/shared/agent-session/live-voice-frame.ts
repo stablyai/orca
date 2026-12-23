@@ -1,0 +1,107 @@
+import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+
+export const photoStatus = lazyZodSchema(() =>
+  z.object({
+    token: z.string().uuid(),
+    id: z.string().uuid().optional(),
+    phase: z.enum(['sending', 'sent', 'failed', 'stopped']).optional()
+  })
+)
+export type PhotoStatus = z.infer<typeof photoStatus>
+export type FrameRequest =
+  | { action: 'shareFrame'; token: string; consent: true; image: string }
+  | { action: 'cancelFrame'; token: string }
+export type FrameView = {
+  phase: 'idle' | 'sending' | 'sent' | 'failed' | 'stopped'
+  image?: string
+}
+
+export function voiceFrames(
+  request: (params: FrameRequest) => Promise<{ photo?: PhotoStatus }>,
+  update: (view: FrameView) => void
+) {
+  let active: string | undefined
+  let status: PhotoStatus | undefined
+  let image: string | undefined
+  let closed = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let phase: FrameView['phase'] = 'idle'
+  function show(next: FrameView['phase']) {
+    phase = next
+    if (!closed && status) {
+      update({ phase, image })
+    }
+  }
+  function reset() {
+    clearTimeout(timer)
+    image = undefined
+    active = undefined
+    show('idle')
+  }
+  function later(ms: number) {
+    clearTimeout(timer)
+    timer = setTimeout(reset, ms)
+  }
+  function cancel() {
+    const token = active
+    reset()
+    if (token) {
+      void request({ action: 'cancelFrame', token }).catch(() => {})
+      show('stopped')
+      later(5000)
+    }
+  }
+  function observe(next?: PhotoStatus) {
+    if (!next || closed) {
+      return
+    }
+    const initial = !status
+    status = next
+    if (initial) {
+      show('idle')
+    }
+    if (!active || next.id !== active || !next.phase || phase === next.phase) {
+      return
+    }
+    active = undefined
+    if (next.phase === 'stopped') {
+      image = undefined
+    }
+    later(next.phase === 'failed' ? 20000 : 5000)
+    show(next.phase)
+  }
+  return {
+    observe,
+    cancel,
+    close() {
+      closed = true
+      reset()
+    },
+    async share(jpeg: string) {
+      if (closed || active || !status || jpeg.length > 512000 || !jpeg.startsWith('/9j/')) {
+        return
+      }
+      clearTimeout(timer)
+      const token = status.token
+      active = token
+      image = jpeg
+      show('sending')
+      timer = setTimeout(cancel, 48000)
+      try {
+        const { photo } = await request({ action: 'shareFrame', token, consent: true, image: jpeg })
+        if (active === token && phase === 'sending') {
+          if (photo?.id !== token) {
+            throw new Error('Stale frame')
+          }
+          observe(photo)
+        }
+      } catch {
+        if (active !== token) {
+          return
+        }
+        cancel()
+      }
+    }
+  }
+}

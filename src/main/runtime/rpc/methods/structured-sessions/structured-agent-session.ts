@@ -52,6 +52,7 @@ import { STRUCTURED_AGENT_SESSION_CONVERSATION_OUTLINE_METHODS } from './history
 import { STRUCTURED_AGENT_SESSION_ITEM_METHODS } from './history/structured-agent-session-item'
 import { STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS } from './history/structured-agent-session-background-command'
 import { STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS } from './identity/structured-agent-session-tool-caller'
+import { liveVoiceMethod } from './live-voice'
 import { STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS } from './history/structured-agent-session-send-recorded'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from './catalog/structured-agent-session-options-read'
 import {
@@ -288,6 +289,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_ITEM_METHODS,
   ...STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS,
   ...STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS,
+  liveVoiceMethod,
   ...STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS,
   ...STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS,
   ...STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS,

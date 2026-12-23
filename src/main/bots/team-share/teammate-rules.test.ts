@@ -6,6 +6,10 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import {
+  denyRpcMethodForCaller,
+  type RpcCallerScope
+} from '../../runtime/rpc/callers/rpc-caller-scope'
+import {
   TEAMMATE_ACCOUNT_WIDE,
   TEAMMATE_SHARED_AGENT_ONLY,
   TEAMMATE_METHOD_CLASS_TABLE,
@@ -30,14 +34,16 @@ describe('the workspace tier’s method table', () => {
     expect([...classOf.keys()].filter((name) => !registered.includes(name))).toEqual([])
   })
 
-  it("gives teammates every chat method the owner has, except the host's own restart and tool plumbing", () => {
+  it("gives teammates every chat method the owner has, except the host's own restart and tool plumbing and the owner's voice", () => {
     const hostOnly = new Set([
       'agentSession.restartContinue',
       'agentSession.restartLaunchSettled',
       'agentSession.restartResumable',
       'agentSession.restartResumableDismiss',
       'agentSession.restartResume',
-      'agentSession.toolCaller'
+      'agentSession.toolCaller',
+      // Speaks and sends as the owner, on the owner's Codex sign-in.
+      'agentSession.voiceConversation'
     ])
     const refusedChat = ALL_RPC_METHODS.filter(
       (method) =>
@@ -46,6 +52,23 @@ describe('the workspace tier’s method table', () => {
         classOf.get(method.name) === 'refused'
     ).map((method) => method.name)
     expect(refusedChat).toEqual([])
+  })
+
+  it('refuses live voice to every teammate and admits it for the owner and their phone', () => {
+    const voice = ALL_RPC_METHODS.find((method) => method.name === 'agentSession.voiceConversation')
+    const denied = (scope: RpcCallerScope) =>
+      denyRpcMethodForCaller(
+        scope,
+        'agentSession.voiceConversation',
+        voice?.permission,
+        voice?.share
+      ) !== null
+    const teammate = { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-1' } as const
+    expect(voice).toBeDefined()
+    expect(denied(teammate)).toBe(true)
+    expect(denied({ ...teammate, workspaceTier: true })).toBe(true)
+    expect(denied({ kind: 'owner' })).toBe(false)
+    expect(denied({ kind: 'mobile' })).toBe(false)
   })
 
   it("gives teammates every git method the owner has in a shared agent's workspace", () => {

@@ -728,6 +728,7 @@
     "agentSession.restartResumableDismiss",
     "agentSession.restartResume",
     "agentSession.toolCaller",
+    "agentSession.voiceConversation",
     "agentTeams.prepareLaunch",
     "agentTeams.tmuxCompat",
     "aiVault.deleteSession",
