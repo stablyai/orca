@@ -4,12 +4,18 @@ import {
   type NativeChatTurnDiff
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
+import {
+  MobileNativeChatCardRowContext,
+  useMobileNativeChatCardRow
+} from '../kit/mobile-native-chat-open-cards'
+import { MobileNativeChatDisclosureContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
-import { View } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 import {
   MobileNativeChatItemSourceContext,
   MobileNativeChatRootItemSourceContext
 } from './mobile-native-chat-item-read'
+import { MobileNativeChatTimeStamp } from '../messages/MobileNativeChatTimeStamp'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
 import { mobileNativeChatRowIsBarOnly } from '../messages/mobile-native-chat-message-props'
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
@@ -53,6 +59,13 @@ const TurnDiffOutcome = memo(
     previous.inRow === next.inRow
 )
 
+// Rows have no position:fixed descendants; isolating layout and style skips whole-transcript reflows.
+const WEB_ROW_CONTAIN_STYLE: ViewStyle | undefined =
+  typeof document !== 'undefined'
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: web-only CSS containment forwarded by react-native-web View
+      ({ contain: 'layout style' } as ViewStyle)
+    : undefined
+
 // React's mounted content props are the sole reuse baseline.
 export const MobileNativeChatRowContent = memo(function MobileNativeChatRowContent({
   source,
@@ -79,6 +92,11 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
     }
   }, [source])
   const { message } = props
+  const cardRow = useMobileNativeChatCardRow(
+    useContext(MobileNativeChatDisclosureContext)?.cards,
+    props.rowKey ?? message.id,
+    message.timestamp ?? 0
+  )
   // Mail a request card already shows draws nothing, so it keeps no gap either.
   const folded = useMobileFoldedIntoBotRequest(
     message.role === 'user' || message.agentStart ? message.from : undefined
@@ -101,22 +119,32 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
       {/* Always this View, so a row a new one joins keeps its mounted content. It carries the
           row's tag because the reading place reads it on the row box's direct children. */}
       <View
-        style={rowGap && !folded ? { paddingTop: rowGap } : undefined}
+        style={
+          rowGap && !folded
+            ? WEB_ROW_CONTAIN_STYLE
+              ? [WEB_ROW_CONTAIN_STYLE, { paddingTop: rowGap }]
+              : { paddingTop: rowGap }
+            : WEB_ROW_CONTAIN_STYLE
+        }
         testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}
       >
+        <MobileNativeChatTimeStamp fontScale={props.fontScale ?? 1} />
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
           <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
-            <MobileNativeChatMessage
-              {...props}
-              foldedIntoRequest={folded}
-              beforeActions={
-                diffBeforeActions ? (
-                  <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.inTurn }}>
-                    <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
-                  </View>
-                ) : undefined
-              }
-            />
+            <MobileNativeChatCardRowContext value={cardRow}>
+              <MobileNativeChatMessage
+                {...props}
+                foldedIntoRequest={folded}
+                beforeActions={
+                  diffBeforeActions ? (
+                    // A card under the reply's words, a card's gap from them; copy and ⋯ keep their own.
+                    <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.card }}>
+                      <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
+                    </View>
+                  ) : undefined
+                }
+              />
+            </MobileNativeChatCardRowContext>
           </MobileNativeChatImageRowContext.Provider>
         </MobileNativeChatQuietTurnContext.Provider>
       </View>
@@ -126,7 +154,13 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
             paddingTop: mobileNativeChatTurnDiffGap({
               message,
               hidden: (props.foldedAway === true && !props.receipt) || props.joinsWorkRun === true,
-              bar: props.turnStatus ? (props.turnStatusAbove ? 'above' : 'below') : undefined,
+              bar: !props.turnStatus
+                ? undefined
+                : props.turnStatusAbove
+                  ? 'above'
+                  : props.turnStatusWithin
+                    ? 'within'
+                    : 'below',
               receipt: props.receipt !== undefined,
               workRun: props.workRun,
               actions: message.role === 'assistant' && !props.withoutMeta,

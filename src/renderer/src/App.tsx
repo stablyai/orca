@@ -54,6 +54,7 @@ import { AddToChatPointMenuHost } from './components/native-chat/selection-quote
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { LazyBackgroundService } from './app-shell/LazyBackgroundService'
@@ -111,9 +112,11 @@ function App(): React.JSX.Element {
   const windowControlsHeight = compactWorkspaceChrome
     ? 'var(--workspace-tab-row-height)'
     : WINDOW_CONTROLS_HEIGHT
-  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = compactWorkspaceChrome
-    ? { '--app-header-height': windowControlsHeight }
-    : {}
+  const frameTint = layout.leftSidebarStyle?.['--worktree-sidebar']
+  const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = {
+    ...(compactWorkspaceChrome && { '--app-header-height': windowControlsHeight }),
+    ...(frameTint && { '--shell-frame-tint': frameTint })
+  }
   const floatingWorkspace = useFloatingWorkspacePanel()
   const onboardingGate = useOnboardingAndFeatureTips()
 
@@ -155,7 +158,9 @@ function App(): React.JSX.Element {
     <div
       ref={setAppRootNode}
       className="app-layout"
+      data-main-settings={layout.activeView === 'settings' && isMainWindow() ? '' : undefined}
       data-landing={layout.showLanding || undefined}
+      data-frame-tinted={frameTint ? '' : undefined}
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >

@@ -39,12 +39,13 @@ export function buildSettingsNavigationMetadata(
     showWorkspaceCardLayout = true,
     showPluginIconTheme = false,
     worktreeCardStyleInSettings = false,
+    sidebarAppearanceInSettings = false,
     floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
     workspaceBoardAvailable = true,
+    skillsPageAvailable = false,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
-    showBunAotRuntimeExperiment = false,
     isLinearConnected = false,
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
@@ -52,7 +53,9 @@ export function buildSettingsNavigationMetadata(
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
     showLocalNotifications = !isWebClient,
+    showLocalBrowserSettings = !isWebClient,
     showUpdateDelay = true,
+    showSettingsFile = false,
     showRemoteServerUpdates = false,
     repos,
     bots = [],
@@ -61,7 +64,6 @@ export function buildSettingsNavigationMetadata(
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
     Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
       showAgentDashboardExperiment?: boolean
-      showBunAotRuntimeExperiment?: boolean
       /** Whether the default host Settings describes runs Windows terminals. */
       isWindowsTerminalHost?: boolean
     },
@@ -93,13 +95,14 @@ export function buildSettingsNavigationMetadata(
     showWorkspaceCardLayout,
     showPluginIconTheme,
     worktreeCardStyleInSettings,
+    sidebarAppearanceInSettings,
     floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
     workspaceBoardAvailable,
+    skillsPageAvailable,
     isDev,
     optInOnlyExperiments: {
-      agentDashboard: showAgentDashboardExperiment,
-      bunAotRuntime: showBunAotRuntimeExperiment
+      agentDashboard: showAgentDashboardExperiment
     },
     isLinearConnected,
     accountSelfDeleteAvailable,
@@ -108,7 +111,9 @@ export function buildSettingsNavigationMetadata(
     promptCacheTimerEnabled,
     showZcodeCliSetup,
     showLocalNotifications,
+    showLocalBrowserSettings,
     showUpdateDelay,
+    showSettingsFile,
     showRemoteServerUpdates,
     repos,
     bots,
@@ -128,7 +133,10 @@ export function buildSettingsNavigationMetadata(
     ...buildProjectSettingsSections(options, reposById, t)
   ].map((section) => {
     const page = getSettingsPageDefinition(section.id)
-    const pageTitle = page && t(page.titleKey, page.titleDefault)
+    const pageTitle =
+      page &&
+      (page.id !== 'skills-mcp' || skillsPageAvailable) &&
+      t(page.titleKey, page.titleDefault)
     return pageTitle && pageTitle !== section.title
       ? { ...section, searchKeywords: [...(section.searchKeywords ?? []), pageTitle] }
       : section

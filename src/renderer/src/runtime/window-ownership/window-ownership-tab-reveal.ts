@@ -10,6 +10,13 @@ import {
 } from '@/lib/workspace/ownership/active-workspace-host'
 import * as ownership from '@/lib/workspace/ownership/window-ownership-client'
 
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { openMovedInBotGroupOnce } from './open-moved-in-bot-group'
+import { showPaneWithCaret } from './moved-in-pane-caret'
+
 let activationId = 0
 let queuedFolderReveal: PendingExplorerReveal | null = null
 
@@ -51,7 +58,7 @@ export function prepareFolderReveal(request: UiActivateWorktreePayload) {
 const DEFERRED_REVEAL_TIMEOUT_MS = 5_000
 let cancelPendingReveal: (() => void) | null = null
 
-function trySelectRevealedTab(worktreeId: string, tabId: string): boolean {
+function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
     (candidate) => candidate.id === tabId
@@ -65,17 +72,24 @@ function trySelectRevealedTab(worktreeId: string, tabId: string): boolean {
   state.focusGroup(worktreeId, tab.groupId)
   state.activateTab(tab.id, { worktreeId })
   if (tab.contentType === 'terminal') {
-    const activeLeafId = state.terminalLayoutsByTabId[tab.entityId]?.activeLeafId ?? null
-    focusTerminalTabSurface(tab.entityId, activeLeafId)
+    showPaneWithCaret(tab.entityId, leafId, true)
+    const { terminalLayoutsByTabId } = useAppStore.getState()
+    focusTerminalTabSurface(tab.entityId, terminalLayoutsByTabId[tab.entityId]?.activeLeafId)
+  } else if (tab.contentType === 'room') {
+    state.setActiveTabType('agent-session', worktreeId)
   }
   return true
 }
 
 /** Select and focus a specific tab after cross-window routing (Cmd+J, S10), waiting briefly if frames hydrate later. */
-export function selectRevealedTabInWorktree(worktreeId: string, tabId: string): boolean {
+export function selectRevealedTabInWorktree(
+  worktreeId: string,
+  tabId: string,
+  leafId?: string
+): boolean {
   cancelPendingReveal?.()
   cancelPendingReveal = null
-  if (trySelectRevealedTab(worktreeId, tabId)) {
+  if (trySelectRevealedTab(worktreeId, tabId, leafId)) {
     return true
   }
   const unsubscribe = useAppStore.subscribe((state) => {
@@ -83,7 +97,7 @@ export function selectRevealedTabInWorktree(worktreeId: string, tabId: string): 
       cleanup()
       return
     }
-    if (trySelectRevealedTab(worktreeId, tabId)) {
+    if (trySelectRevealedTab(worktreeId, tabId, leafId)) {
       cleanup()
     }
   })
@@ -97,4 +111,25 @@ export function selectRevealedTabInWorktree(worktreeId: string, tabId: string): 
   }
   cancelPendingReveal = cleanup
   return false
+}
+
+export function finishWorktreeActivationReveal(
+  folder: { reveal?: () => void },
+  request: {
+    readonly worktreeId: string
+    readonly executionHostId?: ExecutionHostId
+    readonly tabId?: string
+    readonly leafId?: string
+    readonly providesInitialSurface?: boolean
+  },
+  activated = true
+): void {
+  if (activated) {
+    folder.reveal?.()
+  }
+  if (request.tabId) {
+    selectRevealedTabInWorktree(request.worktreeId, request.tabId, request.leafId)
+  } else if (request.providesInitialSurface) {
+    openMovedInBotGroupOnce(request.worktreeId, request.executionHostId ?? LOCAL_EXECUTION_HOST_ID)
+  }
 }
