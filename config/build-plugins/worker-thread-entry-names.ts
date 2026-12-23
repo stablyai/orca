@@ -23,6 +23,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'codex-rollout-history-references-worker-entry',
   'codex-project-trust-worker-entry',
   'claude-conversation-fork-worker-entry',
+  'speech-migration-worker-entry',
   'claude-profile-setup-worker-entry',
   'google-pdf-text-worker-entry',
   'cdp-screenshot-stitch-worker-entry',
