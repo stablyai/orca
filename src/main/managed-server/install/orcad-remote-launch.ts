@@ -115,19 +115,20 @@ export function orcadLaunchCommand(
     dirVar: 'orcad_sd'
   })
   return [
-    `orcad_sd=${quotePosixShell(spec.remoteInstallDir.replace(/\/+$/, '') || '/')}; orcad_ud=${quotePosixShell(spec.userDataDir.replace(/\/+$/, '') || '/')}; orcad_pid="$orcad_sd/${ORCAD_PID_FILENAME}"; orcad_pick_rt() { ${selectRt}; };`,
+    `orcad_sd=${quotePosixShell(spec.remoteInstallDir.replace(/\/+$/, '') || '/')}; orcad_ud=${quotePosixShell(spec.userDataDir.replace(/\/+$/, '') || '/')}; orcad_pid="$orcad_sd/${ORCAD_PID_FILENAME}"; orcad_pick_rt() { ${selectRt}; }; orcad_launch_fail() { printf '%s\\n' "$1" >&2; exit 1; };`,
     buildCompactSlotLaunchGuard(host, spec),
     `orcad_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && orcad_pick_rt &&`,
     `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAGS)}; fi &&`,
-    '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort; } &&',
+    '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort M3; } &&',
     // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.
     '{ if [ -n "$orcad_lboot" ]; then orcad_dbt="$orcad_data_boot.tmp.$$"; orcad_pbt="$orcad_pid-boot.tmp.$$"; orcad_dbb="$orcad_data_boot.bak.$$"; ' +
-      'mkdir -p "$orcad_ud" 2>/dev/null && [ ! -d "$orcad_data_boot" ] && [ ! -d "$orcad_pid-boot" ] && { [ ! -e "$orcad_data_boot" ] || ln "$orcad_data_boot" "$orcad_dbb" 2>/dev/null || cp -p "$orcad_data_boot" "$orcad_dbb" 2>/dev/null; } && ' +
-      'printf "%s\\n" "$orcad_lboot" > "$orcad_dbt" 2>/dev/null && printf "%s\\n%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" "${orcad_flk:+pre:$orcad_flk}" > "$orcad_pbt" 2>/dev/null && ' +
-      'command mv -f "$orcad_dbt" "$orcad_data_boot" 2>/dev/null && ' +
-      '{ { command mv -f "$orcad_pbt" "$orcad_pid-boot" 2>/dev/null && { rm -f "$orcad_dbb" 2>/dev/null || :; }; } || { if [ -e "$orcad_dbb" ]; then command mv -f "$orcad_dbb" "$orcad_data_boot" 2>/dev/null; else rm -f "$orcad_data_boot" 2>/dev/null; fi; false; }; }; ' +
-      'else rm -f "$orcad_pid-boot" "$orcad_data_boot" 2>/dev/null; fi; } &&',
-    `: > ${readiness} && chmod 600 ${readiness} && { chmod 600 ${pidFile} ${log} 2>/dev/null || :; } && rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} || exit 1;`,
+      'orcad_we=$( { mkdir -p "$orcad_ud" && { [ ! -d "$orcad_data_boot" ] || { echo "$orcad_data_boot is a directory"; false; }; } && { [ ! -d "$orcad_pid-boot" ] || { echo "$orcad_pid-boot is a directory"; false; }; } && { [ ! -e "$orcad_data_boot" ] || ln "$orcad_data_boot" "$orcad_dbb" || cp -p "$orcad_data_boot" "$orcad_dbb"; } && ' +
+      'printf "%s\\n" "$orcad_lboot" > "$orcad_dbt" && printf "%s\\n%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" "${orcad_flk:+pre:$orcad_flk}" > "$orcad_pbt" && ' +
+      'command mv -f "$orcad_dbt" "$orcad_data_boot" && ' +
+      '{ { command mv -f "$orcad_pbt" "$orcad_pid-boot" && { rm -f "$orcad_dbb" || :; }; } || { if [ -e "$orcad_dbb" ]; then command mv -f "$orcad_dbb" "$orcad_data_boot"; else rm -f "$orcad_data_boot"; fi; false; }; }; } 2>&1 ); ' +
+      'else orcad_we=$(rm -f "$orcad_pid-boot" "$orcad_data_boot" 2>&1); fi || ' +
+      'orcad_launch_fail "could not write launch markers under $orcad_ud or $orcad_sd: ${orcad_we:-unknown error}"; } &&',
+    `{ orcad_we=$( { : > ${readiness}; } 2>&1 ) || orcad_launch_fail "could not write $orcad_sd/${ORCAD_READINESS_FILENAME}: \${orcad_we:-unknown error}"; } && chmod 600 ${readiness} && { chmod 600 ${pidFile} ${log} 2>/dev/null || :; } && rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} || exit 1;`,
     // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
     `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>"$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureOrcadLaunchSshSessionCommand()] : []),

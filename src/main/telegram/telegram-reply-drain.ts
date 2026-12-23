@@ -2,7 +2,9 @@
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import { notifyLocalLeaveLineTaken } from '../external-conversations/external-conversation-leave-lines'
 import {
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
@@ -56,6 +58,23 @@ export class TelegramAnswerProgress {
   }
 }
 
+function parseTelegramDeliveryMessageId(
+  deliveryId: string,
+  target: TelegramConversationTarget
+): number | undefined {
+  const parts = deliveryId.split(':')
+  if (
+    parts.length !== 4 ||
+    parts[0] !== 'tg' ||
+    parts[1] !== target.telegramBotId ||
+    Number(parts[2]) !== target.chatId
+  ) {
+    return undefined
+  }
+  const msgId = Number(parts[3])
+  return Number.isSafeInteger(msgId) && msgId > 0 ? msgId : undefined
+}
+
 function isPermanentSendFailure(err: unknown): boolean {
   return (
     err instanceof TelegramApiError &&
@@ -70,6 +89,10 @@ function isPermanentSendFailure(err: unknown): boolean {
 export type DrainTelegramOutboxParams = {
   journal: ConnectorReplyJournal
   telegramBotId: string
+  installationId?: string
+  getInstallationId?: (id: string) => string | undefined
+  getClient?: (id: string) => TelegramBotApiClient | null
+  isCurrent?: () => boolean
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   getBot: () => Bot | null
@@ -112,7 +135,9 @@ export async function handleTelegramTurnEndReply(input: {
       () => false
     )
     if (delivered) {
-      await clearAckForTurnEnd?.(target.telegramBotId, externalId, event.answerDeliveryId)
+      void clearAckForTurnEnd?.(target.telegramBotId, externalId, event.answerDeliveryId)?.catch(
+        () => undefined
+      )
     }
     return delivered
   }
@@ -122,16 +147,31 @@ export async function handleTelegramTurnEndReply(input: {
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
 export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
   await p.stateStore.load().catch(() => undefined)
+  const installationId = p.installationId ?? p.getInstallationId?.(p.telegramBotId)
+  const isCurrent =
+    p.isCurrent ??
+    (p.getClient || p.getInstallationId
+      ? () =>
+          (!p.getClient || p.getClient(p.telegramBotId) === p.client) &&
+          (!p.getInstallationId || p.getInstallationId(p.telegramBotId) === installationId)
+      : undefined)
   let after: string | null = null
   for (;;) {
     let page: JournalConnectorReplyRow[]
+    let pageLength: number
     try {
       page = await p.journal.readOwed(telegramReplyAccount(p.telegramBotId), after, PAGE_ROWS)
+      pageLength = page.length
+      after = page.at(-1)?.deliveryId ?? after
+      const filtered = await dropStaleBindingReplies(p.journal, page, installationId, isCurrent)
+      if (!filtered) {
+        return false
+      }
+      page = filtered
     } catch {
       p.onRetryAfter?.(15_000)
       return false
     }
-    after = page.at(-1)?.deliveryId ?? after
     const groups = new Map<string, JournalConnectorReplyRow[]>()
     for (const row of page) {
       if (row.fill && parseTelegramConversationExternalId(row.conversation.externalId)) {
@@ -145,7 +185,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
         return false
       }
     }
-    if (page.length < PAGE_ROWS) {
+    if (pageLength < PAGE_ROWS) {
       return true
     }
   }
@@ -179,7 +219,9 @@ async function drainAnswer(
     progress.slot ??= slot
     fresh.forEach((r) => progress.rows.add(r.deliveryId))
   }
-  const clearAcks = () => p.clearAckReactions?.(group.map((r) => r.deliveryId))
+  const clearAcks = () => {
+    void p.clearAckReactions?.(group.map((r) => r.deliveryId))?.catch(() => undefined)
+  }
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
@@ -192,6 +234,10 @@ async function drainAnswer(
           : progress.slot
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
+      const replyToMessageId =
+        parseTelegramDeliveryMessageId(fill.answerDeliveryId, target) ??
+        parseTelegramDeliveryMessageId(first.deliveryId, target) ??
+        progress.slot?.meta.replyToMessageId
       await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,
@@ -199,7 +245,7 @@ async function drainAnswer(
         target,
         markdown: !fill.prose?.trim() && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
         botName,
-        replyToMessageId: progress.slot?.meta.replyToMessageId,
+        replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
         onChunkSent: async () => {
@@ -227,8 +273,9 @@ async function drainAnswer(
         .then(() => p.stateStore.flush())
         .catch(() => undefined)
     }
-    await clearAcks()
     await ack()
+    clearAcks()
+    notifyLocalLeaveLineTaken('telegram', externalId, fill.turnStartedAt)
     return 'done'
   } catch (error) {
     console.warn('[telegram-bridge] reply delivery failed', error)
@@ -238,8 +285,8 @@ async function drainAnswer(
       return 'next'
     }
     if (isPermanentSendFailure(error)) {
-      await clearAcks()
       await ack().catch(() => p.onRetryAfter?.(15_000))
+      clearAcks()
       return 'next'
     }
     if (error instanceof TelegramApiError && error.kind === 'rate_limit') {

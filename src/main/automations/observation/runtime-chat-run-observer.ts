@@ -1,6 +1,7 @@
 import {
   automationRunResultNotRecorded,
-  resolveChatAutomationRun
+  resolveChatAutomationRun,
+  withProviderDetail
 } from './automation-chat-run-observation'
 
 import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
@@ -209,7 +210,7 @@ export async function observeAutomationChatRun(
           observed = recorded.catch(() => {})
           await recorded
           if (observation) {
-            finish(observation)
+            finish(await withProviderDetail(observation, turnItem, host, sessionId))
             return
           }
         } while (dirty && !settled)

@@ -65,7 +65,7 @@ export function BotLarkSetupDialog(p: {
   const { bot, open, onOpenChange, replaceApp, initialStep } = p
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('lark', open)
   const aside = useSetupStepAside()
   const hostName = useBotHostLabel(bot.hostId)
   const computerLabel =
@@ -290,7 +290,9 @@ export function BotLarkSetupDialog(p: {
         error:
           res.error === LARK_SETUP_ERR.appAlreadyLinked
             ? larkAppAlreadyLinkedErrorForHost(bot.hostId)
-            : res.error
+            : res.error === LARK_SETUP_ERR.apiRefused && res.detail
+              ? { code: LARK_SETUP_ERR.apiRefused, detail: res.detail }
+              : res.error
       })
     }
     const v = res.value

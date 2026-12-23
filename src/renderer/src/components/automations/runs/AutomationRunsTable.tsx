@@ -11,14 +11,12 @@ import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
-import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
+import { isAutomationRunFolded } from './automation-run-occurrences'
 import {
+  AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-  AutomationRunIdentityCell,
-  AutomationRunResultCell,
-  AutomationRunSpendCell,
-  AutomationRunTableHeaderCells,
-  AutomationRunWorkspaceCell
+  AutomationRunTableCells,
+  AutomationRunTableHeaderCells
 } from './AutomationRunTableCells'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { automationRunFocusKey } from './automations-reveal-run'
@@ -78,10 +76,19 @@ export function AutomationRunsTable({
     observer.observe(headerRef.current)
     return () => observer.disconnect()
   }, [hasEntries])
+  const estimateRunRowSize = useCallback(
+    (index: number): number => {
+      const run = entries[index]?.run
+      return run && isAutomationRunFolded(run)
+        ? RUN_ROW_HEIGHT_PX + AUTOMATION_RUN_OCCURRENCE_LINE_PX
+        : RUN_ROW_HEIGHT_PX
+    },
+    [entries]
+  )
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => RUN_ROW_HEIGHT_PX,
+    estimateSize: estimateRunRowSize,
     overscan: RUN_ROW_OVERSCAN,
     initialRect: RUNS_VIEWPORT_INITIAL_RECT,
     getItemKey: useCallback((index: number) => entries[index]?.key ?? index, [entries]),
@@ -175,23 +182,10 @@ export function AutomationRunsTable({
                     )}
                     onClick={() => onOpenRun(entry)}
                   >
-                    <AutomationRunIdentityCell run={entry.run} />
-                    <div className="min-w-0 truncate" title={entry.row.automation.name}>
-                      {entry.row.automation.name}
-                    </div>
-                    <AutomationRunResultCell status={entry.run.status} />
-                    <AutomationRunWorkspaceCell
-                      display={getAutomationRunWorkspaceDisplay(
-                        {
-                          run: entry.run,
-                          worktree: entry.run.workspaceId ? worktreeForRun(entry) : null
-                        },
-                        t
-                      )}
-                    />
-                    <AutomationRunSpendCell
-                      estimatedCostUsd={entry.run.estimatedCostUsd}
-                      usageKnown={entry.run.usageKnown}
+                    <AutomationRunTableCells
+                      run={entry.run}
+                      automationName={entry.row.automation.name}
+                      worktree={entry.run.workspaceId ? worktreeForRun(entry) : null}
                     />
                   </button>
                 </div>

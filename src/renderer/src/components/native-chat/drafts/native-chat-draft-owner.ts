@@ -8,6 +8,7 @@ import {
 } from '../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { resolveWorktreeOperationRoute } from '../../../lib/workspace/ownership/worktree-operation-route'
 import type { AppState } from '../../../store/types'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 
 function workspaceOfDraftScope(
@@ -29,5 +30,10 @@ export function resolveNativeChatDraftOwner(
   const executionHostId = workspaceId
     ? resolveWorktreeOperationRoute(state, workspaceId)?.executionHostId
     : null
-  return workspaceId && executionHostId ? { workspaceId, executionHostId } : undefined
+  if (!workspaceId || !executionHostId) {
+    return undefined
+  }
+  const pane = parsePaneKey(scopeKey)
+  const panePtyId = pane && state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId]
+  return { workspaceId, executionHostId, ...(panePtyId ? { panePtyId } : {}) }
 }

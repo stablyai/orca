@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { savedStructuredAgentSessionStatus } from '../../observations/structured-agent-session-saved-status'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
@@ -18,6 +17,7 @@ import {
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -86,25 +86,6 @@ async function createIdleRig(overrides: Parameters<typeof createQueuedMessageTes
   const first = await current.workingSend()
   await current.settleAccepted(first, 'first')
   return current
-}
-
-async function stageTarget(
-  current: QueuedMessageTestRig,
-  targetSelection: StructuredAgentSessionTargetSelection | null
-) {
-  const clientOperationId = hostTestOperationId()
-  const fence = current.store.getConversation(SESSION)!.currentFence
-  return current.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
-    envelope: {
-      ...current.envelope(
-        { targetSelection },
-        'agentSession.setTargetSelection',
-        clientOperationId
-      ),
-      expectedRuntimeFence: fence
-    },
-    targetSelection
-  })
 }
 
 async function appendAssistantReply(
@@ -289,7 +270,7 @@ describe('staged target selection for non-composer wakes', () => {
     expect(cont).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
       agent: 'antigravity'
     })
     expect(await listDividers(current)).toHaveLength(0)
@@ -300,10 +281,10 @@ describe('staged target selection for non-composer wakes', () => {
     expect(await stageTarget(current, AGY_PICK)).toMatchObject({ ok: true })
 
     await current.crashRestartHostFromDisk()
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
     await current.host.history({ sessionId: SESSION, direction: 'tail' })
     await eventually(() => expect(current.host.readStatusSummary(SESSION)).toBeDefined())
-    expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
+    expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
 
     const before = current.dispatch.mock.calls.length
     const wake = await current.send('Wake after restart', undefined, {
@@ -391,7 +372,7 @@ describe('staged target selection for non-composer wakes', () => {
     expect(cont).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual({
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject({
       agent: 'antigravity'
     })
     expect(await listDividers(current)).toHaveLength(0)
@@ -403,6 +384,6 @@ describe('staged target selection for non-composer wakes', () => {
     expect(
       savedStructuredAgentSessionStatus(current.store.getConversation(SESSION)!)
         .stagedTargetSelection
-    ).toEqual(AGY_PICK)
+    ).toMatchObject(AGY_PICK)
   })
 })

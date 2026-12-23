@@ -22,7 +22,8 @@ describe('mobileNativeChatTurnSummaries', () => {
     ]
     expect(mobileNativeChatTurnSummaries(failedOnly, ['t1']).get('t1')).toEqual({
       clauses: [],
-      failed: 1
+      failed: 1,
+      workers: 0
     })
 
     // Legacy transcript without explicit call.state still drops failed edits via result.isError.
@@ -41,7 +42,8 @@ describe('mobileNativeChatTurnSummaries', () => {
     ]
     expect(mobileNativeChatTurnSummaries(statelessFailedAndCommand, ['t2']).get('t2')).toEqual({
       clauses: [{ category: 'unknown', count: 1 }],
-      failed: 1
+      failed: 1,
+      workers: 0
     })
 
     // A landed edit still counts only the landed file alongside a failed edit.
@@ -67,7 +69,8 @@ describe('mobileNativeChatTurnSummaries', () => {
     ]
     expect(mobileNativeChatTurnSummaries(mixedEdits, ['t3']).get('t3')).toEqual({
       clauses: [{ category: 'fileChange', count: 1 }],
-      failed: 1
+      failed: 1,
+      workers: 0
     })
 
     // A legacy non-diff-card edit tool without explicit call.state still counts as edited.
@@ -84,7 +87,8 @@ describe('mobileNativeChatTurnSummaries', () => {
     ]
     expect(mobileNativeChatTurnSummaries(statelessWrite, ['t4']).get('t4')).toEqual({
       clauses: [{ category: 'fileChange', count: 1 }],
-      failed: 0
+      failed: 0,
+      workers: 0
     })
 
     // An unanswered stateless edit call has not landed and must not count as edited.
@@ -100,7 +104,8 @@ describe('mobileNativeChatTurnSummaries', () => {
     ]
     expect(mobileNativeChatTurnSummaries(unansweredStateless, ['t5']).get('t5')).toEqual({
       clauses: [],
-      failed: 0
+      failed: 0,
+      workers: 0
     })
 
     // A shell command running apply_patch (category 'unknown') must not turn a failed Edit into 1 file edited.
@@ -133,7 +138,8 @@ describe('mobileNativeChatTurnSummaries', () => {
     ]
     expect(mobileNativeChatTurnSummaries(failedEditPlusShellPatch, ['t6']).get('t6')).toEqual({
       clauses: [{ category: 'unknown', count: 1 }],
-      failed: 1
+      failed: 1,
+      workers: 0
     })
   })
 })

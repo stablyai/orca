@@ -30,6 +30,7 @@ import {
 import type { RelayedClientAudience } from '../../../../shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../ssh/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../ssh/ssh-managed-port-forward-restore'
+import { restoreManagedHostLegacyMigrationState } from './managed-orcad-migration-recovery'
 import { recipeVmWakeIntentFor } from '../../../../shared/remote-runtime/recipe-vm-wake'
 import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 
@@ -44,6 +45,8 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  /** An explicit act (a relayed client's own word for it): it may reconnect a host that is down. */
+  personAsked?: boolean
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -139,7 +142,12 @@ async function prepareWslHostForCall(
         environment.orcadDeployment?.kind === 'wsl' ? environment.orcadDeployment.distro : null
       throw wslHostPhoneRefusal('unavailable', distro ?? environment.id, preparation.audience)
     }
-    await gate.requireRunningWithoutStart(environment.id, phoneWake, preparation.audience)
+    await gate.requireRunningWithoutStart(
+      environment.id,
+      phoneWake,
+      preparation.audience,
+      preparation.personAsked === true
+    )
     return
   }
   // Reached over the wsl.exe bridge; connects only when an open project or terminal needs it.
@@ -147,7 +155,8 @@ async function prepareWslHostForCall(
     environment.id,
     undefined,
     preparation?.wake === true,
-    preparation?.background === true
+    preparation?.background === true,
+    preparation?.personAsked === true
   )
 }
 
@@ -175,10 +184,11 @@ async function prepareNetworkServerForCall(
     { redeployStoppedManagedOrcad, updateManagedOrcadOnRestore },
     { managedServerUpdateDeps }
   ] = await loadManagedServerStack()
-  await ensureOrcadManagedTunnel(userDataPath, environment.id)
-  restoreForwardsOverTunnel(environment)
+  const resolvedEnvironment = await ensureOrcadManagedTunnel(userDataPath, environment.id)
+  restoreForwardsOverTunnel(resolvedEnvironment)
   // Calls must restart managed servers stopped by idle timeout, kill or host reboot.
-  const serving = await verifyOrcadManagedServing(userDataPath, environment.id)
+  const serving = await verifyOrcadManagedServing(userDataPath, resolvedEnvironment.id)
+  restoreManagedHostLegacyMigrationState(userDataPath, resolvedEnvironment, serving)
   const crashLoop =
     serving.state === 'unverifiable' ? getManagedOrcadCrashLoopBrake().detail(environment.id) : null
   if (crashLoop) {
@@ -241,11 +251,21 @@ function publishRestoreUpdate(
   phase: 'updating' | 'settled',
   note?: SshManagedServerUpdateNote
 ): void {
+  const current = getSshHostServerStatus(target.id)
+  const left =
+    current?.kind === 'managed' && current.environmentId === environmentId
+      ? current.automationsLeftDisabled
+      : undefined
   publishHostServerStatus(
     target.id,
     phase === 'updating'
       ? { kind: 'setting-up', phase: 'updating' }
-      : { kind: 'managed', environmentId, ...(note ? { update: note } : {}) }
+      : {
+          kind: 'managed',
+          environmentId,
+          ...(note ? { update: note } : {}),
+          ...(left ? { automationsLeftDisabled: left } : {})
+        }
   )
 }
 
@@ -308,7 +328,10 @@ export function clearManagedServerNotes(targetId: string, environmentId: string)
     publishHostServerStatus(targetId, {
       kind: 'managed',
       environmentId,
-      ...(current.launchSessionEnded ? { launchSessionEnded: true as const } : {})
+      ...(current.launchSessionEnded ? { launchSessionEnded: true as const } : {}),
+      ...(current.automationsLeftDisabled
+        ? { automationsLeftDisabled: current.automationsLeftDisabled }
+        : {})
     })
   }
 }

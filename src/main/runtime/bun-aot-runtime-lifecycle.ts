@@ -1,168 +1,46 @@
-import type { Dirent } from 'node:fs'
-import { access, readdir, readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import process from 'node:process'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../shared/app-lifecycle/identity/app-version'
+import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import {
+  releaseAssetPolicyChannelForAppVersion,
+  type ReleaseAssetPolicyChannel
+} from '../remote-policies/release-asset-policy-live-update'
+import {
+  hasBunAotDisabledAfterFailureMarker,
+  writeBunAotDisabledAfterFailureMarker
+} from './bun-aot-runtime-boot'
+import {
   bunAotRuntimeDownloadUrl,
   bunAotRuntimeInstallPath,
   downloadAndVerifyBunAotBinary,
+  isUsableBundledBunAotBinary,
+  isUsableBunAotBinary,
+  resolveAvailableBunAotBinary,
   resolveBunAotTarget,
+  revokeAllBunAotCliMarkers,
   syncBunAotCliMarker
 } from './bun-aot-runtime-download'
+import {
+  bindBunAotCircuitBreakerObservers,
+  BunAotCircuitBreaker,
+  clearBunAotCircuitBreakerObservers,
+  FALLBACK_CIRCUIT_BREAKER_THRESHOLD
+} from './bun-aot-circuit-breaker'
 import { BUN_AOT_STALL_TIMEOUT_MS, type BunAotRuntimeManager } from './bun-aot-runtime-manager'
+import { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes } from './bun-aot-runtime-prune'
 
-const BOOT_SELF_HEAL_DELAY_MS = 15_000
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
+export {
+  FALLBACK_CIRCUIT_BREAKER_THRESHOLD,
+  findLiveDaemonPinnedBunAotVersions,
+  pruneBunAotRuntimes
 }
 
-function defaultIsPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error: unknown) {
-    // EPERM means the process exists under another user/permission boundary.
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM'
-  }
-}
-
-/**
- * Finds `runtime/bun-aot/<version>` directories still pinned by a live detached terminal or
- * provider-relay daemon so pruning never unlinks `process.execPath` out from under it.
- * Fails closed (`unsafeToPrune: true`) if a pid-record swap/hold is mid-flight or unreadable.
- */
-export async function findLiveDaemonPinnedBunAotVersions(
-  userDataPath: string,
-  isPidAlive: (pid: number) => boolean = defaultIsPidAlive
-): Promise<{ pinned: Set<string>; unsafeToPrune: boolean }> {
-  const pinned = new Set<string>()
-  let unsafeToPrune = false
-  const daemonDirs = [join(userDataPath, 'daemon'), join(userDataPath, 'daemon', 'relay')]
-
-  await Promise.all(
-    daemonDirs.map(async (dir) => {
-      let files: string[]
-      try {
-        files = await readdir(dir)
-      } catch {
-        return
-      }
-      if (files.some((name) => name.includes('.swap-') || name.includes('.hold-'))) {
-        unsafeToPrune = true
-      }
-      await Promise.all(
-        files
-          .filter((name) => name.endsWith('.pid'))
-          .map(async (name) => {
-            let parsed: unknown
-            try {
-              parsed = JSON.parse(await readFile(join(dir, name), 'utf8'))
-            } catch {
-              unsafeToPrune = true
-              return
-            }
-            if (typeof parsed !== 'object' || parsed === null) {
-              unsafeToPrune = true
-              return
-            }
-            const pid = 'pid' in parsed && typeof parsed.pid === 'number' ? parsed.pid : null
-            if (pid === null || pid <= 0 || !isPidAlive(pid)) {
-              return
-            }
-            if ('appVersion' in parsed && typeof parsed.appVersion === 'string') {
-              pinned.add(normalizeTagToVersion(parsed.appVersion))
-            }
-          })
-      )
-    })
-  )
-  return { pinned, unsafeToPrune }
-}
-
-/**
- * Keeps disk usage bounded to the active version, at most one newest pre-staged update, and any
- * version pinned by a live detached terminal/relay daemon; reclaims the rest (or the whole
- * directory when opted out and no live daemon pins a version).
- */
-export async function pruneBunAotRuntimes(options: {
-  userDataPath: string
-  keepVersions: ReadonlySet<string>
-  keepNewerThanVersion?: string
-  pruneTempFiles?: boolean
-  isPidAlive?: (pid: number) => boolean
-}): Promise<void> {
-  const rootDir = join(options.userDataPath, 'runtime', 'bun-aot')
-  const { pinned, unsafeToPrune } = await findLiveDaemonPinnedBunAotVersions(
-    options.userDataPath,
-    options.isPidAlive
-  )
-  if (unsafeToPrune) {
-    return
-  }
-  const keepSet = new Set<string>([...options.keepVersions, ...pinned])
-  const keepNewerThan = options.keepNewerThanVersion
-
-  if (keepSet.size === 0 && !keepNewerThan) {
-    await rm(rootDir, { recursive: true, force: true }).catch(() => {})
-    return
-  }
-  let entries: Dirent[]
-  try {
-    entries = await readdir(rootDir, { withFileTypes: true })
-  } catch {
-    return
-  }
-
-  // Keep only the single newest pre-staged update so repeated hourly pre-stages never accumulate.
-  let newestStaged: string | null = null
-  if (keepNewerThan) {
-    for (const entry of entries) {
-      if (isValidAppVersion(entry.name) && compareAppVersions(entry.name, keepNewerThan) > 0) {
-        if (!newestStaged || compareAppVersions(entry.name, newestStaged) > 0) {
-          newestStaged = entry.name
-        }
-      }
-    }
-    if (newestStaged) {
-      keepSet.add(newestStaged)
-    }
-  }
-
-  await Promise.all(
-    entries.map(async (entry) => {
-      const entryPath = join(rootDir, entry.name)
-      if (!keepSet.has(entry.name)) {
-        // Ignore EBUSY/EPERM on Windows if an older helper is still exiting; next boot removes it.
-        await rm(entryPath, { recursive: true, force: true }).catch(() => {})
-        return
-      }
-      if (options.pruneTempFiles && entry.isDirectory()) {
-        const inner = await readdir(entryPath).catch((): string[] => [])
-        await Promise.all(
-          inner
-            .filter((name) => name.endsWith('.download.tmp'))
-            .map((name) => rm(join(entryPath, name), { force: true }).catch(() => {}))
-        )
-      }
-    })
-  )
-}
+const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
+const BOOT_SELF_HEAL_JITTER_MS = 45_000
 
 type PrestageHandler = (nextVersion: string) => Promise<void>
-
 let activePrestageHandler: PrestageHandler | null = null
 
 export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null): void {
@@ -171,47 +49,118 @@ export function setBunAotRuntimePrestageHandler(handler: PrestageHandler | null)
 
 /** Called from electron-updater's `update-downloaded` hook so the next boot starts on Bun AOT. */
 export async function prestageBunAotRuntimeForUpdate(nextVersion: string): Promise<void> {
-  if (!activePrestageHandler) {
-    return
-  }
-  await activePrestageHandler(nextVersion)
+  await activePrestageHandler?.(nextVersion)
 }
 
 export function createBunAotRuntimeLifecycleController(options: {
   userDataPath: string
   appVersion: string
+  resourcesPath?: string
   isEnabled: () => boolean
+  /** Eligibility ignoring the current version's local failure breaker (used to keep/prestage newer versions). */
+  isRolloutEnabled?: () => boolean
+  isExplicitOptOut?: () => boolean
   manager: BunAotRuntimeManager
+  bundled?: boolean
+  disabledAfterFailure?: boolean
+  breaker?: BunAotCircuitBreaker
+  onAutoDisabled?: (reason: string) => void
 }): {
   onBootInitialized: (binaryPresent: boolean) => void
+  waitForPendingPrune: () => Promise<void>
   prestageForUpdate: (nextVersion: string) => Promise<void>
+  scheduleSelfHealIfNeeded: () => void
+  resetCircuitBreaker: () => void
+  tripCircuitBreaker: () => void
+  cancelPendingWork: (options?: { autoOnly?: boolean }) => void
+  revokeCliMarkers: (channel?: ReleaseAssetPolicyChannel) => void
+  handleKillSwitch: () => void
   dispose: () => void
 } {
   let prestageController: AbortController | null = null
   let inFlightPrestageVersion: string | null = null
   let selfHealTimer: ReturnType<typeof setTimeout> | null = null
+  let selfHealAttempted = false
   let disposed = false
+  const breaker =
+    options.breaker ?? new BunAotCircuitBreaker({ tripped: options.disabledAfterFailure === true })
+  if (options.disabledAfterFailure) {
+    breaker.trip()
+  }
+  let markerQueue: Promise<void> = Promise.resolve()
+  let activePrune: Promise<void> = Promise.resolve()
 
-  const prestageForUpdate = async (rawNextVersion: string): Promise<void> => {
-    const nextVersion = normalizeTagToVersion(rawNextVersion.trim())
+  const enqueueMarkerOp = (op: () => Promise<void>): Promise<void> => {
+    markerQueue = markerQueue.then(op, op)
+    return markerQueue
+  }
+
+  const clearSelfHeal = (): void => {
+    clearTimeout(selfHealTimer ?? undefined)
+    selfHealTimer = null
+  }
+
+  const scheduleSelfHealIfNeeded = (): void => {
     if (
       disposed ||
-      !nextVersion ||
-      !isValidAppVersion(nextVersion) ||
-      nextVersion === normalizeTagToVersion(options.appVersion) ||
+      breaker.isTripped() ||
+      options.bundled ||
+      selfHealAttempted ||
+      selfHealTimer !== null ||
       !options.isEnabled() ||
-      process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
+      process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
+      !resolveBunAotTarget()
     ) {
       return
     }
-    if (inFlightPrestageVersion === nextVersion) {
-      return
-    }
+    const delayMs =
+      BOOT_SELF_HEAL_BASE_DELAY_MS + Math.floor(Math.random() * BOOT_SELF_HEAL_JITTER_MS)
+    // Single quiet background download per session; takes effect cleanly on next restart.
+    selfHealTimer = setTimeout(() => {
+      selfHealTimer = null
+      if (disposed || breaker.isTripped() || selfHealAttempted || !options.isEnabled()) {
+        return
+      }
+      selfHealAttempted = true
+      void resolveAvailableBunAotBinary({
+        userDataPath: options.userDataPath,
+        appVersion: options.appVersion,
+        resourcesPath: options.resourcesPath
+      })
+        .then((available) => {
+          if (available || disposed || breaker.isTripped() || !options.isEnabled()) {
+            return
+          }
+          return options.manager.install({ clearCircuitBreaker: false, source: 'auto' })
+        })
+        .catch(() => {})
+    }, delayMs)
+    unrefTimer(selfHealTimer)
+  }
+
+  const isRolloutEnabled = (): boolean => options.isRolloutEnabled?.() ?? options.isEnabled()
+
+  const prestageForUpdate = async (rawNextVersion: string): Promise<void> => {
+    const nextVersion = normalizeTagToVersion(rawNextVersion.trim())
+    const currentChannel = releaseAssetPolicyChannelForAppVersion(options.appVersion)
+    const nextChannel = nextVersion ? releaseAssetPolicyChannelForAppVersion(nextVersion) : null
     const target = resolveBunAotTarget()
-    if (!target) {
+    if (
+      disposed ||
+      options.bundled ||
+      !nextVersion ||
+      !isValidAppVersion(nextVersion) ||
+      nextVersion === normalizeTagToVersion(options.appVersion) ||
+      currentChannel === null ||
+      nextChannel !== currentChannel ||
+      !isRolloutEnabled() ||
+      process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
+      inFlightPrestageVersion === nextVersion ||
+      !target
+    ) {
       return
     }
-    // Claim in-flight slot synchronously before awaiting pathExists to dedupe same-tick calls.
+    // Claim in-flight slot synchronously BEFORE any await so kill-switch/opt-out/dedupe always catch it.
     prestageController?.abort()
     const controller = new AbortController()
     prestageController = controller
@@ -220,27 +169,46 @@ export function createBunAotRuntimeLifecycleController(options: {
     const installPath = bunAotRuntimeInstallPath(options.userDataPath, nextVersion)
     let stallTimer: ReturnType<typeof setTimeout> | null = null
     const clearStall = (): void => {
-      if (stallTimer !== null) {
-        clearTimeout(stallTimer)
-        stallTimer = null
-      }
+      clearTimeout(stallTimer ?? undefined)
+      stallTimer = null
     }
     const armStall = (): void => {
       clearStall()
       stallTimer = setTimeout(() => controller.abort(), BUN_AOT_STALL_TIMEOUT_MS)
       unrefTimer(stallTimer)
     }
-    try {
-      if (await pathExists(installPath)) {
+    const authorizeNextVersionCli = (): Promise<void> =>
+      enqueueMarkerOp(async () => {
+        if (controller.signal.aborted || disposed || !isRolloutEnabled()) {
+          return
+        }
         await syncBunAotCliMarker({
           userDataPath: options.userDataPath,
           appVersion: nextVersion,
-          enabled: options.isEnabled(),
+          enabled: true,
           binaryPresent: true
         })
+      })
+    try {
+      await activePrune
+      const [nextDisabled, bundledUsable] = await Promise.all([
+        hasBunAotDisabledAfterFailureMarker(options.userDataPath, nextVersion),
+        isUsableBundledBunAotBinary(options.resourcesPath)
+      ])
+      if (
+        controller.signal.aborted ||
+        disposed ||
+        !isRolloutEnabled() ||
+        nextDisabled ||
+        bundledUsable
+      ) {
         return
       }
-      if (controller.signal.aborted) {
+      if (await isUsableBunAotBinary(installPath)) {
+        await authorizeNextVersionCli()
+        return
+      }
+      if (controller.signal.aborted || disposed || !isRolloutEnabled()) {
         return
       }
       const url = bunAotRuntimeDownloadUrl(nextVersion, target.platform, target.arch)
@@ -248,16 +216,12 @@ export function createBunAotRuntimeLifecycleController(options: {
       await downloadAndVerifyBunAotBinary({
         url,
         installPath,
+        platform: target.platform,
         signal: controller.signal,
         onProgress: () => armStall(),
         onVerifying: () => armStall()
       })
-      await syncBunAotCliMarker({
-        userDataPath: options.userDataPath,
-        appVersion: nextVersion,
-        enabled: options.isEnabled(),
-        binaryPresent: true
-      })
+      await authorizeNextVersionCli()
     } catch {
       // Best-effort pre-stage; boot self-heal handles recovery if offline or unavailable.
     } finally {
@@ -275,39 +239,81 @@ export function createBunAotRuntimeLifecycleController(options: {
       return
     }
     const enabled = options.isEnabled()
+    const rolloutEnabled = isRolloutEnabled()
+    const downloadActive = options.manager.isDownloadActive() || inFlightPrestageVersion !== null
     const normalizedAppVersion = normalizeTagToVersion(options.appVersion)
-    void pruneBunAotRuntimes({
+    // Preserve active/healthy rollout binaries and in-flight downloads, but prune confirmed failed inactive binaries.
+    const keepCurrent =
+      enabled ||
+      (rolloutEnabled && !breaker.isTripped()) ||
+      binaryPresent ||
+      options.manager.isDownloadActive()
+    const keepVersions = new Set<string>([
+      ...(keepCurrent ? [normalizedAppVersion] : []),
+      ...(inFlightPrestageVersion ? [inFlightPrestageVersion] : [])
+    ])
+    const pruneChannel = options.isExplicitOptOut?.()
+      ? undefined
+      : (releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
+    const pruneRun = pruneBunAotRuntimes({
       userDataPath: options.userDataPath,
-      keepVersions: enabled ? new Set([normalizedAppVersion]) : new Set(),
-      keepNewerThanVersion: enabled ? normalizedAppVersion : undefined,
-      pruneTempFiles: true
-    })
+      keepVersions,
+      keepNewerThanVersion: rolloutEnabled && !options.bundled ? normalizedAppVersion : undefined,
+      pruneTempFiles: !downloadActive,
+      pruneChannel
+    }).catch(() => {})
+    activePrune = activePrune.then(() => pruneRun)
 
-    if (!enabled || binaryPresent || !resolveBunAotTarget()) {
-      return
+    if (binaryPresent) {
+      bindBunAotCircuitBreakerObservers({
+        breaker,
+        isActive: () => !disposed,
+        onTrip: (reason) => {
+          void writeBunAotDisabledAfterFailureMarker(
+            options.userDataPath,
+            options.appVersion,
+            reason
+          )
+          options.onAutoDisabled?.(reason)
+        }
+      })
     }
-    // Single quiet background download per session; takes effect cleanly on next restart.
-    selfHealTimer = setTimeout(() => {
-      selfHealTimer = null
-      if (disposed || !options.isEnabled()) {
-        return
-      }
-      void options.manager.install().catch(() => {})
-    }, BOOT_SELF_HEAL_DELAY_MS)
-    unrefTimer(selfHealTimer)
+
+    if (!binaryPresent) {
+      scheduleSelfHealIfNeeded()
+    }
   }
 
-  const dispose = (): void => {
-    disposed = true
-    if (selfHealTimer !== null) {
-      clearTimeout(selfHealTimer)
-      selfHealTimer = null
-    }
+  const cancelPendingWork = (cancelOptions?: { autoOnly?: boolean }): void => {
+    clearSelfHeal()
     prestageController?.abort()
     prestageController = null
     inFlightPrestageVersion = null
-    options.manager.cancel()
+    options.manager.cancel(cancelOptions)
   }
-
-  return { onBootInitialized, prestageForUpdate, dispose }
+  const revokeCliMarkers = (channel?: ReleaseAssetPolicyChannel): void => {
+    void enqueueMarkerOp(() => revokeAllBunAotCliMarkers(options.userDataPath, channel))
+  }
+  return {
+    onBootInitialized,
+    waitForPendingPrune: () => activePrune,
+    prestageForUpdate,
+    scheduleSelfHealIfNeeded,
+    resetCircuitBreaker: () => breaker.reset(),
+    tripCircuitBreaker: () => {
+      breaker.trip()
+      clearSelfHeal()
+    },
+    cancelPendingWork,
+    revokeCliMarkers,
+    handleKillSwitch: () => {
+      cancelPendingWork()
+      revokeCliMarkers(releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
+    },
+    dispose: () => {
+      disposed = true
+      clearBunAotCircuitBreakerObservers()
+      cancelPendingWork()
+    }
+  }
 }

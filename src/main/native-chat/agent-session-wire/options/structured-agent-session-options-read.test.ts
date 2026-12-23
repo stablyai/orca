@@ -585,12 +585,15 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
         ...baseJournal,
         reads: {
           ...baseJournal.reads,
-          threadGoalSource: async () => {
-            const result = readJournalDomainItems(db, target, { kind: 'thread-goal-source' })
-            if (result.kind !== 'thread-goal-source') {
+          optionsContext: async (includeUsage: boolean) => {
+            const result = readJournalDomainItems(db, target, {
+              kind: 'options-context',
+              includeUsage
+            })
+            if (result.kind !== 'options-context') {
               throw new Error('unexpected read result')
             }
-            return result.source
+            return result.context
           }
         }
       }
