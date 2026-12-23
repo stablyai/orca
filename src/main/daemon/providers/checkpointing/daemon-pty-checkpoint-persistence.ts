@@ -101,16 +101,35 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       !this.isFullCheckpointCoolingDown(sessionId)
     ) {
       // Compact before the cap refuses a batch, while the log can still rebuild rows evicted from live.
-      const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
-        teardown: false,
-        requireContinuityProof: true
-      })
-      if (checkpoint.checkpoint === 'retryable') {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
-        return 'deferred'
-      }
+      return await this.compactHistoryLog(sessionId)
     }
     return 'done'
+  }
+
+  private async compactHistoryLog(sessionId: string): Promise<'done' | 'deferred'> {
+    const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
+      teardown: false,
+      requireContinuityProof: true,
+      keepLogUnlessDurable: true
+    })
+    return checkpoint.checkpoint === 'retryable' ? 'deferred' : 'done'
+  }
+
+  // The log still holds rows the live window lost, so extend it instead of replacing it.
+  private async keepHistoryLog(
+    sessionId: string,
+    take: TakePendingOutputResult
+  ): Promise<SnapshotCheckpointResult> {
+    this.lastFullCheckpointAt.set(sessionId, Date.now())
+    const drained = take.drainedRecords ?? []
+    // A snapshot take always uses a sequence number; a gap would fail every later continuity proof.
+    const records = drained.length > 0 ? drained : [{ kind: 'output' as const, data: '' }]
+    const appended = await this.historyManager?.appendIncrements(sessionId, take.seq, records)
+    if (appended !== 'needs-checkpoint') {
+      return { checkpoint: 'unavailable', snapshot: take.snapshot }
+    }
+    this.deferLiveCheckpoint(sessionId)
+    return { checkpoint: 'retryable', snapshot: take.snapshot }
   }
 
   // Drained records are now on neither disk nor the log, so only the live snapshot holds them.
@@ -125,6 +144,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       teardown: boolean
       forceLiveSnapshot?: boolean
       requireContinuityProof?: boolean
+      keepLogUnlessDurable?: boolean
     }
   ): Promise<SnapshotCheckpointResult> {
     const take = await this.client.request<TakePendingOutputResult | null>('takePendingOutput', {
@@ -144,6 +164,10 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
                 ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
                 : {})
             })
+      // Every failed rebuild returns the live snapshot itself.
+      if (opts.keepLogUnlessDurable && !take.overflowed && durable === take.snapshot) {
+        return await this.keepHistoryLog(sessionId, take)
+      }
       const probedCwd =
         this.probedShellCwds.get(sessionId) ??
         (!durable.cwd && !this.wslDistrosBySessionId.has(sessionId)
@@ -154,6 +178,9 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
         pendingOutputSeq: take.seq
       })
       if (checkpoint === 'retryable') {
+        if (opts.keepLogUnlessDurable && !take.overflowed) {
+          return await this.keepHistoryLog(sessionId, take)
+        }
         this.sessionsNeedingFullCheckpoint.add(sessionId)
         this.sessionsNeedingLiveCheckpoint.add(sessionId)
         this.sessionsNeedingContinuityCheckpoint.delete(sessionId)
