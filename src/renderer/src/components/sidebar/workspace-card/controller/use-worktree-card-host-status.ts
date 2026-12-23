@@ -64,7 +64,9 @@ export function useWorktreeCardHostStatus({
   worktree,
   repo,
   settings
-}: Pick<WorktreeCardProps, 'worktree' | 'repo'> & { settings: GlobalSettings | null }) {
+}: Pick<WorktreeCardProps, 'worktree' | 'repo'> & {
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'> | null
+}) {
   // Avoid per-card host-qualified scans; twins use direct SSH status for this status-only chip.
   const sshConnectionId = repo?.connectionId ?? null
   const hasSshConnection = Boolean(sshConnectionId)

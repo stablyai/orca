@@ -11,11 +11,12 @@ import {
   createLinearTask
 } from '../item-detail/mobile-tasks-item-mapping'
 import { taskProject } from '../repositories/mobile-tasks-repository-presentation'
+import { orderGitHubTasksByRepo } from '../task-list/github-task-order'
 import {
   forYouSections,
-  groupByProject,
   itemEntries,
   mergeWithGitHub,
+  newestFirst,
   otherSourceItems,
   projectEntries,
   sectionEntries
@@ -93,7 +94,8 @@ const githubIssue = (
 const linearIssue = (
   id: string,
   stateType: 'unstarted' | 'completed' = 'unstarted',
-  createdAt = '2026-12-15T00:00:00Z'
+  createdAt = '2026-12-15T00:00:00Z',
+  team = { id: 'team-1', name: 'Stably', key: 'STA' }
 ): TaskItem =>
   createLinearTask({
     id,
@@ -101,7 +103,7 @@ const linearIssue = (
     title: `Linear ${stateType} ${id}`,
     url: `https://linear.app/stably/issue/STA-${id}`,
     state: { name: stateType === 'completed' ? 'Done' : 'Todo', type: stateType, color: '#fff' },
-    team: { id: 'team-1', name: 'Stably', key: 'STA' },
+    team,
     labels: [],
     priority: 1,
     createdAt,
@@ -111,16 +113,18 @@ const linearIssue = (
 const jiraIssue = (
   key: string,
   categoryKey: 'new' | 'done' = 'new',
-  createdAt = '2026-12-16T00:00:00Z'
+  createdAt = '2026-12-16T00:00:00Z',
+  project = { id: 'proj-1', key: 'ACME', name: 'Acme' },
+  siteId = 'site-1'
 ): TaskItem =>
   createJiraTask({
     id: key,
     key,
     title: `Jira ${key}`,
     url: `https://acme.atlassian.net/browse/${key}`,
-    siteId: 'site-1',
+    siteId,
     siteName: 'Acme',
-    project: { id: 'proj-1', key: 'ACME', name: 'Acme' },
+    project,
     issueType: { id: 'type-1', name: 'Task' },
     status: {
       id: categoryKey === 'done' ? 'status-done' : 'status-todo',
@@ -224,14 +228,9 @@ function buildModel(overrides: HarnessOverrides = {}): TaskWorkspacesModel {
         : (() => {
             const others = otherSourceItems(streamRows, tasksView, taskState)
             if (taskSort === 'repository') {
-              const project = (item: TaskItem) => taskProject(item, REPOS_BY_ID)
-              const compareProjects = (a: TaskItem, b: TaskItem) =>
-                project(a).label.localeCompare(project(b).label, undefined, { sensitivity: 'base' })
               return projectEntries(
-                githubHasMorePages
-                  ? githubItems
-                  : [...githubItems, ...groupByProject(others, compareProjects)],
-                project
+                [...orderGitHubTasksByRepo(githubItems).flat(), ...newestFirst(others)],
+                (item) => taskProject(item, REPOS_BY_ID)
               )
             }
             return itemEntries(mergeWithGitHub(githubItems, others, githubHasMorePages))
@@ -585,15 +584,9 @@ describe('useMobileTasksConnectionPresentation ready-source rendering', () => {
 
     // Hydration applies defaultRepoSelection=['repo-1'] and enables live loads.
     harness.update({
-      tasksView: 'issues',
-      tasksSupported: true,
-      taskStateHydrated: true,
       selectedRepoIds: new Set([REPO.id]),
       items: sharedItems,
-      githubPages: storedPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true
+      githubPages: storedPages
     })
     expect(harness.current().loading).toBe(false)
     expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([ghIssue.key])
@@ -601,30 +594,18 @@ describe('useMobileTasksConnectionPresentation ready-source rendering', () => {
     // Now switch to another repo filter, then settle with structural-sharing reusing `sharedItems`
     // while `setGithubPages` allocates a fresh outer array.
     harness.update({
-      tasksView: 'issues',
-      tasksSupported: true,
-      taskStateHydrated: true,
       selectedRepoIds: new Set(['repo-2']),
       items: sharedItems,
-      githubPages: storedPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true
+      githubPages: storedPages
     })
     expect(harness.current().loading).toBe(true)
     expect(harness.current().displayedEntries).toEqual([])
 
     const refreshedPages = [sharedItems]
     harness.update({
-      tasksView: 'issues',
-      tasksSupported: true,
-      taskStateHydrated: true,
       selectedRepoIds: new Set(['repo-2']),
       items: sharedItems,
-      githubPages: refreshedPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true
+      githubPages: refreshedPages
     })
     expect(harness.current().loading).toBe(false)
     expect(harness.current().revalidating).toBe(false)
@@ -688,72 +669,27 @@ describe('useMobileTasksConnectionPresentation ready-source rendering', () => {
     const openPages = [[ghOpen]]
 
     // Start empty and loading on Open, switch to Closed before anything lands, then settle Closed.
-    const harness = mountPresentation({
-      tasksView: 'issues',
-      taskState: 'open',
-      items: [],
-      githubPages: [],
-      loading: true,
-      taskListSettled: false,
-      streamsSettled: true
-    })
-    harness.update({
-      tasksView: 'issues',
-      taskState: 'closed',
-      items: [],
-      githubPages: [],
-      loading: true,
-      taskListSettled: false,
-      streamsSettled: true
-    })
-    harness.update({
-      tasksView: 'issues',
-      taskState: 'closed',
-      items: [ghClosed1],
-      githubPages: page1,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true
-    })
+    const harness = mountPresentation({ loading: true, taskListSettled: false })
+    harness.update({ taskState: 'closed', loading: true, taskListSettled: false })
+    harness.update({ taskState: 'closed', items: [ghClosed1], githubPages: page1 })
     expect(harness.current().loading).toBe(false)
     expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([ghClosed1.key])
 
     // Load page 2 on Closed, then switch to Open: page 2's rows must not leak on Frame 1.
-    harness.update({
-      tasksView: 'issues',
-      taskState: 'closed',
+    const closedTwoPages = {
+      taskState: 'closed' as const,
       items: [ghClosed1, ghClosed2],
       githubPages: twoPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true,
       githubCanShowPagination: true
-    })
-    harness.update({
-      tasksView: 'issues',
-      taskState: 'open',
-      items: [ghClosed1, ghClosed2],
-      githubPages: twoPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true,
-      githubCanShowPagination: true
-    })
+    }
+    harness.update(closedTwoPages)
+    harness.update({ ...closedTwoPages, taskState: 'open' })
     expect(harness.current().displayedEntries).toEqual([])
     expect(harness.current().loading).toBe(true)
     expect(harness.current().githubCanShowPagination).toBe(false)
 
     // Switching straight back to Closed before Open settles restores both pages immediately.
-    harness.update({
-      tasksView: 'issues',
-      taskState: 'closed',
-      items: [ghClosed1, ghClosed2],
-      githubPages: twoPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true,
-      githubCanShowPagination: true
-    })
+    harness.update(closedTwoPages)
     expect(harness.current().loading).toBe(false)
     expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([
       ghClosed1.key,
@@ -761,27 +697,11 @@ describe('useMobileTasksConnectionPresentation ready-source rendering', () => {
     ])
 
     // Switching to Open again and settling replaces stale pages cleanly.
-    harness.update({
-      tasksView: 'issues',
-      taskState: 'open',
-      items: [ghClosed1, ghClosed2],
-      githubPages: twoPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true
-    })
+    harness.update({ taskState: 'open', items: [ghClosed1, ghClosed2], githubPages: twoPages })
     expect(harness.current().loading).toBe(true)
     expect(harness.current().displayedEntries).toEqual([])
 
-    harness.update({
-      tasksView: 'issues',
-      taskState: 'open',
-      items: [ghOpen],
-      githubPages: openPages,
-      loading: false,
-      taskListSettled: true,
-      streamsSettled: true
-    })
+    harness.update({ taskState: 'open', items: [ghOpen], githubPages: openPages })
     expect(harness.current().loading).toBe(false)
     expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([ghOpen.key])
   })
@@ -868,5 +788,58 @@ describe('useMobileTasksConnectionPresentation ready-source rendering', () => {
       streamRows: [{ provider: 'linear', query: 'auth', params: {}, items: [lOld] }]
     })
     expect(keys()).toEqual([ghSearch.key])
+  })
+
+  it('keeps same-named Linear and Jira groups contiguous with site-qualified keys while GitHub loads under Repository sort', () => {
+    const platformTeam = { id: 'team-platform', name: 'Platform', key: 'PLAT' }
+    const platformProj = { id: '10000', key: 'PLAT', name: 'Platform' }
+    const coreProj = { id: '10000', key: 'CORE', name: 'Core' }
+    const lNew = linearIssue('plat-1', 'unstarted', '2026-12-20T00:00:00Z', platformTeam)
+    const lOld = linearIssue('plat-2', 'unstarted', '2026-12-10T00:00:00Z', platformTeam)
+    const jNew = jiraIssue('PLAT-10', 'new', '2026-12-15T00:00:00Z', platformProj, 'site-a')
+    const jOld = jiraIssue('PLAT-11', 'new', '2026-12-05T00:00:00Z', platformProj, 'site-a')
+    const jCore = jiraIssue('CORE-1', 'new', '2026-12-12T00:00:00Z', coreProj, 'site-b')
+    const streamRows: TaskStreamRows[] = [
+      { provider: 'linear', query: '', params: {}, items: [lNew, lOld] },
+      { provider: 'jira', query: '', params: {}, items: [jNew, jOld, jCore] }
+    ]
+    const harness = mountPresentation({
+      taskSort: 'repository',
+      loading: true,
+      taskListSettled: false,
+      streamRows
+    })
+
+    const entries = harness.current().displayedEntries
+    const sectionKeys = entries
+      .filter((entry) => entry.type === 'section')
+      .map((entry) => entry.key)
+    expect(new Set(sectionKeys).size).toBe(sectionKeys.length)
+    expect(entries.map((entry) => entry.key)).toEqual([
+      'section:site-b:10000',
+      jCore.key,
+      'section:site-a:10000',
+      jNew.key,
+      jOld.key,
+      'section:team-platform',
+      lNew.key,
+      lOld.key
+    ])
+
+    // Once GitHub settles, non-GitHub section keys and group order match the settled list.
+    const ghOrca = githubIssue(1, 'open')
+    harness.update({ taskSort: 'repository', items: [ghOrca], githubPages: [[ghOrca]], streamRows })
+    expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([
+      'section:site-b:10000',
+      jCore.key,
+      'section:repo-1',
+      ghOrca.key,
+      'section:site-a:10000',
+      jNew.key,
+      jOld.key,
+      'section:team-platform',
+      lNew.key,
+      lOld.key
+    ])
   })
 })

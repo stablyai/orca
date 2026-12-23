@@ -64,11 +64,11 @@ export function readPaneSessionContext(
             antigravityTranscriptPath,
             readFirstTranscriptRecord(antigravityTranscriptPath)
           )))
-  const continuesOwnerSession =
-    source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'clear'
-  const continuesProviderMetadata =
-    continuesOwnerSession ||
-    (source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'compact')
+  const isMainClaudeSessionStart =
+    source === 'claude' &&
+    eventName === 'SessionStart' &&
+    readFirstString(hookPayloadRecord, ['agent_id', 'agentId']) === undefined
+  const continuesOwnerSession = isMainClaudeSessionStart && hookPayloadRecord.source === 'clear'
   return {
     providerSession: readPaneProviderSession(
       state,
@@ -77,7 +77,7 @@ export function readPaneSessionContext(
       hookPayloadRecord,
       eventName,
       antigravityTranscriptOrigin,
-      continuesProviderMetadata
+      continuesOwnerSession || (isMainClaudeSessionStart && hookPayloadRecord.source === 'compact')
     ),
     statusAdmissionSession: hasSeparateHookSessionAdmission(source)
       ? extractAgentProviderSession(
@@ -256,6 +256,7 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
   const {
     statusAdmissionSession: _statusAdmissionSession,
     continuesOwnerSession,
+    continuesFromSession,
     ...event
   } = incoming
   // Relays use scoped session bytes only to compare this hook, never to initialize ownership.
@@ -277,7 +278,9 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
       fromHook && hasSeparateHookSessionAdmission(incoming.payload.agentType)
         ? readHookStatusSession(incoming)
         : rootEvent.providerSession?.id,
-    continuesOwnerSession: fromHook && continuesOwnerSession === true
+    continuesOwnerSession: fromHook && continuesOwnerSession === true,
+    continuesFromSession:
+      fromHook && continuesOwnerSession === true ? continuesFromSession : undefined
   }
 }
 
