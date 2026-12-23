@@ -154,13 +154,13 @@ export function handleFakeLarkHttp(
     }
     const uuid = str(data.uuid)
     const duplicate = uuid ? state.ops.find((op) => op.kind === 'reply' && op.uuid === uuid) : null
-    const faulty = !duplicate && (uuid ?? '').startsWith(app.replyFaultsFor ?? '')
-    const fault = faulty ? app.replyFaults?.shift() : undefined
+    const fault = app.replyFaultsFor?.test(uuid ?? '') ? app.replyFaults?.shift() : undefined
+    if (fault === 'failed') {
+      return sendJson(res, 502, { msg: 'bad gateway' })
+    }
     const answer = (payload: unknown): void => {
-      if (fault === 'lost') {
-        return sendJson(res, 502, { msg: 'bad gateway' })
-      }
-      void Promise.resolve(fault).then(() => sendJson(res, 200, payload))
+      const status = fault === 'lost' ? 502 : 200
+      void Promise.resolve(fault).then(() => sendJson(res, status, payload))
     }
     if (duplicate) {
       const threadId = duplicate.replyInThread ? `omt_${replyMatch[1]}` : undefined

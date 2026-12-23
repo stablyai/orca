@@ -1,4 +1,5 @@
 import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnOpener,
@@ -155,6 +156,16 @@ export function openerAnswerDeliveryId(
   }
   const ids = (body.from?.senders ?? []).map((sender) => sender.answerDeliveryId)
   return ids.length > 0 && ids[0] && ids.every((id) => id === ids[0]) ? ids[0] : undefined
+}
+
+/** The requests of one conversation among a turn's delivery stamps. */
+export function stampedRequests(
+  stamps: readonly AgentJournalConnectorDelivery[],
+  { source, externalId }: { source: string; externalId: string }
+): string[] {
+  return stamps
+    .filter((s) => s.conversation.source === source && s.conversation.externalId === externalId)
+    .flatMap((stamp) => [stamp.deliveryId, ...(stamp.carried ?? [])])
 }
 
 /** The latest turn's opening message, by position: the fallback when its id can't be resolved. */

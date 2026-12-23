@@ -69,10 +69,7 @@ export class LocalTurnUi<M, R = string> {
     this.opening.add(slot)
     this.opts.onSlotStart?.(slot)
     try {
-      slot.statusRef ??= await this.opts.postStatus?.(slot)
-      if (slot.statusRef !== undefined && slot.active) {
-        await this.persist(slot)
-      }
+      await this.post(slot)
     } catch (error) {
       await this.retireSlot(slot)
       throw error
@@ -87,13 +84,10 @@ export class LocalTurnUi<M, R = string> {
     q.push(slot)
     this.turns.set(slot.externalId, q)
     this.stops.set(`t:${slot.stopToken}`, slot)
-    if (slot.statusRef !== undefined) {
-      this.bindStatusStop(slot, slot.statusRef)
-    }
     return slot
   }
 
-  /** Tries again to post the status of an open slot that has none. */
+  /** Posts the status of a slot that has none, again when an earlier try failed. */
   async post(slot: ActiveTurnSlot<M, R>): Promise<void> {
     slot.statusRef ??= await this.opts.postStatus?.(slot)
     if (slot.statusRef !== undefined && slot.active) {
@@ -254,14 +248,17 @@ export class LocalTurnUi<M, R = string> {
     replyAccount: string,
     shouldContinue?: () => boolean
   ): Promise<void> {
-    const live = new Set(
-      [...this.opening, ...[...this.turns.values()].flat()]
-        .filter((s) => s.accountId === accountId && s.statusRef !== undefined)
-        .map((s) => this.keyOf(accountId, s.statusRef!))
+    const slots = [...this.opening, ...[...this.turns.values()].flat()].filter(
+      (s) => s.accountId === accountId
     )
-    const stale = (this.opts.listPersistedStatuses?.(accountId) ?? []).filter(
-      (e) => !live.has(this.keyOf(accountId, e.statusRef))
-    )
+    // One without a status yet may have it on record already, under its deliveries.
+    const isLive = (e: PersistedStatusRef<R>) =>
+      slots.some((s) =>
+        s.statusRef === undefined
+          ? s.deliveryIds.some((id) => e.deliveryIds.includes(id))
+          : this.keyOf(accountId, s.statusRef) === this.keyOf(accountId, e.statusRef)
+      )
+    const stale = (this.opts.listPersistedStatuses?.(accountId) ?? []).filter((e) => !isLive(e))
     if (!stale.length) {
       return
     }

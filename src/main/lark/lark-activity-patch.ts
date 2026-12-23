@@ -59,10 +59,8 @@ export async function dispatchLarkActivityPatch<
 >(params: {
   turns: Map<string, ActiveTurnSlot<TMeta, string>[]>
   externalId: string
-  /** The event's turn; without it, the conversation's newest. */
+  /** The event's own card; without it, the conversation's newest. */
   slot?: ActiveTurnSlot<TMeta, string>
-  /** Puts a delayed update in line with the conversation's other events. */
-  inOrder?: (work: () => Promise<void>) => Promise<void>
   event: {
     text?: string
     command?: true
@@ -102,7 +100,8 @@ export async function dispatchLarkActivityPatch<
       minDelayMs,
       patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt)
     )
-    const flush = async (): Promise<void> => {
+    const timer = setTimeout(() => {
+      turn.trailingPatchTimer = undefined
       const liveClient = getClient(slot.accountId)
       if (
         !liveClient ||
@@ -118,10 +117,6 @@ export async function dispatchLarkActivityPatch<
         return
       }
       void sendPatch(liveClient, latest)
-    }
-    const timer = setTimeout(() => {
-      turn.trailingPatchTimer = undefined
-      void (params.inOrder ? params.inOrder(flush) : flush())
     }, delayMs)
     timer.unref?.()
     turn.trailingPatchTimer = timer
