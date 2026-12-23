@@ -23,6 +23,8 @@ it.each([
   ['user@host:~/proj (main)', ['~/proj']],
   ['[12:30:01] user@host:~/proj', ['~/proj']],
   ['(base) (venv) user@host:~/proj main $ ls', ['~/proj']],
+  ['┌─[user@host:~/proj]', ['~/proj']],
+  ['┌─(venv)─[user@host:~/proj]', ['~/proj']],
   ['$ scp deploy@host:/tmp/a.ts .', []],
   ['"bob@x.com: see src/a.ts"', ['src/a.ts']],
   ['pkg@workspace:packages/pkg', ['packages/pkg']],
