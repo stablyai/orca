@@ -2,7 +2,7 @@ import type { MobileSessionTab } from './mobile-session-tabs'
 
 // Use one pending choice so tab, handle and launch selections cannot each leave stale state; later picks replace launch-owned locks.
 export type PendingSessionSelection =
-  | { kind: 'tab'; tabId: string }
+  | { kind: 'tab'; tabId: string; fallbackTabId?: string }
   | { kind: 'terminal'; handle: string; tabId: string | null }
   | LaunchedSessionSelection
 
@@ -103,10 +103,24 @@ export function pinsLaunchedTerminal(
   )
 }
 
-export function resolveLaunchedSelection(
+export function resolvePendingSelection(
   selection: PendingSessionSelection | null,
-  tabs: readonly MobileSessionTab[]
-): { selection: PendingSessionSelection | null; landed: MobileSessionTab | null } {
+  tabs: readonly MobileSessionTab[],
+  fromHost: boolean
+): {
+  selection: PendingSessionSelection | null
+  landed: MobileSessionTab | null
+  restoredTabId?: string
+} {
+  // A dropped reply can hide a successful return. Settle it on the first host snapshot.
+  if (selection?.kind === 'tab' && selection.fallbackTabId && fromHost) {
+    const confirmed = tabs.some((tab) => tab.id === selection.tabId && tab.isActive)
+    return {
+      selection: null,
+      landed: null,
+      restoredTabId: confirmed ? selection.tabId : selection.fallbackTabId
+    }
+  }
   if (selection?.kind !== 'launched') {
     return { selection, landed: null }
   }

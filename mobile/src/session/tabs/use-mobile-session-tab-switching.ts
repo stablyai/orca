@@ -11,7 +11,8 @@ import type { MobileSessionKeyboardStateModel } from '../../terminal/session/inp
 
 export type SwitchSessionTabOptions = {
   activate?: boolean
-  /** Called if host activation fails while this switch is still the active selection. */
+  /** Restore the previous selection even across a disconnect or tab closure. */
+  restoreOnFailure?: boolean
   onActivationFailed?: () => void
 }
 
@@ -53,15 +54,26 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       const previousActiveTabId = activeSessionTabIdRef.current
       const pending = pendingSelectionRef.current
       const notifyFailure = () => {
+        if (!options?.onActivationFailed || tabSwitchSeqRef.current !== switchSeq) {
+          return
+        }
+        const current = pendingSelectionRef.current
         const activeId = activeSessionTabIdRef.current
-        if (
-          options?.onActivationFailed &&
+        if (options.restoreOnFailure) {
+          // A snapshot can remove the id and handle independently.
+          if (
+            !current ||
+            pendingSelectionTabId(current) === tabId ||
+            (current.kind === 'terminal' &&
+              pending?.kind === 'terminal' &&
+              current.handle === pending.handle)
+          ) {
+            options.onActivationFailed()
+          }
+        } else if (
           client.getState() === 'connected' &&
-          tabSwitchSeqRef.current === switchSeq &&
-          (pendingSelectionRef.current === pending ||
-            pendingSelectionTabId(pendingSelectionRef.current) === tabId ||
-            (pendingSelectionRef.current === null &&
-              (activeId === tabId || activeId === previousActiveTabId)))
+          (current === pending ||
+            (!current && (activeId === tabId || activeId === previousActiveTabId)))
         ) {
           options.onActivationFailed()
         }

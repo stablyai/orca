@@ -36,37 +36,40 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
   const [chatFile, setChatFile] = useState<{
     fileId: string
     chatId: string
-    retry?: boolean
+    retrySequence?: number
   } | null>(null)
-  const chat =
-    chatFile && chatFile.fileId === activeSessionTab?.id
-      ? scope.sessionTabs.find((tab) => tab.id === chatFile.chatId)
-      : null
-  if (chatFile && !chat) {
+  const chat = chatFile && scope.sessionTabs.find((tab) => tab.id === chatFile.chatId)
+  const onFile = chatFile && chatFile.fileId === activeSessionTab?.id
+  // A failed refresh can leave the optimistic chat visible until the next snapshot.
+  const keepReturn =
+    chatFile?.retrySequence === undefined
+      ? onFile
+      : chatFile.retrySequence === scope.tabSwitchSeqRef.current &&
+        scope.sessionTabs.some((tab) => tab.id === chatFile.fileId)
+  if (chatFile && (!chat || !keepReturn)) {
     setChatFile(null)
   }
   // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
   const handleBack = () => {
-    if (chat && chatFile) {
+    if (chat && onFile) {
       setChatFile(null)
       scope.switchSessionTab(chat, {
+        restoreOnFailure: true,
         onActivationFailed: () => {
-          const sequence = scope.tabSwitchSeqRef.current
           // A host snapshot can confirm the chat before the activation reply times out.
-          if (scope.pendingSelectionRef.current || activeSessionTabIdRef.current !== chat.id) {
-            scope.selectedSessionTabIdRef.current = chatFile.fileId
+          if (!scope.pendingSelectionRef.current && activeSessionTabIdRef.current === chat.id) {
+            return
           }
-          scope.pendingSelectionRef.current = null
-          void fetchSessionTabs().then(() => {
-            // Retry once. A host that repeatedly refuses a listed chat must not trap Back.
-            if (
-              !chatFile.retry &&
-              sequence === scope.tabSwitchSeqRef.current &&
-              activeSessionTabIdRef.current === chatFile.fileId
-            ) {
-              setChatFile({ ...chatFile, retry: true })
-            }
-          })
+          scope.pendingSelectionRef.current =
+            client?.getState() === 'connected'
+              ? null
+              : { kind: 'tab', tabId: chat.id, fallbackTabId: chatFile.fileId }
+          scope.selectedSessionTabIdRef.current = chatFile.fileId
+          // Retry once, even when the next snapshot has to wait for reconnect.
+          if (chatFile.retrySequence === undefined) {
+            setChatFile({ ...chatFile, retrySequence: scope.tabSwitchSeqRef.current })
+          }
+          void fetchSessionTabs()
         }
       })
     } else {
@@ -78,7 +81,7 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
     Platform.OS !== 'web' ||
     scope.dictationLeaveHold.holdsLeave ||
     scope.getDirtyMarkdownDrafts().length > 0
-  useBackClaim(guardExit || chat ? handleBack : null, 'screen-guard')
+  useBackClaim(guardExit || (chat && onFile) ? handleBack : null, 'screen-guard')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,

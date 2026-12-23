@@ -40,7 +40,9 @@ export function createPageBackConsumers(args: {
               (other) =>
                 other.hold?.placement !== 'default-pop' &&
                 (hold.placement === 'default-pop' || other.hold?.placement !== 'screen-guard') &&
-                (hold.scope === null || other.hold?.scope === hold.scope)
+                (hold.scope === null ||
+                  other.hold?.scope === hold.scope ||
+                  other.hold?.scope === null)
             )
           : -1
       held.splice(guard === -1 ? held.length : guard, 0, entry)
