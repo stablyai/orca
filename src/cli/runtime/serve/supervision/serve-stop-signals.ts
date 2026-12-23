@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const POLL_MS = 1_000
@@ -34,13 +34,12 @@ export function watchServeStopRequest(
   setRepeating: SetRepeating
 ): () => void {
   const path = serveStopRequestPath(userDataPath)
-  const written = statSync(path, { throwIfNoEntry: false })?.mtimeMs
-  if (written !== undefined && Date.now() - written >= SERVE_STOP_ASK_WAIT_MS) {
-    rmSync(path, { force: true })
-  }
+  // Ignored, not removed: removing it could take a request written in the same moment.
+  const leftover = Date.now() - SERVE_STOP_ASK_WAIT_MS
   let asked = false
   return setRepeating(() => {
-    if (asked || !existsSync(path)) {
+    const written = asked ? undefined : statSync(path, { throwIfNoEntry: false })?.mtimeMs
+    if (written === undefined || written <= leftover) {
       return
     }
     asked = true
