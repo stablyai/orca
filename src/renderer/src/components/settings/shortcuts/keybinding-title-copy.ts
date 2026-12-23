@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword, uniqueKeywords } from '../search/settings-search-keywords'
+import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 type StaticKeybindingActionId = Exclude<
   KeybindingActionId,
@@ -249,6 +250,7 @@ export function localizeKeybindingDefinition(
       ...definition.searchKeywords,
       definition.title,
       definition.group,
+      ...(definition.group === 'Bots' ? botsSearchKeywords() : []),
       ...(FORMER_TITLE_KEYWORDS_BY_ID.get(definition.id)?.() ?? [])
     ])
   }

@@ -40,7 +40,7 @@ import { useMobileMessageTime } from '../../session/native-chat/transcript/messa
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const ICON = 13
-const FACE = 24
+export const BOT_ITEM_COMMENT_FACE = 24
 // Two cards sit this far apart: half of it each side.
 const CARD_GAP = spacing.md
 
@@ -58,13 +58,13 @@ function CommentFace({
   botAvatar: MobileBotAvatarSource
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(botItemCommentCardStyles)
   const { actor } = event
   if (!showsBotItemSenderHeader(actor)) {
     return null
   }
   if (actor.kind === 'bot' && actor.botId === item.owner.botId) {
-    return <MobileBotAvatar avatar={botAvatar} size={FACE} circular />
+    return <MobileBotAvatar avatar={botAvatar} size={BOT_ITEM_COMMENT_FACE} circular />
   }
   if (actor.kind === 'owner') {
     return (
@@ -73,7 +73,7 @@ function CommentFace({
       </View>
     )
   }
-  return <PrCommentAvatar login={name} label={botInitial(name)} size={FACE} />
+  return <PrCommentAvatar login={name} label={botInitial(name)} size={BOT_ITEM_COMMENT_FACE} />
 }
 
 export function MobileBotItemCommentCard({
@@ -121,7 +121,7 @@ export function MobileBotItemCommentCard({
   asking?: boolean
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(botItemCommentCardStyles)
   const t = useMobileTranslation()
   const { event, replyTo, waiting } = entry
   const time = useMobileMessageTime()
@@ -225,7 +225,7 @@ export function MobileBotItemCommentCard({
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
 
 function SendingNote({ showAt }: { showAt: number }) {
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(botItemCommentCardStyles)
   const t = useMobileTranslation()
   return useBotItemSendingCue(showAt) ? (
     <Text style={styles.line} accessibilityLiveRegion="polite">
@@ -241,7 +241,7 @@ const FLASH_STILL_MS = 1600
 
 /** The desktop's ring and tint, under the card's content. */
 function CommentFlash({ still, end }: { still: boolean; end: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(botItemCommentCardStyles)
   const opacity = useRef(new Animated.Value(1)).current
   useEffect(() => {
     const run = still
@@ -262,7 +262,7 @@ function CommentFlash({ still, end }: { still: boolean; end: () => void }) {
 
 // A card as wide as the Status and Chat group, on its fill and curve; its words on the rows' inset, so they
 // line up with the row titles and the Activity header. Event lines sit outside cards.
-const stylesSheet = themedStyleSheet((colors) => ({
+export const botItemCommentCardStyles = themedStyleSheet((colors) => ({
   flash: {
     position: 'absolute',
     top: 0,
@@ -290,8 +290,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xs
   },
   ownFace: {
-    width: FACE,
-    height: FACE,
+    width: BOT_ITEM_COMMENT_FACE,
+    height: BOT_ITEM_COMMENT_FACE,
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill,
     alignItems: 'center',
@@ -304,6 +304,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     marginTop: spacing.xs
   },
+  waitText: { flexShrink: 1 },
+  empty: { opacity: 0 },
   notSent: { color: colors.statusRed },
   retry: { fontWeight: '600', color: colors.textPrimary },
   line: { ...type.footnote, color: colors.textMuted },

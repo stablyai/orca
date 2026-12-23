@@ -369,7 +369,7 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   await rename(join(projects, '-workspace'), hashed)
   const resolved = await findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
   expect(resolved).toBe(join(hashed, `${PROVIDER}.jsonl`))
-  vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+  vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('io error'), { code: 'EIO' }))
   expect((await relaunchAfter(finished, {}, true)).state).toBe('running')
   const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
   asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))

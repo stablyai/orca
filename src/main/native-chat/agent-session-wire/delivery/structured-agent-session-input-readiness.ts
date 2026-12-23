@@ -1,3 +1,6 @@
+import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
+import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionProviderChild,
@@ -118,45 +121,62 @@ export async function assertStructuredAgentSessionInputReady(input: {
   }
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)
   const stopping = await deps.stopping(sessionId)
-  const current = deps.sessions.get(sessionId) === session && session.child === binding
-  if (
-    signal?.aborted ||
-    disposed ||
-    deps.sessions.get(sessionId) !== session ||
-    !structuredAgentSessionChildAcceptsInput({
-      child: binding,
-      current,
-      stopping,
-      work
-    })
-  ) {
-    const ended = session.lastEndedChild
-    const endedCause =
-      ended && sameProviderChild(ended, binding)
-        ? structuredAgentSessionEndedChildFailure(ended)
-        : null
-    const cause =
-      endedCause ??
-      (isBoundProviderChildExitedError(signal?.reason)
-        ? { failure: signal.reason.failure ?? agentSessionFailureFact('providerExited') }
-        : { failure: agentSessionFailureFact('cancelled') })
-    const words = structuredAgentSessionStartFailure(
-      cause,
-      await deps.failureTextContext(sessionId)
+  const assertChildReady = async (childStopping: boolean): Promise<void> => {
+    const current = deps.sessions.get(sessionId) === session && session.child === binding
+    if (
+      signal?.aborted ||
+      disposed ||
+      deps.sessions.get(sessionId) !== session ||
+      !structuredAgentSessionChildAcceptsInput({
+        child: binding,
+        current,
+        stopping: childStopping,
+        work
+      })
+    ) {
+      const ended = session.lastEndedChild
+      const endedCause =
+        ended && sameProviderChild(ended, binding)
+          ? structuredAgentSessionEndedChildFailure(ended)
+          : null
+      const cause =
+        endedCause ??
+        (isBoundProviderChildExitedError(signal?.reason)
+          ? { failure: signal.reason.failure ?? agentSessionFailureFact('providerExited') }
+          : { failure: agentSessionFailureFact('cancelled') })
+      const words = structuredAgentSessionStartFailure(
+        cause,
+        await deps.failureTextContext(sessionId)
+      )
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...words,
+        rejection: { ...words.rejection, neverReachedAgent: true }
+      })
+    }
+  }
+  await assertChildReady(stopping)
+  const replayAccount = sendReplayAccount(session.journal, next.clientMessageId)
+  let replayIdentityValid = true
+  if (replayAccount) {
+    replayIdentityValid = Boolean(
+      binding.accountHome &&
+      agentSessionAccountHomesEqual(replayAccount, binding.accountHome) &&
+      (await replayAccountIdentityCurrent(replayAccount))
     )
-    throw new StructuredAgentSessionInputNotAdmitted({
-      state: 'rejected',
-      ...words,
-      rejection: { ...words.rejection, neverReachedAgent: true }
-    })
+    if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+      refuseLiveInput()
+    }
+    await assertChildReady(false)
   }
   const selection = session.restartSelection
   if (
-    selection?.messageId === next.clientMessageId &&
-    !selection.current(
-      binding.accountTarget ?? binding.accountKey,
-      deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
-    )
+    (replayAccount && !replayIdentityValid) ||
+    (selection?.messageId === next.clientMessageId &&
+      !selection.current(
+        binding.accountTarget ?? binding.accountKey,
+        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+      ))
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

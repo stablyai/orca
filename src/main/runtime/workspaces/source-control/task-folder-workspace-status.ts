@@ -8,24 +8,83 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
 import {
   assertWslUncPathRunning,
-  wslBlockedDistroError
+  runAsWslUserAct,
+  wslBlockedDistroError,
+  wslDistrosForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { refreshWslMappedDriveForUserAct } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import { noteWslDistrosRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { wslBridgeOfflineSubjectOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 
 export type MultiRepoStatusRequest = {
   worktreeId?: string
+  memberRootPath?: string
   workspaceRoot: string
   explicitMembers?: TaskFolderMemberCheckout[]
   discoverNested?: boolean
   maxDepth?: number
   ignoreRelativePaths?: string[]
+  /** The user's Refresh: it may start the stopped WSL distros the root and members live in (E9). */
+  wakeWslDistro?: boolean
 }
 
 type AuthorizeOptions = { allowMissing?: boolean; allowSymlinkLeaf?: boolean }
 
+function statusMembers(
+  members: TaskFolderMemberCheckout[] | undefined,
+  memberRootPath: string | undefined
+) {
+  if (memberRootPath === undefined) {
+    return members
+  }
+  const selected = members?.find(
+    (member) => member.kind === 'git' && member.checkoutPath === memberRootPath
+  )
+  if (!selected) {
+    throw new Error('Member repository not found in this workspace')
+  }
+  return [selected]
+}
+
 /** Status of a Task Folder or plain folder, read only inside this host's authorized roots. */
 export async function collectAuthorizedMultiRepoStatus(
+  store: RuntimeStore,
+  args: MultiRepoStatusRequest
+): Promise<MultiRepoWorkspaceStatusSnapshot> {
+  if (args.memberRootPath !== undefined && (!args.worktreeId || !args.memberRootPath)) {
+    throw new Error('Missing task folder or member repository path')
+  }
+  if (args.wakeWslDistro !== true) {
+    return collectStatus(store, args)
+  }
+  const meta = args.worktreeId
+    ? readWorktreeMetaForHost(store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
+    : undefined
+  const root = meta ? meta.taskFolderRoot : args.workspaceRoot
+  const members =
+    statusMembers(meta?.taskFolderMembers, args.memberRootPath) ??
+    (meta ? [] : (args.explicitMembers ?? []))
+  // An offline bridge project is never started, and its distro must not be either (E9).
+  const paths = [root, ...members.map((member) => member.checkoutPath)].filter(
+    (entry): entry is string => !!entry && !wslBridgeOfflineSubjectOfPath(entry)
+  )
+  await Promise.all(paths.map((entry) => refreshWslMappedDriveForUserAct(entry)))
+  const snapshot = await runAsWslUserAct(
+    paths.flatMap((entry) => wslDistrosForPath(entry)),
+    () => collectStatus(store, args)
+  )
+  // The act's settle already ends the stopped holds; work deferred until these distros run is not drained by it.
+  noteWslDistrosRunning(
+    [root, ...snapshot.repositories.filter((r) => !r.error).map((r) => r.rootPath)].flatMap(
+      (readPath) => (readPath ? wslDistrosForPath(readPath) : [])
+    )
+  )
+  return snapshot
+}
+
+async function collectStatus(
   store: RuntimeStore,
   args: MultiRepoStatusRequest
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
@@ -117,11 +176,13 @@ export async function collectAuthorizedMultiRepoStatus(
       throw new Error('Workspace metadata not found on local host')
     }
     await authorizeAsync(meta.taskFolderRoot)
-    const authorizedMembers = await authorizeMembers(meta.taskFolderMembers)
+    const authorizedMembers = await authorizeMembers(
+      statusMembers(meta.taskFolderMembers, args.memberRootPath)
+    )
     return collectMultiRepoWorkspaceStatus({
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
-      discoverNested: args.discoverNested,
+      discoverNested: args.memberRootPath === undefined && args.discoverNested,
       discoveryOptions,
       refusedMembers
     })
