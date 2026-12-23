@@ -84,22 +84,33 @@ describe('updateIssue close reason', () => {
     expect(result.ok).toBe(false)
   })
 
-  it('does not write again when gh closed an open issue', async () => {
-    ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: '✓ Closed issue #7\n' })
+  it.each(['Title', 'Tab is already closed', 'Tab (main) is already closed'])(
+    'does not write again when gh closed the open issue "%s"',
+    async (title) => {
+      ghExecFileAsyncMock.mockResolvedValueOnce({
+        stdout: '',
+        stderr: `✓ Closed issue acme/widgets#7 (${title})\n`
+      })
 
-    await updateIssue('/repo', 7, { state: 'closed', stateReason: 'not_planned' })
+      await updateIssue('/repo', 7, { state: 'closed', stateReason: 'not_planned' })
 
-    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
-    expect(ghExecFileAsyncMock.mock.calls[0][0]).toEqual([
-      'issue',
-      'close',
-      '7',
-      '--repo',
-      'acme/widgets',
-      '--reason',
-      'not planned'
-    ])
-  })
+      expect(ghExecFileAsyncMock.mock.calls.map(([args]) => args)).toEqual([
+        ['issue', 'close', '7', '--repo', 'acme/widgets', '--reason', 'not planned']
+      ])
+    }
+  )
+
+  it.each(['0', '-1', '1.5', '9007199254740992', '"@/etc/passwd"'])(
+    'rejects the duplicate target %s before calling gh',
+    async (duplicateOf) => {
+      const updates = JSON.parse(
+        `{"state":"closed","stateReason":"duplicate","duplicateOf":${duplicateOf}}`
+      )
+
+      expect((await updateIssue('/repo', 7, updates)).ok).toBe(false)
+      expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
+    }
+  )
 
   it('leaves an already closed issue alone when no reason was chosen', async () => {
     ghExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: ALREADY_CLOSED })

@@ -10,6 +10,7 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
@@ -43,7 +44,7 @@ function Key({ label }: { label: string }): React.JSX.Element {
 }
 
 /** Recommended first; the others keep the agent's order. */
-function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
+export function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
   return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
 }
 
@@ -51,6 +52,7 @@ export function BotItemQuickReplyRows({
   question,
   quickReplies,
   multi = false,
+  sendDisabled = false,
   onPick,
   multiAction = 'send',
   checked: heldChecks,
@@ -66,6 +68,8 @@ export function BotItemQuickReplyRows({
   quickReplies: readonly BotItemQuickReply[]
   /** The agent asked for several picks (`--multi`): rows toggle checkboxes until submitted together. */
   multi?: boolean
+  /** Immediate network sends are unavailable; Other… drafting and multi-select checkboxes stay enabled. */
+  sendDisabled?: boolean
   /** `edit`: Alt- or Shift-click, the reply's words into the comment box to add to first. */
   onPick: (reply: BotItemQuickReply, edit: boolean) => void
   /** Action button shown below multi-select rows; `'none'` when a parent footer already owns Send. */
@@ -130,6 +134,9 @@ export function BotItemQuickReplyRows({
 
   const pick = (reply: BotItemQuickReply): void => {
     if (!multi) {
+      if (sendDisabled) {
+        return
+      }
       onPick(reply, false)
       return
     }
@@ -145,6 +152,9 @@ export function BotItemQuickReplyRows({
   }
 
   const submitMulti = (): void => {
+    if (sendDisabled && multiAction !== 'next') {
+      return
+    }
     const answer = multiAnswer()
     if (!answer) {
       return
@@ -163,6 +173,9 @@ export function BotItemQuickReplyRows({
   const sendOther = (): void => {
     if (multi) {
       submitMulti()
+      return
+    }
+    if (sendDisabled) {
       return
     }
     const words = other.trim()
@@ -203,10 +216,11 @@ export function BotItemQuickReplyRows({
               optionButtons.current[index] = el
             }}
             type="button"
+            disabled={sendDisabled && !multi}
             aria-pressed={multi || current !== undefined ? on : undefined}
             className={cn(
               ROW,
-              'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50',
+              'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
               // The suggested row takes the card's own surface, lifted off the block's tint.
               reply.recommended
                 ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
@@ -298,7 +312,7 @@ export function BotItemQuickReplyRows({
                 !(event.target instanceof Element && event.target.closest('button'))
               ) {
                 event.preventDefault()
-                field.current?.focus()
+                focusAtEnd(field.current)
               }
             }}
           >
@@ -366,8 +380,9 @@ export function BotItemQuickReplyRows({
               <span className={OPTION_SLOT}>
                 <button
                   type="button"
+                  disabled={sendDisabled}
                   aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-                  className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
                   onClick={sendOther}
                 >
                   <Key label="↵" />
@@ -382,7 +397,7 @@ export function BotItemQuickReplyRows({
                 size="sm"
                 variant={multiAction === 'next' ? 'outline' : 'default'}
                 className="shrink-0"
-                disabled={!canSubmitMulti}
+                disabled={!canSubmitMulti || (multiAction === 'send' && sendDisabled)}
                 onClick={submitMulti}
               >
                 {multiAction === 'next'

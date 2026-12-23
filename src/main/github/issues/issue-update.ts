@@ -54,7 +54,7 @@ async function setClosedIssueReason(
       '-F',
       `number=${issueNumber}`,
       '-F',
-      `duplicateOf=${duplicateOf ?? issueNumber}`,
+      `duplicateOf=${withDuplicate ? duplicateOf : issueNumber}`,
       '-F',
       `withDuplicate=${withDuplicate}`
     ],
@@ -82,6 +82,11 @@ async function setClosedIssueReason(
   )
 }
 
+// Why: gh reads --add-label/--remove-label as CSV, so a comma would split one label in two.
+function ghLabelFlagValue(label: string): string {
+  return /[",]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label
+}
+
 export async function updateIssue(
   repoPath: string,
   issueNumber: number,
@@ -91,6 +96,10 @@ export async function updateIssue(
   preference?: IssueSourcePreference,
   ownerRepoOverride?: GitHubApiRepository | null
 ): Promise<{ ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }> {
+  const { duplicateOf } = updates
+  if (duplicateOf !== undefined && (!Number.isSafeInteger(duplicateOf) || duplicateOf < 1)) {
+    return codeHostFailure('invalidUpdate', 'duplicateOf must be a positive integer.')
+  }
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     ownerRepoOverride ??
@@ -121,20 +130,18 @@ export async function updateIssue(
         const closeArgs = ['issue', 'close', String(issueNumber), '--repo', repo]
         // A duplicate with no target closes without a reason, as before.
         const reason =
-          updates.stateReason === 'duplicate' && !updates.duplicateOf
-            ? undefined
-            : updates.stateReason
+          updates.stateReason === 'duplicate' && !duplicateOf ? undefined : updates.stateReason
         if (reason === 'completed') {
           closeArgs.push('--reason', 'completed')
         } else if (reason === 'not_planned') {
           closeArgs.push('--reason', 'not planned')
         } else if (reason === 'duplicate') {
-          closeArgs.push('--duplicate-of', String(updates.duplicateOf))
+          closeArgs.push('--duplicate-of', String(duplicateOf))
         }
         const { stderr } = await ghExecFileAsync(closeArgs, ghOptions)
         // Why: gh exits 0 without writing when the issue is already closed, so a new reason needs its own write.
-        if (reason && /\bis already closed\b/.test(stderr)) {
-          await setClosedIssueReason(ownerRepo, issueNumber, reason, updates.duplicateOf, ghOptions)
+        if (reason && /\) is already closed\s*$/m.test(stderr)) {
+          await setClosedIssueReason(ownerRepo, issueNumber, reason, duplicateOf, ghOptions)
         }
       } else {
         await ghExecFileAsync(['issue', 'reopen', String(issueNumber), '--repo', repo], ghOptions)
@@ -187,11 +194,11 @@ export async function updateIssue(
     hasEditArgs = true
   }
   for (const label of updates.addLabels ?? []) {
-    editArgs.push('--add-label', label)
+    editArgs.push('--add-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const label of updates.removeLabels ?? []) {
-    editArgs.push('--remove-label', label)
+    editArgs.push('--remove-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const assignee of updates.addAssignees ?? []) {

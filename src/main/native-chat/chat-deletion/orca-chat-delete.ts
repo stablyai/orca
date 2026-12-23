@@ -30,9 +30,8 @@ import {
 } from '../../provider-relay/app-provider-relays'
 import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
-import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
-import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { withdrawUnsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -128,21 +127,10 @@ function codexRootThreadIds(record: AgentSessionRecord): string[] {
 }
 
 /** Purges queued follow-ups before stopping the provider so stopping a turn cannot dispatch them. */
-function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
-  return host.serialize(sessionId, async () => {
-    if (!host.hasSession(sessionId)) {
-      return
-    }
-    const { journal } = await host.conversation(sessionId)
-    await holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
-    const queued = await unsettledQueuedMessages(journal)
-    if (queued.length > 0) {
-      await journal.queuedMessages.withdraw(
-        queued.map((row) => row.messageId),
-        undefined,
-        true
-      )
-    }
+async function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
+  await withdrawUnsettledQueuedMessages(host, sessionId, {
+    before: (journal) =>
+      holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
   })
 }
 
@@ -172,6 +160,7 @@ async function stopChat(
         })
       }
       const closed = await closeStructuredAgentSessionChild(sessionId, {
+        evictedBy: 'chat-delete',
         runtime,
         chatGone: true,
         skipBotHandover: true
@@ -185,7 +174,8 @@ async function stopChat(
       const current = host.deps.store.getRecord(sessionId) ?? record
       const pooledRun = codexPooledRunFromRecord(current)
       if (pooledRun) {
-        const stopped = await sharedCodexServerPool().stopKeptChat({
+        const pool = await import('../../codex/app-server/shared-servers/codex-shared-server-pool')
+        const stopped = await pool.sharedCodexServerPool().stopKeptChat({
           sessionId,
           run: pooledRun,
           rootThreadIds: codexRootThreadIds(current)
@@ -261,9 +251,22 @@ export async function deleteOrcaChat(
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
   }
+  for (const record of chat.records) {
+    runtime.reconcileStructuredQuestionAttention(record.location, record.sessionId, null)
+  }
+  // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
+  let db: ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']> | undefined
+  const cleanup = {
+    getExistingOrchestrationDb: () => {
+      if (db === undefined) {
+        db = runtime.getExistingOrchestrationDb()
+      }
+      return db
+    }
+  }
   // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
   withdrawClientAsksOf(
-    runtime,
+    cleanup,
     chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
   if (bot) {
@@ -275,11 +278,12 @@ export async function deleteOrcaChat(
       chatTitle,
       reason: 'deleted'
     })
+    db = undefined
   }
   for (const record of chat.records) {
     // It never reads for its Runs again: their open worker asks are told now.
     // After a bot handover no Run is bound here, so this only covers an early return.
-    retireChatRuns(runtime, record.sessionId)
+    retireChatRuns(cleanup, record.sessionId)
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)

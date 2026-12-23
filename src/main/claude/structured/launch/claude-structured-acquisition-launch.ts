@@ -1,7 +1,25 @@
+import { homedir } from 'node:os'
+import { resolveClaudeDefaultHome } from '../../../claude-accounts/profiles/claude-profile-paths'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
+import { checkClaudeTarget } from './claude-launch-account'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { readClaudeAuthSources } from '../../../rate-limits/providers/claude/claude-non-subscription-auth'
+import { readClaudeStructuredSessionSettings } from './claude-structured-session-acquisition-options'
+import {
+  claudeInitializationAuthError,
+  claudeNoLoginStartFailure
+} from '../startup/claude-structured-init-proof'
+import {
+  claudeAccountAuthOverridden,
+  claudeStartupAccountOverridden
+} from '../startup/claude-external-auth'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import {
+  AgentSessionAcquisitionRefusal,
+  AgentSessionPreSpawnError,
   launchAccountFencedError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -37,6 +55,38 @@ import {
   claudeCloseReport,
   closeClaudePublishedSessionForDeps
 } from '../lifecycle/claude-structured-session-close'
+
+export async function claudeUsesHostCredentials(
+  home: string,
+  env: Record<string, string>
+): Promise<boolean> {
+  if (claudeAccountAuthOverridden(env)) {
+    return false
+  }
+  const { user, managed, hasKey } = await readClaudeAuthSources(home, env)
+  return (
+    !hasKey && !claudeAccountAuthOverridden(user.env) && !claudeAccountAuthOverridden(managed.env)
+  )
+}
+
+export async function verifyClaudeTargetAuth(
+  connection: Pick<ClaudeSession['connection'], 'initializationResult' | 'getSettings'>,
+  proof: Pick<ClaudeSession['initialization']['proof'], 'seen'>,
+  timeoutMs: number | undefined
+): Promise<void> {
+  const initialization = await connection.initializationResult()
+  const authError = claudeInitializationAuthError(initialization, 'managed')
+  if (authError) {
+    throw claudeNoLoginStartFailure(authError)
+  }
+  const settings = await readClaudeStructuredSessionSettings(connection, timeoutMs)
+  if (claudeStartupAccountOverridden(initialization, settings, proof.seen())) {
+    throw new AgentSessionAcquisitionRefusal(
+      'Claude account overridden',
+      'managedAccountEnvOverride'
+    )
+  }
+}
 
 export type ClaudeAcquisitionLaunch = ClaudeStructuredLaunch & {
   savedOptions: Omit<ClaudeStructuredSpawnOptions, 'sdkOptions'>
@@ -106,10 +156,15 @@ export async function resolveClaudeAcquisitionLaunch(args: {
           )
         }
       : input.identity
+    const target = input.targetAccount
+    if (target && !target.current()) {
+      throw launchAccountFencedError()
+    }
     const launch = await deps
       .resolveLaunch({
         identity: launchIdentity,
         spawnToken: input.spawnToken,
+        ...(target ? { targetAccount: target, accountFence: input.accountFence } : {}),
         ...(input.permissionMode ? { permissionMode: input.permissionMode } : {})
       })
       .catch((error: unknown) => {
@@ -147,6 +202,52 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     // Each suggestion is a model request only this launch option stops, so no reader leaves it out.
     if (!callbacks.promptSuggestionsRead?.(sessionId)) {
       delete sdkOptions.promptSuggestions
+    }
+    if (target) {
+      const recipe = launch.accountRecipe
+      if (!recipe || recipe.home !== launch.claudeConfigDir) {
+        throw launchAccountFencedError()
+      }
+      const configDir = recipe.route === 'managed' ? recipe.home : recipe.configDir
+      const check = async (env: Record<string, string>, expectedDir: string | null) => {
+        const hostCredentials = await claudeUsesHostCredentials(recipe.home, env)
+        await checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
+        input.signal?.throwIfAborted()
+        acquisitions.assertCurrent(sessionId, attempt)
+        if (
+          !target.current() ||
+          (readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR') ?? null) !== expectedDir
+        ) {
+          throw launchAccountFencedError()
+        }
+        if (target.accountId !== null && configDir === null) {
+          const home = readEnvironmentVariable(
+            env,
+            process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
+          )
+          if (expectedDir !== null || resolveClaudeDefaultHome(home || homedir()) !== recipe.home) {
+            throw launchAccountFencedError()
+          }
+        }
+        if (launch.configuredProgram || !hostCredentials) {
+          throw new AgentSessionPreSpawnError(new Error('Claude account overridden'), {
+            reason: 'managedAccountEnvOverride'
+          })
+        }
+      }
+      await check(launch.env ?? {}, configDir)
+      const spawnDir =
+        configDir ??
+        claudeConfigDirEnvPatch(recipe.home, { env: launch.env }).CLAUDE_CONFIG_DIR ??
+        null
+      const beforeSpawn = launch.beforeSpawn
+      launch.beforeSpawn = async (cwd, env) => {
+        await check(env, spawnDir)
+        if (beforeSpawn) {
+          await beforeSpawn(cwd, env)
+          await check(env, spawnDir)
+        }
+      }
     }
     return {
       ...launch,

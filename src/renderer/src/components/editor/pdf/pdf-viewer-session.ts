@@ -3,7 +3,7 @@ import {
   EventBus,
   PDFFindController,
   PDFLinkService,
-  PDFViewer as PdfJsViewer
+  type PDFViewer as PdfJsViewer
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import {
   applyPdfScalePreference,
@@ -20,8 +20,10 @@ import {
   clampPdfViewPosition,
   createPdfViewPositionRecorder
 } from './pdf-view-position'
-
-const PAGE_WIDTH_REFIT_SETTLE_MS = 150
+import {
+  attachPdfViewerViewportLifecycle,
+  CanvasTrackingPdfViewer
+} from './pdf-viewer-hidden-canvases'
 
 // Push buttons stay live: they are links, and a reset only changes this view's copy.
 const FORM_FIELD_SELECTOR =
@@ -90,7 +92,7 @@ export function createPdfViewerSession({
     removePageBorders: true,
     abortSignal: abortController.signal
   }
-  const viewer = new PdfJsViewer(viewerOptions)
+  const viewer = new CanvasTrackingPdfViewer(viewerOptions)
 
   linkService.setViewer(viewer)
 
@@ -126,7 +128,19 @@ export function createPdfViewerSession({
       })
     : null
 
+  const viewportLifecycle = attachPdfViewerViewportLifecycle({
+    container,
+    viewer,
+    eventBus,
+    signal: abortController.signal,
+    isCancelled: () => cancelled
+  })
+
   const handleUpdateViewArea = (evt: { location?: unknown }): void => {
+    if (container.clientWidth === 0 || container.clientHeight === 0) {
+      return
+    }
+    viewportLifecycle.rememberVisibleScroll()
     recorder?.record(evt?.location)
   }
 
@@ -232,29 +246,6 @@ export function createPdfViewerSession({
     finishRestore(destination)
   }
 
-  // Why: pdf.js computes 'page-width' once; split resizes and maximize must refit it.
-  let refitTimer: ReturnType<typeof setTimeout> | null = null
-  const refitPageWidth = (): void => {
-    refitTimer = null
-    // Why: a hidden pane measures zero wide and would fit the pages to nothing.
-    if (
-      container.clientWidth > 0 &&
-      viewer.pagesCount > 0 &&
-      viewer.currentScaleValue === 'page-width'
-    ) {
-      viewer.currentScaleValue = 'page-width'
-    }
-  }
-  const fitWidthObserver = new ResizeObserver(() => {
-    // Why: each refit re-renders the visible pages, so wait for a split drag to settle.
-    if (refitTimer !== null) {
-      clearTimeout(refitTimer)
-    }
-    refitTimer = setTimeout(refitPageWidth, PAGE_WIDTH_REFIT_SETTLE_MS)
-  })
-  // Why: border-box ignores the scrollbar a refit can toggle, which would refit again in a loop.
-  fitWidthObserver.observe(container, { box: 'border-box' })
-
   // Why inert, not AnnotationMode.ENABLE: that mode prints a password field's value as plain text.
   const handleAnnotationLayerRendered = (evt: {
     source: { annotationLayer?: { div?: HTMLElement | null } | null }
@@ -281,10 +272,7 @@ export function createPdfViewerSession({
     // Why: teardown events must not overwrite the reader's final position.
     detachInputWatcher?.()
     disconnectVisibilityObserver()
-    fitWidthObserver.disconnect()
-    if (refitTimer !== null) {
-      clearTimeout(refitTimer)
-    }
+    viewportLifecycle.dispose()
     recorder?.dispose()
     eventBus.off('annotationlayerrendered', handleAnnotationLayerRendered)
     eventBus.off('pagesinit', handlePagesInit)
