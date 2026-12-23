@@ -10,7 +10,8 @@
 
 [data-bot-tree-branch] {
   position: relative;
-  --bot-tree-indent: min(1.125rem, calc(30cqi / var(--bot-tree-max-depth)));
+  --bot-tree-indent: min(0.875rem, calc(30cqi / var(--bot-tree-max-depth)));
+  --bot-tree-elbow-width: calc(var(--bot-tree-indent) * 0.25);
   --bot-tree-join: 1.5rem;
 }
 
@@ -19,7 +20,7 @@
 }
 
 [data-bot-tree-branch] > [data-bot-parent-folder] {
-  padding-inline-start: calc(var(--bot-tree-depth) * var(--bot-tree-indent));
+  padding-inline-start: calc(var(--bot-tree-depth) * var(--bot-tree-indent)) !important;
 }
 
 [data-bot-tree-rail] {
@@ -32,7 +33,7 @@
 
 [data-bot-tree-rail='elbow'] {
   block-size: calc(var(--bot-tree-join) + 1px);
-  inline-size: max(0.1875rem, calc(var(--bot-tree-indent) - 0.375rem));
+  inline-size: var(--bot-tree-elbow-width);
 }
 
 [data-bot-tree-rail][data-bot-tree-active-rail] {

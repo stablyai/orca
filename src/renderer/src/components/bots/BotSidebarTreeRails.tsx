@@ -2,7 +2,9 @@ import type { CSSProperties } from 'react'
 import type { BotSidebarTreeBranch } from './bot-sidebar-tree-branches'
 
 function railStyle(level: number): CSSProperties {
-  return { insetInlineStart: `calc(0.75rem + ${level - 1} * var(--bot-tree-indent))` }
+  return {
+    insetInlineStart: `calc(${level} * var(--bot-tree-indent) - var(--bot-tree-elbow-width))`
+  }
 }
 
 export function BotSidebarTreeRails({ branch }: { branch: BotSidebarTreeBranch }) {
