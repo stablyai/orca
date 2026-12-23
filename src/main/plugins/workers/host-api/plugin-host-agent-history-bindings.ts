@@ -122,7 +122,7 @@ export const PLUGIN_AGENT_HISTORY_HANDLERS = {
       if (!deleted) {
         throw new PluginHostCallError('unavailable', 'Chat deletion records are unavailable')
       }
-      return { deleted: sessions.filter(deleted) }
+      return { deleted: sessions.filter(({ chatId }) => deleted(chatId)) }
     }
   ),
   'agent.listSessions': bind(PLUGIN_HOST_API['agent.listSessions'], async (params, ctx) => {

@@ -274,16 +274,16 @@ declare module 'orca/host' {
       result: { deleted: boolean; reason?: "cancelled" | "consent-unavailable" | "changed" }
       surfaces: "worker"
     }
-    /** Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. From 1.11, pass `includeChatIds: true` with `history:check-deletions` to also receive native chat IDs where known. Since host API 1.9. */
+    /** Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. From 1.11, pass `includeChatIds: true` with `history:check-deletions` to also receive native chat IDs where known. From 1.11, adopted Pi paths become opaque IDs. See the plugin authoring guide to migrate saved keys locally. Since host API 1.9. */
     "agent.listSessions": {
       params: { includeChatIds?: true; workspaceId?: string; limit?: number } | undefined
       result: { sessions: { sessionId: string; chatId?: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Checks 1–200 local references for deleted native chats. Only returns references with a chatId confirmed as deleted on this host for this agent, in input order. A provider sessionId or workspaceId alone cannot distinguish accounts or WSL copies. Keep unconfirmed references, including old records without ownership evidence. Retry on `unavailable`. Tab closures and deleted transcript files do not count. Since host API 1.11. */
+    /** Checks 1–200 local native chat keys. Only returns submitted hostId and chatId pairs confirmed as deleted on this host, in input order. A chat keeps its ID when switching agents. Never substitute a provider session ID. Keep bookmarks without a verified chatId or local deletion evidence. Retry on `unavailable`. Tab closures and deleted transcript files do not count. Since host API 1.11. */
     "agent.checkSessionDeletions": {
-      params: { sessions: { hostId: "local"; agent: string; sessionId: string; chatId?: string; workspaceId?: string | null }[] }
-      result: { deleted: { hostId: "local"; agent: string; sessionId: string; chatId?: string; workspaceId?: string | null }[] }
+      params: { sessions: { hostId: "local"; chatId: string }[] }
+      result: { deleted: { hostId: "local"; chatId: string }[] }
       surfaces: "worker"
     }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. Since host API 1.6. */

@@ -8,8 +8,8 @@ export type DeletedChat = {
   /** The first session of the chat's /clear lineage. */
   chatId: string
   sessionIds: string[]
-  /** Older tombstones never tied an Orca session id to a host and provider. */
-  localSessionProviders?: Record<string, string>
+  /** Older tombstones lack host evidence. A session can switch providers without changing hosts. */
+  localSessionIds?: string[]
   conversations: DeletedChatConversation[]
 }
 
@@ -18,7 +18,7 @@ const conversationKey = (conversation: DeletedChatConversation): string =>
 
 /** The host's deleted chats, in memory: loaded with the store, added to by each delete's commit. */
 export class DeletedChats {
-  private readonly sessions = new Map<string, string | undefined>()
+  private readonly sessions = new Map<string, boolean>()
   private readonly conversations = new Set<string>()
 
   constructor(chats: readonly DeletedChat[] = []) {
@@ -26,9 +26,9 @@ export class DeletedChats {
   }
 
   add = (chat: DeletedChat): void => {
-    const providers = chat.localSessionProviders
+    const local = new Set(chat.localSessionIds)
     for (const id of chat.sessionIds) {
-      this.sessions.set(id, providers && Object.hasOwn(providers, id) ? providers[id] : undefined)
+      this.sessions.set(id, local.has(id))
     }
     chat.conversations.forEach((conversation) =>
       this.conversations.add(conversationKey(conversation))
@@ -37,8 +37,7 @@ export class DeletedChats {
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
 
-  hasLocalSession = (session: { provider: string; sessionId: string }): boolean =>
-    this.sessions.get(session.sessionId) === session.provider
+  hasLocalSession = (sessionId: string): boolean => this.sessions.get(sessionId) === true
 
   hasConversation = (conversation: DeletedChatConversation): boolean =>
     this.conversations.has(conversationKey(conversation))

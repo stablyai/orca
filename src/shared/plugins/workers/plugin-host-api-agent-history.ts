@@ -14,6 +14,11 @@ export const PLUGIN_AGENT_SESSION_LIST_LIMIT = 200
 export const PLUGIN_AGENT_SESSION_LIST_DEFAULT = 50
 export const PLUGIN_AGENT_SESSION_TITLE_MAX = 512
 
+// A native chat keeps its ID across agent switches. Provider and workspace IDs are not owners.
+const localChatKey = lazyZodSchema(() =>
+  pluginSessionReferenceSchema.pick({ hostId: true, chatId: true }).required()
+)
+
 const agentListSessionsParams = lazyZodSchema(() =>
   z
     .strictObject({
@@ -67,7 +72,7 @@ const agentListSessionsResult = lazyZodSchema(() =>
 export const PLUGIN_AGENT_HISTORY_API = {
   'agent.listSessions': spec({
     summary:
-      "Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. From 1.11, pass `includeChatIds: true` with `history:check-deletions` to also receive native chat IDs where known.",
+      "Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. From 1.11, pass `includeChatIds: true` with `history:check-deletions` to also receive native chat IDs where known. From 1.11, adopted Pi paths become opaque IDs. See the plugin authoring guide to migrate saved keys locally.",
     since: 9,
     scope: 'any-workspace',
     capability: 'history:read',
@@ -79,7 +84,7 @@ export const PLUGIN_AGENT_HISTORY_API = {
   }),
   'agent.checkSessionDeletions': spec({
     summary:
-      'Checks 1–200 local references for deleted native chats. Only returns references with a chatId confirmed as deleted on this host for this agent, in input order. A provider sessionId or workspaceId alone cannot distinguish accounts or WSL copies. Keep unconfirmed references, including old records without ownership evidence. Retry on `unavailable`. Tab closures and deleted transcript files do not count.',
+      'Checks 1–200 local native chat keys. Only returns submitted hostId and chatId pairs confirmed as deleted on this host, in input order. A chat keeps its ID when switching agents. Never substitute a provider session ID. Keep bookmarks without a verified chatId or local deletion evidence. Retry on `unavailable`. Tab closures and deleted transcript files do not count.',
     since: 11,
     scope: 'any-workspace',
     capability: 'history:check-deletions',
@@ -87,12 +92,12 @@ export const PLUGIN_AGENT_HISTORY_API = {
     surfaces: WORKER_ONLY,
     params: lazyZodSchema(() =>
       z.strictObject({
-        sessions: z.array(pluginSessionReferenceSchema).min(1).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
+        sessions: z.array(localChatKey).min(1).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
       })
     ),
     result: lazyZodSchema(() =>
       z.object({
-        deleted: z.array(pluginSessionReferenceSchema).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
+        deleted: z.array(localChatKey).max(PLUGIN_AGENT_SESSION_LIST_LIMIT)
       })
     )
   })

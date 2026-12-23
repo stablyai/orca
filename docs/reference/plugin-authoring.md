@@ -182,21 +182,50 @@ and `done`. Every event's payload is in the [host API reference](plugin-host-api
 
 To keep bookmarks in sync with native chat deletions, request `history:read` and
 `history:check-deletions` (host API 1.11). Call `agent.listSessions` with
-`{ includeChatIds: true }` and save `hostId`, `agent`, `sessionId` and `chatId` together.
-The check itself needs only `history:check-deletions`. Pass up to 200 saved references to
-`agent.checkSessionDeletions` and remove only the returned references. A workspace or a
-provider session ID alone cannot distinguish copies in different accounts or WSL distributions.
+`{ includeChatIds: true }`. Keep the local `hostId` and verified `chatId` together.
+They stay the same when the user switches agents. To check a batch of 1–200 keys,
+send only these fields. The check itself needs only `history:check-deletions`.
+
+```ts
+const sessions: { hostId: 'local'; chatId: string }[] = []
+for (const { hostId, chatId } of bookmarks) {
+  if (hostId === 'local' && chatId) sessions.push({ hostId, chatId })
+}
+for (let start = 0; start < sessions.length; start += 200) {
+  const { deleted } = await orca.host.call('agent.checkSessionDeletions', {
+    sessions: sessions.slice(start, start + 200)
+  })
+  for (const { hostId, chatId } of deleted) removeBookmarksForChat(hostId, chatId)
+}
+```
 
 Only local journal rows that identify the same chat as the native owner supply `chatId`.
 A provider transcript can share an ID with a chat in a different account or WSL distribution.
-Keep bookmarks that lack a verified native owner. A missing row or a deleted file cannot confirm chat
-deletion.
+Never substitute a provider session ID. Keep bookmarks without a verified native owner or
+local deletion evidence, including older records. Retry on `unavailable`. A missing row or
+a deleted file cannot confirm chat deletion.
 
-For Pi journals backed by a transcript path, the plugin receives an opaque ID derived from
-the full native handle. Equal filenames in different folders remain distinct. Moving the file
-can change that ID. For an older Pi bookmark that stored a path, let the user select the row
-again to save its current ID. Never send paths to the deletion check or infer an owner from a
-filename.
+#### Migrating saved Pi journal IDs
+
+Starting with host API 1.11, both forms of `agent.listSessions` replace adopted Pi transcript
+paths with opaque IDs. If a bookmark already stores the absolute path that Orca returned
+as its Pi journal `sessionId`, compute its new lookup key locally. This works even when the
+row is outside recent history or the file is unavailable.
+
+```ts
+import { createHash } from 'node:crypto'
+
+function piJournalId(savedPath: string) {
+  return createHash('sha256')
+    .update(JSON.stringify(['pi', savedPath]), 'utf8')
+    .digest('hex')
+}
+```
+
+Use the original string exactly, including case, separators and Unicode. Do not normalize
+the path or use just the filename. Keep the old key for older hosts. Leave non-path IDs
+unchanged. Moving the transcript can change the new key. A migrated key does not prove
+chat ownership. Never send a path or a derived session ID as a `chatId`.
 
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`

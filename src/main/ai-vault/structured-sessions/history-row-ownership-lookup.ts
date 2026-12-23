@@ -25,7 +25,6 @@ import {
   conversationFamily,
   recordConversationKey
 } from '../../native-chat/conversation-adoption/structured-conversation-key'
-import type { DeletedChats } from '../../native-chat/chat-deletion/deleted-chats'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   agentSessionLeasePossiblyWriting,
@@ -167,18 +166,6 @@ export function historyRowOfDeletedChat():
   return (row) =>
     historyRowOwners(row.agent).some((provider) =>
       deleted.hasConversation({ provider, providerSessionId: row.sessionId })
-    )
-}
-
-// A provider id can identify several accounts or WSL copies. Only a native owner proves deletion.
-export function deletedLocalChatOwner(deleted: DeletedChats | undefined) {
-  if (!deleted) {
-    return null
-  }
-  return ({ agent, chatId }: { agent: string; chatId?: string }) =>
-    chatId !== undefined &&
-    historyRowOwners(agent).some((provider) =>
-      deleted.hasLocalSession({ provider, sessionId: chatId })
     )
 }
 
