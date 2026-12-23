@@ -188,7 +188,11 @@ export async function emitPluginDevEvent(input: {
       )
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`${plugin.pluginKey}'s worker did not start: ${message}. ${LOGS_HINT}`)
+      const dispatch = `Dispatched ${event} to ${panels} open panel${panels === 1 ? '' : 's'}.`
+      const retry = panels > 0 ? ' Retrying may send a duplicate notification.' : ''
+      throw new Error(
+        `${plugin.pluginKey}'s worker did not start: ${message}. ${dispatch}${retry} ${LOGS_HINT}`
+      )
     }
   }
   if (worker === 'skipped' && panels === 0) {
