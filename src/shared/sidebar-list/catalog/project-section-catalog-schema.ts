@@ -61,7 +61,8 @@ const setupSchema = lazyZodSchema(() =>
 const PROJECT_GROUP_CREATED_FROM_ARMS = hostUnionArms<ProjectGroupCreatedFrom>({
   manual: true,
   'folder-scan': true,
-  migration: true
+  migration: true,
+  'thread-home': true
 })
 
 export const ProjectGroupSchema = z.object({

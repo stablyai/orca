@@ -1,3 +1,6 @@
+import { countIo, expectIoAtScale } from '../../shared/testing/operation-count.test-support'
+import { recordedAutomationChatNames } from './bot-chat-automation-origin'
+import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { expect, it, vi } from 'vitest'
 import {
   agentSessionConversationView,
@@ -387,3 +390,112 @@ it('rebuilds only the bot whose home record became a look-around run', () => {
     db.close()
   }
 })
+
+// #77471: #76723 scanned retained chats for Activity and queried origins per changed record.
+it.each(['added', 'dirty'])(
+  'batches origins for %s chats and skips retained chats in Activity',
+  async (action) => {
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        (size) => {
+          const db = new OrchestrationDb(':memory:')
+          const bot = makeTestBot({ id: 'batch' })
+          const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+          const inputs = { bot, workspaceId, links: [], automationById: new Map(), runs: [] }
+          const records = new Map<string, AgentSessionConversationView>()
+          const closed = new Set<string>()
+          let commit: (ids: readonly string[], tabs: boolean) => void = () => {}
+          const reader = {
+            getRecord: (id: string) => records.get(id) ?? null,
+            listRecords: () => [...records.values()],
+            lineageRevision: () => records,
+            isSessionTabRetired: (id: string) => closed.has(id),
+            onRecordsChanged: (listener: typeof commit) => {
+              commit = listener
+              return () => {}
+            }
+          }
+          const index = createBotChatTreeIndex({
+            bots: () => [bot],
+            records: () => reader,
+            db: () => db,
+            inputs: () => inputs,
+            backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+            changed: () => {}
+          })
+          const base = index.base(bot)
+          const ids = Array.from({ length: size }, (_, i) =>
+            testOrcaSessionId(`batch-session-${i}`)
+          )
+          for (const sessionId of ids) {
+            const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+            records.set(
+              sessionId,
+              agentSessionConversationView({
+                ...record,
+                conversationName: 'Original',
+                location: { ...record.location, workspaceId }
+              })
+            )
+            closed.add(sessionId)
+            db.recordBotConversationActsFor(sessionId, {
+              actsFor: [...OWNER_ACTS_FOR],
+              automationId: 'deleted'
+            })
+          }
+
+          closed.delete(ids[1]!)
+          closed.delete(ids[2]!)
+          if (action === 'dirty') {
+            commit(ids, false)
+            index.base(bot)
+            closed.delete(ids[0]!)
+            closed.add(ids[2]!)
+            for (const [id, record] of records) {
+              records.set(id, { ...record, conversationName: 'Renamed' })
+            }
+          }
+          io.spy('sql', db, 'listBotConversationActsFor')
+          return { db, index, base, bot, inputs, commit, ids }
+        },
+        ({ base, commit, ids, index, inputs, bot }) => {
+          const visits = [
+            vi.spyOn(base.chats, 'values'),
+            vi.spyOn(base.chats, 'keys'),
+            vi.spyOn(base.chats, 'entries'),
+            vi.spyOn(base.chats, 'forEach'),
+            vi.spyOn(base.chats, Symbol.iterator)
+          ]
+          commit(ids, action === 'dirty')
+          expect([...recordedAutomationChatNames(index, inputs)].sort()).toEqual(
+            action === 'dirty'
+              ? [
+                  [ids[0], 'Renamed'],
+                  [ids[1], 'Renamed']
+                ]
+              : [
+                  [ids[1], 'Original'],
+                  [ids[2], 'Original']
+                ]
+          )
+          expect(index.base(bot)).toBe(base)
+          for (const visit of visits) {
+            expect(visit).not.toHaveBeenCalled()
+          }
+        },
+        {
+          n: 5,
+          ceiling: { sql: 1, fs: 0, rpc: 0 },
+          io,
+          cleanup: ({ index, db }) => {
+            index.dispose()
+            db.close()
+          }
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  }
+)

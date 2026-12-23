@@ -13,7 +13,8 @@ import {
 } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { ChoiceOccurrence } from './agent-launch-choices'
-import { agentChoiceConfigString, agentChoiceConfigValue } from './agent-choice-cli-apply'
+import { agentChoiceConfigValue } from './agent-choice-cli-apply'
+import { agentChoiceConfigString } from './agent-choice-config-string'
 
 export type { ChoiceOccurrence } from './agent-launch-choices'
 

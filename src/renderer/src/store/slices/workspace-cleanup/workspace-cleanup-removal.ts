@@ -21,6 +21,7 @@ import {
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
 import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
+import { indexCleanupCandidateHosts } from './workspace-cleanup-host-local-context'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
 
 export type WorkspaceCleanupFailureReasonCode =
@@ -97,11 +98,15 @@ export async function removeWorkspaceCleanupCandidates(
     removableTargets.push(target)
   }
 
+  // A scan can see an unlisted twin that the catalog alone cannot resolve at dispatch.
+  const scannedHosts = new Map<string, Set<ExecutionHostId>>()
   const preflights = await preflightWorkspaceCleanupCandidates(
     removableTargets,
     get,
-    (candidates, state) =>
-      enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false }),
+    (candidates, state) => {
+      indexCleanupCandidateHosts(candidates, scannedHosts)
+      return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
+    },
     {
       unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
       getConsentAttemptId: options?.getConsentAttemptId
@@ -158,7 +163,12 @@ export async function removeWorkspaceCleanupCandidates(
       {
         suppressPreservedBranchToast: true,
         assertBeforeDispatch: () =>
-          assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),
+          assertWorkspaceCleanupAgentStopApproved(
+            get(),
+            candidate,
+            target.approvedCandidate,
+            scannedHosts.get(candidate.worktreeId)
+          ),
         ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {}),
         ...(ignoreWorkspaceCleanupScanSurvivors
           ? { ignoreWorkspaceCleanupScanSurvivors: true }

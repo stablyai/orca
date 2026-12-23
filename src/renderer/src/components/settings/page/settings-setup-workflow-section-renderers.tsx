@@ -5,7 +5,7 @@ import { ArtifactsSettingsPane } from '../artifacts/ArtifactsSettingsPane'
 import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { GeneralPane } from '../general/GeneralPane'
-import { IntegrationsPane } from '../integrations/IntegrationsPane'
+import { IntegrationsHostBadge, IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
 import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
@@ -63,7 +63,7 @@ export function renderSetupGuideSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
-  const { navigation, view } = context
+  const { model, navigation, view } = context
   return (
     <SettingsSection
       id="setup-guide"
@@ -75,7 +75,9 @@ export function renderSetupGuideSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('setup-guide')}
       bodyClassName="overflow-hidden"
     >
-      {view.isSectionMounted('setup-guide') ? <SettingsSetupGuidePane /> : null}
+      {view.isSectionMounted('setup-guide') ? (
+        <SettingsSetupGuidePane hostScope={model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   )
 }
@@ -111,6 +113,7 @@ export function renderGeneralSettingsSection(
                 .openSettingsTarget({ pane: 'general', repoId: null, sectionId })
               return
             }
+            model.setActiveSectionId('general')
             model.setGeneralSubPage(page)
             model.setHighlightedSettingsTarget(null)
             model.setSettingsSearchQuery('')
@@ -140,6 +143,7 @@ export function renderIntegrationsSettingsSection(
     <SettingsSection
       id="integrations"
       title={t('auto.components.settings.Settings.c9ca101a3b', 'Integrations')}
+      badgeAccessory={<IntegrationsHostBadge hostScope={model.settingsHostScope} />}
       description={t(
         'auto.components.settings.Settings.b07041697f',
         'Connect GitHub, GitLab, Linear, and source-hosting services.'
@@ -237,8 +241,11 @@ export function renderArtifactsSettingsSection(
 export function renderShareSkillsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
-): React.JSX.Element {
+): React.JSX.Element | null {
   const { navigation, view } = context
+  if (!navigation.navSections.some((section) => section.id === 'share-skills')) {
+    return null
+  }
   return (
     <SettingsSection
       id="share-skills"
@@ -288,7 +295,7 @@ export function renderSessionHistorySettingsSection(
       title={t('sessionHistory.settings.title', 'Agent Session Search')}
       description={t(
         'sessionHistory.settings.description',
-        'Search everything your agents have said and done, on this computer and on any paired Orca server.'
+        'Search agent conversations and actions here and on paired servers.'
       )}
       searchEntries={navigation.getSectionSearchEntries('session-history')}
     >
@@ -314,7 +321,7 @@ export function renderWorkspaceCleanupSettingsSection(
       title={t('components.settings.workspaceCleanup.title', 'Workspace Cleanup')}
       description={t(
         'components.settings.workspaceCleanup.description',
-        "Remove workspaces you're done with. Before removing anything, Orca checks again for unsaved work."
+        'Orca rechecks for unsaved work before removing workspaces.'
       )}
       searchEntries={navigation.getSectionSearchEntries('workspace-cleanup')}
     >

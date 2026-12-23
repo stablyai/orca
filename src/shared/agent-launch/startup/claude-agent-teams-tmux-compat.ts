@@ -67,6 +67,7 @@ export function parseTmuxArgs(
     }
     if (!arg.startsWith('-') || arg === '-' || arg.startsWith('--')) {
       positional.push(arg)
+      pastTerminator = true
       continue
     }
 
@@ -104,6 +105,32 @@ export function tmuxValue(parsed: ParsedTmuxArgs, flag: string): string | undefi
   return parsed.values.get(flag)?.at(-1)
 }
 
+const TMUX_ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+const RESERVED_TMUX_ENV_KEYS = new Set(['TMUX', 'TMUX_PANE', 'PATH'])
+
+/** Parses repeated tmux `-e KEY=VALUE` flags while protecting Orca's shim wiring keys. */
+export function parseTmuxEnvOverrides(
+  entries: readonly string[] | undefined
+): Record<string, string> {
+  const overrides: Record<string, string> = {}
+  for (const entry of entries ?? []) {
+    const eq = entry.indexOf('=')
+    if (eq <= 0) {
+      continue
+    }
+    const key = entry.slice(0, eq)
+    if (!TMUX_ENV_KEY_RE.test(key)) {
+      continue
+    }
+    const upper = key.toUpperCase()
+    if (RESERVED_TMUX_ENV_KEYS.has(upper) || upper.startsWith('ORCA_AGENT_TEAMS_')) {
+      continue
+    }
+    overrides[key] = entry.slice(eq + 1)
+  }
+  return overrides
+}
+
 export function renderTmuxFormat(
   format: string | undefined,
   context: Record<string, string>,
@@ -116,8 +143,12 @@ export function renderTmuxFormat(
   for (const [key, value] of Object.entries(context)) {
     rendered = rendered.replaceAll(`#{${key}}`, value)
   }
-  rendered = rendered.replace(TMUX_FORMAT_VAR_RE, '').trim()
-  return rendered || fallback
+  rendered = rendered.replace(TMUX_FORMAT_VAR_RE, '')
+  const trimmed = rendered.trim()
+  if (!trimmed) {
+    return fallback
+  }
+  return format.includes('\t') ? rendered : trimmed
 }
 
 export function tmuxSendKeysText(tokens: string[], literal: boolean): string {
