@@ -172,7 +172,8 @@ function drag(
     const runtime = useWorktreeDragRuntime({
       worktreeDragSessionRef: session.worktreeDragSessionRef,
       statusDropAnchorsRef: session.statusDropAnchorsRef,
-      onWorkspaceBoardDragPreviewCancel: () => {}
+      onWorkspaceBoardDragPreviewCancel: () => {},
+      setWorktreeLift: () => {}
     })
     const ctx = useWorktreeDropCommitContext({
       scrollRef,
@@ -190,6 +191,7 @@ function drag(
       ctx,
       session,
       runtime,
+      worktreeLift: null,
       scrollRef,
       markScrollMovement: () => {},
       selectedWorktreeIds: new Set(),

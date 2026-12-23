@@ -42,6 +42,7 @@ export function ActivityInboxRow({
   line,
   contextIcon,
   context,
+  contextEnd,
   badge,
   readState,
   readLabel,
@@ -62,6 +63,8 @@ export function ActivityInboxRow({
   line: string | null
   contextIcon: React.ReactNode
   context: React.ReactNode
+  /** Sits at the right edge of the context line and never truncates. */
+  contextEnd?: React.ReactNode
   /** A short tag by the time, for a row that stays until you act on it, unlike the read-or-clear rest. */
   badge?: string
   /** Unread draws a bold title and full-colour text; read draws title, line and time in one grey, even when
@@ -262,7 +265,10 @@ export function ActivityInboxRow({
             ) : null}
             <span className="flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
               <span className="inline-flex shrink-0 items-center">{contextIcon}</span>
-              <span className="truncate">{context}</span>
+              <span className="min-w-0 flex-1 truncate">{context}</span>
+              {contextEnd ? (
+                <span className="inline-flex shrink-0 items-center">{contextEnd}</span>
+              ) : null}
             </span>
           </span>
         </span>

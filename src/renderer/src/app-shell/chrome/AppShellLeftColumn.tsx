@@ -43,17 +43,20 @@ export function AppShellLeftColumn({
     listInColumn && shouldMount ? (
       <div
         key="titlebar-left"
-        // The floating header covers the center border; restore the seam and size to its own controls.
+        // The floating header covers the card's hairline (z-15, main.css); restore the seam and size to its own controls.
         className={
           railOn
             ? // Why: first in the DOM so Tab follows the screen (titlebar, rail, list); spans rail and list from this
-              // column's live width, so drag resizes still track.
-              `titlebar-left absolute top-0 left-0 z-10${
-                isFloating ? ' titlebar-left-floating w-max border-r border-border' : ' right-0'
+              // column's live width, so drag resizes still track. Only lift above the workspace card when floating; a
+              // docked header stays at auto z-index so a tinted sidebar's corner-fill shadow paints behind the card.
+              `titlebar-left absolute top-0 left-0${
+                isFloating
+                  ? ' z-10 titlebar-left-floating w-max border-r border-border'
+                  : ' right-0'
               }`
             : `titlebar-left${
                 isFloating
-                  ? ' titlebar-left-floating absolute top-0 left-0 z-10 w-max border-r border-border'
+                  ? ' titlebar-left-floating absolute top-0 left-0 z-20 w-max border-r border-border'
                   : ''
               }`
         }

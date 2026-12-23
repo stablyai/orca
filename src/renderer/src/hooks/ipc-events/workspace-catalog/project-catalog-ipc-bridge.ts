@@ -1,3 +1,4 @@
+import { adoptSavedWorkspaceUnread } from '@/store/slices/workspace-attention/saved-workspace-unread'
 import { applyLocalWorktreeMetadataSet } from './worktree-metadata-set-events'
 import { applyWorktreeHeadIdentities } from '../../../store/slices/worktrees/listing/worktree-head-identity-apply'
 import type { WorktreeChangeRefreshQueue } from './worktree-change-refresh-queue'
@@ -73,6 +74,14 @@ export function registerProjectCatalogIpcBridge(
 
   if (window.api.worktrees.onMetadataSet) {
     unsubs.push(window.api.worktrees.onMetadataSet(applyLocalWorktreeMetadataSet))
+  }
+
+  if (window.api.worktrees.onUnreadChanged) {
+    unsubs.push(
+      window.api.worktrees.onUnreadChanged((change) =>
+        adoptSavedWorkspaceUnread(useAppStore.setState, change)
+      )
+    )
   }
 
   if (window.api.worktrees.onHeadIdentitiesChanged) {

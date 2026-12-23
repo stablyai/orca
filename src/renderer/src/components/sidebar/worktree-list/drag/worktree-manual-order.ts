@@ -147,7 +147,9 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
     changed,
     orderedIds,
     sparseOrder: orderedIds,
-    movedIds: args.draggedIds,
+    draggedIds: args.draggedIds,
+    // Cards dragged along from other groups keep their place, so their ranks stay too.
+    movedIds: args.draggedIds.filter((id) => sourceGroup?.worktreeIds.includes(id)),
     groups: args.groups,
     sourceGroupKey: args.sourceGroupKey,
     reorderedSourceIds,
@@ -163,6 +165,7 @@ function finalizeGroupManualOrderUpdates(args: {
   changed: boolean
   orderedIds: string[]
   sparseOrder: readonly string[]
+  draggedIds?: readonly string[]
   movedIds: readonly string[]
   groups: readonly WorktreeDragGroup[]
   sourceGroupKey: string
@@ -181,7 +184,7 @@ function finalizeGroupManualOrderUpdates(args: {
     groups: args.groups,
     sourceGroupKey: args.sourceGroupKey,
     reorderedSourceIds: args.reorderedSourceIds,
-    draggedIds: args.movedIds,
+    draggedIds: args.draggedIds ?? args.movedIds,
     knownIds: args.allWorktreeIds
   })
   const updates = buildSparseManualOrderUpdates({

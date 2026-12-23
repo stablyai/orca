@@ -93,6 +93,7 @@ export function serializeRemoteRuntimeRpcRequest(args: {
     {
       id: args.requestId,
       ...(args.idlePassive || args.envelope?.idlePassive ? { idlePassive: true } : {}),
+      ...(args.envelope?.personAsked ? { personAsked: true } : {}),
       ...(args.binaryChannel === undefined ? {} : { binaryChannel: args.binaryChannel }),
       deviceToken: args.deviceToken,
       method: args.method,
