@@ -2,6 +2,7 @@ import {
   runtimeHostStatusBlockedReason,
   runtimeHostStatusError,
   runtimeHostStatusFailure,
+  uncheckedRuntimeHostStatusSnapshot,
   type RuntimeHostStatusResponse,
   type RuntimeHostStatusSnapshot
 } from './runtime-host-status'
@@ -24,6 +25,7 @@ type StatusOwnerOptions = {
   publish: (snapshot: RuntimeHostStatusSnapshot) => void
   /** A shared agent's host: listed with no paired server's, so readers keep it by this mark. */
   sharedHost?: true
+  isUnanswered?: () => boolean
 }
 
 /** One verification and one retry slot, shared by all readers of this connection. */
@@ -47,16 +49,7 @@ export class RuntimeHostStatusOwner {
 
   constructor(private readonly options: StatusOwnerOptions) {
     this.persistent = options.persistent ?? false
-    this.snapshot = {
-      environmentId: options.environmentId,
-      pairingRevision: options.pairingRevision,
-      sequence: ++publicationSequence,
-      checkedAt: 0,
-      status: null,
-      verification: 'checking',
-      transport: 'unknown',
-      ...(options.sharedHost ? { sharedHost: true } : {})
-    }
+    this.snapshot = uncheckedRuntimeHostStatusSnapshot(options, ++publicationSequence)
   }
 
   read(): RuntimeHostStatusSnapshot {
@@ -319,12 +312,15 @@ export class RuntimeHostStatusOwner {
   }
 
   private update(patch: Partial<RuntimeHostStatusSnapshot>): void {
-    const { blockedReason, ...next } = { ...this.snapshot, ...patch }
+    const { blockedReason, unanswered: _previous, ...next } = { ...this.snapshot, ...patch }
     // Why: a retired owner is a disconnect, not a refusal, so it never carries a reason.
     const keepReason = blockedReason && next.verification === 'blocked' && !next.retired
+    // A ready connection hears the server, whatever its status checks do.
+    const mayBeUnanswered = !next.retired && next.transport !== 'ready'
     this.snapshot = {
       ...next,
       ...(keepReason ? { blockedReason } : {}),
+      ...(mayBeUnanswered && this.options.isUnanswered?.() ? { unanswered: true } : {}),
       sequence: ++publicationSequence
     }
     this.options.publish(this.snapshot)

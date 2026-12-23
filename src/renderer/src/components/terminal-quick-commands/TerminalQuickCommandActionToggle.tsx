@@ -17,6 +17,10 @@ export function TerminalQuickCommandActionToggle({
   return (
     <ToggleGroup
       type="single"
+      aria-label={t(
+        'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.ec8f081919',
+        'Action'
+      )}
       value={selectedAction}
       onValueChange={(value) => {
         if (value === 'terminal-command' || value === 'agent-prompt') {

@@ -12,16 +12,16 @@ export function installedOrcadRuntime(): OrcadServerTarballManifest['runtime'] {
   return isBunCompiledExecutable() ? 'standalone-bun' : 'node'
 }
 
-export function installedOrcadCoreArtifacts(): readonly string[] {
-  return installedOrcadRuntime() === 'node'
-    ? ORCAD_TARBALL_CORE_ARTIFACTS
-    : ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS
+export function orcadCoreArtifacts(
+  runtime: OrcadServerTarballManifest['runtime']
+): readonly string[] {
+  return runtime === 'node' ? ORCAD_TARBALL_CORE_ARTIFACTS : ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS
 }
 
 export function orcadReleaseRuntimeIdentity(
-  release: ExtractedOrcadRelease
+  release: Pick<ExtractedOrcadRelease, 'runtime' | 'nodeVersion'>
 ): OrcadPreflightRuntimeIdentity {
-  return release.runtime === 'node'
+  return release.runtime === 'node' && release.nodeVersion
     ? { runtime: 'node', runtimeVersion: release.nodeVersion }
     : { runtime: 'bun', runtimeVersion: '*' }
 }
