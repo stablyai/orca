@@ -16,6 +16,7 @@ import {
   aiVaultLocalScanKey,
   aiVaultLocalScanScopeKey
 } from '../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { AiVaultScanCoordinator } from '../scan-lifecycle/ai-vault-scan-coordinator'
 import {
   resetAiVaultSessionSourcesForTests,
@@ -54,6 +55,7 @@ export class AiVaultLocalScanError extends Error {
 type CachedAiVaultList = {
   key: string
   depth: AiVaultSessionDepth
+  confirmed: boolean
   result: AiVaultListResult
   expiresAt: number
 }
@@ -89,6 +91,7 @@ export async function listAiVaultSessions(
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
   const startForcedRefresh = forcedRefreshEpoch
+  const cachedScanAtStart = cachedLists.get(key)?.result.scanId
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
@@ -154,17 +157,30 @@ export async function listAiVaultSessions(
         }
         if (canCacheList && wslScan.canPublishList) {
           const current = cachedLists.get(key)
-          if (
-            !current ||
-            current.expiresAt <= Date.now() ||
-            !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
+          const now = Date.now()
+          const fresh = current && current.expiresAt > now
+          const candidate = {
+            key,
+            depth,
+            result,
+            confirmed: wslConfirmed,
+            expiresAt: now + AI_VAULT_CACHE_TTL_MS
+          }
+          if (fresh && current.result.scanId !== cachedScanAtStart && wslConfirmed) {
+            const newer = wslScan.superseded ? current : candidate
+            const older = wslScan.superseded ? candidate : current
+            // A third scan can update the tail independently of both prefixes.
+            const preferred = wslScan.singleOverlap
+              ? retainCompatibleDepth(newer, older, args?.scopePaths)
+              : newer
+            if (preferred !== current) {
+              rememberCachedList(preferred)
+            }
+          } else if (
+            !wslScan.superseded &&
+            (!fresh || !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths))
           ) {
-            rememberCachedList({
-              key,
-              depth,
-              result,
-              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
-            })
+            rememberCachedList(candidate)
           }
         }
         return result
@@ -173,6 +189,36 @@ export async function listAiVaultSessions(
       }
     }
   })
+}
+
+// A deep local scan can keep serving both readers when the newer page confirms its prefix.
+function retainCompatibleDepth(
+  newer: CachedAiVaultList,
+  older: CachedAiVaultList,
+  scopePaths?: readonly string[]
+): CachedAiVaultList {
+  const prefix = newer.result.sessions
+  const deep = older.result.sessions
+  if (
+    !newer.confirmed ||
+    !older.confirmed ||
+    newer.depth === older.depth ||
+    !aiVaultCachedDepthServes(older.depth, newer.depth, scopePaths) ||
+    (prefix.length !== newer.depth && prefix.length !== deep.length) ||
+    prefix.some((row, i) => row.id !== deep[i]?.id) ||
+    deep.some((row, i) => i >= prefix.length && isWslUncPath(row.filePath))
+  ) {
+    return newer
+  }
+  return {
+    ...older,
+    expiresAt: Math.min(newer.expiresAt, older.expiresAt),
+    result: {
+      ...older.result,
+      fingerprint: undefined,
+      sessions: deep.map((row, i) => prefix[i] ?? row)
+    }
+  }
 }
 
 /** The fresh entry for the first key that serves this depth; a hit becomes the most recent. */

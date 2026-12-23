@@ -94,6 +94,25 @@ it('invalidates other cached lists even when a normal read at another depth conf
   expect((await listAiVaultSessions(other)).sessions).toEqual([])
 })
 
+it('keeps the depth of a pending local scan and the metadata of a newer shallow scan', async () => {
+  const local = { ...confirmed, roots: { ...roots, wslHomeDirs: [] } }
+  vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(local).mockResolvedValueOnce(local)
+  const first = aiVaultSessionAt('/first')
+  const finish = await holdScan({ limit: 2 })
+  vi.mocked(scanAiVaultSessionsInBackground).mockResolvedValueOnce({
+    ...empty,
+    sessions: [{ ...first, title: 'latest' }]
+  })
+  await listAiVaultSessions({ limit: 1 })
+  await finish({ ...empty, sessions: [first, aiVaultSessionAt('/second')] })
+
+  const deep = await listAiVaultSessions({ limit: 2 })
+  expect(deep.sessions).toMatchObject([{ id: '/first', title: 'latest' }, { id: '/second' }])
+  expect((await listAiVaultSessions({ limit: 1 })).sessions).toMatchObject([
+    { id: '/first', title: 'latest' }
+  ])
+})
+
 it('allows a healthy result to populate the cache while a newer reader is preparing', async () => {
   vi.mocked(resolveLocalAiVaultScanRoots)
     .mockResolvedValueOnce(confirmed)

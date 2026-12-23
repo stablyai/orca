@@ -52,7 +52,13 @@ export function beginAiVaultWslSessionScan(scopeKey: string, depth: AiVaultSessi
   let pinnedOnly = false
   return {
     get canPublishList() {
-      return !pinnedOnly && order >= scope.latestCacheable
+      return !pinnedOnly
+    },
+    get singleOverlap() {
+      return scope.started === 2
+    },
+    get superseded() {
+      return order < scope.latestCacheable
     },
     apply(result: AiVaultListResult, wslHomes: readonly string[] | null, cacheable: boolean) {
       if (wslHomes !== null) {
