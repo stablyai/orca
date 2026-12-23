@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { getAgentForkArgv, getAgentResumeArgv } from './agent-resume-argv'
 import type {
   AgentProviderSessionMetadata,
@@ -38,7 +39,7 @@ import {
 // These open their session by path (Hermes by store), which reads across the WSL boundary.
 const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent', 'omp', 'hermes'])
 
-export function buildAgentResumeStartupPlan(args: {
+export function buildAgentResumeStartupPlan(requested: {
   agent: ResumableTuiAgent
   providerSession: AgentProviderSessionMetadata
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -68,6 +69,12 @@ export function buildAgentResumeStartupPlan(args: {
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
 }): AgentStartupPlan | null {
+  const shell = resolveStartupShell(requested.platform, requested.shell)
+  const args = withoutBlockedFullAccess(requested, {
+    agent: requested.agent,
+    platform: requested.platform,
+    shell
+  })
   const sessionArgv = (session: AgentProviderSessionMetadata): string[] | null =>
     args.fork
       ? getAgentForkArgv(args.agent, session)
@@ -94,7 +101,6 @@ export function buildAgentResumeStartupPlan(args: {
   ) {
     return null
   }
-  const shell = resolveStartupShell(args.platform, args.shell)
   // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
   // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
   const recorded =

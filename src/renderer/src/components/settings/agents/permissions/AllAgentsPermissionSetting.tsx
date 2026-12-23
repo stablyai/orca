@@ -1,3 +1,5 @@
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '../../../../i18n/use-translate'
 import type { AgentPermissionChoice } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { ChevronDown } from 'lucide-react'
@@ -28,6 +30,7 @@ export function AllAgentsPermissionSetting({
   onChangeWithoutAuto: (choice: AgentPermissionChoice) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const fullAccessBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
   const title = t('settings.agents.permissionsTitle', 'Permissions')
   const ownLabel = t('settings.agents.permissionEachOwn', "Each agent's own settings")
   const withoutAutoTitle = t(
@@ -72,10 +75,15 @@ export function AllAgentsPermissionSetting({
         </DropdownMenu>
       </div>
       <p className="text-xs text-muted-foreground">
-        {t(
-          'settings.agents.permissionsChoiceExplanation',
-          'Set what agents can do without asking. Override individual agents below.'
-        )}
+        {fullAccessBlocked
+          ? t(
+              'settings.agents.fullAccessTeamDisabled',
+              'Full access is turned off by your team. Agents set to it ask for approval instead.'
+            )
+          : t(
+              'settings.agents.permissionsChoiceExplanation',
+              'Set what agents can do without asking. Override individual agents below.'
+            )}
       </p>
       {choice === 'auto' ? (
         <div className="flex items-center gap-2 pt-1">

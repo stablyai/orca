@@ -1,5 +1,7 @@
 // @protected-copy scope=file
 // What a permission choice does: a language pack must never misstate it.
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { Settings, Terminal } from 'lucide-react'
 import type { AgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { translate } from '@/i18n/i18n'
@@ -67,7 +69,10 @@ export function AgentPermissionChoiceItems({
   onSelect: (choice: AgentPermissionChoice) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const modes = choices.filter((choice) => choice !== 'own')
+  const fullAccessBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  const modes = choices
+    .filter((choice) => choice !== 'own')
+    .filter((mode) => !(fullAccessBlocked && mode === 'full-access'))
   return (
     <>
       <NativeChatPermissionModeItems

@@ -1,3 +1,6 @@
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { withoutBlockedFullAccessSpawn } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
+import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { getPtyIpc } from '../pty-host-bindings'
 import { resolvePersistedStablePaneOwner } from '../pane/stable-owner'
@@ -25,14 +28,28 @@ function hasSavedOwner(deps: PtySpawnIpcDeps, args: PtySpawnIpcArgs): boolean {
   )
 }
 
+function allowedAgentSpawn(args: PtySpawnIpcArgs): PtySpawnIpcArgs {
+  if (!isTuiAgent(args.launchAgent)) {
+    return args
+  }
+  const platform = args.connectionId ? 'linux' : process.platform
+  return withoutBlockedFullAccessSpawn(args, {
+    agent: args.launchAgent,
+    platform,
+    shell: resolveStartupShell(platform)
+  })
+}
+
 export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyStartupPromise } = deps
 
-  ipcMain.handle('pty:spawn', async (event, args: PtySpawnIpcArgs) => {
+  ipcMain.handle('pty:spawn', async (event, requested: PtySpawnIpcArgs) => {
     if (isActiveManagedAuthBlocked()) {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
+    // A window can compose a launch before it has read the team's rules; main always has.
+    const args = allowedAgentSpawn(requested)
     const execute = async (): Promise<Awaited<ReturnType<typeof runPtyIpcSpawn>>> => {
       const mayAttach = (id: string) => mayAttachPty(deps, event, id, args)
       const sessionId = normalizePtySpawnSessionId(args.sessionId)
