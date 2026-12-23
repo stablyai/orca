@@ -22,4 +22,18 @@ describe('terminal HTTP logical lines', () => {
       terminal.dispose()
     }
   })
+
+  it('keeps an erased last cell as a gap between the URL and the next word', async () => {
+    const terminal = new Terminal({ cols: 20, rows: 4, allowProposedApi: true })
+    try {
+      await new Promise<void>((resolve) =>
+        terminal.write('https://x.co/aaaaaa suffix\x1b[1;20H\x1b[X', resolve)
+      )
+      expect(
+        findTerminalHttpLinkAtBufferPosition(terminal.buffer.active, { x: 1, y: 1 }, terminal.cols)
+      ).toBe('https://x.co/aaaaaa')
+    } finally {
+      terminal.dispose()
+    }
+  })
 })

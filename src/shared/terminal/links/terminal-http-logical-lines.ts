@@ -18,13 +18,17 @@ function trimWideGlyphWrapPadding(
   let changed = false
   let text = ''
   const rows = logicalLine.rows.map((row, index) => {
-    // A wide glyph moved to the next row leaves an empty cell that translates as a trailing space.
-    const line = buffer.getLine(row.y)
+    const nextRow = logicalLine.rows[index + 1]
+    // A wide glyph moved to the next row leaves an empty cell; an erased cell looks the same but is a real gap.
     const trimPadding =
-      index < logicalLine.rows.length - 1 &&
+      nextRow !== undefined &&
       row.text.endsWith(' ') &&
       row.columns.length === row.text.length + 1 &&
-      line?.getCell?.(row.lineLength - 1)?.getChars?.() === ''
+      buffer.getLine(nextRow.y)?.getCell?.(0)?.getWidth?.() === 2 &&
+      buffer
+        .getLine(row.y)
+        ?.getCell?.(row.lineLength - 1)
+        ?.getChars?.() === ''
     const rowText = trimPadding ? row.text.slice(0, -1) : row.text
     if (trimPadding) {
       changed = true
