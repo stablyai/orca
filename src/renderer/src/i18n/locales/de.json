@@ -14475,11 +14475,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Client-Standard",
-          "2b3c4d5e6f": "Anwenden auf",
-          "3c4d5e6f7a": "Überschreibt den Client-Standard",
-          "4d5e6f7a8b": "Übernimmt den Client-Standard",
-          "5e6f7a8b9c": "Zurücksetzen",
           "6f7a8b9cad": "Einen relativen Pfad wie .orca/worktrees pro Projekt oder einen absoluten Pfad für einen gemeinsamen Ordner verwenden."
         },
         "agent-awake-copy": {
@@ -14625,8 +14620,6 @@
           "projectOnThisHost": "Projekt auf diesem Host",
           "repositorySourceControlAi": "Dieses Projekt übernimmt die KI-Standards der Quellcodeverwaltung von diesem Gerät, bis du sie überschreibst.",
           "agentLaunchDefaults": "Der ausgewählte Host speichert Agenten-Standards, Befehle, Argumente und Startvariablen.",
-          "hostOverride": "Abweichende Host-Einstellung",
-          "workspaceDirectory": "Der Client-Standard wird übernommen, bis ein Host ein eigenes Worktree-Verzeichnis benötigt.",
           "providerHost": "Anbieter-Host",
           "providerAccounts": "Der Host, der die jeweilige Integration verwaltet, speichert ihre Anmeldedaten und prüft ihre Konten.",
           "hostCollectionProjectScopes": "Befehls-Geltungsbereich",
@@ -29423,6 +29416,10 @@
       "done": "Fertig"
     },
     "blocker": {
+      "chatWorking": "Ein Chat arbeitet oder wartet auf eine Antwort",
+      "chatWorkingNamed": "Chats, die arbeiten oder auf eine Antwort warten: {{names}}",
+      "chatUnverifiable": "Orca kann einen Chat gerade nicht prüfen",
+      "chatUnverifiableNamed": "Orca kann diese Chats gerade nicht prüfen: {{names}}",
       "agentWorkingOne": "Ein Agent arbeitet oder wartet auf eine Antwort",
       "agentWorkingMany": "{{n}} Agenten arbeiten oder warten auf eine Antwort",
       "processRunningOne": "In einem Terminal läuft ein Programm",
@@ -29439,6 +29436,7 @@
       "scrollbackTooLargeMany": "Die Ausgabeverläufe von {{n}} Terminals sind zum Verschieben zu groß"
     },
     "blockerHint": {
+      "chatWorking": "Lass ihn fertig werden oder stoppe ihn im Chat und prüfe dann erneut.",
       "agentWorking": "Den Abschluss abwarten oder den Agenten in seinem Terminal stoppen und dann erneut prüfen.",
       "processRunning": "Das Programm (zum Beispiel einen Entwicklungsserver oder Editor) stoppen und dann erneut prüfen.",
       "agentNotResumable": "Den Agenten in seinem Terminal beenden und dann erneut prüfen.",
@@ -29462,6 +29460,8 @@
       "title": "Neu laden, um das Verschieben abzuschließen"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca konnte diesen Chat nicht öffnen. Prüfe erneut, um zu aktualisieren.",
+      "showChat": "Chat anzeigen",
       "showTerminal": "Terminal anzeigen",
       "moveAgain": "Erneut verschieben",
       "move": "Verschieben",
@@ -30127,6 +30127,7 @@
     "leaveDefault": "WSL kann nicht erneut ausgewählt werden; du kannst Projekte stattdessen auf ihrem WSL-Host hinzufügen. Projekte, die den Standard verwenden, verlassen ebenfalls WSL."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Einige Chats in diesem Projekt arbeiten noch. Lass sie fertig werden oder stoppe sie und versuche es dann erneut.",
     "label": "Speicherort",
     "description": "Orca öffnet dieses Projekt über WSL. Öffne es stattdessen unter {{drivePath}}: Git läuft dann unter Windows, was hier deutlich schneller ist, und Terminals und Agenten bleiben in {{distro}}.",
     "convert": "Unter {{drivePath}} öffnen",

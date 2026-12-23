@@ -1321,7 +1321,6 @@
       "metaResets": "{{time}}에 초기화",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "자동 재개",
-      "autoContinueAt": "{{time}}에 자동 재개",
       "autoContinueFailed": "자동 재개 설정을 변경하지 못했습니다. 다시 시도하세요.",
       "providerAccounts": "{{agent}} 계정",
       "providerAccountsNote": "이 컴퓨터의 모든 {{agent}} 채팅에서 사용하는 계정이 변경됩니다.",

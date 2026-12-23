@@ -46,7 +46,7 @@ export class StructuredAgentSessionClientDelivery {
   private readonly savedStatus
   private readonly statusFeed
   readonly backgroundWork
-  private readonly turnCompletionFeed
+  readonly turnCompletionFeed
   readonly requestFailures
   private readonly sendSettlement
   private readonly commandReads = createStructuredAgentSessionCommandReads(() => this.deps())

@@ -87,7 +87,7 @@ export type MetricEvent =
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
   | 'front_door_director'
-  // A phone met a full host (8 live slots): label 'refused' (4429) | 'reclaimed' (it replaced its own
+  // A phone met a full host (32 live slots): label 'refused' (4429) | 'reclaimed' (it replaced its own
   // silent splice, SLOT_RECLAIM_SILENT_MS), reason = its credential kind, place = the desktop's.
   // value = distinct devices holding slots; double2 = slots of the dialing device; double3 = age of
   // the oldest slot in s (-1 unknown); double4..7 = slots whose phone last spoke < 1 min, < 5 min,

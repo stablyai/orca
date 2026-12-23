@@ -210,3 +210,35 @@ it('checks only newly opened tabs and forgets closed ones', async () => {
   const update = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })
   expect(files.withLinkEvents(update, null)).toBe(update)
 })
+
+it('follows a tab whose file an event turns into a link', async () => {
+  const files = await openLinkedTabs()
+  const { handleFsChanged, dispose } = handlerFor(files)
+  vi.useFakeTimers()
+  // Why: `ln -sf target.md plain.md` after plain.md opened; the watch reports it at plain.md only.
+  resolveSymlinkedFile.mockResolvedValueOnce('/repo/target.md')
+  handleFsChanged(payloadOf({ kind: 'create', absolutePath: '/repo/plain.md' }))
+  await vi.advanceTimersByTimeAsync(0)
+  vi.mocked(scheduleDebouncedEditorExternalReload).mockClear()
+
+  handleFsChanged(payloadOf({ kind: 'update', absolutePath: '/repo/target.md' }))
+  expect(reloadedPaths()).toEqual(['link.md', 'plain.md'])
+  dispose()
+})
+
+it('checks only the tabs an event batch touches, in one request per root', async () => {
+  const files = await openLinkedTabs()
+  files.withLinkEvents(payloadOf({ kind: 'update', absolutePath: '/repo/target.md' }), null)
+  files.withLinkEvents(
+    payloadOf(
+      { kind: 'update', absolutePath: '/repo/link.md' },
+      { kind: 'update', absolutePath: '/repo/plain.md' }
+    ),
+    null
+  )
+  await vi.waitFor(() => expect(resolveSymlinkedFiles).toHaveBeenCalledTimes(2))
+  expect(resolveSymlinkedFiles).toHaveBeenLastCalledWith({
+    rootPath: '/repo',
+    filePaths: ['/repo/link.md', '/repo/plain.md']
+  })
+})
