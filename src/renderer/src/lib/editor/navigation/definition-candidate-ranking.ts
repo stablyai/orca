@@ -26,6 +26,11 @@ export function buildRipgrepExcludePattern(
   return `/${normalized}`
 }
 
+/** Folds case and word separators so `UserService` equals `user_service`. */
+export function foldNameSeparators(name: string): string {
+  return name.toLowerCase().replace(/[-_]/g, '')
+}
+
 /** Scores cross-file candidate files so nearby implementation files rank ahead of tests and mocks. */
 export function scoreCandidateFile(
   candidateRel: string,
@@ -37,7 +42,7 @@ export function scoreCandidateFile(
   const symLower = symbolName.toLowerCase()
   const baseName = candLower.slice(candLower.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
 
-  if (baseName === symLower || baseName.replace(/[-_]/g, '') === symLower.replace(/[-_]/g, '')) {
+  if (baseName === symLower || foldNameSeparators(baseName) === foldNameSeparators(symLower)) {
     score += 40
   } else if (baseName.includes(symLower)) {
     score += 18
