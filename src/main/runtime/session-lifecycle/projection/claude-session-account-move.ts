@@ -223,7 +223,10 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       }
     )
     if (!result.ok) {
-      return refused(refusal ?? RESTART_REFUSALS[result.reason])
+      const holder = this.getPtyRecordForPaneKey(args.paneKey)
+      const replaced =
+        result.reason === 'not_local' && holder?.connected && !sameTerminal(asked, holder)
+      return refused(refusal ?? (replaced ? 'session_changed' : RESTART_REFUSALS[result.reason]))
     }
     // Its launch-seeded row still names the old folder until a hook names the pinned one.
     this.restartedClaudePanes.set(result.ptyId, { session, accountId: choice.accountId })
