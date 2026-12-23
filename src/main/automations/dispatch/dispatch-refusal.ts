@@ -72,7 +72,9 @@ export async function describeStoppedWslDistroRefusal(
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
   if (blocked?.state === 'offline') {
     // An offline bridge project (slice 10): no start lifts it, so the copy names Move or Remove.
-    return automationRunFailure('wslBridgeOffline', { distro: blocked.distro })
+    return automationRunFailure(blocked.drive ? 'wslBridgeOfflineDrive' : 'wslBridgeOffline', {
+      distro: blocked.distro
+    })
   }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
 }

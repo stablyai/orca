@@ -2,18 +2,24 @@ import { BrowserError } from '../../../browser/browser-error'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { captureRemoteCliBrowserRevocation } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 
+const TAB_CLOSE_TIMEOUT_MS = 10_000
+
 /** Asks the renderer, which owns Orca's tab model, to close one browser page. */
 export async function closeBrowserTabInRenderer(
   windowId: number,
   tabId: string | null,
   worktreeId: string | undefined,
-  options?: { allowClientHosted?: boolean; skipReadinessWait?: boolean }
+  options?: { allowClientHosted?: boolean; skipReadinessWait?: boolean; timeoutMs?: number }
 ): Promise<void> {
   const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
+  const totalTimeoutMs = options?.timeoutMs ?? TAB_CLOSE_TIMEOUT_MS
+  let remainingTimeoutMs = totalTimeoutMs
   let rendererReady = true
   if (!options?.skipReadinessWait && desktop.whenBrowserTabsReady) {
-    rendererReady = await desktop.whenBrowserTabsReady(windowId, 10_000)
+    const deadline = Date.now() + totalTimeoutMs
+    rendererReady = await desktop.whenBrowserTabsReady(windowId, totalTimeoutMs)
+    remainingTimeoutMs = Math.min(totalTimeoutMs, Math.max(0, deadline - Date.now()))
   }
   assertNotRevoked()
   if (!rendererReady) {
@@ -22,6 +28,9 @@ export async function closeBrowserTabInRenderer(
     // became ready. Extension closes surface this error; the failed-open
     // cleanup caller already catches it and rethrows the original open error.
     throw new Error('No renderer window became ready in time')
+  }
+  if (remainingTimeoutMs <= 0) {
+    throw new Error('Tab close timed out')
   }
   const reply = await desktop.requestRenderer<{
     requestId: string
@@ -36,7 +45,7 @@ export async function closeBrowserTabInRenderer(
       worktreeId,
       ...(options?.allowClientHosted ? { allowClientHosted: true } : {})
     },
-    timeoutMs: 10_000,
+    timeoutMs: remainingTimeoutMs,
     timeoutMessage: 'Tab close timed out'
   })
   if (reply.error) {

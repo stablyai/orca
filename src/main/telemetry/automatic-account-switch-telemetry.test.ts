@@ -100,6 +100,7 @@ function makeStore(options: { optedIn: boolean; automaticAccountSwitching: boole
     }
   }
   const stub = {
+    getActivityBarPosition: () => 'side',
     getSettings: () => settings,
     updateSettings: vi.fn(),
     getRepos: () => []
@@ -488,6 +489,7 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
 
     const appOpened = captured.find((m) => m.event === 'app_opened')
     expect(appOpened?.properties.automatic_account_switching).toBe(true)
+    expect(appOpened?.properties.activity_bar_position).toBe('side')
 
     const attempts = captured.filter((m) => m.event === 'automatic_account_switch_attempt')
     expect(attempts).toHaveLength(2)

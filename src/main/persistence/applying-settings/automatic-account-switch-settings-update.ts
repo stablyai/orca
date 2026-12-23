@@ -3,7 +3,10 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   dismissAutomaticAccountSwitchCuts
 } from '../../../shared/settings/host-owned-settings'
-import { pruneProviderCooldownMarks } from '../../providers/accounts/automatic-switch-source-recording'
+import {
+  pruneProviderCooldownMarks,
+  sameAccountLogin
+} from '../../providers/accounts/automatic-switch-source-recording'
 import {
   normalizePausedAccounts,
   samePausedAccountIds,
@@ -41,10 +44,10 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
       if (provider === 'claude' || provider === 'codex') {
         const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
         if (nextAccounts) {
-          const liveIds = new Set(nextAccounts.map((account) => account.id))
-          const previousAccounts = current[MANAGED_ROSTER_KEYS[provider]] ?? []
+          const liveById = new Map(nextAccounts.map((a) => [a.id, a] as const))
+          const prev = current[MANAGED_ROSTER_KEYS[provider]] ?? []
           const removedIds = new Set(
-            previousAccounts.filter((a) => !liveIds.has(a.id)).map((a) => a.id)
+            prev.filter((a) => !sameAccountLogin(a, liveById.get(a.id))).map((a) => a.id)
           )
           const prunedCooldowns = pruneProviderCooldownMarks(
             (updates.accountCooldowns ?? current.accountCooldowns)?.[provider],
@@ -69,7 +72,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
             }
           }
           if (ids?.length) {
-            const filtered = ids.filter((id) => liveIds.has(id))
+            const filtered = ids.filter((id) => liveById.has(id))
             if (filtered.length !== ids.length) {
               ids = filtered.length > 0 ? filtered : undefined
               touched = true

@@ -1,6 +1,9 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
-import { app, ipcMain } from 'electron'
+import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
 import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregistered-handler'
@@ -29,7 +32,7 @@ import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
-import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
+import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
@@ -89,7 +92,6 @@ export async function registerCoreHandlers(
   pluginService?: PluginService,
   marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): Promise<void> {
-  setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
@@ -105,9 +107,7 @@ export async function registerCoreHandlers(
         // Settle both first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          import('../../browser/cookies/session-restore/browser-session-cookie-save-now').then(
-            ({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit()
-          )
+          flushStartedBrowserSessionCookiesBeforeExit()
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason
@@ -139,7 +139,7 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
-    registerAgentCliAutoUpdate(runtime)
+    registerAgentCliAutoUpdate(runtime, store)
     registerDesktopReceipts(runtime)
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
@@ -181,8 +181,28 @@ export async function registerCoreHandlers(
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
-    registerBrowserHandlers(store)
-    registerSessionHandlers(store, runtime)
+    registerLazyBrowserHubHandlers((hub, registrar) => {
+      hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
+      hub.registerBrowserHandlers(store, registrar)
+    })
+    registerSessionHandlers(store, runtime, ipcMain, (event: IpcMainInvokeEvent) => {
+      const sender = event?.sender ? windowOfSender(event.sender) : null
+      if (sender) {
+        return sender.trust === 'full'
+          ? {
+              windowKey: sender.windowKey,
+              windowKind: sender.kind,
+              webContentsId: sender.webContentsId
+            }
+          : null
+      }
+      return hasFullTrustWindow()
+        ? null
+        : {
+            windowKey: MAIN_WINDOW_KEY,
+            ...(typeof event?.sender?.id === 'number' ? { webContentsId: event.sender.id } : {})
+          }
+    })
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
       (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),

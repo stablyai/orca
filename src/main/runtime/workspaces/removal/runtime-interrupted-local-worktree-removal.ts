@@ -15,9 +15,9 @@ import {
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
+  assertRegisteredCheckoutUnchanged,
   findRegisteredDeletableWorktree,
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
@@ -62,21 +62,19 @@ export function interruptedLocalWorktreeRemovalJob(
   host: InterruptedWorktreeRemovalHost,
   mode: 'startup' | 'retry' = 'retry'
 ): BackgroundWorktreeRemovalJob {
-  const resolveRemovedPushTarget = () =>
-    resolveWorktreeRemovalMetadata(
-      host.store,
-      record.repoId,
-      record.worktreeId,
-      LOCAL_EXECUTION_HOST_ID
-    )?.pushTarget
   return {
     run: async (stopSignal) => {
-      const removedPushTarget = resolveRemovedPushTarget()
+      const removedMeta = resolveWorktreeRemovalMetadata(
+        host.store,
+        record.repoId,
+        record.worktreeId,
+        LOCAL_EXECUTION_HOST_ID
+      )
       const { result, notifyRemoved } = await finishInterruptedLocalWorktreeRemoval({
         record,
         store: host.store,
         stopSignal,
-        removedPushTarget,
+        removedMeta,
         acquireWatcherRemoval: (path) => {
           // Take the gate in the same tick as the loading fence so no spawn can enter between them.
           releaseStartupRemovalFence(record.worktreeId)
@@ -94,7 +92,7 @@ export function interruptedLocalWorktreeRemovalJob(
             undefined,
             result,
             fallbackHead,
-            removedPushTarget
+            removedMeta?.pushTarget
           )
           await host.purge(record)
         }
@@ -110,10 +108,11 @@ export function interruptedLocalWorktreeRemovalJob(
 
 type InterruptedLocalWorktreeRemovalArgs = Pick<
   RuntimeLocalWorktreeRemovalFinishArgs,
-  'removedPushTarget' | 'closeWatchers' | 'preserveBranchHead' | 'finishRemoval'
+  'closeWatchers' | 'preserveBranchHead' | 'finishRemoval'
 > & {
   store: RuntimeStore
   record: WorktreeRemovalRecord
+  removedMeta: ReturnType<typeof resolveWorktreeRemovalMetadata>
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
@@ -146,7 +145,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   const localOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
     store,
-    removedPushTarget: args.removedPushTarget,
+    removedPushTarget: args.removedMeta?.pushTarget,
     closeWatchers: args.closeWatchers,
     preserveBranchHead: args.preserveBranchHead,
     finishRemoval: args.finishRemoval,
@@ -155,7 +154,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     force: record.force,
     backgroundBranchProof,
     deleteBranch: record.deleteBranch,
-    target: { id: record.worktreeId }
+    target: { id: record.worktreeId, instanceId: args.removedMeta?.instanceId }
   }
   const branch = record.branch ? { name: record.branch, head: record.head } : null
   const branchCleanupOptions = {
@@ -197,20 +196,12 @@ async function finishInterruptedLocalWorktreeRemoval(
   const optionsWithSignal = { ...localOptions, signal: args.stopSignal }
   const worktrees = await listVisibleWorktreeGraphSharedStrict(repo.path, optionsWithSignal)
   throwIfSignalAborted(args.stopSignal)
-  const registered = worktrees.some((w) => areWorktreePathsEqual(w.path, record.worktreePath))
-  let deletable = registered
-    ? findRegisteredDeletableWorktree(
-        repo.path,
-        record.worktreePath,
-        worktrees,
-        CLIENT_REMOVAL_HOME
-      )
-    : undefined
-  if (registered && !deletable) {
-    throw new Error(
-      `Worktree registration changed during deletion: ${record.worktreePath}. Retry deletion.`
-    )
-  }
+  let deletable = findRegisteredDeletableWorktree(
+    repo.path,
+    record.worktreePath,
+    worktrees,
+    CLIENT_REMOVAL_HOME
+  )
   if (deletable && !isRecordedCheckout(deletable, record)) {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
@@ -239,7 +230,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       registeredWorktree: deletable,
       deleteBranch: false
     })
-    deletable = undefined
+    deletable = null
   }
   // Check before teardown so refused folders retain terminals/watchers.
   const leftover =
@@ -266,12 +257,16 @@ async function finishInterruptedLocalWorktreeRemoval(
     throw error
   }
   if (deletable) {
+    const accepted = deletable
     return finishRuntimeLocalWorktreeRemoval(
       finishArgs,
-      deletable,
+      accepted,
       gate,
       args.stopSignal,
-      checkNotReplaced,
+      async () => {
+        await assertRegisteredCheckoutUnchanged(repo.path, accepted, optionsWithSignal)
+        await checkNotReplaced()
+      },
       markerOpts
     )
   }
@@ -314,7 +309,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   return completeIfNotReplaced(result, true)
 }
 
-function localRemovalRepo(store: RuntimeStore, repoId: string) {
+export function localRemovalRepo(store: RuntimeStore, repoId: string) {
   const owner = resolveWorktreeRemovalRepoOwner(store, repoId, LOCAL_EXECUTION_HOST_ID)
   return owner.kind === 'resolved' ? owner.repo : undefined
 }

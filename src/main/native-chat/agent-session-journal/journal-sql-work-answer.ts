@@ -17,6 +17,7 @@ type WorkAnswerJournal = Pick<
   | 'cursor'
   | 'physicalCursor'
   | 'observationHandle'
+  | 'commitsInFlight'
   | 'openingCursor'
 >
 
@@ -38,6 +39,46 @@ export function journalSqlWorkAnswerIsCurrent(
   )
 }
 
+/** Throws when an answer is at a position this handle can never adopt, so retrying cannot end:
+ *  no commit is in flight and the handle did not move since `asked`. A commit whose acknowledgement
+ *  was lost leaves this. */
+export function assertJournalPositionReachable(
+  journal: Pick<
+    WorkAnswerJournal,
+    'isClosed' | 'identity' | 'commitsInFlight' | 'cursor' | 'physicalCursor'
+  >,
+  asked: JournalPosition,
+  answer: JournalPosition
+): void {
+  const now = journalPosition(journal)
+  if (
+    journal.isClosed ||
+    journal.commitsInFlight > 0 ||
+    !sameJournalPosition(asked, now) ||
+    sameJournalPosition(answer, now)
+  ) {
+    return
+  }
+  throw new AgentSessionJournalError(
+    'journal_position_lost',
+    `the journal for ${journal.identity.sessionId} moved without its open handle`
+  )
+}
+
+type JournalPosition = Pick<JournalSqlWorkResult, 'cursor' | 'physicalCursor'>
+
+export function journalPosition(
+  journal: Pick<WorkAnswerJournal, 'cursor' | 'physicalCursor'>
+): JournalPosition {
+  return { cursor: journal.cursor(), physicalCursor: journal.physicalCursor() }
+}
+
+function sameJournalPosition(a: JournalPosition, b: JournalPosition): boolean {
+  return (
+    sameJournalCursor(a.cursor, b.cursor) && sameJournalCursor(a.physicalCursor, b.physicalCursor)
+  )
+}
+
 /** Validate the worker snapshot and live owners before returning action evidence. */
 export async function readJournalSqlWorkAnswer<K extends JournalWorkRead['kind']>(
   journal: WorkAnswerJournal,
@@ -49,16 +90,18 @@ export async function readJournalSqlWorkAnswer<K extends JournalWorkRead['kind']
     if (signal?.aborted) {
       throw signal.reason ?? new Error('journal work read aborted')
     }
-    const answer = await readJournalSqlWorkAnswerOnce(
+    const asked = journalPosition(journal)
+    const attempt = await attemptJournalSqlWorkAnswer(
       journal,
       capture,
       operation,
       undefined,
       signal
     )
-    if (answer) {
-      return answer
+    if ('result' in attempt) {
+      return attempt.result
     }
+    assertJournalPositionReachable(journal, asked, attempt.stale)
   }
 }
 
@@ -72,6 +115,17 @@ export async function readJournalSqlWorkAnswerOnce<K extends JournalWorkRead['ki
   at?: JournalCurrentWorkAuthority,
   signal?: AbortSignal
 ): Promise<JournalWorkAnswer<K> | null> {
+  const attempt = await attemptJournalSqlWorkAnswer(journal, capture, operation, at, signal)
+  return 'result' in attempt ? attempt.result : null
+}
+
+async function attemptJournalSqlWorkAnswer<K extends JournalWorkRead['kind']>(
+  journal: WorkAnswerJournal,
+  capture: () => JournalCurrentWorkAuthority,
+  operation: Extract<JournalWorkRead, { kind: K }>,
+  at: JournalCurrentWorkAuthority | undefined,
+  signal: AbortSignal | undefined
+): Promise<{ result: JournalWorkAnswer<K> } | { stale: JournalSqlWorkResult }> {
   if (signal?.aborted) {
     throw signal.reason ?? new Error('journal work read aborted')
   }
@@ -104,13 +158,13 @@ export async function readJournalSqlWorkAnswerOnce<K extends JournalWorkRead['ki
     )
   }
   if (!journalSqlWorkAnswerIsCurrent(journal, capture, authority, answer)) {
-    return null
+    return { stale: answer }
   }
   if (answer.result.kind !== operation.kind) {
     throw new Error(`journal work reader answered ${answer.result.kind} for ${operation.kind}`)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named result's discriminant was checked above.
-  return answer.result as JournalWorkAnswer<K>
+  return { result: answer.result as JournalWorkAnswer<K> }
 }
 
 export type JournalSqlWorkFrame<T> = {

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { buildDiffResult } from '../diffs/diff-result'
+import { buildBlobDiffResult, buildDiffResult } from '../diffs/diff-result'
 import {
   blobConversion,
   type GitBlobReadResult,
@@ -84,19 +84,18 @@ export async function buildSubmoduleInnerDiff(
     options.signal?.throwIfAborted()
     throw new Error(`Unable to read submodule file for diff: ${innerPath}`)
   }
-  const result = buildDiffResult(
-    left.content,
-    right.content,
-    left.isBinary,
-    right.isBinary,
+  const result = buildBlobDiffResult(
+    left,
+    right,
     innerPath,
-    left.tooLarge === true || right.tooLarge === true
+    options.maxContentBytes,
+    !right.exists && !right.failed
   )
-  if (result.kind === 'binary' && !right.exists && !right.failed) {
-    return { ...result, modifiedDeleted: true }
-  }
   if (result.kind === 'text' && !result.largeDiffRenderLimit && right.utf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
+    if (toOid !== null) {
+      result.modifiedFromCommit = true
+    }
   }
   return result
 }

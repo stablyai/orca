@@ -134,7 +134,6 @@ export async function createAgyHarness(
     },
     () => NOW,
     undefined,
-    undefined,
     () => true
   )
   const rateLimits = options.withRateLimits ? new RateLimitService() : null

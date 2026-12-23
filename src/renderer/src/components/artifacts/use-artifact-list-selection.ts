@@ -68,7 +68,8 @@ export function useArtifactListSelection(visibleSlugs: readonly string[]): Artif
       setAnnouncement((current) => ({ count: 0, seq: current.seq }))
     }
   }
-  if (anchorSlug !== pruned.anchorId) {
+  // Why: Select all clears the anchor on purpose; only a lost anchor falls back.
+  if (anchorSlug !== null && anchorSlug !== pruned.anchorId) {
     setAnchorSlug(pruned.anchorId)
   }
 

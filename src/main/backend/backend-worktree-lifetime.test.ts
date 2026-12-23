@@ -12,6 +12,7 @@ import * as sources from '../runtime/window-ownership/window-ownership-quiesce-s
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
+import { installBackendWindowHost } from './backend-window-host'
 import { rescanWorktreesWhenWslDistroRuns } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
 import * as scans from '../ipc/worktrees/listing/detected-worktree-scan-cache'
 import { WslDistroStoppedError } from '../wsl/filesystem/wsl-unc-access-gate'
@@ -32,27 +33,43 @@ async function catalog(folder = true) {
     })
   )
   const runtime = new OrcaRuntimeService(store)
+  runtime.noteWindowLayoutSubscriptionOpened('main')
   const events: unknown[] = []
   const host = createBackendCoreIpcHost({
     sendToRenderer: (id, channel, args) => events.push([id, channel, ...args])
   })
-  const install = () =>
-    registerBackendCatalogIpcHandlers({
+  const install = () => {
+    const disposeCatalog = registerBackendCatalogIpcHandlers({
       store,
       runtime,
       registrar: host.registrar,
       userDataPath: testState.dir,
-      rewatchMountedPaths: () => {},
       hostSend: async (id, channel, args) => {
         events.push([id, channel, ...args])
       }
     })
+    const windowHost = installBackendWindowHost({
+      runtime,
+      registrar: host.registrar,
+      callHost: async (params) =>
+        params.op === 'window' && params.action.type === 'release'
+          ? {
+              rendererId: 1,
+              response: { transferId: params.action.request.transferId, heldInput: {} }
+            }
+          : null
+    })
+    return async () => {
+      windowHost.dispose()
+      await disposeCatalog()
+    }
+  }
   let dispose = install()
   return {
     runtime,
     host,
     events,
-    visibility(workspaceKeys: string[], reconnected = false, unregisteredWorkspaceKey?: string) {
+    visibility(windows: { windowKey: string; crashed?: boolean }[], reconnected = false) {
       host.notify({
         channel: 'window:visibility',
         senderId: 0,
@@ -62,9 +79,25 @@ async function catalog(folder = true) {
             visible: true,
             battery: false,
             focused: false,
-            workspaceKeys,
             reconnected,
-            unregisteredWorkspaceKey
+            windows: [
+              {
+                windowKey: 'main',
+                kind: 'main',
+                rendererId: 1,
+                windowId: 1,
+                crashed: false,
+                focused: false
+              },
+              ...windows.map((w, i) => ({
+                windowKey: w.windowKey,
+                kind: 'workspace',
+                rendererId: 100 + i,
+                windowId: 200 + i,
+                crashed: w.crashed ?? false,
+                focused: false
+              }))
+            ]
           }
         ]
       })
@@ -86,7 +119,7 @@ it('keeps a secondary claim after renderer recovery but releases it on unregiste
   const c = await catalog()
   try {
     const windowKey = 'secondary'
-    c.visibility([windowKey])
+    c.visibility([{ windowKey }])
     c.runtime.noteWindowLayoutSubscriptionOpened(windowKey)
     const created = await c.host.invoke(
       {
@@ -101,8 +134,8 @@ it('keeps a secondary claim after renderer recovery but releases it on unregiste
     expect(c.events).not.toContainEqual([19, 'ownership:createdElsewhere', expect.anything()])
     expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(true)
     // Deliver both updates before the queued ownership mutation runs.
-    c.visibility([])
-    c.visibility([windowKey])
+    c.visibility([{ windowKey, crashed: true }])
+    c.visibility([{ windowKey, crashed: false }])
     await c.runtime.windowOwnership.waitForOwnershipSettled()
     expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(true)
     // Recover while the release is awaiting its skipped source.
@@ -111,18 +144,18 @@ it('keeps a secondary claim after renderer recovery but releases it on unregiste
       .spyOn(sources, 'quiesceAffectedSources')
       .mockImplementationOnce(async (args) => {
         const result = await quiesce(args)
-        c.visibility([windowKey])
+        c.visibility([{ windowKey, crashed: false }])
         return result
       })
     try {
-      c.visibility([])
+      c.visibility([{ windowKey, crashed: true }])
       await c.runtime.windowOwnership.waitForOwnershipSettled()
       expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(true)
     } finally {
       pending.mockRestore()
     }
-    c.visibility([], false, windowKey)
-    c.visibility([windowKey])
+    c.visibility([])
+    c.visibility([{ windowKey }])
     await c.runtime.windowOwnership.waitForOwnershipSettled()
     expect(c.runtime.windowOwnership.hasSecondaryClaims()).toBe(false)
   } finally {

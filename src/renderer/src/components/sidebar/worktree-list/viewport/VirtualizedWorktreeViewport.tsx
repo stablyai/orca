@@ -183,10 +183,19 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     virtualization.activeStickyRef.current.groupIndex
   )
 
-  const { toggleGroupWithScrollAnchor, getLineageToggleHandler } = useGroupToggleWithScrollAnchor({
-    scrollRef,
-    toggleGroup
-  })
+  const { toggleGroupWithScrollAnchor, getLineageToggleHandler, recordSectionToggleScrollAnchor } =
+    useGroupToggleWithScrollAnchor({
+      scrollRef,
+      scrollAnchorRef,
+      activeStickyRef: virtualization.activeStickyRef,
+      renderRows,
+      toggleGroup
+    })
+  useImperativeHandle(
+    props.recordSectionToggleScrollAnchorRef,
+    () => recordSectionToggleScrollAnchor,
+    [recordSectionToggleScrollAnchor]
+  )
 
   const dropCtx = useWorktreeDropCommitContext({
     scrollRef,

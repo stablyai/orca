@@ -29,6 +29,8 @@ import {
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
+  /** A CLI only its app replaces; `release` is the standalone build a manual update installs. */
+  | { kind: 'bundled'; installed: string; release: AgentCliReleaseSource }
   | { kind: 'claude' }
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
@@ -52,7 +54,7 @@ export type AgentCliReleaseSource =
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
-/** No single release lookup waits longer than this, so a version check always settles. */
+/** No release feed is waited for longer than this, so a version check always settles; mise and system packages set their own limits. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
@@ -218,6 +220,11 @@ export async function latestAgentCliReleaseWithFreshness(
 ): Promise<AgentCliLookupResult<string>> {
   const unavailable = { value: null, fresh: false }
   switch (source.kind) {
+    case 'bundled':
+      // A failed standalone update that re-resolves to the bundle must not verify against the bundle.
+      return afterUpdate
+        ? latestAgentCliReleaseWithFreshness(source.release)
+        : { value: source.installed, fresh: false }
     case 'claude':
       return refreshClaudeLatest()
     case 'claude-npm':

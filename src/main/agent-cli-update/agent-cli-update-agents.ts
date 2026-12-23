@@ -17,7 +17,6 @@ import {
   type HomebrewDelivery
 } from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
@@ -34,8 +33,6 @@ type AgentCliUpdateDefinition = {
   staysOnMajor?: true
   /** Its installer replaces an older product, which a package manager goes on offering. */
   installerReplacesOlder?: true
-  /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
-  silentDownload?: true
   latest: (
     installed: string,
     realPath: string,
@@ -85,11 +82,12 @@ export function claudeHomebrewCask(realPath: string): string | null {
   return deliveringKeg(CLAUDE_HOMEBREW, '', realPath)?.keg ?? null
 }
 
-// `claude update` only names the winget command for this install.
-function claudeUpdatePlan(_installed: string, realPath: string): AgentCliUpdatePlan {
-  return /Microsoft[/\\]WinGet[/\\]Packages[/\\]Anthropic\.ClaudeCode_/i.test(realPath)
-    ? { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
-    : { runnable: true, args: ['update'] }
+// An agent's own update only names WinGet's command for an install WinGet owns, or fails on it.
+function winGetUpgradePlan(realPath: string, packageId: string): AgentCliUpdatePlan | null {
+  const path = realPath.replaceAll('\\', '/').toLowerCase()
+  return path.includes(`/winget/packages/${packageId.toLowerCase()}_`)
+    ? { runnable: false, command: `winget upgrade --id ${packageId} -e` }
+    : null
 }
 
 // `codex update` runs brew only on macOS under Homebrew's standard prefixes; elsewhere it can't detect the install.
@@ -97,6 +95,13 @@ const CODEX_HOMEBREW: HomebrewDelivery = {
   casks: ['codex'],
   ownUpdateRunsBrew: (realPath) =>
     process.platform === 'darwin' && /^\/(?:opt\/homebrew|usr\/local)\//.test(realPath)
+}
+
+// Codex's npm and standalone builds publish from this release.
+const CODEX_RELEASE: AgentCliReleaseSource = {
+  kind: 'github',
+  repo: 'openai/codex',
+  tagPrefix: 'rust-v'
 }
 
 function manualCodexUpdateCommand(realPath: string): string {
@@ -119,6 +124,14 @@ export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 
+const DSH_NPM = npm('@deepseek-ai/dsh')
+
+function isDshDesktopAppBinaryPath(realPath: string): boolean {
+  return /\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(
+    realPath.replaceAll('\\', '/')
+  )
+}
+
 function isUnifiedGrokBinary(realPath: string): boolean {
   return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
 }
@@ -130,19 +143,26 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     // Over an npm install `claude update` installs npm's tag for the channel, which can lag Claude's own release.
     latest: (_installed, realPath) =>
       isNpmInstall(realPath) ? { kind: 'claude-npm' } : { kind: 'claude' },
-    plan: claudeUpdatePlan
+    plan: (_installed, realPath) =>
+      winGetUpgradePlan(realPath, 'Anthropic.ClaudeCode') ?? { runnable: true, args: ['update'] }
   }),
   codex: viaHomebrew(CODEX_HOMEBREW, {
     parseVersion: parseCodexCliVersion,
-    silentDownload: true,
-    // Codex's npm and standalone builds publish from this release.
-    latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
-    plan: (installed, realPath) =>
+    latest: (installed, realPath) =>
       isCodexDesktopAppBinaryPath(realPath)
-        ? { runnable: false, command: 'https://chatgpt.com/codex' }
-        : compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
+        ? { kind: 'bundled', installed, release: CODEX_RELEASE }
+        : CODEX_RELEASE,
+    plan: (installed, realPath) => {
+      if (isCodexDesktopAppBinaryPath(realPath)) {
+        return { runnable: false, command: 'https://chatgpt.com/codex' }
+      }
+      return (
+        winGetUpgradePlan(realPath, 'OpenAI.Codex') ??
+        (compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
           ? { runnable: true, args: ['update'] }
-          : { runnable: false, command: manualCodexUpdateCommand(realPath) }
+          : { runnable: false, command: manualCodexUpdateCommand(realPath) })
+      )
+    }
   }),
   // Grok's own check names the release `grok update` installs: it depends on the installer, channel,
   // mirror and version pins. Homebrew's cask can trail it; so can WinGet's package, which has no feed here.
@@ -155,11 +175,8 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
         installed,
         env: cli?.env
       }),
-      // On a WinGet install `grok update` installs nothing: it names WinGet's command.
       plan: (_installed, realPath) =>
-        /[/\\]WinGet[/\\]Packages[/\\]xAI\.GrokBuild_/i.test(realPath)
-          ? { runnable: false, command: 'winget upgrade --id xAI.GrokBuild -e' }
-          : { runnable: true, args: ['update'] }
+        winGetUpgradePlan(realPath, 'xAI.GrokBuild') ?? { runnable: true, args: ['update'] }
     }
   ),
   // `opencode upgrade` runs brew for Homebrew Core's formula (OpenCode 2); a 1.x keg of that name is the tap's and follows npm.
@@ -263,28 +280,33 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     }
   ),
   // `devin update` needs a terminal: without one it exits 130 before checking.
-  devin: {
-    latest: () => ({ kind: 'acp-registry', id: 'devin' }),
-    plan: () => ({ runnable: false, command: 'devin update' })
-  },
+  devin: viaHomebrew(
+    { casks: ['devin-cli'] },
+    {
+      latest: () => ({ kind: 'acp-registry', id: 'devin' }),
+      plan: () => ({ runnable: false, command: 'devin update' })
+    }
+  ),
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: {
-    silentDownload: true,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
   },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
-    latest: () => npm('@deepseek-ai/dsh'),
+    latest: (installed, realPath) =>
+      isDshDesktopAppBinaryPath(realPath)
+        ? { kind: 'bundled', installed, release: DSH_NPM }
+        : DSH_NPM,
     plan: (_installed, realPath) => {
       const normalized = realPath.replaceAll('\\', '/')
       const owner = homebrewOwner(normalized)
       if (owner?.keg === 'deepseek-harness') {
         return { runnable: false, command: homebrewUpgradeCommand(owner) }
       }
-      if (/\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(normalized)) {
+      if (isDshDesktopAppBinaryPath(normalized)) {
         return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
@@ -294,17 +316,4 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {
   return AGENT_CLI_UPDATE_DEFINITIONS[agent]
-}
-
-export function agentCliUpdaterLimits(
-  agent: AgentCliUpdateAgent,
-  realPath: string
-): { idleStop: boolean; timeoutMs: number } {
-  const { silentDownload } = AGENT_CLI_UPDATE_DEFINITIONS[agent]
-  // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
-  // mid-install leaves the CLI it replaced without the binary it needs.
-  return {
-    idleStop: !silentDownload && !isNpmInstall(realPath),
-    timeoutMs: silentDownload ? SILENT_DOWNLOAD_UPDATER_MAX_MS : UPDATER_MAX_MS
-  }
 }
