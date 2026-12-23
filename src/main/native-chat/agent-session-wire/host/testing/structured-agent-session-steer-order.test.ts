@@ -190,18 +190,24 @@ it.each([
 )
 
 it('says the earlier steers went and removes pressed mail no longer owed at its hand-off', async () => {
-  // Owed at the Send's first check, stale by its own hand-off.
-  let asked = 0
-  let stale = false
+  // Owed at the Send's first check, stale once a steer ahead of it went: the queue's own drain asks
+  // too, so the answer follows what was handed over, never how often it was asked.
+  let pressed = false
+  let steerWent = false
   const current = await runningTurn({
-    hostDeps: { queuedAgentMessageOwed: () => (stale && ++asked > 1 ? 'stale' : 'owed') }
+    hostDeps: {
+      queuedAgentMessageOwed: () => (steerWent ? 'stale' : 'owed'),
+      onMessageAdmitted: () => {
+        steerWent ||= pressed
+      }
+    }
   })
   await current.send('first').result
   await eventually(() => expect(texts(current)).toContain('first'))
   await current.send('second').result
   await current.send('mail', undefined, { from: MAIL }).result
   const mail = (await current.drafts()).at(-1)!.messageId
-  stale = true
+  pressed = true
   const result = await current.sendNow(mail)
   expect(result).toMatchObject({
     ok: false,
