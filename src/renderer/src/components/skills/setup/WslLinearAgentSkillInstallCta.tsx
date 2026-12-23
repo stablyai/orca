@@ -1,10 +1,10 @@
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
 import { useMemo } from 'react'
-import { Copy, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
   useInstalledAgentSkillNames
@@ -64,27 +64,6 @@ export function WslLinearAgentSkillInstallCta({
   const subordinateRowClass = useIntegrationSubordinateRowClass('space-y-1.5')
   const commandRowClass = useIntegrationCommandRowClass()
 
-  const copyCommand = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(command)
-      toast.success(
-        t(
-          'auto.components.settings.linear.agent.skill.install.cta.copiedCommand',
-          'Copied command.'
-        )
-      )
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.linear.agent.skill.install.cta.copyFailed',
-              'Failed to copy command.'
-            )
-      )
-    }
-  }
-
   return (
     <div className={subordinateRowClass}>
       <div className="flex flex-wrap items-center gap-2">
@@ -126,29 +105,25 @@ export function WslLinearAgentSkillInstallCta({
           <code className="scrollbar-sleek min-w-0 flex-1 overflow-x-auto whitespace-nowrap">
             {command}
           </code>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="shrink-0"
-                aria-label={t(
-                  'auto.components.settings.linear.agent.skill.install.cta.copyCommand',
-                  'Copy command'
-                )}
-                onClick={() => void copyCommand()}
-              >
-                <Copy className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t(
-                'auto.components.settings.linear.agent.skill.install.cta.copyCommand',
-                'Copy command'
-              )}
-            </TooltipContent>
-          </Tooltip>
+          <CopyTextButton
+            text={command}
+            size="icon-xs"
+            className="shrink-0"
+            label={t(
+              'auto.components.settings.linear.agent.skill.install.cta.copyCommand',
+              'Copy command'
+            )}
+            onCopyError={(error) =>
+              toast.error(
+                error instanceof Error
+                  ? error.message
+                  : t(
+                      'auto.components.settings.linear.agent.skill.install.cta.copyFailed',
+                      'Failed to copy command.'
+                    )
+              )
+            }
+          />
         </div>
       )}
     </div>

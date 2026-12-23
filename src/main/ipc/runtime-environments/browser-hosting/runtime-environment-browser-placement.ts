@@ -3,10 +3,12 @@ import type {
   BrowserPageCreationPlacement
 } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts/lifecycle/browser-client-host-placement-preparation'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
 
 const RELAYED_WSL_HOST_PLACEMENT = Object.freeze({ kind: 'server' as const })
 
@@ -27,8 +29,12 @@ export async function prepareRuntimeEnvironmentBrowserPlacement(
   }
   const initialEnvironment = await resolveEnvironment(userDataPath, args.selector)
   requireConnected(initialEnvironment.id)
-  const { closePairedRuntimeBrowserClientHostEnvironment, startPairedRuntimeBrowserClientHost } =
-    await import('../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+  // A paired host's pages are this desktop's guests, so the hub owns their sessions.
+  const [{ closePairedRuntimeBrowserClientHostEnvironment, startPairedRuntimeBrowserClientHost }] =
+    await Promise.all([
+      import('../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'),
+      loadBrowserHub()
+    ])
   const placement = await prepareBrowserClientHostPlacement({
     selector: initialEnvironment.id,
     expectedPairingRevision: args.expectedPairingRevision,
@@ -42,7 +48,7 @@ export async function prepareRuntimeEnvironmentBrowserPlacement(
       })
       requireConnected(environmentId)
       if (args.requireStatus && !status.ok) {
-        throw new Error(status.error.message)
+        throw new RemoteRuntimeClientError(status.error.code, status.error.message)
       }
       return status
     },

@@ -222,7 +222,8 @@ function BrowserDataImportDialogOpen({
       emitBrowserCookieImportToast(
         fileResult.summary,
         t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
-          count: fileResult.summary.importedCookies
+          count: fileResult.summary.importedCookies,
+          defaultValue_one: 'Imported {{count}} cookie from file.'
         }),
         fileResult
       )

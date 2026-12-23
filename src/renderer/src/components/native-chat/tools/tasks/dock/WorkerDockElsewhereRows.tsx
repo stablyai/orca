@@ -5,6 +5,8 @@ import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orche
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockWorkerCount } from './worker-dock-labels'
 import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
+import { useBotForChat } from '@/components/bots/bot-workspace'
+import { useNativeChatVisualOwner } from '../../../media/visuals/native-chat-visual-owner'
 import { cn } from '@/lib/class-names'
 
 /** Whether a row can open its chat: only one whose workspace is known. */
@@ -78,6 +80,16 @@ export function workerDockElsewhereChip<Chip extends { label: string; spoken: st
   return { ...own, label, spoken: elsewhereSpoken, elsewhereSpoken }
 }
 
+/** The bot whose chat `entry` is, unless it is this chat's own bot or no listed bot's. */
+function useElsewhereBotName(entry: WorkerDockElsewhereEntry): string | null {
+  const owner = useNativeChatVisualOwner()
+  const ownBot = useBotForChat(owner)
+  const bot = useBotForChat(
+    owner && entry.workspaceId ? { worktreeId: entry.workspaceId, target: owner.target } : null
+  )
+  return bot && bot.id !== ownBot?.id ? bot.name : null
+}
+
 /** One chat this chat handed work to, with work running there: a read-only row that opens that
  *  chat. Stop, Clear and approvals stay in the chat that started the workers. */
 export function WorkerDockElsewhereRow({
@@ -89,7 +101,9 @@ export function WorkerDockElsewhereRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const id = workerDockElsewhereRowId(entry)
-  const title = workerDockElsewhereTitle(t, entry)
+  const chat = workerDockElsewhereTitle(t, entry)
+  const botName = useElsewhereBotName(entry)
+  const title = botName ? `${botName} · ${chat}` : chat
   const openable = workerDockElsewhereOpenable(entry)
   const workers = workerDockWorkerCount(t, entry.running)
   return (
@@ -130,7 +144,15 @@ export function WorkerDockElsewhereRow({
         icon={<WorkerDockGlyph glyph="running" />}
         title={
           <span data-worker-dock-elsewhere-title="" title={title}>
-            {title}
+            {botName ? (
+              // A long bot name leaves room for the chat's.
+              <span className="flex min-w-0">
+                <span className="max-w-2/3 shrink-0 truncate">{botName}</span>
+                <span className="min-w-0 truncate whitespace-pre">{` · ${chat}`}</span>
+              </span>
+            ) : (
+              chat
+            )}
           </span>
         }
         meta={

@@ -3,7 +3,7 @@ import {
   AntigravitySelectionSuperseded,
   reconcilePendingAntigravitySelection
 } from './native-account-selection-commit'
-import { antigravityLoginMatches } from './native-account-state'
+import { resolveAntigravityLogin } from './native-account-state'
 import {
   AntigravityAccountService,
   type AntigravityCredentialBackend
@@ -15,7 +15,7 @@ import type {
 } from './native-account-store'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { parseAntigravityWindowsSnapshot } from './native-windows-token-decode'
-import { credential } from './native-account-test-fixtures'
+import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
 function makeCredential(
   subject: string,
@@ -82,7 +82,6 @@ function createServiceHarness(initialVault: AntigravityAccountVault, initialNati
     backend,
     () => 1000,
     undefined,
-    undefined,
     () => true
   )
   return {
@@ -99,10 +98,7 @@ function createServiceHarness(initialVault: AntigravityAccountVault, initialNati
 
 const reconcileDeps = {
   parseCredential: parseAntigravityNativeCredential,
-  matches: (
-    account: StoredAntigravityAccount,
-    current: ReturnType<typeof parseAntigravityNativeCredential>
-  ) => antigravityLoginMatches(account, current)
+  resolveLogin: resolveAntigravityLogin
 }
 
 describe('guarded Antigravity GCP leave and pending reconciliation', () => {
@@ -212,7 +208,10 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
     ] as const) {
       const saved = savedAccount('a', subject, authMethod, creds)
       const parsed = parseAntigravityNativeCredential(creds)
-      expect(reconcileDeps.matches(saved, parsed)).toBe(true)
+      expect(reconcileDeps.resolveLogin([saved], parsed)).toMatchObject({
+        status: 'match',
+        account: saved
+      })
 
       const h = createServiceHarness(
         {
@@ -348,5 +347,41 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
       )
     ).toBe(false)
     expect(ambiguousVault.pendingAutomaticSelection).toBe('b')
+  })
+})
+
+describe('selecting an account over a login no saved account holds', () => {
+  async function signedInOverSelected(next: string) {
+    const h = harness(credential('a'))
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(a)
+    h.setNative(next)
+    return { h, a }
+  }
+
+  it.each([
+    ['named', credential('b', 2)],
+    ['unnamed', refreshedWithoutIdToken(2, 'refresh-2', null)]
+  ])('saves a %s login first, so it can be selected again', async (_, unsaved) => {
+    const { h, a } = await signedInOverSelected(unsaved)
+
+    const state = await h.service.selectAccount(a)
+
+    expect(h.getNative()).toBe(credential('a'))
+    expect(state).toMatchObject({ activeAccountId: a, selectedAccountId: a })
+    expect(state.accounts).toHaveLength(2)
+    await h.service.selectAccount(state.accounts.find(({ id }) => id !== a)!.id)
+    expect(h.getNative()).toBe(unsaved)
+  })
+
+  it('refuses the switch and leaves the login alone when it cannot be saved', async () => {
+    const { h, a } = await signedInOverSelected(credential('b', 2))
+    const before = h.getVault()
+    vi.mocked(h.store.write).mockRejectedValueOnce(new Error('vault write failed'))
+
+    await expect(h.service.selectAccount(a)).rejects.toThrow('vault write failed')
+
+    expect(h.getNative()).toBe(credential('b', 2))
+    expect(h.getVault()).toEqual(before)
   })
 })

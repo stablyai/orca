@@ -7,7 +7,8 @@ import {
   currentWindowKey
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
 import {
   overlaySidebarPendingLayer,
@@ -36,10 +37,7 @@ import {
   renderSidebarFeedRows,
   type SidebarFeedView
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import {
-  indexSidebarFeed,
-  rankSidebarFeedWorktrees
-} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { rankSidebarFeedWorktrees } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
@@ -49,7 +47,6 @@ import { withoutPoppedOutRepos } from '../../../../../../shared/sidebar-list/win
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { withWindowCreations } from './window-worktree-creations'
-export { withWindowCreations } from './window-worktree-creations'
 import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
@@ -57,6 +54,7 @@ import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './u
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import {
   indexFoldersByKey,
+  useWindowSidebarFeedIndex,
   indexWorktreesByIdentity,
   overlayWindowSectionRows,
   windowFolderRecordOf,
@@ -138,7 +136,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       workspaceHostOrder
     ]
   )
-  const liveIndex = useMemo(() => indexSidebarFeed(domains, repos), [domains, repos])
+  const liveIndex = useWindowSidebarFeedIndex(domains, repos)
   const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
   const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
@@ -176,7 +174,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   })
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
   // The window-model list leaves these out too (compute-visible-worktrees.ts).
-  const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
+  const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
+  const relayedWslCopies = useRelayedWslCopies()
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
   const thisWindowKeyForPlan = needsWindowOwnership ? thisWindowKey : undefined
@@ -187,6 +186,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
           ? [args.agentSendTargetWorktreeId]
           : undefined,
         botListedWorktreeIdentities,
+        relayedWslCopies,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         projectWindowScope: args.projectWindowScope,
@@ -202,6 +202,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       rankedIds,
       args.agentSendTargetWorktreeId,
       botListedWorktreeIdentities,
+      relayedWslCopies,
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
       args.projectWindowScope,

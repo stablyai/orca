@@ -32,7 +32,7 @@ function WindowRows<Member extends KeyedMember>({
   drawn: readonly NativeChatToolRunDrawnRow[]
   rows: readonly Member[]
   renderRow: (row: Member) => React.ReactNode
-  measureRow?: (node: HTMLDivElement | null) => void
+  measureRow?: React.RefCallback<HTMLDivElement>
 }): React.ReactNode {
   const children: React.ReactNode[] = []
   let previousEnd = 0
