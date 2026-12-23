@@ -134,10 +134,18 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
       name: '[hostId]/group/[groupId]',
       params: { hostId: 'desktop', groupId: 'g1', executionHost: SERVER }
     })
+    // An SSH workspace's room is the paired desktop's, as its route reads it.
     expect(
       getNotificationNavigationTarget({
         hostId: 'desktop',
         executionHost: 'ssh:lab',
+        paneKey: botGroupRoomPaneKey('g1')
+      })?.sessionTarget
+    ).toEqual({ name: '[hostId]/group/[groupId]', params: { hostId: 'desktop', groupId: 'g1' } })
+    expect(
+      getNotificationNavigationTarget({
+        hostId: 'desktop',
+        executionHost: 'invalid',
         paneKey: botGroupRoomPaneKey('g1')
       })?.sessionTarget
     ).toBeNull()
