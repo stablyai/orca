@@ -145,7 +145,11 @@ function buildCandidateFromStart(
     }
 
     const fragment = translated.text.slice(fragmentStart).match(HTTP_FRAGMENT_PATTERN)?.[0] ?? ''
-    if (!fragment || (rowY > startY && HTTP_SCHEME_START_PATTERN.test(fragment))) {
+    // Why: a continuation row that opens with `(` is a note under the URL, not more of it.
+    if (
+      !fragment ||
+      (rowY > startY && (fragment.startsWith('(') || HTTP_SCHEME_START_PATTERN.test(fragment)))
+    ) {
       break
     }
     const fragmentEnd = fragmentStart + fragment.length

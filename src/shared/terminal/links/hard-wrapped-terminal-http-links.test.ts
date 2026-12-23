@@ -36,6 +36,19 @@ describe('hard-wrapped terminal HTTP links', () => {
     expect(extractTerminalHttpLinks(candidate?.text ?? '').map((link) => link.url)).toEqual([url])
   })
 
+  it('does not join a parenthesized note wrapped below a URL in the same table cell', () => {
+    const rows = [
+      '│ Docs  │ https://example.com/docs/guide │',
+      '│       │ (beta)                         │'
+    ].map(makeBufferLine)
+    const buffer = { getLine: (y: number) => rows[y] }
+
+    expect(buildHardWrappedHttpLogicalLineCandidates(buffer, 1)[0]?.text).toBe(
+      'https://example.com/docs/guide'
+    )
+    expect(buildHardWrappedHttpLogicalLineCandidates(buffer, 2)).toEqual([])
+  })
+
   it('keeps a `#!/` route whole and trims a trailing `!` when the URL wraps inside a box frame', () => {
     const url = 'http://localhost:4200/#!/projects/42/settings/a!b'
     const width = 20
