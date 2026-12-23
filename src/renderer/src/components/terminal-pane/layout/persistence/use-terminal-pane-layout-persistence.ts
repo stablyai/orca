@@ -147,8 +147,16 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
   ])
 
   useEffect(() => {
+    // During a tab drop the previous DOM tree can still omit the incoming chat.
+    if (
+      isChatViewMode &&
+      chatLeafId &&
+      managerRef.current?.getNumericIdForLeaf(chatLeafId) === null
+    ) {
+      return
+    }
     persistLayoutSnapshot()
-  }, [chatLeafId, isChatViewMode, persistLayoutSnapshot])
+  }, [chatLeafId, isChatViewMode, managerRef, persistLayoutSnapshot])
 
   const { clearPaneScrollback } = usePaneScrollbackClear({
     initialLayoutRef,

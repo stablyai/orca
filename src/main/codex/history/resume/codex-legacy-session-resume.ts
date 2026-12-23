@@ -14,7 +14,7 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   appendCodexSessionHealAuditRecord,
   createCodexSessionBackfillAuditWriter
-} from '../backfill/codex-session-backfill-audit'
+} from '../rollouts/codex-session-ledger-stream'
 import {
   AtomicNoReplaceUnsupportedError,
   copyCodexRolloutWithoutOverwrite
@@ -140,6 +140,7 @@ export async function prepareCodexAccountRestartResume(args: {
   sourceHome: string
   transcriptPath: string
   targetHome: string
+  checkNamed?: () => Promise<void>
   systemCodexHomePath: string
 }): Promise<string> {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
@@ -163,9 +164,17 @@ export async function prepareCodexAccountRestartResume(args: {
       (error: unknown) => !isDefinitiveAbsence(error)
     ))
   ) {
+    if (args.checkNamed) {
+      await args.checkNamed()
+    }
     await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
   }
-  await materializeLegacyRollout(args.transcriptPath, targetPath, paths.auditLogPath)
+  await materializeLegacyRollout(
+    args.transcriptPath,
+    targetPath,
+    paths.auditLogPath,
+    args.checkNamed
+  )
   return args.targetHome
 }
 
@@ -215,7 +224,8 @@ async function resolveSelectedAccountCodexHomeForResume(
 async function materializeLegacyRollout(
   sourcePath: string,
   targetPath: string,
-  auditLogPath: string
+  auditLogPath: string,
+  checkNamed?: () => Promise<void>
 ): Promise<void> {
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
@@ -223,8 +233,9 @@ async function materializeLegacyRollout(
   }
   // A cleanup deleting every name of this rollout would miss one installed meanwhile.
   if (
-    (await linkCodexRolloutUnlessHeld(sourcePath, () => installRollout(sourcePath, targetPath))) ===
-    'held'
+    (await linkCodexRolloutUnlessHeld(sourcePath, () =>
+      installRollout(sourcePath, targetPath, checkNamed)
+    )) === 'held'
   ) {
     throw new Error('This rollout is being deleted with its workspace.')
   }
@@ -249,8 +260,15 @@ async function materializeLegacyRollout(
   )
 }
 
-async function installRollout(sourcePath: string, targetPath: string): Promise<void> {
+async function installRollout(
+  sourcePath: string,
+  targetPath: string,
+  checkNamed?: () => Promise<void>
+): Promise<void> {
   await mkdir(dirname(targetPath), { recursive: true })
+  if (checkNamed) {
+    await checkNamed()
+  }
   try {
     await link(sourcePath, targetPath)
   } catch (linkError) {
@@ -258,7 +276,7 @@ async function installRollout(sourcePath: string, targetPath: string): Promise<v
       await assertMatchingExistingTarget(sourcePath, targetPath)
     } else {
       try {
-        const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath)
+        const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath, checkNamed)
         if (outcome === 'existing') {
           await assertMatchingExistingTarget(sourcePath, targetPath)
         }

@@ -28,7 +28,7 @@ import {
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { showCreatedWorktreeBaseRefNotices } from './created-worktree-base-ref-notices'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
-import type { WorktreeCreateRequest } from './worktree-create-payload'
+import { localCompanionSetupApprovals, type WorktreeCreateRequest } from './worktree-create-payload'
 import { holdCreatedSidebarWorkspace } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -128,6 +128,9 @@ export function createCreateWorktree(
         requestedHostId: options?.executionHostId,
         resolveOwnHostId: () => repoHostId(callState, repoId)
       })
+      if (creationHostId === 'local' && setupDecision !== 'skip') {
+        request.companionSetupApprovals = localCompanionSetupApprovals(get(), repoId)
+      }
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
           throw new Error('An exact-name create cannot adopt a provisioned root.')
@@ -212,7 +215,7 @@ export function createCreateWorktree(
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()
           }
-          applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
+          const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
           const created = get().getKnownWorktreeById(outcome.result.worktree.id, creationHostId)
           if (created) {
             holdCreatedSidebarWorkspace({ worktree: created })
@@ -228,7 +231,7 @@ export function createCreateWorktree(
             options?.hookTrustContext
           )
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
-          return result
+          return { ...result, worktree: adoptedWorktree }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           const shouldRetry =
