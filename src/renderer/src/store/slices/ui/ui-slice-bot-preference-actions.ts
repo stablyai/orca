@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { UISlice } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import {
@@ -62,9 +64,17 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       get().botChatMarks[botChatMarkKey(hostId, botId, chatId)] === true,
     setBotChatMark: (hostId, botId, chatId, marked) => {
       const key = botChatMarkKey(hostId, botId, chatId)
-      const botChatMarks = withBotChatMark(get().botChatMarks, key, marked)
+      const before = get().botChatMarks
+      const botChatMarks = withBotChatMark(before, key, marked)
       set({ botChatMarks })
-      window.api.ui.set({ botChatMarks }).catch(console.error)
+      window.api.ui.set({ botChatMarks }).catch((error: unknown) => {
+        console.error(error)
+        // Show what is stored, unless a later mark already replaced this map.
+        if (get().botChatMarks === botChatMarks) {
+          set({ botChatMarks: before })
+        }
+        toast.error(translate('bots.chats.markSaveFailed', "Couldn't save the chat mark."))
+      })
     },
     botItemActivityMarks: {},
     applyBotItemActivityMarks: (patch) => {

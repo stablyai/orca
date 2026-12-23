@@ -32323,6 +32323,7 @@
       "mark": "标记聊天",
       "unmark": "取消标记",
       "marked": "已标记",
+      "markSaveFailed": "无法保存聊天标记",
       "open": "打开",
       "actions": "聊天操作",
       "hideOlder": "隐藏更早的",
