@@ -31,8 +31,11 @@ type LayoutTabFields = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
 }
+
+export type LayoutLaunchAgent = NonNullable<TerminalTab['launchAgent']>
 
 export type LayoutTerminalCreation = Pick<
   TerminalTab,

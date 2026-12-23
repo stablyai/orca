@@ -243,7 +243,7 @@ export async function createSupervisedOrcadUpdateForLaunch(
   const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath).catch(
     () => 'package' as const
   )
-  if (!base || (base !== 'package' && base.runtime === 'standalone-bun')) {
+  if (!base) {
     return null
   }
   const spawnChild = shouldRedactSupervisedStdout(true)

@@ -73,9 +73,17 @@ import type {
   WorktreeDeleteStateTarget
 } from './teardown/worktree-delete-state-types'
 
-import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
+import type { WorktreeRemovalOutcome } from './teardown/renderer-remove-worktree-result'
+
+import type { PendingSidebarParents } from './metadata/pending-sidebar-parents'
 
 export type WorktreeSlice = {
+  pendingSidebarParents: PendingSidebarParents
+  withPendingSidebarParent: (
+    children: readonly Worktree[],
+    parent: Worktree | null,
+    save: () => Promise<void>
+  ) => Promise<void>
   worktreesByRepo: Record<string, Worktree[]>
   detectedWorktreesByRepo: Record<string, DetectedWorktreeListResult>
   /** Newest catalog version applied per repo and host; an older publication is never applied. */
@@ -229,7 +237,7 @@ export type WorktreeSlice = {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<WorktreeRemovalOutcome>
   markWorktreesDeleting: (worktrees: readonly (string | WorktreeDeleteStateTarget)[]) => void
   markWorktreesQueuedForDeletion: (
     worktrees: readonly (string | WorktreeDeleteStateTarget)[]
