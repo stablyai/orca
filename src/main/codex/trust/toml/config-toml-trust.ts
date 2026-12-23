@@ -3,6 +3,8 @@ import {
   observedExistsSync as existsSync
 } from '../../../filesystem/file-content-observation'
 
+import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
+import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import { writeTomlConfigAtomically } from '../../configuration/toml/config-toml-atomic-write'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
@@ -21,7 +23,7 @@ import {
 } from './config-toml-hook-trust-read'
 import { upsertProjectTrustContent as upsertProjectTrustLevelInContent } from './config-toml-project-trust'
 import { observe } from '../../configuration/codex-path-observation'
-import '../../configuration/toml/config-toml-syntax'
+import { ORCA_ACCOUNT_ONLY_HOOK_TRUST } from '../../configuration/toml/config-toml-syntax'
 
 export type CodexEventLabel =
   | 'pre_tool_use'
@@ -195,8 +197,42 @@ export function removeHookTrustEntries(configPath: string, keys: readonly string
   )
 }
 
-export function readHookTrustEntries(configPath: string): Map<string, CodexHookTrustState> {
-  return readHookTrustSnapshot(configPath).entries()
+export function readHookTrustEntries(
+  configPath: string,
+  scope: 'all' | 'shareable' = 'all'
+): Map<string, CodexHookTrustState> {
+  return readHookTrustSnapshot(configPath, scope).entries()
+}
+
+function accountOnlyTrust(config: string) {
+  const parsed = parseToml(config)
+  const state = isPlainObject(parsed.hooks) ? parsed.hooks.state : undefined
+  const keys = isPlainObject(state)
+    ? Object.entries(state).flatMap(([key, value]) =>
+        isPlainObject(value) && value[ORCA_ACCOUNT_ONLY_HOOK_TRUST] === true ? [key] : []
+      )
+    : []
+  return { parsed, state, keys }
+}
+
+export function stripAccountOnlyHookTrust(config: string): string {
+  if (!config.includes(ORCA_ACCOUNT_ONLY_HOOK_TRUST)) {
+    return config
+  }
+  const { keys } = accountOnlyTrust(config)
+  const filtered = removeHookTrustEntriesFromContent(config, keys)
+  if (!filtered.includes(ORCA_ACCOUNT_ONLY_HOOK_TRUST)) {
+    return filtered
+  }
+  // Inline and dotted state entries have no standalone table for the text editor to remove.
+  const remaining = accountOnlyTrust(filtered)
+  if (!isPlainObject(remaining.state) || remaining.keys.length === 0) {
+    return filtered
+  }
+  for (const key of remaining.keys) {
+    delete remaining.state[key]
+  }
+  return stringifyToml(remaining.parsed)
 }
 
 /** Check exact spellings: separator-folded lookups could hide a missing Windows approval table. */
@@ -210,8 +246,12 @@ export type CodexHookTrustSnapshot = {
 }
 
 /** One read and one block scan of the file; entries and spellings share the scanned blocks. */
-export function readHookTrustSnapshot(configPath: string): CodexHookTrustSnapshot {
-  const content = existsSync(configPath) ? readTomlFile(configPath) : ''
+export function readHookTrustSnapshot(
+  configPath: string,
+  scope: 'all' | 'shareable' = 'all'
+): CodexHookTrustSnapshot {
+  const raw = existsSync(configPath) ? readTomlFile(configPath) : ''
+  const content = scope === 'shareable' ? stripAccountOnlyHookTrust(raw) : raw
   let blocks: (HookTrustBlockRange & { key: string })[] | undefined
   let cachedEntries: Map<string, CodexHookTrustState> | undefined
   let cachedSpellings: ((key: string) => boolean) | undefined

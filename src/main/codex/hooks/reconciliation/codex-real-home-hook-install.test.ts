@@ -22,6 +22,7 @@ vi.mock('node:os', async (importOriginal) => {
 
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import type { CodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
+import { getRuntimeHooksWithSystemUserHooks } from '../../trust/hooks/codex-hook-user-mirroring'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
@@ -76,6 +77,43 @@ afterEach(() => {
     process.env.ORCA_USER_DATA_PATH = previousUserDataPath
   }
   rmSync(rootDir, { recursive: true, force: true })
+})
+
+it('mirrors user hook definitions without copying a chat-only approval to the managed home', () => {
+  const system = createHome('.codex')
+  const managed = createHome('managed')
+  writeFileSync(
+    system.hooksJsonPath,
+    JSON.stringify({
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: 'echo local approval' }] },
+          { hooks: [{ type: 'command', command: 'echo terminal approval' }] }
+        ]
+      }
+    })
+  )
+  const localKey = stopApprovalKey(system)
+  const terminalKey = stopApprovalKey(system, 1)
+  writeFileSync(
+    system.tomlPath,
+    [
+      `[hooks.state.${JSON.stringify(localKey)}]`,
+      'trusted_hash = "local-approval"',
+      'orca_account_only = true',
+      `[hooks.state.${JSON.stringify(terminalKey)}]`,
+      'trusted_hash = "terminal-approval"',
+      ''
+    ].join('\n')
+  )
+
+  const mirrored = getRuntimeHooksWithSystemUserHooks(undefined, () => false, managed.hooksJsonPath)
+
+  expect(mirrored?.hooks.Stop).toHaveLength(2)
+  expect(mirrored?.trustEntries.map(({ entry }) => entry.trustedHash)).toEqual([
+    'terminal-approval'
+  ])
+  expect(readHookTrustEntries(system.tomlPath).get(localKey)?.trustedHash).toBe('local-approval')
 })
 
 describe('reconcileCodexHookEntriesInHome', () => {

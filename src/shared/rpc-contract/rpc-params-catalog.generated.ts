@@ -1097,6 +1097,7 @@ import {
   SetOptionParams,
   SetTargetSelectionParams
 } from './structured-agent-session/structured-agent-session-core-params'
+import { HookReviewParams } from './structured-agent-session/structured-agent-session-hook-review-params'
 import { ContinuationContextParams } from './structured-agent-session/structured-agent-session-identifiers'
 import {
   AgentSessionMcpAppCallToolParams,
@@ -1409,6 +1410,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
+  'agentSession.hookReview': HookReviewParams,
   'agentSession.item': ItemParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,

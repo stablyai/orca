@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { stripAccountOnlyHookTrust } from '../../trust/toml/config-toml-trust'
 import {
   observeResolvedFilePath,
   observeResolvedFilePathError
@@ -45,7 +46,7 @@ export function prepareSystemConfigForRuntimeMirror(
   resourceLinkHome?: ResolvedCodexHome
 ): string {
   const prepared = rewriteRelativePathConfigValues(
-    normalizeDeprecatedCodexHookFeatureFlag(config),
+    normalizeDeprecatedCodexHookFeatureFlag(stripAccountOnlyHookTrust(config)),
     systemHome.path
   )
   // WSL guest homes (passed without a runtime home) do not receive host resource links.

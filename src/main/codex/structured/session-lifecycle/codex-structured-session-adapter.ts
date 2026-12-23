@@ -32,6 +32,7 @@ import { runCodexBackgroundWorkProbes } from '../background-work/codex-backgroun
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
+import { createCodexHookReview } from './codex-session-hook-review'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
@@ -84,6 +85,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     () => this.deps.providerInvocation,
     (id) => this.acquisitions.get(id) !== undefined
   )
+  reviewHooks = createCodexHookReview(this.sessions)
   approveAutoReviewDenial = approveCodexAutoReviewDenial(this.sessions)
   readonly mcpApps = createCodexMcpApps(this.sessions)
 
@@ -118,16 +120,14 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
-      deliver: (acquisition, sessionId, event, retainedBytes) =>
-        this.deliver(acquisition, sessionId, event, retainedBytes),
+      deliver: (...args) => this.deliver(...args),
       handleServerRequest: (id, req) =>
         ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
       handleUnhandledFrame: (id, kind, payload) =>
         ev.deliverCodexUnhandledFrame(id, this.sessions.get(id), kind, payload, (s, e) =>
           this.emit(s, e)
         ),
-      forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
-        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
+      forceCloseUnexpected: (...args) => this.teardown.forceCloseUnexpected(...args)
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })
