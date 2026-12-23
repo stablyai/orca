@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -21,6 +22,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 }))
 
 import { dropTabOutsideWindow, tabDropHighlightSource } from './tab-window-drop'
+import { useTabWindowDrag } from './use-tab-window-drag'
 
 const REPO_ID = 'repo-1'
 const WORKSPACE_A = `${REPO_ID}::/tmp/ws-a`
@@ -301,5 +303,33 @@ describe('dropTabOutsideWindow', () => {
     )
     await flushMicrotasks()
     expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('floats a tab that reaches the window edge before the pointer does', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a drag that stays inside uses only these
+    window.api = {
+      ownership: {
+        dropTarget: vi.fn(),
+        updateDropHighlight: vi.fn(),
+        floatingRow: { send: vi.fn(), onEvent: () => () => {} }
+      }
+    } as unknown as typeof window.api
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const box = document.createElement('div')
+    Object.assign(box.style, { left: '500px', top: '5px', width: '130px', height: '26px' })
+    const node = box.appendChild(document.createElement('div'))
+    const { result } = renderHook(() => useTabWindowDrag())
+    result.current.setTabPreviewNode(node)
+    const opened = (clientX: number, clientY = 18) => {
+      result.current.followTab(
+        makePointerEvent({ clientX, clientY, screenX: clientX, screenY: clientY }),
+        makeTabDragData(),
+        { x: 540, y: 18 }
+      )
+      return open.mock.calls.length
+    }
+    // The window is 1920 wide and the tab reaches 90 px right of the pointer.
+    expect([opened(700), opened(300), opened(1850)]).toEqual([0, 0, 1])
+    expect(result.current.isTabOutsideRef.current).toBe(false)
   })
 })

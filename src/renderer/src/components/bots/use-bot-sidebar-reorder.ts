@@ -14,6 +14,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { ProjectGroupDragState } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
+import type { DragStart } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-drag-autoscroll'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
@@ -50,6 +51,7 @@ export function useBotSidebarReorder(
   }, [entries, folders])
   const draggedIdRef = useRef<string | null>(null)
   const restingHeightRef = useRef(0)
+  const startRef = useRef<DragStart>({ y: 0, scrollTop: 0, scrolled: 0 })
   const commitOrder = useCallback(
     (order: readonly string[]) => {
       const dragged = entries.find(({ id }) => id === draggedIdRef.current)
@@ -216,6 +218,7 @@ export function useBotSidebarReorder(
   const multi = useBotMultiDrag({
     listRef,
     restingHeightRef,
+    startRef,
     grabbedId: multiId,
     keys: multiKeys,
     folderDrag,
@@ -234,6 +237,11 @@ export function useBotSidebarReorder(
       batchRef.current = { keys, clearSelection }
       draggedIdRef.current = id
       restingHeightRef.current = listRef.current?.offsetHeight ?? 0
+      startRef.current = {
+        y: event.clientY,
+        scrollTop: listRef.current?.scrollTop ?? 0,
+        scrolled: 0
+      }
       setDraggedKeys(keys)
     }
   }

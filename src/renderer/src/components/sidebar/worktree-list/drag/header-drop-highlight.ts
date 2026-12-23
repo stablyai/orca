@@ -60,6 +60,6 @@ export function useHeaderDropHighlight() {
 }
 
 /** Where a header drag scrolls its list from: nowhere while the pointer is outside this window. */
-export function headerScrollPoint({ clientX, clientY }: DragPoint, listX: number): DragPoint {
-  return { clientX: isOutsideDropWindow(clientX, clientY) ? -Infinity : listX, clientY }
+export function headerScrollPoint({ clientX, clientY }: DragPoint): DragPoint {
+  return { clientX: isOutsideDropWindow(clientX, clientY) ? -Infinity : clientX, clientY }
 }

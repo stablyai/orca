@@ -9,6 +9,7 @@ import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { WorktreeLift } from './lifted-workspace-rows'
 import type { WorktreePointerDrag } from './row-state'
 import { useWorktreeDragRuntime } from './use-runtime'
+import { commitWorktreePointerDrop } from './pointer-commit'
 import { useWorktreePointerDragWindowEvents } from './use-pointer-window-events'
 
 function makeDrag(): WorktreePointerDrag {
@@ -21,6 +22,7 @@ function makeDrag(): WorktreePointerDrag {
     sourceRow: document.createElement('div'),
     startX: 50,
     startY: 50,
+    start: { y: 50, scrollTop: 0, scrolled: 0 },
     currentX: 50,
     currentY: 50,
     worktreeId: 'wt-1',
@@ -327,4 +329,38 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
       unmount()
     })
   })
+})
+
+it.each([
+  { release: 'where the drag began', y: 50, scrollTop: 0, moved: false },
+  { release: 'there after the list scrolled', y: 20, scrollTop: 30, moved: false },
+  {
+    release: 'at the same place on screen after a small scroll',
+    y: 50,
+    scrollTop: 13,
+    moved: false
+  },
+  { release: 'at the same place on screen after a long scroll', y: 50, scrollTop: 90, moved: true },
+  { release: 'on the next row', y: 65, scrollTop: 0, moved: true }
+])('moves the cards only away from the start: $release', ({ y, scrollTop, moved }) => {
+  const list = document.createElement('div')
+  list.scrollTop = scrollTop
+  const ctx: WorktreeDropCommitContext = {
+    ...makeCtx(() => {}),
+    scrollRef: { current: list },
+    computeWorktreeDrop: () => ({
+      dropIndex: 1,
+      dropIndicatorY: 0,
+      previewOffsetsByWorktreeId: new Map(),
+      dropAnchorId: null
+    })
+  }
+  commitWorktreePointerDrop({
+    event: new PointerEvent('pointerup', { clientX: 50, clientY: y }),
+    drag: makeDrag(),
+    ctx,
+    onWorkspaceBoardDragPreviewCommit: () => {},
+    onDropWorktreesOnWorkspaceBoard: () => {}
+  })
+  expect(vi.mocked(ctx.onReorderWorktrees).mock.calls.length > 0).toBe(moved)
 })

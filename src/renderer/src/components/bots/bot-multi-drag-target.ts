@@ -4,6 +4,8 @@ import type { FolderLayout } from './bot-sidebar-folders'
 type BotDropSlot = { relativeTo: string; after: boolean }
 
 export type BotDropTarget = {
+  /** Back where the drag began: every row returns and a release changes nothing. */
+  start?: boolean
   folder?: string | null
   relativeTo?: string
   after?: boolean

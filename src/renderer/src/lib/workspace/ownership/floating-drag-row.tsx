@@ -30,8 +30,8 @@ const REFUSED_OFFSET_X = 16
 const REFUSED_OFFSET_Y = 18
 /** A reorder drifts less than this, so it never opens a window; a row this far left of its list is leaving. */
 const LIST_EXIT_DRIFT_PX = 40
-/** The gap between a row and its list's edge, for a drag that never measures the list. */
-const LIST_INSET_PX = 8
+/** Time for the copy to paint before the row is cut off. */
+const EDGE_LEAD_PX = 40
 /** How far the count badge sticks out above the row. */
 const BADGE_RISE_PX = 6
 const COUNT_BADGE_SELECTOR = '[data-worktree-sidebar-drag-count]'
@@ -162,14 +162,30 @@ function fillRowCopy(copyWindow: Window, lifted: SidebarDragPreview): RowCopy {
   }
 }
 
+/** For a drag without a list: its row nears the window's edge, or passes the top, where tabs start. */
+export function reachesWindowEdge(
+  { clientX, clientY }: Pick<DropPointerEvent, 'clientX' | 'clientY'>,
+  { offsetX, offsetY, left: startLeft, width, height }: SidebarDragPreview,
+  viewport: { readonly width: number; readonly height: number }
+): boolean {
+  const left = clientX - offsetX
+  const top = clientY - offsetY
+  return (
+    left < Math.min(EDGE_LEAD_PX, startLeft) ||
+    top < 0 ||
+    left + width > Math.max(viewport.width - EDGE_LEAD_PX, startLeft + width) ||
+    top + height > viewport.height - EDGE_LEAD_PX
+  )
+}
+
 /** Uses only what the drag already measured: this runs on every move of an ordinary reorder. */
 export function isLeavingList(event: DropPointerEvent, lifted: SidebarDragPreview): boolean {
   const { clientX: x, clientY: y } = event
   const { listRect } = lifted
-  const left = listRect?.left ?? lifted.left - LIST_INSET_PX
-  const right = listRect?.right ?? lifted.left + lifted.width + LIST_INSET_PX
-  const top = listRect?.top ?? 0
-  const bottom = listRect?.bottom ?? window.innerHeight
+  if (!listRect) {
+    return reachesWindowEdge(event, lifted, { width: innerWidth, height: innerHeight })
+  }
+  const { left, right, top, bottom } = listRect
   return (
     x < left ||
     x >= right ||

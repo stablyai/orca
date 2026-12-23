@@ -255,12 +255,14 @@ function renderScrolledList() {
   return { grab: (y: number) => send(view.getByTestId('outer'), 'pointerdown', 100, y), scrolledAt }
 }
 
-it('scrolls the list at its edge only while the pointer is inside the window', async () => {
+it('scrolls the list at its edge only while the pointer is over the list', async () => {
   const { grab, scrolledAt } = renderScrolledList()
   await grab(15)
 
   expect(await scrolledAt(100, 198)).toBeGreaterThan(0)
   expect(await scrolledAt(-300, 198)).toBe(0)
+  // Over the chat beside it.
+  expect(await scrolledAt(500, 198)).toBe(0)
 })
 
 it.each([
@@ -288,6 +290,24 @@ it.each(['groups', 'hosts'] as const)(
     expect(await dragFirstHeader(of, -300)).toBe(0)
   }
 )
+
+it('leaves the computers as they are when let go where the drag began', async () => {
+  const onReorder = vi.fn()
+  const view = render(<Headers of="hosts" onReorder={onReorder} />)
+  const rows = ['local', 'runtime:b'].map((id) => view.getByTestId(id))
+  // Picking one up folds the sections, which moves another header under the pointer.
+  await send(rows[1]!, 'pointerdown', 100, 215)
+  await send(window, 'pointermove', 100, 20)
+  await send(window, 'pointermove', 100, 215)
+  await send(window, 'pointerup', 100, 215)
+  expect(onReorder).not.toHaveBeenCalled()
+
+  await send(rows[0]!, 'pointerdown', 100, 215)
+  await send(window, 'pointermove', 100, 20)
+  await send(window, 'pointermove', 100, 215)
+  await send(window, 'pointerup', 100, 215)
+  expect(onReorder).not.toHaveBeenCalled()
+})
 
 it('sends nested workspaces too, as only main knows whether that nesting is saved', async () => {
   useAppStore.setState({ worktreesByRepo: { api: nested }, folderWorkspaces: [] })

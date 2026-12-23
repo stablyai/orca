@@ -13,6 +13,8 @@ type FloatingDrag = {
   hideBadgeInLocalWindow: boolean
   badge?: HTMLElement | null
   sourceRow: HTMLElement
+  /** Where in its row the pointer took hold. */
+  grab: { x: number; y: number }
   pointer: { pointerX: number; pointerY: number }
   shown: ReturnType<typeof createSidebarDragPreview> | null
   release: () => void
@@ -47,10 +49,13 @@ export function useFloatingProjectGroupHeaderDrag(
     if (draggingGroupId === null || !floating) {
       return
     }
-    // Drawn where the drag began moving, then it follows the pointer.
+    // By now the other dragged rows may have left the list and moved this one.
+    const { sourceRow, grab } = floating
+    const box = sourceRow.getBoundingClientRect()
     floating.shown = createSidebarDragPreview({
-      sourceRow: floating.sourceRow,
-      ...floating.pointer,
+      sourceRow,
+      pointerX: box.left + grab.x,
+      pointerY: box.top + grab.y,
       draggedCount: floating.draggedCount
     })
     if (floating.hideBadgeInLocalWindow) {
@@ -93,10 +98,12 @@ export function useFloatingProjectGroupHeaderDrag(
         window.removeEventListener('pointerup', release)
         window.removeEventListener('pointercancel', release)
       }
+      const box = event.currentTarget.getBoundingClientRect()
       const floating: FloatingDrag = {
         draggedCount,
         hideBadgeInLocalWindow: draggedCount > 1 && hideBadgeInLocalWindow,
         sourceRow: event.currentTarget,
+        grab: { x: event.clientX - box.left, y: event.clientY - box.top },
         pointer: { pointerX: event.clientX, pointerY: event.clientY },
         shown: null,
         release

@@ -2,7 +2,7 @@ import type { SidebarDragPreview } from './worktree-sidebar-pointer-drag-dom'
 import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
 import type { DragPointerSession } from './drag-pointer-match'
 import type { WorkspaceKanbanCardTrackedDropTarget } from '../../workspace-board/drag/workspace-kanban-card-pointer-drag-dom'
-import type { WorktreeSidebarDragRect } from './worktree-sidebar-drag-autoscroll'
+import type { DragStart, WorktreeSidebarDragRect } from './worktree-sidebar-drag-autoscroll'
 import type {
   WorktreeSidebarDropPreview,
   WorktreeSidebarStatusDropTarget,
@@ -37,6 +37,8 @@ export type WorktreePointerDrag = DragPointerSession & {
   sourceRow: HTMLElement
   startX: number
   startY: number
+  /** Follows the list as it scrolls, unlike startY. */
+  start: DragStart
   currentX: number
   currentY: number
   worktreeId: string

@@ -1,6 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import type { DragPoint } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
+import {
+  isBackAtDragStart,
+  type DragStart
+} from '@/components/sidebar/worktree-list/drag/worktree-sidebar-drag-autoscroll'
 import { NO_LIFTED_ROWS, type LiftedRows } from '@/lib/list-interaction/lifted-virtual-rows'
 import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import {
@@ -58,7 +62,7 @@ function planAt(
   keys: readonly string[],
   manual: boolean
 ) {
-  const kept = target && folderDrag && keepBotDropTarget(target, folderDrag.rows)
+  const kept = target && !target.start && folderDrag && keepBotDropTarget(target, folderDrag.rows)
   if (!kept) {
     return null
   }
@@ -71,6 +75,7 @@ export function useBotMultiDrag(args: {
   listRef: RefObject<HTMLDivElement | null>
   /** The list's height before any row left it. */
   restingHeightRef: RefObject<number>
+  startRef: RefObject<DragStart>
   /** The grabbed row, or null while fewer than two rows are dragged. */
   grabbedId: string | null
   keys: readonly string[]
@@ -78,7 +83,7 @@ export function useBotMultiDrag(args: {
   folderDrag: FolderListDrag | undefined
   manual: boolean
 }) {
-  const { listRef, restingHeightRef, grabbedId, keys, folderDrag, manual } = args
+  const { listRef, restingHeightRef, startRef, grabbedId, keys, folderDrag, manual } = args
   const [hover, setHover] = useState<Hover>(NOWHERE)
   const active = grabbedId !== null
   const { outside, target } = active ? hover : NOWHERE
@@ -92,7 +97,9 @@ export function useBotMultiDrag(args: {
     : outside
       ? keys
       : folderDrag
-        ? keys.filter((key) => key !== grabbedId && (!plan || plan.moving.has(key)))
+        ? target?.start
+          ? []
+          : keys.filter((key) => key !== grabbedId && (!plan || plan.moving.has(key)))
         : []
   // Joined, so a new target that moves the same rows leaves the list alone.
   const inHandIds = inHand.join('\n')
@@ -123,10 +130,12 @@ export function useBotMultiDrag(args: {
     latest.current = { folderDrag, lifted, outside }
   }, [folderDrag, lifted, outside])
   useLayoutEffect(() => {
-    if (held.current && listRef.current) {
-      held.current.scrollTop = listRef.current.scrollTop
+    for (const place of [startRef.current, held.current]) {
+      if (place && listRef.current) {
+        place.scrollTop = listRef.current.scrollTop
+      }
     }
-  }, [lifted, listRef])
+  }, [lifted, listRef, startRef])
 
   /** The drop target under the pointer. The drag draws it and the release saves it. */
   function targetAt({ clientX: x, clientY: y }: DragPoint): BotDropTarget | null {
@@ -142,6 +151,9 @@ export function useBotMultiDrag(args: {
       return null
     }
     const { scrollTop } = list
+    if (isBackAtDragStart(startRef.current, y, list)) {
+      return { start: true }
+    }
     const last = held.current
     if (last?.x === x && last.y === y && last.scrollTop === scrollTop) {
       return last.target
