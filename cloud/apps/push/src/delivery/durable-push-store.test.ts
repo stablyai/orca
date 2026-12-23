@@ -53,6 +53,8 @@ describe('durable push acceptance', () => {
       expect(receiptId).toBe(pending.id)
       expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
       await store.finish(pending, undefined, 'phone-a')
+      const replay = await store.accept('host', phone.registrationId, alert, 'request')
+      expect(replay.receiptId).toBe(pending.id)
       expect(await store.covers(pending.id, 'phone-b', false)).toBe(false)
       expect(await store.covers(pending.id, 'phone-a', true)).toBe(false)
       expect(await store.covers(pending.id, 'phone-a', false)).toBe(true)

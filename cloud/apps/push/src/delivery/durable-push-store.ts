@@ -89,11 +89,16 @@ export class DurablePushStore {
         )
       }
       const [recipient] = await tx.query(
-        'SELECT event_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
+        'SELECT receipt_id FROM push_event_recipients WHERE event_id = ? AND registration_id = ?',
         [eventId, registrationId]
       )
       if (recipient) {
-        return { registrationId, status: 'queued' }
+        const receiptId = hint === 'request' ? recipient.receipt_id : null
+        return {
+          registrationId,
+          status: 'queued',
+          ...(typeof receiptId === 'string' && { receiptId })
+        }
       }
       if (await reconcileQueuedDismissal(tx, host, registrationId, notification, now)) {
         return { registrationId, status: 'queued' }
@@ -116,8 +121,8 @@ export class DurablePushStore {
         ]
       )
       await tx.query(
-        'INSERT INTO push_event_recipients(event_id, registration_id, created_at) VALUES (?, ?, ?)',
-        [eventId, registrationId, now]
+        'INSERT INTO push_event_recipients(event_id, registration_id, created_at, receipt_id) VALUES (?, ?, ?, ?)',
+        [eventId, registrationId, now, receipt === 'request' ? batchId : null]
       )
       return {
         registrationId,
