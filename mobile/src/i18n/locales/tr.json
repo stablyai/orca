@@ -396,7 +396,7 @@
   "chat": {
     "question": {
       "fromChat": "“{{chat}}” sohbetinden",
-      "saved": "Soru Öğeler bölümüne kaydedildi.",
+      "saved": "Soru Öğeler bölümüne kaydedildi",
       "answer": "Yanıtla",
       "notSent": "Yanıtınız gönderilemedi. Yeniden deneyin.",
       "movedOn": "Bu soru zaten yanıtlandı.",
