@@ -88,14 +88,20 @@ When no source choice is saved, a nonempty local hook selects **Local only** for
 
 Setup runs in a **Setup** terminal. On macOS/Linux, Orca writes a Bash runner with `set -e`; supported shell options on a leading `#!` line are replayed. On native Windows, the runner uses `.cmd` syntax. `if`, `for`, `( )` blocks, `rem`, `::`, labels and `^` continuations run as written, and Orca puts `call` before each command so npm and pnpm `.cmd` shims return to the script. Setup stops after any line that fails, including lines inside blocks; a one-line `for` is checked after its last pass. `exit /b N` sets the setup exit code. A leading POSIX-shell `#!` line opts into Bash only when Git Bash is configured and available; otherwise the `.cmd` runner refuses the script before running any commands. Choosing PowerShell as the terminal does not turn a setup script into PowerShell code.
 
+When a Windows workspace runs setup across linked repositories, all scripts share one shell. To use Git Bash, select it in Orca and start each setup script with `#!/usr/bin/env bash`. To use cmd, write each script in batch syntax and omit interpreter lines. Orca stops before running setup if the scripts mix these formats.
+
+In a multi-repository batch, each repository runs as a subroutine. Use unique label names across repositories. Orca scopes a plain `exit` to the current subroutine. Inside a nested `call :label`, `exit 0` returns to its caller and setup continues there. To end setup for that repository, run `exit /b 0` at the top level of its script.
+
 The setup runner receives:
 
-| Variable                                  | Value                                                             |
-| ----------------------------------------- | ----------------------------------------------------------------- |
-| `ORCA_ROOT_PATH`                          | Primary checkout path.                                            |
-| `ORCA_WORKTREE_PATH`                      | New worktree path.                                                |
-| `ORCA_WORKSPACE_NAME`                     | Worktree directory basename, rather than a renamed display title. |
-| `CONDUCTOR_ROOT_PATH`, `GHOSTX_ROOT_PATH` | Compatibility aliases for `ORCA_ROOT_PATH`.                       |
+| Variable                                                        | Value                                                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `ORCA_ROOT_PATH`                                                | Primary checkout path for the repository running setup.                 |
+| `ORCA_WORKTREE_PATH`                                            | New checkout path for that repository.                                  |
+| `ORCA_WORKSPACE_NAME`                                           | Worktree directory basename, or the display name of a folder workspace. |
+| `CONDUCTOR_ROOT_PATH`, `GHOSTX_ROOT_PATH`, `SUPERSET_ROOT_PATH` | Aliases for `ORCA_ROOT_PATH`.                                           |
+| `CONDUCTOR_WORKSPACE_PATH`, `SUPERSET_WORKSPACE_PATH`           | Aliases for `ORCA_WORKTREE_PATH`.                                       |
+| `CONDUCTOR_WORKSPACE_NAME`, `SUPERSET_WORKSPACE_NAME`           | Aliases for `ORCA_WORKSPACE_NAME`.                                      |
 
 Paths and shell syntax differ by platform. Use `$ORCA_WORKTREE_PATH` in Bash and `%ORCA_WORKTREE_PATH%` in `.cmd` scripts. `wait-for-setup` waits for successful setup before agent startup; either the YAML or local wait setting enables it. This controls startup order, not whether setup runs.
 
@@ -133,9 +139,18 @@ YAML shared paths normalize backslashes to `/`, remove a leading `./` and traili
 .env
 .env.local
 .vscode/settings.json
+**/.envrc
+**/generated-src/jooq/**
 ```
 
-Use **one literal path per line**, anchored to the repository root. Blank lines and lines starting with `#` are ignored; inline comments are not stripped. Backslashes, a leading `./`, and trailing `/` are normalized and duplicates are removed. Glob patterns containing `*` or `?` and negation starting with `!` are skipped. Use relative paths without traversal or `.git`; only existing, gitignored entries are copied. The include file must be a regular file no larger than 256 KiB; Orca considers at most 1,000 valid literal path candidates.
+Use **one entry per line**. Blank lines and lines starting with `#` are ignored; inline comments are not stripped. Only existing, gitignored entries are copied.
+
+- **Literal paths** are lines without `*`, `?`, or a leading `!`. They are anchored to the repository root, so `.env` means only the root `.env`. Backslashes, a leading `./`, and trailing `/` are normalized and duplicates are removed. Use relative paths without traversal or `.git`.
+- **Patterns** are all other lines. Git matches them with its own `.gitignore` rules: `**/.envrc` matches at any depth, a leading `/` anchors to the root, a trailing `/` matches only directories, and `!` excludes what an earlier pattern matched. Use `/` as the separator. As in `.gitignore`, `!` cannot exclude a file inside a directory that already matched, so write `cache/*` rather than `cache/` before `!cache/secret.json`. `!` does not remove a literal path.
+
+Orca searches inside `node_modules/` or a gitignored directory only when a pattern spells out that directory's name. `**/.envrc` therefore does not look inside `node_modules/`, while `**/generated-src/jooq/**` does look inside `generated-src/`. A directory that contains another worktree is never copied by a pattern.
+
+The include file must be a regular file no larger than 256 KiB. Orca considers at most 1,000 valid literal paths and copies at most 10,000 pattern matches.
 
 Ordinary include copying is limited to **2 GiB total file bytes and 50,000 filesystem entries** per new worktree, measured before copying. APFS clones do not consume the byte budget, but still consume the entry budget; a fallback to ordinary copying must fit the byte budget. An entry that exceeds the remaining budget is skipped and creation reports a warning. Earlier refused entries can also exhaust the bounded sizing walk, leaving later entries unmeasured. These are admission limits, not quotas against files growing during copying.
 

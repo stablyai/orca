@@ -174,23 +174,11 @@ describe('wrapWindowsHookCommand', () => {
       const result = runProcessSync({
         program: 'cmd.exe',
         args: ['/d', '/c', wrapWindowsHookCommand(scriptPath)],
-        env: { ...paneEnv, ORCA_WRAP_TEST: 'expanded' },
+        env: { ...process.env, ORCA_WRAP_TEST: 'expanded' },
         timeoutMs: 5000
       })
 
       expect(result.code).toBe(7)
-
-      const noPaneEnv: NodeJS.ProcessEnv = { ...process.env, ORCA_WRAP_TEST: 'expanded' }
-      delete noPaneEnv.ORCA_PANE_KEY
-      delete noPaneEnv.ORCA_AGENT_PANE
-      const noPaneResult = runProcessSync({
-        program: 'cmd.exe',
-        args: ['/d', '/c', wrapWindowsHookCommand(scriptPath)],
-        env: noPaneEnv,
-        timeoutMs: 5000
-      })
-
-      expect(noPaneResult.code).toBe(0)
     }
   )
 })

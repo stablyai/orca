@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "ソウルを更新しました",
+      "bothUpdated": "ソウルとメモリーを更新しました",
+      "memoryUpdated": "メモリーを更新しました"
+    },
     "tidyUp": {
       "tidiedMemory": "メモリーを整理しました",
       "changes_one": "{{count}} 件の変更",
@@ -704,7 +709,9 @@
       "waitingFor": "{{host}} に再接続すると送信されます",
       "waiting": "デスクトップに再接続すると送信されます",
       "behind": "待機中 — 前のメッセージに対応が必要です",
-      "closed": "Orca が閉じる前に送信されませんでした"
+      "closed": "Orca が閉じる前に送信されませんでした",
+      "member": "このメッセージはグループチャットで送信してください。",
+      "unsent": "未送信"
     },
     "receipt": {
       "cancelled": "キャンセル",
@@ -2461,6 +2468,9 @@
         "changes_one": "{{count}} 件の変更",
         "changes_other": "{{count}} 件の変更",
         "tidiedMemory": "メモリーを整理しました"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "リセット時刻は不明です。"
       }
     },
     "hostOfflineBanner": {
@@ -2752,7 +2762,12 @@
       "sessionLimit": "このコンピュータでディクテーション中のデバイスが多すぎます。いずれかが終わってから、もう一度お試しください。",
       "sessionLost": "ディクテーション中にコンピュータとの接続が切れました。再試行してください。",
       "updateFailed": "ディクテーション設定の更新に失敗しました。",
-      "connectionTooSlow": "音声ディクテーションには接続速度が遅すぎます。接続が改善してから再試行してください。"
+      "connectionTooSlow": "音声ディクテーションには接続速度が遅すぎます。接続が改善してから再試行してください。",
+      "modelInUse": "この音声モデルは現在処理中です。しばらく待ってからもう一度お試しください。",
+      "modelNotDownloadable": "この音声モデルはダウンロードできません。",
+      "modelUnknown": "この音声モデルは利用できなくなりました。",
+      "modelNotDeletable": "この音声モデルは削除できません。",
+      "dictationUnavailable": "現在、音声ディクテーションを利用できません。"
     },
     "controls": {
       "start": "音声入力",
@@ -2815,6 +2830,7 @@
     "fileExplorerPanel": {
       "backToSession": "セッションに戻る",
       "closeFiles": "ファイル一覧を閉じる",
+      "contentSearchIncomplete": "ファイル内の検索結果が一部表示されていない可能性があります。",
       "emptyState": "ファイルが見つかりません。",
       "loading": "ファイルを読み込み中…",
       "searching": "検索中…",
@@ -3270,6 +3286,7 @@
       "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
       "updateAnyway": "それでも更新",
       "notNow": "後で",
+      "updateAnywayLegacyChats": "現在のチャットとターミナルは実行を継続できます。このサーバーは古いバージョンのため、更新中に送信したメッセージの配信が中断される可能性があります。次のメッセージは更新が完了してから送信してください。",
       "updateAnywayUncounted": "Orca はこのホスト上のターミナルを数えられませんでした。更新は、そこでターミナルデーモンが動作していない場合にのみ実行され、Orca のサーバー自体が実行しているターミナルは終了します。",
       "updateAnywayCounted": "このホストでターミナルが実行中です。更新中も実行は続き、Orca のサーバーが再起動するとペインが再接続されます。",
       "serverUpdatedTo": "{{server}} を {{version}} に更新しました",
@@ -4832,7 +4849,8 @@
     },
     "nativeChatView": {
       "loading": "会話を読み込んでいます…",
-      "linkedMessageMissing": "そのメッセージが見つかりませんでした。"
+      "linkedMessageMissing": "そのメッセージが見つかりませんでした。",
+      "sendInRoom": "メッセージはグループチャットで送信してください。"
     },
     "contentState": {
       "connectingTo": "{{host}} に接続中…",
@@ -4936,7 +4954,8 @@
       "tryAgain": "再試行してください。",
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
-      "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。"
+      "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
+      "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
     },
     "textSizeSheet": {
       "chatTitle": "チャットの文字",
@@ -6135,7 +6154,8 @@
       "openIssues": "オープンな Issue",
       "closedIssues": "クローズ済みの Issue",
       "closedPullRequests": "クローズ済みのプルリクエスト",
-      "mergedPullRequests": "マージ済みのプルリクエスト"
+      "mergedPullRequests": "マージ済みのプルリクエスト",
+      "showMore": "さらに表示"
     },
     "itemDetailPage": {
       "checkPassed": "通過",
@@ -6420,6 +6440,7 @@
       "createLinearIssueFailed": "Linear Issue の作成に失敗しました",
       "createProviderIssueFailed": "{{provider}} Issue の作成に失敗しました",
       "createTaskFailed": "タスクの作成に失敗しました",
+      "gitlabInboxSourceUnavailable": "選択した受信トレイのソースは利用できません。",
       "loadGitLabTasksFailed": "GitLab タスクの読み込みに失敗しました",
       "loadGitHubTasksFailed": "GitHub タスクの読み込みに失敗しました",
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
@@ -6617,6 +6638,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "コンピューターで開始",
+      "openOnComputer": "コンピューターで開く"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "お使いのコンピューター",
       "distroHost": "WSL ディストリビューション {{distro}}",
@@ -7096,6 +7121,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API キーが拒否されました。設定で置き換えてください。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe を実行して更新",
+                "message": "Orca が動作しているコンピューターのターミナルで vibe を実行してください。起動してから、使用状況を再度取得してください。"
               }
             }
           },
@@ -8310,7 +8341,14 @@
         "moveFailed_one": "移動できませんでした：{{why}}"
       },
       "needYouCount_one": "{{count}} 件の項目が要確認",
-      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。"
+      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。",
+      "commentWait": {
+        "working": "対応中…",
+        "busy": "別の作業を完了中…",
+        "compacting": "チャットを圧縮中…",
+        "starting": "起動中…",
+        "attention": "チャットで返答待ち"
+      }
     },
     "needs": {
       "permission": "承認が必要",
@@ -8416,7 +8454,16 @@
       "controlBriefIfAdded": "追加した人は誰でもここであなたとして操作できます。",
       "controlBriefOnHost": "アクセスを許可した人は {{computer}} 上であなたとして操作できます。",
       "controlBriefIfAddedOnHost": "追加した人は誰でも {{computer}} 上であなたとして操作できます。",
-      "yourComputer": "お使いのコンピュータ"
+      "yourComputer": "お使いのコンピュータ",
+      "reachDiscord": "{{name}} として Discord に投稿",
+      "reachTelegram": "{{name}} として Telegram に投稿",
+      "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "titleManyGroups": "{{count}} 個のグループに {{name}} へのアクセスを許可しますか？",
+      "titleManyRoles": "{{count}} 個のロールに {{name}} へのアクセスを許可しますか？",
+      "titleMixed": "{{name}} へのアクセスを許可しますか？",
+      "confirmRoleScope": "{{server}} で {{roles}} のロールを持つ人は、後から追加された人も含め、誰でも {{name}} に質問できます。",
+      "confirmGroupScopeOne": "{{groups}} のメンバーは誰でも、そのグループで {{name}} を @メンションして質問できます。DM では質問できません。",
+      "confirmGroupScopeMany": "{{groups}} のメンバーは誰でも、各グループで {{name}} を @メンションして質問できます。DM では質問できません。"
     },
     "accessDecide": {
       "expired": "このリクエストはすでに回答済みか、期限切れです。",
@@ -9359,10 +9406,14 @@
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
       "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたに依頼するための非公開のメモが届きます。",
       "add": "追加",
-      "allAdded": "すでに質問できます"
+      "allAdded": "すでに質問できます",
+      "noneYet": "追加できる人はまだいません",
+      "needsUpdate": "{{services}}のユーザーを追加するには更新が必要です"
     },
     "usageLimit": {
       "continuesAt": "{{time}} に再開",
+      "reachedTitle": "使用上限に達しました",
+      "resetsDetail": "リセット: {{time}}",
       "continues": "{{time}} に再開",
       "hitLimit": "上限に到達 · {{time}} にリセット"
     },
@@ -9462,7 +9513,8 @@
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
-        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。"
+        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "setup": {
         "checking": "Slack を確認中…",
@@ -9544,6 +9596,14 @@
         "whyNeeded": "Orca にはこのワークスペースで使用できる Slack のトークンがありません。",
         "continue": "続行",
         "stopped": "{{host}} が使用しているトークンを Slack が受け付けなくなりました。"
+      },
+      "orca": {
+        "only": "{{name}} だけを接続",
+        "already": "{{workspace}} の Slack にはすでに Orca があります。Slack で「許可する」を押すと {{name}} が追加されます。",
+        "waitingDetail": "Slack で完了してください。管理者による Orca の承認が必要な場合は、承認されたらここに戻ってください。",
+        "continue": "Slack で続ける",
+        "adding": "{{name}} を Slack に追加中…",
+        "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
       }
     },
     "cloudSignIn": {
@@ -9558,7 +9618,8 @@
       "backShort": "戻る",
       "addGitHubAccess": "リポジトリまたは組織を追加",
       "addBack": "再追加",
-      "addBackNamed": "{{name}} を再追加"
+      "addBackNamed": "{{name}} を再追加",
+      "manageOn": "{{host}}で管理"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -9934,6 +9995,32 @@
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
       "unshared": "この Agent の共有は解除されました。",
       "notSent": "送信されませんでした。再試行してください。"
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "ロールまたはユーザーを検索",
+        "emptyHint": "先に{{server}}で@Orcaをメンションしてもらってください。",
+        "rolesHeading": "Discord ロール",
+        "peopleIn": "{{server}} で確認済みのユーザー",
+        "noMatch": "「{{query}}」に一致するロールやユーザーが見つかりません"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "先に{{handle}}へメッセージを送ってもらってください。",
+        "search": "Telegram のユーザーを検索",
+        "heading": "Telegram のユーザー",
+        "noMatch": "「{{query}}」に一致するユーザーが見つかりません"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "{{name}}を{{service}}のグループに追加するか、先にメッセージを送ってもらってください。",
+        "searchInWithGroups": "{{org}} のグループまたはユーザーを検索",
+        "groupsHeading": "{{service}} のグループ",
+        "peopleIn": "{{org}} のユーザー",
+        "noMatchWithGroups": "「{{query}}」に一致するグループやユーザーはありません"
+      }
     }
   },
   "hostMutation": {
