@@ -566,27 +566,39 @@ describe('moveClaudeSessionToAccount', () => {
     }
   })
 
-  it('stops only the terminal it first read, though another takes its id while the account is prepared', async () => {
+  it('stops only the terminal it first read, though another takes its id before the stop', async () => {
     const a = managedAccount('account-a')
     const b = managedAccount('account-b')
-    const { runtime, stopped } = setupRuntime({
-      accounts: [a, b],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+    for (const replacedAt of ['account preparation', 'last live-pane scan'] as const) {
+      const { runtime, stopped } = setupRuntime({
+        accounts: [a, b],
+        row: {
+          providerSession: {
+            key: 'session_id',
+            id: 's-a',
+            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+          }
+        }
+      })
+      const replaceAt = (at: typeof replacedAt): void => {
+        if (at === replacedAt) {
+          runtime.replaceIncarnation('pty-1')
         }
       }
-    })
-    mockRouter({
-      prepared: b.managedAuthPath,
-      onPrepare: () => runtime.replaceIncarnation('pty-1')
-    })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
-    ).toEqual({ ok: false, reason: 'session_changed' })
-    expect(stopped).toEqual([])
+      mockRouter({
+        prepared: b.managedAuthPath,
+        onPrepare: () => replaceAt('account preparation')
+      })
+      runtime.onLiveElsewhereScan((scan) => {
+        if (scan === 2) {
+          replaceAt('last live-pane scan')
+        }
+      })
+      expect(
+        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+      ).toEqual({ ok: false, reason: 'session_changed' })
+      expect(stopped).toEqual([])
+    }
   })
 
   it('refuses a System default that loses the account an earlier check found, unless another login stands in', async () => {
