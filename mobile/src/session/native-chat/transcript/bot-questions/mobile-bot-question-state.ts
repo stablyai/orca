@@ -16,6 +16,8 @@ import {
 
 export type MobileBotQuestionAnswer = {
   key: string
+  /** Names the send it came from, where the sender gave one. */
+  requestId: string | null
   text: string
   images: BotItemCommentImage[]
 }
@@ -86,7 +88,12 @@ export function mobileBotQuestionState(
       // One question's answer can come as "Question → answer"; the question is already on screen.
       const [named] =
         entry.shape.decisions.length === 1 ? botItemNamedAnswers(entry.shape, text) : []
-      return { key: event.id, text: named ?? text, images: botItemCommentImages(event.data) }
+      return {
+        key: event.id,
+        requestId: typeof event.data.requestId === 'string' ? event.data.requestId : null,
+        text: named ?? text,
+        images: botItemCommentImages(event.data)
+      }
     })
   }
 }

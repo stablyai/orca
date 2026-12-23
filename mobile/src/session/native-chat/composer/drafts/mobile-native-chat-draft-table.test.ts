@@ -1,33 +1,48 @@
 import { expect, it } from 'vitest'
 import {
+  clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
+  readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatDraftText,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 import {
   answerInMobileNativeChatBox,
-  readMobileNativeChatOwnDraft
+  readMobileNativeChatDraft
 } from './mobile-native-chat-draft-table'
 
-it('never mixes an answer with the words the chat holds', () => {
-  const chat = 'host\0workspace\0tab'
-  editMobileNativeChatDraft(chat, 'to the chat')
+const chat = 'host\0workspace\0tab'
 
+it('never mixes an answer with the words the chat holds', () => {
+  const closeUntouched = answerInMobileNativeChatBox(chat, 'first')
+  closeUntouched()
+  // A record here would outrank the chat's words still loading from disk.
+  expect(readMobileNativeChatDraft(chat, null)).toBeUndefined()
+
+  editMobileNativeChatDraft(chat, 'to the chat')
+  const chatEdits = readMobileNativeChatDraftEditGeneration(chat)
   const closeFirst = answerInMobileNativeChatBox(chat, 'first')
   expect(readMobileNativeChatDraftText(chat)).toBe('')
   editMobileNativeChatDraft(chat, 'to the question')
-  // What is saved to disk, and what a chat message sent earlier comes back to if it is refused.
-  setMobileNativeChatDraftText(chat, (text) => `${text}, refused`)
+  const answerEdits = readMobileNativeChatDraftEditGeneration(chat)
+
+  // A chat message that goes out, or comes back refused, while the box holds an answer.
+  clearMobileNativeChatDraftForSend(chat, chatEdits, 'to the chat')
+  expect(readMobileNativeChatDraft(chat, null)?.text).toBe('')
+  setMobileNativeChatDraftText(chat, 'refused')
   expect(readMobileNativeChatDraftText(chat)).toBe('to the question')
-  expect(readMobileNativeChatOwnDraft(chat)?.text).toBe('to the chat, refused')
 
   closeFirst()
+  expect(readMobileNativeChatDraftText(chat)).toBe('refused')
+  // Dictation that ends, then a send confirmed, after the answer lost the box.
+  editMobileNativeChatDraft(chat, (text) => `${text}, spoken`, 'first')
+  clearMobileNativeChatDraftForSend(chat, answerEdits, 'to the question', 'first')
+  expect(readMobileNativeChatDraft(chat, 'first')?.text).toBe('to the question, spoken')
+  expect(readMobileNativeChatDraftText(chat)).toBe('refused')
+
   const closeSecond = answerInMobileNativeChatBox(chat, 'second')
   expect(readMobileNativeChatDraftText(chat)).toBe('')
   closeSecond()
-  closeFirst()
-  expect(readMobileNativeChatDraftText(chat)).toBe('to the chat, refused')
-
   answerInMobileNativeChatBox(chat, 'first')
-  expect(readMobileNativeChatDraftText(chat)).toBe('to the question')
+  expect(readMobileNativeChatDraftText(chat)).toBe('to the question, spoken')
 })

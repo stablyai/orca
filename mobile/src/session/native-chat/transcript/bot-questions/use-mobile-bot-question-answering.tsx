@@ -22,7 +22,10 @@ import {
   readMobileNativeChatDraftText,
   useMobileNativeChatDraftHasText
 } from '../../composer/drafts/mobile-native-chat-draft-store'
-import { answerInMobileNativeChatBox } from '../../composer/drafts/mobile-native-chat-draft-table'
+import {
+  answerInMobileNativeChatBox,
+  readMobileNativeChatDraft
+} from '../../composer/drafts/mobile-native-chat-draft-table'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { useMobileBotQuestion } from './mobile-bot-question-reads'
 import {
@@ -37,27 +40,32 @@ import {
   type MobileBotQuestionAnsweringControl
 } from './mobile-bot-question-answering'
 import {
+  mobileBotQuestionRequestId,
   sendMobileBotQuestionAnswer,
   useMobileBotQuestionSupport
 } from './mobile-bot-question-send'
 
 type MobileNativeChatSend = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 
+const draftOf = ({ hostKey, uid, questionId }: MobileBotQuestionAnswering): string =>
+  [hostKey, uid, questionId].join('\0')
+
 type Attempt = {
   question: MobileBotQuestionAnswering
   text: string
   id: string
   destination: MobileNativeChatDraftDestination | null
-  /** The box as it was sent from. */
+  /** The draft it was sent from, as it was then. */
+  draft: string
   edits: number
   typed: string
 }
 
-/** Empties the box the answer came from: not what was typed since, nor in a chat opened since under the
+/** Empties the draft the answer came from: not what was typed since, nor in a chat opened since under the
  *  same name. */
-function clearSent({ destination, edits, typed }: Attempt): void {
+function clearSent({ destination, edits, typed, draft }: Attempt): void {
   if (destination !== null) {
-    clearMobileNativeChatDraftForSend(destination, edits, typed)
+    clearMobileNativeChatDraftForSend(destination, edits, typed, draft)
   }
 }
 
@@ -98,8 +106,7 @@ export function useMobileBotQuestionAnswering(
     setError(null)
   }
   const answering = held?.scope === scope ? held : null
-  const answeringKey =
-    answering && [answering.hostKey, answering.uid, answering.questionId].join('\0')
+  const answeringKey = answering && draftOf(answering)
   // Its words and the chat's never share a draft, however answering ends.
   useLayoutEffect(
     () =>
@@ -128,7 +135,10 @@ export function useMobileBotQuestionAnswering(
       settled &&
       sent !== null &&
       sameMobileBotQuestion(sent.question, answering) &&
-      answers?.some((answer) => answer.text === sent.text)
+      answers?.some(
+        ({ requestId }) =>
+          requestId === mobileBotQuestionRequestId(sent.question.questionId, sent.id)
+      )
     ) {
       // It arrived; only the reply to its send was lost.
       attempt.current = null
@@ -169,8 +179,8 @@ export function useMobileBotQuestionAnswering(
             error={
               settled
                 ? t(
-                    'chat.question.answeredElsewhere',
-                    'This was answered already. Close this to go back to the chat.'
+                    'chat.question.noLongerOpen',
+                    'This no longer needs an answer. Close this to go back to the chat.'
                   )
                 : error
             }
@@ -181,7 +191,7 @@ export function useMobileBotQuestionAnswering(
     ),
     send: async (text, intent) => {
       const picked = draftKey === null ? [] : readMobileNativeChatPickedSkills(draftKey)
-      if (goesToMobileChat(text, intent, agent)) {
+      if (goesToMobileChat(text, intent, agent, picked)) {
         return send(text, intent)
       }
       if (!answering) {
@@ -221,6 +231,7 @@ export function useMobileBotQuestionAnswering(
         question: answering,
         text,
         id: once,
+        draft: draftOf(answering),
         destination,
         edits: draftKey === null ? 0 : readMobileNativeChatDraftEditGeneration(draftKey),
         typed: draftKey === null ? '' : readMobileNativeChatDraftText(draftKey)
@@ -249,7 +260,10 @@ export function useMobileBotQuestionAnswering(
       }
       attempt.current = null
       clearSent(sent)
-      control.stop(answering)
+      // Words typed since the send stay under the strip that names their question.
+      if (draftKey === null || !readMobileNativeChatDraft(draftKey, sent.draft)?.text.trim()) {
+        control.stop(answering)
+      }
       return true
     }
   }

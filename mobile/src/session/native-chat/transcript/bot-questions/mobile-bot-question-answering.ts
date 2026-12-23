@@ -41,7 +41,9 @@ export const MobileBotQuestionAnsweringContext =
 export function goesToMobileChat(
   text: string,
   intent: MobileNativeChatSendIntent | undefined,
-  agent: string | null | undefined
+  agent: string | null | undefined,
+  /** A picked skill can share a mode's name; then it is the answer's. */
+  picked: readonly { name: string }[] = []
 ): boolean {
   return (
     intent?.queued !== undefined ||
@@ -51,6 +53,7 @@ export function goesToMobileChat(
     isStructuredAgentSessionGoalCommand(text) ||
     (isTuiAgent(agent) &&
       (prepareStructuredAgentSessionComposerCommand(agent)(text) ||
-        agentSessionInteractionCommand(agent, text) !== null))
+        (agentSessionInteractionCommand(agent, text) !== null &&
+          !picked.some(({ name }) => text.trim().toLowerCase() === `/${name.toLowerCase()}`))))
   )
 }

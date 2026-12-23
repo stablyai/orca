@@ -25,6 +25,9 @@ export function useMobileBotQuestionSupport(): { requestIds: boolean; skills: bo
 }
 
 /** What went wrong, or null once the host took it. */
+export const mobileBotQuestionRequestId = (questionId: string, once: string): string =>
+  `chat-question:${questionId}:${once}`
+
 export async function sendMobileBotQuestionAnswer({
   client,
   target: { hostKey, uid, questionId },
@@ -57,7 +60,14 @@ export async function sendMobileBotQuestionAnswer({
     return t('chat.question.notSent', 'Couldn’t send your answer. Try again.')
   }
   const now = mobileBotQuestionState(questionId, fresh)
-  if (again && now.kind === 'answered' && now.answers.some((answer) => answer.text === text)) {
+  const requestId = mobileBotQuestionRequestId(questionId, once)
+  if (
+    again &&
+    now.kind === 'answered' &&
+    now.answers.some((answer) =>
+      requestIds ? answer.requestId === requestId : answer.text === text
+    )
+  ) {
     // It did arrive; only its reply was lost.
     return null
   }
@@ -67,7 +77,7 @@ export async function sendMobileBotQuestionAnswer({
   const outcome = await commentOnBotItem(client, uid, text, {
     questionId,
     ...(skills?.length ? { skills } : {}),
-    ...(requestIds ? { requestId: `chat-question:${questionId}:${once}` } : {})
+    ...(requestIds ? { requestId } : {})
   })
   if (outcome.kind !== 'done') {
     return botItemWriteFailure(outcome, hostName, t)

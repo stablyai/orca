@@ -42,13 +42,13 @@ const item = (over: Partial<BotItem>): BotItem => ({
 it('gives an answer only to the question it named, and leaves the newer one open', () => {
   const events = [
     ask('e1', 'Ship today?'),
-    event('e2', 'owner', { text: 'Yes', answers: 'e1' }),
+    event('e2', 'owner', { text: 'Yes', answers: 'e1', requestId: 'r1' }),
     ask('e3', 'Tell the team?')
   ]
   const read = { item: item({ waitingAsk: 'e3' }), events, earlier: null }
   expect(mobileBotQuestionState('e1', read)).toEqual({
     kind: 'answered',
-    answers: [{ key: 'e2', text: 'Yes', images: [] }]
+    answers: [{ key: 'e2', requestId: 'r1', text: 'Yes', images: [] }]
   })
   expect(mobileBotQuestionState('e3', read).kind).toBe('open')
 })

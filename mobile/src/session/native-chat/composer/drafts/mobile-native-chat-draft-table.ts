@@ -1,4 +1,5 @@
-// The words in each chat's message box, and the chat's own words set aside while the box answers a bot's question.
+// Every unsent draft of a chat: its own message, and an answer to each of the bot's questions. The message box
+// shows one of them, and each write names the one it is for, so one's words never land in another.
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import {
   readMobileNativeChatDraftInputs,
@@ -13,13 +14,18 @@ export type MobileNativeChatDraft = {
   prefill?: string
 }
 
-type Words = { draft: MobileNativeChatDraft | undefined; skills: readonly AgentJournalSkillRef[] }
+/** The question a draft answers; null is the chat's own message, the only one saved to disk. */
+export type MobileNativeChatDraftQuestion = string | null
 
-export const mobileNativeChatBoxDrafts = new Map<string, MobileNativeChatDraft>()
-const setAside = new Map<string, Words>()
-/** Unsent answers by chat, then question, so closing one by mistake loses nothing. */
-const unsentAnswers = new Map<string, Map<string, Words>>()
-
+const messages = new Map<string, MobileNativeChatDraft>()
+const answers = new Map<string, Map<string, MobileNativeChatDraft>>()
+/** The question whose answer has the box, by chat. */
+const inBox = new Map<string, string>()
+/** Picks of the drafts that don't have the box; the box's are with its other inputs. */
+const parkedSkills = new Map<
+  string,
+  Map<MobileNativeChatDraftQuestion, readonly AgentJournalSkillRef[]>
+>()
 const listeners = new Set<() => void>()
 
 export function subscribeMobileNativeChatDrafts(listener: () => void): () => void {
@@ -33,77 +39,89 @@ export function notifyMobileNativeChatDrafts(): void {
   }
 }
 
-/** The chat's own words, whether or not an answer has the box. Only these are saved. */
-export function readMobileNativeChatOwnDraft(scope: string): MobileNativeChatDraft | undefined {
-  const aside = setAside.get(scope)
-  return aside ? aside.draft : mobileNativeChatBoxDrafts.get(scope)
+export function mobileNativeChatMessageScopes(): string[] {
+  return [...messages.keys()]
 }
 
-export function writeMobileNativeChatOwnDraft(scope: string, draft: MobileNativeChatDraft): void {
-  const aside = setAside.get(scope)
-  if (aside) {
-    aside.draft = draft
+export function readMobileNativeChatBoxQuestion(scope: string): MobileNativeChatDraftQuestion {
+  return inBox.get(scope) ?? null
+}
+
+export function readMobileNativeChatDraft(
+  scope: string,
+  question = readMobileNativeChatBoxQuestion(scope)
+): MobileNativeChatDraft | undefined {
+  return question === null ? messages.get(scope) : answers.get(scope)?.get(question)
+}
+
+export function writeMobileNativeChatDraft(
+  scope: string,
+  draft: MobileNativeChatDraft,
+  question = readMobileNativeChatBoxQuestion(scope)
+): void {
+  if (question === null) {
+    messages.set(scope, draft)
   } else {
-    mobileNativeChatBoxDrafts.set(scope, draft)
+    answers.set(scope, (answers.get(scope) ?? new Map()).set(question, draft))
   }
 }
 
-export function readMobileNativeChatOwnSkills(scope: string): readonly AgentJournalSkillRef[] {
-  return (setAside.get(scope) ?? readMobileNativeChatDraftInputs(scope)).skills
+export function readMobileNativeChatDraftSkills(
+  scope: string,
+  question: MobileNativeChatDraftQuestion
+): readonly AgentJournalSkillRef[] {
+  return question === readMobileNativeChatBoxQuestion(scope)
+    ? readMobileNativeChatDraftInputs(scope).skills
+    : (parkedSkills.get(scope)?.get(question) ?? [])
 }
 
-export function writeMobileNativeChatOwnSkills(
+export function writeMobileNativeChatDraftSkills(
   scope: string,
+  question: MobileNativeChatDraftQuestion,
   skills: readonly AgentJournalSkillRef[]
 ): void {
-  const aside = setAside.get(scope)
-  if (aside) {
-    aside.skills = skills
-  } else {
+  if (question === readMobileNativeChatBoxQuestion(scope)) {
     updateMobileNativeChatDraftInputs(scope, (current) => ({ ...current, skills }))
+  } else {
+    parkedSkills.set(scope, (parkedSkills.get(scope) ?? new Map()).set(question, skills))
   }
 }
 
-function fillBox(scope: string, words: Words | undefined): void {
-  const editGeneration = (mobileNativeChatBoxDrafts.get(scope)?.editGeneration ?? 0) + 1
-  mobileNativeChatBoxDrafts.set(scope, { text: '', ...words?.draft, editGeneration })
-  updateMobileNativeChatDraftInputs(scope, (current) => ({
-    ...current,
-    skills: words?.skills ?? []
-  }))
-}
-
-/** Gives the box to an answer, with what was typed for that question before, until the returned call gives
- *  it back to the chat. */
-export function answerInMobileNativeChatBox(scope: string, question: string): () => void {
-  const aside: Words = {
-    draft: mobileNativeChatBoxDrafts.get(scope),
-    skills: readMobileNativeChatDraftInputs(scope).skills
+function showInBox(scope: string, question: MobileNativeChatDraftQuestion): void {
+  const leaving = readMobileNativeChatBoxQuestion(scope)
+  const held = readMobileNativeChatDraftSkills(scope, leaving)
+  const skills = readMobileNativeChatDraftSkills(scope, question)
+  if (question === null) {
+    inBox.delete(scope)
+  } else {
+    inBox.set(scope, question)
   }
-  setAside.set(scope, aside)
-  fillBox(scope, unsentAnswers.get(scope)?.get(question))
+  if (held.length > 0 || skills.length > 0) {
+    writeMobileNativeChatDraftSkills(scope, leaving, held)
+    writeMobileNativeChatDraftSkills(scope, question, skills)
+  }
   notifyMobileNativeChatDrafts()
+}
+
+/** Has the box answer a question until the returned call gives it back to the chat's message. */
+export function answerInMobileNativeChatBox(scope: string, question: string): () => void {
+  showInBox(scope, question)
   return () => {
-    // Its chat was closed, or it was given back already.
-    if (setAside.get(scope) !== aside) {
-      return
+    if (inBox.get(scope) === question) {
+      showInBox(scope, null)
     }
-    const answers = unsentAnswers.get(scope) ?? new Map<string, Words>()
-    unsentAnswers.set(scope, answers)
-    const draft = mobileNativeChatBoxDrafts.get(scope)
-    if (draft?.text.trim()) {
-      answers.set(question, { draft, skills: readMobileNativeChatDraftInputs(scope).skills })
-    } else {
-      answers.delete(question)
-    }
-    setAside.delete(scope)
-    fillBox(scope, aside)
-    notifyMobileNativeChatDrafts()
   }
 }
 
-export function dropMobileNativeChatDraftWords(scope: string): boolean {
-  setAside.delete(scope)
-  unsentAnswers.delete(scope)
-  return mobileNativeChatBoxDrafts.delete(scope)
+export function dropMobileNativeChatDrafts(scope: string): boolean {
+  parkedSkills.delete(scope)
+  answers.delete(scope)
+  return [messages.delete(scope), inBox.delete(scope)].includes(true)
+}
+
+/** The draft unless it is prefilled words nobody touched. */
+export function typedMobileNativeChatDraft(
+  draft?: MobileNativeChatDraft
+): MobileNativeChatDraft | undefined {
+  return draft?.text === draft?.prefill ? undefined : draft
 }
