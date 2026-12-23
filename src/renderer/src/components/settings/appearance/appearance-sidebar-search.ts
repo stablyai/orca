@@ -135,6 +135,21 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getCollapseActiveSideIconEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'auto.components.settings.appearance.search.collapseActiveSideIcon.title',
+    'Click the active icon to collapse the right sidebar'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.collapseActiveSideIcon.description',
+    'When the activity bar is vertical, click the active icon again to hide the panel and keep the icons visible.'
+  ),
+  keywords: translateSearchKeyword(
+    'auto.components.settings.appearance.search.5bff6a2ef0',
+    'sidebar'
+  )
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -201,5 +216,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
   },
   getSidebarSectionsEntry(),
   getLeftSidebarAppearanceEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getCollapseActiveSideIconEntry()
 ])

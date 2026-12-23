@@ -76,6 +76,7 @@ function RightSidebarInner(): React.JSX.Element {
   })
   const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const collapseOnClick = useAppStoreKey('settings', (settings) => settings?.collapseActiveSideIcon)
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
   const routeFocusesVaultSearch = useAppStoreKey('rightSidebarRouteFocusesVaultSearch')
@@ -259,6 +260,7 @@ function RightSidebarInner(): React.JSX.Element {
       layout="side"
       active={effectiveTab === item.id}
       onClick={(fromKeyboard) => selectActivityTab(item.id, fromKeyboard)}
+      onCollapse={collapseOnClick === true && rightSidebarOpen ? toggleRightSidebar : undefined}
       statusIndicator={item.id === 'checks' ? checksStatus : null}
     />
   ))
