@@ -5,6 +5,7 @@ import type { BotRef } from '@/lib/bot-hosts'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotAgent } from '../../../../shared/bot-types'
@@ -116,7 +117,13 @@ export function useBotToolSignInAction(
   problem: BotToolProblem | undefined
 ): BotToolSignInAction {
   const t = useTranslate()
-  const { active: started, unlisted, failure, hostName } = useBotToolSignIn(bot, tool.name)
+  const { active: started, outcome, failure, hostName } = useBotToolSignIn(bot, tool.name)
+  // The kept list still shows the tool as it was during the sign-in, until a reread replaces it.
+  const [signingIn, setSigningIn] = useState<BotOwnTool | null>(null)
+  if (started && signingIn !== tool) {
+    setSigningIn(tool)
+  }
+  const awaitsList = !started && outcome === 'done' && signingIn === tool
   // Kept with the chat tab when shown in a chat: a card released mid-connect returns still connecting.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-sign-in:${bot.id}:${tool.name}`, false)
   const host = useBotToolHostSignIn(bot, tool.name)
@@ -124,10 +131,10 @@ export function useBotToolSignInAction(
   const hosted = started ? host : null
   const face = botToolSignInFace(
     tool,
-    unlisted ? undefined : problem,
-    started || unlisted,
+    awaitsList ? undefined : problem,
+    started || awaitsList,
     failure,
-    unlisted || hosted?.state === 'finishing'
+    awaitsList || hosted?.state === 'finishing'
   )
   const owned = Boolean(tool.signIn)
   const run = (destination?: ConnectorBrowser): void => {

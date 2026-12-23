@@ -34,7 +34,6 @@ import {
   hostAttempts,
   newestStart,
   outcomes,
-  unlisted,
   resetBotToolSignInState,
   started,
   startedKey
@@ -263,9 +262,6 @@ function watchSignIn(bot: BotRef, name: string): () => void {
       cliLoopbacks.cancel(key)
       started.delete(key)
       outcomes.set(key, status)
-      if (status === 'done') {
-        unlisted.add(key)
-      }
       if (progress?.state === 'failed') {
         failures.set(key, progress.code)
       }
@@ -289,8 +285,6 @@ export type BotToolSignInView = {
   active: boolean
   /** How the last one from this window ended; undefined while it runs or if none did. */
   outcome: string | undefined
-  /** It finished, and the bot's list has not been read again since. */
-  unlisted: boolean
   /** Why Orca's own last sign-in failed; undefined if it didn't. */
   failure: BotToolSignInFailure | 'needs-update' | undefined
   /** The computer the bot runs on, for "Update Orca on …". */
@@ -302,7 +296,6 @@ export function useBotToolSignIn(bot: BotRef, name: string): BotToolSignInView {
   const key = startedKey(bot, name)
   const active = useSyncExternalStore(subscribe, () => started.has(key))
   const outcome = useSyncExternalStore(subscribe, () => botToolSignInOutcome(bot, name))
-  const waitsForList = useSyncExternalStore(subscribe, () => unlisted.has(key))
   const failure = useSyncExternalStore(subscribe, () => botToolSignInFailure(bot, name))
   const hostName = useSyncExternalStore(subscribe, () => botToolHostName(bot.hostId))
   // The host's own sign-in is followed from where it started, not by these rows.
@@ -313,7 +306,7 @@ export function useBotToolSignIn(bot: BotRef, name: string): BotToolSignInView {
     [active, hosted, hostId, id, name]
   )
   useEffect(() => (active ? holdHostSignIn(key) : undefined), [active, key])
-  return { active, outcome, unlisted: waitsForList, failure, hostName }
+  return { active, outcome, failure, hostName }
 }
 
 /** The bot's own tools as the host has them now, past any cached read. */

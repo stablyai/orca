@@ -9,7 +9,6 @@ import {
   type BotChangeKind,
   type BotChangeScope
 } from '../../../../shared/bots/bot-change-scope'
-import { startedKey, unlisted } from './bot-tool-sign-in-state'
 import { notifyToolReaders, toolsRevision } from './bot-tools-revision'
 
 type Problems = Record<string, BotToolProblem>
@@ -35,12 +34,12 @@ export type ToolList = { pending: Promise<BotTools>; ready?: BotTools }
 function fetchToolList(bot: BotRef): ToolList {
   const pending = callBotRpc<BotTools>(bot, 'bots.tools.list', { botId: bot.id })
   const list: ToolList = { pending }
-  const listed = [...unlisted].filter((key) => key.startsWith(startedKey(bot, '')))
-  const settle = (): void => listed.forEach((key) => unlisted.delete(key))
-  void pending.then((tools) => {
-    settle()
-    list.ready = tools
-  }, settle)
+  void pending.then(
+    (tools) => {
+      list.ready = tools
+    },
+    () => {}
+  )
   return list
 }
 

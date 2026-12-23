@@ -219,17 +219,10 @@ export function BotConnectorsSection({
     <AddConnectorButton
       bot={bot}
       trigger={(open) =>
-        entries.length === 0 ? (
+        entries.length === 0 && !inventory.loading ? (
           <section className="flex flex-col gap-0.5">
             <BotConnectorsHostNotice bot={bot} />
-            {inventory.loading ? (
-              <DelayedLoadingStatus
-                label={t('common.loading', 'Loading…')}
-                className="my-8 justify-center"
-              />
-            ) : (
-              <NoConnectors bot={bot} onAdd={readOnly ? null : open} />
-            )}
+            <NoConnectors bot={bot} onAdd={readOnly ? null : open} />
           </section>
         ) : (
           <section className="flex flex-col gap-0.5" onKeyDown={onKeyDown}>
@@ -244,6 +237,12 @@ export function BotConnectorsSection({
                 </>
               }
             >
+              {entries.length === 0 ? (
+                <DelayedLoadingStatus
+                  label={t('common.loading', 'Loading…')}
+                  className="my-4 justify-center"
+                />
+              ) : null}
               <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
             </BotConnectorList>
           </section>
