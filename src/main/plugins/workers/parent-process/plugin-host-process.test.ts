@@ -82,9 +82,10 @@ describe('startPluginWorker event delivery', () => {
       handle.deliverEvent('agent.status.changed', index, () => true)
     }
     let approved = true
-    handle.deliverEvent('agent.history.changed', {}, () => approved)
+    const notice = handle.deliverEvent('agent.history.changed', {}, () => approved)
     handle.deliverEvent('agent.status.changed', 'next', () => true)
     approved = false
+    expect(notice).toBe('queued')
 
     for (let index = 0; index < deliveries().length; index++) {
       child.emit('message', pluginResult(deliveries()[index].id, null))

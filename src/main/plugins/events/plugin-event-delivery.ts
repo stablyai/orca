@@ -7,7 +7,10 @@ import {
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
-import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
+import type {
+  PluginWorkerEventDelivery,
+  PluginWorkerHandle
+} from '../workers/parent-process/plugin-host-process-types'
 
 /** Whether an approved worker subscribes to `event` (open panels are asked separately). */
 export function pluginWorkersWantEvent(
@@ -63,7 +66,7 @@ export function pluginEventSkipReason(
   return null
 }
 
-/** Starts the worker if needed (activation on event), then hands it an already projected payload. */
+/** Reports the dispatch decision without waiting for a worker acknowledgement. */
 export async function deliverPluginEventToWorker(
   plugin: ValidDiscoveredPlugin,
   event: PluginEventName,
@@ -72,10 +75,10 @@ export async function deliverPluginEventToWorker(
     PluginEventDeliveryContext,
     'ensureWorker' | 'isRuntimeApproved' | 'grantedCapabilities'
   >
-): Promise<void> {
+): Promise<PluginWorkerEventDelivery> {
   const handle = await context.ensureWorker(plugin)
   const { isRuntimeApproved, grantedCapabilities } = context
-  handle.deliverEvent(
+  return handle.deliverEvent(
     event,
     projectedPayload,
     () => pluginEventSkipReason(plugin, event, { isRuntimeApproved, grantedCapabilities }) === null

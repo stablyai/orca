@@ -268,11 +268,11 @@ export async function startPluginWorker(
       }
     },
     deliverEvent(event, payload, canDeliver) {
-      if (exited || disposed) {
-        return
+      if (exited || disposed || !child.connected) {
+        return 'skipped'
       }
       lastActivityAt = Date.now()
-      events.deliver(event, payload, canDeliver)
+      return events.deliver(event, payload, canDeliver)
     },
     lastActivityAt: () => lastActivityAt,
     inFlightCount: () => pendingCommands.size + events.inFlightCount(),

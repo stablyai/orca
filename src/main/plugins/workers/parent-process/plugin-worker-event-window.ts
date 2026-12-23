@@ -1,4 +1,5 @@
 import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginWorkerEventDelivery } from './plugin-host-process-types'
 
 const PLUGIN_WORKER_MAX_IN_FLIGHT_EVENTS = 64
 // Why: acks land on a later turn, so a startup or status burst queues; only a far larger backlog
@@ -16,10 +17,14 @@ export function createPluginWorkerEventWindow(options: {
   const inFlight = new Map<number, ReturnType<typeof setTimeout>>()
   const queued: { event: PluginEventName; payload: unknown; canDeliver: () => boolean }[] = []
 
-  function send(event: PluginEventName, payload: unknown, canDeliver: () => boolean): void {
+  function send(
+    event: PluginEventName,
+    payload: unknown,
+    canDeliver: () => boolean
+  ): 'sent' | 'skipped' {
     // Consent can change during activation or while waiting for an acknowledgement.
     if (!canDeliver()) {
-      return
+      return 'skipped'
     }
     const id = options.nextId()
     const timer = setTimeout(() => {
@@ -28,6 +33,7 @@ export function createPluginWorkerEventWindow(options: {
     }, options.timeoutMs)
     inFlight.set(id, timer)
     options.send(id, event, payload)
+    return 'sent'
   }
 
   function sendQueued(): void {
@@ -41,14 +47,20 @@ export function createPluginWorkerEventWindow(options: {
   }
 
   return {
-    deliver(event: PluginEventName, payload: unknown, canDeliver: () => boolean): void {
+    deliver(
+      event: PluginEventName,
+      payload: unknown,
+      canDeliver: () => boolean
+    ): PluginWorkerEventDelivery {
       if (queued.length === 0 && inFlight.size < PLUGIN_WORKER_MAX_IN_FLIGHT_EVENTS) {
-        send(event, payload, canDeliver)
-      } else if (queued.length < PLUGIN_WORKER_MAX_QUEUED_EVENTS) {
-        queued.push({ event, payload, canDeliver })
-      } else {
-        options.kill('exceeded the pending event limit')
+        return send(event, payload, canDeliver)
       }
+      if (queued.length >= PLUGIN_WORKER_MAX_QUEUED_EVENTS) {
+        options.kill('exceeded the pending event limit')
+        return 'skipped'
+      }
+      queued.push({ event, payload, canDeliver })
+      return 'queued'
     },
     /** Whether `id` was an event delivery; its slot goes to the next queued event. */
     settle(id: number): boolean {

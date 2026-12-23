@@ -118,10 +118,9 @@ function createFakeWorkerFactory(): {
     const handle: PluginWorkerHandle = {
       commands: [],
       invokeCommand: async () => undefined,
-      deliverEvent(event, payload, canDeliver) {
-        if (canDeliver()) {
-          deliveries.push({ event, payload })
-        }
+      deliverEvent(event, payload) {
+        deliveries.push({ event, payload })
+        return 'sent'
       },
       requestFromPanel: async () => undefined,
       runHook: async () => undefined,

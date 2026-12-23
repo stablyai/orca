@@ -13,6 +13,7 @@ import {
 } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from '../discovery/plugin-discovery'
+import type { PluginWorkerEventDelivery } from '../workers/parent-process/plugin-host-process-types'
 import {
   discoveredAt,
   findLoadedDevFolder,
@@ -39,6 +40,7 @@ export type PluginDevEmitResult = {
   event: PluginEventName
   /** `panels`: open panels of this plugin that subscribed with `orca.on(event)`. */
   delivered: { worker: boolean; panels: number }
+  workerQueued?: true
 }
 
 const LOGS_HINT =
@@ -172,10 +174,15 @@ export async function emitPluginDevEvent(input: {
       nextSteps: [...issues, 'The host API reference lists every event payload.']
     })
   }
-  const worker = reason === null
-  if (worker) {
+  let worker: PluginWorkerEventDelivery = 'skipped'
+  if (!reason) {
     try {
-      await deliverPluginEventToWorker(plugin, event, projected.data, service.eventDelivery)
+      worker = await deliverPluginEventToWorker(
+        plugin,
+        event,
+        projected.data,
+        service.eventDelivery
+      )
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(`${plugin.pluginKey}'s worker did not start: ${message}. ${LOGS_HINT}`)
@@ -184,8 +191,17 @@ export async function emitPluginDevEvent(input: {
   const panels = service.panelBridge.publishEvent(event, projected.data, {
     pluginKey: plugin.pluginKey
   })
-  if (!worker && panels === 0) {
-    throw skipError(plugin, event, reason ?? 'not-subscribed')
+  if (worker === 'skipped' && panels === 0) {
+    const skipped = reason ?? pluginEventSkipReason(plugin, event, service.eventDelivery)
+    if (skipped) {
+      throw skipError(plugin, event, skipped)
+    }
+    throw new Error(`${plugin.pluginKey}'s worker was unavailable for ${event}. ${LOGS_HINT}`)
   }
-  return { pluginKey: plugin.pluginKey, event, delivered: { worker, panels } }
+  return {
+    pluginKey: plugin.pluginKey,
+    event,
+    delivered: { worker: worker === 'sent', panels },
+    ...(worker === 'queued' ? { workerQueued: true } : {})
+  }
 }

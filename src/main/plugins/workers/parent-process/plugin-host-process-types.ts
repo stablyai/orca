@@ -31,11 +31,17 @@ export type PluginWorkerHostCallExecutor = (
   signal?: AbortSignal
 ) => Promise<PluginHostCallOutcome>
 
+export type PluginWorkerEventDelivery = 'sent' | 'queued' | 'skipped'
+
 export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
-  deliverEvent(event: PluginEventName, payload: unknown, canDeliver: () => boolean): void
+  deliverEvent(
+    event: PluginEventName,
+    payload: unknown,
+    canDeliver: () => boolean
+  ): PluginWorkerEventDelivery
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>
   /** One hook's handlers; resolves with the worker's raw decision, which the host validates. */
