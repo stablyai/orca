@@ -20,6 +20,7 @@ import { useBotWorkerLines } from './use-bot-worker-lines'
 import { BotSidebarChat } from './BotSidebarChat'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { useBotLiveWorkerWorkspaces } from './use-bot-live-worker-workspaces'
 import {
   findFoldedRevealChatId,
   toRevealHeld,
@@ -92,11 +93,13 @@ export function BotSidebarChats({
     useShallow((s) => foldKeys.map((key) => s.botChatFolds[key]))
   )
   const { hostId } = bot
+  const ownChats = useMemo(() => listed.filter(isOwn), [listed, isOwn])
+  const lineWorkspaces = useBotLiveWorkerWorkspaces(hostId, ownChats, workspaces, allWorkspaces)
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
       chats,
-      workspaces,
+      workspaces: lineWorkspaces,
       workspaceChats,
       workspaceChatsByHost: byHost,
       botHostId: hostId,
@@ -114,7 +117,7 @@ export function BotSidebarChats({
     workspaceChats,
     byHost,
     hostId,
-    workspaces,
+    lineWorkspaces,
     folds,
     steps,
     activeLine,
