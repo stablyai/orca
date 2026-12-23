@@ -9,6 +9,7 @@ import type { AgentSessionLatestTurn } from '../../../shared/agent-session/agent
 import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionWorkEvidence } from '../agent-session-wire/observations/structured-agent-session-work-evidence'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
+import type { ConnectorTurnCommand } from '../../../shared/connectors/connector-turn-activity-line'
 import type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusIndicators } from './journal-status-indicators'
 
@@ -41,6 +42,8 @@ export type JournalObserverRead = {
   firstInputSubmissionKey: string | null
   /** A bot's session, whose quiet-marker answers the preview skips. */
   botSession?: true
+  /** Include only the SQL latestRequestBoundary turn item ID for gone-run repair validation. */
+  includeLatestRequestTurnId?: true
 }
 
 export type JournalObserverResult = {
@@ -53,6 +56,8 @@ export type JournalObserverResult = {
   indicators: JournalStatusIndicators
   usageLimitCut: HostUsageLimitCut | null
   signedOutContinue?: HostUsageLimitCut | null
+  /** Present only when `includeLatestRequestTurnId` is set: exact latest request turn ID or null. */
+  latestRequestTurnItemId?: string | null
   work: {
     promptStandings?: PromptStandingRead
     liveFence: number | null
@@ -65,6 +70,11 @@ export type JournalObserverResult = {
     activeTurn: { item: AgentJournalRenderItem; turnId: string } | null
     /** The message that opened the running turn (one sent into it joined it); null when none runs. */
     activeTurnOpener?: AgentJournalRenderItem | null
+    /** The command the running turn's shown tool runs. */
+    toolCommand?: ConnectorTurnCommand
+    planWrite?: JournalStatusState['planWrite']
+    /** The item events (`e41`) whose mail the running turn has: opened it, or the agent took it in midway. */
+    activeTurnItemEvents?: string[]
     latestTurn: AgentSessionLatestTurn | null
     actionablePrompts: AgentJournalRenderItem[]
     restatedSubmissions: AgentJournalSubmission[]
@@ -80,7 +90,8 @@ export function copyJournalWorkAuthority(authority: JournalWorkAuthority): Journ
     reopenFloor: authority.reopenFloor && {
       epoch: authority.reopenFloor.epoch,
       sequence: authority.reopenFloor.sequence,
-      ...(authority.reopenFloor.held === undefined ? {} : { held: authority.reopenFloor.held })
+      ...(authority.reopenFloor.held === undefined ? {} : { held: authority.reopenFloor.held }),
+      ...(authority.reopenFloor.lost === undefined ? {} : { lost: authority.reopenFloor.lost })
     },
     stopRevision: authority.stopRevision,
     stop: structuredClone(authority.stop)
@@ -230,7 +241,8 @@ export function sameJournalWorkAuthority(
       b.reopenFloor === null ||
       a.reopenFloor.epoch !== b.reopenFloor.epoch ||
       a.reopenFloor.sequence !== b.reopenFloor.sequence ||
-      a.reopenFloor.held !== b.reopenFloor.held
+      a.reopenFloor.held !== b.reopenFloor.held ||
+      a.reopenFloor.lost !== b.reopenFloor.lost
     ) {
       return false
     }

@@ -200,7 +200,7 @@ export function useAiVaultSessionRefresh(
         const previous = conditionalSnapshotRef.current
         const result = await refreshAiVaultSessionList(
           request,
-          { force: args.force, poll: args.poll, requestToken: requestTokenRef.current },
+          { force: args.force, poll: args.poll === true, requestToken: requestTokenRef.current },
           previous?.scopeKey === scanKey ? previous : undefined
         )
         // Reject superseded or old-scope replies before they can repaint History.
@@ -269,7 +269,8 @@ export function useAiVaultSessionRefresh(
         requestToken: requestTokenRef.current
       })
     }
-    // Navigation or a scope changed under the panel is a poll; opening it or picking a host isn't.
+    // A poll unless a person asked: gesture-less navigation, a restore or a scope changed under the
+    // panel is one; a host pick, or a click into that host's workspace (the RPC gesture rule), isn't.
     void refresh({
       force: false,
       reuseLoadedDepth: true,

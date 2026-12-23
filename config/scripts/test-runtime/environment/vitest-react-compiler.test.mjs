@@ -12,7 +12,18 @@ afterEach(() => {
 })
 
 async function compile(id) {
-  const result = await vitestReactCompiler()[0].transform.call({}, SOURCE, id)
+  const { transform } = vitestReactCompiler()[0]
+  if (typeof transform !== 'function') {
+    const idFilter = transform.filter?.id
+    if (idFilter?.include && !idFilter.include.test(id)) {
+      return null
+    }
+    if (idFilter?.exclude && idFilter.exclude.test(id)) {
+      return null
+    }
+  }
+  const handler = typeof transform === 'function' ? transform : transform.handler
+  const result = await handler.call({}, SOURCE, id)
   return result?.code ?? null
 }
 
