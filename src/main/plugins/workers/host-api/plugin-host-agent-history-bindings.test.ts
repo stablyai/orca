@@ -24,7 +24,10 @@ it('keeps Pi transcript paths out of plugin IDs and generated titles', async () 
   })
   const { sessions } = await pluginAgentHistory(read, read, null)
   expect(sessions.map(pluginHistoryListIdentity)).toEqual([
-    { sessionId: 'example', title: 'Pi example' },
+    {
+      sessionId: '4233556310c5bb1ec7832659366717575efe4b0e6c0db2ab4ae2959402c5ce00',
+      title: 'Pi 42335563'
+    },
     null,
     null
   ])
