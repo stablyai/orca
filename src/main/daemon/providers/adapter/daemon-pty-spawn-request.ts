@@ -87,6 +87,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     operation: () => Promise<T>
   ): Promise<T>
   protected abstract reconnectAfterWriteFailure(): void
+  protected abstract emitWriteUnavailable(id: string): void
   protected abstract checkpointSessions(
     sessionIds: Iterable<string>,
     opts?: { final?: boolean; teardown?: boolean }

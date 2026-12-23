@@ -115,7 +115,12 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       (this.sessionsAwaitingDaemonRecovery.has(id) || !this.client.isConnected())
     ) {
       this.sessionsAwaitingDaemonRecovery.add(id)
-      this.reconnectAfterWriteFailure()
+      // A live connection needs only this session back; a running respawn already reconnects the rest.
+      if (this.client.isConnected()) {
+        this.emitWriteUnavailable(id)
+      } else if (!this.respawnPromise) {
+        this.reconnectAfterWriteFailure()
+      }
       throw new PtyWriteUnavailableError(`Daemon PTY "${id}" is awaiting recovery`)
     }
     return recoverable

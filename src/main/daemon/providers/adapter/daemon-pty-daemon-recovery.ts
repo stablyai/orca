@@ -304,7 +304,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
     this.removeEventListener?.()
     this.removeEventListener = null
-    this.client.disconnect()
+    this.disconnectForRespawn()
     this.releasePendingRespawnAdoptionLease()
     let lease: (() => void) | void
     try {
