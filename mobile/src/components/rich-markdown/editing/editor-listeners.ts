@@ -47,12 +47,13 @@ function firstListNumber(list: Element) {
 }
 
 // Enter clones the row's attributes but leaves its checkbox behind. Keep source numbers for undo.
-function syncEditedLists(editor: HTMLElement) {
+function syncEditedLists(scope: RichMarkdownEditorScope) {
+  const editor = editorElement(scope)
   editor.querySelectorAll('ol, ul[data-type="taskList"]').forEach((list) => {
     const tasks = list.tagName === 'UL'
     let next = firstListNumber(list)
     let previousReset: string | undefined
-    for (const [index, item] of Array.from(list.children).entries()) {
+    for (const item of Array.from(list.children)) {
       if (!(item instanceof HTMLLIElement)) {
         continue
       }
@@ -79,7 +80,7 @@ function syncEditedLists(editor: HTMLElement) {
         // Preserve explicit values from pasted HTML before the next Enter clones them.
         item.dataset.listNumber = raw ?? ''
         if (source < next) {
-          item.dataset.listReset = `paste-${index}`
+          item.dataset.listReset = String(scope.nextListReset++)
         }
       }
       const { listReset } = item.dataset
@@ -110,7 +111,7 @@ function handleInput(scope: RichMarkdownEditorScope, event: Event, replacingSele
     !event.data ||
     /[\r\n]/.test(event.data)
   ) {
-    syncEditedLists(editorElement(scope))
+    syncEditedLists(scope)
   }
   emitChange(scope)
 }

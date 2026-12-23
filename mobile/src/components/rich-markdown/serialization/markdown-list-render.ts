@@ -76,12 +76,12 @@ function itemContent(
 }
 
 // Render one list per same-kind run; disable task checkboxes under read-only surface or user toggles would go unrecorded.
-// `sourceLine` ids a top-level list's runs so saving rejoins only runs split from that one list.
+// Adjacent runs share an ID within their parent so saving and renumbering can rejoin them.
 export function renderListItems(
   scope: RichMarkdownEditorScope,
   items: ListChild[],
   renderBlocks: (markdown: ListBlockLine[]) => string,
-  sourceLine?: number
+  listId?: number
 ): string {
   const html: string[] = []
   let run = ''
@@ -101,8 +101,8 @@ export function renderListItems(
       index += 1
       entry = items[index]
     }
-    if (sourceLine !== undefined && !html.length && index < items.length) {
-      run = ` ${LIST_RUN_ATTRIBUTE}="${sourceLine}"`
+    if (listId !== undefined && !html.length && index < items.length) {
+      run = ` ${LIST_RUN_ATTRIBUTE}="${listId}"`
     }
     const tag = kind === 'ol' ? 'ol' : 'ul'
     const attrs =
@@ -118,14 +118,18 @@ export function renderListItems(
     const rendered = group
       .map((item, position) => {
         const children = item.children.length
-          ? renderListItems(scope, item.children, renderBlocks)
+          ? renderListItems(scope, item.children, renderBlocks, position)
           : ''
         const holdsBlocks = item.blockSource !== undefined || item.children.some(isBlocksAfterList)
         const previous = group[position - 1]?.orderedNumber
         const reset =
           item.orderedNumber !== null && previous != null && item.orderedNumber <= previous
         const blockAttrs =
-          (repeated ? ' data-list-reset="repeat"' : reset ? ` data-list-reset="${position}"` : '') +
+          (repeated
+            ? ' data-list-reset="repeat"'
+            : reset
+              ? ` data-list-reset="${scope.nextListReset++}"`
+              : '') +
           (holdsBlocks ? ` ${ITEM_BLOCKS_ATTRIBUTE}=""` : '') +
           (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {
