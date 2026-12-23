@@ -3,6 +3,7 @@ import { notePageVersion, watchPageClientCapabilities } from './mobile-page-clie
 import { settleMobileRuntimeCapabilities } from './mobile-runtime-capability-negotiation'
 
 const ROWS = { clientCapabilities: expect.arrayContaining(['browser.clientHost.rows.v1']) }
+const USAGE = { clientCapabilities: expect.arrayContaining(['accounts.usage-updates.v1']) }
 
 async function advertised(hostId: string): Promise<unknown> {
   let sent: unknown
@@ -14,6 +15,13 @@ async function advertised(hostId: string): Promise<unknown> {
 }
 
 describe('page-drawn client capabilities', () => {
+  it('keeps snapshot delivery for cached pages that cannot decode usage deltas', async () => {
+    notePageVersion('usage-host', 5)
+    expect(await advertised('usage-host')).toEqual(USAGE)
+    notePageVersion('usage-host', 4)
+    expect(await advertised('usage-host')).not.toEqual(USAGE)
+  })
+
   it('advertises This-device rows only while the page loaded for that host draws them', async () => {
     let changes = 0
     const stop = watchPageClientCapabilities('host-a', () => changes++)

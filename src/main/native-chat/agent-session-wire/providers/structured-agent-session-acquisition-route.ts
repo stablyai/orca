@@ -135,3 +135,46 @@ export async function stopSessionRoute(
   }
   return !!stopped
 }
+
+export function routeSupportsTurnInterrupt(
+  adapter: StructuredAgentSessionAdapter | undefined,
+  sessionId: string,
+  agent?: string
+): boolean {
+  if (!adapter?.interruptTurn) {
+    return false
+  }
+  return adapter.supportsTurnInterrupt?.(sessionId, agent) ?? true
+}
+
+export function routeCompact(
+  owner: StructuredAgentSessionAdapter,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['compact']>>[0]
+) {
+  if (!owner.compact) {
+    throw new Error('Compaction is unavailable for this provider.')
+  }
+  return owner.compact(input)
+}
+
+export function routeInterruptTurn(
+  adapter: StructuredAgentSessionAdapter | null,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
+): ReturnType<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>> {
+  return (
+    adapter?.interruptTurn?.(input) ??
+    Promise.resolve({ cancelled: false, refusal: { turnNotRunning: true } })
+  )
+}
+
+export function acknowledgeSessionRouteRelease(
+  routes: Map<string, SessionRoute>,
+  stoppedAcquisition: (sessionId: string) => StructuredAgentSessionAcquisitionReceipt | undefined,
+  sessionId: string,
+  acquisition?: StructuredAgentSessionAcquisitionReceipt
+): void {
+  if (!acquisition || stoppedAcquisition(sessionId) === acquisition) {
+    routes.get(sessionId)?.registration.adapter.acknowledgeSessionRelease?.(sessionId, acquisition)
+    routes.delete(sessionId)
+  }
+}

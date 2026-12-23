@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
 import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
@@ -21,6 +22,8 @@ import type { SubscriberDeliveryRetention } from './agent-session-subscriber-del
 import { SubscriberLanes } from './agent-session-subscriber-lane-runners'
 import { trackSubscriberRetention } from './agent-session-subscriber-retention'
 import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-suggestion-delivery'
+import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
+import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
@@ -29,6 +32,19 @@ export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-inp
 export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({
     deliveryPort: () => this.deliveryPort(),
+    emitContextUsage: (subscriber, { contextUsage, hostNow }) =>
+      this.frames.emit(
+        subscriber,
+        {
+          type: 'batch',
+          sessionId: subscriber.sessionId,
+          batch: emptyAgentSessionBatch(subscriber.cursor),
+          fence: subscriber.fence,
+          hostNow,
+          contextUsage
+        },
+        { withholdQueued: true }
+      ),
     now: () => this.now(),
     isActive: (subscriber) => this.isActive(subscriber),
     fail: (subscriber, error) => this.fail(subscriber, error)
@@ -56,6 +72,12 @@ export class AgentSessionSubscribers {
       this.enqueue(subscriber, () => this.frames.emit(subscriber, event())),
     now: () => this.now(),
     onInterestChanged: (id, wanted) => this.hooks.onPromptSuggestionInterest?.(id, wanted)
+  })
+  readonly contextUsage = new AgentSessionContextUsageDelivery({
+    subscribers: (sessionId) => this.subscribers(sessionId),
+    send: (subscriber, contextUsage, hostNow) =>
+      this.lanes.of(subscriber).contextUsage({ contextUsage, hostNow }),
+    now: () => this.now()
   })
 
   private readonly frames = createSubscriberFramePublication({
@@ -124,6 +146,7 @@ export class AgentSessionSubscribers {
       await this.sendLiveTail(subscriber, journal, input.fence)
     })
     this.promptSuggestions.opened(subscriber)
+    this.contextUsage.opened(subscriber)
     const { sessionId, id } = subscriber
     return () => this.close(sessionId, id)
   }
@@ -142,15 +165,27 @@ export class AgentSessionSubscribers {
     }
   }
 
+  compacting = (sessionId: string): boolean =>
+    this.activityBySession.get(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
+
   publish(
     sessionId: string,
     journal: AgentSessionJournal,
-    activity?: AgentSessionTurnActivity | null
+    activity?: AgentSessionTurnActivity | null,
+    renewActivity: boolean | 'queue-only' = true
   ): void {
+    if (renewActivity === 'queue-only') {
+      this.hooks.onQueueWake?.(sessionId)
+      return
+    }
+    const wasCompacting = this.compacting(sessionId)
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
-      this.hooks.onJournalPublished?.(sessionId, journal)
+      this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
+    } else if (this.compacting(sessionId) !== wasCompacting) {
+      // The shared status says it too.
+      this.hooks.onJournalPublished?.(sessionId, journal, false)
     }
   }
 
@@ -189,8 +224,9 @@ export class AgentSessionSubscribers {
     this.frames.deliverFrames(sessionId, journal, activity, queueChanged)
   }
 
-  snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
-    this.frames.snapshot(sessionId, journal, fence)
+  rebaseFence(sessionId: string, journal: AgentSessionJournal, fence: number): void {
+    this.contextUsage.publish(sessionId, null)
+    this.frames.rebaseFence(sessionId, journal, fence)
   }
 
   /** `creditedOnly`: only readers holding detail credit are owed (an authority-only wake, or the

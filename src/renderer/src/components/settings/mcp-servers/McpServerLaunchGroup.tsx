@@ -1,7 +1,7 @@
 // A server page's own details: Launch (name, command, arguments and environment) for a command
 // server, Connection (name, URL and headers) for an HTTP server. Edits stay unsaved until saved
 // explicitly or submitted with Enter, and never get clobbered by background refreshes while dirty.
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { BOT_TOOL_NAME_PATTERN } from '../../../../../shared/bot-tools'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   botToolDraftError,
   botToolDraftInput,
@@ -28,31 +29,15 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { formatMcpLaunchArgs, parseMcpLaunchArgs } from './mcp-server-launch-args'
 import { mcpServerTitle } from './mcp-server-words'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
+import { McpLaunchField } from './McpServerRows'
 import { McpServerSharedProcessDisclosure } from './McpServerSharedProcessDisclosure'
-
-function Field({
-  label,
-  children
-}: {
-  label: string
-  children: (id: string) => React.ReactNode
-}): React.JSX.Element {
-  const id = useId()
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-settings-detail text-muted-foreground">
-        {label}
-      </label>
-      {children(id)}
-    </div>
-  )
-}
 
 export function McpServerLaunchGroup({
   target,
   server,
   platform,
   readOnly,
+  promptHeaderCount = 0,
   onSaved
 }: {
   target: RuntimeClientTarget
@@ -60,6 +45,8 @@ export function McpServerLaunchGroup({
   platform: NodeJS.Platform
   /** A plugin's server: its details are the plugin's. */
   readOnly: boolean
+  /** Incremented when the user clicks Enter key to jump straight to Headers. */
+  promptHeaderCount?: number
   /** Called after a successful save (e.g. so the page can update its title after a rename). */
   onSaved?: (updated: McpServerView) => void
 }): React.JSX.Element {
@@ -73,6 +60,9 @@ export function McpServerLaunchGroup({
   const [saving, setSaving] = useState(false)
   const dirtyRef = useRef(false)
   const lastRevisionLoadedRef = useRef(-1)
+  const headersRef = useRef<HTMLDivElement>(null)
+  const handledPromptRef = useRef(0)
+  const [seededHeaderId, setSeededHeaderId] = useState<string | null>(null)
   const { id } = server
 
   useEffect(() => {
@@ -169,6 +159,32 @@ export function McpServerLaunchGroup({
   useEffect(() => {
     dirtyRef.current = dirty
   }, [dirty])
+  useEffect(() => {
+    if (
+      !promptHeaderCount ||
+      promptHeaderCount === handledPromptRef.current ||
+      !draft ||
+      command ||
+      readOnly
+    ) {
+      return
+    }
+    if (draft.headers.length === 0) {
+      // Seed a blank header and handle the prompt on the next run, once its input exists.
+      const rowId = createBrowserUuid()
+      setSeededHeaderId(rowId)
+      setDraft({ ...draft, headers: [{ id: rowId, key: '', value: '' }] })
+      return
+    }
+    handledPromptRef.current = promptHeaderCount
+    const raf = requestAnimationFrame(() => {
+      headersRef.current?.scrollIntoView({ block: 'nearest' })
+      const inputs = headersRef.current?.querySelectorAll<HTMLInputElement>('input')
+      const target = inputs ? Array.from(inputs).find((input) => !input.value) : undefined
+      ;(target ?? inputs?.[0])?.focus()
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [command, draft, promptHeaderCount, readOnly])
 
   if (!details || !draft || !nextDraft || !savedSnapshot) {
     return (
@@ -200,8 +216,18 @@ export function McpServerLaunchGroup({
     )
   }
 
+  const seededRow = !command && draft.headers.length === 1 ? draft.headers[0] : undefined
+  const untouchedSeededHeader =
+    seededRow?.id === seededHeaderId &&
+    !seededRow.key &&
+    !seededRow.value &&
+    draft.name === details.server.name &&
+    'url' in details.server &&
+    draft.url === details.server.url
   const validationError =
-    dirty && !argsInvalid ? botToolDraftError(nextDraft, platform, t, details) : null
+    dirty && !argsInvalid && !untouchedSeededHeader
+      ? botToolDraftError(nextDraft, platform, t, details)
+      : null
   const argsFixedHint = t(
     'settings.mcpServers.launch.argsFixedHint',
     'These arguments contain special characters or line breaks and can’t be edited inline.'
@@ -218,8 +244,9 @@ export function McpServerLaunchGroup({
     )
   }
 
+  const canSave = !saving && !argsInvalid && !untouchedSeededHeader && !validationError
   const save = (): void => {
-    if (readOnly || saving || !dirty || argsInvalid) {
+    if (readOnly || !dirty || !canSave) {
       return
     }
     const invalid = botToolDraftError(nextDraft, platform, t, details)
@@ -266,7 +293,7 @@ export function McpServerLaunchGroup({
         }}
       >
         <fieldset disabled={readOnly || saving} className="space-y-3 py-4">
-          <Field label={t('settings.mcpServers.launch.name', 'Name')}>
+          <McpLaunchField label={t('settings.mcpServers.launch.name', 'Name')}>
             {(fieldId) => (
               <Input
                 id={fieldId}
@@ -277,10 +304,10 @@ export function McpServerLaunchGroup({
                 onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               />
             )}
-          </Field>
+          </McpLaunchField>
           {command ? (
             <>
-              <Field label={t('settings.mcpServers.launch.command', 'Command')}>
+              <McpLaunchField label={t('settings.mcpServers.launch.command', 'Command')}>
                 {(fieldId) => (
                   <Input
                     id={fieldId}
@@ -291,8 +318,8 @@ export function McpServerLaunchGroup({
                     onChange={(event) => setDraft({ ...draft, command: event.target.value })}
                   />
                 )}
-              </Field>
-              <Field label={t('settings.mcpServers.launch.args', 'Arguments')}>
+              </McpLaunchField>
+              <McpLaunchField label={t('settings.mcpServers.launch.args', 'Arguments')}>
                 {(fieldId) => (
                   <div className="space-y-1">
                     <Input
@@ -318,8 +345,8 @@ export function McpServerLaunchGroup({
                     ) : null}
                   </div>
                 )}
-              </Field>
-              <Field label={t('settings.mcpServers.launch.env', 'Environment')}>
+              </McpLaunchField>
+              <McpLaunchField label={t('settings.mcpServers.launch.env', 'Environment')}>
                 {() => (
                   <BotToolSecretRows
                     kind="variable"
@@ -329,11 +356,11 @@ export function McpServerLaunchGroup({
                     onChange={(env) => setDraft({ ...draft, env })}
                   />
                 )}
-              </Field>
+              </McpLaunchField>
             </>
           ) : (
             <>
-              <Field label={t('settings.mcpServers.connection.url', 'URL')}>
+              <McpLaunchField label={t('settings.mcpServers.connection.url', 'URL')}>
                 {(fieldId) => (
                   <Input
                     id={fieldId}
@@ -344,18 +371,20 @@ export function McpServerLaunchGroup({
                     onChange={(event) => setDraft({ ...draft, url: event.target.value })}
                   />
                 )}
-              </Field>
-              <Field label={t('settings.mcpServers.connection.headers', 'Headers')}>
+              </McpLaunchField>
+              <McpLaunchField label={t('settings.mcpServers.connection.headers', 'Headers')}>
                 {() => (
-                  <BotToolSecretRows
-                    kind="header"
-                    dense
-                    locked
-                    rows={draft.headers}
-                    onChange={(headers) => setDraft({ ...draft, headers })}
-                  />
+                  <div ref={headersRef}>
+                    <BotToolSecretRows
+                      kind="header"
+                      dense
+                      locked
+                      rows={draft.headers}
+                      onChange={(headers) => setDraft({ ...draft, headers })}
+                    />
+                  </div>
                 )}
-              </Field>
+              </McpLaunchField>
             </>
           )}
           {validationError ? (
@@ -368,11 +397,7 @@ export function McpServerLaunchGroup({
               <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={discard}>
                 {t('settings.bots.tools.details.cancel', 'Cancel')}
               </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={saving || argsInvalid || Boolean(validationError)}
-              >
+              <Button type="submit" size="sm" disabled={!canSave}>
                 {saving
                   ? t('settings.bots.tools.details.saving', 'Saving…')
                   : t('settings.bots.tools.details.save', 'Save changes')}

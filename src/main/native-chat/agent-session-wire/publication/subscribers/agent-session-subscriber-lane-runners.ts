@@ -8,6 +8,7 @@ import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capt
 import {
   SubscriberDeliveryLane,
   type SubscriberCatchUp,
+  type SubscriberContextUsage,
   type SubscriberDeliveryLaneRunners,
   type SubscriberDeliveryRetention
 } from './agent-session-subscriber-delivery-lane'
@@ -15,6 +16,7 @@ import type { Subscriber } from './agent-session-subscribe-input'
 
 type LaneOwner = {
   deliveryPort: () => SubscriberDeliveryPort
+  emitContextUsage: (subscriber: Subscriber, next: SubscriberContextUsage) => Promise<unknown>
   now: () => number
   isActive: (subscriber: Subscriber) => boolean
   fail: (subscriber: Subscriber, error: unknown) => void
@@ -31,6 +33,7 @@ export function subscriberLaneRunners(
       deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: false, activity }),
     backgroundTasks: () =>
       republishSubscriberBackgroundTasks(owner.deliveryPort(), subscriber, sessionId, owner.now()),
+    contextUsage: (next) => owner.emitContextUsage(subscriber, next),
     liveText: ({ journal, fence, items, hostNow }) =>
       publishSubscriberLiveText(owner.deliveryPort(), {
         sessionId,

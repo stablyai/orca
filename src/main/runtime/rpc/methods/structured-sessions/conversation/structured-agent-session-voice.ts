@@ -17,6 +17,7 @@ export const STRUCTURED_AGENT_SESSION_VOICE_METHODS = [
   defineMethod({
     name: 'agentSession.codexVoices',
     permission: 'workspace',
+    share: 'not-shared',
     params: CodexVoicesParams,
     handler: async (params, ctx): Promise<AgentSessionCodexVoices> => ({
       voices:
@@ -28,6 +29,7 @@ export const STRUCTURED_AGENT_SESSION_VOICE_METHODS = [
   defineStreamingMethod({
     name: 'agentSession.voiceConversation',
     permission: 'workspace',
+    share: 'not-shared',
     params: VoiceConversationParams,
     handler: async (params, ctx, emit) => {
       const host = requireSessionHost(ctx, params.sessionId)

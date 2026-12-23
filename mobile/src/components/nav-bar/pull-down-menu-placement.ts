@@ -12,17 +12,20 @@ export type PullDownMenuPlacement = { left: number; width: number; maxHeight: nu
   | { bottom: number }
 )
 
-/** Right-aligned to the button, then kept inside the window's safe area. */
+/** Right-aligned to the button (or centred under a title), then kept inside the window's safe area. */
 export function placePullDownMenu(args: {
   anchor: AnchorBox
   window: { width: number; height: number }
   insets: EdgeInsets
+  align?: 'end' | 'center'
 }): PullDownMenuPlacement {
-  const { anchor, window, insets } = args
+  const { anchor, window, insets, align = 'end' } = args
   const minLeft = insets.left + EDGE_INSET
   const maxRight = window.width - insets.right - EDGE_INSET
   const width = Math.max(0, Math.min(MENU_WIDTH, maxRight - minLeft))
-  const left = Math.max(minLeft, Math.min(anchor.x + anchor.width - width, maxRight - width))
+  const preferredLeft =
+    align === 'center' ? anchor.x + (anchor.width - width) / 2 : anchor.x + anchor.width - width
+  const left = Math.max(minLeft, Math.min(preferredLeft, maxRight - width))
   // Long menus scroll instead of running off a short (landscape) screen.
   if (anchor.y + anchor.height / 2 > window.height / 2) {
     const bottom = window.height - anchor.y + ANCHOR_GAP

@@ -114,7 +114,14 @@ export async function inspectHostedIdentity(
 export type ProviderHostRoute = {
   getClient: () => Promise<DaemonClient | null>
   reportCwd: HostedCwdReporter
+  /** True only while a deferred daemon has not yet launched, so cold start does not burn the 5s launch budget. */
+  needsColdStart?: () => boolean
+  /** Starts the deferred daemon before host selection begins; bounded by HOST_COLD_START_BUDGET_MS. */
+  prepareHost?: () => Promise<void>
 }
+
+/** Bounded cold-start grace for a deferred macOS daemon before the 5s hosted launch budget begins. */
+export const HOST_COLD_START_BUDGET_MS = 10_000
 
 // The bootstrap deadline starts with the launch; whichever owner attaches still needs time for
 // its ownership proof, so a failed hosted start always leaves a direct launch enough of it.
@@ -122,8 +129,12 @@ const HOSTED_START_BUDGET_MS = PROVIDER_BOOTSTRAP_DEADLINE_MS - OWNERSHIP_PROOF_
 
 async function connectedHost(route: ProviderHostRoute): Promise<DaemonClient | null> {
   try {
-    // A host still starting must not hold a chat past its bootstrap deadline; launch here instead.
-    const client = await withTimeout(route.getClient(), 1_000, null)
+    // Allow cold lazy relay startup to finish while staying well within the bootstrap budget.
+    const client = await withTimeout(
+      route.getClient(),
+      Math.min(5_000, Math.max(1_000, HOSTED_START_BUDGET_MS)),
+      null
+    )
     if (!client) {
       return null
     }
@@ -169,8 +180,29 @@ export async function launchProviderOwner(
   spec: ProviderSpawnSpec,
   route: ProviderHostRoute,
   spawnHere: () => ChildProcess,
-  allowWorkerFallback = false
+  allowWorkerFallback = false,
+  hostColdStartReady?: Promise<void>
 ): Promise<void> {
+  if (hostColdStartReady) {
+    await new Promise<void>((resolve) => {
+      let settled = false
+      let offCanceled: (() => void) | undefined
+      const done = (): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        offCanceled?.()
+        resolve()
+      }
+      offCanceled = owner.onCanceled(done)
+      void hostColdStartReady.then(done, done)
+    })
+    if (owner.canceled) {
+      owner.fail(new Error('Provider launch canceled'))
+      return
+    }
+  }
   const deadline = performance.now() + HOSTED_START_BUDGET_MS
   const remainingMs = (): number => Math.max(0, deadline - performance.now())
   const launchFallback = (): void => {

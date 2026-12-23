@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable } from 'react-native'
-import { CornerDownRight, ListEnd } from 'lucide-react-native'
+import { CircleStop, CornerDownRight, ListEnd } from 'lucide-react-native'
 import type {
   NativeChatFollowUpBehavior,
   NativeChatSendFollowUp
@@ -25,23 +25,33 @@ export function MobileNativeChatSendButton({
   canSend,
   sending,
   sendFollowUp,
+  steerInterrupts = false,
   onSend
 }: {
   canSend: boolean
   /** This composer's send is on its way. */
   sending: boolean
   sendFollowUp: NativeChatSendFollowUp | null
+  /** Sending mid-turn cancels the running turn first. */
+  steerInterrupts?: boolean
   onSend: (intent?: MobileNativeChatSendIntent) => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const label = {
     queue: t('chat.composer.sendQueue', 'Queue'),
-    steer: t('chat.composer.sendSteer', 'Steer')
+    steer: steerInterrupts
+      ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
+      : t('chat.composer.sendSteer', 'Steer')
   }
   const hint = {
     queue: t('chat.composer.sendQueueHint', 'Runs after the current turn'),
-    steer: t('chat.composer.sendSteerHint', 'Goes into what the agent is doing now')
+    steer: steerInterrupts
+      ? t(
+          'session.queuedMessageCardRow.interruptHint',
+          "Stop the agent's current turn and send this message now"
+        )
+      : t('chat.composer.sendSteerHint', 'Goes into what the agent is doing now')
   }
   const action = sendFollowUp?.action
   const choices: NativeChatFollowUpBehavior[] =
@@ -62,7 +72,7 @@ export function MobileNativeChatSendButton({
           id: choice,
           label: label[choice],
           hint: hint[choice],
-          icon: FOLLOW_UP_ICON[choice],
+          icon: choice === 'steer' && steerInterrupts ? CircleStop : FOLLOW_UP_ICON[choice],
           checked: choice === action,
           // Only the choice other than a tap's is the alternate; the send resolves it against the state then.
           onPress: () => (choice === action ? onSend() : onSend({ alternate: true }))
@@ -75,9 +85,12 @@ export function MobileNativeChatSendButton({
 /** Send while Cmd/Ctrl is held alone: what Cmd/Ctrl+Enter would do, as desktop shows it. */
 export function MobileNativeChatSteerPreviewButton({
   preview,
+  interrupts = false,
   onPress
 }: {
   preview: NativeChatSteerChordPreview
+  /** Sending mid-turn cancels the running turn first. */
+  interrupts?: boolean
   onPress: () => void
 }): React.JSX.Element {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
@@ -85,13 +98,16 @@ export function MobileNativeChatSteerPreviewButton({
   const t = useMobileTranslation()
   // A press must leave focus in the field, or its focusout ends the preview before the press lands.
   const keepsField = useKeyboardPersistingTaps('always')
+  const interruptsTurn = interrupts && (preview === 'steer' || preview === 'steer-queued')
   const label =
     preview === 'queue'
       ? t('chat.composer.sendQueue', 'Queue')
-      : preview === 'steer'
-        ? t('chat.composer.sendSteer', 'Steer')
-        : t('chat.composer.sendSteerQueued', 'Steer queued')
-  const Icon = preview === 'queue' ? ListEnd : CornerDownRight
+      : interruptsTurn
+        ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
+        : preview === 'steer'
+          ? t('chat.composer.sendSteer', 'Steer')
+          : t('chat.composer.sendSteerQueued', 'Steer queued')
+  const Icon = preview === 'queue' ? ListEnd : interruptsTurn ? CircleStop : CornerDownRight
   return (
     <Pressable
       ref={keepsField}

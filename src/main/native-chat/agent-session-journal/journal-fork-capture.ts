@@ -16,6 +16,7 @@ import {
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 
 /** One dependency item and scalar admission metadata survive a bounded capture step. */
 export class JournalForkCapture {
@@ -64,7 +65,11 @@ export class JournalForkCapture {
       if (typeof row.payload_json !== 'string') {
         throw new Error('agent_session_fork:missing-source')
       }
-      if (row.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION && !states) {
+      if (
+        row.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION &&
+        row.wire_version !== JOURNAL_COMPRESSED_WIRE_VERSION &&
+        !states
+      ) {
         const ids = this.db
           .prepare(`SELECT header.item_id ${selection}`)
           .all(this.after, this.end, remaining())

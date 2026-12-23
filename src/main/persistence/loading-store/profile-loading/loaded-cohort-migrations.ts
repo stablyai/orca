@@ -1,3 +1,4 @@
+import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { randomUUID } from 'node:crypto'
 import {
   isTelemetryInstallId,
@@ -6,6 +7,7 @@ import {
 } from '../../../../shared/telemetry/telemetry-settings-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
+  NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
@@ -14,19 +16,27 @@ import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/term
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
+  EXISTING_PROFILE_ON_COHORT_KEYS,
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
-  NEW_PROFILE_WORKTREE_CARD_NOTICES
+  NEW_PROFILE_UI_SEEDS,
+  ONE_SHOT_MIGRATION_MARKERS,
+  withSidebarSectionsIntro
 } from './new-profile-cohort-seeds'
 
-type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
+const APP_RAIL_ROLLOUT_KEYS = [
+  'experimentalAppRail',
+  'experimentalActivityCenter',
+  'showPluginsButton'
+] as const
 
 export class LoadedCohortMigrationOperations {
-  constructor(private readonly runtime: LoadedCohortMigrationOperationsRuntime) {}
+  constructor(private readonly runtime: Pick<StoreRuntimeState, 'loadNeedsSave'>) {}
 
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
+    state = withSidebarSectionsIntro(state, existingProfile, this.runtime)
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -48,14 +58,20 @@ export class LoadedCohortMigrationOperations {
       }
     }
     // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
-    for (const key of [
-      'floatingWorkspaceInSettings',
-      'nativeChatMarkNewMessages',
-      'nativeChatComposerDetails'
-    ] as const) {
+    for (const key of EXISTING_PROFILE_ON_COHORT_KEYS) {
       if (typeof state.settings?.[key] !== 'boolean') {
         this.runtime.loadNeedsSave = true
-        state = { ...state, settings: { ...state.settings, [key]: existingProfile } }
+        state = {
+          ...state,
+          settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
+        }
+      }
+    }
+    if (!fileExistedOnLoad) {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
+        ui: { ...state.ui, ...ONE_SHOT_MIGRATION_MARKERS.ui }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
@@ -82,8 +98,8 @@ export class LoadedCohortMigrationOperations {
     }
     // Persist this decision before later settings changes can alter the apparent audience.
     this.runtime.loadNeedsSave = true
-    if (!isRecord(savedProfile)) {
-      return { version: 1, membership: 'excluded', basis: 'new-profile' }
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
     }
     if (saved !== undefined) {
       // Never rederive a damaged audience record from current settings.
@@ -134,35 +150,49 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
   }
 
-  /** New cards are the default for new profiles; profiles saved before without a choice keep Classic. */
+  /** New profiles start on Minimal (v2); existing profiles keep Classic or PR focused (v1) until they opt in. */
   seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
-      // Why: a new profile starts on the new cards, so there is nothing to try or announce.
+      // Why: a new profile starts on Minimal (v2) with no card-style choice, so there is nothing to try or announce.
       this.runtime.loadNeedsSave = true
       return {
         ...state,
-        ui: { ...state.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES }
+        ui: { ...state.ui, ...NEW_PROFILE_UI_SEEDS }
       }
     }
     const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
-    if (typeof saved?.experimentalNewWorktreeCardStyle === 'boolean') {
+    const missingStyle = typeof saved?.experimentalNewWorktreeCardStyle !== 'boolean'
+    const missingV2 = typeof saved?.experimentalWorktreeCardV2 !== 'boolean'
+    if (!missingStyle && !missingV2) {
       return state
     }
     this.runtime.loadNeedsSave = true
-    return { ...state, settings: { ...state.settings, experimentalNewWorktreeCardStyle: false } }
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        ...(missingStyle ? { experimentalNewWorktreeCardStyle: false } : {}),
+        ...(missingV2 ? { experimentalWorktreeCardV2: false } : {})
+      }
+    }
   }
 
-  /** App rail starts off for new profiles; profiles saved before without a choice also stay off. */
-  keepAppRailOffForExistingProfiles(state: PersistedState, savedProfile: unknown): PersistedState {
+  /** New profiles start with the rail, Activity Center and Plugins on. Keep missing choices off for existing profiles. */
+  keepAppRailAndActivityCenterOffForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
       return state
     }
     const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
-    if (typeof saved?.experimentalAppRail === 'boolean') {
+    const keptOff = APP_RAIL_ROLLOUT_KEYS.filter((key) => typeof saved?.[key] !== 'boolean')
+    if (keptOff.length === 0) {
       return state
     }
     this.runtime.loadNeedsSave = true
-    return { ...state, settings: { ...state.settings, experimentalAppRail: false } }
+    const off = Object.fromEntries(keptOff.map((key) => [key, false]))
+    return { ...state, settings: { ...state.settings, ...off } }
   }
 
   /** The sidebar Mobile item starts hidden for new profiles; profiles saved before without a choice keep it shown. */
@@ -299,8 +329,4 @@ export class LoadedCohortMigrationOperations {
       }
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

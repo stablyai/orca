@@ -166,6 +166,22 @@ export class BotSalvageStore {
     this.writing = run.catch(() => {})
     return run
   }
+
+  /** Drops a deleted bot's salvage record; no-op when the file is unreadable or has no entry for it. */
+  forget(botId: string): Promise<void> {
+    const run = this.writing.then(async () => {
+      const all = await this.all()
+      if (this.readOnly || !all.has(botId)) {
+        return
+      }
+      const next = new Map(all)
+      next.delete(botId)
+      await this.io.write(JSON.stringify({ bots: Object.fromEntries(next) }))
+      all.delete(botId)
+    })
+    this.writing = run.catch(() => {})
+    return run
+  }
 }
 
 /**

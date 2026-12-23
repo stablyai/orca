@@ -192,16 +192,18 @@ export function formatActiveFilterLabel(count: number): string {
   return `${count} ${count === 1 ? 'filter' : 'filters'}`
 }
 
-/** The active-filter count as an options trigger's corner badge shows it. */
-export function formatActiveFilterBadge(count: number): string {
-  return count > 9 ? '9+' : String(count)
-}
-
-/** Count narrowing filters plus selected known projects; stale repo IDs do not inflate the badge. */
-export function countActiveWorkspaceFilters(
+/** An effective restriction without a listed project still needs a way to clear it. */
+export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,
-  knownRepoIds: readonly string[]
-): number {
+  knownRepoIds: readonly string[],
+  isProjectHidden: (repoId: string) => boolean
+): {
+  activeFilterCount: number
+  projectFilterCount: number
+  selectedRepoCount: number
+  /** The project picker can't clear it: it lists one project or less, or none of the selected ones. */
+  showClearProjectFilter: boolean
+} {
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
@@ -209,5 +211,13 @@ export function countActiveWorkspaceFilters(
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )
   const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
-  return counted.length + selectedRepoCount
+  const projectFilterCount =
+    selectedRepoCount || Number(filters.filterRepoIds.some((id) => !isProjectHidden(id)))
+  return {
+    activeFilterCount: counted.length + projectFilterCount,
+    projectFilterCount,
+    selectedRepoCount,
+    showClearProjectFilter:
+      projectFilterCount > 0 && (knownRepoIds.length <= 1 || selectedRepoCount === 0)
+  }
 }

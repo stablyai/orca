@@ -1,4 +1,8 @@
 import {
+  structuredAgentSessionBotRequestOf,
+  type StructuredAgentSessionBotRequest
+} from '../requests/structured-agent-session-bot-request'
+import {
   CHAT_PANE_ADDRESS_PREFIX,
   chatPaneAddressTabId,
   chatPaneKey,
@@ -28,7 +32,10 @@ import { itemBlocks } from './structured-agent-session-item-blocks'
 import { agentJournalItemRowOrigin } from '../journal/agent-session-journal-position'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 import { describeToolInput } from '../../native-chat/tools/native-chat-tool-summary'
-import { statusStructuredAgentSessionToolCall } from './structured-agent-session-live-turn'
+import {
+  statusStructuredAgentSessionToolCall,
+  activeStructuredAgentSessionTurn
+} from './structured-agent-session-live-turn'
 import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionPrompt,
@@ -41,7 +48,11 @@ import { nativeChatMessageSenderFields } from '../../native-chat-message-sender-
 import { tookOverGoalBlocks } from '../../native-chat/took-over-notice'
 import { structuredAgentSessionStatusStartedAt } from './structured-agent-session-status-started-at'
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
-import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
+import {
+  isStructuredAgentSessionCommandOnlyWork,
+  isStructuredAgentSessionMainAgentWorking,
+  type StructuredAgentSessionWorkScope
+} from './structured-agent-session-main-agent-working'
 import {
   agentSessionCurrentContextBody,
   agentSessionCurrentContextRows
@@ -101,11 +112,12 @@ export function projectStructuredItemToNativeChat(
   if (cached !== undefined) {
     return cached
   }
+  const command = item.body.kind === 'message' ? item.body.command : undefined
+  // Nobody typed an idle compaction; its compaction row says what happened.
   // Reducer updates replace journal items, so unchanged rows keep their render caches.
-  const projected = itemBlocks(item)
+  const projected = command?.idle ? null : itemBlocks(item)
   const sentAs = item.body.kind === 'message' ? item.body.sentAs : undefined
   const lifecycle = item.body.kind === 'message' ? messageLifecycle(item.body) : {}
-  const command = item.body.kind === 'message' ? item.body.command : undefined
   const message: NativeChatMessage | null = projected
     ? {
         ...agentJournalItemRowOrigin(item),
@@ -168,7 +180,7 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions'
+  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'commandOnly'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
@@ -177,6 +189,8 @@ export type StructuredAgentSessionStatusProjection = Pick<
   toolName?: string
   toolInput?: string
   lastAssistantMessage?: string
+  /** A bot's chat only: who sent its newest request, skipping Orca's own messages; null if none did. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Idle-only latest-request verdict: turn outcome, host-observed end if absent, or refused-send failure. */
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
@@ -214,6 +228,7 @@ export function projectStructuredAgentSessionStatusState(
   pendingPromptIds: string[]
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
+  const botLatestRequest = botSession ? structuredAgentSessionBotRequestOf(items) : undefined
   if (!hasStructuredAgentSessionRequest(items, submissions, currentFence)) {
     return {
       summary: { status: null, latestPrompt: '' },
@@ -250,16 +265,40 @@ export function projectStructuredAgentSessionStatusState(
     currentFence,
     request
   )
+  const activeTurn =
+    status === 'idle'
+      ? null
+      : activeStructuredAgentSessionTurn(
+          items,
+          scope && ((item) => scope.isCurrentItem(item.itemId))
+        )
+  const commandOnly =
+    status === 'working' &&
+    isStructuredAgentSessionCommandOnlyWork(
+      activeTurn,
+      submissions,
+      bodyOf ?? ((itemId) => items.findLast((item) => item.itemId === itemId)?.body),
+      currentFence,
+      scope
+    )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
   return {
     latestRequest,
     owesWork:
-      status !== 'idle' && owesStructuredAgentSessionWork(items, submissions, currentFence, scope),
+      status !== 'idle' &&
+      isStructuredAgentSessionMainAgentWorking(
+        activeTurn?.turnId ?? null,
+        submissions,
+        currentFence,
+        scope
+      ),
     pendingPromptIds: pending.map((item) => item.itemId),
     summary: {
       status,
+      ...(commandOnly ? { commandOnly: true as const } : {}),
       latestPrompt: normalizePromptField(latestPrompt),
+      ...(botLatestRequest !== undefined ? { botLatestRequest } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),

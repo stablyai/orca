@@ -30,9 +30,10 @@ export function observedRunningWork(
   ) {
     return 'running'
   }
+  // Only a live POSIX foreground fence certifies idle; Windows shells can hold in-process work (e.g. thread jobs).
   return inspection.childProcessEvidence === 'no-children' &&
     commandActivity === 'idle' &&
-    (evidence.verdict === 'live' || evidence.reason === 'windows_ssh_foreground_unavailable')
+    evidence.verdict === 'live'
     ? 'idle'
     : 'unverifiable'
 }

@@ -2,6 +2,7 @@ import { BrowserManagerGuestNavigationPolicy } from '../navigation/browser-manag
 import { webContents } from 'electron'
 import { clearBrowserGuestUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
 import { clearBrowserPageMemoryInvalidation } from '../../browser-page-memory'
+import { clearBrowserGuestHttpAuthCredentials } from '../../prompts/browser-http-auth-credentials'
 
 export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavigationPolicy {
   protected completeGuestCleanup(stage: string, cleanup: () => void): void {
@@ -28,16 +29,19 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
     this.policyAttachedGuestIds.delete(guestWebContentsId)
     this.releaseAgentLead(guestWebContentsId)
     this.offscreenGuestIds.delete(guestWebContentsId)
+    this.viewerStreamedPopupGuestIds.delete(guestWebContentsId)
     this.popupOwnerContextByGuestId.delete(guestWebContentsId)
     this.pageInitiatedTabBudgetByRootGuestId.delete(guestWebContentsId)
     this.cdpUserAgentOverrideStateByGuestId.delete(guestWebContentsId)
     clearBrowserGuestUserAgentDemand(guestWebContentsId)
+    clearBrowserGuestHttpAuthCredentials(guestWebContentsId)
     this.pendingNavigationByGuestId.delete(guestWebContentsId)
     // Revoke popup authorization as soon as the owner retires, before child destruction.
     if (isPrimaryGuest) {
       for (const [popupGuestId, owner] of this.popupOwnerContextByGuestId) {
         if (owner.rootGuestWebContentsId === guestWebContentsId) {
           this.popupOwnerContextByGuestId.delete(popupGuestId)
+          this.viewerStreamedPopupGuestIds.delete(popupGuestId)
         }
       }
     }
@@ -45,6 +49,7 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
     this.pendingLoadStallsByGuestId.delete(guestWebContentsId)
     this.loadErrorsByGuestId.delete(guestWebContentsId)
     this.clearedLoadErrorsByGuestId.delete(guestWebContentsId)
+    this.httpStatusByGuestId.delete(guestWebContentsId)
     this.remoteTabFaviconUrlByGuestId.delete(guestWebContentsId)
     this.pendingPermissionEventsByGuestId.delete(guestWebContentsId)
     this.pendingPopupEventsByGuestId.delete(guestWebContentsId)

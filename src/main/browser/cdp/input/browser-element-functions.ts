@@ -1,3 +1,5 @@
+import { PASSWORD_VALUE_MASK } from '../snapshots/password-ax-mask'
+
 // Page functions for Runtime.callFunctionOn; `this` is the element the agent's ref resolved to.
 // A returned string is the reason the element cannot take the action.
 
@@ -92,4 +94,13 @@ export const FILE_UPLOAD_TARGET_FUNCTION = `function () {
 
 export const FILE_INPUT_FRAME_URL_FUNCTION = `function () {
   return this.ownerDocument.URL;
+}`
+
+// Returns `{ value }` (object, not string) so callElementFunction does not treat the value as an error.
+export const READ_ELEMENT_VALUE_FUNCTION = `function () {
+  const value = typeof this.value === 'string' ? this.value : '';
+  if (this.localName?.toLowerCase() === 'input' && this.type === 'password') {
+    return { value: value.length > 0 ? ${JSON.stringify(PASSWORD_VALUE_MASK)} : '' };
+  }
+  return { value };
 }`

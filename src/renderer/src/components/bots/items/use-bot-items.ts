@@ -3,18 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { botItemStatusFields } from '../../../../../shared/bots/bot-item-status-fields'
-import { botHostTakes } from '../bot-host-capability'
 import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotItem,
-  BotItemCommentSkill,
-  BotItemEvent,
-  BotItemStatus
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemCommentSkill,
+  type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
+import { botItemsWhoseParams, type BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { BOT_ITEM_LIMITS } from '../../../../../shared/bots/bot-items'
 import {
   loadBotItemsList,
   type BotItemsListCall
@@ -29,8 +26,17 @@ import {
   type BotHostRead,
   type BotHostReadState
 } from '../use-bot-host-read'
-import { useBotHostReadState } from '../use-bot-host-read-state'
+import { useBotHostReadPending, useBotHostReadState } from '../use-bot-host-read-state'
+import {
+  acquireActiveScopedBotItemsRead,
+  compactBotItemsForKeep,
+  EMPTY_SCOPED_BOT_ITEMS_READ,
+  KEPT_COMPACT_ITEM_LISTS,
+  KEPT_ITEM_LISTS,
+  scopedBotItemsReadKey
+} from './bot-items-kept-cache'
 
+export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
 
 /** Work changes come in bursts, so reads start at most this often. */
@@ -38,18 +44,21 @@ const ITEMS_MIN_READ_GAP_MS = 500
 
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
-/** Bots whose last Items list stays after their tabs close. */
-export const KEPT_ITEM_LISTS = 20
-
 /** Rows need no description, done means or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }
+const noMoreItems = async (): Promise<BotItemsRead | null> => null
 
-/** The list call for a bot (or some of its chats), every read a summary. */
-function listCall(bot: BotRef, chatIds: readonly string[] | null): BotItemsListCall {
+/** The list call for a bot (or some of its chats, or one person's), every read a summary. */
+function listCall(
+  bot: BotRef,
+  chatIds: readonly string[] | null,
+  whose: BotItemsWhose
+): BotItemsListCall {
   return (params) =>
     callBotRpc<BotItemsRead>(bot, 'bots.items.owner.list', {
       botId: bot.id,
       ...chatScope(chatIds),
+      ...botItemsWhoseParams(whose),
       ...SUMMARY,
       ...params
     })
@@ -70,12 +79,14 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
     // The first read after a reopen builds on the kept list, whose deeper pages missed the notices while
     // it was closed: it reads every loaded page again, not only once the first page moves.
     load: (bot, previous, ask, show, live, waiting) =>
-      loadBotItemsList(listCall(bot, null), previous, ask, {
+      loadBotItemsList(listCall(bot, null, 'default'), previous, ask, {
         show,
         live,
         waiting,
         pageUnmoved: !itemsRead.landed(botRefKey(bot))
-      })
+      }),
+    compactForKeep: compactBotItemsForKeep,
+    compactKeepLimit: KEPT_COMPACT_ITEM_LISTS
   }
 )
 
@@ -86,7 +97,9 @@ export function readMoreBotItems(bot: BotRef): Promise<BotItemsRead | null> {
 
 export function useBotItems(
   bot: Bot | null,
-  kinds?: readonly BotChangeKind[]
+  kinds?: readonly BotChangeKind[],
+  /** See `useBotHostRead`. */
+  rereadHeld = true
 ): {
   read: BotItemsRead | null
   state: BotHostReadState
@@ -94,10 +107,28 @@ export function useBotItems(
   refreshFailed: boolean
   /** A read landed since this tab opened; until then `read` may be the bot's kept list. */
   landed: boolean
+  /** A re-read is due, running, or deferred while hidden: `read` may be behind. */
+  pending: boolean
   retry: () => void
 } {
-  const read = useBotHostRead(itemsRead, bot, undefined, kinds)
-  return { read, ...useBotHostReadState(itemsRead, bot) }
+  const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
+  const pending = useBotHostReadPending(itemsRead, bot)
+  return { read, ...useBotHostReadState(itemsRead, bot), pending }
+}
+
+/**
+ * Whether `read` is the bot's list as of now, without subscribing: it is the one held, a read landed since its
+ * surfaces opened, the latest read didn't fail, and none is due, running or deferred. A surface's report of it can
+ * lag a frame behind the store; this can't.
+ */
+export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean {
+  const key = botRefKey(bot)
+  return (
+    itemsRead.snapshot(key) === read &&
+    itemsRead.landed(key) &&
+    !itemsRead.pending(key) &&
+    !itemsRead.refreshFailed(key)
+  )
 }
 
 /** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
@@ -108,6 +139,11 @@ export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
 /** The item as an Items tab last read it, without subscribing; null until one has. */
 export function botItemLastRead(bot: BotRef, uid: string): BotItem | null {
   return itemsRead.snapshot(botRefKey(bot))?.items.find((item) => item.uid === uid) ?? null
+}
+
+/** Whether an open Items tab has landed a full items read for this bot, without subscribing. */
+export function isBotItemsReadLanded(bot: BotRef): boolean {
+  return itemsRead.landed(botRefKey(bot))
 }
 
 /** The read's chat scope: one chat as `chatId`, which every host takes; several as `chatIds`, which a host
@@ -123,38 +159,57 @@ export function useStableBotItemChats(chatIds: readonly string[] | null): readon
   return useMemo(() => (key === null ? null : key === '' ? [] : key.split('\n')), [key])
 }
 
-/** These chats' items while the filter shows them, with their own counts and Closed pages; re-read on
- *  change, one read at a time. */
+/** These chats' items, or one person's, while the filter shows them, with their own counts and Closed
+ *  pages; re-read on change, one read at a time. */
 export function useBotChatItems(
   bot: BotRef,
-  chatIds: readonly string[] | null
+  chatIds: readonly string[] | null,
+  whose: BotItemsWhose = 'default'
 ): {
   read: BotItemsRead | null
   failed: boolean
+  /** A read of this scope landed since it was asked for here; until then `read` may be a kept list. */
+  landed: boolean
   retry: () => void
   /** Their next Closed page; the list as it lands, or null when that read failed. */
   readMore: () => Promise<BotItemsRead | null>
 } {
   const { hostId, id } = bot
   const chats = useStableBotItemChats(chatIds)
-  const [read, setRead] = useState<{ chats: readonly string[]; value: BotItemsRead } | null>(null)
-  const [failed, setFailed] = useState(false)
+  const scopeKey = scopedBotItemsReadKey({ hostId, id }, chats, whose)
+  type Scoped = { key: string; value: BotItemsRead; readMore: () => Promise<BotItemsRead | null> }
+  const [read, setRead] = useState<Scoped | null>(null)
+  // Keyed by scope, like `landed`: a failure is the scope's that failed, never the next pick's.
+  const [failedKey, setFailedKey] = useState<string | null>(null)
+  const [landedKey, setLandedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const moreRef = useRef<() => Promise<BotItemsRead | null>>(async () => null)
-  // The last read of these chats outlives a Retry, so it keeps its loaded Closed depth.
-  const kept = useRef<{ chats: readonly string[]; value: BotItemsRead } | null>(null)
+  // The last read of this exact full scope outlives a Retry, so it keeps its loaded Closed depth.
+  const kept = useRef<Scoped | null>(null)
   useEffect(() => {
-    if (chats === null) {
+    if ((chats === null && whose === 'default') || chats?.length === 0) {
+      kept.current = null
+      setRead(null)
+      setFailedKey(null)
+      setLandedKey(null)
       return
     }
-    const call = listCall({ hostId, id }, chats)
+    const call = listCall({ hostId, id }, chats, whose)
+    const key = scopeKey
     let live = true
-    let last: BotItemsRead | null = kept.current?.chats === chats ? kept.current.value : null
+    const scopeLease = acquireActiveScopedBotItemsRead(
+      botRefKey({ hostId, id }),
+      key,
+      kept.current?.key === key ? kept.current.value : null
+    )
+    let last: BotItemsRead | null = scopeLease.initial
+    setFailedKey((failed) => (failed === key ? failed : null))
+    setLandedKey((landed) => (landed === key ? landed : null))
     let missed = false
     // One read out at a time; asks during it share one more after it, so the last to land is newest.
     let reading = false
     let waiting: BotReadAsk = null
     let more: ((value: BotItemsRead | null) => void)[] = []
+    const inFlightMore = new Set<(value: BotItemsRead | null) => void>()
     const start = (): void => {
       if (reading || (!waiting && more.length === 0)) {
         return
@@ -165,12 +220,16 @@ export function useBotChatItems(
       const tell = more
       waiting = null
       more = []
+      for (const waiter of tell) {
+        inFlightMore.add(waiter)
+      }
       let landed: BotItemsRead | null = null
       const land = (value: BotItemsRead): void => {
         if (live && value !== last) {
           last = value
-          kept.current = { chats, value }
-          setRead({ chats, value })
+          kept.current = { key, value, readMore }
+          scopeLease.update(value)
+          setRead(kept.current)
         }
       }
       loadBotItemsList(call, last, ask, { show: land, live: () => live, pageUnmoved: true })
@@ -178,28 +237,33 @@ export function useBotChatItems(
           if (live) {
             landed = value
             land(value)
+            setLandedKey(key)
             missed = false
-            setFailed(false)
+            setFailedKey((failed) => (failed === key ? null : failed))
           }
         })
         .catch((error: unknown) => {
           console.warn('[bots] items: reading a chat’s items failed', error)
-          // What a read with a failed Show more read stands; that ask fails (its caller says so).
+          if (!live) {
+            return
+          }
+          // A failed Show more still leaves the successful refresh in place.
           if (error instanceof BotReadMoreFailed) {
-            if (live) {
-              land(error.landed)
-              missed = false
-              setFailed(false)
-            }
+            land(error.landed)
+            setLandedKey(key)
+            missed = false
+            setFailedKey((failed) => (failed === key ? null : failed))
           } else if (ask.whole || ask.parts.length > 0) {
             missed = true
-            if (live) {
-              setFailed(true)
-            }
+            setFailedKey(key)
           }
         })
         .finally(() => {
-          tell.forEach((told) => told(landed))
+          for (const told of tell) {
+            if (inFlightMore.delete(told)) {
+              told(landed)
+            }
+          }
           reading = false
           if (live) {
             start()
@@ -210,11 +274,17 @@ export function useBotChatItems(
       waiting = addBotReadAsk(waiting, uids, BOT_ITEM_LIMITS.listPageMax)
       start()
     }
-    moreRef.current = () =>
-      new Promise((told) => {
+    const readMore = (): Promise<BotItemsRead | null> => {
+      if (!live) {
+        return noMoreItems()
+      }
+      return new Promise((told) => {
         more.push(told)
         start()
       })
+    }
+    kept.current = last ? { key, value: last, readMore } : null
+    setRead(kept.current)
     load(null)
     const stop = onBotsChanged((_host, change) => load(botItemsNoticeParts(change, id)), hostId, {
       botId: id,
@@ -223,12 +293,23 @@ export function useBotChatItems(
     return () => {
       live = false
       stop()
+      const inflight = [...inFlightMore]
+      inFlightMore.clear()
+      inflight.forEach((told) => told(null))
       more.splice(0).forEach((told) => told(null))
+      scopeLease.release(last)
     }
-  }, [hostId, id, chats, attempt])
+  }, [hostId, id, chats, whose, scopeKey, attempt])
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
-  const readMore = useCallback(() => moreRef.current(), [])
-  return { read: read && read.chats === chats ? read.value : null, failed, retry, readMore }
+  const empty = chats?.length === 0
+  const current = read?.key === scopeKey ? read : null
+  return {
+    read: empty ? EMPTY_SCOPED_BOT_ITEMS_READ : (current?.value ?? null),
+    failed: !empty && failedKey === scopeKey,
+    landed: empty || landedKey === scopeKey,
+    retry,
+    readMore: current?.readMore ?? noMoreItems
+  }
 }
 
 export type BotItemShow = {
@@ -244,7 +325,7 @@ export function showBotItem(
   uid: string,
   page: { after: string } | { newest: true; before?: string }
 ): Promise<BotItemShow> {
-  return callBotRpc(bot, 'bots.items.owner.show', { item: uid, ...page })
+  return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
 }
 
 /** `images`: chat-attachment paths on the bot's host; files ride in `text` as `@path`. `requestId`:
@@ -261,6 +342,7 @@ export function commentOnBotItem(
   skipped: readonly number[] = []
 ): Promise<unknown> {
   return callBotRpc(bot, 'bots.items.owner.comment', {
+    botId: bot.id,
     item: uid,
     text,
     // An older host refuses these fields, so a comment without them leaves them off.
@@ -273,46 +355,4 @@ export function commentOnBotItem(
   })
 }
 
-/** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`
- *  is their one bot, or each item's own in a group's merged list. */
-export function botItemsByBot<I extends Pick<BotItem, 'uid'>>(
-  items: readonly I[],
-  bot: BotRef | ((item: I) => BotRef)
-): [BotRef, I[]][] {
-  const groups = new Map<string, [BotRef, I[]]>()
-  for (const item of items) {
-    const ref = typeof bot === 'function' ? bot(item) : bot
-    const key = botRefKey(ref)
-    const group = groups.get(key) ?? [ref, []]
-    group[1].push(item)
-    groups.set(key, group)
-  }
-  return [...groups.values()]
-}
-
-/** One status for any number of items: one mail per chat, so one turn for the bot. `note`: Cancel's
- *  reason, or what Waiting waits on. */
-export function setBotItemsStatus(
-  bot: BotRef,
-  uids: readonly string[],
-  status: BotItemStatus,
-  note?: string
-): Promise<unknown> {
-  return callBotRpc(bot, 'bots.items.owner.status', {
-    items: uids,
-    ...botItemStatusFields(status, note, botHostTakes(bot, BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY))
-  })
-}
-
-/** Snoozes items until `until`, or brings them back with null; no mail. Each carries the newest
- *  change by the bot that this view showed, so the host refuses a snooze over something new. */
-export function snoozeBotItems(
-  bot: BotRef,
-  items: readonly Pick<BotItem, 'uid' | 'othersLastEventId'>[],
-  until: number | null
-): Promise<unknown> {
-  return callBotRpc(bot, 'bots.items.owner.snooze', {
-    items: items.map((item) => ({ item: item.uid, othersLastEventId: item.othersLastEventId })),
-    until
-  })
-}
+export { botItemsByBot, setBotItemsStatus, snoozeBotItems } from './bot-item-bulk-writes'

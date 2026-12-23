@@ -12,17 +12,17 @@ import {
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { togglePluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
-import { shouldShowPluginsStatusSegment } from '@/components/app-rail/plugins-rail-page-visibility'
+import { isAppRailOn } from '@/components/app-rail/app-rail-layout'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
-import { isStatusBarItemAvailable } from './status-bar-agent-gating'
 import {
-  getAntigravityStatusBarToggleAction,
-  isAntigravityStatusBarToggleChecked
-} from './status-bar-provider-visibility'
+  isAntigravityStatusBarItemAvailable,
+  isStatusBarItemAvailable,
+  isZcodeStatusBarItemAvailable
+} from './status-bar-agent-gating'
 import type { StatusBarController } from './use-status-bar-controller'
 
 export function StatusBarVisibilityMenu({
@@ -32,26 +32,18 @@ export function StatusBarVisibilityMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
-    antigravityUsageEnabled,
     detectedAgentIds,
-    handleDisableAntigravityUsage,
-    handleRequestEnableAntigravityUsage,
     menuOpen,
     menuPoint,
+    ownerUsage,
     recordFeatureInteraction,
-    remoteOwner,
     setMenuOpen,
     statusBarItems,
     toggleStatusBarItem
   } = controller
-  const antigravityToggleState = {
-    remoteOwned: remoteOwner !== null,
-    antigravityUsageEnabled,
-    itemVisible: statusBarItems.includes('antigravity')
-  }
   // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
   const showPlugins =
-    useAppStore((s) => shouldShowPluginsStatusSegment(s.settings)) && !isPairedWebClientWindow()
+    !useAppStoreFields(['settings', 'appRailIntroStage'], isAppRailOn) && !isPairedWebClientWindow()
   const pluginsShortcut = useShortcutKeyComboDetails('view.plugins')
 
   return (
@@ -89,20 +81,27 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('antigravity', detectedAgentIds) && (
+        {isStatusBarItemAvailable('gemini', detectedAgentIds) && (
           <DropdownMenuCheckboxItem
-            checked={isAntigravityStatusBarToggleChecked(antigravityToggleState)}
+            checked={statusBarItems.includes('gemini')}
             onCheckedChange={() => {
-              const action = getAntigravityStatusBarToggleAction(antigravityToggleState)
-              if (action === 'request-enable') {
-                handleRequestEnableAntigravityUsage()
-                return
-              }
-              if (action === 'disable-and-hide') {
-                handleDisableAntigravityUsage()
-                toggleStatusBarItem('antigravity')
-                return
-              }
+              recordFeatureInteraction('usage-tracking')
+              toggleStatusBarItem('gemini')
+            }}
+          >
+            <AgentIcon agent="gemini" size={14} />
+            {t('auto.components.status.bar.StatusBar.c1df0d67ec', 'Gemini Usage')}
+          </DropdownMenuCheckboxItem>
+        )}
+        {isAntigravityStatusBarItemAvailable(
+          detectedAgentIds,
+          ownerUsage.rateLimits.antigravity,
+          ownerUsage.rateLimits.antigravityTarget,
+          (ownerUsage.rateLimits.antigravityAccounts?.length ?? 0) > 0
+        ) && (
+          <DropdownMenuCheckboxItem
+            checked={statusBarItems.includes('antigravity')}
+            onCheckedChange={() => {
               recordFeatureInteraction('usage-tracking')
               toggleStatusBarItem('antigravity')
             }}
@@ -155,7 +154,10 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.grokUsageMenu', 'Grok Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('zcode', detectedAgentIds) && (
+        {isZcodeStatusBarItemAvailable(
+          detectedAgentIds,
+          ownerUsage.rateLimits.zcodePlanApiKeyConfigured
+        ) && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('zcode')}
             onCheckedChange={() => {
@@ -180,6 +182,16 @@ export function StatusBarVisibilityMenu({
           </DropdownMenuCheckboxItem>
         )}
         <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('mistral-vibe')}
+          onCheckedChange={() => {
+            recordFeatureInteraction('usage-tracking')
+            toggleStatusBarItem('mistral-vibe')
+          }}
+        >
+          <AgentIcon agent="mistral-vibe" size={14} />
+          {t('auto.components.status.bar.StatusBar.mistralVibeUsageMenu', 'Mistral Vibe Usage')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('cursor')}
           onCheckedChange={() => {
             recordFeatureInteraction('usage-tracking')
@@ -188,6 +200,26 @@ export function StatusBarVisibilityMenu({
         >
           <AgentIcon agent="cursor" size={14} />
           {t('auto.components.status.bar.StatusBar.cursorUsageMenu', 'Cursor Usage')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('copilot')}
+          onCheckedChange={() => {
+            recordFeatureInteraction('usage-tracking')
+            toggleStatusBarItem('copilot')
+          }}
+        >
+          <AgentIcon agent="copilot" size={14} />
+          {t('auto.components.status.bar.StatusBar.copilotUsageMenu', 'Copilot Usage')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('deepseek')}
+          onCheckedChange={() => {
+            recordFeatureInteraction('usage-tracking')
+            toggleStatusBarItem('deepseek')
+          }}
+        >
+          <AgentIcon agent="dsh" size={14} />
+          {t('auto.components.status.bar.StatusBar.deepseekUsageMenu', 'DeepSeek Balance')}
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem
           checked={statusBarItems.includes('ssh')}

@@ -9,6 +9,7 @@ import type { DetectedWorktreeListResult, Worktree } from '../../../shared/workt
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
 import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
+import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
 import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility/visibility-sources'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
@@ -48,19 +49,26 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
   async listDetectedManagedWorktrees(
     repoSelector: string,
     connectionId?: string | null,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    acceptRepoCatalogKind = true
   ): Promise<DetectedWorktreeListResult> {
     return this.listDetectedWorktreesForResolvedRepo(
       await this.resolveRepoSelectorForConnection(repoSelector, connectionId),
-      sourceDefaultsSupported
+      sourceDefaultsSupported,
+      acceptRepoCatalogKind
     )
   }
 
   protected listDetectedWorktreesForResolvedRepo(
     repo: Repo,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    acceptRepoCatalogKind = true
   ): Promise<DetectedWorktreeListResult> {
-    return this.managedWorktreeQueries.listDetected(repo, sourceDefaultsSupported)
+    return this.managedWorktreeQueries.listDetected(
+      repo,
+      sourceDefaultsSupported,
+      acceptRepoCatalogKind
+    )
   }
 
   async teardownMissingManagedWorktreeTerminals(
@@ -86,6 +94,10 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
         onPtyStopped: this.onPtyStopped ?? undefined
       }
     )
+  }
+
+  async isLocalWorktreeProvenRemoved(worktreeId: string): Promise<boolean> {
+    return this.store !== null && isLocalWorktreeProvenRemoved(this.store, worktreeId)
   }
 
   protected resolveRepoSelectorForConnection(

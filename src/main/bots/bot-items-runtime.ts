@@ -1,32 +1,38 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
 import type { Bot } from '../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { botItemsNeedingOwnerByBot } from '../../shared/bots/bot-item-groups'
 import {
   botItemsChangeScope,
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../shared/bots/bot-change-scope'
-import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
 import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
-import { botItemsStoreFile } from './bot-items-input'
+import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
   type BotItemAutomations,
   type BotItemGitHubCache
 } from './bot-items-link-join'
-import type { BotItemsRemote } from './bot-items-ops'
+import {
+  readBotNeedsYouCounts,
+  type BotItemsRemote,
+  type BotNeedsYouCountOptions
+} from './bot-items-ops'
 import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
+import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
+import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import type { BotItemSlackDrain } from './bot-item-slack-drain'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -43,8 +49,8 @@ export type BotItemsHostDeps = {
   chatRoot: (sessionId: string) => string
   /** Connector threads' chats, by the session each link names. */
   threadChats: () => readonly { sessionId: string; title: string | null }[]
-  /** Automation runs' chats. */
-  automationRunChats: () => readonly string[]
+  /** Whether an automation's run started the chat (by its /clear root). */
+  automationRunChat: (chatId: string) => boolean
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
@@ -61,11 +67,14 @@ function isHomeChat(
 
 export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
-  private readonly join: BotItemLinkJoin
+  readonly itemWrites = new BotItemWriteRevisions()
+  readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
   private mailing: Promise<void> | null = null
   private readonly usageLimitWaits: BotItemUsageLimitWaits
+  private readonly waitingCheckBacks: BotItemWaitingCheckBacks
   private mailAgain = false
+  slackDrain: BotItemSlackDrain | null = null
 
   constructor(private readonly deps: BotItemsHostDeps) {
     this.join = new BotItemLinkJoin(deps.workRuntime, deps.githubCache, deps.automations)
@@ -90,6 +99,13 @@ export class BotItemsHost {
       root: deps.chatRoot,
       changed: (items) => this.notifyChanged(items)
     })
+    this.waitingCheckBacks = new BotItemWaitingCheckBacks({
+      bots: deps.bots,
+      automations: deps.automations,
+      existingStore: () => this.existingStore(),
+      changed: (items) => this.changed(items),
+      sendOwedMail: () => this.sendOwedMail()
+    })
   }
 
   /** Per profile: a profile switch reads that profile's items. */
@@ -97,7 +113,7 @@ export class BotItemsHost {
     const path = botItemsStoreFile(getProfileUserDataPath())
     let store = this.stores.get(path)
     if (!store) {
-      store = trackDispatchLinks((around) => this.deps.db.items(path, around))
+      store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {
@@ -134,29 +150,37 @@ export class BotItemsHost {
   /** Once the runtime has its bot hooks: an existing items file sends what a crash left owed and
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
-    void this.recover().catch(warn)
+    void this.existingStore()
+      .then(
+        (store) => store && Promise.all([this.sendOwedMail(), this.slackDrain?.startRecovery()])
+      )
+      .catch(warn)
   }
 
-  private async recover(): Promise<void> {
-    if (await this.existingStore()) {
-      await this.sendOwedMail()
-    }
+  /** Releases a deleted bot's open items, active holds, owed mail, and PR watches. */
+  async forgetBot(botId: string): Promise<void> {
+    await this.existingStore(false)
+      .then((store) => store?.forgetBot(botId))
+      .catch(warn)
+    this.slackDrain?.nudge()
   }
 
   /** This profile's store, opened only when its items file exists. */
-  private async existingStore(): Promise<BotItemsRemote | null> {
+  async existingStore(startUsageLimitWaits = true): Promise<BotItemsRemote | null> {
     const path = botItemsStoreFile(getProfileUserDataPath())
-    const onDisk = () =>
-      access(path).then(
-        () => true,
-        () => false
-      )
-    return this.stores.has(path) || (await onDisk()) ? this.store() : null
+    if (!this.stores.has(path) && !(await botItemsFileExists(path))) {
+      return null
+    }
+    return this.store(startUsageLimitWaits)
   }
 
   /** Leaves the bots DB worker client alone: the runtime owns it, shared with the work record. */
   dispose(): void {
+    this.slackDrain?.dispose()
+    this.slackDrain = null
+    this.itemWrites.closed()
     this.usageLimitWaits.stop()
+    this.waitingCheckBacks.reset()
     this.stores.clear()
   }
 
@@ -174,19 +198,14 @@ export class BotItemsHost {
     if (thread) {
       return { kind: 'thread', title: thread.title || title }
     }
-    if (this.deps.automationRunChats().some((sessionId) => root(sessionId) === chatId)) {
+    if (this.deps.automationRunChat(chatId)) {
       return { kind: 'automation', title }
     }
     return { kind: 'chat', title }
   }
 
-  chatRootOf(sessionId: string): string {
-    return this.deps.chatRoot(sessionId)
-  }
-
-  chatTitleOf(chatId: string): string | null {
-    return this.deps.chatTitle(chatId)
-  }
+  chatRootOf = (sessionId: string): string => this.deps.chatRoot(sessionId)
+  chatTitleOf = (chatId: string): string | null => this.deps.chatTitle(chatId)
 
   /** The chat that owns an item, as the item view shows it. */
   owningChat({
@@ -215,6 +234,8 @@ export class BotItemsHost {
     this.notifyChanged(items)
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
+      this.waitingCheckBacks.noteChanged()
+      this.slackDrain?.nudge()
     }
   }
 
@@ -239,9 +260,8 @@ export class BotItemsHost {
   }
 
   /** The scheduler's minute: a usage-limit stop whose time passed unannounced ends. */
-  usageLimitTick(now: number): void {
-    this.usageLimitWaits.tick(now)
-  }
+  usageLimitTick = (now: number): void => this.usageLimitWaits.tick(now)
+  waitingCheckBackTick = (now: number): Promise<void> => this.waitingCheckBacks.tick(now)
 
   /** Mail every change still owed. One pass at a time; a call during one makes it run again,
    *  so a change written meanwhile is not left owed. */
@@ -254,7 +274,7 @@ export class BotItemsHost {
     this.mailing ??= (async () => {
       while (this.mailAgain) {
         this.mailAgain = false
-        await this.sendOwedOnce(store)
+        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
       }
     })().finally(() => {
       this.mailing = null
@@ -262,37 +282,14 @@ export class BotItemsHost {
     return this.mailing
   }
 
-  /** Every page, moving past a mail that fails so the rest still go. */
-  private async sendOwedOnce(store: BotItemsRemote): Promise<void> {
-    let after = 0
-    for (;;) {
-      const { mails, through } = await store.owedMail(after)
-      if (through === null) {
-        return
-      }
-      const sent: number[] = []
-      for (const mail of mails) {
-        try {
-          if (await this.deps.sendMail(mail)) {
-            sent.push(...mail.changes.map(({ event }) => event.id))
-          }
-        } catch (error) {
-          // Left owed: the next write or startup sends it under the same id.
-          warn(error)
-        }
-      }
-      if (sent.length > 0) {
-        await store.markMailSent(sent)
-      }
-      after = through
-    }
-  }
-
-  /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero. */
-  async needsYouCounts(now: number): Promise<BotNeedsYouCounts | null> {
-    const store = this.openedStore()
-    const rows = store ? await store.needsYou().catch(warn) : []
-    return rows && { ...botItemsNeedingOwnerByBot(rows, this.deps.bots(), now), at: now }
+  /** Visible Needs you items for the owner or for a teammate on their shared bot. */
+  async needsYouCounts(
+    now: number,
+    options: BotNeedsYouCountOptions = {}
+  ): Promise<BotNeedsYouCounts | null> {
+    const bots = this.deps.bots()
+    const read = (store: BotItemsRemote | null) => readBotNeedsYouCounts(store, bots, now, options)
+    return bots.length ? this.existingStore().then(read).catch(warn) : read(null)
   }
 
   /** Items as the wire shows them, links joined in one batch; `summary` leaves out the long texts a
@@ -301,16 +298,18 @@ export class BotItemsHost {
     items: readonly BotItemRecord[],
     summary = false,
     /** Each Needs you item's waiting ask too: for the item's own view. */
-    withWaitingAsks = false
+    withWaitingAsks = false,
+    /** Whose unseen marks `othersLastEventId` carries (`botItemAuthorViewer`): the owner's by default. */
+    viewer?: string,
+    includeLinks = true,
+    includeDescriptionSnippet = false
   ): Promise<BotItem[]> {
     if (items.length === 0) {
       return []
     }
-    const rows = await this.store().viewRows(
-      items.map((item) => item.uid),
-      withWaitingAsks
-    )
-    return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
+    const uids = items.map((item) => item.uid)
+    const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
+    return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
   }
 
   async showView(
@@ -353,11 +352,9 @@ export class BotItemsHost {
   }
 
   private async changedItems(store: BotItemsRemote, uids: readonly string[]): Promise<void> {
-    if (uids.length === 0) {
-      return
+    if (uids.length > 0) {
+      this.changed((await store.viewRows([...new Set(uids)])).items)
     }
-    const rows = await store.viewRows([...new Set(uids)])
-    this.changed(rows.items)
   }
 }
 

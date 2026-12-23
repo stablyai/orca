@@ -1,5 +1,8 @@
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
-import { agentSessionHostStatusBody } from '../../../../shared/agent-session/view/agent-session-host-status-rows'
+import {
+  agentSessionHostStatusBody,
+  type AgentSessionHostStatusPresentation
+} from '../../../../shared/agent-session/view/agent-session-host-status-rows'
 import {
   compareAppVersions,
   isValidAppVersion
@@ -8,20 +11,27 @@ import type { AcpDialect } from '../../acp-dialects/acp-dialect'
 import { acpSessionNotRestoredRow, type acpReopenTakeover } from './acp-session-reopen-failure'
 import { acpAgentName } from '../acp-structured-agent-definitions'
 import type { InitializeResponse } from '../../generated/acp-protocol.generated'
+import type { AcpSessionStarted } from '../../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 
-/** Warning rows a started chat writes: history it lost, and an agent too old to report back. */
-export function acpStartWarningRows(
-  { spec, resume }: Pick<AcpStructuredLaunch, 'spec' | 'resume'>,
+/** Warning rows a started chat writes: history it lost, settings its saved session kept, and an
+ *  agent too old to report back. */
+export async function acpStartWarningRows(
+  { spec, resume, reopenNotice }: Pick<AcpStructuredLaunch, 'spec' | 'resume' | 'reopenNotice'>,
   takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null,
   initialized: InitializeResponse,
-  providerSessionId: string
-): ProviderTimelineEvent[] {
+  started: AcpSessionStarted
+): Promise<ProviderTimelineEvent[]> {
+  const providerSessionId = started.sessionId
+  const notice = started.kind === 'new' ? null : await reopenNotice?.()
   // Include warning rows missed by earlier failed starts.
-  const lost = [...(resume?.lossKeys ?? []), ...(takeover?.replaces ? [takeover.replaces.key] : [])]
+  const lost = [...(resume?.lossKeys ?? []), ...(takeover?.replaces ? [takeover.replaces] : [])]
   const agentName = acpAgentName(spec.agent)
   return [
-    ...lost.flatMap((key) => acpSessionNotRestoredRow(key, providerSessionId, agentName)),
+    ...lost.flatMap(({ key, reason }) =>
+      acpSessionNotRestoredRow(key, providerSessionId, agentName, reason)
+    ),
+    ...(notice ? [hostStatusRow(notice, notice, providerSessionId)] : []),
     ...outdatedAgentRows(spec.dialect, initialized.agentInfo?.version, providerSessionId)
   ]
 }
@@ -41,13 +51,19 @@ function outdatedAgentRows(
   ) {
     return []
   }
-  return [
-    {
-      type: 'item.update',
-      item: `agent-outdated:${version}`,
-      lossWarning: true,
-      body: { ...agentSessionHostStatusBody(outdated.notice), tone: 'warning' },
-      join: { thread: providerSessionId }
-    }
-  ]
+  return [hostStatusRow(`agent-outdated:${version}`, outdated.notice, providerSessionId)]
+}
+
+function hostStatusRow(
+  item: string,
+  presentation: AgentSessionHostStatusPresentation,
+  providerSessionId: string
+): ProviderTimelineEvent {
+  return {
+    type: 'item.update',
+    item,
+    lossWarning: true,
+    body: { ...agentSessionHostStatusBody(presentation), tone: 'warning' },
+    join: { thread: providerSessionId }
+  }
 }

@@ -190,7 +190,7 @@ function ChatInContext(): React.JSX.Element {
       {/* Status bar */}
       <div
         data-orca-status-bar=""
-        className="relative flex h-6 min-h-[24px] shrink-0 items-center gap-4 border-t border-border bg-[var(--bg-titlebar,var(--card))] px-3 text-xs text-muted-foreground select-none"
+        className="relative flex h-6 min-h-[24px] shrink-0 items-center gap-4 bg-background px-3.5 text-xs text-muted-foreground select-none"
       >
         <span className="inline-flex items-center gap-1 text-2xs tabular-nums">
           <Home className="size-3" />
@@ -274,16 +274,32 @@ export const narrowInteractiveMinimize = defineFixture({
   },
   interact: async (frame) => {
     await waitForCard(frame)
+    const chip = frame.querySelector<HTMLButtonElement>('[data-workspace-cleanup-chip]')
+    if (!chip || chip.getAttribute('aria-pressed') !== 'true') {
+      throw new Error('Status-bar chip should be visible and pressed while expanded')
+    }
+    chip.click()
+    for (let i = 0; i < 40; i += 1) {
+      if (!frame.querySelector('[role="group"]') && chip.getAttribute('aria-pressed') === 'false') {
+        break
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 25))
+    }
+    if (frame.querySelector('[role="group"]') || chip.getAttribute('aria-pressed') !== 'false') {
+      throw new Error('Chip click did not minimize card')
+    }
+    chip.click()
+    await waitForCard(frame)
+    if (chip.getAttribute('aria-pressed') !== 'true') {
+      throw new Error('Chip click did not restore card')
+    }
     const minimizeBtn = frame.querySelector<HTMLButtonElement>('button[aria-label="Minimize"]')
     if (!minimizeBtn) {
       throw new Error('Minimize button not found')
     }
     minimizeBtn.click()
     for (let i = 0; i < 40; i += 1) {
-      if (
-        !frame.querySelector('[role="group"]') &&
-        frame.querySelector('[data-workspace-cleanup-chip]')
-      ) {
+      if (!frame.querySelector('[role="group"]') && chip.getAttribute('aria-pressed') === 'false') {
         return
       }
       await new Promise((resolve) => window.setTimeout(resolve, 25))

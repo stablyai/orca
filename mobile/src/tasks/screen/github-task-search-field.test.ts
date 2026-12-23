@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { githubQueryFromSearchField, githubSearchFieldText } from './github-task-search-field'
+import {
+  githubQueryFromSearchField,
+  githubSearchFieldText,
+  withoutTabQualifiers
+} from './github-task-search-field'
 
 const PRESET = 'assignee:@me is:issue is:open'
 
@@ -17,4 +21,16 @@ describe('GitHub search field', () => {
     expect(query).toBe('is:closed label:bug')
     expect(githubSearchFieldText(query, PRESET)).toBe('is:closed label:bug')
   })
+
+  it('keeps the preset when a colon belongs to the searched text', () => {
+    for (const typed of ['TypeError: x is undefined', '"fatal error: connection reset"']) {
+      expect(githubQueryFromSearchField(typed, PRESET)).toBe(`${PRESET} ${typed}`)
+    }
+  })
+})
+
+it("drops the tab's own words from a search and keeps every other filter", () => {
+  expect(
+    withoutTabQualifiers('is:pull-request type:"Bug" is:open type:issue label:bug "is:open" crash')
+  ).toBe('type:"Bug" label:bug "is:open" crash')
 })

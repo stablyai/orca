@@ -8,6 +8,7 @@ import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connecti
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import {
+  isOrcadIdleStopClose,
   ORCAD_IDLE_STOP_CLOSE_CODE,
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   RUNTIME_IDLE_STOPPED_MESSAGE
@@ -22,6 +23,10 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from '../remote-runtime-socket-liveness'
 import type { RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
+import type {
+  AuthenticatedRuntimeChannelEvents,
+  AuthenticatedRuntimeChannelOpener
+} from './remote-runtime-authenticated-channel'
 
 export function openSharedControlSocket(
   connection: PairedRuntimeConnection,
@@ -146,17 +151,17 @@ export function openSharedControlSocket(
   }
 }
 
-/** Preparation and socket installation share the generation that admitted the open. */
-export async function openPreparedSharedControlSocket(
-  connection: PairedRuntimeConnection,
+/** Preparation and channel installation share the generation that admitted the open. */
+export async function openPreparedSharedControlChannel(
   options: RemoteRuntimeSharedControlConnectionOptions,
   args: {
     current: () => boolean
     prepared: () => void
     hasDemand: () => boolean
     refuse: (error: RemoteRuntimeClientError) => void
-    callbacks: Parameters<typeof openSharedControlSocket>[1]
-    accept: (opened: ReturnType<typeof openSharedControlSocket>) => void
+    opener: AuthenticatedRuntimeChannelOpener
+    events: AuthenticatedRuntimeChannelEvents
+    accept: (opened: ReturnType<AuthenticatedRuntimeChannelOpener>) => void
   }
 ): Promise<void> {
   const refusal = await prepareOpenRefusal(false, options)
@@ -172,16 +177,18 @@ export async function openPreparedSharedControlSocket(
     args.refuse(error)
     return
   }
-  const { onSocketClosed } = args.callbacks
+  const { onClosed } = args.events
   args.accept(
-    openSharedControlSocket(connection, {
-      ...args.callbacks,
-      onSocketClosed: (error, cause, close) => {
-        // Before the close is handled, so the retry it schedules already sees the hold.
-        if (close?.code === ORCAD_IDLE_STOP_CLOSE_CODE) {
+    args.opener({
+      ...args.events,
+      onClosed: (error, cause, close) => {
+        // Before the close is handled, so the retry it schedules already sees the hold. A 1012
+        // "orcad stopping" is the same idle stop with a request still running: its requests fail
+        // as possibly run (above), but the host is held down all the same.
+        if (isOrcadIdleStopClose(close?.code, close?.reason)) {
           options.onIdleStop?.()
         }
-        onSocketClosed(error, cause, close)
+        onClosed(error, cause, close)
       }
     })
   )

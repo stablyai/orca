@@ -4,7 +4,6 @@ import {
 } from '../../../../shared/text-generation/text-generation-failure-copy'
 import type { CommitMessageDraftContext } from '../../../../shared/source-control/ai/generation/commit-message-generation'
 import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { isRetiredTextAgent } from '../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -13,6 +12,8 @@ import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-ser
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
+import { assertWslDistroRunningForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
+import { discoverClaudeModelsFromHostCatalog } from './runtime-git-claude-host-catalog'
 import {
   cancelGenerateCommitMessageLocal,
   cancelGeneratePullRequestFieldsLocal,
@@ -42,17 +43,10 @@ import {
   linkedIssueMetaForTarget,
   localAgentRuntimeTargetForTarget,
   localTextGenerationTargetForTarget,
+  localWslDistroForModelDiscovery,
   pullRequestDraftGitExec,
   type RuntimeCommitMessageSettingsOverride
 } from './runtime-git-generation-context'
-
-// Older clients resolve a saved Antigravity choice themselves; it picks as if unset here.
-function runnableResolvedParams(
-  settingsOverride: RuntimeCommitMessageSettingsOverride | undefined
-) {
-  const params = settingsOverride?.sourceControlAiResolvedParams
-  return params && !isRetiredTextAgent(params.agentId) ? params : undefined
-}
 
 export class RuntimeGitGenerationCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -66,9 +60,11 @@ export class RuntimeGitGenerationCommands {
     const discoveryHostKey =
       settingsOverride?.commitMessageDiscoveryHostKey ??
       getCommitMessageModelDiscoveryHostKey(route.kind === 'ssh' ? route.connectionId : null)
-    const resolvedParams = runnableResolvedParams(settingsOverride)
-    const resolvedSettings = resolvedParams
-      ? { ok: true as const, params: resolvedParams }
+    const resolvedSettings = settingsOverride?.sourceControlAiResolvedParams
+      ? {
+          ok: true as const,
+          params: settingsOverride.sourceControlAiResolvedParams
+        }
       : resolveCommitMessageSettings(
           getRuntimeGitGenerationSettings(
             this.host.getRuntimeSettings(),
@@ -118,7 +114,11 @@ export class RuntimeGitGenerationCommands {
           localAgentRuntimeTargetForTarget(target)
         )
         if (!localEnv.ok) {
-          return { success: false, error: localEnv.error }
+          return {
+            success: false,
+            error: localEnv.error,
+            ...textGenerationFailureCodeFields(localEnv)
+          }
         }
         if (isCanceled()) {
           return CANCELED_GENERATION_RESULT
@@ -160,9 +160,11 @@ export class RuntimeGitGenerationCommands {
     const discoveryHostKey =
       settingsOverride?.commitMessageDiscoveryHostKey ??
       getCommitMessageModelDiscoveryHostKey(route.kind === 'ssh' ? route.connectionId : null)
-    const resolvedParams = runnableResolvedParams(settingsOverride)
-    const resolvedSettings = resolvedParams
-      ? { ok: true as const, params: resolvedParams }
+    const resolvedSettings = settingsOverride?.sourceControlAiResolvedParams
+      ? {
+          ok: true as const,
+          params: settingsOverride.sourceControlAiResolvedParams
+        }
       : resolveCommitMessageSettings(
           getRuntimeGitGenerationSettings(
             this.host.getRuntimeSettings(),
@@ -231,7 +233,7 @@ export class RuntimeGitGenerationCommands {
       localAgentRuntimeTargetForTarget(target)
     )
     if (!localEnv.ok) {
-      return { success: false, error: localEnv.error }
+      return { success: false, error: localEnv.error, ...textGenerationFailureCodeFields(localEnv) }
     }
     return generatePullRequestFieldsFromContext(
       context,
@@ -257,9 +259,10 @@ export class RuntimeGitGenerationCommands {
   ): Promise<DiscoverCommitMessageModelsResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const typedAgentId = agentId as TuiAgent
+    const runtimeSettings = this.host.getRuntimeSettings()
     const agentCommandOverride =
       settingsOverride?.agentCmdOverrides?.[typedAgentId] ??
-      this.host.getRuntimeSettings().agentCmdOverrides?.[typedAgentId]
+      runtimeSettings.agentCmdOverrides?.[typedAgentId]
     const route = runtimeGitRouteForTarget(target)
     if (route.kind === 'ssh') {
       return {
@@ -267,15 +270,32 @@ export class RuntimeGitGenerationCommands {
         error: `No git provider for connection "${route.connectionId}"`
       }
     }
+    const wslDistro = localWslDistroForModelDiscovery(target)
+    if (typedAgentId === 'claude' && !wslDistro && !agentCommandOverride?.trim()) {
+      const fromCatalog = await discoverClaudeModelsFromHostCatalog(
+        () => this.host.getStructuredAgentModelCatalog?.() ?? Promise.resolve(undefined),
+        target.worktree.path,
+        runtimeSettings
+      )
+      if (fromCatalog) {
+        return fromCatalog
+      }
+    }
+    if (wslDistro) {
+      try {
+        await assertWslDistroRunningForExec(wslDistro)
+      } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
     const localEnv = await prepareLocalCommitMessageAgentEnv(
       typedAgentId,
       this.host.getCommitMessageAgentEnvironment?.(),
-      localAgentRuntimeTargetForTarget(target)
+      wslDistro ? { runtime: 'wsl', wslDistro } : { runtime: 'host' }
     )
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }
     }
-    const { wslDistro } = localGitOptionsForTarget(target)
     return discoverCommitMessageModelsLocal(
       typedAgentId,
       localEnv.env,

@@ -1,4 +1,7 @@
-import { readAgentCliVersion } from '../../agent-launch/preflight/agent-cli-version-probe'
+import {
+  readAgentCliVersion,
+  type AgentCliVersionReader
+} from '../../agent-launch/preflight/agent-cli-version-probe'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -6,13 +9,13 @@ import {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type {
   AgentModelCatalogProgress,
   AgentModelCatalogProbe,
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { acpModelCatalogInputStamp } from './acp-model-catalog-input-stamp'
+import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
+import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
@@ -25,25 +28,27 @@ import {
   createAcpAgentConnection,
   type AcpAgentConnectionOptions
 } from '../process/acp-agent-connection'
-import { acpClientInfo } from '../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import { acpRunFolder } from '../launch/acp-private-temp'
-import { acpListingDependsOnRelease, acpModelListingForRelease } from './acp-model-discovery-policy'
+import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
-import { prepareAcpListingAccount } from './acp-listing-account'
+import { prepareAcpListingLaunchAccount, resolveAcpListingInvocation } from './acp-listing-account'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import {
-  resolveAcpLaunchInvocation,
+  acpProcessCwd,
+  notifyAcpAuthObserved,
   type AcpLaunchInvocationDeps
-} from '../launch/acp-structured-launch-resolution'
+} from '../launch/acp-launch-invocation'
 import {
   readSessionModels,
   type AcpModelCatalogConnection,
-  type AcpModelCatalogSessionConnection
+  type AcpModelCatalogSessionConnection,
+  type AcpReadSessionModelsResult
 } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { signedOutAsUnavailable } from './acp-listing-signed-out'
-import { acpListingSessionDiscard } from './acp-listing-session-discard'
+import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
@@ -58,6 +63,7 @@ export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
   connect?: AcpListingConnect<AcpModelCatalogConnection>
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
   runListing?: typeof runAgentModelCatalogListing
+  discardExitWaitMs?: number
 }
 
 /** Uses the same binary, account and scrubbed environment as chats. */
@@ -80,75 +86,69 @@ export function createAcpModelCatalogProbe(
     }
     // Start in home; only explicit chat-folder discovery reads project config.
     const cwd = deps.homePath ?? homedir()
-    const { command, prefixArgs, env, envToDelete, antigravityChatAuth, spec } =
-      await resolveAcpLaunchInvocation(accountSpec, accountHome, {
-        ...deps,
-        ...(lookup !== 'recover'
-          ? {
-              resolveEnvironment: deps.resolveSavedEnvironment ?? deps.resolveEnvironment,
-              refreshEnvironmentAfterMiss: undefined
-            }
-          : {}),
-        operation,
-        resolveWorkingDirectory: () => cwd
-      })
+    const resolved = await resolveAcpListingInvocation(accountSpec, accountHome, deps, {
+      lookup,
+      cwd,
+      operation
+    })
+    const { command, prefixArgs, env, envToDelete, spec } = resolved
     assertStructuredAgentResolutionCurrent(operation)
+    const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
+      command,
+      prefixArgs,
+      env,
+      homePath: cwd,
+      workspace
+    })
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },
-      inputStamp: await acpModelCatalogInputStamp(accountSpec, {
-        command,
-        prefixArgs,
-        env,
-        homePath: cwd,
-        workspace
-      }),
+      inputStamp,
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
         selectedModels?: readonly string[],
         publish?: AgentModelCatalogProgress
       ) => {
-        const options = { signal, operation: runOperation, selectedModels }
         const operation = runOperation
         assertStructuredAgentResolutionCurrent(operation)
         const release = await checkAcpLaunchVersion(
           spec,
           { command, prefixArgs, cwd, env, operation },
-          acpListingDependsOnRelease(discovery),
+          discoveryPolicy.acpListingDependsOnRelease(discovery),
           deps.probeVersion ?? ((input) => readAgentCliVersion({ ...input, timeoutMs: null }))
         )
         assertStructuredAgentResolutionCurrent(operation)
-        if (release.status === 'tooOld') {
-          throw new Error(`${spec.agent} at ${command} does not run structured chats`)
-        }
-        const listing = acpModelListingForRelease(discovery, release.version)
-        if (listing === null) {
-          throw new Error(`${spec.agent} at ${command} lists its models only through its chats`)
-        }
-        const gate = enterAcpListingGate(spec.launchGate, options.signal)
-        let models: AgentSessionModelOption[]
-        let attemptedModels: string[] | undefined
+        const listing = discoveryPolicy.requireAcpModelListingForRelease(
+          spec.agent,
+          command,
+          discovery,
+          release
+        )
+        const coverage = discoveryPolicy.acpListingCoverage(listing, release.version)
+        const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
+        let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
+        let configured: { model?: string; effort?: string } | undefined
+        const authSnapshot = resolved.authSnapshot ?? spec.captureAuthSnapshot?.(resolved)
         try {
-          await prepareAcpListingAccount(spec, env, antigravityChatAuth, () =>
-            assertStructuredAgentResolutionCurrent(operation)
-          )
+          const current = () => assertStructuredAgentResolutionCurrent(operation)
+          await prepareAcpListingLaunchAccount(resolved, current)
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
-            cwd,
+            cwd: await acpProcessCwd({ spec, cwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
             ...(spec.sharedToolProcess
               ? sealSharedToolProcessChild(env, envToDelete)
               : { env, envToDelete })
           }
           // Chats send this identity, and some servers list models only to clients they allowlist.
-          const connectionOptions = { clientInfo: acpClientInfo(spec) }
+          const connectionOptions = acpConnectionProtocolOptions(spec)
           const run = { label: spec.agent, signal: gate.signal, timeoutMs: null }
           // OMP records every model switch as account usage; starting on the picked model records none.
           const launchedModel =
             spec.launchesWithModel && usesModelSpecificAcpEfforts(spec.agent)
-              ? options?.selectedModels?.[0]
+              ? selectedModels?.[0]
               : undefined
           if (listing.kind === 'command') {
             const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
@@ -161,31 +161,42 @@ export function createAcpModelCatalogProbe(
               },
               { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
             )
-            models = listing.parse(stdout)
+            current()
+            models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
+              listing.parse(withoutLeadingTerminalEscapes(stdout)),
+              spec.modelConfigEfforts,
+              configEffortsInput
+            )
           } else if (listing.kind === 'session') {
+            const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
+              spec.modelConfigEfforts,
+              configEffortsInput
+            )
+            current()
             // Remove disposable session storage after the process closes.
-            const folderArgs = listing.sessionFolderArgs
+            const folderArgs = listing.argsInSessionFolder
             // Without a chat's folder, the account's models list in an empty private one.
             const inPrivateFolder = listing.inPrivateFolder || !workspace
-            const listInSession = async (model: string | undefined) => {
+            const listInSession = async (
+              model: string | undefined
+            ): Promise<AcpReadSessionModelsResult> => {
               const folder =
                 folderArgs || inPrivateFolder
-                  ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
+                  ? await (listing.createSessionFolder?.(deps.dataDirectory) ??
+                      acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent)))
                   : null
               const sessionCwd = inPrivateFolder && folder ? folder.path : workspace
               const started: string[] = []
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const args = [
-                  ...prefixArgs,
-                  ...spec.args({ fullAccess: false, pluginDirs: [], model }),
-                  ...(folderArgs && folder ? folderArgs(folder.path) : [])
-                ]
-                return await runAgentModelCatalogSession<
-                  AcpModelCatalogSessionConnection,
-                  Awaited<ReturnType<typeof readSessionModels>>
-                >(
+                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
+                const listed =
+                  folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
+                const args = [...prefixArgs, ...listed]
+                assertStructuredAgentResolutionCurrent(operation)
+                const launchedAtMs = Date.now()
+                return await runAgentModelCatalogSession(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? createAcpAgentConnection)(
@@ -193,52 +204,45 @@ export function createAcpModelCatalogProbe(
                         connectionOptions
                       )
                     )),
-                  (connection, ready) =>
-                    readSessionModels(
+                  (connection, ready) => {
+                    const hooks = discoveryPolicy.acpSessionPublishHooks(publish, coverage)
+                    const sessionReady =
+                      spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
+                        ? ready
+                        : undefined
+                    return readSessionModels(
                       spec,
                       listing,
                       connection,
                       sessionCwd,
                       operation,
-                      options?.selectedModels,
+                      selectedModels,
                       model,
-                      spec.dialect.effortChangesModel ? ready : undefined,
-                      (result) =>
-                        publish?.(
-                          {
-                            ...result,
-                            models: [...result.models],
-                            attemptedModels: [...result.attemptedModels],
-                            origin: 'probe',
-                            complete: false
-                          },
-                          true
-                        ),
-                      publish?.defer && publish.demanded
-                        ? {
-                            defer: (read, known) =>
-                              publish.defer?.(
-                                () => ({ ...read(), origin: 'probe', complete: false }),
-                                known
-                              ),
-                            demanded: publish.demanded
-                          }
-                        : undefined,
-                      (sessionId) => started.push(sessionId),
-                      { env, antigravityChatAuth }
-                    ),
+                      sessionReady,
+                      hooks.onProgress,
+                      hooks.deferred,
+                      gate.onSession(started),
+                      { ...resolved, launchArgs: args, launchCwd: launch.cwd, launchedAtMs },
+                      configEfforts
+                    )
+                  },
                   run
                 )
               } finally {
-                await acpListingSessionDiscard(
-                  spec.agent,
+                await cleanupAcpListingSession({
+                  agent: spec.agent,
                   listing,
                   accountHome,
                   sessionCwd,
-                  { ...launch, prefixArgs },
-                  deps.runListing
-                )?.(started, listingProcess)
-                await folder?.remove()
+                  launch: { ...launch, prefixArgs },
+                  runListing: deps.runListing,
+                  sessionIds: started,
+                  listingProcess,
+                  folder,
+                  hasExited: gate.hasExited,
+                  exitWaitMs: deps.discardExitWaitMs,
+                  shouldRunDeferred: () => !gate.signal?.aborted
+                })
               }
             }
             let result: Awaited<ReturnType<typeof listInSession>>
@@ -254,6 +258,7 @@ export function createAcpModelCatalogProbe(
             }
             models = result.models
             attemptedModels = result.attemptedModels
+            configured = result.configured
           } else {
             models = await runAgentModelCatalogSession(
               () =>
@@ -262,10 +267,16 @@ export function createAcpModelCatalogProbe(
                 const initialized = await connection.initialize()
                 assertStructuredAgentResolutionCurrent(operation)
                 observeAcpForkSupport(spec.agent, initialized)
+                gate.sessionStarted()
                 return listing.read(initialized, connection)
               },
               run
             )
+            // The listed default replaces one an earlier chat recorded.
+            if (listing.listingNamesConfiguredModel) {
+              const named = models.find((model) => model.isDefault)?.id
+              configured = named ? { model: named } : {}
+            }
           }
         } catch (error) {
           throw gate.stopped(error)
@@ -275,15 +286,8 @@ export function createAcpModelCatalogProbe(
         if (models.length === 0) {
           throw new Error(`${spec.agent} listed no models`)
         }
-        const fastModeSupport = models.some((model) => model.supportsFastMode === true)
-          ? { supported: true as const }
-          : undefined
-        return {
-          models,
-          origin: 'probe' as const,
-          ...(fastModeSupport ? { fastModeSupport } : {}),
-          ...(attemptedModels ? { attemptedModels } : {})
-        }
+        notifyAcpAuthObserved(spec, true, resolved, authSnapshot)
+        return discoveryPolicy.acpCatalogProbeResult(models, attemptedModels, configured, coverage)
       }
     }
   }

@@ -1,7 +1,7 @@
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
+import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
-import type { CodexRealtimeVoice } from '../realtime/codex-realtime-voice'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
@@ -9,6 +9,7 @@ import {
   codexThreadIsActive,
   readCodexThreadId
 } from '../../app-server/codex-structured-thread-facts'
+import type { CodexRealtimeVoice } from '../realtime/codex-realtime-voice'
 
 /** Stamp provider receipt before pre-publication buffering or retry. */
 export function codexAcquisitionNotificationHandler(input: {
@@ -24,16 +25,22 @@ export function codexAcquisitionNotificationHandler(input: {
     retainedBytes?: number
   ) => void
   now: () => number
-  /** Voice signaling, routed on receipt so journal admission and retries never delay or repeat it. */
-  observeRealtime: CodexRealtimeVoice['observe'] | undefined
+  observeRealtime?: CodexRealtimeVoice['observe']
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
     if (method.startsWith('thread/realtime/')) {
       input.observeRealtime?.(input.sessionId, input.acquisition.connection, method, params)
     }
+    const relay = input.acquisition.connection?.relay
+    const directRelayReplay = isCodexRelayReplay(relay)
+    const replayedAtReceipt = directRelayReplay || relay?.replaying?.() === true
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
-    const dispatchSequenceAtReceipt =
-      method === 'turn/started' ? input.dispatchEchoes.latestSequence() : undefined
+    const itemBoundary = method === 'item/started' || method === 'item/completed'
+    let dispatchSequenceAtReceipt: number | undefined
+    if (itemBoundary || method === 'turn/started') {
+      // Replayed frames predate every dispatch in this acquisition.
+      dispatchSequenceAtReceipt = directRelayReplay ? -1 : input.dispatchEchoes.latestSequence()
+    }
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
     const threadId = readCodexThreadId(params)
     if (method === 'thread/status/changed' && threadId && threadId === input.primaryThreadId()) {
@@ -57,7 +64,8 @@ export function codexAcquisitionNotificationHandler(input: {
           method,
           params,
           observedAt,
-          dispatchSequenceAtReceipt
+          dispatchSequenceAtReceipt,
+          replayedAtReceipt
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )

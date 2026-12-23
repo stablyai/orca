@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 import {
+  resolveBundledBunAotWorkerPath,
   resolveWorkerThreadEntryPath,
   type WorkerEntryLayout
 } from '../worker-threads/worker-thread-entry-path'
@@ -10,11 +12,14 @@ import {
 
 export const FOREIGN_SQLITE_READER_ENTRY_FILENAME = 'foreign-sqlite-reader-entry.js'
 
-function foreignSqliteReaderEntryCandidates(runtimeDir: string): [string, string] {
+function foreignSqliteReaderEntryCandidates(runtimeDir: string): string[] {
+  const bundled = resolveBundledBunAotWorkerPath(FOREIGN_SQLITE_READER_ENTRY_FILENAME)
+  const baseDir = isBunCompiledExecutable() ? dirname(process.execPath) : runtimeDir
   // Shared chunks sit one directory below the built worker entries.
   return [
-    join(runtimeDir, FOREIGN_SQLITE_READER_ENTRY_FILENAME),
-    join(runtimeDir, '..', FOREIGN_SQLITE_READER_ENTRY_FILENAME)
+    ...(bundled ? [bundled] : []),
+    join(baseDir, FOREIGN_SQLITE_READER_ENTRY_FILENAME),
+    join(baseDir, '..', FOREIGN_SQLITE_READER_ENTRY_FILENAME)
   ]
 }
 
@@ -22,8 +27,8 @@ export function findForeignSqliteReaderEntry(
   runtimeDir: string,
   pathExists: (path: string) => boolean = existsSync
 ): string {
-  const [adjacent, parent] = foreignSqliteReaderEntryCandidates(runtimeDir)
-  return pathExists(adjacent) || !pathExists(parent) ? adjacent : parent
+  const candidates = foreignSqliteReaderEntryCandidates(runtimeDir)
+  return candidates.find((candidate) => pathExists(candidate)) ?? candidates[0]!
 }
 
 /** The entry that exists, found off the main thread; null when the bundle is missing. */

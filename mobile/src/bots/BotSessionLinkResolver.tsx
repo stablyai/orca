@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import type { BotLinkHostAnswers } from './use-bot-link-host-answers'
+import { BOT_LINK_HOST_WAIT_MS, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 import type { BotSessionLinkTarget } from './bot-link-target'
 import {
   abortWhenNotPending,
@@ -29,8 +29,11 @@ import {
   botLinkUpdateHostId,
   botLinkUpdatePress
 } from './bot-link-notice'
+import { botGroupRouteHref } from './bot-group-room-host'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
+import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { resolveBotLink } from '../../../src/shared/bots/bot-link-resolution'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 
@@ -129,6 +132,20 @@ export function BotSessionLinkResolver({
         const asked = [...computers.values()].filter(
           (computer) => !target.hostKey || computer.key === target.hostKey
         )
+        if (target.hostKey) {
+          // The shared wait ended before the pick, so a picked computer mid-reconnect gets its own.
+          await Promise.all(
+            asked
+              .map((computer) => readClients(computer.pairedHostId))
+              .filter((client): client is RpcClient => client !== null)
+              .map((client) =>
+                waitForRpcClientReconnected(client, BOT_LINK_HOST_WAIT_MS, attempt.signal)
+              )
+          )
+          if (!live || attempt.signal.aborted) {
+            return
+          }
+        }
         const found = await locateBotSessionLink(target, asked, readClients, attempt.signal)
         if (!live || attempt.signal.aborted) {
           return
@@ -212,6 +229,15 @@ export function BotSessionLinkResolver({
               paneKey: chatPaneKey(sessionId),
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})
             })
+          } else if (opened.kind === 'room' && current()) {
+            router.push(
+              botGroupRouteHref(
+                computer.pairedHostId,
+                opened.groupId,
+                computer.executionHost,
+                opened.threadId
+              )
+            )
           } else {
             unavailable(
               readClients(computer.pairedHostId)?.getState() !== 'connected'

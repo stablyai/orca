@@ -3,28 +3,34 @@
 // the item's pane has focus outside any text field; Enter in an empty field picks the recommended reply.
 // A pick-several question (`multi`) renders checkboxes and toggles rows on click or key 1–n until
 // Send/Next (or Enter in Other…) submits every checked option and any typed text as one reply.
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
+import { useQuickReplyPaneKeys } from './bot-item-quick-reply-nav'
+import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 const ROW =
   'flex min-h-[34px] w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-[19px]'
+const OPTION_SLOT = 'flex h-[19px] shrink-0 items-center'
 
-/** An open question and its rows: a tinted block on the body's edges. */
-export const BOT_ITEM_OPEN_QUESTION_BLOCK =
+/** An open question's rows: a tinted block on the body's edges, under the question. */
+const BOT_ITEM_OPEN_QUESTION_BLOCK =
   'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
 
-/** The open question's words, on the rows' key column. */
-export const BOT_ITEM_OPEN_QUESTION_TEXT = 'px-2 pt-0.5 font-semibold [&_p]:font-semibold'
+/** The open question's words, flush with the body above its rows. */
+export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-1.5 font-semibold [&_p]:font-semibold'
 
 function Key({ label }: { label: string }): React.JSX.Element {
   return (
@@ -38,7 +44,7 @@ function Key({ label }: { label: string }): React.JSX.Element {
 }
 
 /** Recommended first; the others keep the agent's order. */
-function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
+export function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
   return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
 }
 
@@ -46,6 +52,7 @@ export function BotItemQuickReplyRows({
   question,
   quickReplies,
   multi = false,
+  sendDisabled = false,
   onPick,
   multiAction = 'send',
   checked: heldChecks,
@@ -61,6 +68,8 @@ export function BotItemQuickReplyRows({
   quickReplies: readonly BotItemQuickReply[]
   /** The agent asked for several picks (`--multi`): rows toggle checkboxes until submitted together. */
   multi?: boolean
+  /** Immediate network sends are unavailable; Other… drafting and multi-select checkboxes stay enabled. */
+  sendDisabled?: boolean
   /** `edit`: Alt- or Shift-click, the reply's words into the comment box to add to first. */
   onPick: (reply: BotItemQuickReply, edit: boolean) => void
   /** Action button shown below multi-select rows; `'none'` when a parent footer already owns Send. */
@@ -68,7 +77,7 @@ export function BotItemQuickReplyRows({
   /** Controlled checked labels, when the parent owns them (e.g. footer Send in multi-question asks). */
   checked?: ReadonlySet<string>
   onCheckedChange?: (update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => void
-  onOther: (words: string) => void
+  onOther: (words: string) => boolean | void
   /** Answer in the comment box instead, which can attach files: it names this question again. The
    *  only way for a question with no replies; Shift- or Alt-Enter in Other… otherwise. */
   onAnswerInBox: (words: string) => void
@@ -88,12 +97,26 @@ export function BotItemQuickReplyRows({
   const setOther = onOtherChange ?? setOwnOther
   const ownRows = useRef<HTMLDivElement | null>(null)
   const rows = rowsRef ?? ownRows
-  const field = useRef<HTMLInputElement | null>(null)
+  const optionButtons = useRef<(HTMLButtonElement | null)[]>([])
+  const otherRow = useRef<HTMLDivElement | null>(null)
+  const field = useRef<HTMLTextAreaElement | null>(null)
+  const isMac = getShortcutPlatform() === 'darwin'
   const replies = orderedReplies(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
   const otherKey = replies.length + 1
   const canSubmitMulti = checked.size > 0 || other.trim().length > 0
+  const {
+    dictation,
+    showButton: showDictation,
+    recordSelection
+  } = useBotItemOtherDictation({
+    rowRef: otherRow,
+    fieldRef: field,
+    value: other,
+    onChange: setOther,
+    active: replies.length > 0
+  })
 
   const multiAnswer = (extra?: string): string => {
     const selected = extra && !checked.has(extra) ? new Set([...checked, extra]) : checked
@@ -111,6 +134,9 @@ export function BotItemQuickReplyRows({
 
   const pick = (reply: BotItemQuickReply): void => {
     if (!multi) {
+      if (sendDisabled) {
+        return
+      }
       onPick(reply, false)
       return
     }
@@ -126,12 +152,16 @@ export function BotItemQuickReplyRows({
   }
 
   const submitMulti = (): void => {
+    if (sendDisabled && multiAction !== 'next') {
+      return
+    }
     const answer = multiAnswer()
     if (!answer) {
       return
     }
-    clearUncontrolled()
-    onOther(answer)
+    if (onOther(answer) !== false) {
+      clearUncontrolled()
+    }
   }
 
   const sendToBox = (extra?: string): void => {
@@ -145,59 +175,29 @@ export function BotItemQuickReplyRows({
       submitMulti()
       return
     }
+    if (sendDisabled) {
+      return
+    }
     const words = other.trim()
     if (words) {
       // A controlled field is cleared by its owner once the answer is taken.
-      clearUncontrolled()
-      onOther(words)
+      if (onOther(words) !== false) {
+        clearUncontrolled()
+      }
     } else if (recommended) {
       pick(recommended)
     }
   }
 
-  const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
-    const node = rows.current
-    if (
-      !node ||
-      event.defaultPrevented ||
-      event.repeat ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.shiftKey ||
-      isImeOwnedKeyboardEvent(event) ||
-      isEditableTarget(event.target) ||
-      !/^[1-9]$/.test(event.key) ||
-      // Offline, the pane's fieldset disables every control here.
-      node.closest('fieldset')?.disabled
-    ) {
-      return
-    }
-    const index = Number(event.key) - 1
-    if (index < replies.length) {
-      event.preventDefault()
-      pick(replies[index]!)
-    } else if (index === replies.length) {
-      // Prevented, or the digit lands in the field it just focused.
-      event.preventDefault()
-      if (replies.length === 0) {
-        onAnswerInBox('')
-      } else {
-        field.current?.focus()
-      }
-    }
+  useQuickReplyPaneKeys({
+    rows,
+    optionButtons,
+    field,
+    isMac,
+    replies,
+    onPick: pick,
+    onAnswerInBox
   })
-  useEffect(() => {
-    const node = rows.current
-    // Outside an item's pane (a demo), only keys from inside the rows count.
-    const scope = node?.closest<HTMLElement>('[data-bot-item-pane]') ?? node
-    if (!scope) {
-      return
-    }
-    const listener = (event: KeyboardEvent): void => onPaneKey(event)
-    scope.addEventListener('keydown', listener)
-    return () => scope.removeEventListener('keydown', listener)
-  }, [rows])
 
   return (
     <div
@@ -205,25 +205,28 @@ export function BotItemQuickReplyRows({
       {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: otherKey }}
       role="group"
       aria-label={question}
-      className="mt-1.5 flex flex-col"
+      className={cn(BOT_ITEM_OPEN_QUESTION_BLOCK, 'flex flex-col')}
     >
       {replies.map((reply, index) => {
         const on = multi ? checked.has(reply.label) : reply.label === current
         return (
           <button
             key={reply.label}
+            ref={(el) => {
+              optionButtons.current[index] = el
+            }}
             type="button"
+            disabled={sendDisabled && !multi}
             aria-pressed={multi || current !== undefined ? on : undefined}
-            title={reply.detail ? `${reply.label}\n${reply.detail}` : reply.label}
             className={cn(
               ROW,
-              'outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+              'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
               // The suggested row takes the card's own surface, lifted off the block's tint.
               reply.recommended
                 ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
                 : multi && on
-                  ? 'bg-foreground/[0.06] hover:bg-foreground/[0.08] dark:bg-foreground/[0.08] dark:hover:bg-foreground/[0.11]'
-                  : 'hover:bg-foreground/5'
+                  ? 'bg-foreground/[0.06] hover:bg-foreground/[0.08] focus:bg-foreground/[0.08] dark:bg-foreground/[0.08] dark:hover:bg-foreground/[0.11] dark:focus:bg-foreground/[0.11]'
+                  : 'hover:bg-foreground/5 focus:bg-foreground/5'
             )}
             onClick={(event) => {
               if (event.altKey || event.shiftKey) {
@@ -237,23 +240,33 @@ export function BotItemQuickReplyRows({
               }
             }}
           >
-            <Key label={String(index + 1)} />
+            <span className={OPTION_SLOT}>
+              <Key label={String(index + 1)} />
+            </span>
             {multi ? (
-              <span
-                aria-hidden
-                className={cn(
-                  'flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border',
-                  on
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-muted-foreground/45 bg-background dark:border-muted-foreground/60'
-                )}
-              >
-                {on ? <Check className="size-2.5" strokeWidth={3} /> : null}
+              <span aria-hidden className={OPTION_SLOT}>
+                <span
+                  className={cn(
+                    'flex size-3.5 items-center justify-center rounded-[4px] border',
+                    on
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-muted-foreground/45 bg-background dark:border-muted-foreground/60'
+                  )}
+                >
+                  {on ? <Check className="size-2.5" strokeWidth={3} /> : null}
+                </span>
               </span>
             ) : null}
-            <span className="min-w-0 flex-1 truncate text-foreground">{reply.label}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-foreground">{reply.label}</span>
+              {reply.detail ? (
+                <span className="block break-words text-xs text-muted-foreground">
+                  {reply.detail}
+                </span>
+              ) : null}
+            </span>
             {reply.recommended ? (
-              <span title={suggested} className="flex flex-none">
+              <span title={suggested} className={OPTION_SLOT}>
                 <Star
                   role="img"
                   aria-label={suggested}
@@ -262,7 +275,9 @@ export function BotItemQuickReplyRows({
               </span>
             ) : null}
             {!multi && on ? (
-              <Check aria-hidden className="size-3.5 shrink-0 text-theme-accent" />
+              <span aria-hidden className={OPTION_SLOT}>
+                <Check className="size-3.5 text-theme-accent" />
+              </span>
             ) : null}
           </button>
         )
@@ -286,17 +301,28 @@ export function BotItemQuickReplyRows({
         <>
           {/* Clicking anywhere on the row types into it, as on a field. */}
           <div
-            className={cn(ROW, 'cursor-text focus-within:bg-foreground/5 hover:bg-foreground/5')}
+            ref={otherRow}
+            className={cn(
+              ROW,
+              'cursor-text items-start py-[7.5px] focus-within:bg-foreground/5 focus-within:ring-2 focus-within:ring-ring/50 hover:bg-foreground/5'
+            )}
             onPointerDown={(event) => {
-              if (event.target !== field.current) {
+              if (
+                event.target !== field.current &&
+                !(event.target instanceof Element && event.target.closest('button'))
+              ) {
                 event.preventDefault()
-                field.current?.focus()
+                focusAtEnd(field.current)
               }
             }}
           >
-            <Key label={String(otherKey)} />
-            <input
+            <span className={OPTION_SLOT}>
+              <Key label={String(otherKey)} />
+            </span>
+            <ImeTextarea
               ref={field}
+              rows={1}
+              dir="auto"
               value={other}
               aria-label={t('bots.items.ask.otherLabel', 'Other answer')}
               title={t(
@@ -304,8 +330,26 @@ export function BotItemQuickReplyRows({
                 'Shift+Enter answers in the comment box, to attach files'
               )}
               placeholder={t('bots.items.ask.other', 'Other…')}
-              className="h-[34px] min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
-              onChange={(event) => setOther(event.target.value)}
+              className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
+              onSelect={(event) => recordSelection(event.currentTarget)}
+              onChange={(event) => {
+                const input = event.currentTarget
+                const next = input.value.replace(/[\r\n\u2028\u2029]/g, ' ')
+                if (next !== input.value) {
+                  const caret = input.selectionEnd
+                  input.value = next
+                  input.setSelectionRange(caret, caret)
+                }
+                recordSelection(input, next)
+                setOther(next)
+                if (
+                  event.nativeEvent instanceof InputEvent &&
+                  event.nativeEvent.inputType === 'insertFromPaste' &&
+                  input.selectionEnd === next.length
+                ) {
+                  input.scrollTop = input.scrollHeight
+                }
+              }}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
                   return
@@ -314,20 +358,36 @@ export function BotItemQuickReplyRows({
                 if (event.shiftKey || event.altKey) {
                   // The words go after the box's own draft, which stays.
                   sendToBox()
-                } else {
+                } else if (!event.repeat) {
                   sendOther()
                 }
               }}
             />
+            {showDictation ? (
+              <span className={OPTION_SLOT}>
+                <NativeChatDictationButton
+                  compact
+                  disabled={dictation.dictationDisabled}
+                  isDictating={dictation.isDictating}
+                  isHoldMode={dictation.isDictationHoldMode}
+                  onToggle={dictation.toggleDictation}
+                  onHoldStart={dictation.startHoldDictation}
+                  onHoldEnd={dictation.stopHoldDictation}
+                />
+              </span>
+            ) : null}
             {!multi && other.trim() ? (
-              <button
-                type="button"
-                aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-                className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                onClick={sendOther}
-              >
-                <Key label="↵" />
-              </button>
+              <span className={OPTION_SLOT}>
+                <button
+                  type="button"
+                  disabled={sendDisabled}
+                  aria-label={t('bots.items.ask.sendOther', 'Send answer')}
+                  className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+                  onClick={sendOther}
+                >
+                  <Key label="↵" />
+                </button>
+              </span>
             ) : null}
           </div>
           {multi && multiAction !== 'none' ? (
@@ -337,7 +397,7 @@ export function BotItemQuickReplyRows({
                 size="sm"
                 variant={multiAction === 'next' ? 'outline' : 'default'}
                 className="shrink-0"
-                disabled={!canSubmitMulti}
+                disabled={!canSubmitMulti || (multiAction === 'send' && sendDisabled)}
                 onClick={submitMulti}
               >
                 {multiAction === 'next'

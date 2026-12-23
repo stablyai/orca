@@ -23,11 +23,11 @@ import {
   AcpSignInPromptError
 } from '../transport/acp-errors'
 import { resolveAcpPeerOptions, type AcpPeerOptions } from '../transport/acp-peer-limits'
-import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
+import { AcpSessionRuntime, type AcpSessionCallOptions } from '../protocol/acp-session-runtime'
 import { redactString, redactTextTail } from '../../../shared/observability/redactor'
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
-import { keptAcpSession, type AcpKeptSession, type AcpRelayedProcess } from './acp-kept-session'
-import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import { keptAcpSession, type AcpKeptSession } from './acp-kept-session'
+import type { AcpRelayedProcess } from './acp-kept-agent'
 
 export type AcpSignInWatch = {
   /** Returns a valid link, null for a malformed sign-in line, or undefined for other output. */
@@ -174,7 +174,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       }
     }
     this.managed = managed
-    this.kept = keptAcpSession(options.relayed, this.peer.calls, this.handleNotification.bind(this))
+    this.kept = keptAcpSession(options, this.peer.calls, this.handleNotification.bind(this))
     this.relayTurns = options.relayed?.turns
     this.lifecycle = lifecycle
     this.diagnoseLifecycle = diagnose
@@ -236,20 +236,19 @@ export class AcpAgentConnection extends AcpSessionRuntime {
     })
   }
 
-  override initialize(): Promise<InitializeResponse> {
-    return this.kept?.initialize() ?? super.initialize()
-  }
+  override initialize = () => this.kept?.initialize() ?? super.initialize()
 
   protected override call<T>(
     method: string,
     params: unknown,
     schema: z.ZodType<T>,
     received?: (response: T) => void,
-    timeoutMs: number | null = null
+    timeoutMs: number | null = null,
+    options?: AcpSessionCallOptions
   ): Promise<T> {
     const send = (onId?: (id: number) => void): Promise<T> =>
       this.kept?.answerStart(method, params, schema, received) ??
-      super.call(method, params, schema, received, timeoutMs, onId)
+      super.call(method, params, schema, received, timeoutMs, onId ? { ...options, onId } : options)
     return method === 'session/prompt' && this.relayTurns ? this.relayTurns.track(send) : send()
   }
 

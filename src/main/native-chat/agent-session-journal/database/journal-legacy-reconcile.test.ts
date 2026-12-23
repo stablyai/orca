@@ -1,5 +1,4 @@
 import { reconcileJournalLegacySource } from './journal-legacy-reconcile'
-import { applyJournalWriterEffect } from '../journal-writer-effects'
 import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -493,7 +492,7 @@ it('leaves a copy whose history failed to convert to an open, not to every idle 
     .map((row) => String(row.session_id))
   const idle = () => {
     const page = readJournalSqlDatabase(db, { kind: 'sessions', after: null })
-    return page.kind === 'sessions' ? page.sessionIds : []
+    return page.kind === 'sessions' ? page.sessions.map(({ sessionId }) => sessionId) : []
   }
   expect(idle()).toContain(copy)
 
@@ -562,20 +561,6 @@ it.each(['ABORT', 'ROLLBACK'] as const)(
         )
       )
     ).toMatchObject({ error: 'upload unavailable' })
-    runJournalTransaction(kept.db, () =>
-      applyJournalWriterEffect(kept.db, root, {
-        kind: 'sweep',
-        operation: {
-          kind: 'prune',
-          pairs: [{ uploadId: 'upload-retained', sessionId: 'rejected' }]
-        }
-      })
-    )
-    expect(
-      kept.db
-        .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?')
-        .get('upload-retained')
-    ).toBeDefined()
     kept.db.exec('DROP TRIGGER refuse_claim')
     await kept.close()
     olderOrcaChat(original, 'later', [rows[0], turn('later-turn', 2)])

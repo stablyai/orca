@@ -13,8 +13,10 @@ import {
   type ConnectorSource
 } from './connectors/external-conversation-link'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
-import { fenceQuotedText } from './quoted-text-fence'
+import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
+import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
+import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
   direct_message: 'direct message',
@@ -34,22 +36,13 @@ const MAX_NAME_LENGTH = 64
 const APP_ROLE = ', another app your owner lets ask you (not a person, not your owner)'
 // Source-assigned ids only: a value with anything else is left out rather than escaped.
 const SOURCE_ID = /^[A-Za-z0-9._/#-]+$/
+const DISCORD_USER_ID = /^\d{17,19}$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
 const sourceId = (id: string): string | null => (SOURCE_ID.test(id) ? id : null)
 
-// A name keeps letters, digits and a few separators, so it can't end the line or bracket a role.
-function shownName(name: string | undefined): string | null {
-  const shown = name
-    ?.normalize('NFKC')
-    .replace(/[^\p{L}\p{M}\p{N} .'_-]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_NAME_LENGTH)
-    .trim()
-  return shown ? shown : null
-}
+const shownName = shownConnectorName
 
 function placeText(source: ConnectorSource, { kind, id }: ConnectorAsker['place']): string {
   const shown = kind === 'direct_message' ? null : sourceId(id)
@@ -72,9 +65,8 @@ function shownPersonName(name: string | undefined): string | null {
     return shownName(name)
   }
   const label = `(${standing[1]})`
-  const base = shownName(name.slice(0, standing.index))
-    ?.slice(0, MAX_NAME_LENGTH - label.length - 1)
-    .trim()
+  const shown = shownName(name.slice(0, standing.index))
+  const base = shown && sliceAtCodeUnitLimit(shown, MAX_NAME_LENGTH - label.length - 1).trim()
   return base ? `${base} ${label}` : label
 }
 
@@ -83,12 +75,16 @@ function personText(
   person: { userId: string; name?: string | undefined }
 ): string {
   const name = shownPersonName(person.name)
-  if (source === 'slack') {
+  if (source === 'slack' || (source === 'lark' && person.userId.startsWith('ou_'))) {
     const id = sourceId(person.userId)
     if (id === null) {
       return name ?? 'someone'
     }
-    return name === null ? `<@${id}>` : `<@${id}|${name}>`
+    return name === null || (source === 'lark' && name === id) ? `<@${id}>` : `<@${id}|${name}>`
+  }
+  // Discord's tag takes no label.
+  if (source === 'discord' && DISCORD_USER_ID.test(person.userId)) {
+    return name === null ? `<@${person.userId}>` : `${name} (<@${person.userId}>)`
   }
   // A GitHub name is the login.
   return name === null ? 'someone' : source === 'github' ? `@${name}` : name
@@ -138,13 +134,16 @@ function contextPart(
     case 'no_access':
       return `[Orca: from ${personText(source, item)}, who does not have access ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'issue':
-      return `[Orca: the issue as written ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+    case 'forwarded':
+      return `[Orca: ${item.kind === 'issue' ? 'the issue as written' : 'forwarded messages'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'unreadable':
       return '[Orca: the earlier messages in this thread couldn’t be read]'
-    case 'bot': {
-      const name = shownName(item.name)
-      return `[Orca: posted in the thread by ${name === null ? 'a bot' : `the bot ${name}`} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+    case 'quoted': {
+      const author = shownName(item.name) ?? (item.noAccess ? 'someone' : null)
+      return `[Orca: the message being replied to${author ? `, from ${author}` : ''}${item.noAccess ? ', who does not have access' : ''} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     }
+    case 'bot':
+      return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
       const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
@@ -154,23 +153,10 @@ function contextPart(
 
 // What may go on an Orca line from a bare mention's request: anything else is left out, never escaped.
 const SLACK_MESSAGE_REF = /^slack:[A-Z0-9]+:[A-Z0-9]+:\d+\.\d+:\d+\.\d+$/
-const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/
-const FILE_TYPE = /^[a-z0-9.+-]{1,64}\/[a-z0-9.+-]{1,64}$/i
 
 // A part of the request Orca doesn't carry: the bot asks for it rather than guessing.
 const notShown = (what: string) =>
   `[Orca: part of their request isn't shown here (${what}); ask them for it before acting on that part]`
-
-type EarlierOwnFile = NonNullable<ConnectorEarlierOwn['messages'][number]['files']>[number]
-
-function earlierOwnFile(file: EarlierOwnFile, ref: string | null): string {
-  if (ref === null || !FILE_ID.test(file.id)) {
-    return notShown('a file in it')
-  }
-  const name = shownName(file.name) ?? 'a file'
-  const type = file.type && FILE_TYPE.test(file.type) ? `, ${file.type}` : ''
-  return `[Orca: file ${file.id}: ${name}${type}; \`orca slack read ${ref} --download ${file.id}\` saves it]`
-}
 
 // A bare mention's request: the asker's own messages before it, each fenced under its own Orca line.
 function earlierOwnParts(earlier: ConnectorEarlierOwn): string[] {
@@ -184,7 +170,12 @@ function earlierOwnParts(earlier: ConnectorEarlierOwn): string[] {
       return [
         `[Orca: their own earlier message in this thread, ${new Date(message.at).toISOString()}, part of their request]`,
         fenceQuotedText(message.text),
-        ...(message.files ?? []).map((file) => earlierOwnFile(file, ref)),
+        ...(message.files ?? []).map((file) =>
+          formatConnectorFileLine(file, ref, 'slack', {
+            prefix: 'Orca: ',
+            fallback: notShown('a file in it')
+          })
+        ),
         ...(message.filesMore ? [notShown('more files in it')] : []),
         ...(message.shared ? [notShown('a message they shared in it')] : []),
         ...(message.cut ? [notShown('the rest of this message')] : [])
@@ -197,6 +188,10 @@ function earlierOwnParts(earlier: ConnectorEarlierOwn): string[] {
 // pages at most rather than paging back to the first post.
 const THREAD_READ_LIMIT = 100
 const THREAD_READS = 3
+
+export function isThreadPost(item: ConnectorContextItem): boolean {
+  return item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
+}
 
 /** Orca's note on a chat's first message when it was a reply partway through a Slack thread: where
  *  the thread is, and a bounded way to read it. What the cloud read of the thread can be partial or
@@ -212,10 +207,7 @@ export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsk
   if (asker.context.some((item) => item.kind === 'more')) {
     return `For the rest of the thread, add --limit ${THREAD_READ_LIMIT} to the read named above. ${bound}`
   }
-  const given = asker.context.some(
-    (item) => item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
-  )
-  return given
+  return asker.context.some(isThreadPost)
     ? `They wrote this in a thread. What's above is what Orca read of it, and it can leave posts out. If you need more of it, use ${read}. ${bound}`
     : `They wrote this in a thread, and nothing of the thread before it reached you. Read it before you act, with ${read}. ${bound}`
 }
@@ -269,33 +261,37 @@ export function connectorPlainMessages(
   return note ? `${text}\n\n${note}` : text
 }
 
+/** The prompt, and the spans of it that quote what wasn't the owner's own request: the thread
+ *  around it, and the words of anyone else (another app's, or another bot's for them). */
 export function connectorAskerPrompt(
   source: ConnectorSource,
   asker: ConnectorAsker,
   note?: string,
   // When it was sent, and the same person's later messages that waited with it: one turn reads all.
   timing: { sent?: ConnectorMessageTiming; later?: readonly ConnectorLaterMessage[] } = {}
-): string {
+): { text: string; quoted: [number, number][] } {
   const later = timing.later ?? []
-  const together = later.length > 0
+  // Only the owner's own words may run a command they named, never an app's or a bot's for them.
+  const own = (from: ConnectorAsker) => from.role === 'owner' && !from.app && !from.via
   const message = (from: ConnectorAsker, sent: ConnectorMessageTiming | undefined) =>
-    [connectorSentLine(sent, together), MESSAGE_LABEL, fenceQuotedText(from.text)].filter(
-      (part): part is string => part !== null
+    [connectorSentLine(sent, later.length > 0), MESSAGE_LABEL, fenceQuotedText(from.text)].flatMap(
+      (part) => (part === null ? [] : [[part, !own(from)] as const])
     )
-  const prompt = [
-    connectorAskerHeader(source, asker),
-    NOTE,
-    ...asker.context.map((item) => contextPart(source, asker, item)),
-    ...(asker.earlierOwn ? earlierOwnParts(asker.earlierOwn) : []),
+  const context = (from: ConnectorAsker) =>
+    from.context.map((item) => [contextPart(source, from, item), true] as const)
+  const earlier = asker.earlierOwn ? earlierOwnParts(asker.earlierOwn) : []
+  const prompt = joinQuotedParts([
+    [connectorAskerHeader(source, asker), false],
+    [NOTE, false],
+    ...context(asker),
+    ...earlier.map((part) => [part, !own(asker)] as const),
     ...message(asker, timing.sent),
     ...later.flatMap(({ asker: from, sent }) =>
-      from
-        ? [...from.context.map((item) => contextPart(source, from, item)), ...message(from, sent)]
-        : []
+      from ? [...context(from), ...message(from, sent)] : []
     )
-  ].join('\n')
+  ])
   const notes = [asker.note, note].filter(Boolean).join('\n\n')
-  return notes ? `${prompt}\n\n${notes}` : prompt
+  return notes ? { ...prompt, text: `${prompt.text}\n\n${notes}` } : prompt
 }
 
 /** The asker's own words in a prompt connectorAskerPrompt built, read forward so no fenced text can

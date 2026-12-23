@@ -3,6 +3,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
+import { NativeChatComposerTabStrip } from './controls/NativeChatComposerTabStrip'
 import { workerDockFixturePane } from '../tools/tasks/dock/worker-dock-pane-fixture'
 import {
   FindBar,
@@ -36,7 +37,9 @@ type Scene = {
   prompt?: 'approval' | 'folded'
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
-  /** A live Codex voice call's strip, above the composer's own tab strips. */
+  /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
+  trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  /** A live Codex voice call's row, first in the tray stack. */
   voice?: boolean
 }
 
@@ -48,6 +51,24 @@ const liveVoiceCall: CodexVoiceCallState = {
   unavailableVoice: null,
   failure: null
 }
+
+const voiceRow = (
+  <NativeChatCodexVoiceStrip
+    call={liveVoiceCall}
+    awaitingInput={null}
+    onMute={() => {}}
+    onEnd={() => {}}
+    onDismiss={() => {}}
+  />
+)
+
+const mcpRow = (
+  <NativeChatComposerTabStrip layout="row" data-native-chat-mcp-tray="">
+    <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+      MCP servers <span className="font-normal text-muted-foreground">· 2 connected</span>
+    </span>
+  </NativeChatComposerTabStrip>
+)
 
 const limitHit: UsageLimitFixtureState = {
   agent: 'Codex',
@@ -161,9 +182,14 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
+    trayRows,
     voice = false
   }: Scene
 ) {
+  const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
+  const showGoal = trayRows ? Boolean(trayRows.goal) : !bare
+  const showMcp = trayRows ? Boolean(trayRows.mcp) : false
+  const showQueue = trayRows ? Boolean(trayRows.queue) : !bare
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
@@ -177,29 +203,29 @@ function scene(
             >
               {workerDockFixturePane(
                 bare ? null : <Tray open={open} rows={running} />,
-                question || prompt ? 'both' : bare ? undefined : 'queue',
+                question || prompt
+                  ? showQueue
+                    ? 'both'
+                    : 'question'
+                  : showQueue
+                    ? 'queue'
+                    : undefined,
                 {
-                  goal: bare ? undefined : goal,
+                  goal:
+                    voice || showGoal ? (
+                      <>
+                        {voice ? voiceRow : null}
+                        {showGoal ? goal : null}
+                      </>
+                    ) : undefined,
+                  mcp: showMcp ? mcpRow : undefined,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
                   queued: 2,
-                  tasks: !bare,
+                  tasks: showTasks,
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: (
-                    <>
-                      {voice ? (
-                        <NativeChatCodexVoiceStrip
-                          call={liveVoiceCall}
-                          awaitingInput={null}
-                          onMute={() => {}}
-                          onEnd={() => {}}
-                          onDismiss={() => {}}
-                        />
-                      ) : null}
-                      <RealComposer />
-                    </>
-                  ),
+                  composer: <RealComposer />,
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -255,6 +281,26 @@ export const zhQuestion390 = scene(390, { question: true, usage: back, zh: true 
 export const zhHantLimit320 = scene(320, { usage: limitHit, zh: 'zh-Hant' })
 export const backScheduled390 = scene(390, { usage: backScheduled })
 export const unknownScheduled390 = scene(390, { usage: noResetScheduled })
+export const trayOneRow390 = scene(390, {
+  usage: back,
+  stopped: false,
+  trayRows: { tasks: true }
+})
+export const trayTwoRows390 = scene(390, {
+  usage: back,
+  stopped: false,
+  trayRows: { tasks: true, queue: true }
+})
+export const trayFourRows390 = scene(390, {
+  usage: back,
+  stopped: false,
+  trayRows: { tasks: true, goal: true, mcp: true, queue: true }
+})
+export const trayFourRows720 = scene(720, {
+  usage: back,
+  stopped: false,
+  trayRows: { tasks: true, goal: true, mcp: true, queue: true }
+})
 export const voice320 = scene(320, { voice: true, usage: back })
 export const voice390 = scene(390, { voice: true, usage: back })
 export const voice720 = scene(720, { voice: true, usage: back })

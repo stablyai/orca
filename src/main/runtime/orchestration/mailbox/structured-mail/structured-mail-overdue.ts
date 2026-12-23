@@ -1,3 +1,4 @@
+import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
 
@@ -8,9 +9,12 @@ import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orches
 export class StructuredMailOverdue {
   /** Per mailbox: each send's key and when this runtime first saw it overdue-able. */
   private readonly since = new Map<string, Map<string, number>>()
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly timers = new Map<string, () => void>()
 
-  constructor(private readonly recheck: (mailboxHandle: string) => void) {}
+  constructor(
+    private readonly recheck: (mailboxHandle: string) => void,
+    private readonly getDb?: MailDatabaseOwner
+  ) {}
 
   /** Whether this waiting send is overdue now; a send not yet overdue is checked again when it would be.
    *  Timed per attempt and per journal epoch: a newer attempt, or the same one read in a newer epoch,
@@ -51,10 +55,37 @@ export class StructuredMailOverdue {
     }
   }
 
+  /** Settlement hooks bound to one mailbox, reading each chat's idle status at most once per pass. */
+  forMailbox(
+    mailboxHandle: string,
+    host: {
+      mailHeld?: (sessionId: string, mailboxHandle?: string) => boolean
+      idle?: (sessionId: string) => Promise<boolean>
+    }
+  ) {
+    const idle = new Map<string, Promise<boolean>>()
+    const idleOnce = (sessionId: string): Promise<boolean> => {
+      let read = idle.get(sessionId)
+      if (!read) {
+        read = Promise.resolve(
+          !host.mailHeld?.(sessionId, mailboxHandle) &&
+            (host.idle?.(sessionId).catch(() => false) ?? false)
+        )
+        idle.set(sessionId, read)
+      }
+      return read
+    }
+    return {
+      check: async (row: StructuredMailSendRow, epoch: string) =>
+        this.overdue(row, epoch, await idleOnce(row.session_id)),
+      waiting: (rows: readonly StructuredMailSendRow[]) => this.keepOnly(mailboxHandle, rows)
+    }
+  }
+
   /** Nothing of the mailbox is left in any chat. */
   forget(mailboxHandle: string): void {
     this.since.delete(mailboxHandle)
-    clearTimeout(this.timers.get(mailboxHandle))
+    this.timers.get(mailboxHandle)?.()
     this.timers.delete(mailboxHandle)
   }
 
@@ -62,12 +93,20 @@ export class StructuredMailOverdue {
     if (this.timers.has(mailboxHandle)) {
       return
     }
-    const timer = setTimeout(() => {
-      this.timers.delete(mailboxHandle)
-      this.recheck(mailboxHandle)
-    }, ms)
-    timer.unref?.()
-    this.timers.set(mailboxHandle, timer)
+    const cancel = scheduleMailRecheck(
+      ms,
+      () => {
+        this.timers.delete(mailboxHandle)
+        this.recheck(mailboxHandle)
+      },
+      () => this.forget(mailboxHandle),
+      this.getDb
+    )
+    if (cancel) {
+      this.timers.set(mailboxHandle, cancel)
+    } else {
+      this.forget(mailboxHandle)
+    }
   }
 }
 

@@ -57,6 +57,24 @@ export function buildPreviewAppearanceOptions(
   }
 }
 
+/** The live appearance options plus theme and contrast: what an open preview takes when appearance changes. */
+export function buildPreviewLiveAppearanceOptions(
+  settings: GlobalSettings | null,
+  macOptionIsMeta: boolean,
+  theme: ITheme | null,
+  appearance: Pick<EffectiveTerminalAppearance, 'mode' | 'forcedColors'>
+): Partial<ITerminalOptions> {
+  return {
+    ...buildPreviewAppearanceOptions(settings, macOptionIsMeta, appearance.forcedColors),
+    theme: theme ?? undefined,
+    minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
+      appearance,
+      theme?.background,
+      settings?.terminalMinimumContrastRatio
+    )
+  }
+}
+
 // Why: local ConPTY CLIs read the advertisement but can't decode CSI-u (#2434); mirror the pane's withhold.
 export function previewAdvertisesKittyKeyboard(
   terminalInput: DashboardCardTerminalInput | null
@@ -85,20 +103,15 @@ export function buildPreviewTerminalOptions(args: {
   }
   return {
     ...buildDefaultTerminalOptions(),
-    ...buildPreviewAppearanceOptions(
+    ...buildPreviewLiveAppearanceOptions(
       args.settings,
       args.macOptionIsMeta,
-      args.appearance.forcedColors
+      args.theme,
+      args.appearance
     ),
     ...hostCompatibility,
     cols: args.cols,
     rows: args.rows,
-    scrollback: args.scrollback,
-    theme: args.theme ?? undefined,
-    minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
-      args.appearance,
-      args.theme?.background,
-      args.settings?.terminalMinimumContrastRatio
-    )
+    scrollback: args.scrollback
   }
 }

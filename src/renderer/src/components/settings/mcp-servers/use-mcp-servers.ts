@@ -4,11 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolProblem } from '../../../../../shared/bot-tools'
 import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
-import { newMcpProblemsRequestId } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
-  cancelMcpServerProblems,
   discoverMcpServers,
   readMcpServerList,
   readMcpServerProblems,
@@ -79,22 +78,21 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
   const [checkingProblems, setCheckingProblems] = useState(false)
   // Only the newest read lands: a slow one must not overwrite a later change.
   const generation = useRef(0)
-  const problemsRequestRef = useRef<{ host: RuntimeClientTarget; requestId: string } | null>(null)
+  const problemsRequestRef = useRef<AbortController | null>(null)
   const mountedRef = useRef(true)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      // A check the page started itself (a server's connection check) lets go with the page too.
+      problemsRequestRef.current?.abort()
     }
   }, [])
 
   const cancelActiveProblemsCheck = useCallback(() => {
-    const active = problemsRequestRef.current
-    if (active) {
-      problemsRequestRef.current = null
-      cancelMcpServerProblems(active.host, active.requestId)
-    }
+    problemsRequestRef.current?.abort()
+    problemsRequestRef.current = null
   }, [])
 
   const readList = useCallback((): Promise<boolean> => {
@@ -138,15 +136,15 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
   const checkProblems = useCallback(
     async (ids?: readonly string[]): Promise<Record<string, BotToolProblem> | null> => {
       cancelActiveProblemsCheck()
-      const requestId = newMcpProblemsRequestId()
-      problemsRequestRef.current = { host, requestId }
+      const request = new AbortController()
+      problemsRequestRef.current = request
       setCheckingProblems(true)
       return readMcpServerProblems(host, {
         ...(ids ? { ids } : {}),
-        requestId
+        signal: request.signal
       })
         .then((found) => {
-          if (mountedRef.current && problemsRequestRef.current?.requestId === requestId) {
+          if (mountedRef.current && problemsRequestRef.current === request) {
             problemsRequestRef.current = null
             setState((prev) => {
               const base = prev.hostId === hostId ? prev : emptyState(hostId)
@@ -172,7 +170,7 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
           return null
         })
         .finally(() => {
-          if (mountedRef.current && problemsRequestRef.current?.requestId === requestId) {
+          if (mountedRef.current && problemsRequestRef.current === request) {
             problemsRequestRef.current = null
           }
           if (mountedRef.current && problemsRequestRef.current === null) {
@@ -204,8 +202,16 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
   useEffect(() => {
     setState(emptyState(hostId))
     reload()
-    return onMcpServersChanged(reload, hostId)
-  }, [hostId, reload])
+    const stopChanged = onMcpServersChanged(reload, hostId)
+    if (host.kind !== 'environment') {
+      return stopChanged
+    }
+    const stopContact = subscribeRuntimeHostContactRegained(host.environmentId, reload)
+    return () => {
+      stopChanged()
+      stopContact()
+    }
+  }, [host, hostId, reload])
 
   useEffect(() => {
     if (!withChecks) {

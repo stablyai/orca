@@ -226,7 +226,7 @@ export function MobileWebhookSetupCard({
           {pending || !hook ? null : (
             <MobileNativeChatNoticePill
               label={t('chat.botCards.webhookSetup.keyAndSecret', 'Key and signing secret')}
-              Icon={open ? ChevronDown : ChevronRight}
+              TrailingIcon={open ? ChevronDown : ChevronRight}
               onPress={() => setOpen((value) => !value)}
             />
           )}

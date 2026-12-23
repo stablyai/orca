@@ -48,7 +48,7 @@ export async function waitForAgentSend(
   if (ctx.signal?.aborted) {
     return { requestId, status: 'unproven', reason: 'unread' }
   }
-  const db = ctx.runtime.getExistingOrchestrationDb()
+  const db = ctx.runtime.getExistingOrchestrationDbForReceipts()
   if (!db) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }

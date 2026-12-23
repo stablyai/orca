@@ -1,5 +1,11 @@
+import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+
+import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
+import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
-import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
+import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/provider-relay-pooled-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
@@ -7,6 +13,7 @@ import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/n
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   assertStructuredAgentResolutionCurrent,
+  resolutionSignal,
   resolveAgainAfterRefreshOnMissingProgram,
   type StructuredAgentCommand,
   type StructuredAgentResolutionOperation
@@ -20,23 +27,31 @@ import {
 // follows the selection, as Claude chats do.
 
 import {
-  agentSessionAccountHome,
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  resolvePreparedAccount,
+  wantedCodexTarget,
+  type CodexPreparedLaunchAccount
+} from './codex-structured-launch-account'
+export {
+  classifyPreparedCodexLaunchAccount,
+  codexRunAccount,
+  type CodexPreparedLaunchAccount
+} from './codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { resolveCodexCommand } from '../../../codex-cli/command'
-import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
+import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
-import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
+import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
@@ -47,6 +62,7 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -54,14 +70,19 @@ export type CodexStructuredLaunchPartDeps = {
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
-  ) => Promise<AgentSessionAccountHome | null>
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome,
+    targetAccount?: TargetAccount
+  ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
   resolveCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
-  }) => StructuredAgentCommand
+    signal?: AbortSignal
+  }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
   sharedServers?: () => boolean
+  /** This host's opt-in to Codex async compaction, read at each thread start/resume. */
+  backgroundCompaction?: () => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -93,7 +114,7 @@ export function resolveCodexStructuredInvocation(
     {
       env: ({ environment }) => environment,
       cwd: deps.resolveWorkingDirectory,
-      signal: deps.signal
+      signal: resolutionSignal(deps.signal, deps.operation)
     },
     deps.operation
   )
@@ -102,37 +123,44 @@ export function resolveCodexStructuredInvocation(
 async function readCodexStructuredInvocation(
   deps: CodexStructuredInvocationDeps
 ): Promise<CodexStructuredInvocation> {
+  const signal = resolutionSignal(deps.signal, deps.operation)
   assertStructuredAgentResolutionCurrent(deps.operation)
   const environment = await waitForPromiseWithSignal(
     Promise.resolve(deps.resolveEnvironment?.()),
-    deps.signal
+    signal
   )
   assertStructuredAgentResolutionCurrent(deps.operation)
   const cwd = await waitForPromiseWithSignal(
     Promise.resolve(deps.resolveWorkingDirectory?.()),
-    deps.signal
+    signal
   )
   assertStructuredAgentResolutionCurrent(deps.operation)
-  deps.signal?.throwIfAborted()
-  const pathEnv = pathEnvRelativeTo(environment?.PATH ?? environment?.Path, cwd ?? process.cwd())
+  signal?.throwIfAborted()
+  const pathEnv = pathEnvRelativeTo(
+    readWindowsDiscoveryPath(environment) ?? environment?.PATH ?? environment?.Path,
+    cwd ?? process.cwd()
+  )
   const homePath = environment?.HOME ?? environment?.USERPROFILE
   const options = {
     pathEnv,
-    ...(homePath ? { homePath } : {})
+    ...(homePath ? { homePath } : {}),
+    ...(signal ? { signal } : {})
   }
   const invocation = deps.resolveCommand
-    ? deps.resolveCommand(options)
-    : { command: resolveCodexCommand(options), prefixArgs: [] }
+    ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
+    : { command: await resolveCodexCommandAsync(options), prefixArgs: [] }
   return { ...invocation, environment }
 }
 
-/** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexLaunchedAccountHome(launch: Pick<CodexStructuredLaunch, 'codexHome'>): {
-  accountHome?: AgentSessionAccountHome
-} {
-  return launch.codexHome
-    ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
-    : {}
+export function withLaunchModel(
+  resolved: CodexStructuredLaunch,
+  options: Readonly<Record<string, string>> | undefined
+): CodexStructuredLaunch {
+  if (options === undefined) {
+    return resolved
+  }
+  const { model: _savedNextModel, ...settings } = resolved
+  return { ...settings, ...(options.model ? { model: options.model } : {}) }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */
@@ -149,6 +177,9 @@ export function codexStructuredLaunchPart(
       resolveEnvironment: basis.environment
     })
     const environment = await basis.environment()
+    if (basis.targetAccount) {
+      await checkNamedEnvironment(basis, environment)
+    }
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
@@ -156,16 +187,40 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const selectedHome = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
-    const accountHome = selectedHome
-      ? requireLegacyAgentSessionAccountHome(selectedHome)
-      : recordHome
-    if (
-      resumeThreadId &&
-      selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    ) {
+    const selection = await deps.prepareLaunchAccountHome?.(
+      record,
+      launchDirectory,
+      basis.accountFence,
+      wantedCodexTarget(basis)
+    )
+    const prepared = await resolvePreparedAccount(basis, selection, environment)
+    const { accountHome, codexHome, launchAccount, checkNamed } = prepared
+    const current = () =>
+      basis.start?.current() !== false && basis.targetAccount?.current() !== false
+    const placed = codexPooledRunOf(record.sessionId)
+    const kept =
+      placed !== null &&
+      (basis.start
+        ? await sharedCodexServerPool().preparePlacedRun(
+            record.sessionId,
+            { launchAccount, launch: { env: { CODEX_HOME: codexHome } } },
+            basis.start,
+            resumeThreadId
+          )
+        : true)
+    if (!current()) {
+      throw new Error('Codex launch superseded')
+    }
+    const moving = !agentSessionAccountHomesEqual(accountHome, recordHome)
+    if (!kept && !basis.start?.passive && resumeThreadId && moving) {
+      if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
+        throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
+      }
+      if (!current()) {
+        throw new Error('Codex launch superseded')
+      }
       await moveCodexThreadIntoAccountHome({
+        checkNamed,
         threadId: resumeThreadId,
         fromHome: recordHome.path,
         toHome: accountHome.path
@@ -175,20 +230,16 @@ export function codexStructuredLaunchPart(
     const developerInstructions = await basis.instructions(
       linkedSkillsSection(linkedSkills.projects, [])
     )
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(
-      !configuredProgram &&
-        process.platform !== 'win32' &&
-        codexPooledRunOf(record.sessionId) === null
-    )
+    const offered = await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
-      ...(await (
-        await import('../../../bots/bot-tools-codex')
-      ).readCodexInheritedToolNames(codexHome)),
-      ...(await agentOwnMcpServerNames('codex', environment, launchDirectory)),
+      ...(await agentOwnMcpServerNames(
+        'codex',
+        { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
+        launchDirectory
+      )),
       ...codexArgsMcpServerNames(args)
     ])
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
@@ -200,20 +251,26 @@ export function codexStructuredLaunchPart(
       : tools.servers.length > 0
         ? await import('../../../bots/bot-tools-codex').then(
             async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
-              codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
+              codexBotToolsThreadConfig(
+                tools,
+                await readCodexStdioToolNames(codexHome),
+                record.sessionId
+              )
           )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
     // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
+    // Ephemeral read-only threads are never saved to disk, so a cold retry always replaces them.
     const supersedeIfUnsaved =
       resumeThreadId !== null &&
       head?.origin === 'created' &&
-      (await nothingExchangedOn(
-        deps.savedSession,
-        record.sessionId,
-        resumeThreadId,
-        head.mintedAtFence
-      ))
+      (basis.readOnly !== null ||
+        (await nothingExchangedOn(
+          deps.savedSession,
+          record.sessionId,
+          resumeThreadId,
+          head.mintedAtFence
+        )))
     return {
       launch: {
         command,
@@ -225,6 +282,8 @@ export function codexStructuredLaunchPart(
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
+        launchAccount,
+        ...(checkNamed ? { checkNamed } : {}),
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
@@ -245,7 +304,11 @@ export function codexStructuredLaunchPart(
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
-        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {})
+        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
+        ...(basis.readOnly ? { ephemeral: true as const } : {}),
+        ...(!basis.readOnly && deps.backgroundCompaction?.() === true
+          ? { backgroundCompaction: true as const }
+          : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

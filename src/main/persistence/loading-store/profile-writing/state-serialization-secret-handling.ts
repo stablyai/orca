@@ -17,11 +17,7 @@ import { LEGACY_OPENCODE_GO_API_KEY_SLOT } from '../profile-loading/legacy-openc
 import { omitDefaultWorktreeMetaFieldsInMap } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
 import { withoutRedundantPartitionGlobals } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import {
-  isPatchedSaveDomain,
-  PATCHED_SAVE_DOMAINS,
-  WORKTREE_METADATA_DOMAINS
-} from '../../profile-save-domains'
+import { PATCHED_SAVE_DOMAINS, WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 
 import {
   applySecretSentinelSubstitutions,
@@ -33,6 +29,7 @@ import {
   WorkspaceSessionSaveBaseline,
   type WorkspaceSessionSaveCandidate
 } from './workspace-session-save-baseline'
+import { captureSelectiveDomainSave } from './worktree-meta-entry-serialization-cache'
 
 /** Domains whose saved form differs from state; whole saves keep this order after the durable spread. */
 const PROJECTED_SAVE_DOMAINS = [
@@ -119,18 +116,23 @@ export class StateSerializationSecretHandlingOperations {
     const patches: ProfileStateDomainPatch[] = []
     const sessionCandidates: WorkspaceSessionSaveCandidate[] = []
     for (const domain of saved) {
-      const value = this.projectDomainToSave(domain, encrypt)
-      if (sessionSaves && isPatchedSaveDomain(domain)) {
-        const { patch, candidate } = this.sessionSaveBaseline.capture(domain, value, sessionSaves)
+      const { patch, candidate, wholeValue } = captureSelectiveDomainSave({
+        baseline: this.sessionSaveBaseline,
+        domain,
+        sessionSaves,
+        state: this.runtime.state,
+        projectDomain: () => this.projectDomainToSave(domain, encrypt)
+      })
+      if (candidate) {
         sessionCandidates.push(candidate)
-        if (patch) {
-          if (patch.operations.length > 0) {
-            patches.push(patch)
-          }
-          continue
-        }
       }
-      stateToSave[domain] = value
+      if (patch) {
+        if (patch.operations.length > 0) {
+          patches.push(patch)
+        }
+        continue
+      }
+      stateToSave[domain] = wholeValue
       replaced.add(domain)
     }
     return {
@@ -315,20 +317,21 @@ export class StateSerializationSecretHandlingOperations {
   }
 
   private buildSettingsToSave(encrypt: (slot: string, plaintext: string) => string) {
+    const { settings } = this.runtime.state
     return {
-      ...stripRetiredGlobalSettings(this.runtime.state.settings),
+      ...stripRetiredGlobalSettings(settings),
+      // Older builds change only the legacy flag. A stale false would mask their next opt-in.
+      showThreadsSection: settings.showThreadsSection || undefined,
+      experimentalThreadsView: settings.showThreadsSection === true,
       ...this.runtime.originalExperimentalNativeChat,
       opencodeSessionCookie: encrypt(
         PROTECTED_SECRET_SLOT.opencodeSessionCookie,
-        this.runtime.state.settings.opencodeSessionCookie
+        settings.opencodeSessionCookie
       ),
       ...(this.runtime.protectedSecrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
         ? { opencodeGoApiKey: encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, '') }
         : {}),
-      httpProxyUrl: encrypt(
-        PROTECTED_SECRET_SLOT.httpProxyUrl,
-        this.runtime.state.settings.httpProxyUrl ?? ''
-      )
+      httpProxyUrl: encrypt(PROTECTED_SECRET_SLOT.httpProxyUrl, settings.httpProxyUrl ?? '')
     }
   }
 }

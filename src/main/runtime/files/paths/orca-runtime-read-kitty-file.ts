@@ -6,6 +6,7 @@ import type {
   TerminalKittyFileRequest,
   TerminalKittyFileResult
 } from '../../../../shared/terminal/images/terminal-kitty-file'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeWorkspaceSelectors {
   async readKittyFile(
@@ -29,7 +30,7 @@ export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeWorkspaceSelec
     }
     const workspacePath = isFloatingWorkspaceId(pty.worktreeId)
       ? null
-      : (await this.resolveWorkspaceSelector(`id:${pty.worktreeId}`)).path
+      : (await this.resolveWorkspaceSelector(`id:${physicalWorkspaceOf(pty.worktreeId)}`)).path
     const result = await readTerminalKittyFile(
       request,
       {

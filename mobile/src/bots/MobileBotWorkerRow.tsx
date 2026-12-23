@@ -3,17 +3,18 @@ import { View } from 'react-native'
 import { CircleX } from 'lucide-react-native'
 import { AGENT_FAILURE_COLOR, AgentStateDot } from '../agents/presentation/AgentStateDot'
 import { ListRow } from '../components/list/ListGroup'
-import { useNow } from '../hooks/use-now'
+import { useSharedNowSnapshot } from '../hooks/use-now'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import { workerActivityBadgeLabel } from '../../../src/shared/orchestration/workers/worker-activity-badge'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
-type TreeBot = { id: string; name: string }
+export type TreeBot = { id: string; name: string }
 
-/** Spoken and searchable state word for states drawn only as an icon (running, failed, done). */
+/** Spoken and searchable state for a worker row. */
 export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Translate): string | null {
   switch (state) {
     case 'running':
@@ -23,7 +24,9 @@ export function botWorkerStateWord(state: BotChatTreeWorker['state'], t: Transla
     case 'done':
       return t('worktree.agentRowDisplay.done', 'Done')
     case 'unreachable':
+      return t('bots.chats.statusUnknown', 'Status unknown')
     case 'needs-you':
+      return t('bots.chats.needsYou', 'Needs you')
     case 'asking-bot':
       return null
   }
@@ -52,34 +55,40 @@ export function MobileBotWorkerRow({
   onOpen,
   onLongPress,
   nested = true,
+  compactText = false,
   subtitle,
-  stateLabel
+  stateLabel,
+  leading
 }: {
   bot: TreeBot
   worker: BotChatTreeWorker
   onOpen: (() => void) | undefined
   onLongPress?: () => void
   nested?: boolean
+  /** Matches compact 14pt typography inside an item's Links card without changing chat/dock rows. */
+  compactText?: boolean
   /** In place of its note and branch, as a chat's worker strip says what it is doing. */
   subtitle?: string
   /** Spoken state when the caller maps a finer state onto `worker.state` (e.g. "Idle", "Starting"). */
   stateLabel?: string | null
+  leading?: React.ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const counting = worker.state === 'running'
-  const now = useNow(1_000, counting)
-  const end = counting ? now : worker.settledAt
+  const idle = worker.idle || worker.waitsOnBackground
+  const counting = worker.state === 'running' && !idle
+  const end = useSharedNowSnapshot(1_000, (now) => (counting ? now : worker.settledAt), counting)
+  const workerState = idle
+    ? workerActivityBadgeLabel('idle', t)
+    : botWorkerStateWord(worker.state, t)
   const value =
-    worker.state === 'needs-you'
-      ? t('bots.chats.needsYou', 'Needs you')
+    worker.state === 'needs-you' || worker.state === 'unreachable' || idle
+      ? (workerState ?? undefined)
       : worker.state === 'asking-bot'
         ? t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })
-        : worker.state === 'unreachable'
-          ? t('bots.chats.statusUnknown', 'Status unknown')
-          : end === undefined
-            ? undefined
-            : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000))
+        : end === undefined
+          ? undefined
+          : formatNativeChatDuration(Math.max(0, (end - worker.startedAt) / 1000), t)
   const note =
     worker.note === 'handed-over'
       ? t('bots.chats.handedOver', 'Handed over')
@@ -91,7 +100,7 @@ export function MobileBotWorkerRow({
   const line2 = [note, worker.branch].filter(Boolean).join(' · ')
   const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
   const resolvedSubtitle = subtitle ?? (line2 || undefined)
-  const rawStateWord = stateLabel !== undefined ? stateLabel : botWorkerStateWord(worker.state, t)
+  const rawStateWord = stateLabel !== undefined ? stateLabel : workerState
   // Avoid repeating the state word when the subtitle or value already displays it verbatim.
   const stateWord =
     rawStateWord && rawStateWord !== resolvedSubtitle && rawStateWord !== value
@@ -102,10 +111,14 @@ export function MobileBotWorkerRow({
     <View style={nested ? styles.nested : undefined}>
       <ListRow
         emphasis="content"
+        compactText={compactText}
         title={title}
         subtitle={resolvedSubtitle}
         subtitleLines={subtitle === undefined ? undefined : 1}
-        leading={<WorkerIcon state={worker.state} />}
+        leading={
+          leading ??
+          (idle ? <AgentStateDot state="idle" decorative /> : <WorkerIcon state={worker.state} />)
+        }
         value={value}
         accessible={onOpen === undefined ? true : undefined}
         accessibilityLabel={accessibilityLabel}

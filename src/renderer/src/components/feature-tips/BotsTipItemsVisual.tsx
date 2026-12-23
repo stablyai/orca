@@ -125,9 +125,9 @@ function ItemRow({
 function GroupHead({ label, count }: { label: string; count: number }): JSX.Element {
   return (
     <div className="bt-ghead">
-      <ChevronDown className="size-3" />
       {label}
       <span className="bt-gcount">{count}</span>
+      <ChevronDown className="size-3" />
     </div>
   )
 }

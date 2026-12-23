@@ -9,6 +9,7 @@ import {
   type ManagedServerActions
 } from '../../../hosts/management/managed-server-actions-registry'
 import { defineMethod } from '../../core'
+import { readOrcadUpdateConsent } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 // Only desktop main registers actions; report absence like an older host's method_not_found.
 function actions(): ManagedServerActions {
@@ -23,6 +24,7 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: ManagedServerStatus,
     handler: ({ selector, skipTerminalCensus }) =>
       actions().status(selector, { terminalCensus: skipTerminalCensus !== true })
@@ -30,6 +32,7 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.update',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerUpdate,
     handler: ({ selector, force, endInProcessTerminals, pastLiveTerminals }, { callerScope }) => {
       // A phone updates only through Update anyway (pastLiveTerminals, which keeps the version and
@@ -40,12 +43,7 @@ export const MANAGED_SERVER_METHODS = [
       return actions().update(
         selector,
         force === true,
-        pastLiveTerminals
-          ? {
-              incumbentVersion: pastLiveTerminals.incumbentVersion,
-              ...(pastLiveTerminals.uncounted ? { uncounted: true as const } : {})
-            }
-          : undefined,
+        readOrcadUpdateConsent(pastLiveTerminals),
         endInProcessTerminals === true
       )
     }
@@ -53,12 +51,14 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.rollback',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().rollback(selector)
   }),
   defineMethod({
     name: 'managedServer.recover',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerRecover,
     handler: ({ selector, acceptChangedState }) =>
       actions().recover(selector, acceptChangedState === true)
@@ -66,12 +66,14 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.stop',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().stop(selector)
   }),
   defineMethod({
     name: 'managedServer.cancelStop',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().cancelStop(selector)
   }),
@@ -79,6 +81,7 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.forget',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().forget(selector)
   })

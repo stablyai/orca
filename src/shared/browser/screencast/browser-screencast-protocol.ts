@@ -37,6 +37,8 @@ export type BrowserScreencastViewportUpdate = {
   mobile?: boolean
   maxWidth?: number
   maxHeight?: number
+  /** Optional client sequence ID echoed on viewport confirmation/failure for correlation. */
+  requestId?: number
 }
 
 export type BrowserScreencastControlMessage =
@@ -237,6 +239,13 @@ export function decodeBrowserScreencastControlMessage(
     }
     if (isFiniteNumber(input.maxHeight)) {
       viewport.maxHeight = input.maxHeight
+    }
+    if (
+      isFiniteNumber(input.requestId) &&
+      Number.isSafeInteger(input.requestId) &&
+      input.requestId > 0
+    ) {
+      viewport.requestId = input.requestId
     }
     return { opcode: BrowserScreencastOpcode.UpdateViewport, ...viewport }
   }

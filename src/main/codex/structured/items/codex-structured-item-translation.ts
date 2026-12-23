@@ -1,7 +1,10 @@
 import {
   codexCommandOutput,
+  codexDynamicToolOutput,
   codexReasoningText,
-  mcpToolArguments,
+  qualifiedToolCallName,
+  readCodexCappedOutputMeta,
+  toolCallArguments,
   mcpToolOutput
 } from './codex-item-result-readers'
 import {
@@ -24,18 +27,11 @@ import { codexFileChangePatch } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
-import { codexRealtimeDelegationInput } from './codex-realtime-delegation-text'
+import { unwrapCodexRealtimeDelegation } from './codex-realtime-delegation-text'
 
 export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
   const blocks = codexMessageContentBlocks(item)
-  const only = blocks.length === 1 ? blocks[0] : undefined
-  // Live hand-offs never become user rows (those come from Orca's sends); restored ones read as the
-  // request the voice model handed over, not as XML.
-  const handedOff =
-    item.type === 'userMessage' && only?.type === 'text'
-      ? codexRealtimeDelegationInput(only.text)
-      : null
-  return handedOff === null ? blocks : [{ type: 'text', text: handedOff }]
+  return item.type === 'userMessage' ? unwrapCodexRealtimeDelegation(blocks) : blocks
 }
 
 function codexMessageContentBlocks(item: CodexThreadItem): NativeChatBlock[] {
@@ -144,13 +140,6 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
   }
 }
 
-/** Preserve names for exact dispatch; qualify by server to avoid tool collisions. */
-function mcpToolCallName(item: CodexThreadItem): string {
-  const tool = readString(item, 'tool')
-  const server = readString(item, 'server')
-  return tool === null ? 'mcp' : server === null ? tool : `${server}/${tool}`
-}
-
 /** Labels read top-level keys; wrap non-object arguments and omit empty objects. */
 function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   const server = readString(item, 'server')
@@ -160,12 +149,35 @@ function mcpToolCallItem(item: CodexThreadItem): CodexJournalItem {
   return {
     body: {
       kind: 'tool-call',
-      name: mcpToolCallName(item),
+      name: qualifiedToolCallName(item, 'server', 'mcp'),
       callId: item.id,
       ...(server && tool ? { mcpIdentity: { server, tool } } : {}),
-      input: mcpToolArguments(item.arguments),
+      input: toolCallArguments(item.arguments),
       state: failure === null ? codexItemRunState(item) : 'failed',
       ...(text === null ? {} : { output: journalPayload(text) })
+    },
+    handled: true
+  }
+}
+
+function dynamicToolCallItem(item: CodexThreadItem): CodexJournalItem {
+  const text = codexDynamicToolOutput(item)
+  const capped = text === null ? null : readCodexCappedOutputMeta(item, text)
+  const output =
+    text === null
+      ? undefined
+      : capped
+        ? { head: text, byteLength: capped.byteLength, digest: capped.digest, truncated: true }
+        : journalPayload(text)
+  return {
+    body: {
+      kind: 'tool-call',
+      name: qualifiedToolCallName(item, 'namespace', 'dynamic', 'dynamic'),
+      callId: item.id,
+      input: toolCallArguments(item.arguments),
+      state: codexItemRunState(item),
+      ...toolExecutionMetadata(item),
+      ...(output === undefined ? {} : { output })
     },
     handled: true
   }
@@ -231,6 +243,9 @@ export function codexJournalItem(
   }
   if (item.type === 'mcpToolCall') {
     return mcpToolCallItem(item)
+  }
+  if (item.type === 'dynamicToolCall') {
+    return dynamicToolCallItem(item)
   }
   if (item.type === 'webSearch') {
     return webSearchItem(item)

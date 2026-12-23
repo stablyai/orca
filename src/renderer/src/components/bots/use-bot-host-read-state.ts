@@ -44,3 +44,14 @@ export function useBotHostReadState(
   }, [read, botId, hostId])
   return { state, refreshFailed, landed, retry }
 }
+
+/** A scheduled, running or deferred read can leave an item list behind. */
+export function useBotHostReadPending(read: BotHostRead<unknown>, bot: Bot | null): boolean {
+  const key = bot ? botRefKey(bot) : null
+  const getPending = useCallback((): boolean => (key ? read.pending(key) : false), [read, key])
+  const subscribe = useCallback(
+    (listener: () => void) => (key ? read.subscribePending(key, listener) : NO_SUBSCRIPTION()),
+    [read, key]
+  )
+  return useSyncExternalStore(subscribe, getPending, getPending)
+}

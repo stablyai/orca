@@ -223,7 +223,7 @@ export async function createFolderRepoWorktree(args: {
       }
     }
     const taken = hasRuntimeRpcErrorCode(result.error, WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE)
-    if (taken && (result.replayed || unresolved)) {
+    if (result.outcomeUnknown || (taken && (result.replayed || unresolved))) {
       return settleUnresolved({ kind: 'maybe-created' })
     }
     const needsSetup = result.error.includes(SETUP_DECISION_REQUIRED)

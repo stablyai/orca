@@ -17,7 +17,7 @@ type TailText = AgentJournalMessageItem & { blocks: [{ type: 'text'; text: strin
 // Only presence is remembered: a reader that looked before the writer created it looks again.
 const tailTables = new WeakSet<Database.Database>()
 
-function hasTailTable(db: Database.Database): boolean {
+export function hasJournalTextTailTable(db: Database.Database): boolean {
   if (tailTables.has(db)) {
     return true
   }
@@ -51,7 +51,7 @@ function readTail(
 ): { seq: number; text: string }[] {
   return db
     .prepare(`SELECT seq,text FROM journal_text_tail
-      WHERE session_id=? AND epoch=? AND item_id=? AND seq>? ORDER BY seq`)
+      WHERE session_id=+? AND epoch=+? AND item_id=+? AND seq>? ORDER BY seq`)
     .all(...prefix, itemId, revision)
     .map((row) => ({ seq: Number(row.seq), text: String(row.text) }))
 }
@@ -63,7 +63,9 @@ export function hydrateJournalTextTail<T extends AgentJournalRenderItem>(
   item: T
 ): T {
   // Probed per read: another build sharing the store may append at any time.
-  return isTailText(item.body) && hasTailTable(db) ? joinTail(db, prefix, item, item.body) : item
+  return isTailText(item.body) && hasJournalTextTailTable(db)
+    ? joinTail(db, prefix, item, item.body)
+    : item
 }
 
 function joinTail<T extends AgentJournalRenderItem>(
