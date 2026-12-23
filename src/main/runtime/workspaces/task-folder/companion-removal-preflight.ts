@@ -1,4 +1,4 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -34,7 +34,7 @@ export async function assertCompanionSubmodulesSafe(
   const { checkoutPath, sourcePath } = member
   const wslDistro = parseWslUncPath(checkoutPath)?.distro
   const gitOptions = wslDistro ? { wslDistro } : {}
-  if (!(await pathExists(path.join(checkoutPath, '.git')))) {
+  if (!(await pathExists(checkoutPath))) {
     if (
       !discard &&
       (await pathExists(sourcePath)) &&
@@ -44,19 +44,25 @@ export async function assertCompanionSubmodulesSafe(
     }
     return
   }
-  // Discard consent cannot restore the checkout identity required for cleanup.
-  try {
-    await (discard
-      ? lstat(await resolveGitDir(checkoutPath, gitOptions))
-      : assertRemovableSubmodules(checkoutPath, options.force === true, gitOptions))
-  } catch (error) {
-    if (getErrorCode(error) !== 'ENOENT') {
-      throw error
-    }
-    throw new CheckoutIdentityRefusal(
+  // Cleanup needs a working Git link even when discarding changes.
+  const cannotVerify = (cause?: unknown) =>
+    new CheckoutIdentityRefusal(
       `Cannot verify companion "${member.displayName}" at ${checkoutPath}. Restore the source repository at ${sourcePath} or repair the checkout’s Git link, then retry deletion.`,
-      { cause: error }
+      { cause }
     )
+  try {
+    const gitDir = await resolveGitDir(checkoutPath, gitOptions)
+    if (!(await stat(gitDir)).isDirectory()) {
+      throw cannotVerify()
+    }
+    if (!discard) {
+      await assertRemovableSubmodules(checkoutPath, options.force === true, gitOptions)
+    }
+  } catch (error) {
+    if (getErrorCode(error) === 'ENOENT') {
+      throw cannotVerify(error)
+    }
+    throw error
   }
 }
 
