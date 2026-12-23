@@ -207,6 +207,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         event.stopPropagation()
         if (
           !disabled &&
+          installed &&
           !isImeOwnedKeyboardEvent(event) &&
           event.key === 'Enter' &&
           (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)

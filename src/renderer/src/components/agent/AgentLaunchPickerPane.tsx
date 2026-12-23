@@ -72,6 +72,9 @@ export function AgentLaunchPickerPane(
     modelPicked = false,
     submitted?: AgentPickerDraft
   ) => {
+    if (!entry.surfaces.length) {
+      return
+    }
     const draft = submitted ?? setup.getDraft()
     const accepted = draft && acceptAgentPickerArguments(entry, draft)
     const picked = accepted && (surface ? { ...accepted, surface } : accepted)
@@ -117,6 +120,9 @@ export function AgentLaunchPickerPane(
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
+    if (!picked.surfaces.length) {
+      return
+    }
     if (props.browseOnTab) {
       return onShowAgent(picked.agent)
     }

@@ -143,7 +143,11 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               <span className="truncate text-xs text-muted-foreground">{entry.description}</span>
             ) : null}
           </span>
-          {shownSurface === 'chat' && entrySetupLabel(entry) ? (
+          {unavailable?.kind === 'chat-unavailable' && !entry.surfaces.includes('chat') ? (
+            <span className="text-xs text-muted-foreground">
+              {chatUnavailableLabel(unavailable.reason, t)}
+            </span>
+          ) : shownSurface === 'chat' && entrySetupLabel(entry) ? (
             <span className="text-xs text-muted-foreground">{entrySetupLabel(entry)}</span>
           ) : null}
           {shownShortcut ? <DropdownMenuShortcut>{shownShortcut}</DropdownMenuShortcut> : null}

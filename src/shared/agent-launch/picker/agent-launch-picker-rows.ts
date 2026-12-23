@@ -132,6 +132,8 @@ export function buildNewTabAgentMenuRows(args: {
     if (!displayed) {
       if (answer === 'yes') {
         chatToo.add(agent)
+      } else if (answer === 'too-old') {
+        unavailable.set(agent, 'too-old')
       }
       continue
     }

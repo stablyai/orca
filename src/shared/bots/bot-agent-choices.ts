@@ -184,6 +184,16 @@ export function hostBotSideChatAgents<Reason, Agent extends string>(
   return listed.length > 0 ? listed : [{ agent: bot.agent }]
 }
 
+/** A `too-old` unavailable chat row, if present, so bot pickers can explain why the agent cannot run. */
+export function botTooOldChatRow(
+  rows: readonly NewTabAgentMenuRow[]
+): Extract<NewTabAgentMenuRow, { kind: 'chat-unavailable' }> | undefined {
+  return rows.find(
+    (row): row is Extract<NewTabAgentMenuRow, { kind: 'chat-unavailable' }> =>
+      row.kind === 'chat-unavailable' && row.reason === 'too-old'
+  )
+}
+
 /** The agents a bot can be set to here: the installed ones, and `current` always; empty while the
  *  menu is still learning the host. `installedOnly` drops chats that would install their agent first,
  *  so a new bot's default (`newBotAgent`) is never an agent the host lacks. */

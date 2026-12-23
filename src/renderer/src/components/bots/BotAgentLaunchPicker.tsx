@@ -29,6 +29,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { keptSetupCatalog } from '../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import { botLaunchFromChoices, type BotLaunch } from '../../../../shared/bots/bot-launch'
+import { botTooOldChatRow } from '../../../../shared/bots/bot-agent-choices'
 import {
   botDefaultPermissionBadgeLabel,
   botKeptDefaultPermission
@@ -112,56 +113,62 @@ function useBotAgentPickerEntries(
   const badgeLabel = botDefaultPermissionBadgeLabel(t)
   const hostName =
     computerLabel ?? hostLabel ?? t('bots.settingsView.thisComputerDetail', 'This computer')
-  const entries = observed
-    .filter(
-      (entry) => entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)
-    )
-    .map((entry): AgentPickerEntry => {
-      const own = entry.agent === setup.agent
-      // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
-      const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
-      const permissions = withPermission
+  const entries = observed.flatMap((entry): AgentPickerEntry[] => {
+    const selectable =
+      entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)
+    const tooOldRow =
+      !selectable && isBotAgent(entry.agent) ? botTooOldChatRow(entry.rows) : undefined
+    if (!selectable && !tooOldRow) {
+      return []
+    }
+    const own = entry.agent === setup.agent
+    // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
+    const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
+    const permissions =
+      withPermission && !tooOldRow
         ? (agentChatPermissionModes(entry.agent)?.modes ?? [])
         : undefined
-      const defaultPermission =
-        withPermission && permissions && permissions.length > 0 && isBotAgent(entry.agent)
-          ? botKeptDefaultPermission({
-              agent: entry.agent,
-              hostPermission,
-              hostLabel,
-              hostName,
-              badgeLabel,
-              t
-            })
-          : undefined
-      const signature = JSON.stringify([
-        own && setup.launch,
-        permissionMode,
-        withPermission,
-        defaultPermission
-      ])
-      const previous = projections.get(entry)
-      if (previous && previous.signature === signature) {
-        return previous.entry
-      }
-      const projected: AgentPickerEntry = {
-        ...entry,
-        catalog: keptSetupCatalog(entry.agent, entry.catalog),
-        surfaces: ['chat'],
-        defaultSurface: 'chat',
-        // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
-        arguments: '',
-        keptSetup: withPermission
-          ? {
-              permissions,
-              ...(defaultPermission ? { defaultPermission } : {})
-            }
-          : {}
-      }
-      const projection: Projection = {
-        signature,
-        entry: projected,
-        draft: {
+    const defaultPermission =
+      withPermission && permissions?.length && isBotAgent(entry.agent)
+        ? botKeptDefaultPermission({
+            agent: entry.agent,
+            hostPermission,
+            hostLabel,
+            hostName,
+            badgeLabel,
+            t
+          })
+        : undefined
+    const signature = tooOldRow
+      ? 'too-old'
+      : JSON.stringify([own && setup.launch, permissionMode, withPermission, defaultPermission])
+    const previous = projections.get(entry)
+    if (previous && previous.signature === signature) {
+      return [previous.entry]
+    }
+    const projected: AgentPickerEntry = tooOldRow
+      ? {
+          ...entry,
+          rows: [tooOldRow],
+          surfaces: [],
+          defaultSurface: 'chat',
+          arguments: '',
+          keptSetup: {}
+        }
+      : {
+          ...entry,
+          catalog: keptSetupCatalog(entry.agent, entry.catalog),
+          surfaces: ['chat'],
+          defaultSurface: 'chat',
+          // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
+          arguments: '',
+          keptSetup: withPermission
+            ? { permissions, ...(defaultPermission ? { defaultPermission } : {}) }
+            : {}
+        }
+    const draft: AgentPickerDraft = tooOldRow
+      ? { agent: entry.agent, surface: 'chat', choices: { options: {} } }
+      : {
           agent: entry.agent,
           surface: 'chat',
           choices: {
@@ -170,11 +177,11 @@ function useBotAgentPickerEntries(
             ...(permissionMode ? { permissionMode } : {})
           }
         }
-      }
-      projections.set(entry, projection)
-      projections.set(projected, projection)
-      return projected
-    })
+    const projection: Projection = { signature, entry: projected, draft }
+    projections.set(entry, projection)
+    projections.set(projected, projection)
+    return [projected]
+  })
   const draftForEntry = useCallback(
     (entry: AgentPickerEntry) => projections.get(entry)?.draft ?? agentPickerDraft(entry, 'chat'),
     [projections]

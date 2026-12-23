@@ -86,7 +86,7 @@ function agentListed(
     if (row.agent !== agent) {
       continue
     }
-    if (agentMenuRowReady(row)) {
+    if (agentMenuRowReady(row) || (row.kind === 'chat-unavailable' && row.reason === 'too-old')) {
       return true
     }
     if (row.kind !== 'chat-unavailable') {

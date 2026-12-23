@@ -5,10 +5,19 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { chatUnavailableLabel } from './launch-menu/agent-menu-row-presentation'
 
 /** An agent the host lacks: says so and links to the install page Settings uses. */
 export function AgentLaunchInstallPrompt({ entry }: { entry: AgentPickerEntry }) {
   const t = useTranslate()
+  const unavailable = entry.rows.find((row) => row.kind === 'chat-unavailable')
+  if (unavailable?.kind === 'chat-unavailable' && unavailable.reason !== 'not-installed') {
+    return (
+      <div className="grid gap-2 px-2.5 py-3 text-xs text-muted-foreground">
+        <span>{chatUnavailableLabel(unavailable.reason, t)}</span>
+      </div>
+    )
+  }
   const homepageUrl = getAgentCatalog().find((agent) => agent.id === entry.agent)?.homepageUrl
   const local = (parseExecutionHostId(entry.rows[0]?.executionHostId)?.kind ?? 'local') === 'local'
   return (

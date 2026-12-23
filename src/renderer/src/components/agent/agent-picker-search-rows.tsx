@@ -7,7 +7,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
-import { entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import {
   agentPickerSearchPattern,
@@ -62,7 +62,11 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
   const agentResults =
     searching && search && !search.modelsOnly
       ? filterAgentPickerEntries(search.entries, query).filter(
-          (candidate) => candidate.surfaces.length > 0
+          (candidate) =>
+            candidate.surfaces.length > 0 ||
+            candidate.rows.some(
+              (row) => row.kind === 'chat-unavailable' && row.reason === 'too-old'
+            )
         )
       : []
   useReportAgentSearchMatches(results, agentResults, search?.onMatches)
@@ -136,23 +140,36 @@ export function AgentPickerSearchResults({
   const details = duplicateResultDetails(results, t)
   return (
     <>
-      {agents.map((candidate) => (
-        <CommandItem
-          key={`agent\u0000${candidate.agent}`}
-          value={`agent\u0000${candidate.agent}`}
-          selection="palette"
-          disabled={disabled}
-          // Why: a click keeps focus in the search field when the pick leaves the picker open.
-          onMouseDown={(event) => event.preventDefault()}
-          onSelect={() => onPickAgent(candidate)}
-        >
-          <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
-          {candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
-            <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
-          ) : null}
-        </CommandItem>
-      ))}
+      {agents.map((candidate) => {
+        const unavailable = !candidate.surfaces.includes('chat')
+          ? candidate.rows.find((row) => row.kind === 'chat-unavailable')
+          : undefined
+        return (
+          <CommandItem
+            key={`agent\u0000${candidate.agent}`}
+            value={`agent\u0000${candidate.agent}`}
+            selection="palette"
+            disabled={disabled || !candidate.surfaces.length}
+            // Why: a click keeps focus in the search field when the pick leaves the picker open.
+            onMouseDown={(event) => event.preventDefault()}
+            onSelect={() => {
+              if (candidate.surfaces.length) {
+                onPickAgent(candidate)
+              }
+            }}
+          >
+            <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
+            {unavailable?.kind === 'chat-unavailable' ? (
+              <span className="text-xs text-muted-foreground">
+                {chatUnavailableLabel(unavailable.reason, t)}
+              </span>
+            ) : candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
+              <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
+            ) : null}
+          </CommandItem>
+        )
+      })}
       {results.map((setup) => {
         const checked =
           setup.entry.agent === current?.agent &&
