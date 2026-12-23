@@ -143,7 +143,7 @@ function Rail({
     () => ({ tasks, unlisted, workers, plan: taskList }),
     [tasks, unlisted, workers, taskList]
   )
-  const pills = liveRailPills(work)
+  const pills = useMemo(() => liveRailPills(work), [work])
   const ticks = open || pills.some((pill) => pill.startedAt !== null)
   const now = useNow(1_000, ticks)
   const hostNow = now - hostClockOffsetMs
@@ -203,25 +203,27 @@ function Rail({
       <Presence>{rail}</Presence>
       <MobileNativeChatRunningSheet
         visible={open}
-        onClose={() => setOpen(false)}
         onAfterClose={() => {
           const next = afterClose.current
           afterClose.current = null
           next?.()
         }}
-        work={work}
         now={now}
         hostNow={hostNow}
-        stoppingTasks={stops?.stopping.taskIds ?? NO_IDS}
-        stoppingAll={stops?.stopping.all ?? false}
-        onStopTask={(taskId) => stops?.onStop(taskId)}
-        offersStopAll={stops?.offersStopAll ?? false}
-        supportsTaskStop={stops?.supportsStop ?? false}
-        onOpenWorker={(worker) => {
-          const opener = dispatchOpener(openSender, worker.dispatchId, worker.name)
-          if (opener) {
-            afterClose.current = opener
-            setOpen(false)
+        content={{
+          onClose: () => setOpen(false),
+          work,
+          stoppingTasks: stops?.stopping.taskIds ?? NO_IDS,
+          stoppingAll: stops?.stopping.all ?? false,
+          onStopTask: (taskId) => stops?.onStop(taskId),
+          offersStopAll: stops?.offersStopAll ?? false,
+          supportsTaskStop: stops?.supportsStop ?? false,
+          onOpenWorker: (dispatchId, name) => {
+            const opener = dispatchOpener(openSender, dispatchId, name)
+            if (opener) {
+              afterClose.current = opener
+              setOpen(false)
+            }
           }
         }}
       />

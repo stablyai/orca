@@ -241,14 +241,18 @@ export async function upsertSheet(
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   const existing = createUpsertRowIndex(keys, args.key)
-  let remaining = keys.length
-  for (let i = 1; i < current.values.length && remaining > 0; i++) {
+  for (let i = 1; i < current.values.length; i++) {
     const key = asText(current.values[i][keyIndex]).trim()
-    // Preserve the first stored row when the sheet already has duplicate keys.
-    if (existing.get(key) === -1) {
-      existing.set(key, i)
-      remaining--
+    const previous = existing.get(key)
+    if (previous === undefined) {
+      continue
     }
+    if (previous !== -1) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${origin.row + previous}, ${origin.row + i}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    existing.set(key, i)
   }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
@@ -282,14 +286,25 @@ export async function upsertSheet(
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
 }
 
-/** The key column by its header (ignoring case), or by letter when no header has that name. */
+/** The key column by its exact header, else a unique one ignoring case, else by letter. */
 function keyColumn(header: string[], key: string, firstColumn: number): number {
-  const byName = header.findIndex((name) => name.toLowerCase() === key.trim().toLowerCase())
-  if (byName !== -1) {
-    return byName
+  const wanted = key.trim()
+  const columnsWhere = (matches: (name: string) => boolean) =>
+    header.flatMap((name, index) => (matches(name) ? [index] : []))
+  const exact = columnsWhere((name) => name === wanted)
+  const named =
+    exact.length > 0 ? exact : columnsWhere((name) => name.toLowerCase() === wanted.toLowerCase())
+  if (named.length > 1) {
+    const columns = named.map((index) => columnLetters(firstColumn + index)).join(', ')
+    throw new GoogleToolError(
+      `Multiple columns match "${key}" (${columns}). Use a unique header or a column letter.`
+    )
   }
-  if (/^[A-Za-z]{1,3}$/.test(key.trim())) {
-    const index = columnNumber(key.trim()) - firstColumn
+  if (named.length === 1) {
+    return named[0]
+  }
+  if (/^[A-Za-z]{1,3}$/.test(wanted)) {
+    const index = columnNumber(wanted) - firstColumn
     if (index >= 0) {
       return index
     }

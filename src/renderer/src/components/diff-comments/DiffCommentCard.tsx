@@ -273,6 +273,10 @@ export function DiffCommentCard({
           <div className="flex flex-col gap-2 mt-1">
             <ImeTextarea
               ref={textareaRef}
+              aria-label={t(
+                'auto.components.diff.comments.DiffCommentCard.cad3384faa',
+                'Edit note'
+              )}
               className="orca-diff-comment-popover-textarea"
               value={draft}
               readOnly={submitting}

@@ -1,9 +1,34 @@
 // Recursive text extraction for Feishu/Lark interactive cards (Card 1.0/2.0 and downgraded 2D read-back).
-import { asLarkRecord, asLarkString } from './lark-http-transport'
+import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
 const MAX_CARD_WALK_DEPTH = 12
 const CARD_FONT = /<font\b[^>]*>|<\/font>/gi
 const CARD_CHILD_ARRAY_KEYS = ['fields', 'elements', 'columns', 'actions'] as const
+
+/** `text` with the address its link hides: `label (href)`, or `text` alone when that already shows it. */
+export function larkTextWithAddress(text: string, linkHref: unknown): string {
+  const href = asLarkString(linkHref)?.trim()
+  if (!href) {
+    return text
+  }
+  const label = text.trim()
+  return text.replace(label, () => (label && label !== href ? `${label} (${href})` : href))
+}
+
+function cardLinkHref(rec: LarkRawRecord): string | undefined {
+  if (rec.tag === 'a') {
+    return asLarkString(rec.href)
+  }
+  if (rec.tag !== 'button') {
+    return undefined
+  }
+  const behaviors = Array.isArray(rec.behaviors) ? rec.behaviors.map(asLarkRecord) : []
+  return (
+    asLarkString(behaviors.find((behavior) => behavior?.type === 'open_url')?.default_url) ??
+    asLarkString(rec.url) ??
+    asLarkString(asLarkRecord(rec.multi_url)?.url)
+  )
+}
 
 function extractCardNodeText(node: unknown): string {
   const rec = asLarkRecord(node)
@@ -14,14 +39,11 @@ function extractCardNodeText(node: unknown): string {
     asLarkString(rec.content) ??
     asLarkString(rec.text) ??
     asLarkString(asLarkRecord(rec.text)?.content)
-  if (text) {
-    return text.replace(CARD_FONT, '')
-  }
-  if (rec.tag === 'at') {
+  if (!text && rec.tag === 'at') {
     const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
     return name && !name.startsWith('@') ? `@${name}` : (name ?? '')
   }
-  return ''
+  return larkTextWithAddress((text ?? '').replace(CARD_FONT, ''), cardLinkHref(rec))
 }
 
 function collectCardLines(node: unknown, lines: string[], depth: number): void {
