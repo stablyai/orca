@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  findStrandedLaunchDraftForScope,
+  hasStrandedLaunchDraftOffers,
+  subscribeStrandedLaunchDraftOffers
+} from '../../drafts/native-chat-launch-draft-checkpoint'
+import {
+  dismissStrandedLaunchDraft,
+  restoreStrandedLaunchDraft
+} from '../../drafts/native-chat-launch-draft-recovery'
+import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
 import { translate } from '@/i18n/i18n'
 import { hiddenCharacterRemovalNotice } from '../../../../../../shared/text/prompt-hidden-characters'
 import {
@@ -56,6 +67,37 @@ export function useNativeChatHiddenCharactersNotice(
   )
 }
 
+function useStrandedLaunchDraftNotice(scope?: string): NativeChatComposerNotice | null {
+  const t = useTranslate()
+  const offer = useSyncExternalStore(subscribeStrandedLaunchDraftOffers, () =>
+    scope && hasStrandedLaunchDraftOffers()
+      ? findStrandedLaunchDraftForScope(scope, resolveNativeChatComposerDraftOwner(scope))
+      : null
+  )
+  return useMemo(() => {
+    if (!scope || !offer) {
+      return null
+    }
+    const { sourceScope } = offer
+    return {
+      key: sourceScope,
+      kind: 'draft-recovery',
+      text: t('components.native-chat.notices.launchDraft', 'Unsent draft from worktree creation'),
+      action: {
+        label: t('components.native-chat.notices.restoreDraft', 'Restore'),
+        onClick: () => {
+          void restoreStrandedLaunchDraft(
+            sourceScope,
+            scope,
+            resolveNativeChatComposerDraftOwner(scope)
+          )
+        }
+      },
+      onDismiss: () => void dismissStrandedLaunchDraft(sourceScope)
+    }
+  }, [scope, offer, t])
+}
+
 /** The composer's own paste and attachment notice, after the chat's notices and the input hold. */
 export function useNativeChatComposerNotice(
   chatNotices?: readonly NativeChatComposerNotice[],
@@ -80,6 +122,7 @@ export function useNativeChatComposerNotice(
       }),
     [scopeKey]
   )
+  const launchNotice = useStrandedLaunchDraftNotice(scopeKey)
   const notesNotice = useNativeChatNotesNotice(scopeKey)
   const hiddenCharactersNotice = useNativeChatHiddenCharactersNotice(scopeKey, draft)
   // A paste refused for the reason a live row already gives leaves with that row.
@@ -95,6 +138,7 @@ export function useNativeChatComposerNotice(
     () => [
       ...(chatNotices ?? []),
       ...(holdNotice ? [holdNotice] : []),
+      ...(launchNotice ? [launchNotice] : []),
       ...(notesNotice ? [notesNotice] : []),
       ...(hiddenCharactersNotice ? [hiddenCharactersNotice] : []),
       ...(notice && !echoed
@@ -108,7 +152,16 @@ export function useNativeChatComposerNotice(
           ]
         : [])
     ],
-    [chatNotices, holdNotice, notesNotice, hiddenCharactersNotice, notice, echoed, setNotice]
+    [
+      chatNotices,
+      holdNotice,
+      launchNotice,
+      notesNotice,
+      hiddenCharactersNotice,
+      notice,
+      echoed,
+      setNotice
+    ]
   )
   return { notices, setNotice }
 }

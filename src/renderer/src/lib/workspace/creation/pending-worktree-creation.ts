@@ -1,3 +1,4 @@
+import { PENDING_CREATION_PREFIX } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -215,7 +216,7 @@ export function pendingWorktreeCreationIsVisible(
 
 /** Draft scope of the chat composer shown while this creation has no workspace yet. */
 export function pendingCreationChatDraftScopeKey(creationId: string): string {
-  return `pending-worktree-creation:${creationId}`
+  return PENDING_CREATION_PREFIX + creationId
 }
 
 /** The first message this creation's chat will send: one sent while pending, else the composer's auto-submit prompt. */

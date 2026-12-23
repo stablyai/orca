@@ -1,4 +1,5 @@
 import {
+  hasLocalChange,
   installNativeChatDraftRecord,
   load,
   notifyScope,
@@ -7,6 +8,11 @@ import {
   retireNativeChatComposerSubmissionsWhere,
   scopeListeners
 } from './native-chat-composer-draft-memory'
+import {
+  forgetLaunchDraftOffer,
+  readLaunchMoveTarget,
+  retirePendingCreationDraft
+} from './native-chat-launch-draft-checkpoint'
 import { pendingPaneDraftMoves } from './native-chat-pane-draft-moves'
 import {
   deleteLoadingNativeChatComposerDraftsWhere,
@@ -35,11 +41,13 @@ export function deleteNativeChatComposerDraftsWhere(
   for (const scope of new Set([...records.keys(), ...scopeListeners.keys()])) {
     const draft = records.get(scope)
     if (matches(scope, draft)) {
+      forgetLaunchDraftOffer(scope)
       releaseNativeChatStagedFiles(scope)
       installNativeChatDraftRecord(scope)
       reconcileRestoredImageChecks(scope, [])
       notifyScope(scope)
       if (draft) {
+        retirePendingCreationDraft(scope, true)
         persistNativeChatComposerDraft(scope, 'immediate')
       }
     }
@@ -49,11 +57,15 @@ export function deleteNativeChatComposerDraftsWhere(
 import { currentDraftScope } from './native-chat-launch-draft-source'
 import {
   STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
+  pendingCreationId,
   nativeChatDraftScopeTabId
 } from './native-chat-draft-scope'
 
 export function deleteNativeChatComposerDraft(scopeKey: string): void {
   scopeKey = currentDraftScope(scopeKey)
+  if (!records.has(scopeKey)) {
+    retirePendingCreationDraft(scopeKey, hasLocalChange(scopeKey))
+  }
   deleteNativeChatComposerDraftsWhere((key) => key === scopeKey)
 }
 
@@ -70,15 +82,21 @@ export function deleteNativeChatComposerDraftsForTab(tabId: string): void {
   deleteNativeChatComposerDraftsWhere(
     (scopeKey) =>
       !scopeKey.startsWith(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX) &&
+      !pendingCreationId(scopeKey) &&
       nativeChatDraftScopeTabId(scopeKey) === tabId
   )
 }
 
 /** Drops every draft written in a workspace the user removed, open and closed chats alike. */
 export function deleteNativeChatComposerDraftsOwnedBy(owner: NativeChatComposerDraftOwner): void {
-  deleteNativeChatComposerDraftsWhere(
-    (_scopeKey, draft) =>
-      draft?.owner?.workspaceId === owner.workspaceId &&
-      draft.owner.executionHostId === owner.executionHostId
-  )
+  deleteNativeChatComposerDraftsWhere((scope, draft) => {
+    const target =
+      draft && pendingCreationId(scope)
+        ? (draft.launchMoveTarget ?? readLaunchMoveTarget(scope))
+        : undefined
+    return [draft?.owner, target?.owner].some(
+      (route) =>
+        route?.workspaceId === owner.workspaceId && route.executionHostId === owner.executionHostId
+    )
+  })
 }

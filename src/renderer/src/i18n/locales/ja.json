@@ -22805,6 +22805,9 @@
         "otherDevice": "別のデバイス"
       },
       "notices": {
+        "restoreDraft": "復元",
+        "discardDraft": "破棄",
+        "launchDraft": "ワークツリー作成時の未送信の下書き",
         "contextCleared": "コンテキストをクリアしました",
         "compaction": "コンテキストを圧縮しました",
         "details": "詳細",

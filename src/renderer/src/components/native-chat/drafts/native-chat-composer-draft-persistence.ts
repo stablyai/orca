@@ -1,6 +1,7 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import * as launches from './native-chat-launch-draft-checkpoint'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
@@ -40,6 +41,7 @@ const inFlight = new Set<Promise<boolean>>()
 // Per scope, the writes not yet settled: each resolves true once committed, false when refused.
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
 let channel: BroadcastChannel | null = null
+export const broadcastDraft = (scopeKey: string) => channel?.postMessage({ scopeKey })
 
 export {
   isKeptLocalPaste,
@@ -54,6 +56,9 @@ function confirm(
   paneEdits.paneWrites.delete(change)
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
+    if (!change.draft && !records.has(scopeKey)) {
+      launches.confirmLaunchDraftRemoval(scopeKey)
+    }
     paneEdits.replayedPaneEdits.delete(scopeKey)
     if (refusedScopes.delete(scopeKey)) {
       notifyScope(scopeKey)
@@ -61,7 +66,7 @@ function confirm(
   }
   const ids = change.transfer ? [...(replayIds ?? []), change.transfer.id] : replayIds
   pruneNativeChatComposerDraftJournal(scopeKey, change.at, ids)
-  channel?.postMessage({ scopeKey })
+  broadcastDraft(scopeKey)
   if (paneDrafts.confirmDraftRemovals(scopeKey, change, channel)) {
     flushNativeChatComposerDrafts()
   }
@@ -120,10 +125,10 @@ function persist(scopeKey: string): void {
     }
   )
   paneEdits.paneWrites.set(change, written)
-  track(scopeKey, written)
+  trackDraftWrite(scopeKey, written)
 }
 
-function track(scopeKey: string, written: Promise<boolean>): void {
+export function trackDraftWrite(scopeKey: string, written: Promise<boolean>): void {
   inFlight.add(written)
   const pending = scopeWrites.get(scopeKey) ?? new Set()
   scopeWrites.set(scopeKey, pending)
@@ -198,7 +203,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
       () => {
         entry.committed = true
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
-        channel?.postMessage({ scopeKey })
+        broadcastDraft(scopeKey)
         if (paneDrafts.confirmDraftRemovals(scopeKey, { at: appendedAt }, channel)) {
           flushNativeChatComposerDrafts()
         }
@@ -209,7 +214,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         return false
       }
     )
-  track(scopeKey, written)
+  trackDraftWrite(scopeKey, written)
 }
 
 /** Coalesce deferred typing; persist immediate edits now, with pre-hydration edits replacing and appends replaying over loaded drafts. */
@@ -258,20 +263,17 @@ function adoptForeignChange(message: unknown): void {
   void nativeChatComposerDraftStorage()
     .read(scopeKey)
     .then((value) => {
-      if (hasLocalChange(scopeKey)) {
-        return
-      }
-      if (isNativeChatSetupDraft(scopeKey) && value != null) {
+      if (hasLocalChange(scopeKey) || (isNativeChatSetupDraft(scopeKey) && value != null)) {
         return
       }
       const draft = parseStoredNativeChatComposerDraft(value)
-      if (draft) {
-        reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
-        installNativeChatDraftRecord(scopeKey, draft)
-      } else {
-        installNativeChatDraftRecord(scopeKey)
-        reconcileRestoredImageChecks(scopeKey, [])
-      }
+      reconcileRestoredImageChecks(
+        scopeKey,
+        draft?.images ?? [],
+        records.get(scopeKey)?.images ?? []
+      )
+      installNativeChatDraftRecord(scopeKey, draft ?? undefined)
+      launches.forgetLaunchDraftOffer(scopeKey)
       notifyScope(scopeKey)
     })
     .catch(() => {})

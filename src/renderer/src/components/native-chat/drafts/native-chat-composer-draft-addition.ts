@@ -10,10 +10,23 @@ import { isLoneStructuredAgentSessionConversationCommand } from '../../../../../
 import { basename } from '@/lib/path'
 import type {
   NativeChatComposerDraft,
-  NativeChatComposerDraftImage
+  NativeChatComposerDraftImage,
+  NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
 
+import { parseDraftOwner, pendingCreationId } from './native-chat-draft-scope'
+
+export function parseLaunchAddition(addition: Record<string, unknown>) {
+  const { launchSource } = addition
+  return typeof launchSource === 'string' && pendingCreationId(launchSource)
+    ? { launchSource, owner: parseDraftOwner(addition.owner) }
+    : {}
+}
+
 export type NativeChatComposerDraftAddition = {
+  readonly owner?: NativeChatComposerDraftOwner
+  readonly launchSource?: string
+  readonly targetSelection?: NativeChatComposerDraft['targetSelection']
   readonly text?: string
   readonly document?: JSONContent
   readonly skillOrigin?: string

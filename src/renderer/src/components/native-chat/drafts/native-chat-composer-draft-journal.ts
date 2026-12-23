@@ -9,6 +9,7 @@ import { paneTransferToJournal, replayPaneTransfer } from './native-chat-pane-dr
 import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import {
+  parseLaunchAddition,
   withNativeChatComposerDraftAddition,
   type NativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
@@ -77,6 +78,7 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
   }
   const parsed = parseStoredNativeChatComposerDraft({
     text: typeof addition.text === 'string' ? addition.text : '',
+    targetSelection: addition.targetSelection,
     document: addition.document,
     skillOrigin: addition.skillOrigin,
     pastedTextFiles: addition.pastedTextFiles,
@@ -90,8 +92,10 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
           at,
           run,
           addition: {
+            ...parseLaunchAddition(addition),
             text: parsed.text,
             images: parsed.images,
+            targetSelection: parsed.targetSelection,
             document: parsed.document,
             ...(parsed.skillOrigin ? { skillOrigin: parsed.skillOrigin } : {}),
             pastedTextFiles: parsed.pastedTextFiles,
@@ -170,13 +174,10 @@ export function replayNativeChatComposerDraftJournal(
       pruneNativeChatComposerDraftJournal(scopeKey, at)
       continue
     }
-    const from = base ?? { text: '', images: [], savedAt: 0 }
+    const from = base ?? { text: '', images: [], savedAt: 0, owner: addition.owner }
     const next = withNativeChatComposerDraftAddition(from, addition)
-    drafts.set(scopeKey, {
-      ...from,
-      ...next,
-      savedAt: at
-    })
+    const selection = addition.targetSelection ? { targetSelection: addition.targetSelection } : {}
+    drafts.set(scopeKey, { ...from, ...next, ...selection, savedAt: at })
     changed.add(scopeKey)
   }
   return changed

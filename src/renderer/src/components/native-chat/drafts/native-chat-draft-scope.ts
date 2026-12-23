@@ -1,3 +1,8 @@
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
+
+export const PENDING_CREATION_PREFIX = 'pending-worktree-creation:'
 export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
 export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
 export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
@@ -21,6 +26,62 @@ export function nativeChatDraftScopeSupportsStagedRemoteUploads(scopeKey: string
     scopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX) ||
     scopeKey.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
   )
+}
+
+export function pendingCreationId(scope: string): string | undefined {
+  return scope.startsWith(PENDING_CREATION_PREFIX)
+    ? scope.slice(PENDING_CREATION_PREFIX.length) || undefined
+    : undefined
+}
+
+/** A creation or conversation can end with exactly the same UUID as a terminal leaf. */
+export function parseDraftPane(scope: string) {
+  return scope.startsWith(PENDING_CREATION_PREFIX) ||
+    nativeChatDraftScopeSupportsStagedRemoteUploads(scope)
+    ? null
+    : parsePaneKey(scope)
+}
+
+export type LaunchMoveTarget = {
+  readonly destinationScope: string
+  readonly owner?: NativeChatComposerDraftOwner
+}
+
+export function parseDraftOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('workspaceId' in value) ||
+    !('executionHostId' in value)
+  ) {
+    return undefined
+  }
+  const { workspaceId, executionHostId } = value
+  const host = typeof executionHostId === 'string' ? parseExecutionHostId(executionHostId) : null
+  const panePtyId = 'panePtyId' in value ? value.panePtyId : undefined
+  return typeof workspaceId === 'string' && host
+    ? {
+        workspaceId,
+        executionHostId: host.id,
+        ...(typeof panePtyId === 'string' && panePtyId ? { panePtyId } : {})
+      }
+    : undefined
+}
+
+export function parseLaunchMoveTarget(value: unknown): LaunchMoveTarget | undefined {
+  if (!value || typeof value !== 'object' || !('destinationScope' in value)) {
+    return
+  }
+  const { destinationScope } = value
+  const owner = 'owner' in value ? parseDraftOwner(value.owner) : undefined
+  if (
+    typeof destinationScope !== 'string' ||
+    !structuredAgentSessionIdOfDraftScope(destinationScope) ||
+    ('owner' in value && value.owner !== undefined && !owner)
+  ) {
+    return
+  }
+  return { destinationScope, ...(owner ? { owner } : {}) }
 }
 
 /** A pane key is `<tabId>:<leaf>`; the leaf is a UUID, while a tab id may hold ':' itself. */
