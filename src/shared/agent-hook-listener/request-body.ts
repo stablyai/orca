@@ -3,8 +3,8 @@ import type { IncomingMessage } from 'node:http'
 import { classifyTruncatedHookRequest } from './transport/agent-hook-transport-interference'
 import { assertJsonTextStructureWithinLimits } from '../json-stream/json-text-structure-limit'
 
-// Tool responses can exceed 1 MB (#15791); bodies parse on the main thread, so the cap keeps one within a frame.
-export const HOOK_REQUEST_MAX_BYTES = 2 * 1024 * 1024
+// Tool responses can exceed 1 MB (#15791); form bodies, the slowest to parse on the main thread, must fit in one frame.
+export const HOOK_REQUEST_MAX_BYTES = 1.5 * 1024 * 1024
 const HOOK_REQUEST_INITIAL_BUFFER_BYTES = 4 * 1024
 
 export class HookRequestPayloadTooLargeError extends Error {

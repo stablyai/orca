@@ -181,10 +181,9 @@ export async function handleRelayHookRequest(
     res.end()
   } catch (err) {
     if (isHookRequestPayloadTooLargeError(err)) {
-      process.stderr.write(`[relay-hook-server] dropped ${req.url}: ${err.message}\n`)
-      res.writeHead(413)
-      res.end()
-      req.resume()
+      // Reset, not 413: POSIX hook scripts spool an event for replay only when curl fails (#15791).
+      process.stderr.write(`[relay-hook-server] refused ${req.url}: ${err.message}\n`)
+      req.destroy()
       return
     }
     // Count remote truncations too so a blocked relay names the cause rather than an anonymous request failure (#11217).

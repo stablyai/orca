@@ -153,7 +153,7 @@ describe('agent hook server main-path trim', () => {
     unsubscribe()
   })
 
-  it('accepts large tool-response hook bodies and rejects oversized ones with 413 (#15791)', async () => {
+  it('accepts a 1.2 MB tool response and resets over-cap posts so hook scripts spool them (#15791)', async () => {
     const large = await postHookEvent(
       server,
       buildBody({
@@ -165,7 +165,7 @@ describe('agent hook server main-path trim', () => {
     expect(large.status).toBe(204)
 
     const env = server.buildPtyEnv()
-    const oversized = await fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/claude`, {
+    const oversized = fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/claude`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -174,7 +174,10 @@ describe('agent hook server main-path trim', () => {
       },
       body: Buffer.alloc(HOOK_REQUEST_MAX_BYTES + 1, 97)
     })
-    expect(oversized.status).toBe(413)
+    await expect(oversized).rejects.toThrow()
+
+    const next = await postHookEvent(server, buildBody({ hook_event_name: 'Stop' }))
+    expect(next.status).toBe(204)
   })
 
   it('extracts pathnames identically for normal, query-string, and dot-segment hook routes', async () => {

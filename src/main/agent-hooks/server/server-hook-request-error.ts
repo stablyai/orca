@@ -18,14 +18,12 @@ export function respondToHookRequestError(args: {
   }
 }): void {
   const { error, req, res, pathname, destroyedBySlowlorisCap, transportInterference } = args
-  // Reject oversized hook bodies cleanly instead of resetting the loopback connection (#15791).
+  // Reset, not 413: POSIX hook scripts spool an event for replay only when curl fails (#15791).
   if (isHookRequestPayloadTooLargeError(error)) {
     console.warn(
-      `[agent-hooks] dropped ${resolveHookSource(pathname) ?? pathname}: ${error.message}`
+      `[agent-hooks] refused ${resolveHookSource(pathname) ?? pathname}: ${error.message}`
     )
-    res.writeHead(413)
-    res.end()
-    req.resume()
+    req.destroy()
     return
   }
   if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
