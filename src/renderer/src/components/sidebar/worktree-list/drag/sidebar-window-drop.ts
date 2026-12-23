@@ -3,10 +3,10 @@ import { readBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import {
   dispatchWindowDropClaims,
   dropOutsideWindow,
-  windowDropLabel,
   type WindowDropHighlightSource,
   type WindowDropPayload
 } from '@/lib/workspace/ownership/window-drop'
+import { windowDropLabel } from '@/lib/workspace/ownership/window-drop-label'
 import {
   getWindowOwnershipIndex,
   getWorkspaceMarkerWindowKey

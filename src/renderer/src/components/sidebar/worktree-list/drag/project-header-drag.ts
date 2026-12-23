@@ -20,7 +20,6 @@ import {
 } from './project-header-drag-contract'
 import { createProjectHeaderDragSession } from './project-header-drag-start'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
-import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
@@ -228,10 +227,6 @@ export function useRepoHeaderDrag({
     const detachListeners = attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, e) => {
-        if (hasPointerBeenReleased(e)) {
-          endDrag(false)
-          return
-        }
         session.latestPoint = e
         if (!session.promoted) {
           const dx = e.clientX - session.startX
@@ -262,7 +257,8 @@ export function useRepoHeaderDrag({
         const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
         endDrag(commit && !moved, moved || undefined)
       },
-      onCancel: () => endDrag(false)
+      onCancel: () => endDrag(false),
+      onWait: cancelAutoscroll
     })
     return () => {
       detachListeners()
