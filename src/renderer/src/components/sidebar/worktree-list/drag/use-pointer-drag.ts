@@ -139,6 +139,7 @@ export function useWorktreePointerDrag(args: {
     (drag: WorktreePointerDrag) => {
       const lifted = createSidebarDragPreview({
         sourceRow: drag.sourceRow,
+        card: drag.sourceRow.querySelector<HTMLElement>('[data-worktree-card-surface]'),
         pointerX: drag.currentX,
         pointerY: drag.currentY,
         draggedCount: drag.draggedIds.length
