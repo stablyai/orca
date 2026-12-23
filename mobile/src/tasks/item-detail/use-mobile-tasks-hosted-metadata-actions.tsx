@@ -93,7 +93,7 @@ export function useMobileTasksHostedMetadataActions<
               )
           )
         }
-        refreshList(undefined, 'github')
+        refreshList(undefined, 'github', item)
         if (!isCurrent()) {
           return
         }
