@@ -183,20 +183,25 @@ export class LarkBridge {
     this.ackReactions.setConversation(appId, messageId, externalId)
     // Taking a card back leaves a line in a group, so people talking to each other get none.
     const mentioned = !routed.isGroup || routed.mentionedBot === true
-    const existing = statusMessageId || !mentioned ? undefined : this.turns.joinable(externalId)
+    // Decided in the queue: a step before it may be posting the card it joins.
     const openTurn = () =>
-      this.turns.run(externalId, () =>
-        openLarkMessageTurn(
-          this.turnUi,
-          this.deps.stateStore,
-          client,
-          routed,
-          externalId,
-          statusMessageId,
-          replyToMessageId
-        )
+      this.turns.run(
+        externalId,
+        async () =>
+          (statusMessageId ? undefined : this.turns.joinable(externalId)) ??
+          openLarkMessageTurn(
+            this.turnUi,
+            this.deps.stateStore,
+            client,
+            routed,
+            externalId,
+            statusMessageId,
+            replyToMessageId
+          )
       )
-    const turn = existing || !mentioned ? undefined : await openTurn()
+    const card = mentioned ? await openTurn() : undefined
+    const turn = card?.deliveryIds.includes(messageId) ? card : undefined
+    const refused = async () => turn && this.turns.refused(turn, messageId)
     const { delivery, markAccepted } = await deliverLarkTopicTurn({
       ...this.deps,
       client,
@@ -210,27 +215,20 @@ export class LarkBridge {
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now
     }).catch(async (error: unknown) => {
-      if (turn) {
-        await releaseLarkTurn(this.turnUi, externalId, turn, false)
-      }
+      await refused()
       throw error
     })
     if (delivery.outcome === 'accepted') {
       markAccepted()
       noteLarkRequest(externalId, messageId)
-      if (existing) {
-        const joined =
-          (await this.turnUi.joinSlot(existing, messageId)) ||
-          (await this.turns.run(externalId, (run) => this.turns.joined(run, existing, messageId)))
-        void (joined === false && (await openTurn()))
+      if (card && !turn) {
+        void ((await this.turns.joined(card, messageId)) || (await openTurn()))
       } else if (turn && delivery.inTurn) {
         await releaseLarkTurn(this.turnUi, externalId, turn, true)
       }
       return
     }
-    if (turn) {
-      await releaseLarkTurn(this.turnUi, externalId, turn, false)
-    }
+    await refused()
     await this.ackReactions.clear(appId, [messageId])
   }
 
@@ -264,11 +262,14 @@ export class LarkBridge {
       return
     }
     const { appId } = parsed
-    await this.turns.run(externalId, (run) => this.applyInOrder(appId, event, run))
-    if (event.kind === 'turn-ended') {
-      const { deps, turns, ackReactions, drainer } = this
-      await settleLarkTurnEnd({ ...deps, turns, ackReactions, drainer }, appId, event, this.now())
+    const apply = (run: LarkRun) => this.applyInOrder(appId, event, run)
+    if (event.kind !== 'turn-ended') {
+      await this.turns.run(externalId, apply)
+      return
     }
+    const { turns, ackReactions, drainer } = this
+    const deps = { ...this.deps, turns, ackReactions, drainer }
+    await settleLarkTurnEnd(deps, appId, event, this.now(), apply)
   }
 
   private async applyInOrder(appId: string, event: ConversationEvent, run: LarkRun): Promise<void> {

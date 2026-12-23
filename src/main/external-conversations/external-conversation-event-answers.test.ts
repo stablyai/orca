@@ -6,6 +6,7 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
+import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ConversationEvents, type ConversationEventsDeps } from './external-conversation-events'
 
 const paneKey = chatPaneKey('chat-1')
@@ -23,7 +24,7 @@ const message = (fields: Partial<AgentJournalMessageItem>) => ({
   body: { kind: 'message' as const, role: 'user' as const, blocks: [], ...fields }
 })
 
-function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>) {
+function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>, marked = true) {
   const link: ExternalConversationLink = {
     source,
     externalId: `${source}:topic`,
@@ -69,8 +70,8 @@ function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>
     pendingPrompt: () => null,
     pendingPrompts: () => [],
     promptStanding: () => 'unknown',
-    chatTurnOrigin: () => 'delivery',
-    chatTurnDelivered: () => true,
+    chatTurnOrigin: () => (marked ? 'delivery' : 'local'),
+    chatTurnDelivered: () => marked,
     chatTurnDelivery: () => undefined,
     chatTurnWaiting: () => false,
     runningTurnReported: () => false,
@@ -84,7 +85,12 @@ function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs of what a told turn reads
   const events = new ConversationEvents(deps as unknown as ConversationEventsDeps)
-  const told: { kind: string; answers?: readonly string[]; paused?: true }[] = []
+  const told: {
+    kind: string
+    answers?: readonly string[]
+    paused?: true
+    turnId?: number | null
+  }[] = []
   events.watch((event) =>
     told.push(
       ...(event.kind === 'snapshot'
@@ -94,8 +100,8 @@ function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>
   )
   return {
     told,
-    observe: () => {
-      row.stateStartedAt = 1_500
+    observe: (at = 1_500) => {
+      row.stateStartedAt = at
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the pane is read
       change({ paneKey } as AgentPaneChange)
     },
@@ -147,4 +153,62 @@ it('adds nothing to a Slack chat’s events', () => {
   const { told, observe } = chat('slack', { connectorDelivery: stamp('slack', 'Ev1') })
   observe()
   expect(told.map((event) => 'answers' in event)).toEqual([false, false])
+})
+
+it('hears a Lark turn by its request alone, after a restart and right after another turn', async () => {
+  const fields = { connectorDelivery: stamp('lark', 'om_1') }
+  const { told, observe, end } = chat('lark', fields, false)
+  observe()
+  expect(told).toMatchObject([
+    { kind: 'snapshot', turnId: 1_000, answers: ['om_1'] },
+    { kind: 'activity', turnId: 1_000, answers: ['om_1'] }
+  ])
+  // A leftover turn that answered no request: its words stay in Orca.
+  end({ turnItemId: 'turn-1', stamps: [], lastAssistantMessage: 'Cleaned up.' })
+  await vi.waitFor(() => {
+    observe(4_000)
+    expect(told.slice(2).map(({ kind }) => kind)).toEqual(['turn-started', 'activity'])
+  })
+})
+
+it('hears no unmarked turn of a Slack chat, nor one typed in Orca', () => {
+  for (const [source, fields] of [
+    ['slack', { connectorDelivery: stamp('slack', 'Ev1') }],
+    ['lark', {}]
+  ] as const) {
+    const { told, observe } = chat(source, fields, false)
+    observe()
+    expect(told).toMatchObject([{ kind: 'snapshot', turnId: null }])
+  }
+})
+
+it('says a turn paused when recovery recorded its pause first, not one another turn cut', async () => {
+  const limit = { category: 'usage_limit' as const }
+  const paused = async (cutBy: string, claimMessageId?: string) => {
+    const row = {
+      ...stamp('lark', 'om_1'),
+      sessionId: 'chat-1',
+      cut: { turnId: cutBy, kind: 'usage_limit' },
+      ...(claimMessageId ? { claimMessageId } : {})
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an already cut row is only read
+    const journal = { read: async () => [row], fillOutcomes: async () => false } as never
+    const fill = conversationReplyFill(
+      () => journal,
+      () => {}
+    )
+    const turn = { sessionId: 'chat-1', turnItemId: 'turn-1', stamps: [stamp('lark', 'om_1')] }
+    return fill({
+      ...turn,
+      outcome: 'failure',
+      failure: limit,
+      prose: '',
+      bot: true,
+      links: []
+    })
+  }
+  expect((await paused('turn-1')).paused).toBe(true)
+  expect((await paused('turn-0')).paused).toBe(false)
+  // Its continuation already runs.
+  expect((await paused('turn-1', 'continue-1')).paused).toBe(false)
 })

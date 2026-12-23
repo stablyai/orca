@@ -823,7 +823,8 @@ describe('LarkBridge status card recall', () => {
         lastAssistantMessage: 'Fallback answer',
         at: 1_700_000_001_000
       },
-      1_700_000_001_000
+      1_700_000_001_000,
+      async () => undefined
     ).then(() => {
       settled = true
     })

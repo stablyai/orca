@@ -6,7 +6,7 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import { enqueueLocalPostRow } from '../external-conversations/local-connector-replies'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { buildSettledStatusCard } from './lark-cards'
-import type { LarkConversationTurns } from './lark-conversation-turns'
+import type { LarkConversationTurns, LarkRun } from './lark-conversation-turns'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import { updateOrRecallStatusCard } from './lark-status-card-patch'
@@ -23,12 +23,14 @@ export async function settleLarkTurnEnd(
   },
   appId: string,
   event: EndedEvent,
-  nowMs: number
+  nowMs: number,
+  apply: (run: LarkRun) => Promise<void>
 ): Promise<void> {
   const { answers = [] } = event
   const { externalId } = event.conversation
   const outboxed = event.stateOnly === true && Boolean(deps.replyJournal?.())
   const slot = await deps.turns.run(externalId, async (run) => {
+    await apply(run)
     const ended = await deps.turns.ended(run, event)
     if (event.paused) {
       await closeLarkCards(deps, appId, externalId, 'failed', answers)

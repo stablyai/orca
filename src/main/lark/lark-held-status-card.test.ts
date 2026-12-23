@@ -469,6 +469,92 @@ describe('a Lark group turn nobody @mentioned the assistant for (real service)',
     await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
   })
 
+  it.each([false, true])(
+    'shows progress on a message its turn does not name, sent into a leftover turn (mention: %s)',
+    async (mention) => {
+      const { t } = await world()
+      await t.send('om_1')
+      t.start(1, ['om_1'])
+      t.answer(['om_1'], { outcome: 'cancelled' }, 1)
+      t.ended(1, { stopReason: 'cancellation' })
+      await until(() => expect(t.replies('Stopped')).toBe(1))
+      await t.send('om_2', mention)
+      t.start(2, ['om_1'])
+      t.step(2, 'Reading notes')
+      await until(() => expect(t.cards()[0]?.shown).toContain('Reading notes'))
+      t.answer(['om_2'], { outcome: 'answered', prose: 'Here.' }, 2)
+      t.ended(2)
+      await until(() => expect(t.replies('Here.')).toBe(1))
+      await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
+    }
+  )
+
+  it('one card when a mention comes while the first step posts it', async () => {
+    const { t, faults, settle } = await world()
+    await t.send('om_1')
+    t.start(1, ['om_1'])
+    const gate = Promise.withResolvers<void>()
+    faults.push(gate.promise)
+    t.step(1, 'Reading notes')
+    await until(() => expect(t.cards()).toHaveLength(1))
+    const sent = t.send('om_2', true)
+    await settle()
+    gate.resolve()
+    await sent
+    t.answer(['om_1', 'om_2'], { outcome: 'answered', prose: 'Both.' }, 1)
+    t.ended(1)
+    await until(() => expect(t.replies('Both.')).toBe(1))
+    await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
+  })
+
+  it.each(['accepted', 'refused'] as const)(
+    'one card when the first step comes before the chat has %s a mention',
+    async (outcome) => {
+      const { t, seam } = await world()
+      await t.send('om_1')
+      t.start(1, ['om_1'])
+      const gate = Promise.withResolvers<void>()
+      const send = seam.send.bind(seam)
+      vi.spyOn(seam, 'send').mockImplementationOnce(async (...args) => {
+        await gate.promise
+        return outcome === 'accepted' ? send(...args) : { outcome, reason: 'agent_not_reachable' }
+      })
+      const sent = t.send('om_2', true).catch(() => undefined)
+      await until(() => expect(t.cards()).toHaveLength(1))
+      t.step(1, 'Reading notes')
+      await until(() => expect(t.cards()[0]?.shown).toContain('Reading notes'))
+      gate.resolve()
+      await sent
+      t.step(1, 'Running tests')
+      await until(() => expect(t.cards()[0]?.shown).toContain('Running tests'))
+      const answered = outcome === 'accepted' ? ['om_1', 'om_2'] : ['om_1']
+      t.answer(answered, { outcome: 'answered', prose: 'Done it.' }, 1)
+      t.ended(1)
+      await until(() => expect(t.replies('Done it.')).toBe(1))
+      await until(() => expect(t.cards()).toMatchObject([{ working: false, deleted: false }]))
+    }
+  )
+
+  it('settles an end before what comes right after it, however slow the card', async () => {
+    const { t, faults } = await world()
+    await t.send('om_1')
+    t.start(1, ['om_1'])
+    const gate = Promise.withResolvers<void>()
+    faults.push(gate.promise)
+    t.step(1, 'Reading notes')
+    await until(() => expect(t.cards()).toHaveLength(1))
+    t.pause(['om_1'])
+    t.ended(1, { stopReason: 'failure', failure: LIMIT, resumes: true, paused: true })
+    t.step(1, 'Too late')
+    t.start(5, ['om_1'])
+    t.step(5, 'Running tests')
+    gate.resolve()
+    await until(() =>
+      expect(t.cards()).toMatchObject([{ working: false }, { working: true, turnId: '5' }])
+    )
+    expect(t.ops().some((op) => op.content?.includes('Too late'))).toBe(false)
+  })
+
   it("answers other topics while one topic's card is being posted", async () => {
     const w = await world()
     const other = w.topic('beta')

@@ -5,6 +5,7 @@ import {
   agentJournalTurnOpener,
   type AgentJournalTurnOpenerRows
 } from '../../shared/agent-session/journal/agent-session-journal-turn-opener'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
@@ -166,6 +167,15 @@ export function stampedRequests(
   return stamps
     .filter((s) => s.conversation.source === source && s.conversation.externalId === externalId)
     .flatMap((stamp) => [stamp.deliveryId, ...(stamp.carried ?? [])])
+}
+
+/** Whether a request of this Lark chat opened its session's running turn. */
+export function opensLarkRequest(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId'>,
+  turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+): boolean {
+  const opener = link.source === 'lark' ? turnOpener(link.sessionId) : null
+  return !!opener && stampedRequests(connectorReplyStampsOf(opener, [opener]), link).length > 0
 }
 
 /** The latest turn's opening message, by position: the fallback when its id can't be resolved. */

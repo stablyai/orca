@@ -235,6 +235,7 @@ export async function createTurnWorld(tracker: TopicHarnessTracker) {
   return {
     server,
     outbox,
+    seam,
     cancel,
     topic,
     settle,

@@ -6,7 +6,7 @@ import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import type { LarkTurnSlot, LarkTurnUi } from './lark-status-cards'
+import { releaseLarkTurn, type LarkTurnSlot, type LarkTurnUi } from './lark-status-cards'
 import { runSerializedByKey } from './lark-topic-turn'
 import { recordLarkTurnActivity } from './lark-turn-progress'
 import { keptCardOf } from './lark-unsent-cards'
@@ -83,10 +83,12 @@ export class LarkConversationTurns {
     run.opening = !slot?.statusRef
     if (!slot) {
       const open = await this.unanswered(run.externalId)
-      // A turn opened elsewhere (typed in Orca) answers the messages sent into it.
-      ids = idsOf(open.filter((r) => (answers[0] ? answers.includes(r.deliveryId) : !r.queued)))
+      const named = open.filter((row) => answers.includes(row.deliveryId))
+      // None left of those named (typed in Orca, or sent into a turn that ended without them): the
+      // turn answers the messages the chat has taken.
+      ids = idsOf(named.length > 0 ? named : open.filter((row) => !row.queued))
       // One turn runs at a time: the card of a mention still waiting shows this one too.
-      slot = ids[0] ? this.slotOf(run, [...ids, ...idsOf(open)]) : undefined
+      slot = ids[0] ? this.joinable(run.externalId) : undefined
     }
     if (!slot) {
       return this.openCard(run, ids, running, step)
@@ -172,12 +174,31 @@ export class LarkConversationTurns {
     return turnUi.activeSlot(externalId) ?? turnUi.turns.get(externalId)?.at(-1)
   }
 
-  /** The chat took a mention into this card's turn or behind it; false when the card is gone. */
-  async joined(run: LarkRun, slot: LarkTurnSlot, id: string): Promise<boolean> {
-    run.opening = true
-    await this.standFor(slot, [id])
-    await this.postAgain(slot)
-    return slot.active
+  /** The chat took a mention into the live card's turn or behind it; false when no card is left. */
+  async joined(card: LarkTurnSlot, id: string): Promise<boolean> {
+    const join = async (run: LarkRun) => {
+      const slot = this.joinable(run.externalId)
+      run.opening = slot !== undefined
+      if (slot) {
+        await this.standFor(slot, [id])
+        await this.postAgain(slot)
+      }
+      return slot?.active === true
+    }
+    return (
+      (await this.deps.turnUi.joinSlot(card, id)) ||
+      (await this.run(card.externalId, join)) !== false
+    )
+  }
+
+  /** The chat refused a mention: its card goes, unless a running turn shows on it by now. */
+  async refused(slot: LarkTurnSlot, id: string): Promise<void> {
+    const { turnUi } = this.deps
+    await this.run(slot.externalId, async () =>
+      turnUi.trimSlotDeliveries(slot, new Set([id]))
+        ? turnUi.persist(slot)
+        : releaseLarkTurn(turnUi, slot.externalId, slot, false)
+    )
   }
 
   /** A turn's start, or its start told again under another date: the card of its requests follows. */
