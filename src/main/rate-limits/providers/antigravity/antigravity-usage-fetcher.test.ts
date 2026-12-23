@@ -196,6 +196,25 @@ it('discovers native Windows agy in LOCALAPPDATA when absent from PATH and scrub
   }
 })
 
+it('reports a host agy version timeout without running usage', async () => {
+  const commands: (string | undefined)[] = []
+  const limits = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    resolveCommand: async () => process.execPath,
+    runCommand: async (spec) => {
+      commands.push(spec.args?.[0])
+      return { code: null, signal: 'SIGTERM', stdout: '', stderr: '', timedOut: true }
+    }
+  })
+
+  // Why: A timed-out probe cannot establish that usage is safe to invoke.
+  expect(commands).toEqual(['--version'])
+  expect(limits).toMatchObject({
+    status: 'error',
+    usageMetadata: { failureKind: 'usage-unavailable' }
+  })
+})
+
 it('caches verified host agy --version by binary fingerprint and re-probes when replaced', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'agy-version-cache-'))
   try {

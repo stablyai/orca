@@ -4,10 +4,7 @@ import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import {
-  hasReachedAppVersion,
-  parseCliVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
@@ -32,7 +29,8 @@ import {
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
   ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
   ANTIGRAVITY_VERSION_ARGS,
-  ANTIGRAVITY_VERSION_TIMEOUT_MS
+  ANTIGRAVITY_VERSION_TIMEOUT_MS,
+  parseAntigravityVersionOutput
 } from './antigravity-usage-command'
 import {
   ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON,
@@ -171,7 +169,7 @@ function emptyProbeResult(
 
 export type AntigravityVersionCheck =
   | { supported: true; version: string }
-  | { supported: false; version: string | null }
+  | { supported: false; version: string | null; timedOut?: true }
 
 /** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
 export async function verifyHostAntigravityVersion(
@@ -186,10 +184,10 @@ export async function verifyHostAntigravityVersion(
     return { supported: true, version: cachedVersion }
   }
   const versionRun = await probeVersion()
-  const version =
-    versionRun.code === 0 && !versionRun.timedOut && !versionRun.signal
-      ? parseCliVersion(versionRun.stdout.trim() ? versionRun.stdout : versionRun.stderr)
-      : null
+  if (versionRun.timedOut) {
+    return { supported: false, version: null, timedOut: true }
+  }
+  const version = parseAntigravityVersionOutput(versionRun)
   if (!version || !hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)) {
     return { supported: false, version }
   }
