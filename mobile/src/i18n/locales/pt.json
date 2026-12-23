@@ -1780,7 +1780,7 @@
       "workflowAgents": "Agentes",
       "workflowMore": "+{{count}} mais",
       "workflowRunFailed": "A execução falhou",
-      "workflowProgress": "{{done}} de {{total}} agentes iniciados concluídos",
+      "workflowProgress": "{{done}} de {{total}} agentes designados concluídos",
       "workflowCount_one": "{{count}} fluxo de trabalho",
       "workflowCount_other": "{{count}} fluxos de trabalho",
       "workflowPhaseNumber": "Fase {{number}}",

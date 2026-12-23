@@ -1727,7 +1727,7 @@
       "workflowAgents": "에이전트",
       "workflowMore": "+{{count}}개 더",
       "workflowRunFailed": "실행 실패",
-      "workflowProgress": "시작된 에이전트 {{total}}개 중 {{done}}개 완료",
+      "workflowProgress": "배정된 에이전트 {{total}}개 중 {{done}}개 완료",
       "workflowCount_one": "워크플로 {{count}}개",
       "workflowCount_other": "워크플로 {{count}}개",
       "workflowPhaseNumber": "{{number}}단계",

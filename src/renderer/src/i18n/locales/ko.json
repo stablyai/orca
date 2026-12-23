@@ -24450,7 +24450,7 @@
         "done": "완료",
         "failedCount": "{{count}}개 실패",
         "runFailed": "실행 실패",
-        "progress": "시작된 에이전트 {{total}}개 중 {{done}}개 완료",
+        "progress": "배정된 에이전트 {{total}}개 중 {{done}}개 완료",
         "unphased": "에이전트",
         "more": "+{{count}}개 더",
         "phaseTitle": "단계 {{index}}",

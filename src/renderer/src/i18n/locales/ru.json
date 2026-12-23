@@ -26493,7 +26493,7 @@
         "done": "Готово",
         "failedCount": "С ошибкой: {{count}}",
         "runFailed": "Запуск завершился ошибкой",
-        "progress": "Завершено агентов: {{done}} из {{total}} запущенных",
+        "progress": "Завершено агентов: {{done}} из {{total}} назначенных",
         "unphased": "Агенты",
         "more": "Ещё {{count}}",
         "phaseTitle": "Этап {{index}}",

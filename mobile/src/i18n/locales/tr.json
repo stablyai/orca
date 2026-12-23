@@ -1731,7 +1731,7 @@
       "workflowAgents": "Ajanlar",
       "workflowMore": "+{{count}} tane daha",
       "workflowRunFailed": "Çalıştırma başarısız oldu",
-      "workflowProgress": "Başlatılan {{total}} ajandan {{done}} tanesi tamamlandı",
+      "workflowProgress": "Görevlendirilen {{total}} ajandan {{done}} tanesi tamamlandı",
       "workflowCount_one": "{{count}} iş akışı",
       "workflowCount_other": "{{count}} iş akışı",
       "workflowPhaseNumber": "Aşama {{number}}",

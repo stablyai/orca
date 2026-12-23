@@ -24450,7 +24450,7 @@
         "done": "完了",
         "failedCount": "失敗 {{count}} 件",
         "runFailed": "実行に失敗しました",
-        "progress": "起動済み Agent {{total}} 件中 {{done}} 件が完了",
+        "progress": "割り当て済み Agent {{total}} 件中 {{done}} 件が完了",
         "unphased": "Agent",
         "more": "他 {{count}} 件",
         "phaseTitle": "フェーズ {{index}}",

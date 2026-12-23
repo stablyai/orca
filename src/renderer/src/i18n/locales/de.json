@@ -25540,7 +25540,7 @@
         "done": "Fertig",
         "failedCount": "{{count}} fehlgeschlagen",
         "runFailed": "Lauf fehlgeschlagen",
-        "progress": "{{done}} von {{total}} gestarteten Agenten fertig",
+        "progress": "{{done}} von {{total}} zugewiesenen Agenten fertig",
         "unphased": "Agenten",
         "more": "+{{count}} weitere",
         "phaseTitle": "Phase {{index}}",

@@ -8,6 +8,7 @@ import {
   decodeAgentChildWorkViews
 } from '../../../shared/agent-status/child-work/agent-status-child-work-view-wire'
 import { makeStructuredAgentStatusSubject } from '../../../shared/agent-status/contracts/agent-status-subject'
+import { workflowRunView } from '../../../shared/agent-status/presentation/workflow-run-view'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 
 // Frames captured from CLI 2.1.354 through SDK 0.3.346, reduced to the fields under test.
@@ -157,4 +158,32 @@ it('counts agents outside every phase, and lets a later title name a phase', () 
   expect(views[0].workflow?.phases.map((phase) => phase.title)).toEqual(['Alpha', ''])
   expect(views[0].workflow?.unphased).toEqual({ total: 1, done: 0, failed: 0, queued: 1 })
   expect(decodeAgentChildWorkViews(JSON.parse(JSON.stringify(views)))).toEqual(views)
+})
+
+it('counts and keeps an agent whose phase is past the phase cap', () => {
+  const send = run()
+  send('task_started', { task_type: 'local_workflow' })
+  const { views } = send('task_progress', {
+    workflow_progress: [
+      ...Array.from({ length: 201 }, (_, at) => ({
+        type: 'workflow_phase',
+        index: at + 1,
+        title: `Phase ${at + 1}`
+      })),
+      agent(1, 'late', 'error', 1, 201)
+    ]
+  })
+
+  const workflow = views[0].workflow
+  expect(workflow?.phases).toHaveLength(200)
+  expect(workflow?.unphased).toEqual({ total: 1, done: 0, failed: 1, queued: 0 })
+  expect(workflow?.agents).toEqual([{ index: 1, label: 'late', state: 'failed' }])
+  expect(workflow?.agents[0].phaseIndex).toBeUndefined()
+
+  const view = workflowRunView(views[0])
+  expect(view).toMatchObject({ total: 1, failed: 1 })
+  expect(view?.phases.at(-1)).toMatchObject({
+    index: null,
+    agents: [{ index: 1, label: 'late', state: 'failed' }]
+  })
 })

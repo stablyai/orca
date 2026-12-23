@@ -1727,7 +1727,7 @@
       "workflowAgents": "Agent",
       "workflowMore": "他 {{count}} 件",
       "workflowRunFailed": "実行に失敗しました",
-      "workflowProgress": "起動済み Agent {{total}} 件中 {{done}} 件が完了",
+      "workflowProgress": "割り当て済み Agent {{total}} 件中 {{done}} 件が完了",
       "workflowCount_one": "ワークフロー {{count}} 件",
       "workflowCount_other": "ワークフロー {{count}} 件",
       "workflowPhaseNumber": "フェーズ {{number}}",

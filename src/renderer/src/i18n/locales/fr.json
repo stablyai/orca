@@ -25418,7 +25418,7 @@
         "done": "Terminé",
         "failedCount": "{{count}} en échec",
         "runFailed": "L’exécution a échoué",
-        "progress": "{{done}} agents lancés terminés sur {{total}}",
+        "progress": "{{done}} agents terminés sur {{total}} affectés",
         "unphased": "Agents",
         "more": "+{{count}} de plus",
         "phaseTitle": "Phase {{index}}",

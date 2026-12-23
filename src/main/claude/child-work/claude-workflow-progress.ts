@@ -104,19 +104,28 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
   if (phases.size === 0 && agents.size === 0) {
     return undefined
   }
-  // Count before truncating, so a capped agent list never understates a phase.
+  const keptPhases = new Map(
+    [...phases.values()]
+      .sort((a, b) => a.index - b.index)
+      .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)
+      .map((phase) => [phase.index, phase])
+  )
+  // Count before truncating agents, so a capped list never understates a phase.
   const unphased = emptyCounts()
   for (const agent of agents.values()) {
-    const counts = (agent.phaseIndex !== undefined && phases.get(agent.phaseIndex)) || unphased
+    if (agent.phaseIndex !== undefined && !keptPhases.has(agent.phaseIndex)) {
+      // Readers group by listed phases, so an agent of a dropped one reads as unphased.
+      delete agent.phaseIndex
+    }
+    const counts =
+      (agent.phaseIndex !== undefined ? keptPhases.get(agent.phaseIndex) : undefined) ?? unphased
     counts.total += 1
     counts.done += agent.state === 'done' ? 1 : 0
     counts.failed += agent.state === 'failed' ? 1 : 0
     counts.queued += agent.state === 'queued' ? 1 : 0
   }
   return {
-    phases: [...phases.values()]
-      .sort((a, b) => a.index - b.index)
-      .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX),
+    phases: [...keptPhases.values()],
     agents: [...agents.values()]
       .sort((a, b) => KEEP_ORDER.indexOf(a.state) - KEEP_ORDER.indexOf(b.state))
       .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)

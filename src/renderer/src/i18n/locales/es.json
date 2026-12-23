@@ -24762,7 +24762,7 @@
         "done": "Completado",
         "failedCount": "{{count}} con error",
         "runFailed": "La ejecución falló",
-        "progress": "{{done}} de {{total}} agentes iniciados completados",
+        "progress": "{{done}} de {{total}} agentes asignados completados",
         "unphased": "Agentes",
         "more": "+{{count}} más",
         "phaseTitle": "Fase {{index}}",

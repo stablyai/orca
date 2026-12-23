@@ -25543,7 +25543,7 @@
         "done": "Tamamlandı",
         "failedCount": "{{count}} başarısız",
         "runFailed": "Çalıştırma başarısız oldu",
-        "progress": "Başlatılan {{total}} ajandan {{done}} tanesi tamamlandı",
+        "progress": "Görevlendirilen {{total}} ajandan {{done}} tanesi tamamlandı",
         "unphased": "Ajanlar",
         "more": "+{{count}} tane daha",
         "phaseTitle": "Aşama {{index}}",

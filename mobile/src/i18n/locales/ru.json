@@ -1829,13 +1829,13 @@
       "workflowAgents": "Агенты",
       "workflowMore": "Ещё {{count}}",
       "workflowRunFailed": "Запуск завершился ошибкой",
-      "workflowProgress": "Завершено агентов: {{done}} из {{total}} запущенных",
+      "workflowProgress": "Завершено агентов: {{done}} из {{total}} назначенных",
       "workflowCount_one": "{{count}} рабочий процесс",
       "workflowCount_other": "Рабочих процессов: {{count}}",
       "workflowPhaseNumber": "Этап {{number}}",
       "workflowNotListed": "Ещё {{count}} не показаны",
       "workflowPhasePosition": "Этап {{position}}/{{phases}}",
-      "workflowCount_few": "Рабочих процесса: {{count}}",
+      "workflowCount_few": "Рабочих процессов: {{count}}",
       "workflowCount_many": "Рабочих процессов: {{count}}"
     },
     "liveLine": {
