@@ -12,7 +12,14 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 import { EMPTY_PALETTE_FILTER } from './palette-filter'
 import { createCmdJTaskSearchRequests } from './task-search-requests'
+import { makeCmdJTaskSearchResult } from './task-search-results'
+import { taskResultHostLabel, taskSourceFailureRows } from './task-source-host-label'
+import type { JiraIssue } from '../../../../shared/jira/jira-types'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 
+vi.mock('@/app-shell/platform/renderer-app-platform', () => ({
+  getRendererAppPlatform: vi.fn(() => 'darwin')
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCall>()),
   callRuntimeRpc: vi.fn()
@@ -44,6 +51,7 @@ const ROW = {
 }
 
 afterEach(() => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('darwin')
   vi.useRealTimers()
   vi.unstubAllGlobals()
   useAppStore.setState(initial, true)
@@ -135,4 +143,76 @@ it('a hung host neither delays healthy rows nor keeps its requests once the quer
   await vi.advanceTimersByTimeAsync(0)
   expect(openRemoteCalls.size).toBe(0)
   expect(await freeProviderSlots()).toBe(8)
+})
+
+it('names a local repo inside WSL by its distro, not the Windows host it is listed under', () => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('win32')
+  const wsl = { ...repo('wsl-repo', 'local'), path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }
+  const drive = { ...repo('drive-repo', 'local'), path: 'C:\\src\\app' }
+  useAppStore.setState({ repos: [wsl, drive] })
+  const requests = createCmdJTaskSearchRequests({
+    query: 'widget',
+    repos: [wsl, drive],
+    settings: { ...getDefaultSettings('/home/test'), visibleTaskProviders: ['github'] },
+    accountBackedTaskSourceHostId: 'local',
+    filter: EMPTY_PALETTE_FILTER,
+    hostLabels: new Map([['local', 'local host']]),
+    unreachableHostIds: new Set(),
+    signal: new AbortController().signal
+  })
+
+  expect(requests.map((request) => [request.id, request.hostLabel])).toEqual([
+    ['github:local:wsl-repo', 'Ubuntu'],
+    ['github:local:drive-repo', 'local host']
+  ])
+
+  const failures = [
+    { repoPath: '\\\\wsl$\\ubuntu\\home\\me\\a', hostId: 'local' },
+    { repoPath: wsl.path, hostId: 'local' },
+    { repoPath: '/home/me/app', hostId: 'ssh:box' },
+    { repoPath: drive.path, hostId: 'local' }
+  ].map((failure) => ({ ...failure, provider: 'github', hostLabel: failure.hostId }))
+  const rows = taskSourceFailureRows(failures, new Map([['ssh:box', 'Ubuntu']]))
+  expect(rows.map(({ provider, hostId, distro }) => [provider, hostId, distro])).toEqual([
+    ['github', 'local', 'ubuntu'],
+    ['github', 'ssh:box', null],
+    ['github', 'local', null]
+  ])
+})
+
+it('names a WSL repo result by its distro, but not an account result whose initial repo is in WSL', async () => {
+  vi.mocked(getRendererAppPlatform).mockReturnValue('win32')
+  vi.stubGlobal('window', {
+    api: { gh: { listWorkItems: vi.fn(async () => ({ items: [ROW], sources: {} })) } }
+  })
+  const wsl = { ...repo('wsl-repo', 'local'), path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }
+  useAppStore.setState({ repos: [wsl] })
+  const hostLabels = new Map([['local', 'local host']])
+  const [github] = createCmdJTaskSearchRequests({
+    query: 'widget',
+    repos: [wsl],
+    settings: { ...getDefaultSettings('/home/test'), visibleTaskProviders: ['github'] },
+    accountBackedTaskSourceHostId: 'local',
+    filter: EMPTY_PALETTE_FILTER,
+    hostLabels,
+    unreachableHostIds: new Set(),
+    signal: new AbortController().signal
+  })
+  const [githubResult] = await github!.run()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields a result reads.
+  const issue = {
+    key: 'APP-1',
+    title: 'Widget',
+    url: 'https://jira/APP-1',
+    status: { name: 'Open' }
+  } as JiraIssue
+  const jiraResult = makeCmdJTaskSearchResult(
+    { provider: 'jira', issue },
+    { ...githubResult!.sourceContext, provider: 'jira' },
+    wsl.id,
+    'local host'
+  )
+
+  expect(taskResultHostLabel(githubResult!, hostLabels)).toBe('Ubuntu')
+  expect(taskResultHostLabel(jiraResult, hostLabels)).toBe('local host')
 })

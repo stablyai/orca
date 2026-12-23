@@ -3,9 +3,17 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
+import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { openBotChat } from '@/lib/bot-catalog'
+import { botHostTarget } from '@/lib/bot-hosts'
+import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
+import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
 import type { AgentMessageTarget } from './agent-message-target'
-import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
+import {
+  isStructuredSessionStarting,
+  resolveStructuredMessageDelivery,
+  resolveStructuredSessionTab
+} from './structured-message-delivery'
 import {
   prepareStructuredNoteImages,
   type StructuredNoteImageUploadDeps
@@ -14,14 +22,8 @@ import {
   createStructuredSendPreparation,
   settledStructuredSendResult
 } from './structured-note-send-preparation'
-import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
-import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
-import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { openBotChat } from '@/lib/bot-catalog'
-import { botHostTarget } from '@/lib/bot-hosts'
-import { useAppStore } from '@/store/index'
+import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
+import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 
 export { prepareStructuredNoteImages, type StructuredNoteImageUploadDeps }
 
@@ -103,56 +105,84 @@ export async function sendMessageToAgent(
   }
 
   const targetWorktreeId = target.worktreeId ?? worktreeId
-  const state = useAppStore.getState()
-  const tab = (state.unifiedTabsByWorktree[targetWorktreeId] ?? []).find(
-    (candidate) =>
-      candidate.contentType === 'agent-session' && candidate.entityId === target.sessionId
-  )
-  const runtime =
-    target.runtimeTarget ?? (tab ? structuredAgentSessionTargetForTab(state, tab) : null)
+  const resolved = resolveStructuredSessionTab(targetWorktreeId, target.sessionId)
+  const runtime = target.runtimeTarget ?? resolved?.runtime ?? null
   if (!runtime) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
-  const lifecycle = getStructuredAgentSessionLaunchLifecycle(targetWorktreeId, target.sessionId)
   // A chat still starting takes no send yet: the notes wait, as its composer would.
-  if (
-    lifecycle === 'pending' ||
-    (lifecycle === 'visibility-unknown' &&
-      !structuredAgentSessionLaunchHasRetainedInput(targetWorktreeId, target.sessionId))
-  ) {
+  if (isStructuredSessionStarting(targetWorktreeId, target.sessionId)) {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
+  if (getStructuredAgentSessionLaunchLifecycle(targetWorktreeId, target.sessionId) === 'failed') {
+    const relaunchPrep = createStructuredSendPreparation(
+      { worktreeId, prompt, imagePaths, sourceHostId, sessionId: target.sessionId, runtime },
+      deps
+    )
+    if (!relaunchPrep.ok) {
+      return relaunchPrep.result
+    }
+    const relaunched = relaunchFailedStructuredAgentSessionWithMessage(
+      targetWorktreeId,
+      target.sessionId,
+      relaunchPrep.initialText,
+      {
+        callerKeepsText: true,
+        ...(relaunchPrep.attachments.length > 0 ? { attachments: relaunchPrep.attachments } : {}),
+        ...(relaunchPrep.prepareForRelaunch ? { prepare: relaunchPrep.prepareForRelaunch } : {})
+      }
+    )
+    if (relaunched) {
+      const result = await relaunched
+      return settledStructuredSendResult(
+        result.delivered ? 'recorded' : result.unconfirmed ? 'unconfirmed' : 'other',
+        relaunchPrep
+      )
+    }
+  }
+
+  let sendRuntime = runtime
+  let delivery = target.delivery
+  if (resolved) {
+    const deliveryOrPromise = resolveStructuredMessageDelivery(
+      targetWorktreeId,
+      target.sessionId,
+      resolved.tab,
+      runtime
+    )
+    const decision =
+      deliveryOrPromise instanceof Promise ? await deliveryOrPromise : deliveryOrPromise
+    if (decision.kind === 'not-writable') {
+      return { status: 'not-writable', code: 'session-send-refused' }
+    }
+    if (decision.kind === 'not-ready') {
+      return { status: 'not-ready', code: 'session-send-refused' }
+    }
+    sendRuntime = decision.runtime
+    delivery = target.delivery ?? decision.delivery
+  }
+
   const prep = createStructuredSendPreparation(
-    { worktreeId, prompt, imagePaths, sourceHostId, sessionId: target.sessionId, runtime },
+    {
+      worktreeId,
+      prompt,
+      imagePaths,
+      sourceHostId,
+      sessionId: target.sessionId,
+      runtime: sendRuntime
+    },
     deps
   )
   if (!prep.ok) {
     return prep.result
   }
-  const relaunched = relaunchFailedStructuredAgentSessionWithMessage(
-    targetWorktreeId,
-    target.sessionId,
-    prep.initialText,
-    {
-      callerKeepsText: true,
-      ...(prep.attachments.length > 0 ? { attachments: prep.attachments } : {}),
-      ...(prep.prepareForRelaunch ? { prepare: prep.prepareForRelaunch } : {})
-    }
-  )
-  if (relaunched) {
-    const result = await relaunched
-    return settledStructuredSendResult(
-      result.delivered ? 'recorded' : result.unconfirmed ? 'unconfirmed' : 'other',
-      prep
-    )
-  }
   const sent = sendStructuredAgentSessionMessage({
     sessionId: target.sessionId,
-    target: runtime,
+    target: sendRuntime,
     text: prep.initialText,
     ...(prep.attachments.length > 0 ? { attachments: prep.attachments } : {}),
     ...(prep.prepareAttachments ? { prepareAttachments: prep.prepareAttachments } : {}),
-    ...(target.delivery ? { delivery: target.delivery } : {}),
+    ...(delivery ? { delivery } : {}),
     callerKeepsText: true
   })
   // The chat's own send is still out: the notes wait, as its composer would.
