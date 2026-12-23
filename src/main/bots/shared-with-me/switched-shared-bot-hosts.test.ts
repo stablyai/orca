@@ -3,14 +3,13 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { newSharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import type { MineShare } from './shared-bot-pairing'
 import { SwitchedSharedBotHosts } from './switched-shared-bot-hosts'
 
 const dirs: string[] = []
 afterEach(() => {
-  vi.useRealTimers()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -31,7 +30,6 @@ function computer(shares: MineShare[], key: string | null) {
   const dir = mkdtempSync(join(tmpdir(), 'own-agent-shares-'))
   dirs.push(dir)
   const declines: string[] = []
-  const listeners = new Set<() => void>()
   const own = {
     bots: [
       {
@@ -59,19 +57,9 @@ function computer(shares: MineShare[], key: string | null) {
       publish: () => {}
     },
     () => true,
-    {
-      host: () => own,
-      onKeyReady: (listener) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      }
-    }
+    () => own
   )
-  const keyReady = (hostKey: string) => {
-    own.hostKey = hostKey
-    listeners.forEach((listener) => listener())
-  }
-  return { service, dir, declines, keyReady }
+  return { service, dir, declines, own }
 }
 
 const offered = (service: SwitchedSharedBotHosts) =>
@@ -91,21 +79,18 @@ describe('an agent its owner shared with their own account', () => {
     expect(offered(service)).toEqual(expected)
   })
 
-  it('is offered while this computer has no key, and no more once the key came late', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { service, keyReady } = computer([share], null)
-    void service.refresh()
-    await vi.waitFor(() => expect(offered(service)).toEqual(['share-1']), {
-      interval: 1_000,
-      timeout: 20_000
-    })
-    keyReady('key-a')
-    await vi.waitFor(() => expect(offered(service)).toEqual([]))
+  it('shows at once while this computer has no key, and is gone with the next read once it has one', async () => {
+    const { service, own } = computer([{ ...share, state: 'ready' }], null)
+    await service.refresh()
+    expect(service.views().map((view) => view.shareId)).toEqual(['share-1'])
+    own.hostKey = 'key-a'
+    await service.refresh()
+    expect(service.views()).toEqual([])
     service.stop()
   })
 
-  it('is gone from the kept list before launch first shows it, undeclined, with no cloud answer', async () => {
-    const { service, dir, declines, keyReady } = computer([], null)
+  it('is gone from the kept list launch first shows when the key is known, undeclined, with no cloud answer', async () => {
+    const { service, dir, declines } = computer([], 'key-a')
     const before = new SharedBotHostStore(dir)
     const kept = (shareId: string, hostKey?: string) => ({
       ...newSharedBotHostEntry({ ...share, shareId }),
@@ -115,10 +100,8 @@ describe('an agent its owner shared with their own account', () => {
       put: [kept('share-1', 'key-a'), kept('from-b', 'key-b'), kept('no-key')]
     })
     await before.flushed()
-    const listed = service.ready().then(() => service.views().map((view) => view.shareId))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    keyReady('key-a')
-    expect(await listed).toEqual(['from-b', 'no-key'])
+    await service.ready()
+    expect(service.views().map((view) => view.shareId)).toEqual(['from-b', 'no-key'])
     service.stop()
     await service.flushed()
     expect(declines).toEqual([])
