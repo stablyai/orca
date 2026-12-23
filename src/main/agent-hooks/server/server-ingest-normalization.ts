@@ -11,7 +11,11 @@ import {
 } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { normalizeClaudeLocalHookPayload } from './claude-local-hook-normalization'
 import { normalizeOpenCodeLocalHookPayload } from './opencode-local-hook-normalization'
-import { notifyCodaSessionStartClear } from './coda-session-start-clear'
+import {
+  notifyCodaSessionStartClear,
+  readPaneStatusRowForCodaClear
+} from './coda-session-start-clear'
+import { applySpoolHook } from './spool-hook-apply'
 import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
 import { droidStopTranscriptPath } from '../../../shared/agent-hook-listener/providers/droid/droid-turn-outcome'
 import {
@@ -173,6 +177,15 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     if (!this.acceptsHook(source, aliasedBody)) {
       return null
     }
+    // A coda SessionStart clears the cached row during normalization; capture it first.
+    const priorCodaRow =
+      source === 'coda'
+        ? readPaneStatusRowForCodaClear(
+            this.state,
+            (paneKey) => this.resolvePaneKeyAlias(paneKey),
+            aliasedBody
+          )
+        : undefined
     const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
     if (source === 'muse' && !normalized.event) {
       this.rearmIgnoredMuseHook(aliasedBody)
@@ -192,7 +205,8 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
           notifyStatusChangeListeners: () => this.notifyStatusChangeListeners(),
           emitPaneStatusCleared: (clear) => this.emitPaneStatusCleared(clear)
         },
-        aliasedBody
+        aliasedBody,
+        priorCodaRow
       )
     }
     const { disposition: statusDisposition, liftRestartTokenFence } = normalized.event
@@ -275,41 +289,26 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
   }
 
   private applySpoolHook(record: SpoolRecord, body: unknown): void {
-    if (!isAgentHookSource(record.source) || !this.acceptsHook(record.source, record)) {
-      return
-    }
-    const normalized = this.normalizeLocalHookPayload(record.source, body, true)
-    if (!normalized.event) {
-      return
-    }
-    const exit = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(normalized.event.paneKey))
-    // Whole-second spool timestamps prove pre-exit ownership only with a full second of separation.
-    if (exit && record.receivedAt + 1000 <= exit.at) {
-      return
-    }
-    const replay = { ...normalized.event, isReplay: true as const }
-    const statusDisposition = this.getAgentStatusDisposition(replay.paneKey, {
-      source: record.source,
-      hookEventName: replay.hookEventName,
-      isReplay: true,
-      hasExplicitPrompt: replay.hasExplicitPrompt,
-      launchToken: replay.launchToken
-    })
-    if (statusDisposition === 'suppress') {
-      return
-    }
-    const event = statusDisposition === 'restart' ? { ...replay, launchToken: undefined } : replay
-    if (statusDisposition === 'restart') {
-      this.observations.rebind(event.paneKey)
-    }
-    this.recordCurrentAuthorityObservation(event)
-    const row = this.applyReplayAndReply(record.source, body, event, normalized, record.receivedAt)
-    // Replay defers children whose rollout path is unresolved; only the poll finds and reads them.
-    if (row && record.source === 'codex') {
-      this.requestReplayTranscriptPoll(body, row)
-    }
-    if (event.payload.state !== 'done') {
-      this.withdrawReplayObservation(this.resolvePaneKeyAlias(event.paneKey))
-    }
+    applySpoolHook(
+      {
+        state: this.state,
+        acceptsHook: (hookSource, hookBody) => this.acceptsHook(hookSource, hookBody),
+        normalizeLocalHookPayload: (hookSource, hookBody, isReplay) =>
+          this.normalizeLocalHookPayload(hookSource, hookBody, isReplay),
+        resolvePaneKeyAlias: (paneKey) => this.resolvePaneKeyAlias(paneKey),
+        agentExitedAtByPaneKey: this.agentExitedAtByPaneKey,
+        getAgentStatusDisposition: (paneKey, identity) =>
+          this.getAgentStatusDisposition(paneKey, identity),
+        observations: this.observations,
+        recordCurrentAuthorityObservation: (event) => this.recordCurrentAuthorityObservation(event),
+        applyReplayAndReply: (hookSource, hookBody, event, normalized, receivedAt) =>
+          this.applyReplayAndReply(hookSource, hookBody, event, normalized, receivedAt),
+        requestReplayTranscriptPoll: (hookBody, row) =>
+          this.requestReplayTranscriptPoll(hookBody, row),
+        withdrawReplayObservation: (paneKey) => this.withdrawReplayObservation(paneKey)
+      },
+      record,
+      body
+    )
   }
 }

@@ -29,7 +29,12 @@ import {
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'
 import { shouldCaptureFullFirstUserPrompt } from '../../prompts/session-scanner-first-user-prompt'
 import { readCodaFirstUserPrompt } from './session-scanner-coda-first-prompt'
-import { codaRowText, readCodaRows, type CodaMessageRow } from './session-scanner-coda-rows'
+import {
+  codaRowText,
+  readCodaRows,
+  toCodaMessageRow,
+  type CodaMessageRow
+} from './session-scanner-coda-rows'
 
 const PREVIEW_ROLE_BY_MESSAGE_ROLE: Record<string, 'user' | 'assistant' | 'tool' | 'unknown'> = {
   user: 'user',
@@ -176,15 +181,21 @@ export function parseCodaSqliteSession(args: {
       }
       const includeTools = Boolean(args.messages?.active)
       // The count must match consumeCodaRow's exclusions, so injected rows are filtered in JS
-      // (codaRowText's JSON block parsing cannot be expressed in SQL).
+      // (codaRowText's JSON block parsing cannot be expressed in SQL). A cursor keeps the
+      // bodies out of memory: only one row is materialized at a time.
       let totalMessages = 0
-      for (const row of readCodaRows(
-        db,
-        `SELECT id, role, content FROM messages
-         WHERE session_id = ? AND role IN ('user', 'assistant')`,
-        [args.sessionId]
-      )) {
-        if (!isInjectedContextText(codaRowText(row.role, row.content))) {
+      for (const row of db
+        .prepare(
+          `SELECT id, role, content FROM messages
+           WHERE session_id = ? AND role IN ('user', 'assistant')`
+        )
+        .iterate(args.sessionId)) {
+        const record = asRecord(row)
+        const messageRow = record ? toCodaMessageRow(record) : null
+        if (
+          messageRow &&
+          !isInjectedContextText(codaRowText(messageRow.role, messageRow.content))
+        ) {
           totalMessages++
         }
       }

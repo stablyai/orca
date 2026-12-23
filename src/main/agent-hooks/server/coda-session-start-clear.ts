@@ -1,5 +1,8 @@
 // A coda SessionStart clears the pane's cached status row without producing a payload; the
 // server ingest path must notify removal so a failed Stop row does not linger in subscribers.
+// The event name rides inside the stdin JSON (posted as the form `payload` field), and the
+// shared normalizer clears the cached row during normalization, so the prior row must be
+// captured before that pass.
 
 import { readFirstString } from '../../../shared/agent-hook-listener/interactive-tool'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -18,15 +21,66 @@ export type CodaSessionStartClearHost = {
   emitPaneStatusCleared(clear: { paneKey: string }): void
 }
 
-export function notifyCodaSessionStartClear(host: CodaSessionStartClearHost, body: unknown): void {
+/** Reads the coda event name from the envelope or the nested stdin payload JSON. */
+function readCodaEventName(body: Record<string, unknown>): string | undefined {
+  const direct =
+    readFirstString(body, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
+    undefined
+  if (direct) {
+    return direct
+  }
+  const rawPayload = body.payload
+  if (typeof rawPayload !== 'string' || rawPayload.trim() === '') {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawPayload)
+    if (typeof parsed !== 'object' || parsed === null) {
+      return undefined
+    }
+    return (
+      readFirstString(parsed as Record<string, unknown>, [
+        'hook_event_name',
+        'hookEventName',
+        'hook_type',
+        'hookType'
+      ]) ?? undefined
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/** Captures the pane's cached row before coda normalization clears it. */
+export function readPaneStatusRowForCodaClear(
+  state: HookListenerState,
+  resolvePaneKeyAlias: (paneKey: string) => string,
+  aliasedBody: unknown
+): AgentHookEventPayload | undefined {
+  if (typeof aliasedBody !== 'object' || aliasedBody === null) {
+    return undefined
+  }
+  const rawPaneKey = (aliasedBody as Record<string, unknown>).paneKey
+  if (typeof rawPaneKey !== 'string' || rawPaneKey.trim() === '') {
+    return undefined
+  }
+  return state.lastStatusByPaneKey.get(resolvePaneKeyAlias(rawPaneKey.trim()))
+}
+
+/**
+ * Notifies removal for a coda SessionStart, whose normalization clears the pane's cached
+ * status row without producing a payload. `priorRow` must be captured before normalization.
+ */
+export function notifyCodaSessionStartClear(
+  host: CodaSessionStartClearHost,
+  body: unknown,
+  priorRow: AgentHookEventPayload | null | undefined
+): void {
   if (typeof body !== 'object' || body === null) {
     return
   }
   const record = body as Record<string, unknown>
-  const rawEventName =
-    readFirstString(record, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType']) ??
-    undefined
-  if (rawEventName !== 'SessionStart') {
+  if (readCodaEventName(record) !== 'SessionStart') {
     return
   }
   const rawPaneKey = typeof record.paneKey === 'string' ? record.paneKey.trim() : ''
@@ -34,7 +88,7 @@ export function notifyCodaSessionStartClear(host: CodaSessionStartClearHost, bod
     return
   }
   const paneKey = host.resolvePaneKeyAlias(rawPaneKey)
-  const row = host.state.lastStatusByPaneKey.get(paneKey)
+  const row = priorRow ?? host.state.lastStatusByPaneKey.get(paneKey)
   if (!row) {
     return
   }

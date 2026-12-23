@@ -181,7 +181,7 @@ export class CodaHookService {
       }
     }
     const edited = applyCodaManagedHooks(
-      sourceContent || '{}',
+      sourceContent ?? '{}',
       CODA_HOOK_EVENTS,
       getCodaManagedCommand(scriptPath)
     )
@@ -209,7 +209,8 @@ export class CodaHookService {
   async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getCodaConfigPath()
     const content = await readConfigContent(configPath)
-    const removed = removeCodaManagedHooks(content)
+    const removed =
+      content === null ? { content: '', changed: false } : removeCodaManagedHooks(content)
     if (removed.changed) {
       await writeConfigContent(configPath, content, removed.content)
     }
@@ -239,17 +240,17 @@ async function readCodaHooksTable(configPath: string): Promise<CodaHooksTable | 
   }
 }
 
-async function readConfigContent(configPath: string): Promise<string> {
-  try {
-    return (await fileExists(configPath)) ? await readFile(configPath, 'utf-8') : ''
-  } catch {
-    return ''
+/** Returns null for an absent file; a present file (even empty) yields its bytes. */
+async function readConfigContent(configPath: string): Promise<string | null> {
+  if (!(await fileExists(configPath))) {
+    return null
   }
+  return readFile(configPath, 'utf-8')
 }
 
 async function writeConfigContent(
   configPath: string,
-  sourceContent: string,
+  sourceContent: string | null,
   content: string
 ): Promise<void> {
   const current = await readConfigContent(configPath)

@@ -2,6 +2,7 @@
 // subscribes by polling the store read-only, inside the foreign SQLite reader
 // worker, so WAL rebuilds and row decoding never block the main thread.
 
+import { createHash } from 'node:crypto'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   DESKTOP_READ_WINDOW,
@@ -9,6 +10,7 @@ import {
   type NativeChatTranscriptSubscription,
   type SubscribeNativeChatTranscriptArgs
 } from '../../transcript-watching/transcript-watch-contract'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { readCodaNativeChatTranscriptTail } from './transcript-coda'
 
 const CODA_POLL_MS = 1_000
@@ -27,6 +29,8 @@ export function subscribeCodaNativeChatTranscript(
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let lastFingerprint: string | null = null
   let lastCount = 0
+  // id -> content hash of every published row, so same-count rewrites are detected per row.
+  const publishedFingerprints = new Map<string, string>()
   let windowLimit = initialLimit
   let gateErrorEmitted = false
   let settled = false
@@ -101,13 +105,17 @@ export function subscribeCodaNativeChatTranscript(
         scheduleTick()
         return
       }
-      const fingerprint = `${tail.messages.length}:${tail.messages.at(-1)?.id ?? ''}`
+      // Content-aware: a same-count rewrite of the newest row must not look unchanged.
+      const fingerprint = tail.messages
+        .map((message) => `${message.id}:${rowFingerprint(message)}`)
+        .join('|')
       const firstSnapshot = lastFingerprint === null
       if (!firstSnapshot && fingerprint === lastFingerprint) {
         scheduleTick()
         return
       }
       if (firstSnapshot) {
+        rememberPublished(tail.messages)
         lastFingerprint = fingerprint
         lastCount = tail.messages.length
         settled = true
@@ -119,18 +127,38 @@ export function subscribeCodaNativeChatTranscript(
         scheduleTick()
         return
       }
-      if (tail.messages.length < lastCount) {
-        // Shrink or rewrite: republish the whole window.
+      const presentIds = new Set(tail.messages.map((message) => message.id))
+      const removed = [...publishedFingerprints.keys()].some((id) => !presentIds.has(id))
+      const appended = tail.messages.slice(lastCount)
+      const appendedIds = new Set(appended.map((message) => message.id))
+      // Only already-published rows whose content changed are in-place updates; new rows
+      // are appends even though they are also absent from the fingerprint map.
+      const rewritten = tail.messages.filter(
+        (message) =>
+          !appendedIds.has(message.id) &&
+          publishedFingerprints.get(message.id) !== rowFingerprint(message)
+      )
+      if (tail.messages.length < lastCount || removed) {
+        // Shrink, deletion, or rewrite: republish the whole window.
         emitSafely(
           () => args.onReplace?.(tail.messages, tail.hasMore, tail.beforeOffset),
           'replace'
         )
       } else if (tail.messages.length > lastCount) {
-        const appended = tail.messages.slice(lastCount)
+        // New rows: in-place rewrites inside the window ride along as updates.
+        if (rewritten.length > 0) {
+          emitSafely(() => args.onUpdate?.(rewritten), 'update')
+        }
         emitSafely(() => args.onAppend(appended), 'append')
-      } else {
-        emitSafely(() => args.onUpdate?.(tail.messages), 'update')
+      } else if (rewritten.length > 0 && args.onUpdate) {
+        emitSafely(() => args.onUpdate?.(rewritten), 'update')
+      } else if (rewritten.length > 0) {
+        emitSafely(
+          () => args.onReplace?.(tail.messages, tail.hasMore, tail.beforeOffset),
+          'replace'
+        )
       }
+      rememberPublished(tail.messages)
       lastFingerprint = fingerprint
       lastCount = tail.messages.length
       scheduleTick()
@@ -143,6 +171,27 @@ export function subscribeCodaNativeChatTranscript(
         emitSafely(() => args.onInitialSnapshot?.([], false, 0, failure), 'error')
       }
       scheduleTick()
+    }
+  }
+
+  /** Per-row content fingerprint: same id with different bytes is an in-place rewrite. */
+  function rowFingerprint(message: NativeChatMessage): string {
+    return createHash('sha256')
+      .update(JSON.stringify(message.blocks) ?? '')
+      .digest('hex')
+  }
+
+  function rememberPublished(messages: readonly NativeChatMessage[]): void {
+    for (const message of messages) {
+      publishedFingerprints.set(message.id, rowFingerprint(message))
+    }
+    // Keep the map bounded to the newest window.
+    while (publishedFingerprints.size > DESKTOP_READ_WINDOW * 2) {
+      const oldest = publishedFingerprints.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      publishedFingerprints.delete(oldest)
     }
   }
 

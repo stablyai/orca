@@ -37,7 +37,7 @@ export type CodaMessageRow = {
   application_position: number
 }
 
-function toCodaMessageRow(row: Record<string, unknown>): CodaMessageRow | null {
+export function toCodaMessageRow(row: Record<string, unknown>): CodaMessageRow | null {
   const id = extractString(row.id)
   const role = extractString(row.role)
   if (!id || !role || typeof row.content !== 'string') {

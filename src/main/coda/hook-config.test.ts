@@ -178,6 +178,24 @@ describe('codaHookService.install (local)', () => {
       expect((statSync(configPath).mode & 0o777) === 0o600).toBe(true)
     }
   )
+
+  it('installs into an absent settings.json as a fresh install', async () => {
+    const configPath = join(home, '.coda', 'settings.json')
+    const status = await codaHookService.install()
+    expect(status.state).toBe('installed')
+    const parsed = JSON.parse(readFileSync(configPath, 'utf-8')) as {
+      hooks?: Record<string, unknown>
+    }
+    expect(Object.keys(parsed.hooks ?? {}).length).toBeGreaterThan(0)
+  })
+
+  it('errors on a present but empty settings.json instead of overwriting it', async () => {
+    const configPath = join(home, '.coda', 'settings.json')
+    writeFileSync(configPath, '', { mode: 0o600 })
+    const status = await codaHookService.install()
+    expect(status.state).toBe('error')
+    expect(readFileSync(configPath, 'utf-8')).toBe('')
+  })
 })
 
 function handlerCommand(handler: unknown): string {
