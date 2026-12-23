@@ -125,6 +125,69 @@ it('leaves the recovery after "computer not connected" as it is without a spare'
   }
 })
 
+it('starts the real recovery clean when the session ends just as its spare fails', async () => {
+  const openRelay = vi
+    .fn(() => new FakeRelaySession('disconnected', new RelayOuterError(4404)))
+    .mockImplementationOnce(() => new FakeRelaySession('connected', new RelayOuterError(1006)))
+  const resolveRelay = vi.fn(async () => relay)
+  const logical = new SilentRelayClient('disconnected', 'relay')
+  const supervisor = new MobileEndpointSupervisor(
+    logical,
+    host.id,
+    relay,
+    dependencies({
+      openRelay,
+      resolveRelay,
+      directUnavailable: true,
+      onLog: ({ code }) => {
+        // The spare's refusal is known but not booked yet.
+        if (code === 'relay-dial-failed' && logical.getState() === 'connected') {
+          logical.publishState('disconnected')
+        }
+      }
+    })
+  )
+  networkIs('WIFI')
+  await supervisor.start()
+  try {
+    await vi.advanceTimersByTimeAsync(11_000)
+    networkIs('CELLULAR')
+    supervisor.nudge('network-change')
+    await vi.advanceTimersByTimeAsync(600)
+    // The first dial, the spare, and the recovery's own dial at once.
+    expect(openRelay).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(resolveRelay).toHaveBeenCalledTimes(1)
+  } finally {
+    supervisor.stop()
+  }
+})
+
+it('opens no spare when a change while inactive was just checked', async () => {
+  const openRelay = vi.fn(() => new FakeRelaySession('connected'))
+  const logical = new SilentRelayClient('connected', 'relay')
+  const supervisor = new MobileEndpointSupervisor(
+    logical,
+    host.id,
+    relay,
+    dependencies({ openRelay, directUnavailable: true })
+  )
+  await supervisor.start()
+  try {
+    supervisor.setForeground(false)
+    supervisor.nudge('network-change')
+    await vi.advanceTimersByTimeAsync(100)
+    supervisor.setForeground(true, false)
+    await vi.advanceTimersByTimeAsync(160)
+    supervisor.nudge('network-change')
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(openRelay).not.toHaveBeenCalled()
+    expect(logical.getGeneration()).toBe(1)
+  } finally {
+    supervisor.stop()
+  }
+})
+
 it('keeps the wait after a full relay (4429) refuses the spare, however often the network switches', async () => {
   const switchNetwork = (type: string) => {
     networkIs(type)

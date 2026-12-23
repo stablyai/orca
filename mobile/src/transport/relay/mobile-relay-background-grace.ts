@@ -149,11 +149,11 @@ export class MobileRelayBackgroundGrace {
     }
   }
 
-  /** A moved phone's old splice is usually dead: check it as on resume. */
+  /** A moved phone's old splice is usually dead: check it as on resume. While inactive it is only probed. */
   hedgeNetworkChange(): void {
     const quietMs = this.dependencies.now() - this.lastCheckAt
     this.lastCheckAt = this.dependencies.now()
-    if (quietMs >= RELAY_NETWORK_HEDGE_QUIET_MS) {
+    if (this.foregroundState && quietMs >= RELAY_NETWORK_HEDGE_QUIET_MS) {
       this.armForegroundHedge(true)
     }
   }

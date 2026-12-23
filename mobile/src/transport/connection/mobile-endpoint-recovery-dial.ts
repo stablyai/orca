@@ -168,7 +168,11 @@ export async function executeRelayRecoveryDial(args: {
       withdrewWithoutDial: false
     }
   }
-  if (dialed.outcome === 'aborted') {
+  // A network spare that failed as the session ended says nothing about the recovery that now follows.
+  if (
+    dialed.outcome === 'aborted' ||
+    (args.endsWithSession && args.logical.getState() !== 'connected')
+  ) {
     args.logical.setRecoveryPath(null)
     return {
       clearPendingReplace: false,

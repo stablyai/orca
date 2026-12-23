@@ -45,6 +45,7 @@ export class MobileEndpointNudgeRouter {
     if (!args.isForeground()) {
       // Background handoffs must not reopen billed relay splices; focus/resume imply visibility even before AppState catches up.
       if (reason === 'network-change') {
+        args.hedgeNetworkChange()
         return
       }
       args.setForeground(true, reason === 'app-resume')
