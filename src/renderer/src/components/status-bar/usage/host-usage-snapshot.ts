@@ -5,7 +5,9 @@ import type { HostUsageRow } from './host-usage-rows'
 type UsageProvider = ProviderRateLimits['provider']
 
 // Matches the existing rate-limit refresh freshness threshold.
-export const SAVED_USAGE_STALE_MS = 30 * 60_000
+const SAVED_USAGE_STALE_MS = 30 * 60_000
+const HOST_CLOCK_SKEW_MS = 30_000
+
 export function hostUsageClockTimes(
   readings: readonly ProviderRateLimits[]
 ): (number | null | undefined)[] {
@@ -20,6 +22,7 @@ export function hostUsageClockTimes(
     (reading.rateLimitResetCredits?.availableCount ?? 0) > 0
       ? reading.rateLimitResetCredits?.nextExpiresAt
       : null,
+    reading.updatedAt ? reading.updatedAt - HOST_CLOCK_SKEW_MS : null,
     reading.updatedAt ? reading.updatedAt + SAVED_USAGE_STALE_MS : null
   ])
 }
@@ -59,7 +62,7 @@ export function snapshotPresentation(
     checkAccountFreshness &&
     reading &&
     hasObservation &&
-    (!updatedAt || now < updatedAt || now - updatedAt >= SAVED_USAGE_STALE_MS)
+    (!updatedAt || updatedAt > now + HOST_CLOCK_SKEW_MS || now - updatedAt >= SAVED_USAGE_STALE_MS)
   )
   const unavailable = Boolean(
     checkAccountFreshness && reading && reading.status === 'unavailable' && hasObservation
@@ -90,15 +93,16 @@ export function snapshotPresentation(
     credits.nextExpiresAt <= now
   )
   const presentationMask = `${resetMask}:${creditsExpired}`
-  const snapshotState = failed
-    ? 'error'
-    : unavailable
-      ? 'unavailable'
-      : stale
-        ? 'stale'
-        : anyReset
-          ? 'reset'
-          : null
+  const snapshotState =
+    failed && !reading?.usageMetadata?.ownerNotSetUp
+      ? 'error'
+      : unavailable
+        ? 'unavailable'
+        : stale
+          ? 'stale'
+          : anyReset
+            ? 'reset'
+            : null
   let current: ProviderRateLimits | null = null
   if (reading && !failed && !unavailable && !stale) {
     if (!anyReset && !creditsExpired) {
@@ -128,9 +132,13 @@ export function snapshotPresentation(
     }
   }
   return {
-    limits: current ?? emptyReading(provider, fetching ? 'fetching' : 'unavailable'),
+    limits: current ?? {
+      ...emptyReading(provider, fetching ? 'fetching' : 'unavailable'),
+      usageMetadata: reading?.usageMetadata,
+      ...(failed ? { status: fetching ? 'fetching' : 'error', error: reading?.error ?? null } : {})
+    },
     lastUpdatedAt: updatedAt,
-    resetReading: snapshotState === 'reset' ? reading : null,
+    resetReading: anyReset && !failed && !unavailable ? reading : null,
     creditsExpired,
     snapshotState
   }

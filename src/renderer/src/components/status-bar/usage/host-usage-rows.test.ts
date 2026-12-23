@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hostUsageRows } from './host-usage-rows'
+import { needsUsageRefresh } from './usage-row-actions'
 
 const reading = (
   provider: ProviderRateLimits['provider'],
@@ -199,6 +200,19 @@ it.each(['claude', 'codex'] as const)(
     expect(debian[1].inactive).toBe(true)
   }
 )
+
+it('keeps an expired zero window eligible for refresh while withholding stale quota', () => {
+  const now = 1_800_000_000_000
+  const limits = {
+    ...reading('claude', 'a'),
+    updatedAt: now - 31 * 60_000,
+    session: { ...reading('claude').session!, usedPercent: 0, resetsAt: now - 1 }
+  }
+  const [row] = hostUsageRows([limits], { claude: { roster, inactiveAccounts: [] } }, now)
+  expect(row.limits.session).toBeNull()
+  expect(row.snapshotState).toBe('stale')
+  expect(needsUsageRefresh(row.resetReading ?? row.limits, now, !!row.resetReading)).toBe(true)
+})
 
 it('removes only elapsed usage windows while keeping a still-current window', () => {
   const now = 1_800_000_000_000
@@ -495,14 +509,15 @@ it('withholds an unstamped WSL reading from a named distro', () => {
   expect(row.limits.session).toBeNull()
 })
 
-it('withholds a future-dated quota reading', () => {
+it('allows ordinary host clock skew but withholds far-future quota readings', () => {
   const now = 1_800_000_000_000
   const limits = {
     ...reading('claude'),
-    updatedAt: now + 1,
+    updatedAt: now + 30_000,
     session: { usedPercent: 55, windowMinutes: 300, resetsAt: now + 60_000, resetDescription: null }
   }
-  const [row] = hostUsageRows([limits], {}, now)
+  expect(hostUsageRows([limits], {}, now)[0].limits.session).toEqual(limits.session)
+  const [row] = hostUsageRows([{ ...limits, updatedAt: now + 30_001 }], {}, now)
   expect(row.snapshotState).toBe('stale')
   expect(row.limits.session).toBeNull()
 })
@@ -611,6 +626,19 @@ it('retains a first failed WSL attempt without attributing unowned quota', () =>
     claude: { ...own, inactiveAccounts: [{ ...own.inactiveAccounts[0], rateLimits: unowned }] }
   }).find((item) => item.accountId === 'ubuntu')!
   expect([unknownRow.snapshotState, unknownRow.limits.session]).toEqual([null, null])
+})
+
+it('attributes a native failure to the selected login without exposing its cached quota', () => {
+  const failed: ProviderRateLimits = {
+    ...reading('claude'),
+    status: 'error',
+    error: 'failed',
+    usageMetadata: { attemptedAccount: { accountId: 'a', runtime: 'host', wslDistro: null } }
+  }
+  const rows = hostUsageRows([failed], { claude: { roster, inactiveAccounts: [] } })
+  expect(rows.filter((row) => row.accountId === 'a')).toMatchObject([
+    { key: 'claude', inactive: false, limits: { status: 'error', error: 'failed', session: null } }
+  ])
 })
 
 it('attaches a first failed live attempt to the Ubuntu account that made it', () => {

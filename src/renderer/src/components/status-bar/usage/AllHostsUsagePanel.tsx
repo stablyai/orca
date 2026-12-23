@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { getUsageProviderAccountsSectionId } from './usage-provider-settings-target'
 import { useShallow } from '@/store/shallow'
 import { appStoreActions } from '@/store/actions'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -114,10 +116,11 @@ function HostUsageSection({
   const owner = useMemo(() => accountOwnerFor(target, distro), [target, distro])
   const usage = useAccountOwnerUsage(owner, local)
   const refreshRemote = usage.refreshRemote
+  const hostScope = getUsageOwnerHostScope(usage.remoteOwner)
   // Why: a row's refresh re-reads this section's host, never the focused one.
   const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =
     useProviderUsageRefresh({
-      canRefresh: getUsageOwnerHostScope(usage.remoteOwner) !== null,
+      canRefresh: hostScope !== null,
       isAllRefreshing: refreshingAll,
       refreshRemote,
       refreshLocal: refreshProviderUsage
@@ -237,7 +240,8 @@ function HostUsageSection({
               (!remote || !!distro) && localRosterPending
             )}
             onRefresh={
-              ownReading && needsUsageRefresh(row.resetReading ?? row.limits, now)
+              ownReading &&
+              needsUsageRefresh(row.resetReading ?? row.limits, now, !!row.resetReading)
                 ? () => refreshContext.onRefreshProvider(provider)
                 : undefined
             }
@@ -247,10 +251,26 @@ function HostUsageSection({
         )
         const rowNode = buildRow()
         if (isOwnerNotSetUpPlaceholder(row.limits)) {
+          const sectionId = getUsageProviderAccountsSectionId(provider)
           return (
-            <div key={row.key} className="px-3.5 py-2.5">
+            <DropdownMenuItem
+              key={row.key}
+              disabled={!hostScope}
+              className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+              onSelect={() => {
+                if (hostScope) {
+                  appStoreActions.openSettingsTarget({
+                    pane: 'accounts',
+                    repoId: null,
+                    hostScope,
+                    ...(sectionId ? { sectionId } : {})
+                  })
+                  appStoreActions.openSettingsPage()
+                }
+              }}
+            >
               {rowNode}
-            </div>
+            </DropdownMenuItem>
           )
         }
         const details = (

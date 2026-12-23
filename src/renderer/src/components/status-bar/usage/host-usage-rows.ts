@@ -1,5 +1,5 @@
 import { snapshotPresentation } from './host-usage-snapshot'
-export { hostUsageClockTimes, SAVED_USAGE_STALE_MS } from './host-usage-snapshot'
+export { hostUsageClockTimes } from './host-usage-snapshot'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type {
   InactiveAccountUsage,
@@ -91,7 +91,7 @@ export function hostUsageRows(
     const failedAttempt =
       !readingAccount &&
       (limits.status === 'error' || Boolean(limits.error)) &&
-      attempt?.wslDistro &&
+      attempt &&
       attempt.accountId === own?.activeId &&
       provider &&
       own &&
@@ -110,6 +110,8 @@ export function hostUsageRows(
     const mismatched = Boolean(
       provider &&
       own?.usageTarget &&
+      !limits.usageMetadata?.ownerNotSetUp &&
+      !limits.usageMetadata?.unverifiableOwner &&
       ((own.usageTarget.runtime === 'wsl' && !reading?.wslDistro) ||
         (reading && (!matchesRuntime(provider, own.target, reading) || knownOtherOwner)))
     )

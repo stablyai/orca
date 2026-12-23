@@ -80,7 +80,11 @@ function isRetryableUsageError(p: ProviderRateLimits, now: number): boolean {
 }
 
 /** True when a per-agent re-read could change what this row shows (derived, nothing stored). */
-export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
+export function needsUsageRefresh(
+  p: ProviderRateLimits,
+  now: number,
+  expiredWindowRemoved = false
+): boolean {
   if (
     !canRefreshProviderUsage(p.provider) ||
     p.usageMetadata?.ownerNotSetUp ||
@@ -92,6 +96,10 @@ export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
     p.status === 'unavailable'
   ) {
     return false
+  }
+  // All hosts withholds elapsed windows, even a zero reading that still needs a replacement.
+  if (expiredWindowRemoved) {
+    return true
   }
   const hasStaleWindow = getUsageWindowSections(p).some(({ window }) => {
     if (!window) {
