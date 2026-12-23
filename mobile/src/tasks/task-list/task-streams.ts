@@ -1,8 +1,17 @@
-import type { HostQueryParams } from '../../query/host-query-key'
+import { hashKey, skipToken } from '@tanstack/react-query'
+import type { HostQueryKey, HostQueryParams } from '../../query/host-query-key'
+import {
+  persistedHostQueryKey,
+  type PersistedHostQueryKey
+} from '../../query/host-query-persistence'
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
+import type { TaskListSnapshot } from '../screen-state/task-queries'
+import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
 import { hasSearchQualifier } from '../screen/github-task-search-field'
 import type { TasksTab, TaskState } from './task-view'
 
@@ -150,4 +159,83 @@ export function taskStreams(input: StreamInput): TaskStream[] {
         ]
       : [])
   ]
+}
+
+const EMPTY_GITHUB_REPO_SOURCES: Record<string, GitHubRepoSources> = {}
+
+export type HeldTaskStreams = {
+  rows: (TaskItem[] | undefined)[]
+  githubRepoSources: Record<string, GitHubRepoSources>
+}
+
+export function combineHeldTaskStreams(
+  results: readonly { data: unknown; dataUpdatedAt: number }[]
+): HeldTaskStreams {
+  const rows: (TaskItem[] | undefined)[] = []
+  let sourcesByTime: { updatedAt: number; sources: Record<string, GitHubRepoSources> }[] | null =
+    null
+  for (const { data, dataUpdatedAt } of results) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only readTaskList and the schema-checked store write these keys.
+    const snapshot = data as TaskListSnapshot | undefined
+    rows.push(snapshot?.items)
+    const sources = snapshot?.github?.sources
+    if (sources && Object.keys(sources).length > 0) {
+      sourcesByTime ??= []
+      sourcesByTime.push({ updatedAt: dataUpdatedAt, sources })
+    }
+  }
+  if (!sourcesByTime) {
+    return { rows, githubRepoSources: EMPTY_GITHUB_REPO_SOURCES }
+  }
+  if (sourcesByTime.length > 1) {
+    sourcesByTime.sort((a, b) => a.updatedAt - b.updatedAt)
+  }
+  const githubRepoSources: Record<string, GitHubRepoSources> = {}
+  for (const entry of sourcesByTime) {
+    Object.assign(githubRepoSources, entry.sources)
+  }
+  return { rows, githubRepoSources }
+}
+
+export function mergeGitHubRepoSources(
+  base: Record<string, GitHubRepoSources> | undefined,
+  fromStreams: Record<string, GitHubRepoSources>
+): Record<string, GitHubRepoSources> {
+  if (Object.keys(fromStreams).length === 0) {
+    return base ?? EMPTY_GITHUB_REPO_SOURCES
+  }
+  if (!base || Object.keys(base).length === 0) {
+    return fromStreams
+  }
+  return { ...fromStreams, ...base }
+}
+
+export function persistedTaskStreamKeys(
+  hostId: string,
+  streams: readonly TaskStream[]
+): PersistedHostQueryKey[] {
+  return streams
+    .map((stream) => persistedHostQueryKey(taskStreamStorage, taskStreamKey(hostId, stream.params)))
+    .filter((key) => key !== null)
+}
+
+// Drawn by the screen and read by hand; the meta makes the write-behind keep it.
+const STREAM_META = { streamBacked: true, persist: taskStreamStorage.persist }
+
+export function taskStreamQueryOptions(
+  hostId: string,
+  streams: readonly TaskStream[]
+): { queryKey: HostQueryKey; queryFn: typeof skipToken; meta: typeof STREAM_META }[] {
+  return streams.map((stream) => ({
+    queryKey: taskStreamKey(hostId, stream.params),
+    queryFn: skipToken,
+    meta: STREAM_META
+  }))
+}
+
+export function activeTaskStreamEntries(hostId: string, streams: readonly TaskStream[]) {
+  return streams.map((stream) => {
+    const queryKey = taskStreamKey(hostId, stream.params)
+    return { queryKey, queryHash: hashKey(queryKey) }
+  })
 }
