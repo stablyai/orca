@@ -25,6 +25,7 @@ import { detectAntigravityChatAuth } from '../../../../antigravity/antigravity-c
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { withStrictMacOSProbeRunner } from '../../../../antigravity/native-macos-credentials'
 import { createAgySignInHost } from './agy-sign-in-host'
+import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 
 const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
 const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
@@ -67,6 +68,8 @@ const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
 let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
 // The last Start, which the next one waits out.
 let signInStarts: Promise<unknown> = Promise.resolve()
+// What clients wait for a Start, less time for its answer to reach them.
+const START_ANSWER_MS = ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS - 10_000
 
 /** Keeps agy's current login among the saved accounts, so adding another can't lose it. */
 async function saveCurrentAgyLogin(): Promise<void> {
@@ -185,6 +188,15 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: paramsSchema.AntigravityChatSignInStartParams,
     handler: async ({ intent }, ctx) => {
       const owner = signInOwner(ctx)
+      // A client that left (Ctrl+C) or stopped waiting gets no save, and no flow it could never
+      // finish or cancel.
+      const answerBy = Date.now() + START_ANSWER_MS
+      const stillAsked = (): void => {
+        ctx.signal?.throwIfAborted()
+        if (Date.now() >= answerBy) {
+          throw new Error('Antigravity sign-in took too long to start. Try again.')
+        }
+      }
       // A plain sign-in replaces agy's login without saving it; a phone offers only Add account.
       if (ctx.clientKind === 'mobile' && intent !== 'changeAccount') {
         throw new Error('A phone can only add Antigravity accounts.')
@@ -197,8 +209,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // One Start at a time: the next asks whether a flow holds agy's login only once the one
       // saving that login has started its flow or failed, so a Start that's refused saves nothing.
       const start = signInStarts.then(async () => {
-        // A client that left while this Start waited its turn gets no save of agy's login.
-        ctx.signal?.throwIfAborted()
+        stillAsked()
         // Adding an account replaces agy's login, so the one it has is saved first, without an
         // email when Google won't name it; a failed save refuses the sign-in rather than lose that
         // login. A running flow already saved that login, and agy's may now be the one that flow
@@ -219,8 +230,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
           cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
             ? held.activeAccountId
             : null
-        // A client that left during the save (Ctrl+C) could never finish or cancel the flow.
-        ctx.signal?.throwIfAborted()
+        stillAsked()
         const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
         // A refused request throws above, and one that rejoins the running flow keeps its record.
         if (selectionSignedInOver?.flowId !== started.flowId) {
