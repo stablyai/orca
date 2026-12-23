@@ -1,7 +1,8 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import type { AgentSessionOptionCatalog } from './agent-session-option-catalog-types'
 
-const VIBE_THINKING_LEVELS = ['off', 'low', 'medium', 'high', 'xhigh', 'max']
+// Why: Vibe's default picker; xhigh is valid only for models that list it, and Vibe sends any level unchecked.
+const VIBE_THINKING_LEVELS = ['off', 'low', 'medium', 'high', 'max']
 
 export const MISTRAL_VIBE_LAUNCH_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
