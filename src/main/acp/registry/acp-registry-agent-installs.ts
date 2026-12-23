@@ -116,8 +116,9 @@ function installedAgents(
     newChatPermission: existing ? (existing.newChatPermission ?? 'full-access') : 'ask',
     registry: { id: registryId, version: pin.version }
   }
-  // Normalizing drops a row past its limits, which would read as uninstalled; keep the old row.
-  if (normalizeCustomAcpAgents([agent]).length !== 1) {
+  // Normalizing drops a row, or its registry tag, past its limits; either reads as uninstalled.
+  const [kept] = normalizeCustomAcpAgents([agent])
+  if (kept?.registry?.id !== registryId || kept.registry.version !== pin.version) {
     throw new Error(
       `${registryId} ${pin.version}'s settings exceed Orca's limits; not saved as an agent.`
     )
