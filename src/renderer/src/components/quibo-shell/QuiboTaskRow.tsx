@@ -8,14 +8,20 @@ import { priorityBadgeClass, statusDotClass } from '../task-page/split-list/Task
 import type { NormalizedTaskItem } from '../task-page/split-list/types'
 import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import type { QuiboTaskAttention } from './quibo-task-attention'
+import type { QuiboTaskFacts } from './quibo-task-facts'
+import { QuiboInternalMark, QuiboTaskAgentsCell, QuiboTaskStageCell } from './QuiboTaskFactsCells'
 
 export const TASK_COLUMNS =
-  'grid grid-cols-[minmax(0,1fr)_56px] items-center gap-3 px-4 @lg:grid-cols-[minmax(0,1fr)_88px_132px_56px]'
+  'grid grid-cols-[minmax(0,1fr)_56px] items-center gap-3 px-4 @lg:grid-cols-[minmax(0,1fr)_88px_132px_56px] @4xl:grid-cols-[minmax(0,1fr)_124px_140px_88px_132px_56px]'
 /** The columns a narrow list has no room for. */
 export const WIDE_COLUMN = 'hidden @lg:block'
+/** Stage and Agents, the first to go. */
+export const WIDEST_COLUMN = 'hidden @4xl:block'
 
 export type QuiboTaskButtonProps = {
   item: NormalizedTaskItem
+  /** Null when the engine has no ticket for it, undefined when that is not known. */
+  facts: QuiboTaskFacts | null | undefined
   attention: QuiboTaskAttention | null
   selected: boolean
   /** The one row Tab reaches; the arrows reach the others. */
@@ -56,6 +62,7 @@ const BUTTON =
 
 export const QuiboTaskRow = memo(function QuiboTaskRow({
   item,
+  facts,
   attention,
   selected,
   tabbable,
@@ -93,13 +100,30 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
           <span
             className={cn(
               'flex min-w-0 gap-2',
-              launch ? 'flex-col items-start gap-1 @2xl:flex-row @2xl:items-center' : 'items-center'
+              launch || facts?.internal
+                ? 'flex-col items-start gap-1 @2xl:flex-row @2xl:items-center'
+                : 'items-center'
             )}
           >
             <span className="max-w-full truncate font-medium text-foreground">{item.title}</span>
             {attention ? <AttentionMark attention={attention} /> : null}
-            {launch ? <QuiboHeldTicketMark /> : null}
+            {facts?.internal ? (
+              <span className="flex @2xl:order-first">
+                <QuiboInternalMark assignedTo={facts.assignedTo} whoClassName="@4xl:hidden" />
+              </span>
+            ) : null}
+            {launch ? (
+              <span className={cn('@4xl:hidden', facts?.internal && '@max-2xl:hidden')}>
+                <QuiboHeldTicketMark />
+              </span>
+            ) : null}
           </span>
+        </span>
+        <span className={cn(WIDEST_COLUMN, 'min-w-0 truncate text-xs text-muted-foreground')}>
+          <QuiboTaskStageCell facts={facts} />
+        </span>
+        <span className={cn(WIDEST_COLUMN, 'min-w-0 truncate text-xs text-muted-foreground')}>
+          <QuiboTaskAgentsCell facts={facts} />
         </span>
         <span className={cn(WIDE_COLUMN, 'min-w-0')}>
           {item.priority ? (
@@ -117,7 +141,7 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
       </button>
       {/* Over the end of the title column: a button cannot hold another. */}
       {launch ? (
-        <div className="absolute inset-y-0 right-21 flex items-center @lg:right-82 @max-lg:[&_button]:w-24">
+        <div className="absolute inset-y-0 right-21 flex items-center @lg:right-82 @4xl:right-154 @max-lg:[&_button]:w-24">
           {launch}
         </div>
       ) : null}
@@ -127,6 +151,7 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
 
 export const QuiboTaskCard = memo(function QuiboTaskCard({
   item,
+  facts,
   attention,
   selected,
   tabbable,
@@ -156,8 +181,14 @@ export const QuiboTaskCard = memo(function QuiboTaskCard({
         )}
       >
         <span className="line-clamp-2 font-medium text-foreground">{item.title}</span>
-        <span className="flex w-full min-w-0 items-center gap-2 text-2xs text-muted-foreground">
+        <span
+          className={cn(
+            'flex w-full min-w-0 items-center gap-2 text-2xs text-muted-foreground',
+            facts?.internal && 'flex-wrap gap-y-1'
+          )}
+        >
           {attention ? <AttentionMark attention={attention} /> : null}
+          {facts?.internal ? <QuiboInternalMark assignedTo={facts.assignedTo} /> : null}
           {launch ? <QuiboHeldTicketMark /> : null}
           {item.priority ? <Priority value={item.priority} /> : null}
           <span className="truncate">{item.assignees[0]}</span>

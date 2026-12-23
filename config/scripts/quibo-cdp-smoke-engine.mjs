@@ -15,6 +15,8 @@ import { parseArgs } from 'node:util'
 import { startSmokeComputer } from './quibo-cdp-smoke-computer.mjs'
 
 export const SMOKE_ENGINE_TOKEN = 'smoke-token'
+// The engine's newest migration this fake knows about.
+const SCHEMA_VERSION = 43
 
 export function buildSmokeEngineData(now = Date.now()) {
   const ago = (min) => new Date(now - min * 60_000).toISOString()
@@ -82,28 +84,34 @@ export function buildSmokeEngineData(now = Date.now()) {
   }
 }
 
+function addTicket(state, { title, body = '' }, more = {}) {
+  const number = 107 + state.created.length
+  const created = {
+    id: `t${number}`,
+    number,
+    title,
+    body,
+    status: 'open',
+    reason: null,
+    workflowName: 'build',
+    awaitingLaunch: !state.autoStart,
+    lastRun: null,
+    updatedAt: new Date().toISOString(),
+    ...more
+  }
+  state.created.push(created)
+  return created
+}
+
 const ACTIONS = {
   'autoStart.get': (state) => ({ enabled: state.autoStart }),
   'autoStart.set': (state, [enabled]) => {
     state.autoStart = enabled
     return { enabled }
   },
-  'tickets.create': (state, [{ title, body = '' }]) => {
-    const number = 107 + state.created.length
-    const created = {
-      id: `t${number}`,
-      number,
-      title,
-      body,
-      status: 'open',
-      reason: null,
-      workflowName: 'build',
-      awaitingLaunch: !state.autoStart,
-      updatedAt: new Date().toISOString()
-    }
-    state.created.push(created)
-    return created
-  },
+  'tickets.create': (state, [ticket]) => addTicket(state, ticket),
+  'tickets.createInternal': (state, [ticket]) =>
+    addTicket(state, ticket, { internal: true, assignedTo: ticket.assignedTo }),
   'dispatcher.launch': (state, [ticketId]) => {
     state.tickets.set(ticketId, { status: 'running', reason: null, awaitingLaunch: false })
   },
@@ -145,7 +153,7 @@ export function startSmokeEngine(port) {
     }
     if (req.method === 'GET' && req.url === '/connect') {
       const actor = { kind: 'person', role: 'owner', name: 'Smoke' }
-      return send(200, { protocol: 1, schemaVersion: 1, actor })
+      return send(200, { protocol: 1, schemaVersion: SCHEMA_VERSION, actor })
     }
     if (req.method === 'POST' && req.url === '/rpc') {
       let raw = ''

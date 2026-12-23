@@ -68,10 +68,15 @@ async function snapshot(db: Queryable, tables = TABLES): Promise<Record<string, 
   return found
 }
 
-/** Schema 42 adds the hold for Launch, and holds no ticket that was already there. */
-const withoutHolds = (before: Record<string, unknown[]>) => ({
+/** Later schemas hold no ticket that was already there, and make none internal. */
+const asUpgraded = (before: Record<string, unknown[]>) => ({
   ...before,
-  tickets: before.tickets.map((ticket) => ({ ...(ticket as object), awaiting_launch: false }))
+  tickets: before.tickets.map((ticket) => ({
+    ...(ticket as object),
+    awaiting_launch: false,
+    internal: false,
+    assigned_to: null
+  }))
 })
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('upgrading a populated database', () => {
@@ -115,7 +120,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('upgrading a populated database', ()
 
     await old.db.migrate()
 
-    expect(await snapshot(old.db)).toEqual(withoutHolds(before))
+    expect(await snapshot(old.db)).toEqual(asUpgraded(before))
     expect(await old.db.query('SELECT 1 FROM session_usage')).toEqual([])
   })
 
@@ -126,7 +131,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('upgrading a populated database', ()
 
     await old.db.migrate()
 
-    expect(await snapshot(old.db)).toEqual(withoutHolds(before))
+    expect(await snapshot(old.db)).toEqual(asUpgraded(before))
     expect(await old.db.query('SELECT 1 FROM ticket_facts')).toEqual([])
   })
 

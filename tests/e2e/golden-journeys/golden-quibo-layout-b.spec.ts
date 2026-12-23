@@ -4,7 +4,7 @@ import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 test('Layout B: control room, launch and resume in the ticket drawer, approve in Needs you @golden', async () => {
   const testInfo = test.info()
   // Dynamic: Playwright compiles static imports to CommonJS, where import.meta fails.
-  const { startSmokeEngine, writeSmokeProfile } =
+  const { SMOKE_ENGINE_TOKEN, startSmokeEngine, writeSmokeProfile } =
     await import('../../../config/scripts/quibo-cdp-smoke-engine.mjs')
   const engine = await startSmokeEngine(0)
   // The restart session is the fixture that exposes its profile before the app reads it.
@@ -41,6 +41,11 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await page.getByTestId('quibo-nav-tasks').click()
       await expect(taskGroup('Needs owner')).toContainText('T-104 · Rotate staging API keys')
       await expect(taskGroup('In progress')).not.toContainText('T-104')
+      await expect(
+        taskGroup('In progress').getByRole('button', {
+          name: 'Add retry budget to the sync worker'
+        })
+      ).toContainText('In progressBuilder')
     })
 
     await test.step('Agents lists standing agents and the agents on each ticket', async () => {
@@ -77,6 +82,10 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await tasks.getByRole('button', { name: 'New ticket' }).click()
       const dialog = page.getByTestId('quibo-new-ticket')
       await expect(dialog).toContainText('It waits until someone presses Launch.')
+      await expect(dialog.getByTestId('quibo-new-ticket-kind')).toContainText(
+        'Acme Robotics has no Lead, Architect or Security running here.'
+      )
+      await expect(dialog.getByRole('radio', { name: 'Internal' })).toHaveCount(0)
       await dialog.getByLabel('Title').fill('Label the spare parts')
       await dialog.getByLabel('Project').click()
       await page.getByRole('option', { name: 'acme-web' }).click()
@@ -204,6 +213,32 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(tasks.getByText('Launched ticket.')).toBeVisible()
       await expect(taskGroup('In progress')).toContainText('Label the spare parts')
       await expect(taskGroup('Waiting for Launch')).toBeHidden()
+    })
+
+    await test.step('Internal tickets have their own group, which folds from the keyboard', async () => {
+      await fetch(`http://127.0.0.1:${address.port}/rpc`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${SMOKE_ENGINE_TOKEN}` },
+        body: JSON.stringify({
+          method: 'tickets.createInternal',
+          args: [{ title: 'Check the secrets of every app', assignedTo: 'security' }]
+        })
+      })
+      const internal = taskGroup('Internal')
+      const row = internal.getByRole('button', { name: 'Check the secrets of every app' })
+      await expect(row).toContainText('Security', { timeout: 60_000 })
+      const header = internal.getByRole('button', { name: 'Internal (1)' })
+      await header.press('Enter')
+      await expect(row).toBeHidden()
+      await header.press('Enter')
+      await header.press('ArrowDown')
+      await expect(row).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(drawer.getByRole('heading', { level: 2 })).toHaveText(
+        'Check the secrets of every app'
+      )
+      await page.keyboard.press('Escape')
+      await expect(row).toBeFocused()
     })
 
     await test.step('Approving the pending approval empties Needs you', async () => {

@@ -1,8 +1,8 @@
+import { STANDING_ROLES, type QuiboStandingRole } from '../../../../shared/quibo/standing-roles'
 import type { QuiboSessionTab } from './QuiboAgentsView'
 import { sourceCardId } from './quibo-pipeline-rows'
 
-export const STANDING_ROLES = ['lead', 'architect', 'security'] as const
-export type QuiboStandingRole = (typeof STANDING_ROLES)[number]
+export { STANDING_ROLES, type QuiboStandingRole }
 
 /** A standing agent of the selected organisation, running in one of its terminals. */
 export type QuiboStandingSession = {

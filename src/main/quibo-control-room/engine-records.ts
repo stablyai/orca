@@ -4,11 +4,13 @@ import {
   QuiboTicketLastRunSchema,
   QuiboTicketPullRequestSchema
 } from '../../shared/quibo/ticket-facts-schema'
+import { STANDING_ROLES } from '../../shared/quibo/standing-roles'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 // Only the fields the control room reads; engines of other versions may omit the nullish ones.
 export const EngineConnectInfoSchema = lazyZodSchema(() =>
   z.object({
+    schemaVersion: z.number().nullish(),
     actor: z
       .object({
         kind: z.string().nullish(),
@@ -32,6 +34,8 @@ export const EngineTicketsSchema = lazyZodSchema(() =>
       workflowName: z.string().nullish(),
       // Older engines do not send it.
       awaitingLaunch: z.boolean().nullish(),
+      internal: z.boolean().nullish(),
+      assignedTo: z.enum(STANDING_ROLES).nullish().catch(null),
       createdAt: z.string().nullish(),
       updatedAt: z.string(),
       facts: QuiboTicketFactsSchema.nullish().catch(null),

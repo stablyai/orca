@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { STANDING_ROLES } from './standing-roles'
 import {
   known,
   QuiboTicketFactsSchema,
@@ -39,6 +40,10 @@ export const QuiboEngineTicketSchema = lazyZodSchema(() =>
     workflowName: z.string().nullable(),
     /** A person has to press Launch first. Older engines and hosts do not send it. */
     awaitingLaunch: z.boolean().optional(),
+    /** The organisation's own work, never sent to Notion. Older engines and hosts do not send it. */
+    internal: z.boolean().optional(),
+    /** Who an internal ticket is for; null when it says nobody this app knows. */
+    assignedTo: known(z.enum(STANDING_ROLES)).optional(),
     // Older hosts do not send it.
     createdAt: z.string().optional(),
     updatedAt: z.string(),
@@ -121,6 +126,8 @@ export const QuiboOrgSnapshotSchema = lazyZodSchema(() =>
     projects: z.array(QuiboProjectSummarySchema),
     // Lists that are empty because reading them failed; older hosts do not send it.
     unread: z.array(z.string()).optional(),
+    /** The engine can keep internal tickets. Older hosts do not send it, and cannot make one. */
+    internalTickets: z.boolean().optional(),
     syncedAt: z.string()
   })
 )

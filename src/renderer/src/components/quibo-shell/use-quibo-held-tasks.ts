@@ -21,7 +21,9 @@ export function useQuiboHeldTasks(
       const listed = taskLaunchTicket(workItems, ticket.id)
       if (listed) {
         held.set(engineTaskId(ticket.id), listed)
-        titles.add(attentionTitle(ticket.title))
+        if (!ticket.internal) {
+          titles.add(attentionTitle(ticket.title))
+        }
       }
     }
     for (const card of cards) {
@@ -32,7 +34,7 @@ export function useQuiboHeldTasks(
           { kind: 'notion', task: card, boardName: '' },
           orgName
         )
-        if (found && waitsForLaunch(found)) {
+        if (found && !found.internal && waitsForLaunch(found)) {
           held.set(card.id, found)
         }
       }

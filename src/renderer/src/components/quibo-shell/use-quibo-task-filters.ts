@@ -16,6 +16,8 @@ import type {
 import type { QuiboTaskLayout } from './use-quibo-task-layout'
 
 const ALL_STATUSES = '__all__'
+/** Collapses like a status, and no status is called this. */
+export const INTERNAL_GROUP = '__internal__'
 
 function matchesQuery(item: NormalizedTaskItem, query: string): boolean {
   return (
@@ -29,7 +31,8 @@ function matchesQuery(item: NormalizedTaskItem, query: string): boolean {
 export function useQuiboTaskFilters(
   items: readonly NormalizedTaskItem[],
   query: string,
-  layout: QuiboTaskLayout
+  layout: QuiboTaskLayout,
+  isInternal: (id: string) => boolean
 ) {
   const t = useTranslate()
   const [tab, setTab] = useState<TaskViewTab>('all')
@@ -61,18 +64,24 @@ export function useQuiboTaskFilters(
   }, [inTab, status, query, sort])
 
   const board = layout === 'board'
+  const [internal, others] = useMemo(
+    () => [visible.filter(({ id }) => isInternal(id)), visible.filter(({ id }) => !isInternal(id))],
+    [visible, isInternal]
+  )
   const groups = useMemo(
-    () => (board || grouped ? groupTasksByStatus(visible) : null),
-    [board, grouped, visible]
+    () => (board || grouped ? groupTasksByStatus(others) : null),
+    [board, grouped, others]
   )
   /** The rows on screen, in the order the arrow keys follow. */
   const orderedIds = useMemo(
     () =>
-      (groups
-        ? groups.flatMap((group) => (!board && collapsed.has(group.status) ? [] : group.items))
-        : visible
-      ).map(({ id }) => id),
-    [groups, board, collapsed, visible]
+      [
+        ...(!board && collapsed.has(INTERNAL_GROUP) ? [] : internal),
+        ...(groups
+          ? groups.flatMap((group) => (!board && collapsed.has(group.status) ? [] : group.items))
+          : others)
+      ].map(({ id }) => id),
+    [groups, board, collapsed, internal, others]
   )
 
   return {
@@ -109,6 +118,9 @@ export function useQuiboTaskFilters(
         return next
       }),
     visible,
+    /** The internal tickets on screen, and the rest when nothing groups them. */
+    internal,
+    others,
     groups,
     orderedIds
   }

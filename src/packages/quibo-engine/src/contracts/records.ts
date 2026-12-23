@@ -28,6 +28,10 @@ export type TicketStatus =
   | 'done'
   | 'cancelled'
 
+/** The agents an organisation keeps running, which an internal ticket can be for. */
+export const STANDING_AGENTS = ['lead', 'architect', 'security'] as const
+export type StandingAgent = (typeof STANDING_AGENTS)[number]
+
 export type Ticket = {
   id: Id
   number: number
@@ -44,6 +48,10 @@ export type Ticket = {
   updatedAt: Timestamp
   /** No agent starts on it until someone presses Launch. Older engines leave it out. */
   awaitingLaunch?: boolean
+  /** The organisation's own work, never sent to Notion. Older engines leave it out. */
+  internal?: boolean
+  /** Only on internal tickets. A note of who it is for: it starts nothing. */
+  assignedTo?: StandingAgent | null
   /** Only on listed tickets; null when nothing was recorded. */
   facts?: TicketFacts | null
   /** Only on listed tickets; null while no pull request is known. Older engines leave it out. */

@@ -21,6 +21,8 @@ import type { ConfiguredQuiboOrg } from './org-registry'
 
 const OFFLINE_MACHINE_MS = 90_000
 const NEEDS_HUMAN_STATUSES = new Set(['needs-approval', 'needs-owner'])
+/** The engine's database version that added internal tickets. */
+const INTERNAL_TICKETS_SCHEMA = 43
 const DONE_STATUSES = new Set(['done', 'cancelled'])
 
 export function offlineSnapshot(
@@ -49,6 +51,7 @@ export function mapOnlineSnapshot(input: {
   org: ConfiguredQuiboOrg
   actorKind: string | null
   actorRole: string | null
+  schemaVersion: number | null
   notionConnected: boolean
   rawTickets: RawEngineTicket[]
   rawApprovals: RawEngineApproval[]
@@ -71,6 +74,7 @@ export function mapOnlineSnapshot(input: {
       reason: t.reason ?? null,
       workflowName: t.workflowName ?? null,
       ...(t.awaitingLaunch ? { awaitingLaunch: true } : {}),
+      ...(t.internal ? { internal: true, assignedTo: t.assignedTo ?? null } : {}),
       createdAt: t.createdAt ?? undefined,
       updatedAt: t.updatedAt,
       facts: t.facts ?? null,
@@ -176,6 +180,7 @@ export function mapOnlineSnapshot(input: {
     machines,
     projects,
     unread: input.unread,
+    internalTickets: (input.schemaVersion ?? 0) >= INTERNAL_TICKETS_SCHEMA,
     syncedAt: input.syncedAt
   }
 }

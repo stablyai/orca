@@ -15,6 +15,7 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     list: [0, 1],
     get: [1, 1],
     create: [1, 1],
+    createInternal: [1, 1],
     update: [3, 3],
     comment: [2, 2],
     comments: [1, 1],

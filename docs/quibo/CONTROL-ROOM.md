@@ -58,6 +58,15 @@ All tickets of the organisation, with a preview on the right.
 
 ![Tasks, grouped by status](images/control-room-tasks.png)
 
+On wide windows **Stage** shows where the ticket is, and **Agents** shows the role working on it now
+or the computer it last ran on.
+
+**Internal** groups the tickets kept for a standing agent. They are never sent to Notion. To add one,
+press **New ticket**, choose **Internal** and pick Lead, Architect or Security; only agents that
+run in this organisation are offered. The choice records who the ticket is for: it does not tell or
+start the agent, and the ticket waits for Launch like any other. Internal tickets need a Quibo Engine
+with this feature on the computer that runs the organisation.
+
 Filter with the tabs and status buttons, or press `/` to search by title or number (`T-101`). Use `j`
 and `k` to move. This screen is for reading: it has no buttons to create or launch a ticket. Tickets
 come from the engine. An organisation with its own Notion connection also shows its Notion

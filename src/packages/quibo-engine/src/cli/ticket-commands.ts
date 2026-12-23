@@ -30,6 +30,7 @@ const line = (ticket: Ticket): void =>
     `#${ticket.number}`,
     ticket.awaitingLaunch ? `${ticket.status}, waiting for Launch` : ticket.status,
     `p${ticket.priority}`,
+    ...(ticket.internal ? [`internal, for ${ticket.assignedTo ?? 'nobody'}`] : []),
     ticket.title
   )
 

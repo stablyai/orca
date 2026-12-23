@@ -27,6 +27,15 @@ import type { QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-typ
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useQuiboAutoStart } from './use-quibo-auto-start'
 import { createQuiboTicketRpc } from './quibo-create-ticket-client'
+import {
+  internalTicketChoice,
+  type QuiboStandingAgentsReading
+} from './quibo-internal-ticket-choice'
+import {
+  QuiboAssignToField,
+  QuiboTicketKindField,
+  useQuiboInternalTicketFields
+} from './QuiboInternalTicketFields'
 
 /** Why no ticket can be added right now; null when one can. */
 export function newTicketBlocker(snapshot: QuiboOrgSnapshot | null, t: Translate): string | null {
@@ -75,12 +84,14 @@ function whatHappens(saved: QuiboAutoStart | null, t: Translate): string {
 export function QuiboNewTicketDialog({
   target,
   snapshot,
+  standingAgents,
   onRefresh,
   onCreated,
   onClose
 }: {
   target: RuntimeClientTarget
   snapshot: QuiboOrgSnapshot
+  standingAgents: QuiboStandingAgentsReading
   /** Reads the list again, so the new ticket is in it. */
   onRefresh: () => Promise<void>
   onCreated: (ticketId: string) => void
@@ -97,10 +108,13 @@ export function QuiboNewTicketDialog({
   const [problem, setProblem] = useState<string | null>(null)
   const titleField = useRequiredField(title)
   const projectField = useRequiredField(projectId)
+  const kind = useQuiboInternalTicketFields(internalTicketChoice(snapshot, standingAgents, t))
 
   const submit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
-    const complete = [titleField.validate(), projectField.validate()].every(Boolean)
+    const complete = [titleField.validate(), projectField.validate(), kind.validate()].every(
+      Boolean
+    )
     if (!complete || saving) {
       return
     }
@@ -110,7 +124,8 @@ export function QuiboNewTicketDialog({
       orgName: org.name,
       projectId,
       title: title.trim(),
-      body: body.trim()
+      body: body.trim(),
+      ...(kind.internal && kind.role ? { internalFor: kind.role } : {})
     })
     if (result.ok) {
       await onRefresh()
@@ -146,15 +161,22 @@ export function QuiboNewTicketDialog({
         <DialogHeader>
           <DialogTitle>{t('quibo.shell.tasks.newTicket', 'New ticket')}</DialogTitle>
           <DialogDescription>
-            {t(
-              'quibo.shell.tasks.newDescription',
-              'Adds a ticket to the Quibo Engine of {{organisation}}. It is not added to Notion.',
-              { organisation: org.name }
-            )}{' '}
+            {kind.internal
+              ? t(
+                  'quibo.shell.tasks.newInternalDescription',
+                  'Adds an internal ticket to the Quibo Engine of {{organisation}}. It is never sent to Notion.',
+                  { organisation: org.name }
+                )
+              : t(
+                  'quibo.shell.tasks.newDescription',
+                  'Adds a ticket to the Quibo Engine of {{organisation}}. It is not added to Notion.',
+                  { organisation: org.name }
+                )}{' '}
             {whatHappens(autoStart, t)}
           </DialogDescription>
         </DialogHeader>
         <form id={id} className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
+          <QuiboTicketKindField fields={kind} disabled={saving} />
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-title`}>{t('quibo.shell.tasks.newTitle', 'Title')}</Label>
             <Input
@@ -169,6 +191,7 @@ export function QuiboNewTicketDialog({
             />
             {titleField.hint}
           </div>
+          <QuiboAssignToField fields={kind} disabled={saving} />
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-project`}>{t('quibo.shell.tasks.newProject', 'Project')}</Label>
             <Select value={projectId} onValueChange={setProjectId} disabled={saving}>

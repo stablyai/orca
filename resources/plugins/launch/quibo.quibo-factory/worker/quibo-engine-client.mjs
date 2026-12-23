@@ -3992,6 +3992,7 @@ var METHODS = {
     list: true,
     get: true,
     create: true,
+    createInternal: true,
     update: true,
     comment: true,
     comments: true,

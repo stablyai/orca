@@ -6,7 +6,17 @@ import type {
   QuiboOrgSnapshot
 } from '../../../../shared/quibo/control-room-types'
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
-import { AT, ORG, press, SNAPSHOT, stubShell, waitFor } from './quibo-shell.test-fixture'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import {
+  AT,
+  fixtureTab,
+  ORG,
+  press,
+  SNAPSHOT,
+  stubShell,
+  waitFor
+} from './quibo-shell.test-fixture'
 import { QuiboShell } from './QuiboShell'
 
 const VIEW = '[data-testid="quibo-tasks-view"]'
@@ -58,6 +68,80 @@ const CARDS: NotionTask[] = [
   lastEditedTime: AT
 }))
 
+const claim = (ticketId: string, role: string, status: string): QuiboOrgSnapshot['claims'][0] => ({
+  ticketId,
+  cardId: ticketId,
+  ticketTitle: '',
+  machineId: 'studio',
+  machineName: 'Studio',
+  role,
+  claimedAt: AT,
+  expiresAt: AT,
+  status
+})
+const INTERNAL_TICKETS: QuiboEngineTicket[] = [
+  {
+    ...ticket(120, 'Check the secrets of every app', 'open'),
+    internal: true,
+    assignedTo: 'security',
+    awaitingLaunch: true,
+    lastRun: null
+  },
+  {
+    ...ticket(121, 'Redesign the webhook contract', 'running'),
+    internal: true,
+    assignedTo: 'architect'
+  },
+  // The same title as a card, which it is not.
+  {
+    ...ticket(122, 'Write the safety checklist', 'done'),
+    internal: true,
+    assignedTo: 'lead',
+    lastRun: null
+  },
+  ...TICKETS.map((entry) => ({
+    ...entry,
+    lastRun: entry.status === 'open' ? null : { machineId: 'studio', claimedAt: AT }
+  }))
+]
+const WITH_INTERNAL: Partial<QuiboOrgSnapshot> = {
+  tickets: INTERNAL_TICKETS,
+  claims: [
+    claim('ticket-121', 'reviewer', 'running'),
+    claim('ticket-101', 'implementer', 'running'),
+    claim('ticket-102', 'implementer', 'needs-owner')
+  ],
+  machines: [{ id: 'studio', name: 'Studio', runAgents: true, lastSeenAt: AT, online: true }]
+}
+
+/** The organisation's standing agents, each in a tab of its project's folder. */
+const standingStore = (roles: readonly string[]): ComponentFixture['store'] => ({
+  settings: getDefaultSettings('/home/fixture'),
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
+  repos: [{ id: 'shop', path: '/work/shop', displayName: 'shop-web' } as Repo],
+  worktreesByRepo: {
+    shop: [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
+      {
+        id: 'shop',
+        repoId: 'shop',
+        path: '/work/shop',
+        branch: 'refs/heads/main',
+        displayName: 'shop-web',
+        isMainWorktree: true,
+        isArchived: false,
+        lastActivityAt: 1
+      } as Worktree
+    ]
+  },
+  tabsByWorktree: {
+    shop: roles.map((role) =>
+      fixtureTab({ id: role, worktreeId: 'shop', name: `acme-robotics-${role}` })
+    )
+  },
+  ptyIdsByTabId: Object.fromEntries(roles.map((role) => [role, [`pty-${role}`]]))
+})
+
 function tasks({
   cards = CARDS,
   snapshot,
@@ -65,6 +149,7 @@ function tasks({
   notionFails,
   board,
   autoStart,
+  store = { settings: getDefaultSettings('/home/fixture') },
   interact,
   width = 1100
 }: {
@@ -74,12 +159,13 @@ function tasks({
   notionFails?: boolean
   board?: boolean
   autoStart?: QuiboAutoStart
+  store?: ComponentFixture['store']
   interact?: () => Promise<void>
   width?: number
 } = {}): ComponentFixture {
   return defineFixture({
     width,
-    store: { settings: getDefaultSettings('/home/fixture') },
+    store,
     setup: () => {
       window.localStorage.clear()
       if (board) {
@@ -96,6 +182,7 @@ function tasks({
             { id: 'project-2', name: 'shop-api', branch: null, liveSessions: 0 }
           ],
           unread: [],
+          internalTickets: true,
           syncedAt: new Date().toISOString(),
           ...snapshot
         },
@@ -138,6 +225,10 @@ const openNewTicket = async (): Promise<void> => {
   button?.click()
   await waitFor('[data-testid="quibo-new-ticket"]')
 }
+const chooseInternal = async (): Promise<void> => {
+  await openNewTicket()
+  ;(await waitFor('[data-testid="quibo-new-ticket-kind"] [role="radio"]:last-child')).click()
+}
 const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(ROW)]
 
 export const list = tasks()
@@ -171,6 +262,7 @@ export const newTicketAutoStart = tasks({
   interact: openNewTicket
 })
 export const newTicketOlderEngine = tasks({
+  snapshot: { internalTickets: undefined },
   autoStart: { status: 'needs-update', part: 'engine' },
   interact: openNewTicket
 })
@@ -202,4 +294,23 @@ export const severalHundred = tasks({
       ticket(index + 1, `Sample ticket ${index + 1}`, index % 3 === 0 ? 'open' : 'done')
     )
   }
+})
+export const internal = tasks({ snapshot: WITH_INTERNAL, width: 1400 })
+export const internalMedium = tasks({ snapshot: WITH_INTERNAL, width: 1240 })
+export const internalNarrow = tasks({ snapshot: WITH_INTERNAL, width: 640 })
+export const internalBoard = tasks({ snapshot: WITH_INTERNAL, board: true })
+export const internalCollapsed = tasks({
+  snapshot: WITH_INTERNAL,
+  width: 1400,
+  interact: async () => (await waitFor(`${VIEW} section[aria-label="Internal"] button`)).click()
+})
+export const newInternalTicket = tasks({
+  autoStart: { status: 'ready', enabled: false },
+  store: standingStore(['lead', 'security']),
+  interact: chooseInternal
+})
+export const newInternalTicketOneAgent = tasks({
+  autoStart: { status: 'ready', enabled: true },
+  store: standingStore(['architect']),
+  interact: chooseInternal
 })

@@ -2,17 +2,19 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   EngineError,
+  STANDING_AGENTS,
   type Actor,
   type EngineContext,
   type Id,
   type ListedPullRequest,
   type Message,
+  type NewTicket,
   type Queryable,
+  type StandingAgent,
   type Ticket,
   type TicketChanges,
   type TicketFacts,
-  type TicketService,
-  type TicketStatus
+  type TicketService
 } from '../contracts'
 import { readAutoStart } from '../auto-start'
 import {
@@ -36,6 +38,7 @@ import {
   saveFacts
 } from './ticket-facts'
 import { ticketOutcomes } from './ticket-outcomes'
+import { toTicket, type TicketRow } from './ticket-row'
 
 const failuresQuerySchema = z.object({ from: z.iso.datetime() })
 
@@ -48,22 +51,6 @@ const COLUMNS: readonly (readonly [keyof TicketChanges, string])[] = [
   ['reason', 'reason'],
   ['projectId', 'project_id']
 ]
-
-type TicketRow = {
-  id: string
-  number: number
-  project_id: string
-  title: string
-  body: string
-  status: TicketStatus
-  priority: number
-  version: number
-  workflow_name: string | null
-  reason: string | null
-  awaiting_launch: boolean
-  created_at: Date
-  updated_at: Date
-}
 
 type ListedRow = TicketRow & {
   claim_number: number
@@ -79,24 +66,6 @@ type MessageRow = {
   author_id: string | null
   body: string
   created_at: Date
-}
-
-function toTicket(row: TicketRow): Ticket {
-  return {
-    id: row.id,
-    number: row.number,
-    projectId: row.project_id,
-    title: row.title,
-    body: row.body,
-    status: row.status,
-    priority: row.priority,
-    version: row.version,
-    workflowName: row.workflow_name,
-    reason: row.reason,
-    awaitingLaunch: row.awaiting_launch,
-    createdAt: row.created_at.toISOString(),
-    updatedAt: row.updated_at.toISOString()
-  }
 }
 
 /** Left out when it ran but its history does not say where. */
@@ -134,6 +103,59 @@ export function createTicketService(context: EngineContext): TicketService {
     return load(context.db, ticketId)
   }
 
+  /** Internal when it is for a standing agent. */
+  async function add(
+    actor: Actor,
+    ticket: NewTicket,
+    assignedTo: StandingAgent | null
+  ): Promise<Ticket> {
+    requireCreate(actor)
+    requireText(ticket.title, 'title')
+    requireText(ticket.projectId, 'projectId')
+    const sourceUrl = ticket.sourceUrl == null ? null : requireSourceUrl(ticket.sourceUrl)
+    const internal = assignedTo !== null
+    return context.db.transaction(async (tx) => {
+      await checkFields(tx, ticket)
+      const at = now()
+      const awaitingLaunch = !(await readAutoStart(tx))
+      const [row] = await tx.query<TicketRow>(
+        `INSERT INTO tickets
+           (id, project_id, title, body, priority, workflow_name, created_at, updated_at,
+            awaiting_launch, internal, assigned_to)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10) RETURNING *`,
+        [
+          randomUUID(),
+          ticket.projectId,
+          ticket.title,
+          ticket.body ?? '',
+          ticket.priority ?? 0,
+          ticket.workflowName ?? null,
+          at,
+          awaitingLaunch,
+          internal,
+          assignedTo
+        ]
+      )
+      const created = toTicket(row)
+      if (sourceUrl) {
+        await saveFacts(tx, created.id, { ...NO_FACTS, sourceUrl })
+      }
+      await context.events.append(tx, {
+        ticketId: created.id,
+        author: actor,
+        type: 'ticket.created',
+        data: {
+          number: created.number,
+          projectId: created.projectId,
+          title: created.title,
+          ...(awaitingLaunch ? { awaitingLaunch } : {}),
+          ...(internal ? { internal, assignedTo } : {})
+        }
+      })
+      return created
+    })
+  }
+
   return {
     async list(actor, filter = {}) {
       const params: unknown[] = []
@@ -163,48 +185,15 @@ export function createTicketService(context: EngineContext): TicketService {
       }))
     },
     get: readable,
-    async create(actor, ticket) {
-      requireCreate(actor)
-      requireText(ticket.title, 'title')
-      requireText(ticket.projectId, 'projectId')
-      const sourceUrl = ticket.sourceUrl == null ? null : requireSourceUrl(ticket.sourceUrl)
-      return context.db.transaction(async (tx) => {
-        await checkFields(tx, ticket)
-        const at = now()
-        const awaitingLaunch = !(await readAutoStart(tx))
-        const [row] = await tx.query<TicketRow>(
-          `INSERT INTO tickets
-             (id, project_id, title, body, priority, workflow_name, created_at, updated_at,
-              awaiting_launch)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8) RETURNING *`,
-          [
-            randomUUID(),
-            ticket.projectId,
-            ticket.title,
-            ticket.body ?? '',
-            ticket.priority ?? 0,
-            ticket.workflowName ?? null,
-            at,
-            awaitingLaunch
-          ]
-        )
-        const created = toTicket(row)
-        if (sourceUrl) {
-          await saveFacts(tx, created.id, { ...NO_FACTS, sourceUrl })
-        }
-        await context.events.append(tx, {
-          ticketId: created.id,
-          author: actor,
-          type: 'ticket.created',
-          data: {
-            number: created.number,
-            projectId: created.projectId,
-            title: created.title,
-            ...(awaitingLaunch ? { awaitingLaunch } : {})
-          }
-        })
-        return created
-      })
+    create: (actor, ticket) => add(actor, ticket, null),
+    async createInternal(actor, ticket) {
+      if (!STANDING_AGENTS.includes(ticket.assignedTo)) {
+        throw new EngineError('invalid', `assignedTo is one of ${STANDING_AGENTS.join(', ')}`)
+      }
+      if ('sourceUrl' in ticket) {
+        throw new EngineError('invalid', 'An internal ticket has no source link')
+      }
+      return add(actor, ticket, ticket.assignedTo)
     },
     async update(actor, ticketId, expectedVersion, changes) {
       const entries = COLUMNS.filter(([key]) => changes[key] !== undefined).map(

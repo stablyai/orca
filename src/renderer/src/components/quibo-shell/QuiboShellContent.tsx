@@ -5,6 +5,7 @@ import { QuiboNeedsYouView, type QuiboNeedsYouRequest } from './QuiboNeedsYouVie
 import { QuiboNoOrgWelcome } from './QuiboNoOrgWelcome'
 import { QuiboTasksView } from './QuiboTasksView'
 import type { QuiboAttention } from './quibo-attention-items'
+import type { QuiboStandingAgentsReading } from './quibo-internal-ticket-choice'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import type { QuiboSectionId } from './quibo-shell-types'
 import type { QuiboAddActions } from './use-quibo-add-organisation'
@@ -20,6 +21,7 @@ type QuiboShellContentProps = {
   notion: ReturnType<typeof useQuiboOrgNotion>
   attention: QuiboAttention
   drawer: QuiboTicketDrawer
+  standingAgents: QuiboStandingAgentsReading
   onOpenIntegrations: () => void
   sprintCounts: HomeProps['sprintCounts']
   runningSessions: HomeProps['runningSessions']
@@ -46,6 +48,7 @@ export function QuiboShellContent({
   notion,
   attention,
   drawer,
+  standingAgents,
   onOpenIntegrations,
   sprintCounts,
   runningSessions,
@@ -124,6 +127,7 @@ export function QuiboShellContent({
       workItems={state.workItems}
       attention={attention.items}
       drawer={drawer}
+      standingAgents={standingAgents}
       actions={state}
       onRefreshEngine={state.refreshAll}
       onOpenIntegrations={onOpenIntegrations}

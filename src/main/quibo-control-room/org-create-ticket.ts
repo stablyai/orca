@@ -10,7 +10,7 @@ const CreatedTicketSchema = lazyZodSchema(() => z.object({ id: z.string() }))
 
 /** Adds an open ticket to the organisation's engine, which itself decides whether it waits for Launch. */
 export async function createQuiboTicket(
-  { orgName, projectId, title, body }: QuiboCreateTicketArgs,
+  { orgName, projectId, title, body, internalFor }: QuiboCreateTicketArgs,
   userDataPath?: string
 ): Promise<QuiboCreateTicketResult> {
   const org = await resolveOrg(orgName, userDataPath)
@@ -25,17 +25,29 @@ export async function createQuiboTicket(
     const { id } = await engineRpc(
       org.engineUrl,
       token,
-      'tickets.create',
+      // An engine that does not know internal tickets has no such method, so it makes no other kind.
+      internalFor ? 'tickets.createInternal' : 'tickets.create',
       CreatedTicketSchema,
-      // The first engines with Auto-start hold only tickets that say `fromTasks`; others ignore it.
-      [{ projectId, title, body, fromTasks: true }],
+      [
+        internalFor
+          ? { projectId, title, body, assignedTo: internalFor }
+          : // The first engines with Auto-start hold only tickets that say `fromTasks`; others ignore it.
+            { projectId, title, body, fromTasks: true }
+      ],
       10_000
     )
     return { ok: true, ticketId: id }
   } catch (error) {
     // Why: after a timeout the engine may still have added it, and a second try would add another.
-    return error instanceof EngineClientError
-      ? { ok: false, error: error.message }
-      : { ok: false, unconfirmed: true }
+    if (!(error instanceof EngineClientError)) {
+      return { ok: false, unconfirmed: true }
+    }
+    return {
+      ok: false,
+      error:
+        internalFor && error.code === 'not-found'
+          ? 'The Quibo Engine of this organisation needs a newer version for internal tickets.'
+          : error.message
+    }
   }
 }

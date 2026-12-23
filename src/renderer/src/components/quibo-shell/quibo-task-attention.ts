@@ -39,7 +39,8 @@ export function collectTaskAttention(
     if (ticketId) {
       add(byTicketId, ticketId, attention)
     }
-    if (ticket) {
+    // An internal ticket is never a card's, even with the same title.
+    if (ticket && !ticket.internal) {
       add(byTitle, attentionTitle(ticket.title), attention)
     }
   }

@@ -7,6 +7,7 @@ import type {
   Message,
   Project,
   Role,
+  StandingAgent,
   Ticket,
   TicketEvent,
   TicketFacts,
@@ -27,6 +28,9 @@ export type NewTicket = Pick<Ticket, 'projectId' | 'title'> &
     /** https link to the card or issue it came from. */
     sourceUrl?: string
   }
+
+/** Has no source: a link to a card would tie it to Notion. */
+export type NewInternalTicket = Omit<NewTicket, 'sourceUrl'> & { assignedTo: StandingAgent }
 
 export type TicketChanges = Partial<
   Pick<Ticket, 'title' | 'body' | 'status' | 'priority' | 'workflowName' | 'reason' | 'projectId'>
@@ -72,6 +76,8 @@ export type TicketService = {
   get: (actor: Actor, ticketId: Id) => Promise<Ticket>
   /** Never starts it: it waits for Launch unless the organisation's Auto-start is on. */
   create: (actor: Actor, ticket: NewTicket) => Promise<Ticket>
+  /** Apart from `create`, so an engine that does not know internal tickets refuses it. */
+  createInternal: (actor: Actor, ticket: NewInternalTicket) => Promise<Ticket>
   update: (
     actor: Actor,
     ticketId: Id,

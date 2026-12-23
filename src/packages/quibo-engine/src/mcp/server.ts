@@ -53,6 +53,8 @@ const summary = (ticket: Ticket) => ({
   workflowName: ticket.workflowName,
   reason: ticket.reason,
   awaitingLaunch: ticket.awaitingLaunch ?? false,
+  internal: ticket.internal ?? false,
+  assignedTo: ticket.assignedTo ?? null,
   updatedAt: ticket.updatedAt
 })
 const detail = (ticket: Ticket) => ({

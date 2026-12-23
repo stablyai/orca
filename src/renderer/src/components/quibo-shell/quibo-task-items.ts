@@ -62,7 +62,7 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
   }
 }
 
-/** Notion's cards, then the engine tickets that have no card with the same title. */
+/** Notion's cards, then the engine tickets that have no card with the same title. An internal one never has. */
 export function buildTaskItems(
   cards: readonly NotionTask[],
   tickets: readonly QuiboEngineTicket[]
@@ -71,7 +71,7 @@ export function buildTaskItems(
   return [
     ...cards.map(notionTaskToNormalized),
     ...tickets
-      .filter((ticket) => !cardTitles.has(attentionTitle(ticket.title)))
+      .filter((ticket) => ticket.internal || !cardTitles.has(attentionTitle(ticket.title)))
       .map(engineTicketToNormalized)
   ]
 }

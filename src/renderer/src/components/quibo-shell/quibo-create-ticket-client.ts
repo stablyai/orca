@@ -4,13 +4,14 @@ import {
   QuiboCreateTicketResultSchema,
   type QuiboCreateTicketResult
 } from '../../../../shared/quibo/create-ticket-result'
+import type { QuiboCreateTicketArgs } from '../../../../shared/rpc-contract/quibo/control-room-params'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 
 const WRITE_TIMEOUT = { timeoutMs: 15_000 }
 
 export async function createQuiboTicketRpc(
   target: RuntimeClientTarget,
-  args: { orgName: string; projectId: string; title: string; body: string }
+  args: QuiboCreateTicketArgs
 ): Promise<QuiboCreateTicketResult | { ok: false; needsUpdate: true }> {
   try {
     return QuiboCreateTicketResultSchema.parse(
