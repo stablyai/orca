@@ -224,11 +224,15 @@ export async function createOwnerPairingOffer(
   }
   let address = params.address
   if (params.reach === 'this-computer') {
-    address ??= WS_BIND_HOST_LOOPBACK
+    // A fixed listener may answer only on another loopback address, such as ::1.
+    const host = server.getNetworkExposureBindHost()
+    address ??= pinnedListenerAddress(host) === undefined ? WS_BIND_HOST_LOOPBACK : host
     if (!servesThisComputerOnly(params.reach, address)) {
       return pairingUnavailable(
         'invalid_advertised_endpoint',
-        'Use a loopback address such as 127.0.0.1 with --this-computer.'
+        params.address === undefined
+          ? 'This Orca is bound to a network address. Use --address with a local forward or start Orca on loopback.'
+          : 'Use a loopback address such as 127.0.0.1 with --this-computer.'
       )
     }
   }
