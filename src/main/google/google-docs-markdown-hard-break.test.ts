@@ -86,3 +86,10 @@ it('preserves literal backslashes where CommonMark does not continue the paragra
     'first\vsecond\vthird'
   )
 })
+
+it('keeps every break in a paragraph too long to parse at once', async () => {
+  const markdown = `${'Spoken words  \nmore words\\\n'.repeat(200)}end`
+  expect((await markdownToDocText(markdown)).text).toBe(
+    `${'Spoken words\vmore words\v'.repeat(200)}end`
+  )
+})
