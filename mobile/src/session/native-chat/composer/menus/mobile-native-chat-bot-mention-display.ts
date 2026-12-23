@@ -1,21 +1,26 @@
-// The draft keeps each picked bot as the token the host reads; the plain-text field shows it as
-// `@Name` and edits it as one unit, as the desktop's pill does.
+// The draft keeps each picked bot as the token the host reads; the native plain-text field shows it
+// as `@Name` and edits it as one unit, as the desktop's pill does. The page's field draws the token
+// as a pill itself, so there the field edits the draft as it is.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   botMentionLabel,
   botMentionsAt
 } from '../../../../../../src/shared/bots/bot-mention-context'
-import type { TextInputSelectionChangeEvent } from 'react-native'
 import {
   readMobileDictationAnchor,
-  type MobileDictationAnchor
+  type MobileDictationAnchor,
+  type MobileSelectionEvent
 } from '../../../../dictation/mobile-dictation-text-insertion'
+import { FIELD_SHOWS_TOKENS } from './mobile-native-chat-field-shows-tokens'
 
 type Span = { start: number; end: number; shownStart: number; shownEnd: number }
 
 export type BotMentionDisplay = { text: string; spans: readonly Span[] }
 
 export function botMentionDisplay(source: string): BotMentionDisplay {
+  if (FIELD_SHOWS_TOKENS) {
+    return { text: source, spans: [] }
+  }
   const spans: Span[] = []
   let text = ''
   let at = 0
@@ -102,7 +107,7 @@ export function useBotMentionField(value: string) {
     },
     resetCursor: () => setCursor(0),
     /** The field's selection as a place in the draft, for dictation. */
-    anchor: (event: TextInputSelectionChangeEvent): MobileDictationAnchor =>
+    anchor: (event: MobileSelectionEvent): MobileDictationAnchor =>
       draftAnchor(display, value, readMobileDictationAnchor(event, display.text))
   }
 }

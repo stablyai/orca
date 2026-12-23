@@ -102,6 +102,7 @@ export class CdpWsProxy {
       })
       this.wss = new WebSocketServer({
         server: this.httpServer,
+        maxPayload: 100 * 1024 * 1024,
         verifyClient: ({ req }, done) => verifyCdpProxyUpgrade(req, this.port, this.token, done)
       })
       const failStart = (error: Error): void => {

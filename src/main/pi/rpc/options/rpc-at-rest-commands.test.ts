@@ -71,12 +71,20 @@ describe('PiAtRestCommandCatalog', () => {
     const { catalog, launches, requests, closed } = rig()
     const commands = await catalog.settled(piRecord(), 5_000, true)
     expect(commands).toEqual([
-      { name: 'picker-probe', kind: 'command', description: 'Picker probe' }
+      { name: 'picker-probe', kind: 'command', description: 'Picker probe' },
+      {
+        name: 'mcp',
+        kind: 'command',
+        description:
+          'Manage MCP servers: sign in, reconnect, enable or disable, and change exposure'
+      }
     ])
     expect(launches).toHaveLength(1)
     expect(launches[0].cwd).toBe(workspace)
     expect(launches[0].args).toContain('--no-session')
     expect(launches[0].args).toEqual(expect.arrayContaining(['--mode', 'rpc']))
+    // get_commands needs no tools, so the probe must not connect configured MCP servers.
+    expect(launches[0].args).toEqual(expect.arrayContaining(['--no-tools', '--no-mcp']))
     // Trust stays Pi's own saved decision; the probe must never grant it.
     expect(launches[0].args).not.toContain('--approve')
     expect(requests).toEqual(['get_commands'])
@@ -93,7 +101,7 @@ describe('PiAtRestCommandCatalog', () => {
     expect(launches).toHaveLength(0)
     // The menu open promotes the waiting eager scan instead of starting a second one.
     const commands = await catalog.settled(record, 5_000, true)
-    expect(commands?.map((command) => command.name)).toEqual(['picker-probe'])
+    expect(commands?.map((command) => command.name)).toEqual(['picker-probe', 'mcp'])
     expect(launches).toHaveLength(1)
     await catalog.closeAll()
   })
@@ -137,7 +145,7 @@ describe('PiAtRestCommandCatalog', () => {
         retryableFailure: false
       })
       const commands = await catalog.settled(record, 5_000, true)
-      expect(commands?.map((command) => command.name)).toEqual(['picker-probe'])
+      expect(commands?.map((command) => command.name)).toEqual(['picker-probe', 'mcp'])
       expect(launches).toHaveLength(1)
       await catalog.closeAll()
     } finally {

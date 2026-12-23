@@ -5,7 +5,6 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../shared/shell/launch/shell-argument-quoting'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { observeChatAssignee } from '../../../orchestration/workers/lifecycle/chat-assignee'
@@ -13,6 +12,8 @@ import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../bots-items-worker-origin'
+import { replacementWorkerCommand } from './worker/start/replacement-worker-command'
 import {
   refuseUndeliverableSessionRecipient,
   resolveTerminalAgentRecipient
@@ -28,24 +29,28 @@ export function chatAssigneeOf(party: OrchestrationParty): OrcaSessionId | null 
   return party.orcaSessionId
 }
 
+/** The `--terminal` a worker-start named, and the item it was for. */
+type NamedWorkerTerminal = { terminal: string; origin?: string }
+
 function closedWorkerChatMessage(
   db: OrchestrationDb,
-  terminal: string,
-  chatWorkspaceId: string | null | undefined
+  { terminal, origin }: NamedWorkerTerminal,
+  record: AgentSessionConversationView | undefined
 ): string {
   const latest = isStructuredWorkerHandle(terminal)
     ? db.getLatestDispatchForTerminal(terminal)
     : undefined
   const worker = latest && db.getWorkerDispatch(latest.id)
-  const workspaceId = worker?.worktree_id ?? chatWorkspaceId
-  const workspace = workspaceId
-    ? quotePosixDoubleQuotedUnlessPlain(`id:${workspaceId}`)
-    : '<workspace>'
-  const followUp =
+  const command = replacementWorkerCommand({
+    item: origin?.slice(BOT_ITEM_ORIGIN_PREFIX.length),
+    workspaceId: worker?.worktree_id ?? record?.location.workspaceId,
+    agent: record?.provider
+  })
+  const sameItem =
     worker?.stage === 'settled'
-      ? ` To continue the same item, use \`orchestration send --to dispatch:${worker.dispatch_id} --subject "<follow-up>"\`.`
+      ? ` To continue that worker's own item, use \`orchestration send --to dispatch:${worker.dispatch_id} --subject "<follow-up>"\`.`
       : ''
-  return `The target worker's chat is closed, so \`--terminal ${terminal}\` cannot reuse it. Start a new worker without --terminal using \`orchestration worker-start --worktree ${workspace} --agent <agent> --spec "<task>"\`. Add \`--item <n>\` for a new bot item.${followUp} ${NO_EFFECTS}`
+  return `The chat --terminal ${terminal} names is closed, so it can't take this task. Start a new worker without --terminal: \`${command}\`.${sameItem} ${NO_EFFECTS}`
 }
 
 /** Use the same reach rules as mail before creating anything; return the assignee's currently running session. */
@@ -53,7 +58,7 @@ export async function admitChatAssignee(
   runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
   sessionId: OrcaSessionId,
   db: OrchestrationDb,
-  workerTerminal?: string
+  named?: NamedWorkerTerminal
 ): Promise<AgentSessionConversationView> {
   // A failed install leaves no store, which the refusal below names.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
@@ -69,12 +74,8 @@ export async function admitChatAssignee(
   )
   if (refusal) {
     const message =
-      workerTerminal && refusal.unreachable === 'ended'
-        ? closedWorkerChatMessage(
-            db,
-            workerTerminal,
-            store?.getRecord(sessionId)?.location.workspaceId
-          )
+      named && refusal.unreachable === 'ended'
+        ? closedWorkerChatMessage(db, named, store?.getRecord(sessionId))
         : refusal.message
     throw new OrchestrationError(refusal.code, message, { effectsApplied: false })
   }

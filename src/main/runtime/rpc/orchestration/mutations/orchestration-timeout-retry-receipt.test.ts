@@ -16,6 +16,7 @@ import { MUTATION_RECEIPT_MAX_ROWS } from '../../../orchestration/db/mutation-re
 
 import type { RpcRequest, RpcResponse } from '../../core'
 
+import { readInboxReply } from '../../../orchestration/db/messages/inbox-reply-read'
 import { RpcDispatcher } from '../../dispatcher'
 
 import { ORCHESTRATION_METHODS } from '../../methods/orchestration/orchestration'
@@ -119,7 +120,9 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     }
     const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
     const workerMessages = () =>
-      db.getInbox(100).filter((message) => message.from_handle === 'term_worker')
+      readInboxReply(db, { limit: 100 }).messages.filter(
+        (message) => message.from_handle === 'term_worker'
+      )
     return {
       db,
       runtime,

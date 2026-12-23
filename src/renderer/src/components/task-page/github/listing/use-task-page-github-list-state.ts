@@ -10,6 +10,7 @@ import {
 import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/task-page-github-resume-cache'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitHubListRestoreWrite } from './task-page-github-list-scroll-restore'
 import { appStoreActions } from '@/store/actions'
 export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
@@ -25,7 +26,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     taskResumeApplied,
     githubMode
   } = model
-  const collections = useAppStore((s) => s.githubSourceCollections)
+  const collections = useAppStoreKey('githubSourceCollections')
   // Why a string snapshot: only the selected owners' lifetimes re-render this view, not other owners' publications.
   const ownerContexts = useSyncExternalStore(collections.subscribe, () =>
     JSON.stringify(selectedRepos.map((repo) => collections.context(repo)))
@@ -64,6 +65,8 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
   const paginationGenerationRef = useRef(0)
   // Why: entering Tasks with fresh cache still verifies remote status once, reconciled into existing rows to avoid a full table shuffle.
   const landingGitHubRefreshKeysRef = useRef<ReadonlySet<string>>(new Set())
+  // The list a settled landing read answered; only a changed one is the user's act (E9).
+  const settledLandingIntentRef = useRef<string | null>(null)
   // Why: split the display budget across repos so one provider page maps to one UI page without truncating rows later pages can't return.
   const githubPerRepoPageLimit = getTaskPagePerRepoLimit(
     selectedRepos.length,
@@ -217,6 +220,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     lastFetchedInvalidationNonceRef,
     paginationGenerationRef,
     landingGitHubRefreshKeysRef,
+    settledLandingIntentRef,
     githubPerRepoPageLimit,
     githubPageSize,
     githubResumeContextKey,

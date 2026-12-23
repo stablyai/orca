@@ -127,7 +127,7 @@ describe('structured worker release and coordinator mail', () => {
         { kind: 'bot', botId: bot.id, chatId: SESSION_X }
       ).uid
     const first = addItem('First')
-    addItem('Second')
+    const second = addItem('Second')
     const { handle, dispatchId, taskId } = await finishStructuredWorker(`bot-item:${first}`)
     h.db.settleWorkerTerminalRelease(h.db.requestWorkerTerminalRelease(dispatchId).resource!.id)
     visible = [SESSION_X]
@@ -165,7 +165,9 @@ describe('structured worker release and coordinator mail', () => {
       'invalid_argument'
     )
     expect.soft(send).toContain('without --terminal')
-    expect.soft(send).toContain('orchestration worker-start --item 2 --agent <agent>')
+    expect
+      .soft(send)
+      .toContain(`orchestration worker-start --item 2 --worktree id:${WORKSPACE_X} --agent claude`)
 
     for (const worktree of [undefined, `id:${WORKSPACE_X}`]) {
       const start = await refused(
@@ -182,8 +184,9 @@ describe('structured worker release and coordinator mail', () => {
       expect.soft(start).toContain('without --terminal')
       expect
         .soft(start)
-        .toContain(`orchestration worker-start --worktree id:${WORKSPACE_X} --agent <agent>`)
-      expect.soft(start).toContain('--item <n>')
+        .toContain(
+          `orchestration worker-start --item ${second} --worktree id:${WORKSPACE_X} --agent claude`
+        )
       expect.soft(start).toContain(`orchestration send --to dispatch:${dispatchId}`)
     }
   })
