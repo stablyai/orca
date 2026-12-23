@@ -22,6 +22,7 @@ export function resolveMobileTypecheckCommand(project, cwd = process.cwd()) {
   const command = resolveTypecheckCommand(resolve(cwd, project), {
     ...selection,
     bunThreads: 2,
+    cwd,
     root
   })
   return { ...command, cwd, compiler: selection.compiler }

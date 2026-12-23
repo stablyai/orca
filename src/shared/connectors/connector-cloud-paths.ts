@@ -11,7 +11,7 @@ export const CONNECTOR_PATHS = {
   itemAsks: '/v1/connector/item-asks',
   // DELETE `${slackGrants}/<team id>` forgets one.
   slackGrants: '/v1/connector/slack/grants',
-  // `${bots}/<bot id>/slack`: GET its state, DELETE its install; POST `…/apps`; GET `…/members?q=`.
+  // `${bots}/<bot id>/slack`: GET its state, DELETE its install; POST `…/apps`; GET `…/members?q=` (`&includeBots=1` adds other Orca bots).
   // POST `${bots}/<bot id>/posts` posts as the bot; POST `…/linear/comments` comments on an issue.
   // `${bots}/<bot id>/shares/<share id>`: PUT `…/offer`; PUT and DELETE `…/devices/<device id>`.
   bots: '/v1/connector/bots',
@@ -37,5 +37,7 @@ export const CONNECTOR_PATHS = {
   // GET lists the account's linked Slack, GitHub and Linear people; DELETE `…/<source>/<workspace id>/<user id>`.
   links: '/v1/connector/links',
   // GET `${shares}/mine`; POST `…/<share id>/accept`; POST and GET `…/<share id>/messages` (share-messages.ts).
-  shares: '/v1/shares'
+  shares: '/v1/shares',
+  // The account's computers, for its signed-in phones (connector-computer-contract.ts).
+  computers: '/v1/computers'
 } as const

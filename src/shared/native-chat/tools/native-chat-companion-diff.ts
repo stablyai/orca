@@ -32,6 +32,11 @@ export function companionDiffCallId(block: NativeChatToolCallBlock): string | nu
   return owner
 }
 
+/** The owning tool call id of an ACP companion diff journal item id, or null for any other row. */
+export function companionDiffCallIdForItemId(itemId: string): string | null {
+  return readCompanionDiffCallId(itemId)
+}
+
 function readCompanionDiffCallId(itemId: string): string | null {
   const identity = parseAgentJournalItemKey(itemId)
   const key =
