@@ -24,7 +24,10 @@ import {
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
-import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import {
+  selectWorktreeActivityStatus,
+  subscribeWorktreeActivity
+} from '../activity/use-worktree-activity-status'
 import { useHostScopedWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
@@ -300,7 +303,7 @@ export function WorktreeCardTitleStatusProvider({
     [activityHostId, worktree.id]
   )
   const ownWorktreeStatus = useSyncExternalStore(
-    trackOwnWorktreeStatus ? subscribeAppStore : subscribeToNothing,
+    trackOwnWorktreeStatus ? subscribeWorktreeActivity : subscribeToNothing,
     trackOwnWorktreeStatus ? getOwnWorktreeStatusSnapshot : getInactiveStatus,
     getInactiveStatus
   )

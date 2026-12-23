@@ -1,10 +1,12 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 // The live statuses of a bot's worker workspaces, for its fold's counts and its row line alike.
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
+import {
+  selectWorktreeActivityStatus,
+  type WorktreeActivityInputs
+} from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
-import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
 import { isWorktreeHostDisconnected } from '@/lib/workspace/ownership/worktree-host-disconnected'
-import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -149,30 +151,23 @@ export function useBotStatusWorkerWorkspaces(
   return useBotStatusWorkers(bot, useBotWorkerWorkspaces(bot, home).childWorktrees)
 }
 
-/** Worker workspaces' statuses as bot surfaces count them (`botWorkerWorkspaceStatus`). */
+function readWorkerStatus(state: WorktreeActivityInputs, id: string): WorktreeStatus {
+  const status = selectWorktreeActivityStatus(state, id)
+  const statuses = state.agentStatusByPaneKey
+  const agentAsks =
+    status === 'permission' &&
+    statuses.projection.keys(id).some((key) => {
+      const current = statuses.get(key)?.state
+      return current === 'blocked' || current === 'waiting'
+    })
+  return botWorkerWorkspaceStatus(status, agentAsks)
+}
+
+/** Worker workspaces' statuses as bot surfaces count them. */
 export function useBotWorkerWorkspaceStatuses(
   workspaceIds: readonly string[]
 ): Map<string, WorktreeStatus> {
-  const statusById = useWorktreeActivityStatuses(workspaceIds)
-  // Joined ids keep the selector's result stable between unrelated store writes.
-  const selectAsking = useCallback(
-    (state: AppState) =>
-      workspaceIds
-        .filter((id) =>
-          selectLiveAgentStatusEntriesForWorktree(state, id).some(
-            (entry) => entry.state === 'blocked' || entry.state === 'waiting'
-          )
-        )
-        .join('\n'),
-    [workspaceIds]
-  )
-  const askingIds = useAppStore(selectAsking)
-  return useMemo(() => {
-    const asking = new Set(askingIds ? askingIds.split('\n') : [])
-    return new Map(
-      [...statusById].map(([id, status]) => [id, botWorkerWorkspaceStatus(status, asking.has(id))])
-    )
-  }, [statusById, askingIds])
+  return useWorktreeActivityStatuses(workspaceIds, readWorkerStatus)
 }
 
 /** Each workspace's status; a line whose own server is down shows no live work, whatever its bot's server does. */

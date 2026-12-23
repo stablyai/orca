@@ -1,5 +1,4 @@
 import type { AppState } from '@/store/types'
-import type { VisibleOrchestrationState } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 export type WorktreeAgentActivitySummary = {
   revision?: number
   hasPermission: boolean
@@ -17,19 +16,8 @@ export type WorktreeAgentActivitySummary = {
   stalePaneIdsByTabId: Record<string, ReadonlySet<string>>
 }
 
-type AgentActivityTabsByWorktree = Record<string, readonly { id: string }[]>
-
-export type AgentActivityInput = Pick<
-  AppState,
-  'agentStatusEpoch' | 'agentStatusByPaneKey' | 'migrationUnsupportedByPtyId'
-> &
-  VisibleOrchestrationState & {
-    tabsByWorktree: AgentActivityTabsByWorktree
-    runtimeAgentOrchestrationByPaneKey?: AppState['runtimeAgentOrchestrationByPaneKey']
-  }
-
 export function selectWorktreeAgentActivitySummary(
-  state: AgentActivityInput,
+  state: Pick<AppState, 'agentStatusByPaneKey'>,
   worktreeId: string
 ): WorktreeAgentActivitySummary {
   return state.agentStatusByPaneKey.projection.summary(worktreeId)

@@ -4,29 +4,76 @@ import type { AppState } from '@/store/types'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { selectWorktreeActivityStatus } from './use-worktree-activity-status'
+import {
+  selectWorktreeActivityStatus,
+  subscribeWorktreeActivity,
+  worktreeActivityFields,
+  type WorktreeActivityInputs
+} from './use-worktree-activity-status'
 
 const EMPTY_STATUSES = new Map<string, WorktreeStatus>()
 const subscribeToNothing = (): (() => void) => () => {}
 const getEmptyStatuses = (): Map<string, WorktreeStatus> => EMPTY_STATUSES
-// Non-hook helpers so React Compiler does not treat Zustand store methods as bare hook references.
+// Non-hook helper so React Compiler does not treat Zustand store methods as bare hook references.
 const getAppStoreState = (): AppState => useAppStore.getState()
-const subscribeAppStore = (listener: () => void): (() => void) => useAppStore.subscribe(listener)
 
 /** The key `useHostScopedWorktreeActivityStatuses` files a workspace's status under. */
 export function worktreeActivityKey(ref: LineageChildRef): string {
   return composeWorktreeHostIdentity(ref.hostId, ref.id)
 }
 
-function selectStatuses<T>(
+const nonAgentFields = worktreeActivityFields.filter((key) => key !== 'agentStatusByPaneKey')
+
+type Target = string | LineageChildRef
+const workspaceOf = (item: Target): string => (typeof item === 'string' ? item : item.id)
+
+type ActivityUpdate = {
+  current: WeakRef<WorktreeActivityInputs>
+  previous?: WeakRef<WorktreeActivityInputs>
+  cursor: number
+  changed: ReadonlySet<string> | null
+}
+let latest: ActivityUpdate | undefined
+
+// All lists share one journal read. Missing history or a change outside the projection means a full read.
+function activityUpdate(state: WorktreeActivityInputs): ActivityUpdate {
+  const old = latest?.current.deref()
+  const journal = state.agentStatusByPaneKey.projection.worktreeChanges
+  if (latest && old === state && latest.cursor === journal.cursor()) {
+    return latest
+  }
+  const changed =
+    latest &&
+    old &&
+    old.agentStatusByPaneKey.projection.worktreeChanges === journal &&
+    nonAgentFields.every((field) => old[field] === state[field])
+      ? journal.since(latest.cursor)
+      : null
+  latest = {
+    current: new WeakRef(state),
+    previous: latest?.current,
+    cursor: journal.cursor(),
+    changed
+  }
+  return latest
+}
+
+function selectStatuses<T extends Target>(
   items: readonly T[],
   keyOf: (item: T) => string,
-  read: (state: AppState, item: T) => WorktreeStatus
+  read: (state: WorktreeActivityInputs, item: T) => WorktreeStatus
 ) {
   let previous = new Map<string, WorktreeStatus>()
-  return (state: AppState) => {
+  let seen: WeakRef<WorktreeActivityInputs> | undefined
+  let byId: Map<string, T[]> | undefined
+  return (state: WorktreeActivityInputs) => {
+    const revision = activityUpdate(state)
+    if (seen === revision.current) {
+      return previous
+    }
+    const changed = seen === revision.previous ? revision.changed : null
     let next = previous
-    for (const item of items) {
+    const update = (item: T): void => {
       const key = keyOf(item)
       const status = read(state, item)
       if (next.get(key) !== status) {
@@ -36,22 +83,33 @@ function selectStatuses<T>(
         next.set(key, status)
       }
     }
+    if (!changed || changed.size >= items.length) {
+      for (const item of items) {
+        if (!changed || changed.has(workspaceOf(item))) {
+          update(item)
+        }
+      }
+    } else if (changed.size) {
+      byId ??= Map.groupBy(items, (item) => workspaceOf(item))
+      for (const id of changed) {
+        byId.get(id)?.forEach(update)
+      }
+    }
+    seen = revision.current
     previous = next
     return next
   }
 }
 
 const idKey = (id: string): string => id
-const readById = (state: AppState, id: string): WorktreeStatus =>
-  selectWorktreeActivityStatus(state, id)
 // Each workspace on its own host, as its card reads itself: a same-ID twin's agents are not its own.
-const readOnHost = (state: AppState, ref: LineageChildRef): WorktreeStatus =>
+const readOnHost = (state: WorktreeActivityInputs, ref: LineageChildRef): WorktreeStatus =>
   selectWorktreeActivityStatus(state, ref.id, ref.hostId)
 
-function useStatuses<T>(
+function useStatuses<T extends Target>(
   items: readonly T[],
   keyOf: (item: T) => string,
-  read: (state: AppState, item: T) => WorktreeStatus
+  read: (state: WorktreeActivityInputs, item: T) => WorktreeStatus
 ): Map<string, WorktreeStatus> {
   const active = items.length > 0
   const select = useMemo(
@@ -63,17 +121,18 @@ function useStatuses<T>(
     [select]
   )
   return useSyncExternalStore(
-    active ? subscribeAppStore : subscribeToNothing,
+    active ? subscribeWorktreeActivity : subscribeToNothing,
     getSnapshot,
     getEmptyStatuses
   )
 }
 
-/** Statuses by bare worktree ID. */
+/** A custom reader may only read agent rows for the given workspace. */
 export function useWorktreeActivityStatuses(
-  worktreeIds: readonly string[]
+  worktreeIds: readonly string[],
+  read: (state: WorktreeActivityInputs, id: string) => WorktreeStatus = selectWorktreeActivityStatus
 ): Map<string, WorktreeStatus> {
-  return useStatuses(worktreeIds, idKey, readById)
+  return useStatuses(worktreeIds, idKey, read)
 }
 
 /** Statuses by `worktreeActivityKey`, each read on its own host. */
