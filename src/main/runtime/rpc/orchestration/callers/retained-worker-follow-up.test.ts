@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { DerivedQueuePause } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
@@ -310,6 +311,29 @@ describe('follow-up custody for retained worker chats', () => {
       assignee_orca_session_id: SESSION_Y,
       creator_orca_session_id: SESSION_X
     })
+  })
+
+  it('does not claim a brief its paused chat holds is ready to run', async () => {
+    const card = { messageId: 'held-brief', state: 'waiting', holdReason: null, queuedAt: null }
+    const pause: DerivedQueuePause = {
+      reason: 'failed',
+      since: { epoch: 'test', sequence: 1 },
+      usageLimit: true
+    }
+    Object.assign(hostRef.current!, {
+      conversation: async () => ({
+        journal: { queuedMessages: { get: async () => card, pauses: async () => [pause] } }
+      })
+    })
+    const held = resultOf(await send())
+    expect(held).toMatchObject({
+      delivery: 'reopened',
+      state: 'outcome_unknown',
+      turnStart: 'unobserved',
+      warning: expect.stringContaining('usage limit')
+    })
+    expect(held.next).toBeUndefined()
+    expect(h.db.getWorkerDispatch(String(held.dispatchId))?.state).toBe('start_unknown')
   })
 
   it('continues an existing native chat without taking ownership or creating a new chat', async () => {

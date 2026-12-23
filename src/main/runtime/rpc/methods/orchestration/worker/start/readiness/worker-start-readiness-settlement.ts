@@ -174,6 +174,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       state: 'turn_unobserved'
     })
     const reason = turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent)
+    // The CLI hides `lastError` on an unseen start, so a held brief says why in the warning.
+    const unobservedWarning = joinWorkerStartWarnings(warning, turnStart.held ? reason : undefined)
     const submit = deliveredPrompt?.submit
     const worker = db.markWorkerStartUnknown(
       args.dispatchId,
@@ -214,7 +216,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
           : [`orca terminal read --terminal ${terminalHandle} --screen`]),
         `orca orchestration worker-abandon --dispatch ${args.dispatchId} --json`
       ],
-      ...(warning ? { warning } : {})
+      ...(unobservedWarning ? { warning: unobservedWarning } : {})
     }
   }
   const worker = alreadySettled

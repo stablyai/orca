@@ -197,6 +197,17 @@ export function agentStartCeilingText(): string {
 }
 
 function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservation {
+  if (typeof delivery === 'object') {
+    const cause = delivery.heldBy.usageLimit
+      ? "the chat's last turn stopped at a usage limit. It is sent once Orca sees the limit " +
+        'clear, or when someone resumes the chat.'
+      : "the chat's queue is paused. It is sent when someone resumes the chat."
+    return {
+      verdict: 'unobserved',
+      held: true,
+      reason: `The task is held in the chat's queue and has not started: ${cause}`
+    }
+  }
   switch (delivery) {
     case 'accepted':
       return { verdict: 'observed' }

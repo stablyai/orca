@@ -174,27 +174,36 @@ async function completeContinue(
   )
 }
 
-it('resumes on fresh quota after a relaunch and delivers the mail held behind the failed turn', async () => {
-  const { current, fence, journal, pass, rest } = await relaunchedChat()
-  const mail = await current.send('check the build', 'queue-if-active', {
-    internal: true,
-    from: { kind: 'agent', senders: [], orchestration: null }
-  }).result
-  if (!mail.ok || !('queued' in mail.value)) {
-    throw new Error('Expected mail to queue behind the failed turn')
+it.each([
+  { name: 'agent message', orchestration: null },
+  {
+    name: 'task brief',
+    orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId: 'dispatch' }
   }
-  const card = mail.value.queued.messageId
-  expect(await current.queuePause()).toEqual({ reason: 'failed' })
-  await rest()
-  expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
-  const sent = await pass(20_000, reading(0, NOW + 20_000))
-  expect(sent).toHaveLength(1)
-  const id = sent[0]!.clientMessageId
-  await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
-  expect(await current.handoff(card)).toBeUndefined()
-  await completeContinue({ current, journal, fence }, id, NOW + 20_000)
-  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
-})
+] as const)(
+  'resumes on fresh quota after a relaunch, then delivers the held $name',
+  async ({ orchestration }) => {
+    const { current, fence, journal, pass, rest } = await relaunchedChat()
+    const mail = await current.send('check the build', 'queue-if-active', {
+      internal: true,
+      from: { kind: 'agent', senders: [], orchestration }
+    }).result
+    if (!mail.ok || !('queued' in mail.value)) {
+      throw new Error('Expected mail to queue behind the failed turn')
+    }
+    const card = mail.value.queued.messageId
+    expect(await current.queuePause()).toEqual({ reason: 'failed' })
+    await rest()
+    expect(await pass(5_000, reading(0, NOW + 5_000))).toEqual([])
+    const sent = await pass(20_000, reading(0, NOW + 20_000))
+    expect(sent).toHaveLength(1)
+    const id = sent[0]!.clientMessageId
+    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+    expect(await current.handoff(card)).toBeUndefined()
+    await completeContinue({ current, journal, fence }, id, NOW + 20_000)
+    await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  }
+)
 
 const AGENT_MAIL: RigSendOptions = {
   internal: true,
@@ -204,6 +213,47 @@ const AGENT_MAIL: RigSendOptions = {
     orchestration: { message: 'mail-notice', mailbox: 'fixture', dispatchId: null, messages: [] }
   }
 }
+
+const TASK_BRIEF: RigSendOptions = {
+  internal: true,
+  from: {
+    kind: 'agent',
+    senders: [],
+    orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId: 'dispatch' }
+  }
+}
+
+it('hands over a task brief sent after a limit nobody continues resets', async () => {
+  const { current, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  expect(await journal.queuedMessages.failureHolds()).toBe(false)
+  const brief = current.send('follow up', 'queue-if-active', TASK_BRIEF)
+  expect(await brief.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+  await eventually(async () =>
+    expect((await current.submission(brief.id))?.handedOverAt).toBeDefined()
+  )
+})
+
+it('releases a waiting task brief but not a queued draft once the limit resets', async () => {
+  const { current, fence, journal, pass, setEnabled } = await relaunchedChat()
+  setEnabled(false)
+  await journal.queuedMessages.insert({ messageId: 'draft', body: hostTestMessage('my draft') })
+  const brief = await current.send('follow up', 'queue-if-active', TASK_BRIEF).result
+  if (!brief.ok || !('queued' in brief.value)) {
+    throw new Error('Expected the brief to queue behind the limited request')
+  }
+  const card = brief.value.queued.messageId
+  await pass(5_000, reading(100, NOW + 5_000))
+  expect(await journal.queuedMessages.get(card)).toMatchObject({ state: 'waiting' })
+  await pass(65_000, reading(0, NOW + 65_000))
+  await pass(80_000, reading(0, NOW + 80_000))
+  await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  await completeContinue({ current, journal, fence }, await current.handoffId(card), NOW + 80_001)
+  expect(await journal.queuedMessages.pauses()).toMatchObject([{ messageIds: ['draft'] }])
+  expect(await journal.queuedMessages.get('draft')).toMatchObject({ state: 'waiting' })
+})
 
 /** A ready, visible chat with automatic continue on, whose journal a case writes turns into. */
 async function autoContinueChat(superseded = false) {

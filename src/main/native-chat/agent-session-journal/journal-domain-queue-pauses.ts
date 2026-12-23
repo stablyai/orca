@@ -1,5 +1,5 @@
 import {
-  orchestrationMailNotice,
+  isOrchestrationMessage,
   type AgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
@@ -177,7 +177,7 @@ function failedTurnLimitFacts(
   }
 }
 
-/** An accepted mail turn lifts the failure. Keep earlier personal drafts held until a person continues. */
+/** An accepted mail or Task turn lifts the failure. Keep earlier personal drafts held until a person continues. */
 export function protectDraftsOnMailRelease(
   db: Database.Database,
   target: Target,
@@ -185,7 +185,7 @@ export function protectDraftsOnMailRelease(
   { releasedMailTurn }: { releasedMailTurn?: string },
   source: AgentMessageSource | undefined
 ): void {
-  if (!releasedMailTurn || !orchestrationMailNotice(source)) {
+  if (!releasedMailTurn || !isOrchestrationMessage(source)) {
     return
   }
   const { failedAt, turnItemId, commandTurn } = readJournalDomainQueueFailure(db, target)
@@ -236,18 +236,19 @@ export function extendDraftMailHold(
   }
 }
 
+/** Whether the failed turn holds `message`, or mail when none is named. */
 export function journalFailureHoldsMail(
   db: Database.Database,
   target: Target,
   facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string },
-  mailNotice = true
+  message?: { from?: AgentMessageSource }
 ): boolean {
   return readJournalDomainQueuePauseContext(
     db,
     target,
     facts.reopenFloor ?? null,
     [],
-    mailNotice ? facts.releasedMailTurn : undefined
+    !message || isOrchestrationMessage(message.from) ? facts.releasedMailTurn : undefined
   ).pauses.some(failureHoldsMail)
 }
 

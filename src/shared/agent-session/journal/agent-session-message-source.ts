@@ -100,6 +100,11 @@ export function orchestrationMailNotice(
     : null
 }
 
+/** Mail or a Dispatch's Task: what a coordinator is owed a turn for once a failed turn lets go. */
+export function isOrchestrationMessage(from: AgentMessageSource | undefined): boolean {
+  return from?.kind === 'agent' && Boolean(from.orchestration)
+}
+
 /** Persist only the source kind so restart/close retains human unsent cards; sender identities stay on the message body. */
 export type AgentSessionMessageSource = Readonly<{ kind: 'user' | 'agent' }>
 

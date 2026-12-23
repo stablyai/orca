@@ -1,4 +1,7 @@
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  isOrchestrationMessage,
+  orchestrationMailNotice
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
@@ -21,7 +24,7 @@ export type DerivedQueuePause = {
   /** Clear holds exact IDs; other pauses use the cursor boundary. */
   since: AgentJournalCursor | null
   messageIds?: readonly string[]
-  /** Other agents' mail runs as the next turn: no usage-limited request waits on automatic continue. */
+  /** Other agents' mail and Task briefs run as the next turn: no usage-limited request waits on automatic continue. */
   mailRuns?: true
   /** A restart lost the conversation: only what a person typed in Orca waits for them. */
   lostConversation?: true
@@ -220,7 +223,12 @@ function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseF
 const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
 
 export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
-  if ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) {
+  const from = card.body?.from
+  if (
+    pause.reason === 'stopped'
+      ? orchestrationMailNotice(from)
+      : pause.mailRuns && isOrchestrationMessage(from)
+  ) {
     return false
   }
   if (pause.lostConversation && !queuedByPersonInOrca(card)) {
@@ -231,7 +239,7 @@ export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean
   if (lifts && card.unattended && card.body?.command) {
     return false
   }
-  if (pause.room && !orchestrationMailNotice(card.body?.from)) {
+  if (pause.room && !orchestrationMailNotice(from)) {
     return pause.room === 'waits'
   }
   if (pause.messageIds) {
