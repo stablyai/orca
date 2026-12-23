@@ -6395,7 +6395,8 @@
       "openIssues": "Açık sorunlar",
       "closedIssues": "Kapalı issue’lar",
       "closedPullRequests": "Kapalı pull request’ler",
-      "mergedPullRequests": "Birleştirilen pull request’ler"
+      "mergedPullRequests": "Birleştirilen pull request’ler",
+      "showMore": "Daha fazla göster"
     },
     "itemDetailPage": {
       "checkPassed": "Geçti",

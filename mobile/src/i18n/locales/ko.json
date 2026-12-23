@@ -5947,7 +5947,8 @@
       "openIssues": "열린 이슈",
       "closedIssues": "닫힌 이슈",
       "closedPullRequests": "닫힌 풀 리퀘스트",
-      "mergedPullRequests": "병합된 풀 리퀘스트"
+      "mergedPullRequests": "병합된 풀 리퀘스트",
+      "showMore": "더 보기"
     },
     "itemDetailPage": {
       "checkPassed": "통과",

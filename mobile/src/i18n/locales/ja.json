@@ -6148,7 +6148,8 @@
       "openIssues": "オープンな Issue",
       "closedIssues": "クローズ済みの Issue",
       "closedPullRequests": "クローズ済みのプルリクエスト",
-      "mergedPullRequests": "マージ済みのプルリクエスト"
+      "mergedPullRequests": "マージ済みのプルリクエスト",
+      "showMore": "さらに表示"
     },
     "itemDetailPage": {
       "checkPassed": "通過",

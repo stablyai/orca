@@ -22,6 +22,7 @@ import {
   taskProject
 } from '../repositories/mobile-tasks-repository-presentation'
 import {
+  gitHubOriginSource,
   hasGitHubIssueSourceChoice,
   issueSourceSlug
 } from '../item-detail/mobile-tasks-reviewer-linear'
@@ -155,7 +156,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       ? issueSourceSlug(
           t,
           githubIssueSourceRows[0]!.repo.issueSourcePreference === 'origin'
-            ? githubIssueSourceRows[0]!.sources.prs
+            ? gitHubOriginSource(githubIssueSourceRows[0]!.sources)
             : githubIssueSourceRows[0]!.sources.upstreamCandidate
         )
       : sourceCountLabel(githubIssueSourceRows.length, t)
