@@ -484,4 +484,130 @@ describe('useTaskStreams per-query stale sync (STA-32918)', () => {
       issuesClient.clear()
     }
   })
+
+  it('evicts disconnected server rows when a widened selection loses an available server while keeping unselected server arrivals quiet (STA-32972)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const store = createMemoryStore('host-1')
+    const harness = mountHarness({
+      selectedRepoIds: [SRV_1.id],
+      initialTab: 'issues',
+      initialServerRepos: [SRV_2],
+      visibleProviders: ['github', 'gitlab'],
+      queryClient,
+      store
+    })
+    try {
+      // SRV_1 is unavailable so Tasks widens to [LOCAL_A, LOCAL_B, SRV_2].
+      await harness.flush()
+      expect(harness.items().map((i) => i.title)).toContain('Assigned issue on server-2')
+      expect(harness.titles()).toContain('GitLab issue on server-2')
+
+      // Also populate For you while widened to [LOCAL_A, LOCAL_B, SRV_2].
+      harness.setTab('for-you')
+      await harness.flush()
+      expect(harness.titles()).toContain('Assigned issue on server-2')
+
+      // Switch back to Issues and disconnect SRV_2 while SRV_1 is still unavailable.
+      harness.setTab('issues')
+      await harness.flush()
+      harness.sent.length = 0
+      harness.connect([])
+      await harness.flush()
+
+      expect(harness.items().map((i) => i.title)).not.toContain('Assigned issue on server-2')
+      expect(harness.items().map((i) => i.title)).toContain('Assigned issue on local-1')
+      expect(harness.titles()).not.toContain('GitLab issue on server-2')
+      expect(harness.titles()).toContain('GitLab issue on local-1')
+
+      // Switching to For you must also reload without SRV_2's rows.
+      harness.setTab('for-you')
+      await harness.flush()
+      expect(harness.titles()).not.toContain('Assigned issue on server-2')
+      expect(harness.titles()).toContain('Assigned issue on local-1')
+
+      // Connecting an unselected server (SRV_2) while still widened must still issue 0 RPCs (STA-32918).
+      harness.sent.length = 0
+      harness.connect([SRV_2])
+      await harness.flush()
+      expect(harness.sent).toEqual([])
+
+      // Once SRV_1 itself loads, disconnecting SRV_1 and then unrelated SRV_2 preserves SRV_1's shown rows.
+      harness.connect([SRV_1, SRV_2])
+      await harness.flush()
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+      harness.sent.length = 0
+      harness.connect([SRV_2])
+      await harness.flush()
+      harness.connect([])
+      await harness.flush()
+      expect(harness.sent).toEqual([])
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+    } finally {
+      harness.unmount()
+      queryClient.clear()
+    }
+  })
+
+  it('keeps a server project saved list in memory and on disk when its server disconnects and returns while viewing another project (STA-32971)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const store = createMemoryStore('host-1')
+    const harness = mountHarness({
+      selectedRepoIds: [SRV_1.id],
+      initialTab: 'for-you',
+      initialServerRepos: [SRV_1],
+      visibleProviders: ['github', 'gitlab'],
+      queryClient,
+      store
+    })
+    try {
+      // Load both For you and Issues for SRV_1.
+      await harness.flush()
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+      harness.setTab('issues')
+      await harness.flush()
+      expect(harness.items().map((i) => i.title)).toEqual(['Assigned issue on server-1'])
+      expect(harness.titles()).toEqual(['GitLab issue on server-1'])
+
+      const srv1ListKey = taskListKey('host-1', {
+        provider: 'github',
+        kind: 'issues',
+        query: 'is:issue is:open',
+        repos: SRV_1.id
+      })
+      expect(queryClient.getQueryData(srv1ListKey)).toBeDefined()
+      const srv1PersistedKeys = [...store.rows.keys()]
+      expect(srv1PersistedKeys.length).toBeGreaterThan(0)
+
+      // Switch to LOCAL_A on the main computer.
+      harness.setRepos([LOCAL_A.id])
+      await harness.flush()
+      expect(harness.items().map((i) => i.title)).toEqual(['Assigned issue on local-1'])
+
+      // Second server (SRV_1) disconnects and reconnects within 10 minutes.
+      harness.sent.length = 0
+      harness.connect([])
+      await harness.flush()
+      harness.connect([SRV_1])
+      await harness.flush()
+
+      // SRV_1's saved list must remain intact in memory and on disk with zero RPCs while viewing LOCAL_A.
+      expect(harness.sent).toEqual([])
+      expect(queryClient.getQueryData(srv1ListKey)).toBeDefined()
+      expect(srv1PersistedKeys.every((key) => store.rows.has(key))).toBe(true)
+
+      // Switching back to SRV_1 on For you within 60s reuses the intact saved stream with 0 RPCs.
+      harness.setTab('for-you')
+      await harness.flush()
+      harness.sent.length = 0
+      harness.setRepos([SRV_1.id])
+      await harness.flush()
+      expect(harness.sent).toEqual([])
+      expect(harness.titles()).toContain('Assigned issue on server-1')
+    } finally {
+      harness.unmount()
+      queryClient.clear()
+    }
+  })
 })

@@ -6621,7 +6621,8 @@
       "openIssues": "Open issues",
       "closedIssues": "Closed issues",
       "closedPullRequests": "Closed pull requests",
-      "mergedPullRequests": "Merged pull requests"
+      "mergedPullRequests": "Merged pull requests",
+      "showMore": "Show more"
     },
     "itemDetailPage": {
       "checkPassed": "Passed",

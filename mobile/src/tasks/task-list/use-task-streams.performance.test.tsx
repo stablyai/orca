@@ -1,7 +1,7 @@
 // Perf contract for STA-32758 (#77647): opening or refreshing mobile Tasks "For you" must issue one
 // GitHub list RPC per project (not three) and cap concurrent in-flight GitHub list RPCs at 4 across
 // both batch-capable hosts and older desktops falling back to github.listWorkItems.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { hashKey, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,14 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import {
+  createServerRepoListDiffer,
+  hostedReposSignature,
+  parseTaskRepoKey
+} from '../repositories/hosted-repo-selection'
+import { taskListKey } from '../screen-state/task-query-storage'
+import { diffCachedHostedQueries, staleCachedHostedQueries } from './hosted-stream-cache-diff'
+import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
 
@@ -519,6 +527,103 @@ describe('mobile Tasks For you GitHub list RPC budget (STA-32758 / #77647)', () 
     } finally {
       harness.unmount()
       harness.queryClient.clear()
+    }
+  })
+
+  it('scans projects linearly O(P + L) instead of O(P * L) across 20 saved GitHub lists x 200 projects on open/reconnect (STA-32969)', () => {
+    const projectCount = 200
+    const savedListCount = 20
+    const baseRepos = makeRepos(projectCount)
+    let projectIdReads = 0
+    const instrumentedRepos: RepoSummary[] = baseRepos.map((repo) => {
+      const tracked = { ...repo }
+      const repoId = repo.id
+      Object.defineProperty(tracked, 'id', {
+        enumerable: true,
+        get: () => {
+          projectIdReads += 1
+          return repoId
+        }
+      })
+      return tracked
+    })
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    try {
+      for (let index = 0; index < savedListCount; index += 1) {
+        const repo = baseRepos[index]!
+        const key = taskListKey('host-1', {
+          provider: 'github',
+          kind: 'issues',
+          query: `is:issue is:open label:list-${index}`,
+          repos: repo.id
+        })
+        queryClient.setQueryData(key, { items: [] })
+        recordStreamSnapshotSource(queryClient, hashKey(key), hostedReposSignature([repo]))
+      }
+
+      projectIdReads = 0
+      const stale = staleCachedHostedQueries({
+        queryClient,
+        hostId: 'host-1',
+        repos: instrumentedRepos,
+        readSnapshotSource: readStreamSnapshotSource
+      })
+
+      expect(stale.resetStreamHashes.size).toBe(0)
+      expect(stale.resetListHashes.size).toBe(0)
+      // Single pass over P=200 repos + O(1) lookup per L=20 saved lists (240 vs 12,040 before fix).
+      expect(projectIdReads).toBeLessThanOrEqual(projectCount * 2 + savedListCount * 4)
+
+      // Live server-repo diff across the same 20 saved lists x 200 projects must also scale as O(P + L).
+      const lateServerRepo: RepoSummary = {
+        id: 'server-late',
+        displayName: 'server-late',
+        path: '/srv/late',
+        kind: 'git',
+        executionHostId: 'runtime:late'
+      }
+      projectIdReads = 0
+      const differ = createServerRepoListDiffer({
+        repos: [...instrumentedRepos, lateServerRepo],
+        previousServerRepos: [],
+        nextServerRepos: [lateServerRepo]
+      })
+      const diff = diffCachedHostedQueries({
+        queryClient,
+        hostId: 'host-1',
+        nextIndex: differ.nextIndex,
+        readSnapshotSource: readStreamSnapshotSource,
+        diffForRepoKey: (repoKey) => differ.diffSelection(parseTaskRepoKey(repoKey)),
+        diffForInbox: (inboxSource) => differ.diffSelection(new Set(), inboxSource || null)
+      })
+      expect(diff.resetStreamHashes.size).toBe(0)
+      expect(diff.resetListHashes.size).toBe(0)
+      expect(projectIdReads).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
+
+      // Unfiltered (all-project) saved lists also reuse the precomputed index in O(P + L).
+      const allSig = hostedReposSignature(baseRepos)
+      for (let index = 0; index < savedListCount; index += 1) {
+        const key = taskListKey('host-1', {
+          provider: 'github',
+          kind: 'issues',
+          query: `is:issue is:open label:all-${index}`,
+          repos: ''
+        })
+        queryClient.setQueryData(key, { items: [] })
+        recordStreamSnapshotSource(queryClient, hashKey(key), allSig)
+      }
+      projectIdReads = 0
+      const staleWithAll = staleCachedHostedQueries({
+        queryClient,
+        hostId: 'host-1',
+        repos: instrumentedRepos,
+        readSnapshotSource: readStreamSnapshotSource
+      })
+      expect(staleWithAll.resetListHashes.size).toBe(0)
+      expect(projectIdReads).toBeLessThanOrEqual(projectCount * 4 + savedListCount * 4)
+    } finally {
+      queryClient.clear()
     }
   })
 })
