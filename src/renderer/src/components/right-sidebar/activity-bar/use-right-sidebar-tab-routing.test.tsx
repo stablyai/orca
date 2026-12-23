@@ -86,3 +86,29 @@ it('opens a bot page on the first tab in the saved bot order', () => {
   mountRouting([item('bot-activity'), item('explorer')], true)
   expect(published()).toBe('explorer')
 })
+
+it('keeps an explicitly opened hidden panel selected', () => {
+  const panel = { ...item('plugin:acme.test/panel'), pluginKey: 'acme.test' }
+  act(() =>
+    useAppStore.setState({
+      rightSidebarTab: 'plugin:acme.test/panel',
+      activityBarHidden: ['plugin:acme.test/panel'],
+      activityBarOrder: ['explorer', 'plugin:acme.test/panel']
+    })
+  )
+  mountRouting([item('explorer'), panel])
+  expect(published()).toBe('plugin:acme.test/panel')
+})
+
+it('leaves a hidden panel out of the ordered fallback', () => {
+  const panel = { ...item('plugin:acme.test/panel'), pluginKey: 'acme.test' }
+  act(() =>
+    useAppStore.setState({
+      rightSidebarTab: 'ports',
+      activityBarHidden: ['plugin:acme.test/panel'],
+      activityBarOrder: ['plugin:acme.test/panel', 'explorer']
+    })
+  )
+  mountRouting([item('explorer'), panel])
+  expect(published()).toBe('explorer')
+})

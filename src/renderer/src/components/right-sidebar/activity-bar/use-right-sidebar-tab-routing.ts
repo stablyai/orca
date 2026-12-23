@@ -69,13 +69,27 @@ export function useRightSidebarTabRouting(
   const activityBarOrder = useAppStoreKey('activityBarOrder')
   const activityBarBotOrder = useAppStoreKey('activityBarBotOrder')
   const activityBarHidden = useAppStoreKey('activityBarHidden')
+  const storedRightSidebarTab = useAppStoreKey('rightSidebarTab')
   const orderedVisibleItems = useMemo(
     () =>
       arrangeActivityItems(
         visibleItems,
         activityOrderForPage({ order: activityBarOrder, botOrder: activityBarBotOrder }, isBotPage)
-      ).filter((item) => !activityBarHidden.includes(item.id) || !item.pluginKey),
-    [visibleItems, activityBarOrder, activityBarBotOrder, activityBarHidden, isBotPage]
+      ).filter(
+        // A hidden panel leaves the ordered fallback, but an explicit open of it still selects it.
+        (item) =>
+          !activityBarHidden.includes(item.id) ||
+          !item.pluginKey ||
+          item.id === storedRightSidebarTab
+      ),
+    [
+      visibleItems,
+      activityBarOrder,
+      activityBarBotOrder,
+      activityBarHidden,
+      storedRightSidebarTab,
+      isBotPage
+    ]
   )
   const orderedItems = useMemo(
     () => ({ ...items, visibleItems: orderedVisibleItems }),
