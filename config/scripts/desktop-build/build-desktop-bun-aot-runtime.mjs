@@ -29,7 +29,7 @@ import {
   bunAotSqliteLibraryPath,
   resolveBundledBunAotCliVersion
 } from '../../bundled-bun-aot-runtime.cjs'
-import { assertMacBunAotUuid, stageMacBunAotCompiler } from './mac-bun-aot-compiler.mjs'
+import { assertMacBunAotUuid, compileBunAot } from './mac-bun-aot-compiler.mjs'
 import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-sqlite-macos.mjs'
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
@@ -234,15 +234,9 @@ function waitForChildExit(child, signal) {
   })
 }
 
-const compilerDir =
-  process.platform === 'darwin'
-    ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-compiler-'))
-    : null
-
 try {
-  const compiler = compilerDir ? stageMacBunAotCompiler(bunExecutable, compilerDir) : bunExecutable
   const compileStart = performance.now()
-  const compileResult = spawnSync(compiler, bunArgs, { cwd: ROOT, stdio: 'inherit' })
+  const compileResult = compileBunAot(bunExecutable, bunArgs, ROOT)
   if (compileResult.error) {
     throw new Error(`Failed to invoke ${bunExecutable}: ${compileResult.error.message}`)
   }
@@ -623,11 +617,9 @@ try {
     )
   }
 } finally {
-  for (const directory of [stageDir, compilerDir]) {
-    if (directory) {
-      try {
-        rmSync(directory, { recursive: true, force: true })
-      } catch {}
-    }
+  if (stageDir) {
+    try {
+      rmSync(stageDir, { recursive: true, force: true })
+    } catch {}
   }
 }

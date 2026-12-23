@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   assertMacExecutableUuid,
@@ -10,7 +11,7 @@ const APP_ID = 'com.stablyai.orca'
 const APP_NAME = 'Orca'
 
 /** Bun ties compiled code to its own LC_UUID, so the compiler must already carry Orca's (#21988). */
-export function stageMacBunAotCompiler(bunExecutable, directory) {
+function stageMacBunAotCompiler(bunExecutable, directory) {
   const resolved = spawnSync(bunExecutable, ['-p', 'process.execPath'], {
     cwd: directory,
     encoding: 'utf8'
@@ -23,6 +24,19 @@ export function stageMacBunAotCompiler(bunExecutable, directory) {
   chmodSync(compiler, 0o755)
   giveMacExecutableUniqueUuid(compiler, APP_ID, APP_NAME)
   return compiler
+}
+
+export function compileBunAot(bunExecutable, args, cwd) {
+  const compile = (compiler) => spawnSync(compiler, args, { cwd, stdio: 'inherit' })
+  if (process.platform !== 'darwin') {
+    return compile(bunExecutable)
+  }
+  const directory = mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-compiler-'))
+  try {
+    return compile(stageMacBunAotCompiler(bunExecutable, directory))
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 }
 
 export function assertMacBunAotUuid(executable) {
