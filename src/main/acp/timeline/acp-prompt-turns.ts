@@ -8,7 +8,10 @@ import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
-import type { AcpProvisionalFailureNotices } from './acp-provisional-failure-notices'
+import type {
+  AcpProvisionalFailureNotices,
+  PendingAcpFailureNotice
+} from './acp-provisional-failure-notices'
 import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -130,7 +133,7 @@ export class AcpPromptTurns {
       { ...input, turn: prompt.turn },
       (entry) => {
         notices.observeEmitted(prompt.turn, entry.standard.update, true)
-        this.settleCompactionNotices(prompt, failures, false, [entry])
+        this.appendCompactionNoticeText(prompt, entry)
         return []
       },
       () => {
@@ -162,15 +165,22 @@ export class AcpPromptTurns {
     )
   }
 
+  private appendCompactionNoticeText(prompt: AcpPromptTurn, entry: PendingAcpFailureNotice): void {
+    // Skip a leading OMP diagnostic, but keep a continuation of the command reply.
+    if (!entry.extension.commitOnlyOnFailure || prompt.compaction?.reply.trimStart()) {
+      absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
+    }
+  }
+
   private settleCompactionNotices(
     prompt: AcpPromptTurn,
     failures: AcpTurnFailures,
-    failed: boolean,
-    entries = failures.provisional.take(prompt.turn)
+    failed: boolean
   ): void {
-    for (const { extension, standard, lossTaken } of entries) {
-      // OMP's provisional diagnostics need a failed prompt. Keep them out of the command reply.
+    for (const entry of failures.provisional.take(prompt.turn)) {
+      const { extension, standard, lossTaken } = entry
       if (extension.commitOnlyOnFailure && !failed) {
+        this.appendCompactionNoticeText(prompt, entry)
         continue
       }
       failures.notification(undefined, extension, { skipSessionLoss: lossTaken })
