@@ -95,3 +95,19 @@ it('opens a later link for the same host after the screen that sent it unmounts'
     payload: { params: { open: encodeURIComponent('/h/desktop/session/w1') } }
   })
 })
+
+it('opens a later link for the same host after the screen that started the open unmounts', () => {
+  nav.state = HOME
+  const openRoom = mountOpener()
+  const openChat = mountOpener()
+  act(() => openChat('desktop', CHAT))
+  act(() => openRoom('desktop', ROOM))
+  expect(nav.push).toHaveBeenCalledTimes(1)
+  // The first link's screen finishes before the host's screen commits.
+  act(() => renderers.pop()?.unmount())
+
+  nav.state = HOST_LIST
+  act(() => nav.listeners.forEach((listener) => listener()))
+  expect(nav.dispatch).toHaveBeenCalledTimes(1)
+  expect(nav.dispatch).toHaveBeenCalledWith({ type: 'PUSH', target: 'host-stack', payload: ROOM })
+})

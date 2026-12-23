@@ -13,6 +13,8 @@ import { workspaceExecutionHostsMatch } from './route-param-reader'
 
 // One root navigator needs one pending transition so Resume and Tasks pushes can cancel each other.
 let pendingNavigation: PendingHostStackNavigation | null = null
+// The screen whose tap set the pending transition's latest target.
+let pendingSender: object | null = null
 
 // Jump back in and notification taps open a session inside its host's document instead of a second one.
 export function useOpenHostStackRoute(
@@ -32,14 +34,19 @@ export function useOpenHostStackRoute(
   const router = useRouter()
   const peer = useContext(WorkspacePeerContext)
   const supportsPeerRoutes = useWorkspacePeerRouteSupport()
-  // Unmount may cancel only its own transition, never another screen’s notification push.
+  // Unmount may cancel only its own transition while its tap is still the latest target, never another screen’s push.
   const armedRef = useRef<PendingHostStackNavigation | null>(null)
 
   useEffect(
     () => () => {
-      if (armedRef.current && armedRef.current === pendingNavigation) {
+      if (
+        armedRef.current &&
+        armedRef.current === pendingNavigation &&
+        pendingSender === armedRef
+      ) {
         pendingNavigation.controller.cancel()
         pendingNavigation = null
+        pendingSender = null
       }
       armedRef.current = null
     },
@@ -75,6 +82,7 @@ export function useOpenHostStackRoute(
       if (pendingNavigation !== previous) {
         armedRef.current = pendingNavigation
       }
+      pendingSender = armedRef
     },
     [navigation, openInHostDocument, router, peer, supportsPeerRoutes]
   )
