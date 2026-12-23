@@ -101,7 +101,7 @@ export function BotSidebarChats({
   const reveal = useBotsRevealRequest(entryKey)
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
   const holder = findRevealChat(view.chats, revealWorker)
-  const renamingHomeWorker = reveal?.beginRename && holder?.chat.origin === 'home'
+  const renamingHomeWorker = reveal?.renameRequested && holder?.chat.origin === 'home'
   // The final reveal pass must wait for the temporary Home expansion to commit.
   useBotsRevealSettle(entryKey, !renamingHomeWorker || holder.open)
   useEffect(() => {

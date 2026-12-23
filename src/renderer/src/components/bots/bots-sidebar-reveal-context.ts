@@ -8,6 +8,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 export type BotsRevealRequest = {
   target: SidebarBotsRevealTarget
   nonce: number
+  renameRequested: boolean
   beginRename: boolean
 }
 

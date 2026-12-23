@@ -86,6 +86,7 @@ export function requestBotWorkerRename(target: SidebarBotsRevealTarget): void {
 
 export type BotsRevealIntent = {
   sourceKey: string
+  renameRequested: boolean
   beginRename: boolean
   keyboardBot: string | undefined
   glow: boolean
@@ -120,7 +121,7 @@ export type LiveBotsRevealRequest = {
 
 export function readRetainedBotsTarget(intent: BotsRevealIntent): SidebarBotsRevealTarget | null {
   const { pendingRevealWorktree, pendingRevealSidebarRow } = useAppStore.getState()
-  if (performance.now() >= intent.expiresAt || pendingRevealWorktree || pendingRevealSidebarRow) {
+  if (pendingRevealWorktree || pendingRevealSidebarRow) {
     return null
   }
   const target = readSidebarRevealTarget()
@@ -147,9 +148,11 @@ export function useBotsRevealHandoff(
       if (target.section !== 'bots' || (keyboardBot && keyboardBot !== target.entryKey)) {
         return
       }
+      const beginRename = Boolean(detail && 'beginRename' in detail && detail.beginRename)
       start(target, {
         sourceKey: sidebarRevealTargetKey(target),
-        beginRename: Boolean(detail && 'beginRename' in detail && detail.beginRename),
+        renameRequested: beginRename,
+        beginRename,
         keyboardBot,
         glow: detail?.highlight !== false,
         expiresAt: performance.now() + BOTS_REVEAL_MAX_WAIT_MS

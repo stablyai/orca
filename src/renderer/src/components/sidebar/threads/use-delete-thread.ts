@@ -1,31 +1,40 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { useSidebarThreadHistory } from '../SidebarSections'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
+
+export type ThreadDeleteLookup = {
+  records: {
+    get: (key: string) => SavedThread | undefined
+    pending: (stop: NonNullable<SavedThread['pendingClose']>) => SavedThread | undefined
+  }
+  canEdit: (key: string) => boolean
+  reopen: RefObject<AbortController | null>
+}
 
 type History = ReturnType<typeof useThreadHistory>
 
 export function useDeleteThread(history: History, reopen: RefObject<AbortController | null>) {
   const confirm = useConfirmationDialog()
   const t = useTranslate()
-  const latest = useRef<History | null>(history)
+  const { latest, deleting, setDeleting } = useSidebarThreadHistory()
   useLayoutEffect(() => {
-    latest.current = history
+    latest.set({ records: history.records, canEdit: history.canEdit, reopen })
     return () => {
-      latest.current = null
+      latest.set(null)
     }
-  }, [history])
-  const [deleting, setDeleting] = useState<string | null>(null)
+  }, [history, latest, reopen])
   const deleteThread = async (thread: SidebarThread) => {
     const record = history.records.get(thread.paneKey)
     if (!record || deleting) {
       return
     }
     setDeleting(record.key)
-    await confirmAndDeleteThread(thread, record, history, latest, reopen, confirm, t).finally(() =>
+    await confirmAndDeleteThread(thread, record, history, latest.get, confirm, t).finally(() =>
       setDeleting(null)
     )
   }
@@ -36,18 +45,17 @@ async function confirmAndDeleteThread(
   thread: SidebarThread,
   record: SavedThread,
   history: History,
-  latest: RefObject<History | null>,
-  reopen: RefObject<AbortController | null>,
+  latest: () => ThreadDeleteLookup | null,
   confirm: ReturnType<typeof useConfirmationDialog>,
   t: ReturnType<typeof useTranslate>
 ) {
   const stale = createThreadOwnerChangeCheck(record.host)
   const current = () => {
-    const row = latest.current?.records.get(thread.paneKey)
+    const row = latest()?.records.get(thread.paneKey)
     return !stale() &&
       row?.key === record.key &&
       row.turn === record.turn &&
-      latest.current?.canEdit(row.key)
+      latest()?.canEdit(row.key)
       ? row
       : null
   }
@@ -84,7 +92,7 @@ async function confirmAndDeleteThread(
       changed()
       return
     }
-    reopen.current?.abort()
+    latest()?.reopen.current?.abort()
     let previous = row
     if (plan) {
       const assertCurrent = () => {
@@ -102,7 +110,7 @@ async function confirmAndDeleteThread(
         await history.replace(row, previous)
       }
       const resolveStop = () => {
-        const records = latest.current?.records
+        const records = latest()?.records
         const migrated = stop && records?.pending(stop)
         if (migrated) {
           return migrated

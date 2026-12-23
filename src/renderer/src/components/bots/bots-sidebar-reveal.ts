@@ -217,6 +217,7 @@ export function useBotsSidebarReveal(
       const next: BotsRevealRequest = {
         target: plan.target,
         nonce: ++nonceRef.current,
+        renameRequested: intent.renameRequested,
         beginRename: plan.homeOwned && intent.beginRename && target.worker !== undefined
       }
       const entry: LiveBotsRevealRequest = {
@@ -231,6 +232,7 @@ export function useBotsSidebarReveal(
       }
       live.current = entry
       retained?.set(intent)
+      // An overdue handoff still gets the final lookup, with no new wait budget.
       entry.timer = window.setTimeout(
         () => {
           attempt(entry, true)

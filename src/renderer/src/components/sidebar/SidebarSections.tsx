@@ -5,9 +5,7 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction
+  type ReactNode
 } from 'react'
 import { flushSync } from 'react-dom'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -27,6 +25,7 @@ import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { readSidebarRevealTarget } from './sidebar-reveal-target-state'
 import type { SavedThread } from './threads/thread-record'
+import type { ThreadDeleteLookup } from './threads/use-delete-thread'
 import { isPendingBotsReveal } from './worktree-list/navigation/bots-pending-reveal'
 import { isPendingRevealOwnedOutsideProjects } from './worktree-list/navigation/pending-reveal-inputs'
 import { FOCUS_SIDEBAR_PROJECTS_EVENT } from './worktree-list/navigation/focus-workspace-surface'
@@ -38,12 +37,34 @@ type ThreadHistory = {
   live?: Map<string, SavedThread>
 }
 
-export const SidebarThreadHistory = createContext<
-  [ThreadHistory, Dispatch<SetStateAction<ThreadHistory>>] | null
->(null)
+function useThreadHistoryState() {
+  const [history, setHistory] = useState<ThreadHistory>(() => ({ profile: null, rows: new Map() }))
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [latest] = useState(() => {
+    let current: ThreadDeleteLookup | null = null
+    return {
+      get: () => current,
+      set: (lookup: ThreadDeleteLookup | null) => {
+        current = lookup
+      }
+    }
+  })
+  return { history, setHistory, loaded, setLoaded, deleting, setDeleting, latest }
+}
+
+const SidebarThreadHistory = createContext<ReturnType<typeof useThreadHistoryState> | null>(null)
+
+export function useSidebarThreadHistory() {
+  const state = useContext(SidebarThreadHistory)
+  if (!state) {
+    throw new Error('Thread history requires a sidebar history provider')
+  }
+  return state
+}
 
 function ThreadHistoryProvider({ children }: { children: ReactNode }) {
-  const history = useState<ThreadHistory>(() => ({ profile: null, rows: new Map() }))
+  const history = useThreadHistoryState()
   return <SidebarThreadHistory.Provider value={history}>{children}</SidebarThreadHistory.Provider>
 }
 
