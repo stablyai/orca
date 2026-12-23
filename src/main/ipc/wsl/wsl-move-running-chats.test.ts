@@ -62,6 +62,14 @@ afterEach(async () => {
 const workspaceId = () => rig.store.getConversation(SESSION)!.location.workspaceId
 const agent = () => rig.host.collaboratorsForTests().sessions.get(SESSION)?.child
 
+/** Leaves the chat's agent running with nothing to do. */
+async function finishATurn(): Promise<void> {
+  await rig.settleAccepted(await rig.workingSend(), 'one')
+  await vi.waitFor(async () =>
+    expect(await rig.host.sleepWorkspace.moveBlockingChats([workspaceId()])).toEqual([])
+  )
+}
+
 function pause(use: 'move' | 'pause-only') {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pause reads only these.
   const store = {
@@ -106,7 +114,7 @@ it.each(['move', 'pause-only'] as const)(
 )
 
 it('keeps a chat that starts a turn after the check, and names it', async () => {
-  await rig.settleAccepted(await rig.workingSend(), 'one')
+  await finishATurn()
   beforeSleep = () => (sleeps === 1 ? rig.workingSend() : Promise.resolve())
   await expect(pause('move')).resolves.toMatchObject(blockedByChat())
   expect(sleeps).toBeGreaterThan(0)
@@ -114,7 +122,7 @@ it('keeps a chat that starts a turn after the check, and names it', async () => 
 })
 
 it('pauses a chat whose agent is running but idle', async () => {
-  await rig.settleAccepted(await rig.workingSend(), 'one')
+  await finishATurn()
   expect(agent()).toBeTruthy()
   await expect(pause('move')).resolves.toEqual({ panes: [] })
   expect(agent()).toBeFalsy()

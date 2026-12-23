@@ -10,9 +10,10 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
-import type {
-  WslMoveBlocker,
-  WslMoveBlockingChat
+import {
+  WSL_MOVE_UNREAD_CHATS_ID,
+  type WslMoveBlocker,
+  type WslMoveBlockingChat
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
@@ -129,8 +130,9 @@ export function WslMoveOrchestratorStatusLine({
   const blockers = record.state.kind === 'deferred' ? record.state.blockers : []
   const paneKey = blockers.find((blocker) => !blocker.chats && PANE_BLOCKERS.has(blocker.kind))
     ?.ids[0]
-  const chat = blockers.find((blocker) => blocker.chats && PANE_BLOCKERS.has(blocker.kind))
-    ?.chats?.[0]
+  const chat = blockers
+    .flatMap((blocker) => blocker.chats ?? [])
+    .find(({ sessionId }) => sessionId !== WSL_MOVE_UNREAD_CHATS_ID)
   return (
     <>
       {notFoundLine}
