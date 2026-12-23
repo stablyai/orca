@@ -53,6 +53,8 @@ export type EndedTurnReplies = {
   live?: true
   /** A Slack leave saved by this live turn. */
   left?: true
+  /** An async question card was shown for this turn, so no separate reply text is owed. */
+  promptShown?: true
   /** How a retry of the turn is asked (retryAskerOf): absent when the turn gets none. */
   askedBy?: Pick<AgentJournalMessageItem, 'origin' | 'asker' | 'connectorConversation'>
   /** Report turn (no outbox rows) cut by a usage limit: check the same pause path with no rows. */
@@ -129,17 +131,12 @@ export function conversationReplyFill(
 ): ConversationReplyFill {
   return async (turn) => {
     if (turn.stamps.length === 0) {
-      if (
+      const cut =
         turn.reportUsageLimit &&
         turn.outcome === 'failure' &&
         turn.failure?.category === 'usage_limit'
-      ) {
-        const paused = await pause?.(turn, [])
-        return paused
-          ? { covered: new Set(), paused: true, ...paused }
-          : { covered: new Set(), paused: false }
-      }
-      return { covered: new Set(), paused: false }
+      const paused = cut && (await pause?.(turn, []))
+      return { covered: new Set(), paused: Boolean(paused), ...(paused || undefined) }
     }
     const store = journal()
     if (!store) {
@@ -208,6 +205,7 @@ export function conversationReplyFill(
           const handled =
             row.acknowledged === true ||
             turn.left === true ||
+            turn.promptShown === true ||
             leftThread?.(row.conversation, turn) === true
           directed.set(group, (directed.get(group) ?? true) && handled)
         }

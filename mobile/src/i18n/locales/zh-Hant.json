@@ -956,7 +956,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "暫時性錯誤 · {{duration}} 後重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
       "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
-      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）"
+      "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）",
+      "retryWithAttemptNumber": "{{label}}（#{{attempt}}）"
     },
     "usageLimit": {
       "reached": "{{agent}} 已達用量上限。",

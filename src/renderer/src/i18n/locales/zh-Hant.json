@@ -1530,6 +1530,7 @@
         "worktreeProfileLabel": "工作區：{{name}}"
       },
       "extensions": {
+        "teamDisabled": "你的團隊已關閉瀏覽器擴充功能。",
         "sourceUnpacked": "未封裝",
         "sourceWebStore": "Chrome Web Store",
         "options": "選項",
@@ -1684,6 +1685,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "你的團隊已關閉「完整存取權」。設為此模式的代理程式會改為請求核准。",
       "permissionsTitle": "權限",
       "permissionsChoiceExplanation": "設定代理程式無須詢問即可執行的操作。可在下方為個別代理程式覆寫。",
       "permissionEachOwn": "各代理程式自身的設定",
@@ -2034,6 +2036,7 @@
       "710343e374": "格式化工具指令"
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "你的團隊已關閉「{{configured}}」，因此 bot 會以「{{mode}}」模式啟動。",
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
@@ -3113,6 +3116,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "你的團隊已關閉技能分享功能。",
       "hostReadFailed": "無法從 {{host}} 載入技能發布設定。",
       "hostUnsupported": "{{host}} 需要較新版本的 Orca 才能分享技能。請更新 {{host}} 上的 Orca。"
     },
@@ -23831,7 +23835,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
         "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
         "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）",
-        "switchingAccounts": "{{agent}} 已達到用量上限 · 正在切換帳戶…"
+        "switchingAccounts": "{{agent}} 已達到用量上限 · 正在切換帳戶…",
+        "retryWithAttemptNumber": "{{label}}（#{{attempt}}）",
+        "retryReasonStreamIdleTimeout": "串流閒置逾時",
+        "retryReasonRequestTimedOut": "要求逾時",
+        "retryReasonConnectionRefused": "連線遭拒",
+        "retryReasonConnectionClosed": "連線已關閉",
+        "retryReasonNetworkError": "網路錯誤"
       },
       "backgroundTasks": {
         "monitoring": "監控背景任務",
@@ -26100,6 +26110,7 @@
           "excellent": "優秀"
         },
         "models": {
+          "teamLocalOnly": "你的團隊已關閉雲端語音辨識模型和 AI 整理功能。",
           "retired": "已不再提供。刪除即可釋放空間。",
           "sendsToOpenAi": "會把你的音訊傳送給 OpenAI。",
           "delete": "刪除",

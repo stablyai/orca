@@ -17,6 +17,21 @@ import {
   mobilePermissionModeLabel
 } from '../../../../bots/mobile-permission-mode-copy'
 
+/** The model's own name from a `Provider · model` label, when the selected value confirms where it starts. */
+export function mobileModelPillName(
+  model: SessionOptionDescriptor | undefined,
+  label: string
+): string {
+  if (model?.kind.type !== 'select') {
+    return label
+  }
+  const value = model.fallbackModel ?? model.kind.currentValue
+  const name = label.split(' · ').at(-1)
+  return name && (value === name || value?.endsWith(`:${name}`) || value?.endsWith(`/${name}`))
+    ? name
+    : label
+}
+
 /** The value a drill-in row shows beside its label; desktop lists the choices in place instead. */
 export function mobileSessionOptionSummaryValue(
   descriptor: SessionOptionDescriptor,

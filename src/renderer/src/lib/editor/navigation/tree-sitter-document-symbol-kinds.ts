@@ -158,6 +158,12 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
   }
+  if (parentType === 'indexer_declaration') {
+    return 'property'
+  }
+  if (parentType === 'operator_declaration' || parentType === 'conversion_operator_declaration') {
+    return 'method'
+  }
   if (/class/.test(parentType)) {
     return 'class'
   }

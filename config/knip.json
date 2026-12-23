@@ -46,6 +46,7 @@
     "tests/**/*.{ts,tsx,mjs}",
     "**/*.test.{ts,tsx,mjs}",
     "src/preload/doc-preview-link.ts",
+    "src/preload/pet-window.ts",
     "src/preload/plugin-frame-guest.ts",
     "src/main/plugins/testing/plugin-test-hooks.ts",
     "src/main/plugins/testing/plugin-test-register.ts",
