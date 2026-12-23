@@ -27,7 +27,7 @@ export function ignoresRemoteSelection(
         (flags?.has('environment') === true || flags?.has('pairing-code') === true)
       )) ||
     // The bridge reaches the Orca its entry pins; an agent's inherited selection must not reroute it.
-    (commandPath[0] === 'mcp' && commandPath[1] !== 'list') ||
+    (commandPath[0] === 'mcp' && ['connect', 'exec', 'env'].includes(commandPath[1] ?? '')) ||
     commandPath[0] === 'vm' ||
     commandPath[0] === 'window' ||
     commandPath[0] === 'agent-context' ||

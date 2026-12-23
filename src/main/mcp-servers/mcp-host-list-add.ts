@@ -12,6 +12,20 @@ import {
 } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 
+/** Refuses names the list already has, or that `given` repeats. */
+export async function assertMcpServerNamesFree(
+  given: readonly BotToolServer[],
+  folder = mcpHostListFolder()
+): Promise<void> {
+  const taken = new Set((await readHostEntries(folder)).entries.map((entry) => entry.server.name))
+  for (const server of given) {
+    if (taken.has(server.name)) {
+      throw nameTaken(server.name)
+    }
+    taken.add(server.name)
+  }
+}
+
 /**
  * Adds each of `given` atomically in one write, as a server Orca signs in to when its address asks
  * for a sign-in. A name from a paste that's taken gets a free one (`linear-2`); a name the user
@@ -34,13 +48,7 @@ export async function addMcpServers(
 ): Promise<McpServer[]> {
   signal?.throwIfAborted()
   if (nameGiven && given.length > 0) {
-    const taken = new Set((await readHostEntries(folder)).entries.map((entry) => entry.server.name))
-    for (const server of given) {
-      if (taken.has(server.name)) {
-        throw nameTaken(server.name)
-      }
-      taken.add(server.name)
-    }
+    await assertMcpServerNamesFree(given, folder)
   }
   const sorted: Awaited<ReturnType<typeof classifyAddedBotTool>>[] = []
   for (const server of given) {

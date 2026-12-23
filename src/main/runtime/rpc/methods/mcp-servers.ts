@@ -11,6 +11,7 @@ import {
   McpServerMove,
   McpServerProblems,
   McpServerProblemsCancel,
+  McpServerRemove,
   McpServerSessions,
   McpServerSetAgentEnabled,
   McpServerSetSharedProcess,
@@ -32,7 +33,6 @@ import {
   readMcpHostList,
   setMcpAgentFileAllowed,
   mcpServerDetails,
-  removeMcpServer,
   setMcpServerAgentEnabled,
   setMcpServerSharedProcess,
   setMcpServerWorkspaces,
@@ -44,7 +44,9 @@ import { mcpHostListFolder } from '../../../mcp-servers/mcp-host-list-folder'
 import { withMcpAgentProblems } from '../../../mcp-servers/mcp-agent-problems'
 import { mcpServerConnection } from '../../../mcp-servers/mcp-server-connection'
 import { sharedMcpProcesses } from '../../../mcp-servers/shared-process/shared-mcp-processes'
+import { isPersonRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, type RpcContext, notShared } from '../core'
+import { addForCommandLine, peopleOnly, removeForCaller } from './mcp-servers-command-line'
 import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from './bots-tools'
 import { problemsClient } from './problems-client'
@@ -61,15 +63,20 @@ import {
 let announcedEpoch: number | null = null
 
 /**
- * Runs `work`. A change (`true`) also tells every other client to re-read the list; `'written'`
+ * Runs `work`, for people only when it changes the list and doesn't `approve` a command line
+ * itself. A change (`true`) also tells every other client to re-read the list; `'written'`
  * does only when the list was written since the call began and no other call has told them of that
  * write yet, so work that wrote and then failed still tells them.
  */
 export async function onHost<T>(
   context: RpcContext,
   work: () => Promise<T>,
-  changes: boolean | 'written' = false
+  changes: boolean | 'written' = false,
+  { approves = false }: { approves?: boolean } = {}
 ): Promise<T> {
+  if (changes && !approves) {
+    peopleOnly(context)
+  }
   const folder = mcpHostListFolder()
   const epoch = botToolsEpoch(folder)
   let done = false
@@ -117,14 +124,19 @@ export const MCP_SERVER_METHODS = [
               : mcpServersOfPaste(params.source, params.name)
           // A name the user gave is refused when taken; a paste's own names move to a free one.
           const nameGiven = 'config' in params || (params.name !== undefined && given.length === 1)
-          const servers = await addMcpServers(given, {
-            nameGiven,
-            signal: context.signal,
-            workspaces: params.workspaces
-          })
+          const { workspaces, agentsOff } = params
+          const servers = isPersonRpcCaller(context)
+            ? await addMcpServers(given, {
+                nameGiven,
+                signal: context.signal,
+                workspaces,
+                agentsOff
+              })
+            : await addForCommandLine(given, params, context)
           return { ...changed(servers[0]), servers }
         },
-        'written'
+        'written',
+        { approves: true }
       )
   }),
   defineMethod({
@@ -152,16 +164,9 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.remove',
     ...notShared('workspace'),
-    params: McpServerTarget,
+    params: McpServerRemove,
     handler: (params, context) =>
-      onHost(
-        context,
-        async () => {
-          await removeMcpServer(params.id)
-          return { removed: params.id }
-        },
-        'written'
-      )
+      onHost(context, () => removeForCaller(params, context), 'written', { approves: true })
   }),
   defineMethod({
     name: 'mcpServers.problems',

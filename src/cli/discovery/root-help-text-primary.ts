@@ -52,6 +52,8 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'MCP servers:',
   '  mcp list                  List the MCP servers configured in Orca on the selected host',
+  '  mcp add                   Add an MCP server for every agent; asks for approval first',
+  '  mcp remove                Remove an MCP server; asks for approval first',
   '',
   'Plugins:',
   '  plugin create             Scaffold a plugin from a template',

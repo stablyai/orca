@@ -2,6 +2,9 @@ import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
+const APPROVAL_NOTE =
+  'The first call changes nothing: it shows what would change and ends with approval_required (exit code 3). Run the same command again with the --approve <code> it prints. The code stops mistakes; it is not a lock, since any program running as you can repeat the call.'
+
 export const MCP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['mcp', 'list'],
@@ -12,6 +15,48 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
       'JSON includes server IDs, names, transport, source plugin keys, agent exclusions and counts of explicit workspace assignments.'
     ],
     examples: ['orca mcp list --json']
+  },
+  {
+    path: ['mcp', 'add'],
+    summary: 'Add an MCP server that later agent sessions on the selected host start or contact',
+    usage:
+      'orca mcp add (<url|command> | --file <path|->) [--name <name>] [--projects <a,b>] [--agents-off <a,b>] [--approve <code>] [--json]',
+    allowedFlags: [
+      ...CLI_GLOBAL_FLAGS,
+      'source',
+      'file',
+      'name',
+      'projects',
+      'agents-off',
+      'approve'
+    ],
+    positionalArgs: ['source'],
+    notes: [
+      APPROVAL_NOTE,
+      'The code covers the names, the start command and its arguments or the address, the projects, the agents and the names of keys. It does not cover the values of keys. The same request always gets the same code, so a script can keep it.',
+      'Keys come only from --file, or stdin with --file -: an mcpServers block, or anything else Settings → MCP servers takes. A header, an environment value, a ? in an address or an argument that looks like a key is refused on the command line. No value is printed.',
+      'All projects and agents get the server unless --projects (names or ids from `orca repo list`, or folder:<id>) or --agents-off names some. A name that is taken is refused.',
+      'Sign in to a server that needs it in Orca, in Settings → MCP servers.'
+    ],
+    examples: [
+      'orca mcp add "npx -y @acme/docs-mcp" --name docs --projects website',
+      'orca mcp add --file server.json --environment build-box --json'
+    ]
+  },
+  {
+    path: ['mcp', 'remove'],
+    aliases: [['mcp', 'rm']],
+    destructive: true,
+    summary: 'Remove an MCP server from the selected host, with its saved keys and sign-in',
+    usage: 'orca mcp remove <name|id> [--approve <code>] [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'name', 'approve'],
+    positionalArgs: ['name'],
+    notes: [
+      APPROVAL_NOTE,
+      'There is no undo. The code belongs to the server as it stands: after any change to it, or once it is removed, the code no longer works.',
+      'A server that a plugin adds goes only with the plugin.'
+    ],
+    examples: ['orca mcp remove docs']
   },
   {
     path: ['mcp', 'connect'],

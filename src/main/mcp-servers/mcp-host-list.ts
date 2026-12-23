@@ -140,7 +140,7 @@ export async function storedView(folder: string, id: string): Promise<McpServer>
 }
 
 /** The server's own settings and saved values, never its switches. */
-function serverVersion(folder: string, server: BotToolServer): string {
+export function serverVersion(folder: string, server: BotToolServer): string {
   const credential = 'url' in server ? server.credential : undefined
   return createHash('sha256')
     .update(JSON.stringify(server))
@@ -243,14 +243,19 @@ export async function updateMcpServer(
 }
 
 /** Removing a server Orca signs in to revokes that sign-in with it (bot-tools-file's write). A
- *  plugin's server goes only with the plugin, or the next sync would bring it back. */
-export async function removeMcpServer(id: string, folder = mcpHostListFolder()): Promise<void> {
+ *  plugin's server goes only with the plugin, or the next sync would bring it back: `check` runs
+ *  inside the write and throws to keep the entry. */
+export async function removeMcpServer(
+  id: string,
+  folder = mcpHostListFolder(),
+  check = (entry: HostEntry): void => assertNotFromPlugin(entry.extras)
+): Promise<void> {
   await changeHostEntries(folder, (entries) => {
     const entry = entries.find((candidate) => candidate.id === id)
     if (!entry) {
       throw gone()
     }
-    assertNotFromPlugin(entry.extras)
+    check(entry)
     return entries.filter((candidate) => candidate !== entry)
   })
 }

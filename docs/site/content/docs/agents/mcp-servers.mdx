@@ -35,6 +35,19 @@ The command reads Orca's host configuration. Applications can also maintain thei
 
 When the paste names several servers, Orca lists them; uncheck any you don't want and choose **Add**. **Edit details** sets headers, arguments and environment variables by hand. Values you enter there stay private: Orca stores them and never writes them into an agent's settings file.
 
+## Add or remove from a terminal
+
+`orca mcp add` and `orca mcp remove` change the list of the host the command runs on, or of a paired host with `--environment <name>`. The first call changes nothing: it shows what would change and prints a code. Run the same command again with that code:
+
+```bash
+orca mcp add "npx -y @acme/docs-mcp" --name docs --projects website
+orca mcp add "npx -y @acme/docs-mcp" --name docs --projects website --approve <code>
+```
+
+The code covers the name, the command and its arguments or the address, the projects, the agents and the names of keys, but not the values of keys. For `remove` it belongs to the server as it stands, and there is no undo. It stops mistakes; it isn't a lock, because any program running as you can repeat the call.
+
+Keys come only from a file or standard input: `orca mcp add --file server.json`, or `--file -`, with an `mcpServers` block. The commands never print their values. To edit a server or sign in to it, use Settings.
+
 ## Sign in once
 
 For a server that needs a sign-in, Orca signs in itself and every agent uses that sign-in. Its row says **Needs sign-in** until you do. On a server's page, the **⋯** menu next to **Signed in** has **Sign in again** and **Sign out**.
