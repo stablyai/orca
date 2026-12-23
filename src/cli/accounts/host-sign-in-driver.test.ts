@@ -77,3 +77,15 @@ it('says the sign-in had finished when Ctrl+C comes after the host signed in', a
   }))
   await expect(driven).rejects.toThrow('finished')
 })
+
+it("keeps a failed sign-in's reason when Ctrl+C comes after it failed", async () => {
+  const { driven } = await interruptAfterSignIn(async () => ({
+    result: {
+      flowId: 'flow',
+      revision: 5,
+      phase: 'failed',
+      error: 'Google wants the account verified.'
+    }
+  }))
+  await expect(driven).rejects.toThrow('Google wants the account verified.')
+})
