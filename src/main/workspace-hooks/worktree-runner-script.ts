@@ -54,6 +54,31 @@ async function getGitPath(cwd: string, relativePath: string): Promise<string> {
   return stdout.trim()
 }
 
+export type SetupScriptRunner = {
+  family: SetupRunnerShell['family']
+  /** Spells a host path the way the runner's shell reads it. */
+  toShellPath: (hostPath: string) => string
+}
+
+/** The shell that runs a setup script starting with `script` in this worktree. */
+export function resolveSetupScriptRunner(
+  worktreePath: string,
+  script: string,
+  projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
+  setupShell?: SetupRunnerShell
+): SetupScriptRunner {
+  if (isWslPath(worktreePath) || getHookRuntimeTarget(projectRuntime)?.wslDistro) {
+    return { family: 'posix', toShellPath: toLinuxPath }
+  }
+  if (process.platform !== 'win32') {
+    return { family: 'posix', toShellPath: (hostPath) => hostPath }
+  }
+  // Preserve existing Windows cmd script syntax; only a shebang opts into bash, regardless of terminal preference.
+  return setupShell?.family === 'posix' && scriptDeclaresPosixShell(script)
+    ? { family: 'posix', toShellPath: nativeWindowsPathToPosixShellPath }
+    : { family: 'cmd', toShellPath: (hostPath) => hostPath }
+}
+
 export async function createSetupRunnerScript(
   repo: WorkspaceHookOwner,
   worktreePath: string,
@@ -101,19 +126,14 @@ async function createWorktreeRunnerScript(args: {
   const envVars = getSetupRunnerEnvVars(repo, worktreePath, identity)
   const wslWorktree = isWslPath(worktreePath) || Boolean(runtimeTarget?.wslDistro)
   const nativeWindowsWorktree = process.platform === 'win32' && !wslWorktree
-  // Preserve existing Windows cmd script syntax; only a shebang opts into bash, regardless of terminal preference.
-  const runnerShell: SetupRunnerShell = nativeWindowsWorktree
-    ? setupShell?.family === 'posix' && scriptDeclaresPosixShell(script)
-      ? setupShell
-      : { family: 'cmd' }
-    : { family: 'posix' }
+  const runner = resolveSetupScriptRunner(worktreePath, script, runtimeTarget, setupShell)
   // Report the typing shell, not the runner format: cmd /c typed through Git Bash triggers MSYS path rewriting.
   const launchShell: SetupRunnerShell | undefined = nativeWindowsWorktree
     ? (setupShell ?? { family: 'cmd' })
     : process.platform === 'win32' && wslWorktree
       ? { family: 'posix', executable: 'wsl.exe' }
       : undefined
-  const runnerExtension = runnerShell.family === 'cmd' ? 'cmd' : 'sh'
+  const runnerExtension = runner.family === 'cmd' ? 'cmd' : 'sh'
   const runnerScriptPath = isFolderRepo(repo)
     ? newFolderSetupRunnerPath(
         worktreePath,
@@ -129,7 +149,7 @@ async function createWorktreeRunnerScript(args: {
     await ignoreFolderSetupRunners(dirname(dirname(runnerFsPath)))
   }
 
-  if (runnerShell.family === 'cmd') {
+  if (runner.family === 'cmd') {
     await writeFile(runnerFsPath, buildWindowsRunnerScript(script), 'utf-8')
   } else {
     await writeFile(runnerFsPath, buildPosixRunnerScript(script), 'utf-8')
@@ -141,14 +161,14 @@ async function createWorktreeRunnerScript(args: {
   // WSL bash needs Linux spellings for environment paths.
   if (wslWorktree) {
     for (const key of Object.keys(envVars)) {
-      envVars[key] = toLinuxPath(envVars[key])
+      envVars[key] = runner.toShellPath(envVars[key])
     }
-  } else if (nativeWindowsWorktree && runnerShell.family === 'posix') {
+  } else if (nativeWindowsWorktree && runner.family === 'posix') {
     // Convert only path-valued variables to the /c/... form Git Bash uses.
     for (const key of SETUP_RUNNER_PATH_ENV_KEYS) {
       const value = envVars[key]
       if (value) {
-        envVars[key] = nativeWindowsPathToPosixShellPath(value)
+        envVars[key] = runner.toShellPath(value)
       }
     }
   }
