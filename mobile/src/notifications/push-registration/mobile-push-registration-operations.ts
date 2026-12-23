@@ -3,6 +3,7 @@ import type {
   MobilePushRegisterInput
 } from '../../../../src/shared/notifications/mobile-push-contract'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
+import type { HostPushState } from './host-push-registration-state'
 import type { MobilePushToken } from './push-token'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -64,4 +65,31 @@ export async function sendUnregister(
     .request(client, null, { timeoutMs, failWhenDisconnected: true })
     .catch(() => null)
   return reply !== null && pushRouteUnregister.interpret(reply).accepted
+}
+
+export async function unregisterHostWithinBudget(
+  state: HostPushState,
+  timeoutMs: number
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  let timedOut = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    (async () => {
+      await state.chain
+      if (timedOut || !state.connection.client || state.supported === false) {
+        return
+      }
+      const remainingMs = deadline - Date.now()
+      if (remainingMs > 0) {
+        await sendUnregister(state.connection.client, remainingMs)
+      }
+    })(),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        timedOut = true
+        resolve()
+      }, timeoutMs)
+    })
+  ]).finally(() => clearTimeout(timer))
 }
