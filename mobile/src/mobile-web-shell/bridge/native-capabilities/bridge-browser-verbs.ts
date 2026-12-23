@@ -64,7 +64,7 @@ export const BRIDGE_BROWSER_VIEW_ENDINGS = [
 ] as const
 export const browserViewResultSchema = z.strictObject({
   ended: z.enum(BRIDGE_BROWSER_VIEW_ENDINGS).optional(),
-  // The layout and page the user left the view on, which the streamed pane carries on with.
+  // The layout the user left the view in, and the page when the tab goes on in the host's browser.
   viewMode: browserViewModeSchema.optional(),
   url: z.string().max(8192).optional()
 })

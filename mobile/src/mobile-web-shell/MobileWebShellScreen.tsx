@@ -428,6 +428,7 @@ export function MobileWebShellScreen({
           } else if (parsed?.state === 'loading') {
             // Cover on load start: the old document remains visible until the new one paints, before ready arrives.
             reportDocumentStarted()
+            localBrowser.onDocumentStarted()
           }
         }}
       />

@@ -60,6 +60,8 @@ export function useNativeLocalBrowser(
   serve: (params: unknown) => Promise<unknown>
   serveView: (params: unknown) => Promise<unknown>
   onPageLayout: (event: LayoutChangeEvent) => void
+  /** The page began loading a document, which replaces the one that asked for what is drawn now. */
+  onDocumentStarted: () => void
   /** The shell's verbs, with this browser serving its own two first. */
   route: (
     serveShellVerb: (verb: ShellChainVerb, params: unknown) => Promise<unknown>
@@ -104,15 +106,15 @@ export function useNativeLocalBrowser(
     [place]
   )
 
-  // A new page document starts with nothing drawn over it.
-  useEffect(() => {
-    return () => {
-      documentGeneration.current += 1
-      wanted.current = null
-      endPlaced('hidden')
-      setFullScreen(null)
-    }
-  }, [endPlaced, sessionId])
+  // A new page document starts with nothing drawn over it. A reload within one session reports itself; a new session
+  // or an unmount runs the cleanup.
+  const onDocumentStarted = useCallback(() => {
+    documentGeneration.current += 1
+    wanted.current = null
+    endPlaced('hidden')
+    setFullScreen(null)
+  }, [endPlaced])
+  useEffect(() => onDocumentStarted, [onDocumentStarted, sessionId])
 
   const requireLocal = useCallback(() => {
     if (!canRenderBrowserLocally(client)) {
@@ -205,7 +207,11 @@ export function useNativeLocalBrowser(
           frame: startingFrame.current ?? parsed.frame,
           generation: 0,
           end: (ended, left) =>
-            resolve({ ended, ...(left ? { viewMode: left.viewMode, url: left.url } : {}) })
+            resolve({
+              ended,
+              ...(left ? { viewMode: left.viewMode } : {}),
+              ...(left && CONTINUES_ON_HOST.has(ended) ? { url: left.url } : {})
+            })
         })
         if (parsed.fullScreen) {
           setFullScreen({ ...tab, fromPlaced: true })
@@ -247,7 +253,7 @@ export function useNativeLocalBrowser(
   const placedTunnel = sharesTunnel ? tunnel : fullScreen ? TUNNEL_HELD_BY_FULL_SCREEN : undefined
 
   if (!client) {
-    return { serve, serveView, onPageLayout, route, withLayout, overlay: null }
+    return { serve, serveView, onPageLayout, onDocumentStarted, route, withLayout, overlay: null }
   }
   const visible =
     placed !== null &&
@@ -355,8 +361,16 @@ export function useNativeLocalBrowser(
       )}
     </>
   )
-  return { serve, serveView, onPageLayout, route, withLayout, overlay }
+  return { serve, serveView, onPageLayout, onDocumentStarted, route, withLayout, overlay }
 }
+
+// The page learns the address only when the tab goes on in the host's browser. A view that was hidden or replaced may
+// be on another site, whose address the page has no use for.
+const CONTINUES_ON_HOST: ReadonlySet<BridgeBrowserViewEnding> = new Set([
+  'streamed',
+  'streamedFullScreen',
+  'failed'
+])
 
 const TUNNEL_HELD_BY_FULL_SCREEN: MobileBrowserLocalTunnel = { status: 'starting' }
 
