@@ -86,12 +86,15 @@ async function parseSessionForFullFirstUserPrompt(args: {
     agent === 'opencode2' ||
     agent === 'zcode' ||
     agent === 'hermes' ||
-    agent === 'devin'
+    agent === 'devin' ||
+    agent === 'coda'
   ) {
-    // Legacy OpenCode JSON and Devin exports use the file parser, even with a session ID.
+    // Legacy OpenCode JSON, Devin exports and Coda JSON sessions use the file parser, even with a session ID.
     const sqlite =
       splitOpenCodeSqliteCandidate(filePath, agent) ??
-      (sessionId && agent !== 'devin' && !(agent === 'opencode' && filePath.endsWith('.json'))
+      (sessionId &&
+      agent !== 'devin' &&
+      !((agent === 'opencode' || agent === 'coda') && filePath.endsWith('.json'))
         ? { dbPath: filePath, sessionId }
         : null)
     if (sqlite) {

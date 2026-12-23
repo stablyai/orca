@@ -57,6 +57,7 @@ const cliSettingsSpec = (
 const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   claude: { homeDir: '.claude', configFiles: [SETTINGS] },
   openclaude: { homeDir: '.openclaude', configFiles: [SETTINGS] },
+  coda: { homeDir: '.coda', configFiles: [SETTINGS], homeEnv: ['CODA_HOME'] },
   codex: {
     homeDir: '.codex',
     configFiles: ['hooks.json', 'config.toml'],

@@ -10,11 +10,13 @@ import {
 import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
+import { readRendererCodaModelCatalog } from './agent-launch-picker-coda-catalog-read'
 
-/** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI. */
+/** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI.
+ *  Coda is a native-chat agent but has no models subcommand: its catalog is read from disk. */
 export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
   return (
-    !isNativeChatAgent(optionCatalogAgent(entry.agent)) &&
+    (entry.agent === 'coda' || !isNativeChatAgent(optionCatalogAgent(entry.agent))) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
   )
 }
@@ -26,6 +28,10 @@ export async function readAgentPickerCliModelCatalog(
   const catalog = getAgentSessionOptionCatalog(agent)
   if (!catalog) {
     return { origin: 'unknown' }
+  }
+  // Coda has no models subcommand; its catalog lives on disk, read through the main process.
+  if (agent === 'coda') {
+    return readRendererCodaModelCatalog()
   }
   const result = await discoverRuntimeCommitMessageModels(runtime, agent)
   // Only a real listing may replace the seed: the picker retires saved picks missing from it.

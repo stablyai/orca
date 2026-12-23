@@ -24,7 +24,12 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000,
   // Detects every browser profile and snapshots each cookie database.
-  browserSiteCookieSource: 20_000
+  browserSiteCookieSource: 20_000,
+  // Transcript reads can return thousands of rows; the chat view waits on them.
+  codaTranscriptFull: 15_000,
+  codaTranscriptTail: 10_000,
+  // A one-row UPDATE; same WAL-rebuild margin as Cursor.
+  codaSessionTitleUpdate: 10_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 export const DEFAULT_IDLE_TEARDOWN_MS = 30_000

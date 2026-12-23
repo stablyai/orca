@@ -38,7 +38,21 @@ export function buildAgentResumeLaunchCommand(
     return buildClaudeResumeLaunchCommand(baseCommand, argv, shell)
   }
   const resumeArgs = argv.map((arg) => quoteStartupArg(arg, shell)).join(' ')
-  return resumeArgs ? `${baseCommand} ${resumeArgs}` : baseCommand
+  if (!resumeArgs) {
+    return baseCommand
+  }
+  // A saved override ending in the agent's option terminator would swallow the appended
+  // selector as a positional prompt; insert before it instead.
+  const tokenized = tokenizeStartupCommand(baseCommand, shell)
+  if (tokenized.ok) {
+    const { tokens, spans } = tokenized
+    const last = tokens.at(-1)
+    if (last === '--') {
+      const insertAt = spans[tokens.length - 1].start
+      return `${baseCommand.slice(0, insertAt)}${resumeArgs} ${baseCommand.slice(insertAt)}`
+    }
+  }
+  return `${baseCommand} ${resumeArgs}`
 }
 
 /** Replace stale Claude resume/continue selectors with one authoritative session (#12982). Unknown tokenization/executable positions keep append-only behavior; splice source spans so other bytes retain their original quoting. */

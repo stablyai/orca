@@ -1,7 +1,4 @@
-import {
-  retainOpenCodeWriterTopology,
-  retainTmuxHookWriterTopology
-} from './cli-writer-observation'
+import { retainTmuxHookWriterTopology } from './cli-writer-observation'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AgentHookAttributionDiagnostics } from '../../../shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import {
@@ -12,21 +9,18 @@ import {
   checkHookOwnerPresence,
   restateHookRoot
 } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
-import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
+import { normalizeClaudeLocalHookPayload } from './claude-local-hook-normalization'
+import { normalizeOpenCodeLocalHookPayload } from './opencode-local-hook-normalization'
+import { notifyCodaSessionStartClear } from './coda-session-start-clear'
 import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
 import { droidStopTranscriptPath } from '../../../shared/agent-hook-listener/providers/droid/droid-turn-outcome'
 import {
   isAgentHookSource,
   type AgentHookSource
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import {
-  bindOpenCodeTuiSession,
-  isOpenCodeSharedServerPost
-} from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
 import type { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
-import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 import {
   ServerHookTranscriptPrefetch,
@@ -144,54 +138,31 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     isReplay: boolean
   ): NormalizedLocalHook {
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
-      const event = normalizeHookPayload(this.state, source, body, this.env, {
-        isReplay,
-        admitOpenCodeTui: (identity) => {
-          const disposition = this.getAgentStatusDisposition(identity.paneKey, {
-            ...identity,
-            source,
-            isReplay
-          })
-          if (disposition === 'restart') {
-            this.observations.rebind(identity.paneKey)
-          }
-          return disposition !== 'suppress'
-        }
-      })
-      retainOpenCodeWriterTopology(event, source, body)
-      if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
-        this.kickOpenCodeBinder(source)
-      }
-      return {
-        event,
-        onAccepted: () =>
-          bindOpenCodeTuiSession(this.state, source, body, event?.providerSession?.id)
-      }
+      return normalizeOpenCodeLocalHookPayload(
+        {
+          state: this.state,
+          env: this.env,
+          getAgentStatusDisposition: (paneKey, identity) =>
+            this.getAgentStatusDisposition(paneKey, identity),
+          observations: this.observations,
+          kickOpenCodeBinder: (hookSource) => this.kickOpenCodeBinder(hookSource)
+        },
+        source,
+        body,
+        isReplay
+      )
     }
-    const rawPaneKey = (body as Record<string, unknown>).paneKey
-    const paneKey = typeof rawPaneKey === 'string' ? rawPaneKey.trim() : ''
-    if (!paneKey) {
-      return { event: normalizeHookPayload(this.state, source, body, this.env, { isReplay }) }
-    }
-    const previousRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
-    const previousActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
-    const event = normalizeHookPayload(this.state, source, body, this.env, { isReplay })
-    const transcriptPath = event?.providerSession?.transcriptPath
-    if (transcriptPath) {
-      // A wrapper's CLAUDE_CONFIG_DIR is only visible here; History scans it too (#23505).
-      getClaudeObservedConfigDirs()?.observeTranscriptPath(transcriptPath)
-    }
-    const nextRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
-    const nextActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
-    this.setClaudeBackgroundEvidence(paneKey, previousRunningTask, previousActiveCron)
-    if (!event || event.paneKey !== paneKey) {
-      return { event }
-    }
-    // Nested CLIs inherit pane keys; rejected status must not change the owner's background-work gate.
-    return {
-      event,
-      onAccepted: () => this.setClaudeBackgroundEvidence(paneKey, nextRunningTask, nextActiveCron)
-    }
+    return normalizeClaudeLocalHookPayload(
+      {
+        state: this.state,
+        env: this.env,
+        setClaudeBackgroundEvidence: (paneKey, runningTasks, hasActiveCron) =>
+          this.setClaudeBackgroundEvidence(paneKey, runningTasks, hasActiveCron)
+      },
+      source,
+      body,
+      isReplay
+    )
   }
 
   /** Normalizes and applies one local hook; returns the row that owns its tool call, if any. */
@@ -205,6 +176,24 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
     if (source === 'muse' && !normalized.event) {
       this.rearmIgnoredMuseHook(aliasedBody)
+    }
+    if (!normalized.event && source === 'coda') {
+      notifyCodaSessionStartClear(
+        {
+          state: this.state,
+          resolvePaneKeyAlias: (paneKey) => this.resolvePaneKeyAlias(paneKey),
+          commitStatusRowMutation: (before, after) =>
+            // SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
+            this.commitStatusRowMutation(
+              before as EnrichedAgentHookEventPayload,
+              after as EnrichedAgentHookEventPayload
+            ),
+          scheduleStatusPersist: () => this.scheduleStatusPersist(),
+          notifyStatusChangeListeners: () => this.notifyStatusChangeListeners(),
+          emitPaneStatusCleared: (clear) => this.emitPaneStatusCleared(clear)
+        },
+        aliasedBody
+      )
     }
     const { disposition: statusDisposition, liftRestartTokenFence } = normalized.event
       ? this.resolveLocalHookStatusDisposition(

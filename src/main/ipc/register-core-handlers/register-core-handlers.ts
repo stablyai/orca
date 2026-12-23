@@ -213,6 +213,8 @@ export async function registerCoreHandlers(
       runtime.beforeEditorSave(path)
     )
     registerFilesystemWatcherHandlers()
+    const { registerCodaModelCatalogHandler } = await import('../../coda/model-catalog-bridge')
+    registerCodaModelCatalogHandler()
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,

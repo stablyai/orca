@@ -1,5 +1,6 @@
 import { UNFLUSHED_SETTLE_MS } from './transcript-watching/transcript-watch-contract'
 import { subscribeOpenCodeNativeChatTranscript } from './transcript-history/opencode/transcript-opencode-subscribe'
+import { subscribeCodaNativeChatTranscript } from './transcript-history/coda/transcript-coda-subscribe'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
 import type { NativeChatMessage } from '../../shared/native-chat/native-chat-types'
 import {
@@ -261,6 +262,9 @@ export async function subscribeNativeChatTranscript(
       {},
       args.agent === 'zcode' ? 'zcode' : undefined
     )
+  }
+  if (args.agent === 'coda') {
+    return subscribeCodaNativeChatTranscript(args, setupSignal)
   }
   const decode = nativeChatLineDecoderForAgent(args.agent)
   if (!decode) {

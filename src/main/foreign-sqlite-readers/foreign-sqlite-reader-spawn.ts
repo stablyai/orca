@@ -9,7 +9,9 @@ import type {
   BrowserHistorySqliteReadResult
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
+import type { CodaTranscriptFullResult, CodaTranscriptTailResult } from './coda-transcript-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
+import { ForeignSqliteReaderCodaLanes } from './foreign-sqlite-reader-coda-lanes'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
@@ -34,6 +36,10 @@ function defaultWorkerFactory(): Worker {
 }
 
 const sharedClient = new ForeignSqliteReaderClient({
+  workerFactory: defaultWorkerFactory
+})
+
+const sharedCodaLanes = new ForeignSqliteReaderCodaLanes({
   workerFactory: defaultWorkerFactory
 })
 
@@ -112,4 +118,32 @@ export function readOpenCodeBinderSessions(
   cursor: OpenCodeSessionCursor
 ): Promise<BinderSessionRow[]> {
   return sharedClient.readOpenCodeBinderSessions(dbPath, cursor)
+}
+
+/** Read one coda session's full transcript inside the reader worker. */
+export function readCodaNativeChatTranscriptFull(
+  dbPath: string,
+  sessionId: string
+): Promise<CodaTranscriptFullResult> {
+  return sharedCodaLanes.readCodaTranscriptFull(dbPath, sessionId)
+}
+
+/** Read the newest `limit` messages of one coda session inside the reader worker. */
+export function readCodaNativeChatTranscriptTail(
+  dbPath: string,
+  sessionId: string,
+  limit: number,
+  beforeOffset?: number
+): Promise<CodaTranscriptTailResult> {
+  return sharedCodaLanes.readCodaTranscriptTail(dbPath, sessionId, limit, beforeOffset)
+}
+
+/** Update the sessions.title column Coda's own UI reads, inside the reader worker.
+ *  Returns rows changed; null when the worker cannot answer. */
+export function updateCodaSessionTitle(
+  dbPath: string,
+  sessionId: string,
+  title: string
+): Promise<number | null> {
+  return sharedCodaLanes.readCodaSessionTitleUpdate(dbPath, sessionId, title)
 }

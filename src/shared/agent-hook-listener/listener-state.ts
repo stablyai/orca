@@ -30,8 +30,8 @@ import type { JcodeUserPromptEvidence } from './providers/jcode/jcode-session-fi
 import type { JcodeHelperPermissionWait } from './providers/jcode/jcode-helper-permission-wait'
 import type { HookRootAttempt } from './presence/hook-process-root-evidence'
 import {
-  moveOpenCodeSessionBindings,
   unbindOpenCodeSessionsOfPane,
+  moveOpenCodeSessionBindings,
   type OpenCodeSessionBinding
 } from './opencode-session-registry'
 import type { HermesPaneTurn } from './providers/hermes/hermes-pane-turn'
@@ -119,7 +119,11 @@ export type HookListenerState = {
   childSessionIdsByPaneKey: Map<string, Set<string>>
   /** Active DSH background children and lead status fold continuity per pane. */
   dshPaneStateByPaneKey: Map<string, DshPaneState>
+  /** Newest Coda turn per pane, so a detached PreToolUse cannot outlive its own Stop. */
+  codaActiveTurnByPaneKey: Map<string, CodaActiveTurn>
 }
+
+export type CodaActiveTurn = { sessionId?: string; closed?: boolean }
 
 export type GrokActiveTurn = { promptId?: string; sessionId?: string }
 
@@ -176,7 +180,8 @@ export function createHookListenerState(
     lastLaunchTokenByPaneKey: new Map(),
     hermesTurnByPaneKey: new Map(),
     childSessionIdsByPaneKey: new Map(),
-    dshPaneStateByPaneKey: new Map()
+    dshPaneStateByPaneKey: new Map(),
+    codaActiveTurnByPaneKey: new Map()
   }
   legacyStatusAdapterByState.set(state, adapter)
   return state
@@ -240,7 +245,8 @@ function paneMaps(state: HookListenerState): Map<string, unknown>[] {
     state.musePaneStateByPaneKey,
     state.hermesTurnByPaneKey,
     state.childSessionIdsByPaneKey,
-    state.dshPaneStateByPaneKey
+    state.dshPaneStateByPaneKey,
+    state.codaActiveTurnByPaneKey
   ]
 }
 
@@ -314,6 +320,7 @@ export function clearPaneTurnCacheState(state: HookListenerState, paneKey: strin
   state.grokActiveTurnByPaneKey.delete(paneKey)
   state.grokMainAgentStatusByPaneKey.delete(paneKey)
   state.grokBackgroundTasksByPaneKey.delete(paneKey)
+  state.codaActiveTurnByPaneKey.delete(paneKey)
 }
 
 export function clearAllListenerCaches(state: HookListenerState): void {

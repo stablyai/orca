@@ -35,6 +35,11 @@ import {
   listHermesSqliteSessions,
   parseHermesSqliteSession
 } from '../../hermes/session-scanner-hermes-sqlite'
+import {
+  captureCodaSqliteSession,
+  listCodaSqliteSessions,
+  parseCodaSqliteSession
+} from '../../coda/session-scanner-coda-sqlite'
 import type {
   OpenCodeSqliteWorkerRequest,
   OpenCodeSqliteWorkerResponse
@@ -62,6 +67,11 @@ const historyReaders = {
     list: listDevinSqliteSessions,
     parse: parseDevinSqliteSession,
     capture: captureDevinSqliteSession
+  },
+  coda: {
+    list: listCodaSqliteSessions,
+    parse: parseCodaSqliteSession,
+    capture: captureCodaSqliteSession
   }
 }
 

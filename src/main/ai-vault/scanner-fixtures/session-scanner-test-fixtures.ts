@@ -82,6 +82,9 @@ export function isolatedScanRoots(root: string) {
     jcodeSessionsDir: join(root, 'jcode-sessions'),
     kiroSessionsDir: join(root, 'kiro-sessions'),
     kiroV3SessionsDir: join(root, 'kiro-v3-sessions'),
+    // Avoid discovering the user's real Coda database and JSON sessions.
+    codaDbPath: join(root, 'coda', 'coda.db'),
+    codaSessionsDir: join(root, 'coda-sessions'),
     orcaJournalDbPath: join(root, 'agent-session-domain.db')
   }
 }
