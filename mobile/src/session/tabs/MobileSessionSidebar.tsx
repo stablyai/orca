@@ -88,9 +88,17 @@ export function MobileSessionSidebar({
     activeSessionTabId
   )
   const pick = (tab: MobileSessionTabSummary['tab']) => {
+    const pending = controller.pendingSelectionRef.current
     if (tab.id !== activeSessionTabId) {
       // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
       triggerSelection()
+      switchSessionTab(tab)
+    } else if (
+      tab.type === 'terminal' &&
+      pending?.kind === 'tab' &&
+      pending.tabId === tab.id &&
+      pending.fallbackTabId
+    ) {
       switchSessionTab(tab)
     } else {
       keepReturnedFile(controller.pendingSelectionRef, tab.id)

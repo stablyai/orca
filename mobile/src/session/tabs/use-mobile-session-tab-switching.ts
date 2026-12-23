@@ -130,6 +130,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             if (
               pending?.kind === 'tab' &&
               pending.confirmingReturn &&
+              tabSwitchSeqRef.current === switchSeq &&
               pendingSelectionRef.current === pending
             ) {
               pendingSelectionRef.current = { kind: 'tab', tabId }

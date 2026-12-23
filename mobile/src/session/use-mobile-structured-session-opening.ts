@@ -83,6 +83,10 @@ export function useMobileStructuredSessionOpening(
         scope.sessionTabsRef.current.some((tab) => tab.id === sourceId)
       ) {
         keepReturnedFile(scope.pendingSelectionRef, sourceId)
+        // A late acknowledgement of the visible tab must not cancel this newer open.
+        if (pendingSelectionTabId(scope.pendingSelectionRef.current) === sourceId) {
+          scope.pendingSelectionRef.current = null
+        }
         scope.selectedSessionTabIdRef.current = sourceId
       }
       const selected = scope.selectedSessionTabIdRef.current
