@@ -9,7 +9,7 @@ type MetricsWrites = {
   metrics: number
   visible: number
   pending: number
-  resume: Partial<Record<Restore, () => void>>
+  resume: Partial<Record<Restore, () => void>> & { share?: (result: Promise<boolean>) => void }
 }
 
 const writesByGuest = new WeakMap<WebContents, MetricsWrites>()
@@ -43,37 +43,38 @@ export function hasNewerVisibleSize(guest: WebContents, epoch: number | undefine
 export function canRestoreGuestMetrics(
   guest: WebContents,
   epoch: number,
-  defer: () => () => void,
+  defer: (writes: MetricsWrites) => () => void,
   source: Restore = 'viewer'
 ): boolean {
   const writes = writesByGuest.get(guest)
   if (!writes?.pending || writes.metrics > epoch) {
     return !writes || writes.metrics <= epoch
   }
-  writes.resume[source] = AsyncLocalStorage.bind(defer())
+  writes.resume[source] = AsyncLocalStorage.bind(defer(writes))
   return false
 }
 
-// Release the manager queue while a raw command owns the outcome. Report the resumed result.
 export function restoreViewerMetrics(
   guest: WebContents,
   epoch: () => number,
   run: (ready: () => boolean) => Promise<boolean>
 ): Promise<boolean> {
   const done = Promise.withResolvers<boolean>()
+  const result = withTimeout(done.promise, DEBUGGER_COMMAND_TIMEOUT_MS, false)
   const enqueue = async (): Promise<void> => {
-    let waiting = false
-    const defer = (): (() => void) => {
-      waiting = true
+    let report: typeof done.resolve | undefined = done.resolve
+    const defer = ({ resume }: MetricsWrites): (() => void) => {
+      // Release can replace a deferred rollback. Both callers need the final result.
+      resume.share?.(result)
+      resume.share = done.resolve
+      report = undefined
       return enqueue
     }
     const ok = await run(() => canRestoreGuestMetrics(guest, epoch(), defer)).catch(() => false)
-    if (!waiting) {
-      done.resolve(ok)
-    }
+    report?.(ok)
   }
   void enqueue()
-  return withTimeout(done.promise, DEBUGGER_COMMAND_TIMEOUT_MS, false)
+  return result
 }
 
 export async function writeGuestMetrics(
