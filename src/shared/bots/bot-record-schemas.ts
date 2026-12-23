@@ -177,6 +177,7 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    allowChatDeletion: z.boolean().optional().catch(undefined),
     /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
      *  Settings default, or `picked` once it was found on another mode, picked in that chat, which it
      *  keeps until a reset to Default. A Home with no entry takes the default once; a seat with no

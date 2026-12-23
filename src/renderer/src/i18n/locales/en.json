@@ -2508,7 +2508,9 @@
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "allowChatDeletion": "Allow chat deletion",
+      "allowChatDeletionDetail": "Let this bot permanently delete its own inactive side chats without asking you."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

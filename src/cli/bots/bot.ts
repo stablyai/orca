@@ -139,6 +139,23 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
   },
+  'bot chats delete': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const botToken = readInjectedBotToken()
+    const { callerSessionId } = callerChat()
+    if (client.isRemote || !botToken || !callerSessionId) {
+      throw new RuntimeClientError('invalid_argument', 'Run this from a bot chat on its own host.')
+    }
+    const result = await callBots<{ chatId: string }>(client, 'bots.chats.delete', {
+      botToken,
+      callerSessionId,
+      chatId
+    })
+    printResult(result, json, (value) => `Permanently deleted chat ${value.chatId}.`)
+  },
   'bot chats close': async ({ flags, client, json }) => {
     const chatIds = getRepeatedStringFlag(flags, 'chat')
     if (chatIds.length === 0) {

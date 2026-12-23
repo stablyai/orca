@@ -35,7 +35,7 @@ import {
 
 type HostRefresh = {
   updatesInFlight: number
-  // Bumped as each update starts, so a read sent before it never lands after it.
+  // Invalidate reads started before an edit or while any edit was in flight.
   edits: number
   reading: Promise<void> | null
   queued: Promise<void> | null
@@ -203,6 +203,7 @@ export function beginBotHostUpdate(hostId: ExecutionHostId): () => Promise<void>
   return async () => {
     state.updatesInFlight -= 1
     if (state.updatesInFlight === 0) {
+      state.edits += 1
       await refreshBotHost(hostId)
     }
   }

@@ -258,8 +258,8 @@ async function continuesAfterUsageLimit(sessionId: string): Promise<boolean> {
   return (await host?.readUsageLimitContinue(sessionId))?.state === 'scheduled'
 }
 
-/** Run mailboxes this chat coordinated that have no other live coordinator now. */
-function ownedRunMailboxes(db: OrchestrationDb, onlyTo: string): Set<string> {
+/** A chat owes direct handoffs and those read on Runs with no other live coordinator. */
+export function chatHandoffTarget(db: OrchestrationDb, onlyTo: string) {
   const rows = db.db
     .prepare(
       `SELECT h.run_id AS run_id
@@ -269,9 +269,12 @@ function ownedRunMailboxes(db: OrchestrationDb, onlyTo: string): Set<string> {
           AND (r.coordinator_orca_session_id IS NULL OR r.coordinator_orca_session_id = ?)`
     )
     .all(`${ORCA_SESSION_ADDRESS_PREFIX}${onlyTo}`, onlyTo)
-  return new Set(
+  const ownedRuns = new Set(
     rows.flatMap((row) => (typeof row.run_id === 'string' ? [`run:${row.run_id}`] : []))
   )
+  return (message: MessageRow): boolean =>
+    message.to_handle.endsWith(onlyTo) ||
+    (Boolean(message.read) && ownedRuns.has(message.to_handle))
 }
 
 /** Requests a bot will never answer: it was paused or deleted, or its Chat replaced or deleted. */
@@ -310,10 +313,9 @@ export async function dropUnreadBotRequests(
     // Pausing only holds new unread mail and does not abort running turns or workers, so only
     // terminal chat/bot drops settle read-but-unanswered handoffs.
     if (why !== 'paused') {
-      const ownedRuns = onlyTo ? ownedRunMailboxes(db, onlyTo) : null
+      const matchesHandoff = onlyTo ? chatHandoffTarget(db, onlyTo) : matchesTarget
       for (const { message } of db.listOpenBotHandoffs(botId)) {
-        const ownedRunRead = Boolean(message.read) && Boolean(ownedRuns?.has(message.to_handle))
-        if (matchesTarget(message) || ownedRunRead) {
+        if (matchesHandoff(message)) {
           droppedById.set(message.id, message)
         }
       }

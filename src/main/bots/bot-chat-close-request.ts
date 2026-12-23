@@ -1,11 +1,15 @@
 // `orca bot chats close`: closes one of a bot's side chats on request, the way a finished one closes on
 // its own: its agent stops, its history stays and `orca bot chats open` brings it back.
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatCloseOutcome } from '../../shared/bots/bot-chat-row'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -15,7 +19,8 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readAgentSessionRecordStore,
-  resolveLineageRunningSession
+  resolveLineageRunningSession,
+  type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { resolveStructuredWorkerIdentityForSession } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
@@ -28,6 +33,49 @@ import { chatPersonOf } from './team-share/chat-tab-person'
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
 const UNKNOWN = 'Orca cannot tell yet whether it is working. Try again.'
 const CHANGED = 'It changed while it was being closed. Try again.'
+
+/** Why a bot's side chat must stay as it is, for closing it and for deleting it for good. */
+export function sideChatKeptBecause(
+  runtime: OrcaRuntimeService,
+  host: StructuredAgentSessionHost,
+  store: AgentSessionRecordReader,
+  bot: Bot,
+  sessionId: OrcaSessionId,
+  fromIds: readonly OrcaSessionId[],
+  matchIds: ReadonlySet<string>
+): string | null {
+  const rootId = canonicalOrcaSessionId(sessionId, store)
+  if (botHomeOfSession(bot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
+    return 'It is a Home Chat.'
+  }
+  if (resolveStructuredWorkerIdentityForSession(sessionId, runtime.getExistingOrchestrationDb())) {
+    return 'It is a worker.'
+  }
+  if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
+    return 'It belongs to a group chat.'
+  }
+  const { starter, tab } = chatPersonOf(runtime, runtime.bots.list(), sessionId)
+  if (starter !== 'owner' || tab !== 'owner') {
+    return "It is a teammate's chat."
+  }
+  if (runtime.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
+    return 'A teammate has it open.'
+  }
+  if (isThreadLinkedChat(runtime, [...matchIds])) {
+    return 'It answers a conversation in another app, such as Slack.'
+  }
+  if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
+    return 'An automation runs in it.'
+  }
+  if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
+    return 'It has running workers, unread mail or an unanswered request.'
+  }
+  const status = host.readStatusSummary(sessionId)
+  if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
+    return WORKING
+  }
+  return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
+}
 
 /** Closes `chatId`, or leaves it open and says why. `askingChatId` is the chat the request came from. */
 export async function closeBotChatOnRequest(
@@ -72,38 +120,7 @@ export async function closeBotChatOnRequest(
     if (!liveBot) {
       return CHANGED
     }
-    if (botHomeOfSession(liveBot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
-      return 'It is a Home Chat.'
-    }
-    if (
-      resolveStructuredWorkerIdentityForSession(sessionId, runtime.getExistingOrchestrationDb())
-    ) {
-      return 'It is a worker.'
-    }
-    if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
-      return 'It belongs to a group chat.'
-    }
-    const { starter, tab } = chatPersonOf(runtime, runtime.bots.list(), sessionId)
-    if (starter !== 'owner' || tab !== 'owner') {
-      return "It is a teammate's chat."
-    }
-    if (runtime.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
-      return 'A teammate has it open.'
-    }
-    if (isThreadLinkedChat(runtime, chatIds)) {
-      return 'It answers a conversation in another app, such as Slack.'
-    }
-    if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
-      return 'An automation runs in it.'
-    }
-    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
-      return 'It has running workers, unread mail or an unanswered request.'
-    }
-    const status = host.readStatusSummary(sessionId)
-    if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
-      return WORKING
-    }
-    return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
+    return sideChatKeptBecause(runtime, host, store, liveBot, sessionId, fromIds, matchIds)
   }
 
   if (askingChatId && isOrcaSessionId(askingChatId)) {

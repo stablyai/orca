@@ -28,6 +28,11 @@ export async function readDeletedChats(
   return result.chats
 }
 
+export type ChatForgetGuard = {
+  inJournalLanes: () => Promise<boolean>
+  beforeCommit: () => boolean
+}
+
 export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
   readonly deletedChats: DeletedChats
@@ -198,22 +203,32 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deletes every session of a chat for good with their tabs and its tombstone, in one commit, or
    *  none: each must be at rest. The caller holds every session's conversation lane; each journal
    *  lane is held here after any conversion. */
-  forgetChat = (forget: AgentSessionChatForget): Promise<boolean> => {
+  forgetChat = (forget: AgentSessionChatForget, guard?: ChatForgetGuard): Promise<boolean> => {
     const inJournalLanes = (ids: readonly string[]): Promise<boolean> => {
       const [first, ...rest] = ids
       return first === undefined
-        ? this.commitChatForget(forget)
+        ? this.commitChatForget(forget, guard)
         : this.journalDatabase.forgetChat(first, () => inJournalLanes(rest))
     }
     return inJournalLanes(forget.sessionIds)
   }
 
-  private async commitChatForget(forget: AgentSessionChatForget): Promise<boolean> {
-    const forgotten = await this.commitStoreCommand({
-      kind: 'forget-chat',
-      ...forget,
-      legacyTabIds: this.transactions.legacySessionTabIds
-    })
+  private async commitChatForget(
+    forget: AgentSessionChatForget,
+    guard?: ChatForgetGuard
+  ): Promise<boolean> {
+    if (guard && !(await guard.inJournalLanes())) {
+      return false
+    }
+    const forgotten = await this.transactions.commandIfNeeded(() =>
+      guard && !guard.beforeCommit()
+        ? null
+        : {
+            kind: 'forget-chat' as const,
+            ...forget,
+            legacyTabIds: this.transactions.legacySessionTabIds
+          }
+    )
     if (forgotten) {
       this.deletedChats.add({
         chatId: forget.chatId,
@@ -221,6 +236,6 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
         conversations: [...forget.conversations]
       })
     }
-    return forgotten
+    return forgotten ?? false
   }
 }

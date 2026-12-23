@@ -215,6 +215,9 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
     const label = refused.startsWith('--') ? refused.split('=', 1)[0] : refused
     return notARead(`"${label}" makes "${name}" more than a read`)
   }
+  if (name === 'orca bot chats' && cliPositionalWords(args).includes('delete')) {
+    return notARead('"orca bot chats delete" permanently deletes a chat')
+  }
   if (name === 'orca bot chats' && cliPositionalWords(args).some((w) => /^(open|close)$/.test(w))) {
     return notARead('"orca bot chats open" or "close" changes which tabs are open')
   }

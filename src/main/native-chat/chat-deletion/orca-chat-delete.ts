@@ -2,6 +2,8 @@
 // /clear lineage and writes its tombstone. From then on nothing opens, sends to, lists or adopts it;
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
+import type { ChatForgetGuard } from '../../runtime/agent-session/records/agent-session-record-forgets'
+import { botChatDeletionGuard, type BotChatDeleteRequest } from './bot-chat-delete'
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -89,7 +91,8 @@ type Commit = 'forgotten' | 'reopened' | 'refused' | 'worker'
 function commitChatDeletion(
   host: ChatHost,
   chatId: string,
-  records: readonly AgentSessionRecord[]
+  records: readonly AgentSessionRecord[],
+  guard?: ChatForgetGuard
 ): Promise<Commit> {
   const sessionIds = records.map((record) => record.sessionId)
   return inLanes(host, sessionIds, async (): Promise<Commit> => {
@@ -102,7 +105,7 @@ function commitChatDeletion(
       return 'worker'
     }
     const forgotten = await host.deps.store
-      .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
+      .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) }, guard)
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
         return false
@@ -212,10 +215,11 @@ async function forgetDeletedHome(
     .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted Home', error))
 }
 
-/** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
+/** Only an owner delete stops a running chat. */
 export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
-  sessionId: string
+  sessionId: string,
+  request?: BotChatDeleteRequest
 ): Promise<OrcaChatDeleteResult> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -242,11 +246,22 @@ export async function deleteOrcaChat(
     return { outcome: 'refused', reason: 'workers' }
   }
   let committed: Commit = 'reopened'
-  for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
-    if (!(await stopChat(runtime, host, chat.records))) {
+  if (request) {
+    const guard =
+      sessionId === chat.root && bot?.id === request.botId
+        ? botChatDeletionGuard(runtime, host, chat.root, chat.records, request)
+        : null
+    if (!guard) {
       return { outcome: 'refused', reason: 'unavailable' }
     }
-    committed = await commitChatDeletion(host, chat.root, chat.records)
+    committed = await commitChatDeletion(host, chat.root, chat.records, guard)
+  } else {
+    for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
+      if (!(await stopChat(runtime, host, chat.records))) {
+        return { outcome: 'refused', reason: 'unavailable' }
+      }
+      committed = await commitChatDeletion(host, chat.root, chat.records)
+    }
   }
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
@@ -265,10 +280,13 @@ export async function deleteOrcaChat(
     }
   }
   // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
-  withdrawClientAsksOf(
-    cleanup,
-    chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
-  )
+  // Only the owner can withdraw a handoff still awaiting approval there.
+  if (!request) {
+    withdrawClientAsksOf(
+      cleanup,
+      chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
+    )
+  }
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
     const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
