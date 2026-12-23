@@ -1,4 +1,4 @@
-import { blockMarkdown } from '../serialization/html-block-markdown'
+import { blocksMarkdown } from '../serialization/html-block-markdown'
 import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter'
 import { escapeLiteralHtml } from '../serialization/markdown-escaping'
 import { markdownToHtml } from '../serialization/markdown-to-html'
@@ -10,7 +10,13 @@ import { post } from '../document/host-bridge'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 import {
+  detectDominantEol,
+  restoreEol,
+  toLf
+} from '../../../../../src/shared/editor/saving/editor-line-endings'
+import {
   extractFrontMatter,
+  frontMatterLineEnding,
   prependFrontMatter
 } from '../../../../../src/shared/markdown/markdown-front-matter'
 import {
@@ -18,17 +24,21 @@ import {
   withByteOrderMarkOf
 } from '../../../../../src/shared/text/byte-order-mark'
 
-const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
 const FRONT_MATTER_ATTRIBUTE = 'data-front-matter'
+const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
 
 /** What the surface holds right now, as markdown: every body block, blank ones dropped. */
 export function currentMarkdown(scope: RichMarkdownEditorScope): string {
-  return Array.from(editorElement(scope).childNodes)
-    .filter((node) => !(node instanceof Element && node.hasAttribute(FRONT_MATTER_ATTRIBUTE)))
-    .map((node) => blockMarkdown(node))
-    .filter((block) => block.trim().length > 0)
-    .join('\n\n')
-    .trimEnd()
+  const editor = editorElement(scope)
+  const metadata = scope.frontMatter
+    ? editor.querySelector(`pre[${FRONT_MATTER_ATTRIBUTE}][contenteditable="false"]`)
+    : null
+  const body = blocksMarkdown(editor, 'document', false, metadata).trimEnd()
+  // Two body delimiters around ordinary text must not reopen as read-only metadata.
+  if (scope.frontMatter || !extractFrontMatter(body)) {
+    return body
+  }
+  return body.startsWith('---') ? `***${body.slice(3)}` : `&#43;${body.slice(1)}`
 }
 
 // A task's own words: its checkbox label, nested lists and code blocks are not part of its name.
@@ -87,9 +97,10 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
   const body = currentMarkdown(scope)
+  const text = body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
   const markdown = prependFrontMatter(
     scope.frontMatter,
-    body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
+    scope.crlf ? restoreEol(toLf(text), '\r\n') : text
   )
   scope.lastMarkdown = withByteOrderMarkOf(scope.bom, markdown)
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
@@ -109,6 +120,10 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   // Why: the surface drops blank blocks, so the blank lines after the front matter stay with it.
   const body = extractFrontMatter(text)?.body.replace(LEADING_BLANK_LINES, '') ?? text
   scope.frontMatter = text.slice(0, text.length - body.length)
+  // Why: the surface reads LF only; like the desktop rich editor, the body alone picks the ending it saves.
+  scope.crlf = body.includes('\n')
+    ? detectDominantEol(body) === '\r\n'
+    : frontMatterLineEnding(scope.frontMatter) === '\r\n'
   scope.workspaceImageSources.clear()
   editorElement(scope).innerHTML = frontMatterHtml(scope.frontMatter) + markdownToHtml(scope, body)
   syncTaskCheckboxes(scope)

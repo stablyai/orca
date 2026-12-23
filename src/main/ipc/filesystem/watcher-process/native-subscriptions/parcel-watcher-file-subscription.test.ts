@@ -2,6 +2,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Event as WatcherEvent } from '@parcel/watcher'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
 
@@ -24,7 +25,6 @@ const { startFileWatcher } = await import('./parcel-watcher-file-subscription')
 let dir = ''
 afterEach(() => {
   onStat = null
-  vi.useRealTimers()
   if (dir) {
     rmSync(dir, { recursive: true, force: true })
     dir = ''
@@ -45,27 +45,28 @@ describe('startFileWatcher', () => {
   })
 
   it('emits delete and root-deleted error when the file disappears between refresh stat and rebind', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     dir = mkdtempSync(join(tmpdir(), 'file-sub-'))
     const path = join(dir, 'rebind-gone.txt')
     writeFileSync(path, 'one')
-    const onEvents = vi.fn()
-    const onError = vi.fn()
-    const subscription = await startFileWatcher(path, onEvents, () => Promise.resolve(), onError)
+    const events: WatcherEvent[] = []
+    const updated = Promise.withResolvers<void>()
+    const ended = Promise.withResolvers<string>()
+    const subscription = await startFileWatcher(
+      path,
+      (batch) => {
+        events.push(...batch)
+        updated.resolve()
+      },
+      () => Promise.resolve(),
+      ended.resolve
+    )
     try {
-      await vi.advanceTimersByTimeAsync(50)
-      expect(vi.getTimerCount()).toBe(0)
-
       const firstReplacement = join(dir, 'replacement-1.txt')
       writeFileSync(firstReplacement, 'two!')
       renameSync(firstReplacement, path)
-      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
-      await vi.advanceTimersByTimeAsync(200)
-      await vi.waitFor(() => expect(onEvents).toHaveBeenCalledWith([{ type: 'update', path }]))
-      expect(onError).not.toHaveBeenCalled()
-
-      await vi.advanceTimersByTimeAsync(50)
-      expect(vi.getTimerCount()).toBe(0)
+      // Either the post-bind stat or a native event can notice the replacement first.
+      await updated.promise
+      expect(events).toEqual([{ type: 'update', path }])
 
       onStat = (target) => {
         onStat = null
@@ -74,11 +75,11 @@ describe('startFileWatcher', () => {
       const secondReplacement = join(dir, 'replacement-2.txt')
       writeFileSync(secondReplacement, 'three')
       renameSync(secondReplacement, path)
-      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1))
-      await vi.advanceTimersByTimeAsync(200)
-      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(WATCHER_ROOT_DELETED))
-      expect(onEvents).toHaveBeenLastCalledWith([{ type: 'delete', path }])
-      expect(vi.getTimerCount()).toBe(0)
+      expect(await ended.promise).toBe(WATCHER_ROOT_DELETED)
+      expect(events).toEqual([
+        { type: 'update', path },
+        { type: 'delete', path }
+      ])
     } finally {
       await subscription.unsubscribe()
     }

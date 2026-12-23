@@ -23,6 +23,14 @@ import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import type { PhoneBotChatTree } from './use-phone-bot-chat-tree'
 
+export function homeChatAction(tree: PhoneBotChatTree, actions: BotChatTreeActions) {
+  if (tree.kind !== 'tree') {
+    return undefined
+  }
+  const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed && !chat.homeOf)
+  return home && actions.opens?.(home) !== false ? () => actions.openChat(home) : undefined
+}
+
 /** The tree has its own read. Activity can fail while chats are still available. */
 export function MobileBotChatsTab({
   bot,

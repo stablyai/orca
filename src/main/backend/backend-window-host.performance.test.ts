@@ -12,12 +12,16 @@ import { MessageChannel } from 'node:worker_threads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
+import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema
+  BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../shared/backend/backend-runtime-contract'
 import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '../../shared/backend/backend-window-host-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -279,8 +283,9 @@ describe('backend window host scaling contract and cross-process round trip', ()
       }
       const bridge = createBackendWindowHostBridge({
         backend: {
-          async callRuntimeControl(_method, params) {
-            const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(params)
+          async callRuntimeControl(method, params) {
+            expect(method).toBe(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD)
+            const parsed = BackendRuntimeControlInvokeParamsSchema.safeParse(params)
             const first = parsed.success ? parsed.data.args[0] : undefined
             const call =
               typeof first === 'object' && first !== null && 'call' in first
@@ -558,8 +563,11 @@ describe('backend window host scaling contract and cross-process round trip', ()
         if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
           return coreIpc.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), signal)
         }
-        if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-          coreIpc.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params))
+        if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+          return coreIpc.invoke(BackendRuntimeControlInvokeParamsSchema.parse(params), signal)
+        }
+        if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+          coreIpc.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
         }
         return null
       },

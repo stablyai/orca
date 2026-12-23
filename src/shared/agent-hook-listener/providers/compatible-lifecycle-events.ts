@@ -5,7 +5,7 @@ import {
 } from '../../agent-status/contracts/agent-status-types'
 import { failedMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../listener-state'
-import { previousDoneMainAgent } from '../main-agent-turn-state'
+import { previousDoneVerdict } from '../main-agent-turn-state'
 import {
   resolvePrompt,
   resolveToolState,
@@ -86,6 +86,12 @@ export function normalizeCompatibleLifecycleEvent(
     toolFields.toolName = 'AskUserQuestion'
   }
   const snapshot = resolveToolState(state, paneKey, toolFields, { resetOnNewTurn })
+  // Why: idle_prompt and exit SessionEnd carry no verdict; /clear and /branch end with reason 'clear'.
+  const inheritedVerdict =
+    (eventName === 'SessionEnd' && hookPayload.reason !== 'clear') ||
+    (eventName === 'Notification' && stateName === 'done')
+      ? previousDoneVerdict(state, paneKey, source)
+      : {}
   return normalizeAgentStatusPayload({
     state: stateName,
     agentType: source,
@@ -101,14 +107,10 @@ export function normalizeCompatibleLifecycleEvent(
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     sessionBoundary: eventName === 'SessionStart' || eventName === 'PostCompact' ? true : undefined,
-    interrupted: eventName === 'Stop' && hookPayload.is_interrupt === true ? true : undefined,
-    // Why: idle_prompt and exit SessionEnd carry no verdict; /clear and /branch end with reason 'clear'.
-    mainAgent:
-      eventName === 'StopFailure'
-        ? failedMainAgentStatus()
-        : (eventName === 'SessionEnd' && hookPayload.reason !== 'clear') ||
-            (eventName === 'Notification' && stateName === 'done')
-          ? previousDoneMainAgent(state, paneKey, source)
-          : undefined
+    interrupted:
+      eventName === 'Stop' && hookPayload.is_interrupt === true
+        ? true
+        : inheritedVerdict.interrupted,
+    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : inheritedVerdict.mainAgent
   })
 }

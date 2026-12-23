@@ -5,12 +5,8 @@ import {
   resolveDevCheckoutRoot
 } from '../../worker-threads/worker-thread-entry-path'
 
-export function resolveMacOSComputerUseAppPath(): string | null {
+export function macOSComputerUseAppCandidates(): string[] {
   const override = process.env.ORCA_COMPUTER_MACOS_HELPER_APP_PATH
-  if (override && existsSync(override)) {
-    return override
-  }
-
   const layout = currentWorkerEntryLayout(__dirname)
   const packaged = layout.resourcesPath ? [join(layout.resourcesPath, 'Orca Computer Use.app')] : []
   // Resolve dev builds from the bundle dir (never process.cwd()), and omit them in packaged builds.
@@ -18,9 +14,11 @@ export function resolveMacOSComputerUseAppPath(): string | null {
   const dev = checkoutRoot
     ? [join(checkoutRoot, 'native/computer-use-macos/.build/release/Orca Computer Use.app')]
     : []
-  const candidates = [...packaged, ...dev]
+  return [...(override ? [override] : []), ...packaged, ...dev]
+}
 
-  return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null
+export function resolveMacOSComputerUseAppPath(): string | null {
+  return macOSComputerUseAppCandidates().find((candidate) => existsSync(candidate)) ?? null
 }
 
 export function resolveMacOSComputerUseExecutablePath(): string | null {

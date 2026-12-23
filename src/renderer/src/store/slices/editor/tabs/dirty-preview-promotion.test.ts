@@ -6,6 +6,8 @@ import {
 import type { LayoutApplyReply } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createTestStore } from '../../../testing/app-store-test-fixture'
+import { buildLayoutFrameStorePatch } from '../../../workspace-layout/frames/workspace-layout-frame-store-patch'
+import type { LayoutFrameSlices } from '../../../workspace-layout/frames/workspace-layout-frame-slices'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 
 const rpc = vi.hoisted(
@@ -112,4 +114,26 @@ it('asks again to promote a dirty preview whose promotion was lost before anothe
     { type: 'promotePreviewTab', tabId: 'tab-a', dirtyTabIds: undefined },
     { type: 'openEditorTab', tabId: expect.any(String), dirtyTabIds: ['tab-a'] }
   ])
+})
+
+// A paired server answers an open after main's later frames: one may replace the tab it drew.
+it('drops the clean record and selection of an open whose drawn tab a frame removes before main answers', async () => {
+  const store = mainOwnedStore()
+  const fileId = await store.getState().openFile(open('/repo/c.ts'), {
+    preview: true,
+    targetGroupId: GROUP
+  })
+  const tabId = rpc.commands[0]!.tabId!
+  store.setState({ unifiedTabsByWorktree: { [WT]: [editorTab(tabId, fileId!)] } })
+  const drawn = store.getState()
+  const built: LayoutFrameSlices = {
+    ...drawn,
+    unifiedTabsByWorktree: { [WT]: [] },
+    openFiles: [],
+    activeFileIdByWorktree: {},
+    activeTabTypeByWorktree: {}
+  }
+  store.setState(buildLayoutFrameStorePatch(drawn, built, [WT]))
+  expect(store.getState().openFiles).toEqual([])
+  expect(store.getState().activeFileIdByWorktree[WT]).toBeUndefined()
 })

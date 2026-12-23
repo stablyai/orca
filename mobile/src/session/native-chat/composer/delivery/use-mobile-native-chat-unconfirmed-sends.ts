@@ -174,9 +174,9 @@ export function useMobileNativeChatUnconfirmedSends(args: {
         onUnconfirmed: send.queuedDuringWork
           ? () => onSendError(unconfirmedSendMessage())
           : () => {
-              returnMobileNativeChatInFlightSend(send.id)
+              const inBox = returnMobileNativeChatInFlightSend(send.id)
               onSendError(
-                send.command ? unconfirmedSendMessage() : unconfirmedSendRestoredMessage()
+                inBox && !send.command ? unconfirmedSendRestoredMessage() : unconfirmedSendMessage()
               )
             }
       })

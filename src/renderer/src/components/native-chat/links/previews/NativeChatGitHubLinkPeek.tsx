@@ -10,6 +10,7 @@ import {
 import { CircleDot, GitPullRequest } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
+import { GitHubLabelChip } from '@/components/github/github-label-chip'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { WorkItemStateBadge } from '@/components/github/work-item-state-badge'
 import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
@@ -19,6 +20,7 @@ import {
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink
 } from '../../../../../../shared/github/repositories/links'
+import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
@@ -92,7 +94,7 @@ function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
 /** Which lookup answers a card: the chat repo's, or one routed through another repo on the chat's host. */
 export type GitHubPeekSource =
   | { kind: 'repo'; repo: Repo }
-  | { kind: 'routed'; authorityKey: HostAuthorityKey }
+  | { kind: 'routed'; authorityKey: HostAuthorityKey; routing?: 'known' }
 
 type PeekLookup = {
   key: string
@@ -110,7 +112,7 @@ function useGitHubPeekLookup(
   const route = useMemo(
     () =>
       source?.kind === 'routed' && link
-        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link)
+        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link, source.routing)
         : undefined,
     [source, link, routeRepos]
   )
@@ -298,13 +300,13 @@ function GitHubPeekContent({
           {state.value.type === 'issue' && state.value.labels.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {state.value.labels.slice(0, 4).map((label) => (
-                <span
+                <GitHubLabelChip
                   key={label}
+                  name={label}
+                  color={getGitHubLabelColor(state.value.labelColors, label)}
                   title={label}
-                  className="max-w-full truncate rounded-full border border-border px-1.5 text-3xs text-muted-foreground"
-                >
-                  {label}
-                </span>
+                  className="max-w-full truncate"
+                />
               ))}
             </div>
           ) : null}
