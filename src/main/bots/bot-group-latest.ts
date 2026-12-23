@@ -22,6 +22,7 @@ import {
 } from './bot-group-write-retry'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
+import { settleKeptGroupMail } from './bot-group-kept-mail'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
@@ -244,6 +245,7 @@ async function settleReply(
   groups.store.transaction(() => {
     changed =
       settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
+    changed = settleKeptGroupMail(groups, snapshot, ended.itemId, turn, takesOver) || changed
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
     if (!source || !currentTurn) {

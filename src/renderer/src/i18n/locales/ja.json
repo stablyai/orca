@@ -33650,6 +33650,7 @@
       "peerAsked": "{{from}} が {{to}} に質問しました",
       "peerTold": "{{from}} が {{to}} に伝えました",
       "peerFollowedUp": "{{bot}} がフォローアップしました",
+      "exchangeWith": "{{names}} とのやり取り",
       "peerReadItems": "{{bot}} が項目の更新を読みました",
       "handoffsPaused": "{{count}} 回の引き継ぎ後に一時停止しました。続けるには返信してください。",
       "peerReplyRead": "{{reader}} が {{peer}} の返信を読みました",

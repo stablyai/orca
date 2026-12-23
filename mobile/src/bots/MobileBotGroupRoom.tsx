@@ -36,7 +36,7 @@ import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
-import { MobileBotGroupPost } from './MobileBotGroupPost'
+import { MobileBotGroupPosts } from './MobileBotGroupPosts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
@@ -236,22 +236,19 @@ export function MobileBotGroupRoom({
           members={faces}
           onLoadEarlier={() => void transcript.loadEarlier()}
         >
-          {(fontScale) =>
-            transcript.timeline.map((message) => (
-              <MobileBotGroupPost
-                key={message.id}
-                message={message}
-                client={client}
-                hostKey={hostBotsKey(hostId, executionHost)}
-                visible={visible && connected}
-                botFolderById={botFolderById}
-                sessions={sessions}
-                fontScale={fontScale}
-                onStop={stopBot}
-                onReply={replyToBot}
-              />
-            ))
-          }
+          {(fontScale) => (
+            <MobileBotGroupPosts
+              timeline={transcript.timeline}
+              client={client}
+              hostKey={hostBotsKey(hostId, executionHost)}
+              visible={visible && connected}
+              botFolderById={botFolderById}
+              sessions={sessions}
+              fontScale={fontScale}
+              onStop={stopBot}
+              onReply={replyToBot}
+            />
+          )}
         </MobileBotGroupTranscript>
         {group ? (
           <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />

@@ -31,6 +31,7 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
+import type { BotGroupRoomRow } from '../../../../shared/bots/bot-group-room-order'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -49,7 +50,9 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
+import { botGroupNoReplyLabel } from './bot-group-no-reply-label'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
+import { BotGroupPeerExchange } from './BotGroupPeerExchange'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
 
@@ -61,6 +64,8 @@ type BotGroupTurnProps = {
   turn: Turn
   line?: BotGroupMessage
   detached?: true
+  /** What members told each other for this turn's answer. */
+  exchange?: readonly BotGroupRoomRow[]
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -100,6 +105,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   turn,
   line,
   detached,
+  exchange,
   journalItems,
   openerKeepsTurn,
   submissions,
@@ -319,14 +325,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
-  const noReplyLabel =
-    noReplyKind === 'stopped'
-      ? t('components.native-chat.subagents.stoppedBeforeReply', 'Stopped before replying')
-      : noReplyKind === 'no-reply'
-        ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
-        : noReplyKind === 'continued'
-          ? t('bots.groups.continuedInNextMessage', 'Continued with your next message')
-          : null
+  const noReplyLabel = noReplyKind && botGroupNoReplyLabel(noReplyKind, t)
   if (quiet) {
     return null
   }
@@ -395,6 +394,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           {noReplyLabel ? (
             <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p>
           ) : null}
+          {exchange ? <BotGroupPeerExchange exchange={exchange} turn={turn} /> : null}
           {scope.bar}
           {scope.lead}
           <NativeChatBotAnswerContext value>

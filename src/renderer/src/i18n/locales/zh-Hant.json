@@ -33431,6 +33431,7 @@
       "peerAsked": "{{from}} 向 {{to}} 提問",
       "peerTold": "{{from}} 告知了 {{to}}",
       "peerFollowedUp": "{{bot}} 接續處理",
+      "exchangeWith": "與 {{names}} 的討論",
       "peerReadItems": "{{bot}} 已讀取其項目的更新",
       "handoffsPaused": "已在 {{count}} 次移交後暫停。回覆即可繼續。",
       "peerReplyRead": "{{reader}} 已讀取 {{peer}} 的回覆",

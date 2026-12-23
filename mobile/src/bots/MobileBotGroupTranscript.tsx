@@ -20,6 +20,7 @@ import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-tran
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotGroupReaderContext } from './mobile-bot-group-reader-context'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -64,6 +65,8 @@ export function MobileBotGroupTranscript({
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const hasItems = Boolean(data?.messages.length)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
+  const { showJumpToTail: away, releaseFollow: leaveTail } = tail
+  const reader = useMemo(() => ({ away, leaveTail }), [away, leaveTail])
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
@@ -149,7 +152,9 @@ export function MobileBotGroupTranscript({
                 </Text>
               </Pressable>
             ) : null}
-            {renderedPosts}
+            <MobileBotGroupReaderContext value={reader}>
+              {renderedPosts}
+            </MobileBotGroupReaderContext>
           </ScrollView>
         </MobileNativeChatPinchZoom>
         <MobileNativeChatFloatingControls

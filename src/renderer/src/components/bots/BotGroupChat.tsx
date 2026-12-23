@@ -26,6 +26,7 @@ import { botGroupPendingPostMessage } from './bot-group-pending-post'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
+import { nextBotGroupFold } from '../../../../shared/bots/bot-group-peer-exchange'
 import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-order'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
@@ -102,6 +103,7 @@ export function BotGroupChat({
     () => botGroupRoomTimeline(loaded, data?.replies),
     [loaded, data?.replies]
   )
+  const [lastFold, setLastFold] = useState(() => nextBotGroupFold(null, messages, false))
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
@@ -155,6 +157,10 @@ export function BotGroupChat({
     isVisible,
     disableReaderAnchor: true
   })
+  const fold = nextBotGroupFold(lastFold, messages, follow.showJump)
+  if (fold !== lastFold) {
+    setLastFold(fold)
+  }
   const roomLinkContext = roomContext?.fileLinkContext ?? null
   const linkContextFor = useBotGroupLinkContextFor(fileContexts, roomLinkContext)
   const surface = useNativeChatSurface({
@@ -297,7 +303,7 @@ export function BotGroupChat({
                     />
                   ) : (
                     <BotGroupMessageList
-                      messages={messages}
+                      messages={fold.shown}
                       hostId={data.group.hostId}
                       groupId={data.group.id}
                       threadId={threadId}

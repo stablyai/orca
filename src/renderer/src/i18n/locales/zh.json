@@ -33147,6 +33147,7 @@
       "peerAsked": "{{from}} 向 {{to}} 提问",
       "peerTold": "{{from}} 通知了 {{to}}",
       "peerFollowedUp": "{{bot}} 跟进了",
+      "exchangeWith": "与 {{names}} 的讨论",
       "peerReadItems": "{{bot}} 已读取其事项的更新",
       "handoffsPaused": "已在 {{count}} 次移交后暂停。回复即可继续",
       "peerReplyRead": "{{reader}} 已读 {{peer}} 的回复",

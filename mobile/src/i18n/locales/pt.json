@@ -7728,6 +7728,7 @@
       "peerAsked": "{{from}} perguntou a {{to}}",
       "peerTold": "{{from}} avisou {{to}}",
       "peerFollowedUp": "{{bot}} deu seguimento",
+      "exchangeWith": "Conversa com {{names}}",
       "items": {
         "emptyTitle": "Ainda não há itens deste grupo",
         "needsYouCount_one": "{{count}} precisa de você",

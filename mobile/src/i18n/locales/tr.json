@@ -8125,6 +8125,7 @@
       "whoAnswers": "Mesajlarınızı kim yanıtlar?",
       "peerAsked": "{{from}}, {{to}} botuna sordu",
       "peerFollowedUp": "{{bot}} takip mesajı gönderdi",
+      "exchangeWith": "{{names}} ile görüşme",
       "deleteTitle": "{{name}} silinsin mi?",
       "deleteDescription": "Gruptaki botlar silinmez.",
       "deleteConfirm": "Grubu sil",

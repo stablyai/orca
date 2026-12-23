@@ -33612,6 +33612,7 @@
       "peerAsked": "{{from}} perguntou a {{to}}",
       "peerTold": "{{from}} disse a {{to}}",
       "peerFollowedUp": "{{bot}} deu seguimento",
+      "exchangeWith": "Conversa com {{names}}",
       "peerReplyRead": "{{reader}} leu a resposta de {{peer}}",
       "deleteTitle": "Excluir {{name}}?",
       "deleteDescription": "Os bots dele não são excluídos.",

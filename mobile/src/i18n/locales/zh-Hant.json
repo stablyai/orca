@@ -7583,6 +7583,7 @@
       "pendingRequests": "待處理的請求",
       "peerTold": "{{from}} 告知了 {{to}}",
       "peerFollowedUp": "{{bot}} 接續處理",
+      "exchangeWith": "與 {{names}} 的討論",
       "items": {
         "emptyTitle": "此群組還沒有項目",
         "needsYouCount_one": "{{count}} 個需要你",

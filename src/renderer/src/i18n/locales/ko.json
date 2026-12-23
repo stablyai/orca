@@ -33590,6 +33590,7 @@
       "peerAsked": "{{from}}이(가) {{to}}에게 요청함",
       "peerTold": "{{from}}이(가) {{to}}에게 알림",
       "peerFollowedUp": "{{bot}}이(가) 후속 메시지를 보냄",
+      "exchangeWith": "{{names}}와(과) 논의",
       "peerReadItems": "{{bot}}이(가) 자기 항목의 업데이트를 읽음",
       "handoffsPaused": "인계 {{count}}회 후 일시 중지되었습니다. 계속하려면 답장하세요.",
       "peerReplyRead": "{{reader}}이(가) {{peer}}의 답장을 읽음",

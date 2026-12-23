@@ -32489,6 +32489,7 @@
       "peerAsked": "{{from}}, {{to}} botuna sordu",
       "peerTold": "{{from}}, {{to}} botuna bildirdi",
       "peerFollowedUp": "{{bot}} takip mesajı gönderdi",
+      "exchangeWith": "{{names}} ile görüşme",
       "peerReadItems": "{{bot}}, öğeleriyle ilgili bir güncellemeyi okudu",
       "peerReplyRead": "{{reader}}, {{peer}} tarafından verilen yanıtı okudu",
       "deleteTitle": "{{name}} silinsin mi?",

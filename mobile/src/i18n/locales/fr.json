@@ -7728,6 +7728,7 @@
       "peerAsked": "{{from}} a sollicité {{to}}",
       "peerTold": "{{from}} a informé {{to}}",
       "peerFollowedUp": "{{bot}} a relancé",
+      "exchangeWith": "Échange avec {{names}}",
       "items": {
         "emptyTitle": "Aucun élément de ce groupe pour l’instant",
         "needsYouCount_one": "{{count}} a besoin de vous",

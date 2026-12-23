@@ -7542,6 +7542,7 @@
       "peerAsked": "{{from}} が {{to}} に質問しました",
       "peerTold": "{{from}} が {{to}} に伝えました",
       "peerFollowedUp": "{{bot}} がフォローアップしました",
+      "exchangeWith": "{{names}} とのやり取り",
       "items": {
         "emptyTitle": "このグループの項目はまだありません",
         "needsYouCount_one": "{{count}} 件が対応待ち",

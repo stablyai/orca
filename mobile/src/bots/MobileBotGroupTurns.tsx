@@ -47,7 +47,9 @@ import {
 import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
+import { MobileBotGroupPeerExchange } from './MobileBotGroupPeerExchange'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
+import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
 import {
   deriveMobileBotGroupTurnHeader,
   deriveMobileBotGroupTurnNoReply,
@@ -63,6 +65,8 @@ type MobileBotGroupTurnProps = {
   turn: BotGroupTurn
   line?: BotGroupMessage
   detached?: true
+  /** What members told each other for this turn's answer. */
+  exchange?: readonly BotGroupRoomRow[]
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -96,6 +100,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   openerKeepsTurn,
   line,
   detached,
+  exchange,
   queued,
   fontScale,
   onStop,
@@ -282,6 +287,9 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
                 >
                   {noReplyLabel}
                 </Text>
+              ) : null}
+              {exchange ? (
+                <MobileBotGroupPeerExchange exchange={exchange} turn={turn} fontScale={fontScale} />
               ) : null}
               {shown.map((message) => (
                 <MobileNativeChatMessage

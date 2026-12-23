@@ -222,6 +222,15 @@ export function reserveGroupMailTurn(
   const told = mails.every((mail) => mail.type === 'status')
   const answeredBy =
     asker && first.targetSessionId !== member.sessionId ? botOf(first.targetSessionId) : undefined
+  // The lines, on the members that answered, of the requests these replies answer.
+  const answeredLines = mails.flatMap((mail, index) => {
+    const root = roots[index]!
+    const reply =
+      root.sourceSessionId === member.sessionId && root.targetSessionId !== member.sessionId
+    const line =
+      reply && mail.reply_to && groups.store.mailLine(root.targetSessionId, mail.reply_to)
+    return line ? [line.id] : []
+  })
   groups.store.append({
     id,
     groupId: group.id,
@@ -244,6 +253,7 @@ export function reserveGroupMailTurn(
       ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
       : {}),
     ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: answeredBy.name } } : {}),
+    ...(answeredLines.length > 0 ? { answeredLines } : {}),
     turns: [
       {
         operationId: input.operationId,

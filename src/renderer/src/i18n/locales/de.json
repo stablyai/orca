@@ -33357,6 +33357,7 @@
       "peerAsked": "{{from}} hat {{to}} gefragt",
       "peerTold": "{{from}} hat {{to}} Bescheid gegeben",
       "peerFollowedUp": "{{bot}} hat nachgehakt",
+      "exchangeWith": "Austausch mit {{names}}",
       "peerReadItems": "{{bot}} hat ein Update zu seinen Elementen gelesen",
       "handoffsPaused": "Nach {{count}} Übergaben pausiert. Antworte, um fortzufahren.",
       "peerReplyRead": "{{reader}} hat die Antwort von {{peer}} gelesen",

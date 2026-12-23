@@ -7546,6 +7546,7 @@
       "peerAsked": "{{from}} hat {{to}} gefragt",
       "peerTold": "{{from}} hat {{to}} Bescheid gegeben",
       "peerFollowedUp": "{{bot}} hat nachgehakt",
+      "exchangeWith": "Austausch mit {{names}}",
       "items": {
         "emptyTitle": "Noch keine Elemente aus dieser Gruppe",
         "needsYouCount_one": "{{count}} braucht dich",

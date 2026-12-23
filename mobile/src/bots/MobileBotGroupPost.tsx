@@ -1,4 +1,4 @@
-import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
+import type { BotGroupFoldedRow } from '../../../src/shared/bots/bot-group-peer-exchange'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { useMemo } from 'react'
@@ -28,7 +28,7 @@ export function MobileBotGroupPost({
   onStop,
   onReply
 }: {
-  message: BotGroupRoomRow
+  message: BotGroupFoldedRow
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -79,6 +79,7 @@ export function MobileBotGroupPost({
           turn={turn}
           line={message.fromItems && message.turns.length === 1 ? message : undefined}
           detached={message.detached}
+          exchange={message.exchanges?.get(turn.operationId)}
           client={client}
           hostKey={hostKey}
           visible={visible}
