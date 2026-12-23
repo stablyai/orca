@@ -15,7 +15,10 @@ export type FoldedBotSearchText = {
 const PRINTABLE_ASCII = /^[ -~]*$/
 const COMBINING_MARK = /\p{M}/u
 const COMBINING_MARKS = /\p{M}/gu
-const WORD = /[\p{L}\p{N}]+/gu
+// Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ]`
+const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
+const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{N}])+`, 'gu')
 const WHITESPACE = /\s+/u
 
 function foldCluster(cluster: string): string {
@@ -91,8 +94,10 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   // Every word of the query starts a word of the text, in any order: "rev eng" finds "Eng - Reviewer".
   const ranges: BotSearchRange[] = []
   for (const token of query.tokens) {
-    const start = text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
-    if (start === undefined) {
+    const start = STARTS_UNSPACED.test(token)
+      ? text.folded.indexOf(token)
+      : text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
+    if (start === undefined || start < 0) {
       return null
     }
     ranges.push(sourceRange(text, start, start + token.length))
