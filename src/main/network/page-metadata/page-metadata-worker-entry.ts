@@ -1,9 +1,6 @@
 import { parentPort } from 'node:worker_threads'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import {
-  decodeHtmlBody,
-  readLinkPreviewMetadata
-} from '../../link-preview/link-preview-page-metadata'
+import { readLinkPreviewMetadata } from '../../link-preview/link-preview-page-metadata'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { readHeadTags } from './html-head-tags'
 import type { PageMetadataRequest, PageMetadataResponse } from './page-metadata-client'
@@ -19,12 +16,7 @@ port.on('message', ({ id, body, link }: PageMetadataRequest) => {
   try {
     const bytes = Buffer.from(body.buffer, body.byteOffset, body.byteLength)
     if (link) {
-      const xhtml = link.contentType.split(';')[0].trim().toLowerCase() === 'application/xhtml+xml'
-      result.metadata = readLinkPreviewMetadata(
-        decodeHtmlBody(bytes, link.contentType, xhtml),
-        new URL(link.url),
-        xhtml
-      )
+      result.metadata = readLinkPreviewMetadata(bytes, new URL(link.url), link.contentType)
     } else {
       const { title, iconHref, closed } = readHeadTags(bytes.toString('utf8'))
       result.metadata = {

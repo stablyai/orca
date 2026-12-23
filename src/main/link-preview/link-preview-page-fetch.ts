@@ -76,7 +76,12 @@ export async function fetchLinkPreviewResource(
         ? await requestDirect(url, request)
         : await requestProxied(url, request, route)
     if (hop?.kind !== 'redirect') {
-      return hop?.resource ?? null
+      const page = hop?.resource
+      if (page && request.kind === 'page' && page.metadata === undefined) {
+        const link = { url: page.url.href, contentType: page.contentType }
+        page.metadata = await readPageMetadata(page.body, link)
+      }
+      return page ?? null
     }
     url = redirects < MAX_REDIRECTS ? linkPreviewTarget(hop.location, url) : null
   }

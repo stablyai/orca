@@ -7,9 +7,9 @@ import { MAX_TIMER_DELAY_MS } from '../../shared/concurrency/timer-delay'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../shared/remote-runtime/rpc/remote-rpc-content-budget'
-import { withImageFetchSlot } from './link-preview-image-fetch-slots'
+import { withImageFetchSlot, withPageFetchSlot } from './link-preview-fetch-slots'
 import { fetchLinkPreviewResource } from './link-preview-page-fetch'
-import { readPageMetadata } from '../network/page-metadata/page-metadata-client'
+import { PAGE_METADATA_TIMEOUT_MS } from '../network/page-metadata/page-metadata-client'
 
 const DEADLINE_MS = 5_000
 // YouTube puts its og tags ~780 KB into the page.
@@ -242,28 +242,33 @@ function cacheKey(raw: string): string | null {
 }
 
 async function loadLinkPreview(url: string, skipCache: () => void): Promise<LinkPreviewResult> {
-  const signal = AbortSignal.timeout(DEADLINE_MS)
-  const page = await fetchLinkPreviewResource(url, {
-    kind: 'page',
-    mimeTypes: PAGE_TYPES,
-    maxBytes: MAX_PAGE_BYTES,
-    signal
-  })
-  if (!page) {
-    if (signal.aborted) {
+  const start = performance.now()
+  const pageSignal = AbortSignal.timeout(DEADLINE_MS)
+  const lateSignal = AbortSignal.timeout(DEADLINE_MS + PAGE_METADATA_TIMEOUT_MS)
+  const page = await withPageFetchSlot(
+    pageSignal,
+    () =>
+      fetchLinkPreviewResource(url, {
+        kind: 'page',
+        mimeTypes: PAGE_TYPES,
+        maxBytes: MAX_PAGE_BYTES,
+        signal: pageSignal
+      }),
+    skipCache
+  )
+  if (!page?.metadata) {
+    if (page || pageSignal.aborted) {
       skipCache()
     }
     return UNAVAILABLE
   }
-  const link = { url: page.url.href, contentType: page.contentType }
-  const metadata =
-    page.metadata !== undefined ? page.metadata : await readPageMetadata(page.body, link)
-  if (!metadata || signal.aborted) {
-    skipCache()
-  }
-  if (!metadata || (!metadata.title && !metadata.description)) {
+  const { metadata } = page
+  if (!metadata.title && !metadata.description) {
     return UNAVAILABLE
   }
+  // Only a late head can use the extra parse allowance for images.
+  const signal =
+    performance.now() - start > DEADLINE_MS - PAGE_METADATA_TIMEOUT_MS ? lateSignal : pageSignal
   const [imageDataUrl, faviconDataUrl] = await Promise.all([
     metadata.imageUrl
       ? fetchImageDataUrl(metadata.imageUrl, IMAGE_TYPES, MAX_IMAGE_BYTES, signal)

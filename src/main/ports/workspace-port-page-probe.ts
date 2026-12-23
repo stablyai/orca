@@ -72,7 +72,8 @@ async function probePage(
       metadata?.iconHref ?? '/favicon.ico',
       url,
       agent,
-      response.socket
+      response,
+      metadata?.title
     )
     return {
       kind: 'page',
@@ -157,7 +158,8 @@ async function fetchFaviconDataUrl(
   href: string,
   pageUrl: URL,
   agent: http.Agent,
-  socket: Socket | null
+  page: ProbeResponse,
+  title: string | null | undefined
 ): Promise<string | null | undefined> {
   if (href.startsWith('data:image/')) {
     return href.length <= MAX_FAVICON_BYTES * 2 ? href : null
@@ -171,10 +173,38 @@ async function fetchFaviconDataUrl(
   if (iconUrl.origin !== pageUrl.origin) {
     return null
   }
-  const response = await fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket)
-  // A lost page socket can recover on the next full probe without mixing two listeners.
-  if (!response && socket) {
-    return undefined
+  const fetchIcon = (socket: Socket | null) =>
+    fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket)
+  const started = performance.now()
+  let response = await fetchIcon(page.socket)
+  if (!response && page.socket) {
+    if (!page.socket.destroyed || performance.now() - started >= PROBE_TIMEOUT_MS) {
+      return undefined
+    }
+    // A short-lived server may close during parsing or as we send the icon request.
+    const current = await fetchLoopback(pageUrl, MAX_PAGE_BYTES, agent)
+    if (
+      !current?.socket ||
+      current.status !== page.status ||
+      current.contentType !== page.contentType
+    ) {
+      return undefined
+    }
+    if (!current.body.equals(page.body)) {
+      const updated = await readPageMetadata(current.body)
+      if (!updated || updated.title !== title || updated.iconHref !== href) {
+        return undefined
+      }
+    }
+    const retried = performance.now()
+    response = await fetchIcon(current.socket)
+    // Two immediate closes despite keep-alive have the same effect as an explicit close.
+    if (!response && current.socket.destroyed && performance.now() - retried < PROBE_TIMEOUT_MS) {
+      response = await fetchIcon(null)
+    }
+    if (!response) {
+      return undefined
+    }
   }
   if (
     !response ||

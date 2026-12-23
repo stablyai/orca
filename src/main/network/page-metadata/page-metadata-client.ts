@@ -13,11 +13,9 @@ export type PageMetadataResponse = { id: number; metadata: LinkPreviewPageMetada
 // One scan sends all workspace listeners at once. Limit retained payloads as well as call count.
 const MAX_PENDING_BYTES = 16 * 1024 * 1024
 
-type ReadPage = (
-  body: Buffer,
-  link?: LinkPage,
-  signal?: AbortSignal
-) => Promise<LinkPreviewPageMetadata | null>
+export const PAGE_METADATA_TIMEOUT_MS = 1500
+
+type ReadPage = (body: Buffer, link?: LinkPage) => Promise<LinkPreviewPageMetadata | null>
 
 function createPageReader(): ReadPage {
   let pendingBytes = 0
@@ -51,27 +49,18 @@ function createPageReader(): ReadPage {
     onUnavailable: warnUnavailable
   })
 
-  return async (body, link, signal) => {
+  return async (body, link) => {
     if (pendingBytes + body.byteLength > MAX_PENDING_BYTES) {
       warnUnavailable('Pending pages exceed the metadata budget')
       return null
     }
     pendingBytes += body.byteLength
     try {
-      // Once parsing has started, keep text even if the remaining image fetches time out.
-      const result = await queue.dispatch(
-        (id) => ({ id, body, link }),
-        1500,
-        signal,
-        undefined,
-        true
-      )
+      const result = await queue.dispatch((id) => ({ id, body, link }), PAGE_METADATA_TIMEOUT_MS)
       warned = false
       return result.metadata
     } catch (error) {
-      if (!signal?.aborted) {
-        warnUnavailable(error)
-      }
+      warnUnavailable(error)
       return null
     } finally {
       pendingBytes -= body.byteLength
@@ -83,5 +72,5 @@ function createPageReader(): ReadPage {
 const workspace = createPageReader()
 const preview = createPageReader()
 
-export const readPageMetadata: ReadPage = (body, link, signal) =>
-  link ? preview(body, link, signal) : workspace(body, undefined, signal)
+export const readPageMetadata: ReadPage = (body, link) =>
+  link ? preview(body, link) : workspace(body)

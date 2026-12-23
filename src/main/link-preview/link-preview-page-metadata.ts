@@ -14,14 +14,18 @@ export type LinkPreviewPageMetadata = {
   iconHref: string
 }
 
-/** Decodes with the BOM's encoding, else the header charset, else `<meta charset>` or http-equiv, else UTF-8. */
-export function decodeHtmlBody(body: Buffer, contentType: string, xhtml = false): string {
-  const label = bomCharset(body) ?? charsetOf(contentType) ?? sniffMetaCharset(body, xhtml)
+function readDecodedHead(body: Buffer, contentType: string): ReturnType<typeof readHeadTags> {
+  const xhtml = contentType.split(';')[0].trim().toLowerCase() === 'application/xhtml+xml'
+  const label = bomCharset(body) ?? charsetOf(contentType)
+  // Reuse the default parse unless a meta tag declares a different encoding.
+  const utf8 = label ? null : readHeadTags(body.toString('utf8'), xhtml)
+  let decoder: TextDecoder
   try {
-    return new TextDecoder(label ?? 'utf-8').decode(body)
+    decoder = new TextDecoder(label ?? metaCharset(utf8?.meta ?? []) ?? 'utf-8')
   } catch {
-    return new TextDecoder('utf-8').decode(body)
+    decoder = new TextDecoder()
   }
+  return utf8 && decoder.encoding === 'utf-8' ? utf8 : readHeadTags(decoder.decode(body), xhtml)
 }
 
 function bomCharset(body: Buffer): string | null {
@@ -41,13 +45,8 @@ function charsetOf(contentType: string): string | null {
   return /charset\s*=\s*["']?([^"';\s]+)/i.exec(contentType)?.[1] ?? null
 }
 
-function sniffMetaCharset(body: Buffer, xhtml: boolean): string | null {
-  // Latin-1 keeps every byte, and tag syntax is ASCII in any charset a page can declare this way.
-  const raw = body.toString('latin1')
-  if (!/charset/i.test(raw)) {
-    return null
-  }
-  for (const attributes of readHeadTags(raw, xhtml).meta) {
+function metaCharset(meta: Map<string, string>[]): string | null {
+  for (const attributes of meta) {
     const charset =
       attributes.get('charset') ??
       (attributes.get('http-equiv')?.toLowerCase() === 'content-type'
@@ -61,11 +60,11 @@ function sniffMetaCharset(body: Buffer, xhtml: boolean): string | null {
 }
 
 export function readLinkPreviewMetadata(
-  html: string,
+  body: Buffer,
   pageUrl: URL,
-  xhtml = false
+  contentType: string
 ): LinkPreviewPageMetadata {
-  const tags = readHeadTags(html, xhtml)
+  const tags = readDecodedHead(body, contentType)
   const meta = new Map<string, string>()
   for (const attributes of tags.meta) {
     const content = attributes.get('content')
