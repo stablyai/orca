@@ -142,60 +142,74 @@ function harness(mode: Mode, delivered: boolean, agentId: 'minimax-code' | 'omp'
   return { launch, deliverStartupFollowup, launchCommands }
 }
 
+const OMP_CLI = 'node_modules\\@oh-my-pi\\pi-coding-agent\\dist\\cli.js'
+const NPM_OMP_CMD = npmProgNodeShim(OMP_CLI)
+  .replaceAll('node.exe', 'bun.exe')
+  .replace('_prog=node"', '_prog=bun"')
+
+/** Runs the automation's launch line in Windows PowerShell against an installed omp.cmd. */
+async function runOmpCmd(mode: Mode, prompt: string, ompCmd: string) {
+  const root = await mkdtemp(join(tmpdir(), 'orca omp '))
+  try {
+    const bun = join(root, 'bun.exe')
+    const config = join(root, 'fresh.yml')
+    const extension = join(root, 'status.ts')
+    await link(process.execPath, bun).catch(() => copyFile(process.execPath, bun))
+    await mkdir(dirname(join(root, OMP_CLI)), { recursive: true })
+    await writeFile(join(root, 'omp.cmd'), ompCmd)
+    await writeFile(
+      join(root, OMP_CLI),
+      "require('fs').writeFileSync('argv.json', JSON.stringify(process.argv.slice(2)))"
+    )
+    await writeFile(config, 'autoResume: false\n')
+    await writeFile(extension, '')
+    const { launch, launchCommands, deliverStartupFollowup } = harness(mode, false, 'omp')
+    await expect((await launch(prompt)).delivery).resolves.toEqual({ error: null })
+    expect(deliverStartupFollowup).not.toHaveBeenCalled()
+    const result = await runProcess({
+      program: 'powershell.exe',
+      args: [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        [
+          '$env:PATH = "$PWD;$env:PATH"',
+          getPowerShellOmpShellWrapper(),
+          launchCommands[0],
+          'exit $LASTEXITCODE'
+        ].join('\n')
+      ],
+      cwd: root,
+      env: { ...process.env, ORCA_OMP_FRESH_CONFIG: config, ORCA_OMP_STATUS_EXTENSION: extension }
+    })
+    expect(result.code, result.stderr).toBe(0)
+    const argv: unknown = JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))
+    return { argv, stdout: result.stdout, flags: ['--extension', extension, '--config', config] }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
 // Only the receiving process can tell whether cmd.exe cut the prompt at the first newline.
-it.skipIf(process.platform !== 'win32').each<Mode>(['existing', 'new_per_run'])(
-  'delivers one intact prompt to npm OMP in a %s workspace',
-  async (mode) => {
-    const root = await mkdtemp(join(tmpdir(), 'orca omp '))
-    try {
-      const cli = 'node_modules\\@oh-my-pi\\pi-coding-agent\\dist\\cli.js'
-      const bun = join(root, 'bun.exe')
-      const config = join(root, 'fresh.yml')
-      const extension = join(root, 'status.ts')
-      await link(process.execPath, bun).catch(() => copyFile(process.execPath, bun))
-      await mkdir(dirname(join(root, cli)), { recursive: true })
-      await writeFile(
-        join(root, 'omp.cmd'),
-        npmProgNodeShim(cli).replaceAll('node.exe', 'bun.exe').replace('_prog=node"', '_prog=bun"')
-      )
-      await writeFile(
-        join(root, cli),
-        "require('fs').writeFileSync('argv.json', JSON.stringify(process.argv.slice(2)))"
-      )
-      await writeFile(config, 'autoResume: false\n')
-      await writeFile(extension, '')
+describe.skipIf(process.platform !== 'win32').each<Mode>(['existing', 'new_per_run'])(
+  'multiline OMP automation in Windows PowerShell (%s workspace)',
+  (mode) => {
+    it('delivers one intact prompt to npm OMP', async () => {
       const prompt = 'First "paragraph" & $HOME\r\n\r\nSecond paragraph %PATH% \\'
-      const { launch, launchCommands, deliverStartupFollowup } = harness(mode, false, 'omp')
-      await expect((await launch(prompt)).delivery).resolves.toEqual({ error: null })
-      expect(deliverStartupFollowup).not.toHaveBeenCalled()
-      const result = await runProcess({
-        program: 'powershell.exe',
-        args: [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          [
-            '$env:PATH = "$PWD;$env:PATH"',
-            getPowerShellOmpShellWrapper(),
-            launchCommands[0],
-            'exit $LASTEXITCODE'
-          ].join('\n')
-        ],
-        cwd: root,
-        env: { ...process.env, ORCA_OMP_FRESH_CONFIG: config, ORCA_OMP_STATUS_EXTENSION: extension }
-      })
-      expect(result.code, result.stderr).toBe(0)
-      expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8'))).toEqual([
-        '--extension',
-        extension,
-        '--config',
-        config,
-        '--',
-        prompt
-      ])
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
+
+      const { argv, flags } = await runOmpCmd(mode, prompt, NPM_OMP_CMD)
+
+      expect(argv).toEqual([...flags, '--', prompt])
+    })
+
+    it('still starts OMP, with a warning, through a batch file it cannot read', async () => {
+      const ompCmd = `@"%~dp0bun.exe" "%~dp0${OMP_CLI}" %*\r\n`
+
+      const { argv, stdout, flags } = await runOmpCmd(mode, 'First\n\nSecond', ompCmd)
+
+      expect(argv).toEqual([...flags, '--', expect.stringMatching(/^First/)])
+      expect(stdout).toContain('Orca: This OMP batch file')
+    })
   }
 )
 
