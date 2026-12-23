@@ -33,7 +33,7 @@ import { deliver, type BotChatSender } from './bot-chat-delivery'
 import { botFirstRun } from './bot-first-run'
 import { localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
-import { BOT_APPEND_FIRST_RUN_RULES, BOT_FIRST_RUN_RULES } from './bot-preamble'
+import { BOT_FIRST_RUN_RULES, botFirstRunRules } from './bot-preamble'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 import type { BotTurnLists } from './bot-turn-lists'
@@ -413,7 +413,7 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   expect(chat.launchUpdateOrigins).toEqual(['bot-created'])
   expect(chat.planOrigins).toEqual([])
   expect(kickoff).toContain('## First run')
-  expect(kickoff.startsWith(BOT_APPEND_FIRST_RUN_RULES)).toBe(true)
+  expect(kickoff.startsWith(botFirstRunRules(false))).toBe(true)
   expect(kickoff).not.toContain(BOT_FIRST_RUN_RULES)
   expect(chat.bot().firstRun).toBe(true)
 
@@ -453,7 +453,7 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   expect(card.launchUpdateOrigins).toEqual(['bot-created', 'card-answer'])
   expect(card.planOrigins).toEqual([])
   expect(cardTurn).toContain('## First run')
-  expect(cardTurn).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  expect(cardTurn).toContain(botFirstRunRules(false))
   await eventually(() => expect(card.bot().firstRun).toBeUndefined())
 
   // Owner message with an image attachment routes through launchUpdate and carries first-run rules.
@@ -472,7 +472,7 @@ it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer
   expect(attach.launchUpdateOrigins).toEqual(['bot-created', 'user'])
   expect(attach.planOrigins).toEqual([])
   expect(attachTurn).toContain('## First run')
-  expect(attachTurn).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  expect(attachTurn).toContain(botFirstRunRules(false))
   await eventually(() => expect(attach.bot().firstRun).toBeUndefined())
 
   // Automation turn after kickoff does not prepend first-run rules and clears firstRun.

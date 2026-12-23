@@ -167,6 +167,8 @@ export type RemoteRuntimeSharedControlConnectionOptions = {
   openChannel?: (clientCapabilities: readonly string[]) => AuthenticatedRuntimeChannelOpener
   /** Carry streams' binary on this one connection (both sides must support binary channels). */
   binaryChannels?: boolean
+  /** The connection was closed, not dropped: it never opens again. */
+  onClosedForGood?: () => void
   /** How long a retry must wait at least: the host said it has no room for another connection. */
   retryNotBeforeMs?: () => number
 }

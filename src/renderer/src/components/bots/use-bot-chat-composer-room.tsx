@@ -1,6 +1,6 @@
-import { useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useMemo, type ReactNode } from 'react'
 import { botRefKey, isSameBot } from '@/lib/bot-hosts'
-import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -73,10 +73,9 @@ export function useBotChatComposerRoom(
       ? [...first, ...bots.filter((bot) => clientHosts.has(bot.hostId))]
       : first
   }, [bots, self, hostId, selfChats, clientHosts])
-  const live = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds, readLiveBotHostIds)
-  const hostLabels = useBotHostLabels(
-    listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
-  )
+  const otherHosts = listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
+  const live = useLiveBotHostIds(otherHosts.length > 0)
+  const hostLabels = useBotHostLabels(otherHosts)
   // Badges are relative to the chat's computer, so this window's own agents take its name too.
   const localLabel = useAppStore((state) =>
     selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t })
