@@ -183,7 +183,14 @@ export function createWslHostConnector(options: {
     startForAdd: async (distro) => {
       await holder.ensureHeld(distro)
     },
-    readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
+    readOrcadPublicKey: async (distro) => {
+      const transport = transportFor(distro)
+      try {
+        return await readWslDistroOrcadPublicKey(transport)
+      } finally {
+        transport.dispose()
+      }
+    },
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions
       // Before the join below, which launches without liveness: every background launch is gated.
@@ -262,11 +269,16 @@ export function createWslHostConnector(options: {
         await liveness.connect(distro)
       }
       const target = targetFor(distro)
-      return stopWslHostServer({
-        ...wslHostRuntimeStopSteps(options.runtime, environmentId),
-        closeBridge: () => liveness.stop(distro),
-        decommission: decommissionWslHostOrcad(target, createWslOrcadHostTransport({ target }))
-      })
+      const transport = createWslOrcadHostTransport({ target })
+      try {
+        return await stopWslHostServer({
+          ...wslHostRuntimeStopSteps(options.runtime, environmentId),
+          closeBridge: () => liveness.stop(distro),
+          decommission: decommissionWslHostOrcad(target, transport)
+        })
+      } finally {
+        transport.dispose()
+      }
     },
     resolveDistroName: (distro, distroId) => resolveWslDistroName(distro, distroId),
     releaseHolder: async (distro) => {
