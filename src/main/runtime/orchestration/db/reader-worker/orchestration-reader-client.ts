@@ -31,6 +31,7 @@ import {
   batchDispatchReports,
   readPrints
 } from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
@@ -79,6 +80,8 @@ const IN_PLACE: {
       compactTasks: true
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  serverOwnedWorkerRows: (connection, args) =>
+    readServerOwnedWorkerRows(connection, args.dispatchIds),
   workerAttentionInputs: (connection, args) =>
     readWorkerAttentionInputs(connection, args.dispatchIds),
   linkedWorkerPrints: (connection, args) => readPrints(connection, args.kept),
