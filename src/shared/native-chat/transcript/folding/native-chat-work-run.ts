@@ -116,8 +116,18 @@ export function nativeChatWorkRunEntries(
       waiting.push(message)
       continue
     }
-    const { tools } = deriveNativeChatRowContent(message.blocks)
+    const { tools, backgroundTasks } = deriveNativeChatRowContent(message.blocks)
     if (tools.length === 0) {
+      // A joined ACP command's output belongs to its original line, even if calls finish out of order.
+      const [task] = backgroundTasks
+      if (
+        task?.summary &&
+        task.kind === 'command' &&
+        task.state === 'done' &&
+        task.taskId === task.parentToolUseId
+      ) {
+        blocks.push({ type: 'tool-result', callId: task.taskId, output: task.summary })
+      }
       continue
     }
     if (waiting.length > 0) {

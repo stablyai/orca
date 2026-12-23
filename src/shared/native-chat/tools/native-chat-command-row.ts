@@ -1,6 +1,6 @@
 // The words a command's row says on every screen: what the agent said it was for, else what it runs.
 import { ellipsizeCodeUnits, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { LEADING_CD } from './native-chat-tidy-command'
+import { LEADING_CD, PLAIN_ASSIGNMENT_LINE } from './native-chat-tidy-command'
 import {
   nativeChatCommandDescription,
   nativeChatFullCommand,
@@ -41,7 +41,10 @@ function firstRealLine(script: string): string {
   let text = whole
   for (;;) {
     const cd = LEADING_CD.exec(text)?.[0]
-    const skipped = cd && !RUNS_CODE.test(cd) ? cd : SETUP_LINE.exec(text)?.[0]
+    const skipped =
+      cd && !RUNS_CODE.test(cd)
+        ? cd
+        : (SETUP_LINE.exec(text) ?? PLAIN_ASSIGNMENT_LINE.exec(text))?.[0]
     if (!skipped) {
       break
     }

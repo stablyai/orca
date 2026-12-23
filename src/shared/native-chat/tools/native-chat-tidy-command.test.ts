@@ -13,6 +13,9 @@ describe('nativeChatTidyCommand', () => {
       nativeChatTidyCommand('R=/a/b; end=$(( $(date +%s) + 600 )); while [ 1 ]; do sleep 30; done')
     ).toBe('while [ 1 ]; do sleep 30; done')
     expect(nativeChatTidyCommand('FOO="a b" BAR=1 node x.js')).toBe('node x.js')
+    expect(nativeChatTidyCommand('REPO=$PWD\r\ngit -C "$REPO" log -1 --oneline')).toBe(
+      'git -C "$REPO" log -1 --oneline'
+    )
     expect(nativeChatTidyCommand('\n\ngit log --oneline -5\ngit status')).toBe(
       'git log --oneline -5'
     )

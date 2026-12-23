@@ -18,6 +18,10 @@ export const LEADING_CD = new RegExp(
 )
 const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
 
+// A whole setup line only. Keep substitutions, redirects and other executable syntax in view.
+export const PLAIN_ASSIGNMENT_LINE =
+  /^(?:export[ \t]+)?[A-Za-z_]\w*=(?:[\w./:$@%+~-]*|"[\w./:$@%+~ -]*"|'[^'\r\n]*')[ \t]*\r?\n\s*/
+
 /** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,
  *  with any `;` or `&&` after it; unchanged when it doesn't start with one. */
 function withoutLeadingAssignment(text: string): string {
@@ -52,7 +56,12 @@ const NO_COMMAND_WORD = /^(?:[…&;|\s]*(?:#.*)?)?$/
 
 /** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
 export function nativeChatTidyCommand(command: string): string {
-  const firstLine = (command.split('\n').find((line) => line.trim().length > 0) ?? command).trim()
+  let script = command.trim()
+  for (let previous = ''; previous !== script;) {
+    previous = script
+    script = script.replace(PLAIN_ASSIGNMENT_LINE, '')
+  }
+  const firstLine = script.split('\n', 1)[0]!.trim()
   let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text

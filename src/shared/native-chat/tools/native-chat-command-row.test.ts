@@ -54,6 +54,8 @@ describe('nativeChatCommandRow', () => {
   it.each([
     ['cd /tmp/demo\necho start\nrm -rf build', 'echo start …'],
     ['# check status\r\ngit status', 'git status'],
+    ['REPO=$PWD\ngit -C "$REPO" status --short', 'git -C "$REPO" status --short'],
+    ['REPO=$PWD\nTOKEN=$(get-token)\ngit fetch', 'TOKEN=$(get-token) …'],
     ['set -euo pipefail\ncd "/a b"\nrm -rf x', 'rm -rf x'],
     ["cat <<'EOF'\nbody\nEOF", "cat <<'EOF' …"],
     ['cd /repo && \\\n  pnpm build \\\r\n  --filter web', 'pnpm build --filter web'],
