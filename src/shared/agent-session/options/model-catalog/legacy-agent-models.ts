@@ -103,15 +103,16 @@ function classifyClaudeModels(models: readonly ListedModel[]): (model: ListedMod
     const alias = CLAUDE_ALIAS_ID.exec(model.id)
     const family = alias ? `${alias[1]}${alias[2] ?? ''}` : null
     const resolved = model.resolvedModel
+    const own = versions.get(model.id)
+    if (own && (!resolved || resolved === model.id || model.id === `${resolved}[1m]`)) {
+      const newest = newestInFamily.get(own.family) ?? []
+      return compareVersions(newest, own.version) > 0 ? 'legacy' : null
+    }
     if (resolved && resolved !== model.id) {
       if (!selfResolved.has(resolved)) {
         return null
       }
       return family && claudeVersionedFamily(resolved) === family ? 'hidden' : 'legacy'
-    }
-    const own = versions.get(model.id)
-    if (own && compareVersions(newestInFamily.get(own.family) ?? [], own.version) > 0) {
-      return 'legacy'
     }
     return family && newestInFamily.has(family) ? 'legacy' : null
   }
@@ -239,14 +240,12 @@ export function modelPickerSections<T extends PickerModelInput>({
   if (searching) {
     return { rows: [...currentRows, ...legacyRows], legacy: null }
   }
-  if (legacyRows.length > 1) {
-    const family = (row: T) => claudeVersionedFamily(pickerModelId(row))
-    if (legacyRows.some(family)) {
-      const groups = groupedBy(legacyRows, family)
-      const order = new Set([...currentRows.map(family).filter(Boolean), ...groups.keys()])
-      const rows = [...order].flatMap((key) => groups.get(key) ?? [])
-      return { rows: currentRows, legacy: { rows, count: legacyCount } }
-    }
+  const family = (row: T) => claudeVersionedFamily(pickerModelId(row))
+  if (legacyRows.length > 1 && legacyRows.some(family)) {
+    const groups = groupedBy(legacyRows, family)
+    const order = new Set([...currentRows.map(family).filter(Boolean), ...groups.keys()])
+    const rows = [...order].flatMap((key) => groups.get(key) ?? [])
+    return { rows: currentRows, legacy: { rows, count: legacyCount } }
   }
   return {
     rows: currentRows,
