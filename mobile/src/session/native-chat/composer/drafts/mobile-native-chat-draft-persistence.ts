@@ -4,10 +4,6 @@ import {
   workspaceScopedKey
 } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
-import {
-  DEVICE_STORE_MAX_VALUE_LENGTH,
-  encodeDeviceStoreValue
-} from '../../../../device-store/device-store-value-codec'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import {
   fitSavedDrafts,
@@ -17,6 +13,7 @@ import {
 } from './mobile-native-chat-saved-drafts'
 import {
   deviceStoreDraftBackend,
+  fitsDeviceStore,
   durableDraftRow,
   durableDraftRowKey,
   type DurableDraftRow,
@@ -92,6 +89,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
   }
   const row = deviceStoreDraftBackend(store, workspace.row.key)
   return {
+    orderedWrites: true,
     read: async () => {
       const [stored, legacy] = await Promise.all([
         row.read(),
@@ -107,14 +105,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       }
       return { ok: true, value }
     },
-    write: (value) =>
-      row.write(
-        fitSavedDrafts(
-          value,
-          (fitted) => fitted,
-          (fitted) => encodeDeviceStoreValue(fitted).length <= DEVICE_STORE_MAX_VALUE_LENGTH
-        )
-      )
+    write: (value) => row.write(fitSavedDrafts(value, (fitted) => fitted, fitsDeviceStore))
   }
 }
 

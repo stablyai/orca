@@ -116,7 +116,7 @@ function createStoreLane(client: Pick<BridgeRpcClient, 'callNativeVerb' | 'nativ
         })
     }
     // Other calls free room without telling the store, so a lane blocked by them looks again shortly.
-    if (waiting.length > 0 && inFlight === 0) {
+    if (waiting.length > 0 && inFlight < STORE_CALLS_IN_FLIGHT) {
       retry ??= setTimeout(() => {
         retry = null
         drain()

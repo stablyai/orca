@@ -1,3 +1,4 @@
+import { onPageAppInactive } from '../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import {
   readPageDeviceStore,
   type PageDeviceStore
@@ -13,6 +14,8 @@ const SAVE_DEBOUNCE_MS = 250
 
 /** Where a row lives. A failed read leaves the row unloaded; a write answers whether it stuck. */
 export type DurableDraftRowBackend = {
+  // Only stores that apply writes in call order can start another before the first reply.
+  orderedWrites?: true
   read: () => Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }>
   write: (value: unknown) => Promise<boolean>
 }
@@ -46,6 +49,7 @@ type Row = {
   written: string | undefined
   // The last write didn't land, so the store may still hold what it was replacing.
   writeFailed: boolean
+  writeVersion: number
   timer: ReturnType<typeof setTimeout> | null
   // A write is queued and not started; it snapshots when it runs, so a second would add nothing.
   writeQueued: boolean
@@ -60,15 +64,19 @@ type Row = {
 }
 
 const rows = new Map<string, Row>()
+// Leave most of the store's 16 slots for normal saves even if the shell loses every early reply.
+const MAX_EARLY_SAVES = 4
+const earlySaves = new Set<Row>()
 
 // One retry per row at most this often, however many hooks open it or saves land.
 const READ_RETRY_MS = 10_000
 
+// At most 3 UTF-8 bytes per code unit, gzip barely grows any input, base64 adds a third.
+const fitsUnencoded = (json: string) => json.length * 4 + 1024 <= DEVICE_STORE_MAX_VALUE_LENGTH
+
 /** A value past the store's cap is refused and would leave an older value behind, so owners keep none instead. */
 export function fitsDeviceStore(value: unknown): boolean {
-  const json = JSON.stringify(value)
-  // At most 3 UTF-8 bytes per code unit, gzip barely grows any input, base64 adds a third: most values skip the encode.
-  if (json.length * 4 + 1024 <= DEVICE_STORE_MAX_VALUE_LENGTH) {
+  if (fitsUnencoded(JSON.stringify(value))) {
     return true
   }
   return encodeDeviceStoreValue(value).length <= DEVICE_STORE_MAX_VALUE_LENGTH
@@ -212,8 +220,10 @@ async function load(row: Row, ignoreRetryWait = false): Promise<void> {
   }
 }
 
-async function write(row: Row, hiding: boolean): Promise<void> {
-  await load(row, hiding)
+async function write(row: Row, hiding: boolean, early = false): Promise<void> {
+  if (!early) {
+    await load(row, hiding)
+  }
   if (row.state !== 'loaded' || !row.backend) {
     // Still unread: save again once a read may be retried, so the text doesn't stay only in memory.
     row.timer ??= setTimeout(() => flush(row), Math.max(0, row.retryReadAt - Date.now()))
@@ -221,12 +231,14 @@ async function write(row: Row, hiding: boolean): Promise<void> {
   }
   const value = row.owner.snapshot() ?? null
   const serialized = JSON.stringify(value)
-  if (serialized === row.written) {
+  // Leave expensive retries of oversized drafts to the regular save.
+  if (serialized === row.written || (early && !fitsUnencoded(serialized))) {
     return
   }
   row.written = undefined
   row.writeFailed = true
-  if (await row.backend.write(value)) {
+  const version = ++row.writeVersion
+  if ((await row.backend.write(value)) && row.writeVersion === version) {
     row.written = serialized
     row.writeFailed = false
   }
@@ -252,14 +264,23 @@ function flush(row: Row, hiding = false): void {
 }
 
 // The app going to the background may be the last chance before it is killed, so pending or failed saves run then.
-function flushPendingOnHide(): void {
-  if (document.visibilityState !== 'hidden') {
+function flushPendingDrafts(inactive = false): void {
+  if (!inactive && document.visibilityState !== 'hidden') {
     return
   }
   for (const row of rows.values()) {
     if (row.timer !== null || row.writeFailed) {
-      // Possibly the last chance before a kill, so a read waiting to be retried is tried now.
-      flush(row, true)
+      if (!inactive) {
+        flush(row, true)
+      } else if (row.backend?.orderedWrites && !row.steps && !earlySaves.has(row)) {
+        if (earlySaves.size >= MAX_EARLY_SAVES) {
+          return
+        }
+        // iOS may suspend before hide. A lost reply must not block the scheduled save or next edit.
+        earlySaves.add(row)
+        const done = () => earlySaves.delete(row)
+        void write(row, false, true).then(done, done)
+      }
     }
   }
 }
@@ -274,7 +295,8 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
   }
   if (!flushOnHideInstalled && typeof document !== 'undefined') {
     flushOnHideInstalled = true
-    document.addEventListener('visibilitychange', flushPendingOnHide)
+    onPageAppInactive(() => flushPendingDrafts(true))
+    document.addEventListener('visibilitychange', () => flushPendingDrafts())
   }
   const row: Row = {
     owner,
@@ -284,6 +306,7 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     retryReadAt: 0,
     written: undefined,
     writeFailed: false,
+    writeVersion: 0,
     timer: null,
     writeQueued: false,
     hidingQueued: false,
