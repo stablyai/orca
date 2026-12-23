@@ -34,7 +34,7 @@ export function MobileBotChatOlderRunsFold({
         style={({ pressed }) => [styles.runsLine, pressed && pressedStyle]}
         hitSlop={{ bottom: 4 }}
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         accessibilityLabel={unread ? `${label}, ${t('bots.chats.unread', 'Unread')}` : label}
         onPress={() => onOpen(!open)}
       >
@@ -54,6 +54,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.xs,
     minHeight: 36,
+    marginTop: -spacing.sm,
     paddingLeft: LIST_LEADING_INSET,
     paddingRight: LIST_ROW_PADDING
   },

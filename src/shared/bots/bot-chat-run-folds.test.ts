@@ -77,7 +77,7 @@ describe('folded automation runs', () => {
 
   it('folds nothing from a host that does not say which runs may fold', () => {
     const { chats } = BotChatTreeReadSchema.parse({
-      chats: [chat('a3'), chat('a2'), chat('a1', { foldableRunOf: 7 as never })],
+      chats: [chat('a3'), chat('a2'), { ...chat('a1'), foldableRunOf: 7 }],
       workspaceChats: {}
     })
     expect(shown(chats)).toEqual([['a3'], ['a2'], ['a1']])
