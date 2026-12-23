@@ -110,8 +110,12 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
         : statusLine.label
 
   const [sideRail, padAvailable] = [useShellSideRail(), useDirectionPadAvailable()]
+  // On the Duo's rail layout the chat composer also drops to the bottom edge.
   const dockBottomInset =
-    sessionCommandDockShown(scope) && (sideRail || padAvailable) ? 0 : insets.bottom
+    (sessionCommandDockShown(scope) && (sideRail || padAvailable)) ||
+    (sideRail && scope.showNativeChat)
+      ? 0
+      : insets.bottom
   return {
     presentedConnState,
     hostRequestStalled,
