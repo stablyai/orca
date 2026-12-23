@@ -19,12 +19,10 @@ import {
 import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
 import { defineStreamingMethod } from '../../core'
 
-// Desktop and phone tunnels share one process-wide outbound memory budget.
-export const BROWSER_NETWORK_TUNNEL_OUTBOUND_MEMORY =
-  new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
+const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
 
 export function createBrowserNetworkTunnelMethods(
-  memoryBudgets: BrowserNetworkTunnelOutboundMemoryBudgetRegistry = BROWSER_NETWORK_TUNNEL_OUTBOUND_MEMORY,
+  memoryBudgets: BrowserNetworkTunnelOutboundMemoryBudgetRegistry = outboundMemoryBudgets,
   resolveExecutionRoute: BrowserNetworkExecutionRouteResolver = resolveBrowserNetworkExecutionRoute
 ) {
   return [

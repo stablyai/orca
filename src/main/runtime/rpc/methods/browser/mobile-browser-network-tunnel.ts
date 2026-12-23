@@ -7,7 +7,7 @@ import type {
 import { resolveBrowserNetworkExecutionRoute } from '../../../../browser/network/execution-routes/browser-network-execution-route-dispatch'
 import { guardRemoteBrowserNetworkConnect } from '../../../../browser/network/execution-routes/browser-network-execution-route'
 import { browserNetworkExecutionHostStorageIdentity } from '../../../../browser/routing/identity/browser-execution-host-storage-identity'
-import type { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../../../../browser/network/tunnels/browser-network-tunnel-outbound-memory-budget'
+import { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../../../../browser/network/tunnels/browser-network-tunnel-outbound-memory-budget'
 import { BrowserNetworkTunnelSession } from '../../../../browser/network/tunnels/browser-network-tunnel-session'
 import { randomUUID } from 'node:crypto'
 import {
@@ -17,10 +17,13 @@ import {
   MobileBrowserTunnelUnsubscribeParams
 } from '../../../../../shared/browser/network/tunnels/mobile-browser-tunnel-protocol'
 import { defineMethod, defineStreamingMethod } from '../../core'
-import { BROWSER_NETWORK_TUNNEL_OUTBOUND_MEMORY } from './browser-network-tunnel'
 
 // The phone already keeps each paired host apart, so the host part of a WSL identity can be a constant.
 const PHONE_STORAGE_AUTHORITY = 'phone-paired-host'
+// Phones have their own budget, so they can never use up what the desktop's tunnels need.
+const PHONE_TUNNEL_OUTBOUND_MEMORY = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry({
+  processMaxBytes: 64 * 1024 * 1024
+})
 const MAX_TUNNEL_GENERATION = 0xffff_ffff
 let lastTunnelGeneration = 0
 
@@ -33,7 +36,7 @@ function nextTunnelGeneration(): number {
 /** A phone's own web view reaches the workspace's network through this tunnel, so pages see this host's address and sign-ins.
  *  Workspace permission already runs host-user commands, so the tunnel grants nothing a terminal could not; it keeps browser port rules. */
 export function createMobileBrowserTunnelMethods(
-  memoryBudgets: BrowserNetworkTunnelOutboundMemoryBudgetRegistry = BROWSER_NETWORK_TUNNEL_OUTBOUND_MEMORY,
+  memoryBudgets: BrowserNetworkTunnelOutboundMemoryBudgetRegistry = PHONE_TUNNEL_OUTBOUND_MEMORY,
   resolveExecutionRoute: BrowserNetworkExecutionRouteResolver = resolveBrowserNetworkExecutionRoute
 ) {
   return [
