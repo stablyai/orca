@@ -10,6 +10,8 @@ const TARGET_QUEUE_MS = 750
 // A path's floor round trip can rise (e.g. a cell handover), so it is measured again this often.
 const ROUND_TRIP_EPOCH_MS = 10_000
 const MIN_EPOCH_RECEIPTS = 6
+// Long enough that a full link rarely pays for another try, short enough that a wrong verdict passes.
+const OWN_QUEUE_MEMORY_MS = 120_000
 // Resending a lost packet delays receipts without the link being slower, so the best recent rate counts.
 const RATE_SAMPLES = 8
 // A phone's own upload can hold its receipts back for a minute, and its liveness checks need to hear something meanwhile.
@@ -27,13 +29,28 @@ type SentPart = {
   deliveredSentAt: number
 }
 
+/** A longer round trip on trial, and what came before it. */
+type RoundTripRaise = {
+  fromMs: number
+  fromLowestMs: number
+  fromReceiptMs: number
+  /** When the larger window was first full, and how long receipts took for parts sent since. */
+  filledAt: number | null
+  receiptsMs: number[]
+}
+
+function quantile(values: number[], share: number): number {
+  return values.toSorted((a, b) => a - b)[Math.floor(values.length * share)]!
+}
+
 function newEpoch(startedAt: number): {
   startedAt: number
   lowestMs: number
+  receiptsMs: number[]
   /** Time between receipts for each byte between them. */
   msPerByte: number[]
 } {
-  return { startedAt, lowestMs: Number.POSITIVE_INFINITY, msPerByte: [] }
+  return { startedAt, lowestMs: Number.POSITIVE_INFINITY, receiptsMs: [], msPerByte: [] }
 }
 
 /**
@@ -51,6 +68,9 @@ export class MobileE2EEDeliveryWindow {
   private readonly recentRates: number[] = []
   private lowestMs = Number.POSITIVE_INFINITY
   private epoch = newEpoch(0)
+  private raise: RoundTripRaise | null = null
+  /** The late receipts a failed raise showed to be our own queue. */
+  private ownQueue = { lowestMs: 0, until: 0 }
   private lastReceiptAt = 0
   private lastElapsedMs = 0
 
@@ -94,11 +114,14 @@ export class MobileE2EEDeliveryWindow {
 
   noteSent(bytes: number): void {
     this.sentBytes += bytes
+    if (this.raise && this.raise.filledAt === null && this.isFull()) {
+      this.raise.filledAt = this.now()
+    }
   }
 
   /** The receipt number the part of this many bytes must carry. */
   sendWithReceipt(bytes: number): number {
-    this.sentBytes += bytes
+    this.noteSent(bytes)
     this.lastReceipt = (this.lastReceipt + 1) >>> 0
     const sentAt = this.now()
     this.awaiting.push({
@@ -135,6 +158,9 @@ export class MobileE2EEDeliveryWindow {
       // So late behind so much shows a large queue on a link that collapsed, not a longer path.
       this.epoch = newEpoch(now)
     }
+    if (this.raise && this.raise.filledAt !== null && part.sentAt > this.raise.filledAt) {
+      this.raise.receiptsMs.push(elapsedMs)
+    }
     this.noteRoundTrip(elapsedMs, now)
     // Parts held back by one resent packet land together; the time they took to send bounds that burst.
     const intervalMs = Math.max(elapsedMs, part.sentAt - part.deliveredSentAt)
@@ -143,6 +169,7 @@ export class MobileE2EEDeliveryWindow {
 
   private noteRoundTrip(elapsedMs: number, now: number): void {
     this.epoch.lowestMs = Math.min(this.epoch.lowestMs, elapsedMs)
+    this.epoch.receiptsMs.push(elapsedMs)
     this.lowestMs = Math.min(this.lowestMs, elapsedMs)
     if (this.roundTripMs === null || elapsedMs <= this.roundTripMs) {
       this.roundTripMs = elapsedMs
@@ -151,13 +178,30 @@ export class MobileE2EEDeliveryWindow {
       this.epoch.msPerByte.length < MIN_EPOCH_RECEIPTS
     ) {
       return
+    } else if (this.raise && this.raise.receiptsMs.length < MIN_EPOCH_RECEIPTS) {
+      // Too little was sent to fill the larger window, so it proved nothing yet.
+    } else if (this.raise && this.onlyGrewQueue(this.raise)) {
+      this.ownQueue = { lowestMs: this.epoch.lowestMs, until: now + OWN_QUEUE_MEMORY_MS }
+      this.roundTripMs = this.raise.fromMs
+      this.lowestMs = this.raise.fromLowestMs
+      this.raise = null
     } else if (this.epoch.lowestMs > this.roundTripMs + TARGET_QUEUE_MS) {
       // Every receipt was late: the path got longer, or the link is too slow for even the smallest window.
       const pathMs = this.epoch.lowestMs - Math.max(TARGET_QUEUE_MS / 2, this.smallestQueueMs())
-      if (pathMs > this.roundTripMs) {
+      const knownQueueMs = now < this.ownQueue.until ? this.ownQueue.lowestMs : 0
+      this.raise = null
+      if (pathMs > this.roundTripMs && this.epoch.lowestMs > knownQueueMs * 1.25) {
+        this.raise = {
+          fromMs: this.roundTripMs,
+          fromLowestMs: this.lowestMs,
+          fromReceiptMs: quantile(this.epoch.receiptsMs, 0.5),
+          filledAt: null,
+          receiptsMs: []
+        }
         this.roundTripMs = this.lowestMs = pathMs
       }
     } else {
+      this.raise = null
       // Every busy sample includes our own queue. Take off a little more than we aim for, or an
       // estimate once too high would keep the queue that confirms it.
       this.roundTripMs = Math.max(this.lowestMs, this.epoch.lowestMs - TARGET_QUEUE_MS * 1.5)
@@ -166,12 +210,20 @@ export class MobileE2EEDeliveryWindow {
   }
 
   /**
+   * Whether receipts got later by about as much as the raise added, as they do on a link already full.
+   * A longer path worth the raise had room for most of it.
+   */
+  private onlyGrewQueue(raise: RoundTripRaise): boolean {
+    const addedMs = this.roundTripMs! - raise.fromMs
+    return quantile(raise.receiptsMs, 0.5) - raise.fromReceiptMs > addedMs * 0.75
+  }
+
+  /**
    * How long the link takes over the smallest window: a wait we cause however long the path is. Skips
    * the closest receipts, as parts held back by a resent packet land together.
    */
   private smallestQueueMs(): number {
-    const spacings = this.epoch.msPerByte.toSorted((a, b) => a - b)
-    return MIN_WINDOW_BYTES * spacings[Math.floor(spacings.length * 0.3)]!
+    return MIN_WINDOW_BYTES * quantile(this.epoch.msPerByte, 0.3)
   }
 
   private resize(bytesPerMs: number, elapsedMs: number): void {

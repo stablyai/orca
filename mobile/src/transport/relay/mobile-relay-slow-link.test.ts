@@ -8,6 +8,9 @@ import { E2EEChannel } from '@orca/test-host/main/runtime/rpc/mobile/e2ee/e2ee-c
 import { connectMobileRelayRpcSession } from '@orca/test-mobile/transport/relay/mobile-relay-rpc-session'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+// Simulated minutes take real seconds of encryption, more on a loaded machine.
+vi.setConfig({ testTimeout: 60_000 })
+
 const RELAY_HOST_ID = 'AbCdEf0123_-xyZ9'
 const PACKET_BYTES = 1400
 // Text on the wire is base64 of incompressible bytes, so compression can't change what a reply weighs.
@@ -350,6 +353,41 @@ it('fills a link again after its round trip rises from 60 to 800 ms', async () =
   const sentBefore = link.wire.downBytes
   await vi.advanceTimersByTimeAsync(20_000)
   expect(link.wire.downBytes - sentBefore).toBeGreaterThan(0.9 * 20 * 200_000)
+})
+
+it('fills a longer path after short bursts that never could', async () => {
+  const options = { bytesPerSecond: 200_000, roundTripMs: 100 }
+  const link = await connect(options)
+  readWindows(link, 60).catch(() => {})
+  await vi.advanceTimersByTimeAsync(40_000)
+  options.roundTripMs = 2_000
+  for (let burst = 0; burst < 6; burst++) {
+    readWindows(link, 7).catch(() => {})
+    await vi.advanceTimersByTimeAsync(34_000)
+  }
+  readWindows(link, 1_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(40_000)
+  const sentBefore = link.wire.downBytes
+  await vi.advanceTimersByTimeAsync(20_000)
+  // The simulated link itself carries about 88 KB/s at this delay.
+  expect(link.wire.downBytes - sentBefore).toBeGreaterThan(20 * 70_000)
+})
+
+it('still answers promptly after ten minutes of ordinary replies filling the link', async () => {
+  const link = await connect({ bytesPerSecond: 100_000, roundTripMs: 300, loss: 0.0005, seed: 9 })
+  const keepAsking = async (): Promise<void> => {
+    for (;;) {
+      await link.session.sendRequest('worktree.ps', { bytes: 45_000 }, NO_TIMEOUT)
+    }
+  }
+  // Enough waiting to keep the link full, too little to outgrow pacing.
+  for (let reader = 0; reader < 16; reader++) {
+    keepAsking().catch(() => {})
+  }
+  await vi.advanceTimersByTimeAsync(600_000)
+  const waited = waitFor(link, 'status.get')
+  await vi.advanceTimersByTimeAsync(60_000)
+  await expect(waited).resolves.toBeLessThan(3_000)
 })
 
 it('still answers within 6 s after ten minutes of downloading at 1.2 KB/s', async () => {
