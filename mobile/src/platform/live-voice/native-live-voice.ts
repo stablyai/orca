@@ -39,7 +39,8 @@ declare class OrcaLiveVoiceModule extends NativeModule<{
     ack: number,
     keepClear: number
   ): Promise<NativePreviewState>
-  closePreview(callId: string): Promise<void>
+  /** Older app shells return nothing. */
+  closePreview(callId: string): Promise<NativePreviewState | undefined>
   captureFrame(callId: string, cancel: string, capture: string, mic: string): Promise<string>
   cameraSettings(): Promise<void>
   prepare(callId: string): Promise<string | null>
@@ -198,7 +199,7 @@ export function createNativeLiveVoiceServer(active: boolean, dictationBusy: () =
             params.keepClear
           )
         } else {
-          await nativeVoice.closePreview(call.id)
+          preview = (await nativeVoice.closePreview(call.id)) ?? preview
         }
         return { ...call.result, preview }
       }

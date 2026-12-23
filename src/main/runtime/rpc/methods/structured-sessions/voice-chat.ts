@@ -88,13 +88,16 @@ export async function openVoiceChat(ctx: RpcContext, selected: string): Promise<
       }
       return live.sessionId
     }
-    const created = bot
-      ? await startBotSession(ctx.runtime, botOnAgent(bot, 'codex'), {
+    // Linked first: a start cut short here is picked up by the next one, not left as a stray chat.
+    const created = randomUUID()
+    await linkVoiceChat(chatId, created)
+    await (bot
+      ? startBotSession(ctx.runtime, botOnAgent(bot, 'codex'), {
+          sessionId: created,
           actsFor: { actsFor: [...OWNER_ACTS_FOR] },
           userConversationName: 'Voice'
         })
-      : await createBeside(ctx, workspaceId)
-    await linkVoiceChat(chatId, created)
+      : createBeside(ctx, workspaceId, created))
     return created
   }
   const pending = opening.get(chatId) ?? linked().finally(() => opening.delete(chatId))
@@ -104,8 +107,11 @@ export async function openVoiceChat(ctx: RpcContext, selected: string): Promise<
   return { host, sessionId, origin }
 }
 
-async function createBeside(ctx: RpcContext, workspaceId: string): Promise<string> {
-  const sessionId = randomUUID()
+async function createBeside(
+  ctx: RpcContext,
+  workspaceId: string,
+  sessionId: string
+): Promise<void> {
   const created = await createStructuredAgentSessionForWorktreeLazily({
     runtime: ctx.runtime,
     ensureHost: () => requireInstalledStructuredHost(ctx),
@@ -126,5 +132,4 @@ async function createBeside(ctx: RpcContext, workspaceId: string): Promise<strin
   if (!created.ok) {
     throw new Error(created.refusal.message)
   }
-  return sessionId
 }

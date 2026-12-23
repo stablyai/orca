@@ -15,7 +15,7 @@ export function voiceChatTurns(ctx: RpcContext, { host, sessionId }: VoiceChat) 
   const caller = structuredCallerFor(ctx)
   let shown: { turnItemId: string; id: string } | undefined
 
-  async function sendPhoto(jpeg: string): Promise<boolean> {
+  async function sendPhoto(jpeg: string, cancelled: AbortSignal): Promise<boolean> {
     const store = getAgentSessionAttachmentStore()
     if (!store) {
       return false
@@ -30,6 +30,9 @@ export function voiceChatTurns(ctx: RpcContext, { host, sessionId }: VoiceChat) 
     })
     await store.appendBytes({ callerKey, uploadId }, 0, content)
     const { path } = await store.commitUpload({ callerKey, uploadId })
+    if (cancelled.aborted) {
+      return false
+    }
     const sent = await sendStructuredAgentSessionForClient(
       structuredAgentSessionMessageSendMutation({
         sessionId,

@@ -9,6 +9,7 @@ public final class OrcaLiveVoiceModule: Module {
   private var previewRequest = 0
   private var previewError: String?
   private var snapCount = 0
+  private var unsent: (seq: Int, jpeg: String)?
   private var callId: String?
   private var call: LiveVoicePeer?
   private var backgroundObserver: NSObjectProtocol?
@@ -71,6 +72,7 @@ public final class OrcaLiveVoiceModule: Module {
       else { return promise.resolve(["open": false]) }
       if self.preview != nil { return promise.resolve(["open": true]) }
       self.previewError = nil
+      self.unsent = nil
       self.previewRequest += 1
       let request = self.previewRequest
       AVCaptureDevice.requestAccess(for: .video) { granted in
@@ -93,8 +95,9 @@ public final class OrcaLiveVoiceModule: Module {
             module.snapCount += 1
             return module.snapCount
           }
-          preview.onClose = { [weak module = self] error in
+          preview.onClose = { [weak module = self] error, unsent in
             module?.preview = nil
+            module?.unsent = unsent
             module?.previewError = error
           }
           window.addSubview(preview)
@@ -108,17 +111,18 @@ public final class OrcaLiveVoiceModule: Module {
     AsyncFunction("syncPreview") {
       (id: String, status: String, canSnap: Bool, ack: Int, keepClear: Double) -> [String: Any] in
       guard self.callId == id, let preview = self.preview else {
-        if let error = self.previewError { return ["open": false, "error": error] }
-        return ["open": false]
+        return self.closedPreview()
       }
       preview.sync(status: status, canSnap: canSnap, ack: ack, keepClear: CGFloat(keepClear))
       guard let snap = preview.snap else { return ["open": true] }
       return ["open": true, "snap": ["seq": snap.seq, "jpeg": snap.jpeg]]
     }.runOnQueue(.main)
 
-    AsyncFunction("closePreview") { (id: String) in
-      guard self.callId == id else { return }
+    AsyncFunction("closePreview") { (id: String) -> [String: Any] in
+      guard self.callId == id else { return ["open": false] }
+      if let snap = self.preview?.snap { self.unsent = snap }
       self.closePreview()
+      return self.closedPreview()
     }.runOnQueue(.main)
 
     AsyncFunction("cameraSettings") {
@@ -178,6 +182,15 @@ public final class OrcaLiveVoiceModule: Module {
     if state != "live" { stop(id) }
   }
 
+  // A photo taken just before the preview closed is still handed over, once.
+  private func closedPreview() -> [String: Any] {
+    var state: [String: Any] = ["open": false]
+    if let error = previewError { state["error"] = error }
+    if let snap = unsent { state["snap"] = ["seq": snap.seq, "jpeg": snap.jpeg] }
+    unsent = nil
+    return state
+  }
+
   private func closePreview() {
     previewRequest += 1
     preview?.stop()
@@ -189,6 +202,7 @@ public final class OrcaLiveVoiceModule: Module {
     guard callId == id else { return }
     closePreview()
     snapCount = 0
+    unsent = nil
     camera?.finish("cancel")
     camera = nil
     capturing = false

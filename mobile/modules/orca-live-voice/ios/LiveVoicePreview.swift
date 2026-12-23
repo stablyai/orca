@@ -35,7 +35,7 @@ final class VoicePreview: UIView, AVCaptureVideoDataOutputSampleBufferDelegate {
 
   private(set) var snap: (seq: Int, jpeg: String)?
   var onSnap: (() -> Int)?
-  var onClose: ((_ error: String?) -> Void)?
+  var onClose: ((_ error: String?, _ unsent: (seq: Int, jpeg: String)?) -> Void)?
 
   private let session = AVCaptureSession()
   private let queue = DispatchQueue(label: "orca.voice.preview")
@@ -217,8 +217,9 @@ final class VoicePreview: UIView, AVCaptureVideoDataOutputSampleBufferDelegate {
 
   private func finish(_ error: String?) {
     let callback = onClose
+    let unsent = snap
     stop()
-    callback?(error)
+    callback?(error, unsent)
   }
 
   func place(in container: UIView) {

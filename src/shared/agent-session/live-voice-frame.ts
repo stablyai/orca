@@ -25,6 +25,7 @@ export function voiceFrames(
   let status: PhotoStatus | undefined
   let image: string | undefined
   let closed = false
+  let cancelling: Promise<void> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let phase: FrameView['phase'] = 'idle'
   function show(next: FrameView['phase']) {
@@ -47,7 +48,11 @@ export function voiceFrames(
     const token = active
     reset()
     if (token) {
-      void request({ action: 'cancelFrame', token }).catch(() => {})
+      // The host may already have used the token up, so its reply carries the next one.
+      cancelling = request({ action: 'cancelFrame', token }).then(
+        ({ photo }) => observe(photo),
+        () => {}
+      )
       show('stopped')
       later(5000)
     }
@@ -79,6 +84,7 @@ export function voiceFrames(
       reset()
     },
     async share(jpeg: string) {
+      await cancelling
       if (closed || active || !status || jpeg.length > 512000 || !jpeg.startsWith('/9j/')) {
         return
       }

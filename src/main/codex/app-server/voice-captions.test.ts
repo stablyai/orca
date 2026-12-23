@@ -24,4 +24,5 @@ test('tidying speech fixes transcription gaps and leaves file names alone', () =
   expect(tidySpeech('Open .env and notes.txt, then README.md')).toBe(
     'Open .env and notes.txt, then README.md'
   )
+  expect(tidySpeech('Open .DS_Store or use .NET')).toBe('Open .DS_Store or use .NET')
 })

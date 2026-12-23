@@ -62,3 +62,24 @@ test('a photo is sent once without a question, and only a refused one can be ret
   await vi.waitFor(() => expect(photo.status.phase).toBe('failed'))
   expect(sent).toEqual([jpeg(), jpeg(16)])
 })
+
+test('a photo cancelled while it uploads is never sent to the chat', async () => {
+  const uploaded = Promise.withResolvers<void>()
+  const delivered: string[] = []
+  const settled = vi.fn()
+  const photo = new LiveVoicePhoto(async (image, cancelled) => {
+    await uploaded.promise
+    if (!cancelled.aborted) {
+      delivered.push(image)
+    }
+    settled()
+    return !cancelled.aborted
+  })
+  const { token } = photo.status
+  photo.share(token, jpeg())
+  photo.cancel(token)
+  uploaded.resolve()
+  await vi.waitFor(() => expect(settled).toHaveBeenCalled())
+  expect(delivered).toEqual([])
+  expect(photo.status).toMatchObject({ id: token, phase: 'stopped' })
+})

@@ -83,6 +83,31 @@ test('only the owning person, chat and current call can read captions or stop me
   expect(await rpc.dispatch(message('poll'), owner)).toMatchObject({ ok: false })
 })
 
+test('stopping a call that is still opening settles its start and never wakes the chat', async () => {
+  setup()
+  const opening = Promise.withResolvers<voiceChat.VoiceChat>()
+  vi.mocked(voiceChat.openVoiceChat).mockReturnValue(opening.promise)
+  const rpc = dispatcher({}, [liveVoiceMethod])
+  const owner = { ...STRUCTURED_MOBILE_CLIENT, pairedDeviceId: 'phone-a' }
+  const ids = { sessionId: SESSION, callId: '7d4c1c2e-6f7e-4f0e-9d6c-0f2f3f8f7a11' }
+  const started = rpc.dispatch(
+    request('agentSession.voiceConversation', {
+      ...ids,
+      action: 'start',
+      sdp: 'v=0\r\nm=audio 9 RTP/AVP 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'
+    }),
+    owner
+  )
+  await vi.waitFor(() => expect(voiceChat.openVoiceChat).toHaveBeenCalled())
+  await rpc.dispatch(request('agentSession.voiceConversation', { ...ids, action: 'stop' }), owner)
+  expect(await started).toMatchObject({ ok: false })
+  const wake = vi.fn(async () => ({ ok: true }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `wake` could be reached.
+  opening.resolve({ host: { wake }, sessionId: 'voice' } as unknown as voiceChat.VoiceChat)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(wake).not.toHaveBeenCalled()
+})
+
 test('a photo capability is single-use and scoped to the paired phone, chat and call', async () => {
   setup()
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-frame-test-'))

@@ -24,6 +24,7 @@ export function VoiceCameraPreview({
 }) {
   const t = useTranslate()
   const panel = useRef<HTMLDivElement>(null)
+  const snap = useRef<HTMLButtonElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
@@ -32,6 +33,17 @@ export function VoiceCameraPreview({
   const [ready, setReady] = useState(false)
   const failed = useEffectEvent(fail)
   const dismiss = useEffectEvent(close)
+
+  // The panel sits outside the popover, where Tab from its opener cannot reach.
+  useEffect(() => {
+    const opener = document.activeElement
+    snap.current?.focus()
+    return () => {
+      if (opener instanceof HTMLElement && document.activeElement === document.body) {
+        opener.focus()
+      }
+    }
+  }, [])
 
   useEffect(() => {
     let released = false
@@ -228,6 +240,7 @@ export function VoiceCameraPreview({
         </p>
         {/* aria-disabled keeps focus on the button between repeat shots. */}
         <Button
+          ref={snap}
           type="button"
           size="xs"
           className="w-full"

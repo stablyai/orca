@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
+import { renameFileWithWindowsRetryAsync } from '../../../../../shared/file-write/windows-retry-file-operations'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import { isDefinitiveAbsence } from '../../../../../shared/errors/definitive-filesystem-absence'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 
 const linksSchema = lazyZodSchema(() => z.record(z.string(), z.string()))
@@ -10,8 +12,18 @@ const file = () => join(getAppEnvironment().getPath('userData'), 'voice-chats.js
 let saving: Promise<void> = Promise.resolve()
 
 async function read(): Promise<Record<string, string>> {
+  let text: string
   try {
-    return linksSchema.parse(JSON.parse(await readFile(file(), 'utf8')))
+    text = await readFile(file(), 'utf8')
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return {}
+    }
+    // Saving over links that could not be read would lose them.
+    throw error
+  }
+  try {
+    return linksSchema.parse(JSON.parse(text))
   } catch {
     return {}
   }
@@ -30,7 +42,7 @@ async function save(chatId: string, voiceSessionId: string): Promise<void> {
       JSON.stringify({ ...(await read()), [chatId]: voiceSessionId }, null, 2),
       { mode: 0o600 }
     )
-    await rename(next, file())
+    await renameFileWithWindowsRetryAsync(next, file())
   } finally {
     await rm(next, { force: true })
   }

@@ -7,7 +7,9 @@ export class LiveVoicePhoto {
   private token: string = randomUUID()
   private last?: { id: string; phase: 'sending' | 'sent' | 'failed' | 'stopped' }
 
-  constructor(private readonly send: (jpeg: string) => Promise<boolean>) {}
+  private sending?: AbortController
+
+  constructor(private readonly send: (jpeg: string, cancelled: AbortSignal) => Promise<boolean>) {}
 
   get status(): PhotoStatus {
     return { token: this.token, ...this.last }
@@ -20,7 +22,8 @@ export class LiveVoicePhoto {
     const jpeg = checkVoicePhoto(image)
     this.token = randomUUID()
     this.last = { id: token, phase: 'sending' }
-    void this.send(jpeg)
+    this.sending = new AbortController()
+    void this.send(jpeg, this.sending.signal)
       .catch(() => false)
       .then((sent) => this.finish(token, sent ? 'sent' : 'failed'))
   }
@@ -28,6 +31,9 @@ export class LiveVoicePhoto {
   cancel(id: string) {
     if (this.token === id) {
       this.token = randomUUID()
+    }
+    if (this.last?.id === id) {
+      this.sending?.abort()
     }
     this.finish(id, 'stopped')
   }

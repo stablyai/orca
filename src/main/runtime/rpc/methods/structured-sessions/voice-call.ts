@@ -40,7 +40,9 @@ function startFailure(reason: string): string {
 
 /** One call: the client's media, on a Codex chat that does the work. */
 export class VoiceCall {
-  readonly photo = new LiveVoicePhoto(async (jpeg) => (await this.turns?.sendPhoto(jpeg)) ?? false)
+  readonly photo = new LiveVoicePhoto(
+    async (jpeg, signal) => (await this.turns?.sendPhoto(jpeg, signal)) ?? false
+  )
   chat?: VoiceChat
   private turns?: ReturnType<typeof voiceChatTurns>
   private readonly captions = new VoiceCaptions()
@@ -57,11 +59,20 @@ export class VoiceCall {
     private readonly release: () => void
   ) {}
 
-  async start(ctx: RpcContext, sdp: string): Promise<string> {
+  /** Settles with the call's answer, or as soon as it is stopped or times out. */
+  start(ctx: RpcContext, sdp: string): Promise<string> {
     // The caller may leave before this settles.
     this.answer.promise.catch(() => {})
+    void this.connect(ctx, sdp)
+    return this.answer.promise
+  }
+
+  private async connect(ctx: RpcContext, sdp: string): Promise<void> {
     try {
       const chat = await openVoiceChat(ctx, this.sessionId)
+      if (this.stopped) {
+        return
+      }
       this.chat = chat
       this.turns = voiceChatTurns(ctx, chat)
       const woken = await chat.host.wake(chat.sessionId)
@@ -94,7 +105,6 @@ export class VoiceCall {
     if (this.stopped) {
       this.voice?.stop()
     }
-    return this.answer.promise
   }
 
   async poll() {

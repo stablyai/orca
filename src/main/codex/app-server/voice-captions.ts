@@ -4,12 +4,12 @@ const MAX_TURNS = 24
 const MAX_TEXT = 2048
 
 /** Transcription can put a gap before punctuation or open mid-sentence. A dot before a lower-case
- *  word is left alone: it may be a file name. */
+ *  or all-capitals word is left alone: it may be a name like .env or .NET. */
 export function tidySpeech(text: string): string {
   return text
     .trim()
     .replace(/^(?:[,.!?]+\s+)+/, '')
-    .replace(/\s+([,.!?])(\p{Lu})/gu, '$1 $2')
+    .replace(/\s+(?!\.\p{Lu}{2})([,.!?])(\p{Lu})/gu, '$1 $2')
     .replace(/\s+([,.!?])(?=\s|$)/g, '$1')
 }
 
