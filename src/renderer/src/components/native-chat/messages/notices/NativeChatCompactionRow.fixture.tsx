@@ -64,3 +64,43 @@ function Transcript(): React.JSX.Element {
 export const transcript = defineFixture({ width: 560, render: () => <Transcript /> })
 
 export const narrow = defineFixture({ width: 360, render: () => <Transcript /> })
+
+export const details = defineFixture({
+  width: 520,
+  interact: async (frame) => {
+    for (const button of frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')) {
+      button.click()
+    }
+  },
+  render: () => (
+    <div className="native-chat-appearance space-y-4 bg-chat-pane p-4">
+      <NativeChatNoticeRow
+        block={{
+          type: 'text',
+          text: 'Context compacted',
+          presentation: 'compaction',
+          compaction: {
+            evidence: {
+              provider: 'Claude',
+              trigger: 'auto',
+              measurement: 'boundary',
+              firstKeptId: 'e084b3cf'
+            },
+            tokensBefore: 152036,
+            tokensAfter: 9812,
+            summary:
+              'The calendar uses Montréal time.\nTests cover both daylight saving transitions. Check the New Year boundary next.'
+          }
+        }}
+      />
+      <NativeChatNoticeRow
+        block={{
+          type: 'text',
+          text: 'Context compacted',
+          presentation: 'compaction',
+          compaction: { tokensBefore: 29411, evidence: { provider: 'Codex', measurement: 'usage' } }
+        }}
+      />
+    </div>
+  )
+})

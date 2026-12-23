@@ -164,6 +164,10 @@ export function createClaudeTranscriptImportPlan(input: {
         sourceObservedAt = Number.isFinite(parsedAt) && parsedAt > 0 ? parsedAt : undefined
         const boundary = isRecoverableClaudeBoundary(row)
         const mainChain = row.isSidechain !== true
+        if (mainChain && row.isCompactSummary === true) {
+          translator.handle({ type: 'message', sessionId: input.sessionId, message: frame })
+          return
+        }
         if (!envelope && !queued && !boundary) {
           if (row.type === 'system' && row.subtype === 'turn_duration') {
             if (mainChain) {

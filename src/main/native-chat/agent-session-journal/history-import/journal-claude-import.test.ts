@@ -39,6 +39,12 @@ it('imports a Claude compaction divider between the turns it separates', async (
     }),
     boundary('sidechain-boundary', true),
     boundary('b1', false),
+    row('summary', {
+      type: 'user',
+      parentUuid: 'b1',
+      isCompactSummary: true,
+      message: { role: 'user', content: 'Keep the date format.' }
+    }),
     row('u2', { type: 'user', message: { role: 'user', content: 'after' } })
   ]
   await writeFile(filePath, `${rows.map((entry) => JSON.stringify(entry)).join('\n')}\n`)
@@ -69,7 +75,11 @@ it('imports a Claude compaction divider between the turns it separates', async (
             type: 'text',
             text: 'Context compacted',
             presentation: 'compaction',
-            compaction: { tokensBefore: 120000 }
+            compaction: {
+              evidence: { provider: 'Claude', measurement: 'boundary', trigger: 'manual' },
+              tokensBefore: 120000,
+              summary: 'Keep the date format.'
+            }
           }
         ]
       }

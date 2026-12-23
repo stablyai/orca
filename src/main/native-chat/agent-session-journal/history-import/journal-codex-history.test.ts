@@ -95,6 +95,44 @@ it.each(['active', 'archive', 'compressed'] as const)(
   }
 )
 
+it('links only the plain Codex checkpoint to its following compaction', async () => {
+  const filePath = join(root, `rollout-2026-10-27T00-00-00-${CHILD}.jsonl`)
+  const marker = { type: 'event_msg', payload: { type: 'context_compacted' } }
+  const rows = [
+    { type: 'compacted', payload: { message: 'Keep the dates.', replacement_history: [] } },
+    marker,
+    {
+      type: 'compacted',
+      payload: {
+        message: '',
+        replacement_history: [{ type: 'compaction', encrypted_content: 'opaque' }]
+      }
+    },
+    marker
+  ]
+  await writeFile(filePath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+  const result = await prepareLegacyTranscriptImport(request(filePath))
+  expect(result.ok && result.items.map((item) => item.body)).toEqual([
+    {
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        {
+          type: 'text',
+          text: 'Context compacted',
+          presentation: 'compaction',
+          compaction: { summary: 'Keep the dates.' }
+        }
+      ]
+    },
+    {
+      kind: 'message',
+      role: 'system',
+      blocks: [{ type: 'text', text: 'Context compacted', presentation: 'compaction' }]
+    }
+  ])
+})
+
 it('imports a compressed ancestor with a large Codex compaction record', async () => {
   const parent = await writeCodexHistoryFixture(root, PARENT, ['before'])
   // Codex writes this key order; the payload exceeds the 16 MiB record limit.
@@ -705,4 +743,35 @@ it('does not regain first-terminal proof after eviction, replay or a new task st
   expect(imported.ok && imported.items.filter((row) => row.body.kind === 'tool-call')).toHaveLength(
     5
   )
+})
+
+it('preserves the summary only for repeated identities, not another compaction or turn', async () => {
+  const { filePath, records } = await writeCodexHistoryFixture(root, CHILD, [])
+  const marker = (turn: string, id = `c-${turn}`) => ({
+    type: 'event_msg',
+    payload: {
+      type: 'item_completed',
+      thread_id: CHILD,
+      turn_id: turn,
+      item: { type: 'ContextCompaction', id }
+    }
+  })
+  const rows = [
+    records[0],
+    { type: 'compacted', payload: { message: 'Keep local dates.' } },
+    marker('t1', 'c1'),
+    marker('t1', 'c1'),
+    marker('t2', 'c2'),
+    { type: 'compacted', payload: { message: 'Only for c3a.' } },
+    marker('t3', 'c3a'),
+    marker('t3', 'c3b')
+  ]
+  await writeFile(
+    filePath,
+    `${rows.map((row, ordinal) => JSON.stringify({ ...row, ordinal })).join('\n')}\n`
+  )
+  const result = await prepareLegacyTranscriptImport(request(filePath))
+  expect(
+    result.ok && result.items.map(({ body }) => body.kind === 'status' && body.compaction?.summary)
+  ).toEqual(['Keep local dates.', undefined, undefined])
 })

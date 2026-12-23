@@ -4352,7 +4352,19 @@
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
       "changedAt": "Changed · {{when}}",
-      "opensDetails": "Shows the whole notice"
+      "opensDetails": "Shows the whole notice",
+      "compactionBefore": "Before · {{countText}} tokens",
+      "compactionAfter": "After · {{countText}} tokens",
+      "compactionAuto": "Automatic",
+      "compactionManual": "Manual",
+      "compactionKept": "First retained entry · {{entry}}",
+      "compactionReported": "Counts reported at compaction",
+      "compactionUsage": "Usage at start and last update during compaction",
+      "compactionEstimate": "The size after compaction is estimated.",
+      "compactionNoAfter": "After · not reported",
+      "compactionSummary": "Compaction summary",
+      "compactionTruncated": "Only the beginning of the summary was saved.",
+      "compactionUnavailable": "No readable summary is available for this compaction."
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
