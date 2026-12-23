@@ -271,11 +271,10 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
-  const { list } = useMobileBotUpdateList(turns, renderItem, disclosures, {
+  const { list } = useMobileBotUpdateList(turns, renderItem, {
     workerReceipts,
     workerDock,
     fontScale,
-    releaseFollow: tail.releaseFollow,
     keyOf: rowKeys.keyOf,
     itemNavigation
   })
@@ -323,7 +322,7 @@ export function MobileNativeChatView({
         hostOutage={hostOutage}
       />
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
-      <MobileNativeChatQueueAbovePromptContext value={promptShown}>
+      <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
         <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
       </MobileNativeChatQueueAbovePromptContext>

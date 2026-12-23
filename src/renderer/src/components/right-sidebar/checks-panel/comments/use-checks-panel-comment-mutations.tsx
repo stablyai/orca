@@ -3,10 +3,7 @@ import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/for
 import { toast } from 'sonner'
 import { mergePRCommentIntoList } from '@/store/github/comments/pr-comment-cache'
 import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
-import {
-  setReactionOnSubject,
-  restoreReactionOnSubject
-} from '@/lib/source-control/review/comments/pr-comment-reactions'
+import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { buildPRCommentConversationReplyBody } from './pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
@@ -225,7 +222,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         pr.prRepo,
         pr.headSha
       )
-      const previousReaction = comment.reactions?.find((reaction) => reaction.content === content)
       let optimisticApplied = false
       let ok: boolean
       try {
@@ -245,7 +241,7 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       }
       if (optimisticApplied) {
         setComments((current) =>
-          restoreReactionOnSubject(current, reactionSubjectId, content, previousReaction)
+          setReactionOnSubject(current, reactionSubjectId, content, !reacted)
         )
       }
       toast.error(

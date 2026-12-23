@@ -36,6 +36,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   unfetchedAsks?: number
   /** Waiting bots beyond the fetch cap without another line in `asks`. */
   unfetchedBots?: number
+  /** Unread waiting-item counts per bot key, used to count hidden items on bots shown in `asks`. */
+  unfetchedItemsByBot?: ReadonlyMap<string, number>
   /** Some bot's asks are still being read, so an empty list doesn't mean nothing waits. */
   asksLoading: boolean
   hosts: readonly HostProfile[]
@@ -89,11 +91,14 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
+          agent={agent}
+          handlers={props.handlers}
           onPress={() => openAsk(line.ask)}
         />
       )
     }
     const { bot } = line
+    const botChat = line.more === 0 && line.first.kind === 'agent' ? line.first.row : undefined
     return (
       <MobileHomeFeedAskRow
         key={line.key}
@@ -108,12 +113,14 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
+        agent={botChat}
+        handlers={props.handlers}
         // Several asks: the bot's Items list, where all of them are; one: straight to it.
         onPress={() => openBotLine(line)}
       />
     )
   }
-  const lines = feedAskRows(asks, props.bots)
+  const lines = feedAskRows(asks, props.bots, props.unfetchedItemsByBot)
   const shownLines = lines.slice(0, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
   const moreAsks = lines.length - shownLines.length + (props.unfetchedBots ?? 0)

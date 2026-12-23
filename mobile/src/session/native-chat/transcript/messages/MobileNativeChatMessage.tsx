@@ -50,6 +50,7 @@ import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChat
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { slackMirrorPostMarked } from '../../slack-mirror/MobileSlackMirrorPost'
 
 const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
@@ -153,6 +154,7 @@ function MobileNativeChatMessageImpl({
   // Long-press opens the message's actions everywhere; Select text is one of them.
   const onLongPress = openActions
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
+  const around = isUser ? slackMirrorPostMarked(message) : undefined
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
@@ -290,7 +292,7 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content onLongPress={onLongPress} style={bubbleStyle}>
+        <Content {...{ onLongPress, around }} style={bubbleStyle}>
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
             {agentFrom ? (
               <MobileNativeChatAgentMessageCard

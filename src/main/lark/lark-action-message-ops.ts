@@ -17,7 +17,12 @@ import {
   updateLarkMessage,
   type LarkActionHost
 } from './lark-action-context'
-import { formatLarkMessageRef, mapLarkActionError, type ParsedLarkRef } from './lark-action-refs'
+import {
+  formatLarkMessageRef,
+  mapLarkActionError,
+  NO_SUCH_LARK_REACTION,
+  type ParsedLarkRef
+} from './lark-action-refs'
 import { larkMentionText } from './lark-mentions'
 
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
@@ -85,11 +90,7 @@ export async function handleLarkReact(
   }
   const emojiType = args.emoji ? normalizeLarkEmoji(args.emoji) : null
   if (!emojiType) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: 'Pass a valid emoji or Feishu reaction name (e.g. 👍, :thumbsup:, or THUMBSUP).'
-    }
+    return { ok: false, refusal: 'invalid_args', message: NO_SUCH_LARK_REACTION }
   }
   const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {
@@ -168,12 +169,12 @@ export async function handleLarkEdit(
     const { client, existing } = owned
     const place = { chatId: existing.chatId ?? owned.dest.chatId }
     const text = await larkMentionText(client, place, rawText)
+    const card = await buildAnswerCard(text)
     const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
     if (aborted) {
       return aborted
     }
     if (existing.msgType === 'interactive') {
-      const card = buildAnswerCard(text)
       if (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
         return {
           ok: false,

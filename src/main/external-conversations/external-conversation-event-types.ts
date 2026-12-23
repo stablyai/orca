@@ -53,6 +53,8 @@ export type ConversationEvent =
       stateOnly?: true
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
+      /** Paused at a usage limit, its requests answered by an automatic continue; never sent. */
+      paused?: true
       /** Of a turn its conversation didn't ask for, shown for its prompt. */
       adopted?: true
     } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)

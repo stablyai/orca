@@ -380,6 +380,7 @@
       "serverUpdateAnyway": "Update {{server}} anyway?",
       "updateAnyway": "Update anyway",
       "notNow": "Not now",
+      "updateAnywayLegacyChats": "Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.",
       "updateAnywayUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.",
       "updateAnywayCounted": "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.",
       "serverUpdatedTo": "{{server}} updated to {{version}}",
@@ -897,7 +898,12 @@
       "cloudModelNeedsKey": "Needs an OpenAI key",
       "openAiCompatibleLabel": "OpenAI-compatible",
       "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both.",
-      "connectionTooSlow": "Connection is too slow for voice dictation. Try again when the connection improves."
+      "connectionTooSlow": "Connection is too slow for voice dictation. Try again when the connection improves.",
+      "modelInUse": "This speech model is busy. Wait a moment and try again.",
+      "modelNotDownloadable": "This speech model cannot be downloaded.",
+      "modelUnknown": "This speech model is no longer available.",
+      "modelNotDeletable": "This speech model cannot be deleted.",
+      "dictationUnavailable": "Voice dictation is unavailable right now."
     },
     "controls": {
       "start": "Dictate",
@@ -2026,7 +2032,11 @@
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
-        "waitOver": "Wait over"
+        "waitOver": "Wait over",
+        "ranTimes": "Ran {{count}} times",
+        "didNotFinish": "{{count}} didn't finish",
+        "messages": "{{count}} messages",
+        "since": "since {{time}}"
       },
       "botRequest": {
         "asked": "Asked",
@@ -2089,10 +2099,12 @@
         "noAccess": "no access",
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread",
-        "via": "{{name}} via {{bot}}"
+        "via": "{{name}} via {{bot}}",
+        "itemPlace": "{{source}} {{place}}",
+        "captionPlace": "via {{place}}",
+        "caption": "{{name}} via {{place}}"
       },
       "slackMirror": {
-        "retry": "Retry",
         "switch": "Post this chat to Slack",
         "delete": "Delete from Slack",
         "channel": "Also posts to {{channel}} thread",
@@ -2123,7 +2135,11 @@
         "shortThread": "Slack thread",
         "someonesDm": "Also posts to a DM with {{bot}}",
         "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
-        "thread": "Also posts to the Slack thread"
+        "thread": "Also posts to the Slack thread",
+        "copyText": "Copy text",
+        "reasonEmpty": "There was nothing to post.",
+        "reasonTooLong": "The message is too long for Slack.",
+        "reasonFile": "A file is too large for Slack."
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
@@ -2221,6 +2237,20 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "tidiedMemory": "Tidied memory"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Reset time unknown."
+      },
+      "botRuns": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "didNotFinish": "Didn’t finish",
+        "finished": "Finished",
+        "runs": "Runs",
+        "since": "{{count}} runs since {{time}}",
+        "all": "All",
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
       }
     },
     "hostOfflineBanner": {
@@ -4313,6 +4343,8 @@
       "permissionDenied": "{{agent}} denied permission. View details.",
       "safetyReviewApproved": "{{agent}} approved this action. View details.",
       "safetyReview": "{{agent}} reported a safety review warning. View details.",
+      "configurationWarning": "{{agent}} configuration warning. View details.",
+      "deprecationNotice": "{{agent}} deprecation notice. View details.",
       "autoReviewDenied": "{{agent}}'s automatic review denied: {{action}}",
       "truncatedResponse": "Provider response truncated (original size: {{bytes}} bytes).",
       "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
@@ -4340,11 +4372,15 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}"
+      "changedAt": "Changed · {{when}}",
+      "opensDetails": "Shows the whole notice"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
-      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.",
+      "title": "Look around is off",
+      "meta_one": "The last look failed",
+      "meta_other": "The last {{count}} looks failed"
     },
     "ciResultLine": {
       "failingLead": "CI failing on",
@@ -4661,7 +4697,9 @@
         "task": "Task from",
         "update": "Update from",
         "message": "Message from",
-        "notSentYet": "not sent yet"
+        "notSentYet": "not sent yet",
+        "notTakenYet": "Not taken yet",
+        "namesAndMore": "{{names}} and {{count}} more"
       },
       "unnamedRecipient": "an agent",
       "recipientName": "{{name}}",
@@ -4859,7 +4897,9 @@
         "pairedComputer": "Paired computer",
         "notConnected": "Wasn’t connected",
         "declined": "Declined",
-        "waitingOn": "Waiting for approval on {{computer}}"
+        "waitingOn": "Waiting for approval on {{computer}}",
+        "couldNotReach": "Couldn’t reach {{name}}",
+        "waiting": "Waiting for an answer"
       },
       "offer": {
         "unknownAgent": "{{bot}} runs an agent this app doesn’t know. Edit to pick one.",
@@ -5175,6 +5215,15 @@
         "sampleNote": "Starts a real run",
         "send": "Send",
         "copiedReceipt": "✓ URL copied"
+      },
+      "tool": {
+        "needsSignIn": "{{tool}} needs sign-in",
+        "signInAgain": "Sign in to {{tool}} again",
+        "finishInBrowser": "Finish signing in to {{tool}}",
+        "finishing": "Finishing {{tool}} sign-in…",
+        "cantReach": "Can’t reach {{tool}}",
+        "unsupported": "{{tool}} isn’t supported yet",
+        "updateNeeded": "{{tool}} needs a newer Orca"
       }
     },
     "eventRow": {
@@ -5232,7 +5281,10 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
-      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}",
+      "title": "Tidy-up is off",
+      "meta_one": "The last tidy-up failed",
+      "meta_other": "The last {{count}} tidy-ups failed"
     },
     "attachmentPreview": {
       "tooLarge": "This file is too large to preview.",
@@ -5372,9 +5424,27 @@
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
     },
+    "botNotice": {
+      "settings": "Settings"
+    },
+    "automation": {
+      "waitingUntil": "Waiting until {{time}}",
+      "updated": "Updated",
+      "created": "Created",
+      "ran": "Ran"
+    },
     "botContext": {
-      "memory": "Memory edited outside this chat",
-      "soul": "Updated soul applied"
+      "soulUpdated": "Soul updated",
+      "bothUpdated": "Soul and memory updated",
+      "memoryUpdated": "Memory updated"
+    },
+    "sessionDivider": {
+      "newAgentSession": "New {{agent}} session",
+      "newSession": "New agent session",
+      "historyNotCarried": "Earlier messages weren’t carried over",
+      "earlierMessages": "Earlier messages",
+      "notCarriedOver": "Not carried over",
+      "carriedOver": "Carried over"
     }
   },
   "sourceControl": {
@@ -6538,7 +6608,8 @@
       "openIssues": "Open issues",
       "closedIssues": "Closed issues",
       "closedPullRequests": "Closed pull requests",
-      "mergedPullRequests": "Merged pull requests"
+      "mergedPullRequests": "Merged pull requests",
+      "showMore": "Show more"
     },
     "itemDetailPage": {
       "checkPassed": "Passed",
@@ -6580,6 +6651,7 @@
       "createLinearIssueFailed": "Failed to create Linear issue",
       "createProviderIssueFailed": "Failed to create {{provider}} issue",
       "createTaskFailed": "Failed to create task",
+      "gitlabInboxSourceUnavailable": "Selected inbox source is unavailable.",
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
@@ -6839,7 +6911,8 @@
       "readFailed": "Couldn’t load",
       "usingChatDefault": "Using your chat default.",
       "tidyEveryDayLine": "Every day after {{time}}",
-      "tidyEveryWeekLine": "Every 7 days after {{time}}"
+      "tidyEveryWeekLine": "Every 7 days after {{time}}",
+      "backToChat": "Back to chat"
     },
     "saveFailed": "Couldn’t save",
     "sheet": {
@@ -7910,7 +7983,14 @@
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
       "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again.",
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "commentWait": {
+        "working": "Working on this…",
+        "busy": "Finishing something else…",
+        "compacting": "Compacting the chat…",
+        "starting": "Starting up…",
+        "attention": "Waiting for you in the chat"
+      }
     },
     "needs": {
       "permission": "Permission needed",
@@ -8022,7 +8102,16 @@
       "controlBriefIfAdded": "Anyone you add can act as you here.",
       "controlBriefOnHost": "They can act as you on {{computer}}.",
       "controlBriefIfAddedOnHost": "Anyone you add can act as you on {{computer}}.",
-      "yourComputer": "your computer"
+      "yourComputer": "your computer",
+      "reachDiscord": "Post in Discord as {{name}}",
+      "reachTelegram": "Post in Telegram as {{name}}",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
+      "titleManyGroups": "Give {{count}} groups access to {{name}}?",
+      "titleManyRoles": "Give {{count}} roles access to {{name}}?",
+      "titleMixed": "Give access to {{name}}?",
+      "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
+      "confirmGroupScopeOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group, not in DMs.",
+      "confirmGroupScopeMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups, not in DMs."
     },
     "accessDecide": {
       "expired": "This request was already answered or has expired.",
@@ -8508,7 +8597,8 @@
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
         "notInstalled": "Add this bot to Slack first.",
-        "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
+        "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "setup": {
         "checking": "Checking Slack…",
@@ -8590,6 +8680,14 @@
         "whyNeeded": "Orca has no working Slack token for this workspace.",
         "continue": "Continue",
         "stopped": "Slack stopped accepting the token {{host}} uses."
+      },
+      "orca": {
+        "adding": "Adding {{name}} to Slack…",
+        "ownApproval": "Slack wants {{name}} approved separately.",
+        "only": "Connect only {{name}}",
+        "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
+        "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
+        "continue": "Continue in Slack"
       }
     },
     "cloudSignIn": {
@@ -8690,7 +8788,8 @@
       "backShort": "Back",
       "addGitHubAccess": "Add repositories or organizations",
       "addBack": "Add back",
-      "addBackNamed": "Add {{name}} back"
+      "addBackNamed": "Add {{name}} back",
+      "manageOn": "Manage on {{host}}"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -8990,7 +9089,9 @@
       "needsSlack": "Add {{name}} to Slack first to pick people from your workspace.",
       "noMatchDetail": "Members, guests and people from other organizations in {{workspace}}’s Slack can be added. Anyone else gets a private note to ask you.",
       "add": "Add",
-      "allAdded": "They can already ask"
+      "allAdded": "They can already ask",
+      "needsUpdate": "To add people from {{services}}",
+      "noneYet": "No one else to add yet"
     },
     "linear": {
       "whoCanAsk": {
@@ -9305,6 +9406,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
+      "reachedTitle": "Usage limit reached",
+      "resetsDetail": "Resets {{time}}",
       "continues": "Continues {{time}}",
       "hitLimit": "Hit limit · resets {{time}}"
     },
@@ -9327,7 +9430,33 @@
     "memoryHistory": {
       "tidyUp": "Tidy-up"
     },
-    "newAgentChatUnavailable": "Unavailable"
+    "newAgentChatUnavailable": "Unavailable",
+    "discord": {
+      "whoCanAsk": {
+        "emptyHint": "Ask them to mention @Orca in {{server}} first.",
+        "search": "Search roles or people",
+        "rolesHeading": "Discord roles",
+        "peopleIn": "Seen in {{server}}",
+        "noMatch": "No role or person matching “{{query}}”"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "Ask them to message {{handle}} first.",
+        "search": "Search people in Telegram",
+        "heading": "People in Telegram",
+        "noMatch": "No person matching “{{query}}”"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "Add {{name}} to a {{service}} group, or ask them to message it first.",
+        "searchInWithGroups": "Search groups or people in {{org}}",
+        "groupsHeading": "{{service}} groups",
+        "peopleIn": "People in {{org}}",
+        "noMatchWithGroups": "No group or person matching “{{query}}”"
+      }
+    }
   },
   "mobileWebShell": {
     "terminalDirectionPad": {
