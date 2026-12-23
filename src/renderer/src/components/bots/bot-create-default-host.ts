@@ -1,7 +1,7 @@
 // The computer New bot opens on: the owner's default host when it can take a bot right now (a WSL
 // owner's bot then runs the agent signed in there), else this computer. Opening never wakes a host.
 import { useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -58,7 +58,7 @@ export function useBotCreateDefaultHost(
   hosts: readonly BotCreateHost[],
   open: boolean
 ): BotCreateDefaultHost {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const target = defaultCreationHost(settings)
   const focusedHostId =
     target.kind === 'environment'

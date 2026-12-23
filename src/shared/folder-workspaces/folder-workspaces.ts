@@ -35,7 +35,13 @@ function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefin
       ? { placement: 'top-level' as const }
       : {}
   const released = 'released' in value && value.released === true ? { released: true as const } : {}
-  return { installationId, botId, how, ...placement, ...released }
+  const originChatSessionId =
+    'originChatSessionId' in value &&
+    typeof value.originChatSessionId === 'string' &&
+    value.originChatSessionId.trim().length > 0
+      ? { originChatSessionId: value.originChatSessionId.trim() }
+      : {}
+  return { installationId, botId, how, ...placement, ...released, ...originChatSessionId }
 }
 
 function normalizeOrchestrationProvenance(
