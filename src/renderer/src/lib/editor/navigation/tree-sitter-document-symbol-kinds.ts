@@ -30,7 +30,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'property_element') {
     return decl.parent?.type === 'property_declaration'
@@ -50,6 +50,21 @@ export function isClassFieldDeclarator(decl: Node): boolean {
   )
 }
 
+const CPP_MEMBER_WRAPPER_TYPES = new Set([
+  'declaration',
+  'field_declaration',
+  'function_definition',
+  'pointer_declarator',
+  'reference_declarator',
+  'template_declaration',
+  'preproc_if',
+  'preproc_ifdef',
+  'preproc_else',
+  'preproc_elif',
+  'preproc_elifdef'
+])
+const CPP_MEMBER_OWNER_TYPES = new Set(['class_specifier', 'struct_specifier', 'union_specifier'])
+
 export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindName {
   const parentType = declNode.type
   if (parentType === 'variable_declarator') {
@@ -66,10 +81,32 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
     }
     return 'variable'
   }
+  if (parentType === 'variable_assignment') {
+    // Bash `readonly NAME=...` / `declare -r NAME=...` cannot be reassigned.
+    const command = declNode.parent
+    const isReadonly =
+      command?.type === 'declaration_command' &&
+      (command.firstChild?.text === 'readonly' ||
+        command.namedChildren.some((child) => child?.type === 'word' && /^-\w*r/.test(child.text)))
+    return isReadonly ? 'constant' : 'variable'
+  }
   if (parentType === 'function_definition') {
     const memberContainer =
       declNode.parent?.type === 'decorated_definition' ? declNode.parent.parent : declNode.parent
     if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
+      return 'method'
+    }
+  }
+  if (parentType === 'function_declarator') {
+    // C++ member functions; friend, parameter and body scopes stop the walk and stay `function`.
+    let container = declNode.parent
+    while (container && CPP_MEMBER_WRAPPER_TYPES.has(container.type)) {
+      container = container.parent
+    }
+    if (
+      container?.type === 'field_declaration_list' &&
+      CPP_MEMBER_OWNER_TYPES.has(container.parent?.type ?? '')
+    ) {
       return 'method'
     }
   }
@@ -98,7 +135,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/(?:^|_)struct|record/.test(parentType)) {
+  if (/(?:^|_)(?:struct|union)|record/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {

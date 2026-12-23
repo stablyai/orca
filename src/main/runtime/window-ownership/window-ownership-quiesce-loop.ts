@@ -73,6 +73,7 @@ export async function quiesceAndCommitLoop(params: {
   readonly locked: Set<WorkspaceIdentity>
   readonly quiesceTimeoutMs: number
   readonly targetWindowKey?: string
+  readonly beforeCommit?: () => boolean
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly commit: (args: {
     readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
@@ -141,6 +142,9 @@ export async function quiesceAndCommitLoop(params: {
           }
           return { ok: false, code: 'commit_failed' }
         }
+      }
+      if (params.beforeCommit && !params.beforeCommit()) {
+        return { ok: false, code: 'commit_failed' }
       }
       const attempt = commit({
         heldInputByPty,

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { readLocalImagePreview } from './local-image-src-reader'
+import { holdLocalImageUrl } from './local-image-cache-pinning'
 import { invalidateLocalImageCache, resetLocalImageCacheState } from './local-image-src-cache'
 import { getLocalImageCacheKey, localImagePathToSrc } from './local-image-src-path'
 import { seedCommittedAttachmentImageBlob } from './local-image-src-seed'
@@ -44,6 +45,28 @@ it('abandons a read an invalidation supersedes mid-decode, and the reread succee
   expect(created).not.toHaveBeenCalled()
 
   expect(await loadLocalImageAbsolutePath('/tmp/shot.png')).toMatch(/^blob:/)
+})
+
+it('reuses identical bytes for a viewer opened mid-reread, but never for a tile alone', async () => {
+  vi.mocked(readLocalImagePreview).mockResolvedValue({ content: 'AAAA', isBinary: true })
+  const read = () => loadLocalImageAbsolutePath('/tmp/gallery.png')
+  const original = await read()
+  if (!original) {
+    throw new Error('Expected the first read to cache an image')
+  }
+
+  invalidateLocalImageCache()
+  const reread = read()
+  const releaseViewer = holdLocalImageUrl(original)
+  expect(await reread).toBe(original)
+  releaseViewer()
+
+  const releaseTile = holdLocalImageUrl(original, 'tile')
+  invalidateLocalImageCache()
+  const replacement = await read()
+  expect(replacement).toMatch(/^blob:/)
+  expect(replacement).not.toBe(original)
+  releaseTile()
 })
 
 it('bounds concurrent local image reads and skips superseded queued reads', async () => {

@@ -35,7 +35,7 @@ export function BotPanelHostLine({
   }
   const runsOn = t('bots.panel.runsOn', 'Runs on {{host}}', { host })
   const status =
-    down === 'connecting'
+    down === 'connecting' || down === 'full'
       ? botHostDownText(t, down)
       : offline
         ? t('bots.panel.disconnected', 'Disconnected')

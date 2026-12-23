@@ -1,4 +1,7 @@
-import { resolveQoderTerminalCommand } from '../../../runtime/terminal/launch/qoder-terminal-command-resolution'
+import {
+  isQoderLaunchAgent,
+  resolveQoderTerminalCommand
+} from '../../../runtime/terminal/launch/qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
@@ -9,7 +12,11 @@ import type { PtyIpcSpawnState } from './spawn-state'
 
 export async function preparePtyIpcQoderCommand(ctx: PtyIpcSpawnState): Promise<void> {
   // Adopted owners and pane launch plans already determine their own runtime command.
-  if (ctx.preAdoptedStablePane || ctx.paneAgentLaunch || ctx.args.launchAgent !== 'qoder') {
+  if (
+    ctx.preAdoptedStablePane ||
+    ctx.paneAgentLaunch ||
+    !isQoderLaunchAgent(ctx.args.launchAgent)
+  ) {
     return
   }
   const connectionId = ctx.args.connectionId

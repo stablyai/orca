@@ -1,6 +1,5 @@
 import React, { useCallback } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
-import { useTranslation } from 'react-i18next'
 import {
   Bold,
   Code,
@@ -126,8 +125,6 @@ export function LinearIssueMarkdownToolbar({
   disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // Why: this toolbar can outlive editor recreation, so subscribe directly to language changes.
-  useTranslation()
   const runCommand = useCallback(
     (command: (editor: Editor) => void) => {
       if (!editor || disabled) {
