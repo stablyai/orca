@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS } from '../../shared/notifications/mobile-push-contract'
 import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
 import { NOTIFICATIONS_PUSH_COVERAGE_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import {
@@ -10,10 +11,16 @@ import { NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS } from '../../shared/rpc-contrac
 import { listCapableSharedControlSockets } from './desktop-presence-reporter'
 
 const PushCoverageResponseSchema = lazyZodSchema(() => {
-  const digests = z.array(z.string()).max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS)
+  const digest = z.string().min(1).max(MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS)
   return z.object({
     ok: z.literal(true),
-    result: z.object({ coveredTokenDigests: digests, silentTokenDigests: digests.optional() })
+    result: z.object({
+      coveredTokenDigests: z.array(digest).max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
+      receipts: z
+        .array(z.object({ tokenDigest: digest, receiptId: z.string().uuid() }))
+        .max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS)
+        .optional()
+    })
   })
 })
 
@@ -45,7 +52,9 @@ export const executionHostPushCoverage: ExecutionHostPushCoverage = {
     }
     return {
       digests: new Set(response.data.result.coveredTokenDigests),
-      silentTokenDigests: new Set(response.data.result.silentTokenDigests)
+      receipts: new Map(
+        response.data.result.receipts?.map(({ tokenDigest, receiptId }) => [tokenDigest, receiptId])
+      )
     }
   }
 }

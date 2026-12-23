@@ -14,6 +14,7 @@ import {
   PUSH_REQUEST_DEADLINE_MS,
   readPushGatewayJson,
   type PushGatewayFailure,
+  type PushGatewayResponse,
   type PushGatewayResult
 } from './push-gateway-response'
 import { PushGatewaySession } from './push-gateway-session'
@@ -28,7 +29,8 @@ const SendResponseSchema = lazyZodSchema(() =>
       .array(
         z.object({
           registrationId: z.string().min(1).max(512),
-          status: z.enum(['queued', 'dead', 'rate_limited', 'error'])
+          status: z.enum(['queued', 'dead', 'rate_limited', 'error']),
+          receiptId: z.string().uuid().optional()
         })
       )
       .max(64)
@@ -36,8 +38,6 @@ const SendResponseSchema = lazyZodSchema(() =>
 )
 
 export type PushSendResult = z.infer<typeof SendResponseSchema>['results'][number]
-
-export type PushCoverageWindow = { expiresAt: number; origin?: number }
 
 export type PushSendNotification = {
   kind?: 'alert' | 'dismiss' | 'badge'
@@ -64,24 +64,21 @@ type PushGatewayClientOptions = {
   now?: () => number
 }
 
-type GatewayRequestFailure = PushGatewayFailure & { unknownOutcome?: true }
-type AuthorizedResponse = { ok: true; response: Response; token: string } | GatewayRequestFailure
+type AuthorizedResponse = { ok: true; response: Response; token: string } | PushGatewayFailure
 
 export class PushGatewayClient {
   private readonly origin: string
   private readonly fetchImpl: typeof globalThis.fetch
   private readonly session: PushGatewaySession
-  private readonly now: () => number
 
   constructor(options: PushGatewayClientOptions) {
     this.origin = new URL(options.gatewayUrl).origin
     this.fetchImpl = options.fetch ?? mainSessionFetch
-    this.now = options.now ?? Date.now
     this.session = new PushGatewaySession({
       origin: this.origin,
       keypair: options.keypair,
       fetchImpl: this.fetchImpl,
-      now: this.now
+      now: options.now ?? Date.now
     })
   }
 
@@ -100,7 +97,7 @@ export class PushGatewayClient {
     platform: MobilePushPlatform
     token: string
     apnsEnvironment?: MobilePushApnsEnvironment
-  }): Promise<{ ok: true; registrationId: string } | GatewayRequestFailure> {
+  }): Promise<PushGatewayResult<{ registrationId: string }>> {
     const response = await this.authorized('/v1/devices', {
       method: 'POST',
       body: {
@@ -111,17 +108,8 @@ export class PushGatewayClient {
         ...(input.apnsEnvironment ? { apnsEnvironment: input.apnsEnvironment } : {})
       }
     })
-    if (!response.ok) {
-      return response
-    }
     const parsed = await readPushGatewayJson(response, RegisterResponseSchema)
-    if (parsed.ok) {
-      return { ok: true, registrationId: parsed.value.registrationId }
-    }
-    // A broken success response or upstream error can hide an accepted registration.
-    return response.response.ok || response.response.status >= 500
-      ? { ...parsed, unknownOutcome: true }
-      : parsed
+    return parsed.ok ? { ok: true, registrationId: parsed.value.registrationId } : parsed
   }
 
   async deleteDevice(registrationId: string): Promise<boolean> {
@@ -139,12 +127,17 @@ export class PushGatewayClient {
   async send(input: {
     registrationIds: readonly string[]
     notification: PushSendNotification
-  }): Promise<
-    PushGatewayResult<{ results: readonly PushSendResult[]; coverage?: PushCoverageWindow }>
-  > {
-    const startedAt = this.now()
-    const origin = startedAt - performance.now()
+    receipts?: 'request' | readonly (string | undefined)[]
+  }): Promise<PushGatewayResult<{ results: readonly PushSendResult[] }>> {
+    // Older gateways reject unknown JSON fields but safely ignore this optional header.
+    const receipts =
+      input.receipts === 'request'
+        ? 'request'
+        : input.receipts?.some(Boolean)
+          ? input.receipts.map((id) => id ?? '-').join(',')
+          : undefined
     const response = await this.authorized('/v1/send', {
+      receipts,
       method: 'POST',
       body: {
         v: 1,
@@ -152,31 +145,14 @@ export class PushGatewayClient {
         notification: input.notification
       }
     })
-    if (!response.ok) {
-      return response
-    }
     const parsed = await readPushGatewayJson(response, SendResponseSchema)
-    if (!parsed.ok) {
-      return parsed
-    }
-    // HTTP Date rounds down to seconds. Count the remaining gateway lifetime from before the request.
-    const gatewayTime = Date.parse(response.response.headers.get('date') ?? '')
-    const expiresAt = input.notification.expiresAt
-    const coverageExpiresAt =
-      expiresAt && Number.isFinite(gatewayTime)
-        ? expiresAt - Math.max(0, gatewayTime + 1000 - startedAt)
-        : 0
-    return {
-      ok: true,
-      results: parsed.value.results,
-      coverage: { expiresAt: coverageExpiresAt, origin }
-    }
+    return parsed.ok ? { ok: true, results: parsed.value.results } : parsed
   }
 
   private async authorized(
     path: string,
-    init: { method: string; body?: unknown }
-  ): Promise<AuthorizedResponse> {
+    init: { method: string; body?: unknown; receipts?: string }
+  ): Promise<PushGatewayResponse> {
     const first = await this.sendAuthorized(path, init, null)
     if (!first.ok || first.response.status !== 401) {
       return first
@@ -194,7 +170,7 @@ export class PushGatewayClient {
 
   private async sendAuthorized(
     path: string,
-    init: { method: string; body?: unknown },
+    init: { method: string; body?: unknown; receipts?: string },
     staleToken: string | null
   ): Promise<AuthorizedResponse> {
     const outcome = await this.session.ensure(staleToken)
@@ -206,6 +182,7 @@ export class PushGatewayClient {
         method: init.method,
         headers: {
           authorization: `Bearer ${outcome.session.token}`,
+          ...(init.receipts && { 'x-orca-push-receipts': init.receipts }),
           ...(init.body === undefined ? {} : { 'content-type': 'application/json' })
         },
         redirect: 'error',
@@ -214,7 +191,7 @@ export class PushGatewayClient {
       })
       return { ok: true, response, token: outcome.session.token }
     } catch {
-      return { ok: false, reason: 'unreachable', unknownOutcome: true }
+      return { ok: false, reason: 'unreachable' }
     }
   }
 }

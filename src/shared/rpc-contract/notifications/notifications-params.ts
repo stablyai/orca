@@ -88,6 +88,6 @@ export type PushCoverageRequest = z.infer<typeof NotificationPushCoverageParams>
 
 export type PushCoverageResult = {
   coveredTokenDigests: string[]
-  /** Additional phones covered only if the mirror's current preference is silent. */
-  silentTokenDigests?: string[]
+  /** A late mirror still queues its copy. Only the gateway can confirm the provider accepted it. */
+  receipts?: { tokenDigest: string; receiptId: string }[]
 }

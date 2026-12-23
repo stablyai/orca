@@ -151,22 +151,23 @@ export class DesktopPushService {
     if (!this.registerThrottle.allow(input.deviceId)) {
       return { registered: false, reason: 'throttled' }
     }
-    const tokenDigest = mobilePushTokenDigest(input)
     const result = await runKeyedSerializedOperation(this.deviceOperations, input.deviceId, () =>
-      this.registerAfterCleanup(input, tokenDigest)
+      this.registerAfterCleanup(input)
     )
     if (result.registered) {
-      await this.cleanLinkedAnchor(input.deviceId, tokenDigest, 'same-token').catch(
-        (error: unknown) =>
-          console.warn('[push] Failed to clean up superseded anchor push registration:', error)
+      await this.cleanLinkedAnchor(
+        input.deviceId,
+        mobilePushTokenDigest(input),
+        'same-token'
+      ).catch((error: unknown) =>
+        console.warn('[push] Failed to clean up superseded anchor push registration:', error)
       )
     }
     return result
   }
 
   private async registerAfterCleanup(
-    input: MobilePushRegisterInput,
-    tokenDigest: string
+    input: MobilePushRegisterInput
   ): Promise<MobilePushRegisterResult> {
     if (this.outbox.isUnreadable()) {
       return { registered: false, reason: 'registration_storage_failed' }
@@ -185,28 +186,22 @@ export class DesktopPushService {
       return { registered: false, reason: 'gateway_unreachable' }
     }
     const previous = this.registry.getDevice(input.deviceId)?.pushRegistration
-    const settled = this.dispatcher.beginRegistration(input.deviceId, tokenDigest)
     const result = await this.client.registerDevice(input)
     if (!result.ok) {
-      if (!result.unknownOutcome) {
-        settled()
+      return {
+        registered: false,
+        reason: result.reason === 'unreachable' ? 'gateway_unreachable' : 'gateway_rejected'
       }
-      const reason = result.reason === 'unreachable' ? 'gateway_unreachable' : 'gateway_rejected'
-      return { registered: false, reason }
-    }
-    settled()
-    if (previous?.tokenDigest && previous.tokenDigest !== tokenDigest) {
-      this.dispatcher.suspendCoverage(previous.registrationId)
     }
     const failure = storeDevicePushRegistration(this.registry, input, result.registrationId)
     if (failure) {
       // Gateway accepted an unstorable token; durably queue deletion rather than leak it.
       this.outbox.enqueue({ registrationId: result.registrationId, deviceId: input.deviceId })
-    } else {
-      this.dispatcher.confirmCoverage(result.registrationId)
-      this.badgeSync.noteRegistered(result.registrationId, input, previous)
     }
     void this.flushUnregisterOutbox()
+    if (!failure) {
+      this.badgeSync.noteRegistered(result.registrationId, input, previous)
+    }
     return failure
       ? { registered: false, reason: failure }
       : { registered: true, registrationId: result.registrationId }

@@ -32,18 +32,33 @@ describe('durable push acceptance', () => {
     expect(await restarted.claim()).toBeNull()
   })
 
+  it('covers only the accepted destination and sound until the original expiry', async () => {
+    const { store, advance } = await fixture()
+    const alert = { ...notification(1), sound: false }
+    const { receiptId } = await store.accept('host', 'phone', alert, 'request')
+    const pending = (await store.claim())!
+    expect(receiptId).toBe(pending.id)
+    expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
+    await store.finish(pending, undefined, 'phone-a')
+    expect(await store.covers(pending.id, 'phone-b', false)).toBe(false)
+    expect(await store.covers(pending.id, 'phone-a', true)).toBe(false)
+    expect(await store.covers(pending.id, 'phone-a', false)).toBe(true)
+    advance(300_000)
+    expect(await store.covers(pending.id, 'phone-a', false)).toBe(false)
+  })
+
   it('never extends expiry and refuses conflicting duplicate content', async () => {
     const { store, advance } = await fixture()
     await store.accept('host', 'phone', notification(1))
-    expect(await store.accept('host', 'phone', { ...notification(1), body: 'changed' })).toBe(
-      'error'
-    )
+    expect(
+      (await store.accept('host', 'phone', { ...notification(1), body: 'changed' })).status
+    ).toBe('error')
     const delivery = (await store.claim())!
     await store.finish(delivery, 10 * 60_000)
     advance(60_000)
     expect(await store.claim()).toBeNull()
     advance(5 * 60_000)
-    expect(await store.accept('host', 'phone', notification(1))).toBe('error')
+    expect((await store.accept('host', 'phone', notification(1))).status).toBe('error')
   })
 
   it('orders a due retry before a fresh first attempt without delaying the retry', async () => {
@@ -89,8 +104,8 @@ it('serializes concurrent instances at the quota boundary', async () => {
       (index % 2 ? store : second).accept('host', 'phone', notification(400 + index))
     )
   )
-  expect(results.filter((result) => result === 'queued')).toHaveLength(1)
-  expect(results.filter((result) => result === 'rate_limited')).toHaveLength(5)
+  expect(results.filter((result) => result.status === 'queued')).toHaveLength(1)
+  expect(results.filter((result) => result.status === 'rate_limited')).toHaveLength(5)
 })
 
 it('cancels unsent alerts and prevents an older replay after dismissal', async () => {
