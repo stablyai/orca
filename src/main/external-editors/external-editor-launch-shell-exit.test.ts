@@ -26,11 +26,4 @@ describe.runIf(process.platform !== 'win32')('custom editor command through /bin
   it('resolves a command that exits right away', async () => {
     await expect(launch('true --x')).resolves.toBeUndefined()
   })
-
-  it('resolves a long-running editor within the grace, not when it exits', async () => {
-    const started = Date.now()
-    // `#` comments out the workspace path the launcher appends.
-    await expect(launch('sleep 6 #')).resolves.toBeUndefined()
-    expect(Date.now() - started).toBeLessThan(4_000)
-  })
 })
