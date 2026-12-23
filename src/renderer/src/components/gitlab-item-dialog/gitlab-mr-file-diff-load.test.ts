@@ -114,3 +114,24 @@ it('picks the patch fallback for an over-limit file with a patch, and the read-e
     'read-error'
   )
 })
+
+it('drops both file bodies for an over-limit file and keeps them for a normal one', async () => {
+  const overLimit = await loadGitLabMRFileDiff({
+    file: modified,
+    refs,
+    readContents: async () => ({ ...textContents, modifiedTooLarge: true })
+  })
+  expect(overLimit.result).toMatchObject({ originalContent: '', modifiedContent: '' })
+  expect(
+    getGitLabFileFallbackKind(
+      { loading: false, collapsed: false, largeDiffRenderLimit: overLimit.largeDiffRenderLimit },
+      modified.diff
+    )
+  ).toBe('patch')
+  const normal = await loadGitLabMRFileDiff({
+    file: modified,
+    refs,
+    readContents: async () => textContents
+  })
+  expect(normal.result).toMatchObject({ originalContent: 'old\n', modifiedContent: 'new\n' })
+})

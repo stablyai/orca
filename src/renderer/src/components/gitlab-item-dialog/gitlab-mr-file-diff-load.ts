@@ -2,6 +2,7 @@ import {
   getPRFileContentsRenderLimit,
   getPRFileDiffResult
 } from '@/components/github/pr-file-diff-mapping'
+import { getStoredTextDiffResult } from '@/components/editor/diff/large-files/large-diff-section-content'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
@@ -74,9 +75,11 @@ export async function loadGitLabMRFileDiff({
       headSha: refs.headSha
     })
     const result = getPRFileDiffResult(contents)
+    const largeDiffRenderLimit =
+      result.kind === 'text' ? getPRFileContentsRenderLimit(contents) : null
     return {
-      result,
-      largeDiffRenderLimit: result.kind === 'text' ? getPRFileContentsRenderLimit(contents) : null
+      result: getStoredTextDiffResult(result, largeDiffRenderLimit),
+      largeDiffRenderLimit
     }
   } catch (error) {
     return {
