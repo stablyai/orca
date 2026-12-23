@@ -95,12 +95,17 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 export const isLarkCardContentRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230099
 
+/** Lark's gateway refused the words themselves (such as `sleep 70` as inline code): an HTTP 403 without a Lark code. */
+export const isLarkTextRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.httpStatus === 403 && error.code === null
+
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
   !isLarkTransientError(error) &&
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
   error.httpStatus !== 401 &&
+  !isLarkTextRefusal(error) &&
   !isLarkCardContentRefusal(error)
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */

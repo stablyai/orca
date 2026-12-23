@@ -1,7 +1,8 @@
 // Rewrites the Markdown Lark refuses a whole card over: images it does not host and a sixth table.
 import type { Nodes } from 'mdast'
 import { loadMarkdownParser } from '../../shared/markdown/blank-markdown'
-import { LARK_CARD_MAX_BYTES } from './lark-progress-cards'
+import type { LarkMentionText } from './lark-mentions'
+import { escapeCardMarkdown, LARK_CARD_MAX_BYTES } from './lark-progress-cards'
 
 const LARK_CARD_MAX_TABLES = 5
 
@@ -58,4 +59,41 @@ export async function larkCardMarkdown(markdown: string, message = ''): Promise<
     return markdown
   }
   return parts.join('') + markdown.slice(cursor)
+}
+
+async function stripInlineCode(text: string, escape = (code: string) => code): Promise<string> {
+  const parts: string[] = []
+  let cursor = 0
+  const visit = (node: Nodes, inTable: boolean): void => {
+    if (node.type === 'inlineCode') {
+      // Backticks quoted inside double ones would become inline code themselves.
+      const code = escape(node.value.replaceAll('`', ''))
+      parts.push(text.slice(cursor, node.position?.start.offset))
+      parts.push(inTable ? code.replaceAll('|', '\\|') : code)
+      cursor = node.position?.end.offset ?? cursor
+    } else if ('children' in node) {
+      node.children.forEach((child) => visit(child, inTable || node.type === 'table'))
+    }
+  }
+  visit((await loadMarkdownParser()).parse(text), false)
+  return parts.join('') + text.slice(cursor)
+}
+
+/** `answer` with its inline code as plain words, all else as written; null when it has none. */
+export async function withoutInlineCode(answer: LarkMentionText): Promise<LarkMentionText | null> {
+  if (!answer.markdown.includes('`')) {
+    return null
+  }
+  try {
+    const [markdown, message, plain, file] = await Promise.all([
+      stripInlineCode(answer.markdown, escapeCardMarkdown),
+      stripInlineCode(answer.message),
+      stripInlineCode(answer.plain),
+      stripInlineCode(answer.file)
+    ])
+    return markdown === answer.markdown ? null : { markdown, message, plain, file }
+  } catch (error) {
+    console.warn('[lark-bridge] could not take the inline code out of the reply', error)
+    return null
+  }
 }

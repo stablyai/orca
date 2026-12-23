@@ -309,6 +309,8 @@ describe('LarkReplyDrainer', () => {
         { httpStatus: 400, code: 230002, msg: 'The bot can not be outside the group' },
         { httpStatus: 400, code: 232009, msg: 'chat already dissolved' },
         { httpStatus: 400, code: 230020, msg: 'This operation triggers the frequency limit.' },
+        // The answer, then the line that says it was refused.
+        { httpStatus: 403, code: null, msg: 'Forbidden', rawBody: '<html>Proxy 403</html>' },
         { httpStatus: 403, code: null, msg: 'Forbidden', rawBody: '<html>Proxy 403</html>' },
         { httpStatus: 404, code: null, msg: 'Not Found', rawBody: '<html>Proxy 404</html>' },
         { httpStatus: 400, code: 230006, msg: 'bot ability is not activated' }
