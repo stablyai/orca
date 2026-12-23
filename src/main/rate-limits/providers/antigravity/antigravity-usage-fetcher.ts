@@ -237,6 +237,9 @@ async function readAntigravityUsage(
     if (options.signal?.aborted) {
       return cancelled(now())
     }
+    if (!check.supported && check.timedOut) {
+      return timedOut(now())
+    }
     detectedVersion = check.version
   } else {
     // WSL runs cannot cheaply stat the guest binary; recheck before spending quota on /usage.
