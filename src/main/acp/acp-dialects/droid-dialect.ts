@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
 import { droidToolSubagents } from './droid-subagents'
@@ -5,6 +7,9 @@ import { droidToolSubagents } from './droid-subagents'
 const SHELL_EXIT_LINE = /(?:^|\n)\[Process exited with code (-?\d+)\]$/u
 const SHELL_FAILURE_LINE = /^Error: Command failed \(exit code: -?\d+\)(?:\n|$)/u
 const SHELL_SILENT_SUCCESS = 'Command completed successfully'
+const promptWhileRunningSchema = lazyZodSchema(() =>
+  z.looseObject({ factory: z.looseObject({ promptWhileRunning: z.literal(true) }) })
+)
 
 // Execute's result is one string: output, then an exit line; a failure also opens with an error line.
 export function droidShellResult(output: string): { stdout: string; exitCode: number } | null {
@@ -50,5 +55,13 @@ export const DROID_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   toolSubagents: droidToolSubagents,
   // Droid's commands are all skills: its own, the user's and the project's.
-  skillDescription: ({ description }) => description
+  skillDescription: ({ description }) => description,
+  // Droid 1.33 reads a prompt sent mid-turn at its next model step, then answers both together.
+  promptSteers: true,
+  promptSteering: {
+    live: true,
+    supported: ({ agentCapabilities }) =>
+      promptWhileRunningSchema.safeParse(agentCapabilities?._meta).success
+  },
+  steerReadEndsPrompt: true
 }
