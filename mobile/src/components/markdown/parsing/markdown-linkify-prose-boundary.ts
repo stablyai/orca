@@ -1,5 +1,6 @@
 import type { PhrasingContent } from 'mdast'
 import type MarkdownIt from 'markdown-it'
+import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import {
   findProseUrlEnd,
@@ -47,20 +48,32 @@ function trimWebLink(link: Link): Link | null {
   }
 }
 
-// markdown-it leaves empty text between nested underscore markers.
-export function bordersUrl(tokens: readonly Token[], index: number, step: -1 | 1): boolean {
-  let token = tokens[index]
-  let remaining = MAX_URL_MARKERS
-  while (
-    remaining-- > 0 &&
-    token &&
-    ((token.type === 'text' && !token.content) ||
-      (token.nesting === step && token.markup.startsWith('_')))
-  ) {
-    index += step
-    token = tokens[index]
+// markdown-it leaves empty text between nested emphasis markers.
+export function bordersUrl(
+  tokens: readonly Token[],
+  index: number,
+  step: -1 | 1,
+  marker?: string
+): boolean {
+  for (let n = 0; n < MAX_URL_MARKERS; n++, index += step) {
+    const token = tokens[index]
+    if (!token || token.markup === 'linkify') {
+      return token?.markup === 'linkify'
+    }
+    if (token.type === 'text' && !token.content) {
+      continue
+    }
+    marker ??= token.markup[0]
+    if (
+      token.nesting !== step ||
+      !marker ||
+      !'_*~'.includes(marker) ||
+      marker !== token.markup[0]
+    ) {
+      return false
+    }
   }
-  return token?.markup === 'linkify'
+  return false
 }
 
 // Once Markdown has paired emphasis, leftover underscores belong to the URL.
@@ -70,7 +83,7 @@ export function keepUrlSuffix(
   previous: PhrasingContent | undefined,
   text: string
 ): string {
-  if (text[0] !== '_' || !bordersUrl(tokens, end - 1, -1)) {
+  if (text[0] !== '_' || !bordersUrl(tokens, end - 1, -1, '_')) {
     return text
   }
   let link = previous
@@ -90,8 +103,57 @@ export function keepUrlSuffix(
   return text.slice(suffix.length)
 }
 
-// Split at prose punctuation before linkify; otherwise non-ASCII suffixes like ）。 remain in URL path.
-export function boundLinkifyUrls(linkify: Linkify): void {
+// Scheme-less links are recognized after emphasis. Index literal dunder names once per paragraph.
+function wwwNames(linkify: Linkify, source: string): Map<number, string> {
+  const names = new Map<number, string>()
+  if (!/www\./i.test(source)) {
+    return names
+  }
+  // Hide leading emphasis from linkify while preserving its source offsets.
+  const text = source.replace(/(^|[\s\p{Ps}\p{Pi}"'])[_*~]+(?=www\.)/giu, (match) =>
+    ' '.repeat(match.length)
+  )
+  for (const link of linkify.match(text) ?? []) {
+    if (link.schema) {
+      continue
+    }
+    let previousEnd = 0
+    for (const name of link.raw.matchAll(/[./#=&-]__[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*__/gu)) {
+      // The raw match can run past inline markup into unrelated bold text. Let Markdown decide then.
+      if (/[*`;\\]|~~|\[|_[.#=&-]/.test(link.raw.slice(previousEnd, name.index + 1))) {
+        break
+      }
+      names.set(link.index + name.index + 1, name[0].slice(1))
+      previousEnd = name.index + name[0].length
+    }
+  }
+  return names
+}
+
+export function boundLinkifyUrls(markdown: MarkdownIt): void {
+  const { linkify } = markdown
+  const byParagraph = new WeakMap<StateInline, Map<number, string>>()
+  markdown.inline.ruler.before('emphasis', 'www-dunder', (state, silent) => {
+    if (!state.src.startsWith('__', state.pos) || state.level > 0) {
+      return false
+    }
+    let paths = byParagraph.get(state)
+    if (!paths) {
+      paths = wwwNames(linkify, state.src)
+      byParagraph.set(state, paths)
+    }
+    const name = paths.get(state.pos)
+    if (!name || state.pos + name.length > state.posMax) {
+      return false
+    }
+    if (!silent) {
+      state.pending += name
+    }
+    state.pos += name.length
+    return true
+  })
+
+  // Split prose punctuation first so suffixes like ）。 stay outside URL paths.
   const match = linkify.match.bind(linkify)
   const matchAtStart = linkify.matchAtStart.bind(linkify)
 

@@ -29,7 +29,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(mobileMarkdownMath)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
-boundLinkifyUrls(markdown.linkify)
+boundLinkifyUrls(markdown)
 
 const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
@@ -97,7 +97,7 @@ function phrasing(
       const label = String(token.meta?.label ?? '')
       nodes.push({ type: 'footnoteReference', identifier: label, label })
     } else if (token.nesting === 1) {
-      const startsInUrl = token.markup.startsWith('_') && bordersUrl(tokens, index, 1)
+      const startsInUrl = token.markup.startsWith('_') && bordersUrl(tokens, index, 1, '_')
       const inner = phrasing(tokens, index, token.type.replace(/_open$/, '_close'))
       index = inner.next + 1
       const previous = nodes.at(-1)
