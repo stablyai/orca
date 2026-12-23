@@ -22,7 +22,8 @@ import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
-import { soonestResetLabel } from './usage-reset-caption'
+import { UsageMenuViewContext } from './usage-menu-view'
+import { formatResetsInCaption, soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
@@ -70,7 +71,10 @@ export function UsageRow({
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && !isCompact
   const blocked = showDetails ? getBlockedUsageWindows(p) : null
-  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t, blocked) : null
+  const soonestReset =
+    showDetails && sections.length === 1
+      ? soonestResetLabel(sections, now, intlLocale, t, blocked)
+      : null
   const poolContext = showDetails
     ? {
         poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
@@ -191,7 +195,7 @@ export function UsageRow({
         </span>
       ) : null}
       {showDetails && sections.length > 0 ? (
-        <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
+        <div className={cn('flex flex-wrap items-start gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
             const blocker = blocked?.get(section.window)
@@ -205,6 +209,11 @@ export function UsageRow({
                 display={display}
                 title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
                 blocked={blocker !== undefined}
+                reset={
+                  sections.length > 1 && !blocker
+                    ? formatResetsInCaption(section.window.resetsAt, now, intlLocale, t)
+                    : null
+                }
               />
             )
           })}
@@ -259,6 +268,7 @@ export function UsageRosterPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
+  const menuMode = React.use(UsageMenuViewContext)?.mode ?? statusBarUsageMode
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) => {
@@ -315,7 +325,7 @@ export function UsageRosterPanel({
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
         const hasAnyWindow = hasUsageData(p)
-        const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
+        const state = getUsageRosterRowState(p, hasAnyWindow, t, menuMode)
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
         const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
@@ -333,7 +343,7 @@ export function UsageRosterPanel({
             state={state}
             showSignInAction={showSignInAction}
             now={now}
-            mode={statusBarUsageMode}
+            mode={menuMode}
             onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
             isRefreshing={providerRefreshing}
             action={action}

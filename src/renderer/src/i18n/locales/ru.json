@@ -8408,6 +8408,8 @@
             "listPrices": "Оценка по прайсу API"
           },
           "UsageOptionsMenu": {
+            "menuView": "Меню использования",
+            "statusBar": "Строка состояния",
             "title": "Параметры использования",
             "machine": "Компьютер",
             "unreachable": "Не удаётся связаться",
