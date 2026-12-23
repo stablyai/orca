@@ -47,7 +47,13 @@ export async function retargetHandedOverAutomations(
   if (rt.updateAutomations) {
     const results = await rt
       .updateAutomations(
-        targets.map((a) => ({ id: a.id, updates: botChat ? { botChat } : { clearBotChat } }))
+        targets.map((a) => ({
+          id: a.id,
+          updates: {
+            ...(botChat ? { botChat } : { clearBotChat }),
+            expectedBotChatSessionId: a.bot!.chat!.sessionId
+          }
+        }))
       )
       .catch((e: unknown) => {
         console.warn('[bots] retarget batch failed', e)
@@ -60,20 +66,28 @@ export async function retargetHandedOverAutomations(
     }
     return
   }
+  const latestById = rt.listAutomations
+    ? new Map(rt.listAutomations().map((entry) => [entry.id, entry]))
+    : null
   for (const a of targets) {
-    if (a.bot?.chat && rt.updateAutomation) {
-      let bot: typeof a.bot
+    const current = latestById ? latestById.get(a.id) : a
+    if (
+      a.bot?.chat &&
+      current?.bot?.chat?.sessionId === a.bot.chat.sessionId &&
+      rt.updateAutomation
+    ) {
+      let bot: typeof current.bot
       if (botChat) {
         bot = {
-          ...a.bot,
+          ...current.bot,
           chat: {
             ...botChat,
-            ...(a.bot.chat.homeIfGone ? { homeIfGone: true as const } : {}),
-            ...(a.bot.chat.toConversation ? { toConversation: true as const } : {})
+            ...(current.bot.chat.homeIfGone ? { homeIfGone: true as const } : {}),
+            ...(current.bot.chat.toConversation ? { toConversation: true as const } : {})
           }
         }
       } else {
-        const { chat: _drop, ...rest } = a.bot
+        const { chat: _drop, ...rest } = current.bot
         bot = !rest.home && home ? { ...rest, home } : rest
       }
       await rt
@@ -145,6 +159,9 @@ export async function rebindItemsToContinuationSuccessor(
     })
     if (rebound.length > 0) {
       rt.botItems?.changed?.(rebound)
+      void rt.botItems?.sendOwedMail?.().catch((error: unknown) => {
+        console.warn('[bots] could not drain owed item mail after rebind', error)
+      })
     }
     return { ok: true, reboundCount: rebound.length }
   } catch (error) {

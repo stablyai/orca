@@ -20,6 +20,8 @@ export type RuntimeAutomationBatchUpdate = {
   updates: Pick<AutomationUpdateInput, 'enabled' | 'createdBy' | 'agentId'> & {
     clearBotChat?: true | { home?: string }
     botChat?: { sessionId: string; title?: string }
+    /** Skip the bot-chat retarget/clear when the automation no longer targets this chat. */
+    expectedBotChatSessionId?: string
   }
 }
 
@@ -57,7 +59,10 @@ export async function updateRuntimeAutomations(
     ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
     : null
   const valid: AutomationBatchUpdate[] = []
-  const slots: ({ kind: 'error'; result: AutomationBatchUpdateResult } | { kind: 'ok' })[] = []
+  const slots: (
+    | { kind: 'error' | 'skip'; result: AutomationBatchUpdateResult }
+    | { kind: 'ok' }
+  )[] = []
   for (const { id, updates } of entries) {
     const patch: AutomationUpdateInput = {
       ...(updates.enabled !== undefined ? { enabled: updates.enabled } : {}),
@@ -85,33 +90,43 @@ export async function updateRuntimeAutomations(
         slots.push({ kind: 'error', result: { id, error: new Error('bot_not_found') } })
         continue
       }
-      try {
-        let nextBot: NonNullable<AutomationUpdateInput['bot']>
-        if (updates.botChat) {
-          const prevChat = current.bot.chat
-          nextBot = {
-            ...current.bot,
-            chat: {
-              sessionId: updates.botChat.sessionId,
-              ...(updates.botChat.title ? { title: updates.botChat.title } : {}),
-              ...(prevChat?.homeIfGone ? { homeIfGone: true as const } : {}),
-              ...(prevChat?.toConversation ? { toConversation: true as const } : {})
-            }
-          }
-        } else {
-          const { chat: _drop, ...rest } = current.bot
-          const home =
-            typeof updates.clearBotChat === 'object' ? updates.clearBotChat.home : undefined
-          nextBot = !rest.home && home ? { ...rest, home } : rest
+      if (
+        updates.expectedBotChatSessionId !== undefined &&
+        current.bot.chat?.sessionId !== updates.expectedBotChatSessionId
+      ) {
+        if (Object.keys(patch).length === 0) {
+          slots.push({ kind: 'skip', result: { id, automation: current } })
+          continue
         }
-        const agent = botAutomationAgent(nextBot, bot)
-        assertNoBotOwnedSettings(updates, agent)
-        patch.bot = nextBot
-        patch.agentId = agent
-        patch.workspaceId = botAutomationTarget(bot).workspaceId
-      } catch (error) {
-        slots.push({ kind: 'error', result: { id, error } })
-        continue
+      } else {
+        try {
+          let nextBot: NonNullable<AutomationUpdateInput['bot']>
+          if (updates.botChat) {
+            const prevChat = current.bot.chat
+            nextBot = {
+              ...current.bot,
+              chat: {
+                sessionId: updates.botChat.sessionId,
+                ...(updates.botChat.title ? { title: updates.botChat.title } : {}),
+                ...(prevChat?.homeIfGone ? { homeIfGone: true as const } : {}),
+                ...(prevChat?.toConversation ? { toConversation: true as const } : {})
+              }
+            }
+          } else {
+            const { chat: _drop, ...rest } = current.bot
+            const home =
+              typeof updates.clearBotChat === 'object' ? updates.clearBotChat.home : undefined
+            nextBot = !rest.home && home ? { ...rest, home } : rest
+          }
+          const agent = botAutomationAgent(nextBot, bot)
+          assertNoBotOwnedSettings(updates, agent)
+          patch.bot = nextBot
+          patch.agentId = agent
+          patch.workspaceId = botAutomationTarget(bot).workspaceId
+        } catch (error) {
+          slots.push({ kind: 'error', result: { id, error } })
+          continue
+        }
       }
     } else if (updates.agentId !== undefined) {
       const current = autosById?.get(id)
@@ -144,5 +159,5 @@ export async function updateRuntimeAutomations(
     await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
   }
   let cursor = 0
-  return slots.map((slot) => (slot.kind === 'error' ? slot.result : written[cursor++]))
+  return slots.map((slot) => (slot.kind === 'ok' ? written[cursor++] : slot.result))
 }

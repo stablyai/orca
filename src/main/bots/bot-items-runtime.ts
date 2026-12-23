@@ -274,7 +274,7 @@ export class BotItemsHost {
     this.mailing ??= (async () => {
       while (this.mailAgain) {
         this.mailAgain = false
-        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
+        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn, this.itemWrites)
       }
     })().finally(() => {
       this.mailing = null

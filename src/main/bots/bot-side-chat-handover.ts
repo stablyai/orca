@@ -188,8 +188,9 @@ export async function handOverBotChatToHome(
         if (db && (isRep || !isHome)) {
           unbindFinishedRuns(db, runs.finished, fromIds)
         }
-        if (autos.length) {
-          await retargetHandedOverAutomations(rt, autos, resolveHomeOf(), successor)
+        const currentAutos = autosOf()
+        if (currentAutos.length) {
+          await retargetHandedOverAutomations(rt, currentAutos, resolveHomeOf(), successor)
         }
         return EMPTY
       }
@@ -214,8 +215,9 @@ export async function handOverBotChatToHome(
         unbindFinishedRuns(db, runs.finished, fromIds)
       }
       if (!target || (!isRep && rootOf(target) === chatId)) {
-        if (!target && (isRep || !isHome) && autos.length) {
-          await retargetHandedOverAutomations(rt, autos, resolveHomeOf(), successor)
+        const currentAutos = !target && (isRep || !isHome) ? autosOf() : []
+        if (currentAutos.length) {
+          await retargetHandedOverAutomations(rt, currentAutos, resolveHomeOf(), successor)
         }
         return { handedOver: false, targetSessionId: target, notified: false }
       }

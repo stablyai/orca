@@ -131,6 +131,12 @@ export type BotItemsRevision = {
 export class BotItemWriteRevisions extends ProducerRevision {
   private readonly slots = new Float64Array(SLOTS)
   private all = 0
+  private writeCount = 0
+
+  /** Monotonic count of item-mutating calls sent to the store (used to re-drain stale mail snapshots). */
+  get sentWrites(): number {
+    return this.writeCount
+  }
 
   /** Every call, before it is sent: the worker answers calls in the order they were sent. Host-wide `bump` stays
    *  the caller's, for writes. */
@@ -138,7 +144,11 @@ export class BotItemWriteRevisions extends ProducerRevision {
     const uids = reachedUids(OP_MARK_REACH[op], args)
     if (uids === 'all') {
       this.all += 1
+      this.writeCount += 1
       return
+    }
+    if (uids.length > 0) {
+      this.writeCount += 1
     }
     for (const uid of uids) {
       this.slots[botItemWriteSlot(uid)] += 1

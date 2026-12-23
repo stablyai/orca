@@ -141,6 +141,32 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
   )
 }
 
+/** True when every item in `owed` still belongs to the snapshotted bot and chat. */
+async function itemMailCustodyCurrent(
+  runtime: OrcaRuntimeService,
+  owed: BotItemMail
+): Promise<boolean> {
+  const store = runtime.botItems?.openedStore?.()
+  if (!store?.get) {
+    return true
+  }
+  const uids = [...new Set(owed.changes.map(({ item }) => item.uid))]
+  const writes = runtime.botItems.itemWrites
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const rev = writes?.itemsRevision(uids)
+    for (const uid of uids) {
+      const current = await store.get(uid)
+      if (!current || current.ownerBotId !== owed.ownerBotId || current.chatId !== owed.chatId) {
+        return false
+      }
+    }
+    if (!rev || writes!.itemsUnchanged(rev)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Handles one owed item write: mails and wakes the chat unless every change is this bot's own sibling-chat echo, and appends the passive chat note. */
 export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
@@ -168,7 +194,13 @@ export async function sendBotItemMail(
       console.warn('[bots] could not settle an answered chat question', error)
     }
   }
+  if (!(await itemMailCustodyCurrent(runtime, owed))) {
+    return false
+  }
   let sessionId = await botMailSession(runtime, bot, owed.chatId)
+  if (!(await itemMailCustodyCurrent(runtime, owed))) {
+    return false
+  }
   if (!selfEcho) {
     const expired = new Set<string>()
     const comment = owed.changes.find(
@@ -193,6 +225,9 @@ export async function sendBotItemMail(
             !takeAdmittedCommentClaim(items, comment.id, { sessionId, uploadIds })
           ) {
             await claimItemMailUploads(claim, store.rootDir, sessionId, attachment, expired)
+          }
+          if (!(await itemMailCustodyCurrent(runtime, owed))) {
+            return false
           }
           if (botMailSessionStillCurrent(runtime, bot.id, owed.chatId, sessionId)) {
             break

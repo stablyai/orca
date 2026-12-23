@@ -20,7 +20,10 @@ import { foundAgentSessionRecord } from '../runtime/agent-session/records/agent-
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { currentRunCoordinatorOrcaSessionId } from '../runtime/orchestration/db/runs/run-coordinator-orca-session'
+import { updateRuntimeAutomations } from '../runtime/integrations/automations/runtime-automation-batch-update'
 import { botItemMailId, sendBotItemMail } from '../runtime/rpc/methods/bots-items-mail'
+import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsHost } from './bot-items-runtime'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -85,7 +88,10 @@ function makeItemsRemote(store: BotItemsStore): BotItemsRemote {
       botId: string,
       fromChatIds: readonly string[],
       toChat: Parameters<BotItemsStore['rebindChatItems']>[2]
-    ) => store.rebindChatItems(botId, fromChatIds, toChat)
+    ) => store.rebindChatItems(botId, fromChatIds, toChat),
+    get: async (uid: string) => store.get(uid),
+    owedMail: async (after: number) => store.owedMail(after),
+    markMailSent: async (ids: readonly number[]) => store.markMailSent(ids)
   })
 }
 
@@ -292,7 +298,13 @@ describe('cross-model continuation lineage and delete-time handover', () => {
     expect(res).toEqual({ handedOver: true, targetSessionId: SUCC_1, notified: true })
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(runId)!)).toBe(SUCC_1)
     expect(updateAutomations).toHaveBeenCalledWith([
-      { id: 'auto-1', updates: { botChat: { sessionId: SUCC_1, title: 'Continued Chat' } } }
+      {
+        id: 'auto-1',
+        updates: {
+          botChat: { sessionId: SUCC_1, title: 'Continued Chat' },
+          expectedBotChatSessionId: SIDE
+        }
+      }
     ])
     expect(changed).toHaveBeenCalledWith([
       expect.objectContaining({ uid: openItem.uid, ownerBotId: bot.id })
@@ -438,7 +450,7 @@ describe('cross-model continuation lineage and delete-time handover', () => {
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(runId1)!)).toBe(HOME)
     expect(store.get(item.uid)!.chatId).toBe(SIDE)
     expect(updateAutomations).toHaveBeenCalledWith([
-      { id: 'auto-ambig', updates: { clearBotChat: true } }
+      { id: 'auto-ambig', updates: { clearBotChat: true, expectedBotChatSessionId: SIDE } }
     ])
 
     // A continuation belonging to another bot must never inherit this bot's deleted chat.
@@ -617,5 +629,202 @@ describe('cross-model continuation lineage and delete-time handover', () => {
     expect(noticesAfterRecover[1]!.body).toContain(
       'open items, worker reports, item mail, and linked waits now route here'
     )
+  })
+
+  it('invalidates stale in-flight item mail snapshotted before delete-time rebind and delivers to the successor on retry', async () => {
+    const { db, store } = openDbAndStore()
+    const bot = makeBot()
+    const homeRec = agentSessionRecordFixture({
+      sessionId: HOME,
+      conversationName: 'Home Chat',
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    const succRec = agentSessionRecordFixture({
+      sessionId: SUCC_1,
+      conversationName: 'Continued Chat',
+      continuedFrom: { sessionId: SIDE },
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    mountRecords([homeRec, succRec])
+
+    const actor = { kind: 'bot' as const, botId: bot.id, chatId: SIDE }
+    const item = store.add(
+      {
+        ownerBotId: bot.id,
+        chatId: SIDE,
+        source: { kind: 'chat', title: 'Old Chat' },
+        title: 'In-flight comment item',
+        status: 'working',
+        links: []
+      },
+      actor,
+      1_000
+    )
+    const comment = store.ownerComment(item.uid, 'Follow up here', { kind: 'owner' }, [], 2_000)
+    const writes = new BotItemWriteRevisions()
+    const baseRemote = makeItemsRemote(store)
+    const remote: BotItemsRemote = {
+      ...baseRemote,
+      rebindChatItems: async (botId, fromIds, target) => {
+        writes.sent('rebindChatItems', [botId, fromIds, target])
+        return baseRemote.rebindChatItems(botId, fromIds, target)
+      }
+    }
+    const itemsHost = new BotItemsHost({
+      workRuntime: asStub({ getOrchestrationDb: () => db }),
+      db: asStub({ items: () => remote, dispose: () => {} }),
+      bots: () => [bot],
+      githubCache: () => ({ pr: {}, issue: {} }),
+      automations: () => [],
+      chatTitle: (id) => (id === SUCC_1 ? 'Continued Chat' : id === HOME ? 'Home Chat' : null),
+      chatExists: (id) => id === HOME || id === SUCC_1,
+      chatRoot: (id) => id,
+      threadChats: () => [],
+      automationRunChat: () => false,
+      notify: () => {},
+      sendMail: async () => true
+    })
+    const woke: string[] = []
+    const rt = asStub<OrcaRuntimeService>({
+      ensureStructuredAgentSessionHost: async () => {},
+      bots: { list: () => [bot] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      getExistingOrchestrationDb: () => db,
+      getOrchestrationDb: () => db,
+      listAutomations: () => [],
+      updateAutomations: vi.fn(async () => []),
+      notifyMessageArrived: (to: string) => woke.push(to),
+      botItems: {
+        existingStore: async () => remote,
+        openedStore: () => remote,
+        itemWrites: writes,
+        chatRootOf: (id: string) => id,
+        chatTitleOf: (id: string) => (id === SUCC_1 ? 'Continued Chat' : null),
+        chatSource: (
+          b: Pick<Bot, 'chatSessionId'>,
+          chatId: string,
+          root: (id: string) => string,
+          title: string | null
+        ) => itemsHost.chatSource(b, chatId, root, title),
+        owningChat: (entry: Parameters<BotItemsHost['owningChat']>[0]) =>
+          itemsHost.owningChat(entry),
+        changed: vi.fn()
+      }
+    })
+
+    // Simulate mail drain snapshotting chatId=SIDE before delete handover rebinds the item to SUCC_1.
+    let rebindTriggered = false
+    await sendOwedBotItemMailOnce(
+      remote,
+      async (mail) => {
+        if (!rebindTriggered) {
+          rebindTriggered = true
+          await handOverBotChatToHome(rt, bot, {
+            sessionIds: [SIDE],
+            chatId: SIDE,
+            chatTitle: 'Old Chat',
+            reason: 'deleted'
+          })
+        }
+        return sendBotItemMail(rt, mail)
+      },
+      (err) => {
+        throw err
+      },
+      writes
+    )
+
+    // The owner comment must reach SUCC_1 under its exact event mail ID and never fall back to HOME.
+    const delivered = db.getMessageById(botItemMailId(comment.eventId!))
+    expect(delivered?.to_handle).toBe(`orca_session_id:${SUCC_1}`)
+    expect(messagesTo(db, HOME)).toEqual([])
+    expect(store.owedMail(0).mails).toEqual([])
+  })
+
+  it('preserves an automation destination edited during successor lookup', async () => {
+    const { db, store } = openDbAndStore()
+    const bot = makeBot()
+    const homeRec = agentSessionRecordFixture({
+      sessionId: HOME,
+      conversationName: 'Home Chat',
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    const succRec = agentSessionRecordFixture({
+      sessionId: SUCC_1,
+      conversationName: 'Continued Chat',
+      continuedFrom: { sessionId: SIDE },
+      location: { workspaceId: folderWorkspaceKey(HOME_FOLDER_ID) }
+    })
+    mountRecords([homeRec, succRec])
+
+    const disabledEdited: Automation = {
+      ...makeAuto('auto-edited', bot.id, SIDE),
+      enabled: false
+    }
+    const disabledStillOld: Automation = {
+      ...makeAuto('auto-still-old', bot.id, SIDE),
+      enabled: false
+    }
+    const persisted = new Map<string, Automation>([
+      [disabledEdited.id, disabledEdited],
+      [disabledStillOld.id, disabledStillOld]
+    ])
+    const runtimeStore = asStub<Parameters<typeof updateRuntimeAutomations>[0]>({
+      getSettings: () => ({ botsEnabled: true }),
+      listAutomations: () => [...persisted.values()],
+      getBots: () => [bot],
+      updateAutomations: (
+        entries: readonly { id: string; updates: { bot?: Automation['bot'] } }[]
+      ) =>
+        entries.map(({ id, updates }) => {
+          const prev = persisted.get(id)!
+          const next: Automation = { ...prev, ...(updates.bot ? { bot: updates.bot } : {}) }
+          persisted.set(id, next)
+          return { id, automation: next }
+        })
+    })
+
+    // Simulate an intervening edit moving `auto-edited` from SIDE -> SUCC_2 while successor lookup awaits.
+    let editedDuringLookup = false
+    const rt = asStub<OrcaRuntimeService>({
+      ensureStructuredAgentSessionHost: async () => {
+        if (!editedDuringLookup) {
+          editedDuringLookup = true
+          persisted.set(disabledEdited.id, {
+            ...disabledEdited,
+            bot: { ...disabledEdited.bot!, chat: { sessionId: SUCC_2, title: 'Chat C' } }
+          })
+        }
+      },
+      bots: { list: () => [bot] },
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      getExistingOrchestrationDb: () => db,
+      getOrchestrationDb: () => db,
+      listAutomations: () => [...persisted.values()],
+      updateAutomations: (entries) => updateRuntimeAutomations(runtimeStore, entries),
+      notifyMessageArrived: vi.fn(),
+      botItems: { existingStore: async () => makeItemsRemote(store) }
+    })
+
+    await handOverBotChatToHome(rt, bot, {
+      sessionIds: [SIDE],
+      chatId: SIDE,
+      reason: 'deleted'
+    })
+
+    expect(persisted.get(disabledEdited.id)?.bot?.chat?.sessionId).toBe(SUCC_2)
+    expect(persisted.get(disabledStillOld.id)?.bot?.chat?.sessionId).toBe(SUCC_1)
+
+    // Even a stale batch call targeting `auto-edited` with expectedBotChatSessionId=SIDE must preserve SUCC_2.
+    await updateRuntimeAutomations(runtimeStore, [
+      {
+        id: disabledEdited.id,
+        updates: {
+          botChat: { sessionId: SUCC_1, title: 'Continued Chat' },
+          expectedBotChatSessionId: SIDE
+        }
+      }
+    ])
+    expect(persisted.get(disabledEdited.id)?.bot?.chat?.sessionId).toBe(SUCC_2)
   })
 })

@@ -17,6 +17,8 @@ import type { RpcContext } from '../runtime/rpc/core'
 import type { BotItemWriteResult } from '../runtime/rpc/methods/bots-items-write-support'
 import { botItemMailId, sendBotItemMail } from '../runtime/rpc/methods/bots-items-mail'
 import { BOT_ITEMS_WRITE_METHODS } from '../runtime/rpc/methods/bots-items-write-methods'
+import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsHost } from './bot-items-runtime'
 import { BotItemsStore } from './bot-items-store'
 
@@ -193,6 +195,7 @@ describe('bots.items.set --chat', () => {
       notifyMessageArrived: (to: string) => woke.push(to),
       botItems: {
         store: () => store,
+        openedStore: () => store,
         numbers: { saw: () => {} },
         changed,
         sendOwedMail,
@@ -392,5 +395,74 @@ describe('bots.items.set --chat', () => {
     const reopened = await runSet({ item: itemNumber, chat: 'here', status: 'working' }, BOT_A_NEW)
     expect(reopened.item.status).toBe('working')
     expect(reopened.item.chat.id).toBe(BOT_A_NEW)
+  })
+
+  it('retargets stale in-flight item mail when --chat here moves one item out of a multi-item batch', async () => {
+    const { db, store, runtime, runSet } = setup()
+    const item1 = store.add(
+      {
+        ownerBotId: BOT_A.id,
+        chatId: BOT_A_HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Stays in Home',
+        status: 'planned',
+        links: []
+      },
+      { kind: 'bot', botId: BOT_A.id, chatId: BOT_A_HOME },
+      1_000
+    )
+    const item2 = store.add(
+      {
+        ownerBotId: BOT_A.id,
+        chatId: BOT_A_HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Moves to Handoff Chat',
+        status: 'planned',
+        links: []
+      },
+      { kind: 'bot', botId: BOT_A.id, chatId: BOT_A_HOME },
+      1_100
+    )
+    const item2Number = String(store.get(item2.uid)!.number)
+
+    // Single owner batch action produces one owed mail covering both items while both live in BOT_A_HOME.
+    store.ownerStatus({ uids: [item1.uid, item2.uid], to: 'working' }, { kind: 'owner' }, 2_000)
+    const initialMails = store.owedMail(0).mails
+    expect(initialMails).toHaveLength(1)
+    expect(initialMails[0]!.changes).toHaveLength(2)
+    const [event1, event2] = initialMails[0]!.changes.map(({ event }) => event)
+
+    const writes = new BotItemWriteRevisions()
+    const remote = asStub<Parameters<typeof sendOwedBotItemMailOnce>[0]>({
+      owedMail: async (after: number) => store.owedMail(after),
+      markMailSent: async (ids: readonly number[]) => store.markMailSent(ids)
+    })
+
+    // While the first mail snapshot is in flight, BOT_A_NEW claims item2 via --chat here.
+    let movedDuringFlight = false
+    await sendOwedBotItemMailOnce(
+      remote,
+      async (mail) => {
+        if (!movedDuringFlight) {
+          movedDuringFlight = true
+          await runSet({ item: item2Number, chat: 'here' }, BOT_A_NEW)
+          writes.sent('set', [item2.uid])
+        }
+        return sendBotItemMail(runtime, mail)
+      },
+      (err) => {
+        throw err
+      },
+      writes
+    )
+
+    // Stale combined mail was skipped; retry regrouped item1 -> BOT_A_HOME and item2 -> BOT_A_NEW with distinct IDs.
+    expect(db.getMessageById(botItemMailId(event1!.id))?.to_handle).toBe(
+      `orca_session_id:${BOT_A_HOME}`
+    )
+    expect(db.getMessageById(botItemMailId(event2!.id))?.to_handle).toBe(
+      `orca_session_id:${BOT_A_NEW}`
+    )
+    expect(store.owedMail(0).mails).toEqual([])
   })
 })
