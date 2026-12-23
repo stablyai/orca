@@ -1,8 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import {
-  childProcessHasExited,
-  signalProcessTree
-} from '@orca/process-host/process-tree-termination'
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import {
   captureDescendantSnapshot,
   liveIdentityMatches,
@@ -14,7 +11,8 @@ import { DESCENDANT_SNAPSHOT_TIMEOUT_MS } from '../../pty/process-retirement/pty
 import type { ProcessTableRow } from '../../pty/process-retirement/pty-process-table-parser'
 import {
   readWindowsProcessCreationTime,
-  readWindowsProcessIdentityTableFresh
+  readWindowsProcessIdentityTableFresh,
+  type WindowsProcessIdentityRow
 } from '../../windows/windows-process-table'
 import {
   terminateWindowsProcessTreeMembers,
@@ -80,7 +78,7 @@ export function terminateSystemSsh(proc: ChildProcess): void {
   })
 }
 
-/** SIGTERM an ssh trusted to end its own proxy; Windows never runs its handler, so end the whole tree there. */
+/** SIGTERM an ssh trusted to end its own proxy; Windows never runs its handler, so end the proxy too there. */
 export function signalSystemSsh(proc: ChildProcess): boolean {
   if (process.platform === 'win32') {
     terminateSystemSsh(proc)
@@ -96,25 +94,47 @@ export function pendingSystemSshProxySweeps(): Promise<void>[] {
 
 /** TerminateProcess skips ssh_kill_proxy_command, and a surviving `ssh -W` can hold the remote session open. */
 async function terminateWindowsSystemSsh(proc: ChildProcess, pid: number): Promise<void> {
+  const skip = (reason: string, ...details: unknown[]): void =>
+    console.warn(`[ssh] Left any proxy of ended ssh (pid ${pid}) running: ${reason}`, ...details)
   const born = readWindowsProcessCreationTime(pid)
-  if (born === null) {
-    await signalProcessTree(proc)
-    return
-  }
   // Root first: it can start no more proxies, and Windows keeps its pid as their parent.
   killProcess(proc)
   // `proc` holds its handle until 'exit', so a later owner's children are born after this.
   const killedAtMs = Date.now()
-  const root = { pid, born }
-  const rows = await readWindowsProcessIdentityTableFresh().catch((error: unknown) => {
-    console.warn(`[ssh] Could not check ended ssh (pid ${pid}) for a leftover proxy:`, error)
-    return null
-  })
-  const members =
-    rows && windowsProcessDescendants(rows, root, false, killedAtMs + WINDOWS_CLOCK_LAG_MS)
-  if (members) {
-    terminateWindowsProcessTreeMembers({ root, members })
+  if (born === null) {
+    skip('the native process reader is missing or could not read its creation time')
+    return
   }
+  const root = { pid, born }
+  let rows: WindowsProcessIdentityRow[]
+  try {
+    rows = await readWindowsProcessIdentityTableFresh()
+  } catch (error) {
+    skip('the process table is unreadable', error)
+    return
+  }
+  const descendants = windowsProcessDescendants(
+    rows,
+    root,
+    false,
+    killedAtMs + WINDOWS_CLOCK_LAG_MS
+  )
+  if (!descendants) {
+    skip('its pid was reused')
+    return
+  }
+  const proxyPids = new Set(rows.filter((row) => isProxyProcess(row, pid)).map((row) => row.pid))
+  const members = descendants.filter((member) => proxyPids.has(member.pid))
+  if (members.length > 0 && terminateWindowsProcessTreeMembers({ root, members }) === null) {
+    skip('the native terminate export is missing')
+  }
+}
+
+/** The proxy ssh started, or a further ssh hop; a proxy script's other children may outlive the connection. */
+function isProxyProcess({ ppid, name }: WindowsProcessIdentityRow, sshPid: number): boolean {
+  const image = name.toLowerCase()
+  // ssh's console host also serves the helpers that stay.
+  return image === 'ssh.exe' || (ppid === sshPid && image !== 'conhost.exe')
 }
 
 async function hangUpOrphanedDescendants(descendants: readonly ProcessTableRow[]): Promise<void> {
