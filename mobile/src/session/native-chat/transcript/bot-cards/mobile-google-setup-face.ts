@@ -22,7 +22,8 @@ export type MobileGoogleSetupChanging = 'account' | 'services'
 
 export type MobileGoogleSetupFace =
   | { kind: 'path' | 'account' | 'services' | 'progress' | 'connected' | 'stopped' }
-  | { kind: 'step'; step: GoogleSetupStep }
+  /** `blocker`: what the sign-in after it also needs, which can be put right meanwhile. */
+  | { kind: 'step'; step: GoogleSetupStep; blocker: GoogleSetupBlocker | null }
   /** The work stopped on something; `blocker` says what gets it going. */
   | { kind: 'stuck'; blocker: GoogleSetupBlocker }
   | { kind: 'connect'; blocker: GoogleSetupBlocker | null }
@@ -64,7 +65,7 @@ export function mobileGoogleSetupFace(
     return { kind: 'account' }
   }
   if (waiting?.card === 'step' && waiting.step) {
-    return { kind: 'step', step: waiting.step }
+    return { kind: 'step', step: waiting.step, blocker: signInBlocker }
   }
   if (
     waiting?.card === 'services' ||

@@ -82,11 +82,7 @@ export function MobileGoogleSetupRunCard({
   const sheet = useMobileNativeChatDetailsSheet()
   const signIn = useMobileGoogleSetupSignIn(scope)
   const face = mobileGoogleSetupFace(run, blocker, card, changing)
-  const stuck = useMobileGoogleSetupBlocker(
-    scope,
-    face.kind === 'stuck' || face.kind === 'connect' ? face.blocker : null,
-    signIn
-  )
+  const stuck = useMobileGoogleSetupBlocker(scope, 'blocker' in face ? face.blocker : null, signIn)
   const send = (which: GoogleSetupCard, values: string[]) => (): void =>
     void answer(which, values).then((took) => took && setChanging(null))
   const onComputer = t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
@@ -135,6 +131,9 @@ export function MobileGoogleSetupRunCard({
         ]
       : [])
   ]
+  /** What gets a stuck setup going, from the `from`th button; some open a page. */
+  const repairs = (from: number): MobileSetupSheetChoice[] =>
+    (stuck?.actions.slice(from) ?? []).map((action) => ({ ...action, afterClose: true }))
   const ways = (modes: readonly (typeof GOOGLE_SETUP_MODES)[number][]): MobileSetupSheetChoice[] =>
     modes.map((mode) => ({
       label: googleSetupPathTitle(t, mode),
@@ -264,11 +263,7 @@ export function MobileGoogleSetupRunCard({
           sheet: {
             title: settingUp,
             steps,
-            choices: [
-              ...(stuck?.actions.slice(2) ?? []).map((action) => ({ ...action, afterClose: true })),
-              ...handoffs,
-              ...changes
-            ]
+            choices: [...repairs(2), ...handoffs, ...changes]
           }
         }
       }
@@ -298,7 +293,8 @@ export function MobileGoogleSetupRunCard({
               {progress}
             </>
           ),
-          sheet: { title: settingUp, steps, choices: changes }
+          problem: stuck?.refused ? stuck.problem : null,
+          sheet: { title: settingUp, steps, choices: [...repairs(0), ...changes] }
         }
       }
       case 'connect': {

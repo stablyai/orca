@@ -21,7 +21,8 @@ it('asks for the step that waits on the owner, whichever row was written last', 
   // After a failure and Continue, the newest row is a progress card.
   expect(mobileGoogleSetupFace(waits, null, { ...ref, card: 'progress' }, null)).toEqual({
     kind: 'step',
-    step: 'project'
+    step: 'project',
+    blocker: null
   })
 
   // The client can be in place while an earlier step waits again, under a sign-in row.
@@ -30,7 +31,8 @@ it('asks for the step that waits on the owner, whichever row was written last', 
   })
   expect(mobileGoogleSetupFace(waitsAgain, null, { ...ref, card: 'connect' }, null)).toEqual({
     kind: 'step',
-    step: 'project'
+    step: 'project',
+    blocker: null
   })
 
   const signIn = run({
