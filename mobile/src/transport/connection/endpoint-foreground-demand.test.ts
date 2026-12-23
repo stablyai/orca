@@ -86,6 +86,23 @@ describe('startEndpointForegroundDemand', () => {
     ])
   })
 
+  it('reports a real return even when a keep-alive already held it foreground', () => {
+    const demand = harness('active')
+    demand.setAppState('background')
+    demand.setKeepAlive(true)
+    // MobileRelayBackgroundGrace hedges this case; swallowing it would skip the probe.
+    demand.setAppState('active')
+    expect(demand.applied).toEqual([
+      { foreground: true, fromBackground: false },
+      { foreground: false, fromBackground: false },
+      { foreground: true, fromBackground: false },
+      { foreground: true, fromBackground: true }
+    ])
+    // The return is consumed once, not repeated on the next evaluation.
+    demand.setKeepAlive(true)
+    expect(demand.applied).toHaveLength(4)
+  })
+
   it('never applies the same value twice in a row', () => {
     const demand = harness('active')
     demand.setAppState('active')

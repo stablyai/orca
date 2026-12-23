@@ -17,7 +17,8 @@ type EndpointForegroundDemandArgs = {
  * setForeground(true) probes and can suspend a healthy relay.
  *
  * `fromBackground` is true only for a real return from background, so a keep-alive alone flipping
- * the endpoint to foreground never triggers the probe.
+ * the endpoint to foreground never reports one. A return is still delivered when the keep-alive
+ * already held the flag true: MobileRelayBackgroundGrace hedges that case instead of suspending.
  */
 export function startEndpointForegroundDemand({
   appState,
@@ -30,11 +31,14 @@ export function startEndpointForegroundDemand({
   let applied: boolean | null = null
   const evaluate = (): void => {
     const next = appActive || isKeepAliveActive()
-    if (next === applied) {
+    const fromBackground = appActive && wasBackgrounded
+    if (next === applied && !fromBackground) {
       return
     }
-    const fromBackground = applied !== null && next && appActive && wasBackgrounded
     applied = next
+    if (appActive) {
+      wasBackgrounded = false
+    }
     apply(next, fromBackground)
   }
   // Read the state from the event, as the inline listener this replaces did.
@@ -44,9 +48,6 @@ export function startEndpointForegroundDemand({
       wasBackgrounded = true
     }
     evaluate()
-    if (appActive) {
-      wasBackgrounded = false
-    }
   })
   const unsubscribe = subscribeKeepAlive(evaluate)
   evaluate()
