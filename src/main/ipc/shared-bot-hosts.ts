@@ -6,8 +6,13 @@ import { z } from 'zod'
 import { BotShareIdSchema } from '../../shared/bots/bot-team-shares'
 import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
+import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
-import { SwitchedSharedBotHosts } from '../bots/shared-with-me/switched-shared-bot-hosts'
+import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
+import {
+  SwitchedSharedBotHosts,
+  type OwnAgents
+} from '../bots/shared-with-me/switched-shared-bot-hosts'
 import { sharedBotsCloud } from '../bots/shared-with-me/shared-bots-cloud'
 import {
   reportingSharedBotsCloud,
@@ -31,13 +36,49 @@ const SendAgainArgs = lazyZodSchema(() =>
     clientMessageId: z.string().min(1)
   })
 )
+const HostArgs = lazyZodSchema(() => z.object({ environmentId: z.string().min(1) }))
+const SidebarOrderArgs = lazyZodSchema(() =>
+  z.object({
+    environmentId: z.string().min(1),
+    sidebarOrder: z.number().int().nonnegative()
+  })
+)
+
+/** The running connector's invite wake; one installed after these handlers is taken up on next use. */
+function runningConnectorInvites(
+  cloud: () => ConnectorCloud | null
+): Pick<InviteWake, 'up' | 'listen'> {
+  const listeners = new Set<(event: InviteWakeEvent) => void>()
+  let heard: InviteWake | null = null
+  const current = (): InviteWake | null => {
+    const invites = cloud()?.invites ?? null
+    if (invites && invites !== heard) {
+      heard = invites
+      invites.listen((event) => listeners.forEach((listener) => listener(event)))
+    }
+    return invites
+  }
+  return {
+    get up() {
+      return current()?.up ?? false
+    },
+    listen: (listener) => {
+      listeners.add(listener)
+      current()
+      return () => listeners.delete(listener)
+    }
+  }
+}
 
 export function registerSharedBotHostsHandlers(args: {
   userDataPath: string
   cloud: () => ConnectorCloud | null
+  isFenced: () => boolean
   homes: Pick<SharedBotHomeCleanupDeps, 'folderWorkspaceIds' | 'deleteFolderWorkspace'>
   /** The list this computer's phones read (sharedBots.phone.list) changed. */
   phoneSharesChanged: () => void
+  ownAgents: () => OwnAgents
+  onOwnKeyReady: (listener: () => void) => void
 }): SharedBotHosts {
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
@@ -56,18 +97,25 @@ export function registerSharedBotHostsHandlers(args: {
         return cloud ? reportingSharedBotsCloud(sharedBotsCloud(cloud), failures) : null
       },
       failures,
-      invites: args.cloud()?.invites ?? null,
+      invites: runningConnectorInvites(args.cloud),
       account: () => args.cloud()?.signedInAccount() ?? null,
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: send
     },
-    teamSharingOn
+    teamSharingOn,
+    args.ownAgents
   )
+  args.onOwnKeyReady(() => {
+    hosts.endHiddenConnections()
+    void hosts.ready().then(() => send(hosts.state()))
+  })
   const channels = [
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',
     'sharedBotHosts:accept',
-    'sharedBotHosts:decline'
+    'sharedBotHosts:decline',
+    'sharedBotHosts:dialHeldNow',
+    'sharedBotHosts:setSidebarOrder'
   ]
   for (const channel of channels) {
     ipcMain.removeHandler(channel)
@@ -90,6 +138,24 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:decline',
     (_event, raw: unknown) => teamSharingOn() && hosts.decline(ShareArgs.parse(raw).shareId)
   )
+  ipcMain.handle('sharedBotHosts:dialHeldNow', (_event, raw: unknown) => {
+    const { environmentId } = HostArgs.parse(raw)
+    if (teamSharingOn()) {
+      hosts.dialHeldNow(environmentId)
+    }
+  })
+  ipcMain.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
+    const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
+    if (!teamSharingOn()) {
+      return false
+    }
+    await hosts.ready()
+    const outcome = setSharedBotHostSidebarOrder(hosts.store, environmentId, sidebarOrder)
+    if (outcome === 'changed') {
+      send(hosts.state())
+    }
+    return outcome !== null
+  })
   setSharedHosts(
     keptSharedHostRegistry(
       hosts.store,
@@ -120,15 +186,18 @@ export function registerSharedBotHostsHandlers(args: {
         )
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error))
     )
-  if (teamSharingOn()) {
+  if (!args.isFenced() && teamSharingOn()) {
     start()
   }
   onTeamSharingSwitched((on) => {
+    if (args.isFenced()) {
+      return
+    }
     if (on) {
       start()
     } else {
       hosts.stop()
-      args.cloud()?.invites.stop()
+      args.cloud()?.invites.releaseShares()
     }
     void hosts.ready().then(() => send(hosts.state()))
   })

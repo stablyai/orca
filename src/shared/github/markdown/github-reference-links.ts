@@ -3,6 +3,8 @@ import { githubHostFromIdentityKey } from '../repositories/repository-identity-k
 export type GitHubRepoReference = {
   owner: string
   repo: string
+  /** GitHub Enterprise host; absent means github.com. */
+  host?: string
 }
 
 type MarkdownNode = {
@@ -15,6 +17,9 @@ type MarkdownNode = {
 }
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
+const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
+const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
+const DIGIT_PATTERN = /[0-9]/
 
 export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
   if (!identityKey || githubHostFromIdentityKey(identityKey)) {
@@ -24,15 +29,38 @@ export function githubReferenceRepo(identityKey: string | null): GitHubRepoRefer
   return owner && name ? { owner, repo: name } : null
 }
 
-function createGitHubIssueUrl(owner: string, repo: string, number: string): string {
-  return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}`
+function createGitHubIssueUrl(
+  owner: string,
+  repo: string,
+  number: string,
+  host = 'github.com'
+): string {
+  return `https://${host}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${number}`
 }
 
-function isEmbeddedGitHubReference(value: string, index: number): boolean {
-  if (index === 0) {
+// Reject `#N` attached to adjacent tokens (ranges like `#316..#320`/`#316...#320`, fractions `#1/2`, decimals `#1.5`, `##12`, `&#39;`), while keeping sentence punctuation (`#42.`, `#42...`) and `#42/#43` or `#42-related`.
+function isEmbeddedGitHubReference(value: string, index: number, end: number): boolean {
+  if (index > 0 && LEADING_EMBEDDED_PATTERN.test(value[index - 1] ?? '')) {
+    return true
+  }
+  const next = value[end]
+  if (!next) {
     return false
   }
-  return /[A-Za-z0-9_./-]/.test(value[index - 1] ?? '')
+  if (next === '#') {
+    return true
+  }
+  if (next === '.') {
+    let dotEnd = end + 1
+    while (value[dotEnd] === '.') {
+      dotEnd += 1
+    }
+    return TRAILING_CONTINUATION_PATTERN.test(value[dotEnd] ?? '')
+  }
+  if (next === '/' && DIGIT_PATTERN.test(value[end + 1] ?? '')) {
+    return true
+  }
+  return false
 }
 
 function splitGitHubReferenceText(
@@ -45,7 +73,7 @@ function splitGitHubReferenceText(
   for (const match of value.matchAll(GITHUB_REFERENCE_PATTERN)) {
     const label = match[0]
     const index = match.index ?? 0
-    if (isEmbeddedGitHubReference(value, index)) {
+    if (isEmbeddedGitHubReference(value, index, index + label.length)) {
       continue
     }
 
@@ -61,7 +89,8 @@ function splitGitHubReferenceText(
     }
     parts.push({
       type: 'link',
-      url: createGitHubIssueUrl(owner, repo, number),
+      // A qualified ref names a repo on the project's own host, as on GitHub's own pages.
+      url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
       title: null,
       children: [{ type: 'text', value: label }]
     })

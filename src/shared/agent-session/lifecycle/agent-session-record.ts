@@ -1,3 +1,4 @@
+import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
 import {
@@ -121,6 +122,9 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
+export type AgentSessionBotContextKeys = Partial<
+  Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
+>
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
@@ -160,6 +164,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   providerConversationTitle?: AgentSessionProviderConversationTitle
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
+  /** When the chat last got a tab after having none; restarts quiet-chat close and keeps a finished
+   *  task chat open. */
+  reopenedAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
@@ -167,6 +174,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number
@@ -177,13 +186,10 @@ const MAX_ID_LENGTH = 512
 export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
 const MAX_LAUNCH_ENV_ENTRIES = 256
 const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
-const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/
+export { isAgentSessionId }
 
 const isBoundedString = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max
-
-export const isAgentSessionId = (value: unknown): value is string =>
-  typeof value === 'string' && SESSION_ID_PATTERN.test(value)
 
 /** NUL cannot occur in a host id, distro name, or workspace id, so no component can forge a join. */
 
@@ -314,35 +320,33 @@ export function isPersistedAgentSessionObservationRecord(
     return false
   }
   const record = value
-  if (
-    !(
-      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
-      isAgentSessionId(record.sessionId) &&
-      isAgentSessionExecutionLocation(record.location) &&
-      isStructuredAgentId(record.provider) &&
-      isAgentSessionAccountHome(record.accountHome) &&
-      isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
-      (record.launchDirectory === undefined ||
-        isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-      (record.options === undefined || isAgentSessionOptions(record.options)) &&
-      (record.permissionMode === undefined ||
-        isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
-      isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
-      (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
-      (record.providerContextBoundary === undefined ||
-        isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
-      (record.conversationCommand === undefined ||
-        isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-      hasValidOptionalConversationNamingFields(record) &&
-      (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
-      hasValidOptionalProviderSwitchFields(record) &&
-      !Object.hasOwn(record, 'launchEnv') &&
-      isPersistedAgentSessionObservationLease(record.lease) &&
-      record.lease.sessionId === record.sessionId &&
-      Number.isSafeInteger(record.createdAt) &&
-      Number.isSafeInteger(record.updatedAt)
-    )
-  ) {
+  if (!(
+    record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+    isAgentSessionId(record.sessionId) &&
+    isAgentSessionExecutionLocation(record.location) &&
+    isStructuredAgentId(record.provider) &&
+    isAgentSessionAccountHome(record.accountHome) &&
+    isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
+    (record.launchDirectory === undefined ||
+      isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+    (record.options === undefined || isAgentSessionOptions(record.options)) &&
+    (record.permissionMode === undefined ||
+      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
+    isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
+    (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
+    (record.providerContextBoundary === undefined ||
+      isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
+    (record.conversationCommand === undefined ||
+      isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
+    hasValidOptionalConversationNamingFields(record) &&
+    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+    hasValidOptionalProviderSwitchFields(record) &&
+    !Object.hasOwn(record, 'launchEnv') &&
+    isPersistedAgentSessionObservationLease(record.lease) &&
+    record.lease.sessionId === record.sessionId &&
+    Number.isSafeInteger(record.createdAt) &&
+    Number.isSafeInteger(record.updatedAt)
+  )) {
     return false
   }
   // The row holds stored handles; validate the chain they decode to.
@@ -367,11 +371,9 @@ export function isPersistedAgentSessionObservationRecord(
 export function isPersistedAgentSessionRecord(
   value: unknown
 ): value is PersistedAgentSessionRecord {
-  if (!isPersistedAgentSessionObservationRecord(value)) {
-    return false
-  }
-  const floor = value.lease.minimumNextFence
   return (
-    floor === undefined || (typeof floor === 'number' && Number.isSafeInteger(floor) && floor >= 0)
+    isPersistedAgentSessionObservationRecord(value) &&
+    (value.lease.minimumNextFence === undefined ||
+      isNonNegativeSafeInteger(value.lease.minimumNextFence))
   )
 }

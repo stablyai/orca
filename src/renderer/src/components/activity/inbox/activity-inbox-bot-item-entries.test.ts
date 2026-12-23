@@ -9,15 +9,16 @@ import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = 100 * DAY_MS
 
-function bot(hostId: string): Bot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the entries read only id, hostId and name.
-  return { id: 'b1', hostId, name: `Seeded bot on ${hostId}` } as unknown as Bot
+function bot(hostId: string, itemsCleared?: number): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the entries read only id, hostId, name and itemsCleared.
+  return { id: 'b1', hostId, name: `Seeded bot on ${hostId}`, itemsCleared } as unknown as Bot
 }
 
 function item(
   uid: string,
   overrides: Partial<Pick<BotItem, 'status' | 'snoozedUntil' | 'lastActivityAt'>> & {
     othersLast?: number
+    last?: number
   } = {}
 ): BotItem {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: grouping and the entries read only these fields.
@@ -28,7 +29,8 @@ function item(
     snoozedUntil: overrides.snoozedUntil ?? null,
     lastActivityAt: overrides.lastActivityAt ?? NOW - DAY_MS,
     links: [],
-    othersLastEventId: `e${overrides.othersLast ?? 5}`
+    othersLastEventId: `e${overrides.othersLast ?? 5}`,
+    lastEventId: `e${overrides.last ?? overrides.othersLast ?? 5}`
   } as unknown as BotItem
 }
 
@@ -118,5 +120,23 @@ describe('buildBotItemEntries', () => {
     const local = bot('local')
     const itemsByBot = new Map([[botRefKey(local), state([item('u1', { othersLast: 9 })], 1)]])
     expect(buildBotItemEntries(itemsByBot, new Map(), {}, null)).toEqual([])
+  })
+})
+
+describe('buildBotItemEntries under a clear of every item', () => {
+  it('keeps more items hidden than the host keeps marks for, until one moves past the clear', () => {
+    const cleared = bot('local', 600)
+    const items = Array.from({ length: 600 }, (_, index) =>
+      item(`u${index + 1}`, { othersLast: index + 1 })
+    )
+    // The owner moved u1 into Needs you after the clear: its newest event is past it.
+    items[0] = item('u1', { othersLast: 1, last: 700 })
+    const entries = buildBotItemEntries(
+      new Map([[botRefKey(cleared), state(items, 0)]]),
+      new Map([[botRefKey(cleared), cleared]]),
+      {},
+      null
+    )
+    expect(entries.map((entry) => entry.item.uid)).toEqual(['u1'])
   })
 })

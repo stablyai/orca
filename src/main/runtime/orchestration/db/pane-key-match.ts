@@ -1,20 +1,4 @@
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-
-// Leaf UUIDs survive pane break-out; exact match also supports legacy/unparseable keys.
-export function isEquivalentPaneKey(a: string, b: string): boolean {
-  if (a === b) {
-    return true
-  }
-  const aLeaf = parsePaneKey(a)?.leafId
-  const bLeaf = parsePaneKey(b)?.leafId
-  return Boolean(aLeaf && bLeaf && aLeaf === bLeaf)
-}
-
-/** Two pane keys share this id exactly when they are equivalent, so a Set can hold the relation. */
-export function paneKeyEquivalenceId(paneKey: string): string {
-  const leafId = parsePaneKey(paneKey)?.leafId
-  return leafId ? `\0leaf:${leafId}` : paneKey
-}
+export { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 export function parseWorkerTerminalPriorOwnerIds(value: string): string[] | null {
   try {

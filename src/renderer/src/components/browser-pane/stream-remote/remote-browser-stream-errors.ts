@@ -1,6 +1,11 @@
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  remoteBrowserConnectionLostNotice,
   remoteBrowserStreamLostNotice,
   remoteBrowserStreamRestartFailedNotice,
   remoteBrowserStreamUnsupportedNotice,
@@ -90,6 +95,7 @@ export type RemoteBrowserStreamFailure = {
   message: string
   /** False once the failure is proven unrecoverable on this connection. */
   shouldRetry: boolean
+  transport?: boolean
   /** Whether the raw error is worth logging — true only when the pane replaced the message. */
   logRawError: boolean
 }
@@ -99,11 +105,18 @@ export function resolveRemoteBrowserStreamFailure(
   error: unknown,
   phase: 'opening' | 'restart' = 'restart'
 ): RemoteBrowserStreamFailure {
-  // Browser setup can recover without the server connection changing.
-  if (readErrorCode(error) === BROWSER_UNAVAILABLE_ERROR_CODE) {
+  const code = readErrorCode(error)
+  if (code === BROWSER_UNAVAILABLE_ERROR_CODE || code === 'browser_timeout') {
+    const detail = error instanceof RuntimeRpcCallError ? error.response.error : error
+    const data = detail && typeof detail === 'object' && 'data' in detail ? detail.data : null
+    const reason = data && typeof data === 'object' && 'reason' in data ? data.reason : null
+    const setup = code === BROWSER_UNAVAILABLE_ERROR_CODE && reason === 'unconfigured'
     return {
-      message: remoteBrowserServiceUnavailableNotice(),
-      shouldRetry: true,
+      message: setup
+        ? remoteBrowserServiceUnavailableNotice()
+        : remoteBrowserConnectionLostNotice(),
+      shouldRetry: !setup,
+      transport: code === 'browser_timeout' || reason === 'transport',
       logRawError: true
     }
   }
@@ -119,7 +132,8 @@ export function resolveRemoteBrowserStreamFailure(
       phase === 'opening'
         ? remoteBrowserStreamUnreachableNotice()
         : remoteBrowserStreamLostNotice(),
-    shouldRetry: true,
+    shouldRetry: code === 'browser_error' || !code?.startsWith('browser_'),
+    transport: isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)),
     logRawError: true
   }
 }

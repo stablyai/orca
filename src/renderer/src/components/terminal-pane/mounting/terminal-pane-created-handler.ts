@@ -166,7 +166,7 @@ export function createTerminalPaneCreatedHandler(
       ptyStartup: ptyDeps.startup
     })
 
-    context.applyAppearance(manager)
+    context.applyAppearance(manager, pane)
     const onQueuedStartupSpawned = createQueuedStartupConsumer(
       ptyDeps.startup,
       startup,
@@ -229,6 +229,6 @@ export function createTerminalPaneCreatedHandler(
     syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
-    context.queueResizeAll(true)
+    context.queueResizeAll()
   }
 }

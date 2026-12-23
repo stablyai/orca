@@ -19,10 +19,79 @@ import type {
 } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../src/shared/worktree/row-display/card-properties'
 import {
-  getGroupByChoiceUpdate,
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_SORT_BY_CHOICES
 } from '../../../../src/shared/workspace-view/workspace-view-options'
+import { getLineageGroupKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
+
+const LEGACY_MOBILE_LINEAGE_GROUP_PREFIX = 'workspace-lineage:'
+
+/** Translates legacy `workspace-lineage:<encoded>` keys written by older mobile builds to `lineage:...`. */
+export function normalizeLegacyMobileLineageGroupKey(key: string): string {
+  if (!key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX)) {
+    return key
+  }
+  try {
+    const decoded = decodeURIComponent(key.slice(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX.length))
+    return getLineageGroupKey(decoded.startsWith('|') ? decoded.slice(1) : decoded)
+  } catch {
+    return key
+  }
+}
+
+/** Tracks per-host legacy `workspace-lineage:...` keys and clears them on expand (including pre-hydration). */
+export function createLegacyLineageTracker() {
+  let owner: unknown = null
+  let keys: Map<string, string[]> | null = null
+  const pending = new Set<string>()
+  const resetFor = (nextOwner: unknown): void => {
+    if (owner !== nextOwner) {
+      owner = nextOwner
+      keys = null
+      pending.clear()
+    }
+  }
+  return {
+    sync(
+      forOwner: unknown,
+      raw: readonly string[] | undefined,
+      clear: (key: string) => void
+    ): string[] {
+      resetFor(forOwner)
+      const next = new Map<string, string[]>()
+      for (const key of raw ?? []) {
+        if (key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX)) {
+          const norm = normalizeLegacyMobileLineageGroupKey(key)
+          next.set(norm, [...(next.get(norm) ?? []), key])
+        }
+      }
+      const cleared = [...pending].filter((key) => {
+        const aliases = next.get(key)
+        aliases?.forEach(clear)
+        return next.delete(key) && Boolean(aliases?.length)
+      })
+      pending.clear()
+      keys = next
+      return cleared
+    },
+    onToggle(
+      forOwner: unknown,
+      key: string,
+      collapsed: boolean,
+      clear: (key: string) => void
+    ): void {
+      resetFor(forOwner)
+      if (collapsed) {
+        pending.delete(key)
+      } else if (keys === null) {
+        pending.add(key)
+      } else {
+        keys.get(key)?.forEach(clear)
+        keys.delete(key)
+      }
+    }
+  }
+}
 
 export type WorkspaceViewSettings = {
   [
@@ -39,16 +108,10 @@ export type WorkspaceViewSettings = {
     // Written with the card properties only: whether they are a Card layout preset.
     | '_worktreeCardModeDefaulted'
   >
-> & {
-    /** Read-only: whether the desktop's ui.set takes groupByHost. */
-    acceptsGroupByHost?: boolean
-  }
+>
 
 export type MobileViewState = {
-  /** The shown grouping; Host is the desktop's groupByHost flag, never its groupBy. */
   groupBy: PersistedUIState['groupBy']
-  /** Whether the desktop reports groupByHost; null until ui.get arrives or on a remembered older view. */
-  groupByHostSupported?: boolean | null
   sortBy: PersistedUIState['sortBy']
   filters: FilterState
   collapsedGroups: readonly string[]
@@ -68,7 +131,6 @@ export type MobileViewState = {
 
 export const INITIAL_MOBILE_VIEW: MobileViewState = {
   groupBy: 'repo',
-  groupByHostSupported: null,
   sortBy: 'recent',
   filters: NO_WORKSPACE_ROW_FILTERS,
   collapsedGroups: [],
@@ -83,10 +145,7 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
 
 // Patch only touched fields; compactWorktreeCards is written as a setting after host acceptance.
 export type MobileViewPatch = Partial<
-  Omit<
-    MobileViewState,
-    'filters' | 'sharesOtherClientFilter' | 'newCardStyle' | 'groupByHostSupported'
-  >
+  Omit<MobileViewState, 'filters' | 'sharesOtherClientFilter' | 'newCardStyle'>
 > & {
   filters?: Partial<FilterState>
 }
@@ -96,6 +155,26 @@ const SORT_BY_VALUES: readonly string[] = WORKSPACE_SORT_BY_CHOICES.map((choice)
 
 function isGroupBy(value: string | undefined): value is PersistedUIState['groupBy'] {
   return value !== undefined && GROUP_BY_VALUES.includes(value)
+}
+
+function normalizeCollapsedGroups(keys: readonly string[]): readonly string[] {
+  if (!keys.some((key) => key.startsWith(LEGACY_MOBILE_LINEAGE_GROUP_PREFIX))) {
+    return keys
+  }
+  const normalized = [...new Set(keys.map(normalizeLegacyMobileLineageGroupKey))]
+  return normalized.length === keys.length && normalized.every((key, i) => key === keys[i])
+    ? keys
+    : normalized
+}
+
+/** A view remembered by an older build may hold a retired grouping (Host) or legacy lineage keys. */
+export function withSupportedGroupBy(view: MobileViewState): MobileViewState {
+  const groupBy = isGroupBy(view.groupBy) ? view.groupBy : INITIAL_MOBILE_VIEW.groupBy
+  const collapsedGroups = normalizeCollapsedGroups(view.collapsedGroups)
+  if (groupBy === view.groupBy && collapsedGroups === view.collapsedGroups) {
+    return view
+  }
+  return { ...view, groupBy, collapsedGroups }
 }
 
 function isSortBy(value: string | undefined): value is PersistedUIState['sortBy'] {
@@ -116,11 +195,7 @@ export function buildWorkspaceViewSettingsUpdate(
 ): WorkspaceViewSettings {
   const update: WorkspaceViewSettings = {}
   if ('groupBy' in patch) {
-    Object.assign(update, getGroupByChoiceUpdate(next.groupBy))
-    // An older desktop's strict ui.set refuses the flag, and it has nothing to clear.
-    if (next.groupBy !== 'host' && next.groupByHostSupported !== true) {
-      delete update.groupByHost
-    }
+    update.groupBy = next.groupBy
   }
   if ('sortBy' in patch) {
     update.sortBy = next.sortBy
@@ -182,17 +257,12 @@ export function applyDesktopViewSettings(
     )
   }
   return {
-    // A downgraded desktop keeps the saved flag but groups by groupBy alone.
-    groupBy:
-      settings.groupByHost === true && settings.acceptsGroupByHost !== false
-        ? 'host'
-        : isGroupBy(settings.groupBy)
-          ? settings.groupBy
-          : current.groupBy,
-    groupByHostSupported: settings.acceptsGroupByHost ?? current.groupByHostSupported,
+    groupBy: isGroupBy(settings.groupBy) ? settings.groupBy : current.groupBy,
     sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
     filters,
-    collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,
+    collapsedGroups: settings.collapsedGroups
+      ? normalizeCollapsedGroups(settings.collapsedGroups)
+      : current.collapsedGroups,
     workspaceStatuses,
     projectOrderBy: settings.projectOrderBy ?? current.projectOrderBy,
     worktreeCardProperties: settings.worktreeCardProperties ?? current.worktreeCardProperties,

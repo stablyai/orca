@@ -161,6 +161,18 @@ describe('matchesActivityInboxSearch', () => {
     expect(matchesActivityInboxSearch(entry, 'qa bot')).toBe(true)
     expect(matchesActivityInboxSearch(entry, 'unrelated-term')).toBe(false)
   })
+
+  it('finds a worktree whose stored (NFD) name is typed composed (NFC)', () => {
+    const nfdName = '한글폴더'.normalize('NFD')
+    const entry = makeAgentEntry({
+      displayName: nfdName,
+      branch: nfdName
+    })
+
+    expect(matchesActivityInboxSearch(entry, '한글폴더')).toBe(true)
+    expect(matchesActivityInboxSearch(entry, nfdName)).toBe(true)
+    expect(matchesActivityInboxSearch(entry, 'unrelated-term')).toBe(false)
+  })
 })
 
 function makeItemEntry(
@@ -253,7 +265,7 @@ describe('filterActivityInboxEntries', () => {
     expect(unreadsOnly([blocked, outcome])).toEqual(['agent:blocked', 'agent:outcome'])
   })
 
-  it('drops a gone row under Unreads unless it was read there this visit', () => {
+  it('drops a gone row under Unreads unless it was opened there this visit', () => {
     const goneItem = makeItemEntry('item:gone', { read: true, gone: true })
     const goneUnread = makeItemEntry('item:gone-unread', { gone: true })
     const goneAccess = makeAccessEntry({ gone: true })

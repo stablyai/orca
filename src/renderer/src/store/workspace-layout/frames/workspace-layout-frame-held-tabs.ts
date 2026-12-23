@@ -62,7 +62,7 @@ function asDrawn<T>(
 }
 
 /** Main's order without the held tabs, each held tab put back after its neighbour in the store. */
-function heldOrder(
+export function heldOrder(
   built: TabGroup | undefined,
   existing: TabGroup | undefined,
   heldIds: ReadonlySet<string>

@@ -17,6 +17,9 @@ export const DISCORD_ROLE_MEMBER_PATTERN = /^&\d{17,20}$/
 /** The desktop's own code for a cloud with Discord off (every Discord route answers 404). */
 export const BOT_DISCORD_OFF = 'discord_off'
 
+/** The desktop's own code for HTTP 409 on guild disconnect: another computer on this account still uses it. */
+export const BOT_DISCORD_GUILD_IN_USE = 'discord_guild_in_use'
+
 const DiscordSnowflake = lazyZodSchema(() => z.string().regex(DISCORD_SNOWFLAKE_PATTERN))
 const DiscordRoleMember = lazyZodSchema(() => z.string().regex(DISCORD_ROLE_MEMBER_PATTERN))
 const EpochMs = lazyZodSchema(() => z.number().int().nonnegative())

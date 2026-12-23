@@ -20,24 +20,30 @@ afterEach(async () => {
   await rm(cwd, { recursive: true, force: true })
 })
 
-async function install(argv: string[]): Promise<unknown> {
+async function runHandler(command: string, argv: string[], result: unknown): Promise<unknown> {
   const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
   const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
-  const call = vi.fn().mockResolvedValue({
-    result: {
-      pluginKey: 'acme.notes',
-      version: '1.0.0',
-      previousVersion: null,
-      approval: 'kept',
-      source: { kind: 'local-path', path: cwd }
-    }
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the install handler only calls client.call and reads isRemote.
+  const call = vi.fn().mockResolvedValue({ result })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the plugin install handlers only call client.call and read isRemote.
   const client = { call, isRemote: false } as unknown as RuntimeClient
   const ctx: HandlerContext = { flags: parsed.flags, client, cwd, json: true, rawArgs: argv }
   vi.spyOn(process.stdout, 'write').mockReturnValue(true)
-  await PLUGIN_INSTALL_HANDLERS['plugin install'](ctx)
+  await PLUGIN_INSTALL_HANDLERS[command](ctx)
   return call.mock.calls[0]?.[1]
+}
+
+function install(argv: string[]): Promise<unknown> {
+  return runHandler('plugin install', argv, {
+    pluginKey: 'acme.notes',
+    version: '1.0.0',
+    previousVersion: null,
+    approval: 'kept',
+    source: { kind: 'local-path', path: cwd }
+  })
+}
+
+function catalogAdd(argv: string[]): Promise<unknown> {
+  return runHandler('plugin catalog add', argv, { added: true, catalog: {} })
 }
 
 describe('plugin install selectors', () => {
@@ -65,5 +71,22 @@ describe('plugin install selectors', () => {
     ]
   ])('keeps %j', async (args, source) => {
     expect(await install(['plugin', 'install', ...args])).toMatchObject({ source })
+  })
+})
+
+describe('plugin catalog add selectors', () => {
+  it.each(['--ref', '--ref=', '--ref= '])('rejects %j before adding a catalog', async (flag) => {
+    await expect(
+      catalogAdd(['plugin', 'catalog', 'add', 'acme/orca-catalog', flag])
+    ).rejects.toMatchObject({ code: 'invalid_argument', message: 'Missing value for --ref' })
+  })
+
+  it.each([
+    [['--ref', 'release'], 'release'],
+    [[], undefined]
+  ])('keeps %j', async (flags, ref) => {
+    expect(
+      await catalogAdd(['plugin', 'catalog', 'add', 'acme/orca-catalog', ...flags])
+    ).toMatchObject({ input: 'acme/orca-catalog', ref })
   })
 })

@@ -33,6 +33,17 @@ describe('workspace cleanup run schedule invariants', () => {
     expect(scheduledDelayAfterRun(5_000, true, 10)).toBe(8 * 60 * 60 * 1000)
   })
 
+  it('keeps a restored read budget within the range a pass can use', () => {
+    const restored = (saved: unknown) => {
+      const pacer = new ScheduledCleanupPacer()
+      pacer.restore(saved)
+      return pacer.passOptions('hourly', 0).readBudget
+    }
+    expect([50, 0, 5_000, Number.NaN, 1.5, null].map(restored)).toEqual([
+      50, 20, 100, 100, 100, 100
+    ])
+  })
+
   it('tracks failure backoff and budget recovery through ScheduledCleanupPacer', async () => {
     const pacer = new ScheduledCleanupPacer()
     expect(pacer.passOptions('settings', 1000)).toEqual({

@@ -22,9 +22,29 @@ export type TriggerPeopleSearch = (
 ) => Promise<Person[] | null>
 
 const PERSON_ID: Record<AutomationConnectorEventTrigger['source'], RegExp> = {
-  slack: /^[UW][A-Z0-9]{2,}$/,
+  slack: /^[UWB][A-Z0-9]{2,}$/,
   github: /^\d+$/,
   linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+}
+
+// Slack member search labels apps with a trailing "(app)" suffix.
+const SLACK_APP_NAME_SUFFIX = /\s+\(app\)$/i
+
+function matchesPersonName(
+  source: AutomationConnectorEventTrigger['source'],
+  listed: Person,
+  query: string
+): boolean {
+  const wanted = query.toLowerCase()
+  const name = listed.name.toLowerCase()
+  if (name === wanted) {
+    return true
+  }
+  if (source !== 'slack' || wanted.length === 0) {
+    return false
+  }
+  const bare = name.replace(SLACK_APP_NAME_SUFFIX, '')
+  return bare !== name && bare === wanted
 }
 
 export const OWN_TRIGGERS_UNSUPPORTED =
@@ -216,12 +236,15 @@ async function person(
   if (found === null) {
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
-  const exact = found.filter((person) => person.name.toLowerCase() === query.toLowerCase())
+  // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
+  const exact = found.filter((listed) => matchesPersonName(source, listed, query))
   const [only] = exact
-  if (only && exact.length === 1) {
+  if (only && exact.every((person) => person.id === only.id)) {
     return only
   }
-  const listed = (exact.length > 0 ? exact : found)
+  const listed = [
+    ...new Map((exact.length > 0 ? exact : found).map((person) => [person.id, person])).values()
+  ]
     .slice(0, 10)
     .map((person) => `${person.id} (${person.name})`)
   throw new Error(
@@ -233,7 +256,7 @@ async function person(
 
 /**
  * The people each of the bot's connectors lists, through Orca Cloud, in every workspace it is in; one
- * name in two workspaces is two people. Null only when no workspace could say.
+ * name under two ids is two people. Null only when no workspace could say.
  */
 export function cloudTriggerPeopleSearch(
   client: BotsCloudClient,
@@ -242,7 +265,7 @@ export function cloudTriggerPeopleSearch(
   return async (source, query) => {
     const lookups =
       source === 'slack'
-        ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId))
+        ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId, true))
         : source === 'linear'
           ? botLinearWorkspaces(bot).map((linear) =>
               client.linearMembers(linear.workspaceId, query)

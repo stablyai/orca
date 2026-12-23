@@ -1,15 +1,20 @@
 // A spring as a CSS `linear()` easing, so a page can hand a release to the compositor: WAAPI has
-// no spring. Same { duration, dampingRatio } spring as Reanimated 4 runs natively: `duration` is
-// perceptual, the spring settles at 1.5x it, so one spec moves alike on both.
+// no spring. Same { duration, dampingRatio } or { stiffness, damping, mass } spring as Reanimated 4
+// runs natively: `duration` is perceptual, the spring settles at 1.5x it, so one spec moves alike on
+// both.
 
 export type SpringSpec = {
-  /** Reanimated's perceptual duration in ms; the motion settles at 1.5x it. */
-  duration: number
-  dampingRatio: number
   /** Release speed in progress per second (finger speed over the distance left). */
   velocity?: number
   overshootClamping?: boolean
-}
+} & (
+  | {
+      /** Reanimated's perceptual duration in ms; the motion settles at 1.5x it. */
+      duration: number
+      dampingRatio: number
+    }
+  | { stiffness: number; damping: number; mass: number }
+)
 
 // Reanimated's defaults: settled once the energy left is this fraction of the start's.
 const ENERGY_THRESHOLD = 6e-9
@@ -64,9 +69,15 @@ function omegaForDuration(durationMs: number, zeta: number, v0: number): number 
 }
 
 export function springLinearEasing(spec: SpringSpec): { easing: string; duration: number } {
-  const zeta = Math.min(Math.max(spec.dampingRatio, 0.05), 1)
   const v0 = spec.velocity ?? 0
-  const omega = omegaForDuration(Math.max(spec.duration, 1), zeta, v0)
+  const physical = 'stiffness' in spec
+  const ratio = physical
+    ? spec.damping / (2 * Math.sqrt(spec.stiffness * spec.mass))
+    : spec.dampingRatio
+  const zeta = Math.min(Math.max(ratio, 0.05), 1)
+  const omega = physical
+    ? Math.sqrt(spec.stiffness / spec.mass)
+    : omegaForDuration(Math.max(spec.duration, 1), zeta, v0)
   const at = springMotion(omega, zeta, v0)
   const startEnergy = omega * omega + v0 * v0
 

@@ -228,7 +228,7 @@ it('rejects a stale desktop reset confirmation after the global target changes t
     }
   })
   const offer = {
-    ...usage('codex', 90),
+    ...usage('codex', 100),
     rateLimitResetCredits: { availableCount: 1, nextExpiresAt: null }
   }
   const desktopOwner = { target: { kind: 'local' as const }, wslHostDistro: null }

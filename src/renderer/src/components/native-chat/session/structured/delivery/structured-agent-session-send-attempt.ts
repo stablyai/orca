@@ -20,7 +20,7 @@ import {
   type StructuredAgentSessionSendAnswer,
   type StructuredAgentSessionSendEvidence
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-evidence'
-import { ensureRuntimeEnvironmentCompatible } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
+import { checkStructuredMessageHost } from '@/lib/agent-session/messaging/structured-message-host'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
@@ -142,7 +142,10 @@ export async function attemptStructuredAgentSessionSend(args: {
   try {
     // A shared host is checked by its share (and holds the message while away), not by a probe.
     if (target.kind === 'environment' && !shared) {
-      await ensureRuntimeEnvironmentCompatible(target.environmentId)
+      await checkStructuredMessageHost(
+        target.environmentId,
+        entry.dispatchQueuedAt ?? entry.queuedAt
+      )
     }
     fence = shared ? null : await knownFence(target, entry.sessionId)
     if (

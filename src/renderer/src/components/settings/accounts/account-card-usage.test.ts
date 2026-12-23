@@ -6,6 +6,8 @@ import {
   getNextAccountUsageResetAt,
   needsAccountUsageRefresh
 } from './account-card-usage'
+import { canOfferReset } from '../../status-bar/usage/usage-row-actions'
+import { getCodexResetProjection } from '../../status-bar/accounts/codex-switcher-projection'
 import {
   applyLocalTargetReading,
   isSameRateLimitTarget,
@@ -224,7 +226,7 @@ describe('canOfferAccountReset', () => {
       })
     ).toBe(false)
 
-    // Claude never offers reset
+    // Claude without matching reset grants never offers reset
     expect(
       canOfferAccountReset({
         reading: { ...limitedWithCredits, provider: 'claude' },
@@ -232,6 +234,86 @@ describe('canOfferAccountReset', () => {
         isWsl: false,
         canRedeemReset: true
       })
+    ).toBe(false)
+
+    // Claude with a matching grant at a hit limit (including 99.6% rounding to 100%) offers reset on active host cards
+    const futureReset = Date.UTC(2099, 0, 1)
+    const claudeWithGrant = reading({
+      provider: 'claude',
+      session: {
+        usedPercent: 99.6,
+        windowMinutes: 300,
+        resetsAt: futureReset,
+        resetDescription: null
+      },
+      rateLimitResetCredits: { availableCount: 2, nextExpiresAt: futureReset + 24 * HOUR },
+      claudeResetGrants: {
+        exhausted: [],
+        grants: [
+          {
+            id: 'grant-session',
+            kind: 'session',
+            clears: ['five_hour'],
+            resetsLeft: 2,
+            endsAt: futureReset + 24 * HOUR
+          }
+        ]
+      }
+    })
+    expect(
+      canOfferAccountReset({
+        reading: claudeWithGrant,
+        isActive: true,
+        isWsl: false,
+        canRedeemReset: true
+      })
+    ).toBe(true)
+    expect(
+      canOfferAccountReset({
+        reading: claudeWithGrant,
+        isActive: false,
+        isWsl: false,
+        canRedeemReset: true
+      })
+    ).toBe(false)
+    expect(
+      canOfferAccountReset({
+        reading: {
+          ...claudeWithGrant,
+          session: {
+            usedPercent: 99.4,
+            windowMinutes: 300,
+            resetsAt: futureReset,
+            resetDescription: null
+          }
+        },
+        isActive: true,
+        isWsl: false,
+        canRedeemReset: true
+      })
+    ).toBe(false)
+
+    // Shared rule: Codex footer projection waits for a hit limit; Antigravity never offers a button
+    const healthyCodex = reading({
+      provider: 'codex',
+      session: {
+        usedPercent: 40,
+        windowMinutes: 300,
+        resetsAt: NOW + HOUR,
+        resetDescription: null
+      },
+      rateLimitResetCredits: { availableCount: 2, nextExpiresAt: NOW + 24 * HOUR }
+    })
+    expect(getCodexResetProjection(healthyCodex, true).canRedeemReset).toBe(false)
+    expect(getCodexResetProjection(limitedWithCredits, true).canRedeemReset).toBe(true)
+    expect(
+      canOfferReset(
+        {
+          ...limitedWithCredits,
+          provider: 'antigravity'
+        },
+        { canRedeemReset: true }
+      )
     ).toBe(false)
   })
 })

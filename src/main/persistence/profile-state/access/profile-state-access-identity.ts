@@ -6,11 +6,23 @@ import {
 } from '../../../daemon/endpoint/identity/daemon-process-start-time'
 import { getPsProcessIdentity } from '../../../daemon/endpoint/identity/daemon-process-identity-query'
 import { loadWindowsNativeRegistry, WINDOWS_REG_SZ } from '../../../windows/windows-native-registry'
-import { readWindowsProcessCreationTime } from '../../../windows/windows-process-table'
+import { readWindowsProcessCreationTimeAnyOwner } from '../../../windows/windows-process-table'
 
 let bootIdentity: string | null | undefined
 let machineIdentity: string | null | undefined
 let ownProcessIdentity: string | null | undefined
+
+/** Seed cached machine identity from an async reader so sync and async ownership checks always agree. */
+export function seedProfileStateAccessMachineIdentity(value: string): void {
+  if (value) {
+    machineIdentity = value
+  }
+}
+
+/** Non-blocking peek at any already-resolved machine identity. */
+export function peekProfileStateAccessMachineIdentity(): string | null | undefined {
+  return machineIdentity
+}
 
 /** A boot change proves exit only when the record belongs to this machine. */
 export function profileStateAccessMachineIdentity(): string | null {
@@ -99,7 +111,7 @@ export function profileStateAccessProcessIdentity(pid: number): string | null {
 
 function readProcessIdentity(pid: number): string | null {
   if (process.platform === 'win32') {
-    const startedAtMs = readWindowsProcessCreationTime(pid)
+    const startedAtMs = readWindowsProcessCreationTimeAnyOwner(pid)
     return startedAtMs === null ? null : `win32-creation-ms:${startedAtMs}`
   }
   if (process.platform === 'linux') {

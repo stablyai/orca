@@ -7,7 +7,7 @@ import {
   CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR
 } from '../../../shared/clipboard/clipboard-text'
 import { CLIPBOARD_IMAGE_MAX_BASE64_CHARS } from '../../../shared/clipboard/clipboard-image'
-import { isLinuxWaylandSession } from '../../../shared/app-lifecycle/launch/linux-wayland-session'
+import { isCurrentLinuxWaylandSession } from '../../startup/linux-display/current-linux-wayland-session'
 import { writeClipboardTextAndVerify } from './clipboard-text-write-verify'
 import { stageClipboardPublisher } from './clipboard-publisher-executable'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
@@ -147,13 +147,7 @@ function publisherPath(): string | Promise<string> {
 
 export const { publish: publishClipboardOperation, publishText: publishClipboardText } =
   createClipboardPublisher({
-    isWayland: () =>
-      isLinuxWaylandSession({
-        platform: process.platform,
-        env: process.env,
-        ozonePlatform:
-          process.platform === 'linux' ? app.commandLine.getSwitchValue('ozone-platform') : ''
-      }),
+    isWayland: isCurrentLinuxWaylandSession,
     helperPath: publisherPath,
     run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
     clearCache: () => clipboard.clear(),

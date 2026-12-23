@@ -26,10 +26,12 @@ import {
   type NameMatchResults
 } from './name-match-results'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 
 export type FileExplorerSearchControl = {
   clear: () => void
-  open: (seed?: string) => void
+  open: (options?: OpenExplorerSearchOptions) => void
+  refresh: () => void
 }
 
 /** Show all can list thousands of names; only the first screenful is checked against .gitignore. */
@@ -82,6 +84,7 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
 }): React.JSX.Element {
   const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
+  const [refreshNonce, setRefreshNonce] = useState(0)
   const hasQuery = query.trim().length > 0
 
   const { nameFilterFiles, nameMatches, nameQuerySkipped, showingAllNames, showAllNameMatches } =
@@ -93,7 +96,8 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       showDotfiles,
       // Why: legacy hosts still return ignored files; rank deeper so hiding them leaves five rows.
       remotePreviewLimit:
-        !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined
+        !showGitIgnoredFiles && activeRepoSupportsGit ? IGNORE_CHECK_WINDOW : undefined,
+      refreshNonce
     })
   const operationOwner = nameFilterFiles.operationOwner
 
@@ -168,17 +172,19 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     onDismiss: dismissSearch,
     initial
   })
-  const { clearQuery, retireLatch, inputRef, field } = search
+  const { clearQuery, retireLatch, refreshTextSearch, inputRef, field } = search
   const { onQueryChange } = field
-  const pendingFocusRef = useRef<'focus' | 'caret-end' | null>(null)
+  const pendingFocusRef = useRef<'focus' | 'select' | 'caret-end' | null>(null)
   const focusSearchInput = useCallback(
-    (mode: 'focus' | 'caret-end') => {
+    (mode: 'focus' | 'select' | 'caret-end') => {
       const el = inputRef.current
       if (!el) {
         return false
       }
       el.focus({ preventScroll: true })
-      if (mode === 'caret-end') {
+      if (mode === 'select') {
+        el.select()
+      } else if (mode === 'caret-end') {
         el.setSelectionRange(el.value.length, el.value.length)
       }
       return true
@@ -195,8 +201,14 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     }
   }, [focusSearchInput, query, searchOpen])
   const openSearch = useCallback(
-    (seed?: string) => {
-      const mode = seed !== undefined ? 'caret-end' : 'focus'
+    (options?: OpenExplorerSearchOptions) => {
+      const seed = typeof options === 'string' ? options : undefined
+      const mode =
+        seed !== undefined
+          ? 'caret-end'
+          : typeof options === 'object' && options?.select
+            ? 'select'
+            : 'focus'
       if (seed !== undefined) {
         onQueryChange(seed)
       }
@@ -215,10 +227,18 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
       }
     })
   }, [inputRef])
-  useImperativeHandle(controlRef, () => ({ clear: clearQuery, open: openSearch }), [
-    clearQuery,
-    openSearch
-  ])
+  const refreshSearch = useCallback(() => {
+    if (!hasQuery) {
+      return
+    }
+    setRefreshNonce((nonce) => nonce + 1)
+    refreshTextSearch()
+  }, [hasQuery, refreshTextSearch])
+  useImperativeHandle(
+    controlRef,
+    () => ({ clear: clearQuery, open: openSearch, refresh: refreshSearch }),
+    [clearQuery, openSearch, refreshSearch]
+  )
   const clearAndCloseForReveal = useCallback(() => {
     clearQuery()
     onCloseSearch(false)

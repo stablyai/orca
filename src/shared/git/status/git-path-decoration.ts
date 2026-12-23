@@ -83,6 +83,7 @@ export function shouldPropagateStatus(status: GitFileStatus): boolean {
 
 // Code units below U+0300 never change under NFC, so ASCII and Latin-1 paths skip normalize().
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
+const NON_ASCII = /[\u0080-\uffff]/
 
 function composedVariant(relativePath: string): string | null {
   if (!MAY_CHANGE_UNDER_NFC.test(relativePath)) {
@@ -107,6 +108,63 @@ export function getPathDecoration<T>(
   }
   const composed = composedVariant(relativePath)
   return composed === null ? null : (byPath.get(composed) ?? null)
+}
+
+const UNICODE_TWIN_FORMS: readonly ('NFC' | 'NFD')[] = ['NFC', 'NFD']
+
+/** The spelling `isListed` accepts for `relativePath`: as given, else its NFC/NFD twin. */
+export function listedPathSpelling(
+  relativePath: string,
+  isListed: (path: string) => boolean,
+  foldsUnicodeSpellings: () => boolean
+): string {
+  if (!NON_ASCII.test(relativePath) || isListed(relativePath)) {
+    return relativePath
+  }
+  for (const form of UNICODE_TWIN_FORMS) {
+    const twin = relativePath.normalize(form)
+    if (twin !== relativePath && isListed(twin)) {
+      // Only macOS hosts read both spellings as one file, so ask only once a twin exists.
+      return foldsUnicodeSpellings() ? twin : relativePath
+    }
+  }
+  return relativePath
+}
+
+/** Matches `target` as spelled, or its NFC/NFD twin where the host reads both as one file. */
+export function pathSpellingMatcher(
+  target: string,
+  foldsUnicodeSpellings: () => boolean
+): (path: string) => boolean {
+  if (!NON_ASCII.test(target)) {
+    return (path) => path === target
+  }
+  const twins = new Set(UNICODE_TWIN_FORMS.map((form) => target.normalize(form)))
+  twins.delete(target)
+  return (path) => path === target || (twins.has(path) && foldsUnicodeSpellings())
+}
+
+/** Counts `paths` so either NFC/NFD spelling looks up one total where the host reads both as one file. */
+export function countPathSpellings(
+  paths: Iterable<string>,
+  foldsUnicodeSpellings: () => boolean
+): (path: string) => number {
+  const counts = new Map<string, number>()
+  const isCounted = (path: string): boolean => counts.has(path)
+  let hasUnicodePath = false
+  for (const path of paths) {
+    let key = path
+    if (NON_ASCII.test(path)) {
+      hasUnicodePath = true
+      key = listedPathSpelling(path, isCounted, foldsUnicodeSpellings)
+    }
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  if (!hasUnicodePath) {
+    return (path) => counts.get(path) ?? 0
+  }
+  return (path) =>
+    counts.get(path) ?? counts.get(listedPathSpelling(path, isCounted, foldsUnicodeSpellings)) ?? 0
 }
 
 function hasPathOrComposed(paths: ReadonlySet<string>, relativePath: string): boolean {

@@ -1,5 +1,6 @@
 import { authHeaders, type BitbucketAuthConfig } from './bitbucket-auth-config'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const USER_REQUEST_TIMEOUT_MS = 4000
 
@@ -25,7 +26,7 @@ export async function fetchBitbucketUserResult(
   let response: Response
   try {
     const base = config.baseUrl.replace(/\/+$/, '')
-    response = await fetch(`${base}/user`, {
+    response = await mainSessionFetch(`${base}/user`, {
       headers: {
         Accept: 'application/json',
         ...authHeaders(config)
