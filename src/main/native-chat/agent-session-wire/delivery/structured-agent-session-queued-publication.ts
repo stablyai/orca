@@ -12,12 +12,12 @@ import {
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
-  queueBatchRevision,
   queuePauseHolding,
   queuePauseLiftOnItsWay,
-  visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
+import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'

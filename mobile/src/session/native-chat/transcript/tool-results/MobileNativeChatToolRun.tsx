@@ -21,13 +21,8 @@ import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mo
 import { nativeChatToolLineIdentity } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-identity'
 import { pairNativeChatToolResults } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
-import {
-  joinNativeChatToolRunClauses,
-  nativeChatToolRunClauses,
-  nativeChatToolRunSentence
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import { mobileNativeChatStepDescription } from './mobile-native-chat-step-words'
-import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
+import { nativeChatCommandDescription } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   isToolCallBlock,
@@ -188,20 +183,11 @@ export const ToolRun = memo(function ToolRun({
   const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
-  // A lone settled call reads as its kind ("Ran 1 command"), not its raw command; its step says what it was for.
-  const sentence =
-    !live && calls.length === 1
-      ? joinNativeChatToolRunClauses(
-          nativeChatToolRunClauses(calls).map(({ category, count }) =>
-            words.clause(category, count, false)
-          ),
-          words
-        )
-      : nativeChatToolRunSentence(header.work, { live }, words)
+  const sentence = nativeChatToolRunSentence(header.work, { live }, words)
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
-    (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
-    (latestCallLabel ? nativeChatTidyCommand(latestCallLabel) || null : null)
+    (latestCall ? nativeChatCommandDescription(latestCall.input) : null) ??
+    (latestCallLabel || null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'

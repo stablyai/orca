@@ -131,7 +131,7 @@ export async function createFolderWorkspace(
       repo,
       store,
       worktree,
-      materializedTaskFolder?.staleBaseWarning
+      materializedTaskFolder?.warning
     ))
   }
 }
@@ -142,7 +142,7 @@ export async function prepareFolderWorkspaceCreateSetup(
   repo: Repo,
   store: Store,
   worktree: Pick<Worktree, 'id' | 'path' | 'displayName'>,
-  staleBaseWarning?: string
+  taskFolderWarning?: string
 ): Promise<Pick<CreateWorktreeResult, 'setup' | 'setupTrustMismatch' | 'warning'>> {
   const prepared = await prepareFolderWorktreeSetup({
     // A desktop create is the user's act, as for a new worktree.
@@ -158,7 +158,7 @@ export async function prepareFolderWorkspaceCreateSetup(
     }
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
-  const warning = [prepared?.warning, staleBaseWarning].filter(Boolean).join(' ')
+  const warning = [prepared?.warning, taskFolderWarning].filter(Boolean).join(' ')
   return {
     ...(setup?.setup ? { setup: setup.setup } : {}),
     ...(setup?.setupTrustMismatch ? { setupTrustMismatch: setup.setupTrustMismatch } : {}),

@@ -16,6 +16,10 @@ import {
   getWorktreeCardReviewCacheKeys,
   resolveWorktreeCardReview
 } from '../review/worktree-card-review-resolution'
+import {
+  getCardReviewReferenceRequest,
+  pickCurrentCardReview
+} from '../review/worktree-card-current-review'
 import type { WorktreeCardProps } from '../controller/worktree-card-model'
 import type { useWorktreeCardFoundation } from '../controller/use-worktree-card-foundation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,12 +29,11 @@ type Foundation = ReturnType<typeof useWorktreeCardFoundation>
 export function useWorktreeCardReviewDetails({
   worktree,
   repo,
-  settings,
   hasProjectGroups,
   cardProps,
   newCardStyle
 }: Pick<WorktreeCardProps, 'worktree' | 'repo'> &
-  Pick<Foundation, 'settings' | 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
+  Pick<Foundation, 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
   const t = useTranslate()
   const gitIdentityDisplay = getWorktreeGitIdentityDisplay(worktree)
   const detachedHeadDisplay = gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
@@ -58,18 +61,15 @@ export function useWorktreeCardReviewDetails({
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(perforceStreamIdentityDisplay ?? folderPathIdentityDisplay)
     : isFolder
-  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(
-    worktree,
-    repo,
-    settings
-  )
+  // An owned repo scopes both caches even when local. Focused-server fallback is for missing owners.
+  const { hostedReviewCacheKey, prCacheKey } = getWorktreeCardReviewCacheKeys(worktree, repo, null)
   const issueCacheKey =
     repo && worktree.linkedIssue
       ? getIssueCacheKey(
           repo.path,
           repo.id,
           worktree.linkedIssue,
-          settings,
+          null,
           repo.connectionId,
           repo.executionHostId,
           true,
@@ -138,8 +138,23 @@ export function useWorktreeCardReviewDetails({
     linkedAzureDevOpsPR,
     linkedGiteaPR,
     cachedBranchFallbackGitHubPRNumber,
-    prDisplay
+    prDisplay: branchPrDisplay,
+    prDisplayFetchedAt
   } = resolveWorktreeCardReview(worktree, hostedReviewEntry, prCacheEntry, t)
+  const linkedReviewRequest = getCardReviewReferenceRequest(worktree, repo, branchPrDisplay)
+  const linkedReviewKey = linkedReviewRequest?.key ?? ''
+  const linkedReviewEntry = useAppStoreKeyWhen(
+    Boolean(linkedReviewKey),
+    'hostedReviewCache',
+    (cache) => cache[linkedReviewKey],
+    undefined
+  )
+  const prDisplay = pickCurrentCardReview(
+    branchPrDisplay,
+    prDisplayFetchedAt,
+    linkedReviewRequest,
+    linkedReviewEntry
+  )
 
   return {
     detachedHeadDisplay,

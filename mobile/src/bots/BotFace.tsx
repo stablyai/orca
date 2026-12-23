@@ -26,6 +26,8 @@ export function BotFace(props: {
   stopped?: boolean
   /** What it sits on, when not the grouped page: the badge is cut out of it. */
   surface?: string
+  /** Matches an enclosing FlatList keyExtractor so off-screen working rings pause. */
+  visibilityKey?: string
   /** Draws the picture at the size this face gives it. */
   children: (avatarSize: number) => ReactNode
 }) {
@@ -58,7 +60,12 @@ export function BotFace(props: {
         />
       ) : null}
       {state === 'work' ? (
-        <WorkingRing size={size.ring} strokeWidth={size.stroke} style={styles.ringAt} />
+        <WorkingRing
+          size={size.ring}
+          strokeWidth={size.stroke}
+          style={styles.ringAt}
+          visibilityKey={props.visibilityKey}
+        />
       ) : null}
       <View style={state === 'asleep' ? styles.asleep : undefined}>
         {props.children(size.avatar)}

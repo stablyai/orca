@@ -4,6 +4,7 @@ import type { Worktree, DetectedWorktree } from '../../../../shared/worktree/typ
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
+import { getIndexedWorktreeMetaIdsForRepoPrefix } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -104,13 +105,11 @@ export function listFolderRepoWorktrees(
 ): DetectedWorktree[] | null {
   const rootId = getFolderWorkspaceRootId(repo)
   const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
-  const folderWorkspaceIds: string[] = []
   const allWorktreeMeta = store.getAllWorktreeMeta()
-  for (const id in allWorktreeMeta) {
-    if (isFolderProjectRowForRepo(repo, id, allWorktreeMeta, rootId, instancePrefix)) {
-      folderWorkspaceIds.push(id)
-    }
-  }
+  // Raw keys, not the host's own rows: another host's claim is what this looks for.
+  const folderWorkspaceIds = (
+    getIndexedWorktreeMetaIdsForRepoPrefix(allWorktreeMeta, repo.id) ?? Object.keys(allWorktreeMeta)
+  ).filter((id) => isFolderProjectRowForRepo(repo, id, allWorktreeMeta, rootId, instancePrefix))
   return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
     ? null
     : projectWorktreeLineageWithHostPeers(

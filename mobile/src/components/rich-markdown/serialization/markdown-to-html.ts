@@ -1,10 +1,12 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
-import { markBlankBesideCode, renderItemInline, renderListItems } from './markdown-list-render'
-import { HEADING_LINE, isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
+import { markListBlock, renderItemInline, renderListItems } from './markdown-list-render'
+import { isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
+import { literalCorruptsHeading, readHeading } from './markdown-headings'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
-import { authoredQuoteSource, explicitQuoteLines } from './markdown-lazy-quote-lines'
+import type { MarkdownSource } from './markdown-lazy-quote-lines'
+import { authoredQuoteSource, readBlockLines } from './markdown-lazy-quote-lines'
 import { literalCorruptsCodeEntity } from './markdown-quote-escape'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
@@ -47,7 +49,8 @@ function quoteMarkup(
     return structured
   }
   element.innerHTML = literal
-  if (blockMarkdown(element) === structuredMarkdown) {
+  const fallback = blockMarkdown(element)
+  if (fallback === structuredMarkdown || literalCorruptsHeading(structured, fallback)) {
     return structured
   }
   // Normalization must not add visible markers to the literal fallback.
@@ -65,9 +68,6 @@ function resolveQuoteBlocks(
   entries: QuoteEntry[],
   original: (start: number, end: number) => string | null
 ): string {
-  if (entries.length === 0) {
-    return '<p><br /></p>'
-  }
   const only = entries.length === 1 ? entries[0] : undefined
   // The child already checked its source; wrapping it again only adds one quote marker per line.
   if (only?.start === 0 && only.end === quote.length && only.html.startsWith('<blockquote>')) {
@@ -103,18 +103,15 @@ function resolveQuoteBlocks(
     }
   }
   flushRun()
-  return resolved.join('\n')
+  return resolved.join('\n') || '<p><br /></p>'
 }
 
 // Read fenced/table/list blocks by their own consumed line runs, not flat replacements; empty source still needs paragraph for placeholder.
 // Inside a list item paragraphs read `<br>` tokens, the item writer's spelling of a typed line break.
-export function markdownToHtml(
-  scope: RichMarkdownEditorScope,
-  markdown: string,
-  insideListItem = false
-): string {
-  const { lines: normalized, source } = explicitQuoteLines(markdown.replace(/\r\n?/g, '\n'))
-  let lines = normalized
+export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: MarkdownSource): string {
+  const insideListItem = typeof markdown !== 'string'
+  const { source, headingLengths, quoteEnds, lines: initial } = readBlockLines(markdown)
+  let lines = initial
   let sourceOffset = 0
   // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
   if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
@@ -134,9 +131,8 @@ export function markdownToHtml(
   // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
   let listContinues = false
   const pushBlock = (start: number, end: number, block: string) => {
-    const markup = insideListItem
-      ? markBlankBesideCode(block, html.at(-1), lines[start - 1])
-      : block
+    const markup =
+      insideListItem && !parents.length ? markListBlock(block, lines, start, html.at(-1)) : block
     html.push(markup)
     quoteEntries?.push({ start, end, html: markup })
   }
@@ -256,11 +252,10 @@ export function markdownToHtml(
       )
       continue
     }
-    const heading = line.match(HEADING_LINE)
-    if (heading && heading[2]!.trim()) {
-      const level = heading[1]!.length
-      index += 1
-      pushBlock(blockStart, index, `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
+    const heading = readHeading(lines, index, headingLengths.get(sourceOffset + index))
+    if (heading) {
+      index = heading.end
+      pushBlock(blockStart, index, heading.html)
       continue
     }
     if (/^ {0,3}>/.test(line)) {
@@ -279,7 +274,7 @@ export function markdownToHtml(
       continue
     }
     if (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line)) {
-      const list = parseListTree(lines, index)
+      const list = parseListTree(lines, index, (row) => quoteEnds.has(sourceOffset + row))
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
         index = list.nextIndex
@@ -290,7 +285,7 @@ export function markdownToHtml(
           renderListItems(
             scope,
             list.items,
-            (content) => markdownToHtml(scope, content, true),
+            (content) => markdownToHtml(scope, content),
             insideListItem || parents.length ? undefined : blockStart
           )
         )
@@ -301,7 +296,8 @@ export function markdownToHtml(
     while (
       index < lines.length &&
       (lines[index] ?? '').trim() &&
-      !isBlockStart(lines[index] ?? '') &&
+      !headingLengths.has(sourceOffset + index) &&
+      !isBlockStart(lines[index] ?? '', paragraph.length > 0) &&
       !(index + 1 < lines.length && isTableSeparator(lines[index] ?? '', lines[index + 1] ?? ''))
     ) {
       paragraph.push(lines[index] ?? '')
