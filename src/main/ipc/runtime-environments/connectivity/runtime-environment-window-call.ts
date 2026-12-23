@@ -17,10 +17,6 @@ import {
   observeWslOrcadHostResponse,
   wslOrcadHostSupports
 } from '../../../wsl/orcad/wsl-orcad-host-environments'
-import {
-  isHostSpawnFencedForWslMoveUndo,
-  wslMoveUndoSpawnFencedResponse
-} from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
@@ -40,10 +36,13 @@ export type WindowCallArgs = {
   method: string
   params?: unknown
   timeoutMs?: number
+  responseTimeoutMs?: number
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
   background?: boolean
   wake?: boolean
+  personAsked?: boolean
+  directSendQueuedAt?: number
   /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
   orchestrationRequestId?: string
 }
@@ -69,9 +68,6 @@ export async function callFromWindow(
   const environment = await resolveEnvironment(getUserDataPath(), args.selector)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return manuallyDisconnectedResponse(environment)
-  }
-  if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
-    return wslMoveUndoSpawnFencedResponse(environment, args.method)
   }
   let callParams = slackSetup?.data ?? args.params
   let expectedPairingRevision = args.expectedEnvironmentPairingRevision
@@ -148,8 +144,15 @@ export async function callFromWindow(
             )
           : undefined,
         expectedEnvironmentRuntimeId: expectedRuntimeId,
+        responseTimeoutMs: args.responseTimeoutMs,
         background: args.background === true,
-        wake: args.wake === true
+        wake: args.wake === true,
+        personAsked: args.personAsked === true,
+        ...(args.method === 'status.get' &&
+        Number.isFinite(args.directSendQueuedAt) &&
+        !args.background
+          ? { directSendQueuedAt: args.directSendQueuedAt }
+          : {})
       }
     )
   } catch (error) {

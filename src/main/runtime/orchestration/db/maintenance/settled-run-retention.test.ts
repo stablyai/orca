@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../orchestration-db'
 import {
@@ -538,6 +538,8 @@ describe('settled Run retention', () => {
       INSERT INTO worker_terminal_resources
         (id, origin_dispatch_id, owner_dispatch_id, terminal_handle, ownership_state, release_state, updated_at)
         VALUES ('resource_gone', 'dispatch_gone', 'dispatch_gone', 'term_gone', 'external', 'not_requested', '${LONG_AGO}');
+      INSERT INTO worker_terminal_archives (dispatch_id, resource_id, kind, content)
+        VALUES ('dispatch_gone', 'resource_gone', 'terminal_tail', 'old output');
       INSERT INTO worker_dispatches (dispatch_id, state, updated_at)
         VALUES ('dispatch_running', 'ready', '${LONG_AGO}');
       INSERT INTO removed_orchestration_work (run_id, kind, entity_id, record, removed_at)
@@ -548,7 +550,106 @@ describe('settled Run retention', () => {
 
     expect(count('worker_dispatches WHERE dispatch_id = ?', 'dispatch_gone')).toBe(0)
     expect(count('worker_terminal_resources WHERE id = ?', 'resource_gone')).toBe(0)
+    expect(count('worker_terminal_archives WHERE dispatch_id = ?', 'dispatch_gone')).toBe(0)
     expect(count('worker_dispatches WHERE dispatch_id = ?', 'dispatch_running')).toBe(1)
     expect(count('removed_orchestration_work')).toBe(0)
+  })
+
+  it('skips write transactions on expired-row sweep pages with no doomed rows', () => {
+    const { run } = createRunWithWorker('noop_sweep')
+    settle(run.id)
+    const execSpy = vi.spyOn(db!.db, 'exec')
+
+    expireRows()
+
+    const writeTransactions = execSpy.mock.calls.filter(
+      ([sql]) => typeof sql === 'string' && sql.includes('BEGIN IMMEDIATE')
+    )
+    expect(writeTransactions).toHaveLength(0)
+  })
+
+  it('keeps a Run when a recent message sits past the first paged retirement check', () => {
+    const { run } = createRunWithWorker('paged_recent_msg')
+    for (let n = 0; n < 150; n++) {
+      db!.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: `m${n}` })
+    }
+    settle(run.id)
+    ageEveryTimestamp()
+    db!.insertMessage({ runId: run.id, from: 'worker', to: `run:${run.id}`, subject: 'fresh' })
+
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
+    expect(db!.getRun(run.id)).toBeDefined()
+    expect(count('messages WHERE run_id = ?', run.id)).toBe(153)
+  })
+
+  it('prunes old dropped bot_requests, orphaned outcomes, and transient pending notices while preserving answered and active rows', () => {
+    const { dispatchId } = createRunWithWorker('dl')
+    const run = (sql: string, ...args: (string | number | null)[]) =>
+      db!.db.prepare(sql).run(...args)
+    const insertReq = (
+      id: string,
+      read: 0 | 1,
+      outcome?: 'answered' | 'dropped',
+      extra: { recent?: boolean; awaiting?: 1; notice?: boolean; linked?: boolean } = {}
+    ) => {
+      db!.insertMessage({ id, from: 'bot:a', to: 'bot:b', type: 'handoff', subject: id })
+      if (read) {
+        run('UPDATE messages SET read = 1 WHERE id = ?', id)
+      }
+      run(
+        `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at, awaiting)
+         VALUES (?, 'root', 'bot-a', 'bot-b', 'handoff', 0, '{}', ?, ?)`,
+        id,
+        LONG_AGO,
+        extra.awaiting ?? null
+      )
+      if (outcome) {
+        const at = extra.recent ? "datetime('now')" : `'${LONG_AGO}'`
+        run(
+          `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES (?, ?, ${at})`,
+          id,
+          outcome
+        )
+      }
+      if (extra.notice) {
+        run(
+          'INSERT INTO bot_request_pending_notices (message_id, noticed_at) VALUES (?, ?)',
+          id,
+          LONG_AGO
+        )
+      }
+      if (extra.linked) {
+        run('UPDATE dispatch_contexts SET for_message_id = ? WHERE id = ?', id, dispatchId)
+      }
+    }
+
+    insertReq('old-dropped-read', 1, 'dropped', { notice: true })
+    db!.db.exec(
+      `INSERT INTO bot_request_outcomes (message_id, outcome, recorded_at) VALUES ('orphan-outcome', 'dropped', '${LONG_AGO}')`
+    )
+    insertReq('old-answered', 1, 'answered', { notice: true })
+    insertReq('old-unsettled', 0, undefined, { notice: true })
+    insertReq('old-dropped-unread', 0, 'dropped')
+    insertReq('old-dropped-awaiting', 1, 'dropped', { awaiting: 1 })
+    insertReq('old-dropped-dispatched', 1, 'dropped', { linked: true })
+    insertReq('recent-dropped', 1, 'dropped', { recent: true })
+
+    expireRows()
+
+    const ids = (t: string) =>
+      db!.db
+        .prepare(`SELECT message_id FROM ${t} ORDER BY message_id`)
+        .all()
+        .map((r) => String(r.message_id))
+    const preserved = [
+      'old-answered',
+      'old-dropped-awaiting',
+      'old-dropped-dispatched',
+      'old-dropped-unread',
+      'recent-dropped'
+    ]
+    expect(ids('bot_requests')).toEqual([...preserved, 'old-unsettled'].sort())
+    expect(ids('bot_request_outcomes')).toEqual(preserved)
+    expect(ids('bot_request_pending_notices')).toEqual(['old-unsettled'])
   })
 })

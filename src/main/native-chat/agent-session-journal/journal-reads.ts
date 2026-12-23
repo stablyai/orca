@@ -1,4 +1,5 @@
 import type { JournalRestartCut } from './journal-sql-restart-cut'
+import type { JournalPreviewKind } from './journal-preview-item-projection'
 import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalItemBody,
@@ -29,16 +30,27 @@ import type {
   JournalStatusIndicators
 } from './journal-status-indicators'
 import type {
+  JournalExecutionOutputProbe,
   JournalOutgrownChild,
   JournalOutgrownChildRead,
   JournalRestartProgress
 } from './journal-lifecycle-reads'
 
+/** The kinds a visit decodes, whole or (non-card kinds only) as previews. */
+export type JournalItemKindsSelection =
+  | { kinds: readonly AgentJournalItemBody['kind'][]; outputs?: undefined }
+  | {
+      kinds: readonly JournalPreviewKind[]
+      /**
+       * For visitors that read only ids, kinds, linkage, position, revision, turn facts and a
+       * status row's presentation and context clear. Each item comes back as a `JournalPreviewItem`
+       * bounded by `JOURNAL_PREVIEW_ITEM_MAX_BYTES` (98,304 B): see its contract.
+       */
+      outputs: 'preview'
+    }
+
 /** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
-export type JournalItemFilter = {
-  kinds: readonly AgentJournalItemBody['kind'][]
-  /** For visitors that read no output or patch text: a compressed one comes back as its preview. */
-  outputs?: 'preview'
+export type JournalItemFilter = JournalItemKindsSelection & {
   /** Only rows still saved as running, found through the unsettled-row index. */
   running?: boolean
   /** Only rows this subagent produced (its own section), so its rows are read without the chat's. */
@@ -77,7 +89,7 @@ export type JournalContinuationContext = {
   promptEligibilityPending?: true
   /** Populated when `boundary.checkHistoryOnly` is true; O(1) indexed check independent of reply budgets. */
   hasConversationHistory?: boolean
-  /** Populated when `boundary.checkConsumedAfterSequence` is set; true if an ordinary prompt was already accepted after that sequence. */
+  /** Populated when `boundary.checkConsumedAtOrAfterFence` is set; true if an ordinary prompt was already accepted at or after that fence. */
   handoffAlreadyConsumed?: boolean
 }
 
@@ -88,8 +100,8 @@ export type JournalContinuationBoundary = {
   maxReplyBytes?: number
   /** Return only `hasConversationHistory` via O(1) indexed checks, loading no item payloads. */
   checkHistoryOnly?: true
-  /** Return only `handoffAlreadyConsumed` via O(1) indexed check on accepted submissions after this sequence. */
-  checkConsumedAfterSequence?: number
+  /** Return only `handoffAlreadyConsumed` via O(1) indexed check on accepted submissions at or after this fence. */
+  checkConsumedAtOrAfterFence?: number
   /** Skip status and reasoning rows within a bounded recent scan so diagnostic tails cannot crowd out conversation history. */
   excludeStatus?: true
   /** Hard upper bound on rows scanned from `journal_items_visible_position` when filtering excluded rows. */
@@ -106,12 +118,20 @@ export type JournalContinuationSpill = JournalContinuationExcerpt & {
   path: string
 }
 
+export type JournalOptionsContext = {
+  floor: AgentJournalCursor | null
+  goalSource: JournalThreadGoalSource
+  contextUsage?: AgentSessionContextUsage
+}
+
 /** Reads a chat answers from its database; scans are filtered so none decodes the whole chat. */
 export type AgentSessionJournalReads = {
   statusIndicators(input: JournalStatusIndicatorRead): Promise<JournalStatusIndicators>
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
+  terminalUsageLimitStatus(turnItemId: string): Promise<{ observedAt?: number } | null>
   usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
+  usageLimitSweepCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitCutBounded(
     maxRows: number,
     options?: { signal?: AbortSignal }
@@ -179,9 +199,13 @@ export type AgentSessionJournalReads = {
   latestPrompt(): Promise<string>
   restartProgress(cursor: AgentJournalCursor): Promise<JournalRestartProgress>
   outgrownChild(input: JournalOutgrownChildRead): Promise<JournalOutgrownChild>
+  executionOutputMatches(
+    probe: JournalExecutionOutputProbe,
+    signal?: AbortSignal
+  ): Promise<readonly number[]>
   threadGoalSource(): Promise<JournalThreadGoalSource>
   /** Saved Claude aliases, attempts, roster and goal, read per acquisition and epoch replacement. */
   claudeSnapshot(): Promise<ClaudeJournalSnapshot>
-  contextUsage(): Promise<AgentSessionContextUsage>
+  optionsContext(includeUsage: boolean): Promise<JournalOptionsContext>
   visitItems(filter: JournalItemFilter, visit: JournalItemLinkageVisitor): Promise<void>
 }

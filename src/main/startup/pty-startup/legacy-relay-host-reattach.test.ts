@@ -32,6 +32,7 @@ import {
   providerRelayRunLiveness,
   registerReattachableProviderRelayAgent
 } from '../../provider-relay/app-provider-relays'
+import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 import { ProviderRelayChannel } from '../../provider-relay/provider-relay-channel'
 import { resolveProviderExecPath } from '../../provider-process/provider-exec-path'
 import { bindTerminalRuntimeStartupServices } from './main-process-pty-startup'
@@ -256,6 +257,163 @@ describeUnix(
       )
       await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
       await vi.waitFor(() => expect(idleShutdownFired).toBe(true), { timeout: 5_000 })
+    })
+
+    it('preserves disconnected relay-capable adapter clients in route.all() and reconnects them in route.current()', async () => {
+      const userDataDir = await mkdtemp(join(os.tmpdir(), 'orca-disconnected-relay-route-'))
+      tempDirs.push(userDataDir)
+      setAppEnvironment({
+        isPackaged: () => false,
+        getPath: () => userDataDir,
+        getAppPath: () => process.cwd(),
+        getVersion: () => '1.4.291',
+        onWillQuit: () => {},
+        exit: () => {},
+        getAppMetrics: () => []
+      })
+
+      const runtimeDir = daemonRuntimeDirFor(userDataDir)
+      await mkdir(runtimeDir, { recursive: true, mode: 0o700 })
+      const launchNonce = randomUUID()
+      const startedAtMs = Math.round(Date.now() - process.uptime() * 1000)
+      const socketPath = getDaemonSocketPath(runtimeDir, PREVIOUS_PROTOCOL_VERSION)
+      const tokenPath = getDaemonTokenPath(runtimeDir, PREVIOUS_PROTOCOL_VERSION)
+      const pidPath = getDaemonPidPath(runtimeDir, PREVIOUS_PROTOCOL_VERSION)
+      legacyServer = new DaemonRelayServer({
+        socketPath,
+        tokenPath,
+        pidPath,
+        launchNonce,
+        startedAtMs,
+        protocolVersion: PREVIOUS_PROTOCOL_VERSION
+      })
+      await legacyServer.start()
+
+      const chatKey = `chat-disconnected-${randomUUID()}`
+      const agentKind = 'disconnected-relay-test-agent'
+      const providerKind = 'disconnected-relay-test-provider'
+      registerReattachableProviderRelayAgent(agentKind, { provider: providerKind })
+
+      v67Client = new DaemonClient({
+        socketPath,
+        tokenPath,
+        protocolVersion: PREVIOUS_PROTOCOL_VERSION
+      })
+      await v67Client.ensureConnected()
+      const spawnChannel = new ProviderRelayChannel(v67Client)
+      const spawned = await spawnChannel.spawn(
+        {
+          command: process.execPath,
+          args: ['-e', ECHO_AGENT_SCRIPT],
+          cwd: userDataDir,
+          env: { PATH: process.env.PATH ?? '' },
+          ownerExecutable: resolveProviderExecPath(process.platform)
+        },
+        chatKey,
+        { idleStopMs: null, markers: [] },
+        agentKind
+      )
+      expect('relayId' in spawned).toBe(true)
+      if (!('relayId' in spawned)) {
+        return
+      }
+      await spawnChannel.detach(spawned.relayId, { idleStopMs: null, markers: [] })
+      // Disconnect the primary relay client so getDaemonIdentity() is null when route.all()/current() run.
+      v67Client.disconnect()
+      expect(v67Client.getDaemonIdentity()).toBeNull()
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implementing only the DaemonProvider methods exercised by getProviderRelayHostClient(s) and disconnectDaemon.
+      const primaryProviderStub = {
+        getProviderRelayClient: () => v67Client,
+        getProviderProcessClient: () => v67Client,
+        getLastAuthenticatedDaemonIdentity: () => null,
+        disconnectOnly: async () => {},
+        dispose: () => {}
+      } as unknown as DaemonProvider
+      installDaemonProvider(null, primaryProviderStub)
+
+      bindTerminalRuntimeStartupServices(
+        Promise.resolve({
+          firstWindowReady: Promise.resolve(),
+          localPtyReady: Promise.resolve(),
+          localPtyProviderReady: Promise.resolve()
+        })
+      )
+
+      const chatRecord = {
+        sessionId: chatKey,
+        provider: providerKind,
+        location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+        lastRunPlacement: {
+          fence: 1,
+          kind: 'relayed' as const,
+          daemon: { instance: launchNonce, pid: process.pid, startedAtMs },
+          relayId: spawned.relayId,
+          agent: {
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            pid: spawned.pid,
+            processStartTimeMs: startedAtMs,
+            spawnToken: 'test-token'
+          }
+        }
+      }
+
+      // route.all() must preserve the disconnected client so providerRelayRunLiveness reconnects it instead of returning unknown.
+      expect(await providerRelayRunLiveness(chatRecord, { fresh: true })).toBe('kept')
+      expect(keptProviderRelay(chatKey)?.info.relayId).toBe(spawned.relayId)
+
+      // Disconnect again and verify route.current() reconnects the primary relay client instead of falling back to lazy relay.
+      v67Client.disconnect()
+      expect(v67Client.getDaemonIdentity()).toBeNull()
+      const current = await providerRelayRoute()?.current()
+      expect(current).toBe(v67Client)
+      expect(v67Client.getDaemonIdentity()?.launchNonce).toBe(launchNonce)
+
+      // When an unavailable primary daemon was NOT relay-capable (e.g. disconnected Rust host),
+      // route.current() must still fall back to the healthy dedicated lazy relay daemon.
+      const relayDir = relayRuntimeDirFor(runtimeDir)
+      await mkdir(relayDir, { recursive: true, mode: 0o700 })
+      const currentRelayNonce = randomUUID()
+      const lazyRelayServer = new DaemonRelayServer({
+        socketPath: getDaemonSocketPath(relayDir),
+        tokenPath: getDaemonTokenPath(relayDir),
+        pidPath: getDaemonPidPath(relayDir),
+        launchNonce: currentRelayNonce,
+        startedAtMs
+      })
+      await lazyRelayServer.start()
+      try {
+        let rustConnectAttempts = 0
+        const unavailableRustClient = {
+          getDaemonIdentity: () => null,
+          ensureConnectedWithin: async () => {
+            rustConnectAttempts += 1
+            throw new Error('primary unavailable')
+          },
+          isConnected: () => false
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implementing only the DaemonProvider methods exercised by getProviderRelayHostClient(s) and disconnectDaemon.
+        const unavailableRustProvider = {
+          getProviderRelayClient: () => unavailableRustClient,
+          getProviderProcessClient: () => unavailableRustClient,
+          getLastAuthenticatedDaemonIdentity: () => ({
+            pid: process.pid,
+            startedAtMs,
+            launchNonce: 'primary-rust-host'
+          }),
+          disconnectOnly: async () => {},
+          dispose: () => {}
+        } as unknown as DaemonProvider
+        installDaemonProvider(null, unavailableRustProvider)
+
+        const fallback = await providerRelayRoute()?.current()
+        expect(fallback?.getDaemonIdentity()?.launchNonce).toBe(currentRelayNonce)
+        // Must skip waiting on a disconnected primary already known not to support providerRelay.
+        expect(rustConnectAttempts).toBe(0)
+      } finally {
+        await shutdownLazyRelayClient({ killDaemon: false })
+        await lazyRelayServer.shutdown().catch(() => {})
+      }
     })
   }
 )

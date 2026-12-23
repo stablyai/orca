@@ -9,7 +9,12 @@ import type * as RuntimeRpcCallModule from '../../../../runtime/rpc/calls/runtim
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 
-const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
+const { callRuntimeRpc, toastError } = vi.hoisted(() => ({
+  callRuntimeRpc: vi.fn(),
+  toastError: vi.fn()
+}))
+
+vi.mock('sonner', () => ({ toast: { error: toastError, warning: vi.fn(), dismiss: vi.fn() } }))
 
 vi.mock('../../../../runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcCallModule>()),
@@ -67,6 +72,21 @@ function dispatchRpcFailure(error: RuntimeRpcCallError) {
 }
 
 describe('dispatchWorktreeRemoval reply decoding', () => {
+  it("shows the recovery command when the host couldn't save a detached HEAD's commits", async () => {
+    const reply = {
+      warning: 'recover with git branch <name> abc1234',
+      unsavedDetachedHead: 'abc1234'
+    }
+    await expect(dispatchAgainstEmptyListing(async () => reply)).resolves.toEqual(reply)
+    expect(toastError).toHaveBeenCalledWith(
+      "Workspace deleted, but its commits weren't saved",
+      expect.objectContaining({
+        description: expect.stringContaining('git branch <name> abc1234'),
+        duration: Infinity
+      })
+    )
+  })
+
   it('treats a thrown transport timeout as a lost reply (baseline for the cases below)', async () => {
     await expect(
       dispatchAgainstEmptyListing(async () => {

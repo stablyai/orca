@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, type MutableRefObject, type RefObject } from 'react'
 import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
-import { prFilesDiffScrollTopCache, prFilesDiffViewStateCache } from '../cache/files-diff-view'
+import {
+  prFilesDiffScrollTopCache,
+  prFilesDiffViewStateCache,
+  setPRFilesDiffViewState
+} from '../cache/files-diff-view'
 
 export function usePRFilesDiffViewPersistence(args: {
   sections: DiffSection[]
@@ -24,7 +28,7 @@ export function usePRFilesDiffViewPersistence(args: {
       prFilesDiffScrollTopCache.get(args.viewStateKey) ??
       args.scrollContainerRef.current?.scrollTop ??
       0
-    setWithLRU(prFilesDiffViewStateCache, args.viewStateKey, {
+    setPRFilesDiffViewState(args.viewStateKey, {
       entrySignature: args.entrySignature,
       sections: args.sections,
       sectionHeights: args.sectionHeights,
@@ -61,7 +65,7 @@ export function usePRFilesDiffViewPersistence(args: {
       if (!existing || existing.entrySignature !== args.entrySignature) {
         return
       }
-      setWithLRU(prFilesDiffViewStateCache, args.viewStateKey, { ...existing, scrollTop })
+      setPRFilesDiffViewState(args.viewStateKey, { ...existing, scrollTop })
     }
 
     const cacheScrollPositionOnScroll = (): void => {

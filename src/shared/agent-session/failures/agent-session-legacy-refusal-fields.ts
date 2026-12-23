@@ -1,6 +1,6 @@
 // The facts released clients read as loose top-level refusal fields, and how they are read back.
 
-import { isAgentJournalResolution } from '../journal/agent-session-journal-schemas'
+import { isAgentJournalResolution } from '../journal/agent-session-journal-resolution-schema'
 import type { AgentJournalResolution } from '../journal/agent-session-journal-types'
 import {
   AGENT_SESSION_REWIND_REASONS,

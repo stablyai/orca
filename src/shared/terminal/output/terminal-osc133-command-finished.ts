@@ -1,6 +1,7 @@
 /** Share split-prefix, BEL/ST and best-effort exit semantics across main local/SSH facts and renderer remote-runtime/kill-switch scans. */
 
 import { ownRetainedString } from '../../text/own-retained-string'
+import { createTrailingMarkerPrefixFinder } from './trailing-marker-prefix'
 
 type OscTerminator = {
   index: number
@@ -9,6 +10,7 @@ type OscTerminator = {
 }
 
 const OSC_133_PREFIX = '\x1b]133;'
+const findPrefixCarry = createTrailingMarkerPrefixFinder(OSC_133_PREFIX)
 const MAX_OSC_CARRY_LENGTH = 4096
 
 /** One forward pass to the first BEL or ESC: a burst of markers is scanned once, whatever ends them. */
@@ -34,17 +36,6 @@ function parseBestEffortExitCode(value: string | undefined): number | null {
   }
   const parsed = Number.parseInt(value, 10)
   return Number.isNaN(parsed) ? null : parsed
-}
-
-function findPrefixCarry(data: string): string {
-  const maxCarryLength = Math.min(data.length, OSC_133_PREFIX.length - 1)
-  for (let length = maxCarryLength; length > 0; length -= 1) {
-    const suffix = data.slice(data.length - length)
-    if (OSC_133_PREFIX.startsWith(suffix)) {
-      return suffix
-    }
-  }
-  return ''
 }
 
 // One terminal row with its styling and links fits well inside this; longer output is no marked row.

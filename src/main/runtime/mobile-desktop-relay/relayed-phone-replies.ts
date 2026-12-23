@@ -1,4 +1,5 @@
-import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { withRelayedHostedPageCapabilities } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
   writeTerminalStreamFrameId
@@ -13,6 +14,13 @@ export const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
 /** Maximum retained swallow tombstones per live relay link (oldest evicted FIFO). */
 export const RELAY_MAX_SWALLOW_TOMBSTONES = 256
 
+type RelayRedemption = { forwarded: boolean }
+
+export type RelayedPhoneTextReply = {
+  frame: string
+  method?: string
+}
+
 /** Renumber host stream ids: each host starts at 1, but the phone routes all binary frames on one socket. */
 export class RelayedPhoneReplies {
   // Relay-owned requests have no phone awaiting their replies.
@@ -21,6 +29,8 @@ export class RelayedPhoneReplies {
     {
       hostStreamIds: number[]
       swallow: boolean
+      redemption?: RelayRedemption
+      method?: string
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
       settle?: (reply: unknown) => void
@@ -38,11 +48,12 @@ export class RelayedPhoneReplies {
   noteForwarded(
     requestId: string,
     options: {
+      method?: string
       swallowReplies?: boolean
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
     } = {}
-  ): void {
+  ): RelayRedemption | undefined {
     if (options.swallowReplies === true) {
       this.openRequests.delete(requestId)
       this.recordSwallowTombstone(requestId)
@@ -50,12 +61,20 @@ export class RelayedPhoneReplies {
     }
     this.pruneSwallowTombstones()
     this.swallowTombstones.delete(requestId)
+    // Reusing an in-flight ID makes it impossible to say which request was refused.
+    const redemption =
+      options.method === 'bots.access.redeem' && !this.openRequests.has(requestId)
+        ? { forwarded: false }
+        : undefined
     this.openRequests.set(requestId, {
       hostStreamIds: [],
+      redemption,
       swallow: false,
+      method: options.method,
       browserScreencast: options.browserScreencast,
       rewriteStatusResult: options.rewriteStatusResult
     })
+    return redemption
   }
 
   request(
@@ -134,8 +153,8 @@ export class RelayedPhoneReplies {
     this.finishHooks.set(requestId, hook)
   }
 
-  takeOpenRequestIds(): string[] {
-    const ids = [...this.openRequests].filter(([, open]) => !open.swallow).map(([id]) => id)
+  takeOpenRequests(): [string, { redemption?: RelayRedemption }][] {
+    const requests = [...this.openRequests].filter(([, open]) => !open.swallow)
     for (const open of this.openRequests.values()) {
       open.cancel?.()
     }
@@ -143,20 +162,30 @@ export class RelayedPhoneReplies {
     this.swallowTombstones.clear()
     this.desktopStreamIds.clear()
     this.finishHooks.clear()
-    return ids
+    return requests
   }
 
-  /** Return the phone frame, or null to drop it. */
-  text(plaintext: string): string | null {
+  /** Return the phone frame and originating RPC method (omitted for stream events/unmatched frames), or null to drop it. */
+  text(plaintext: string): RelayedPhoneTextReply | null {
     this.pruneSwallowTombstones()
     let parsed: unknown
     try {
       parsed = JSON.parse(plaintext)
     } catch {
-      return plaintext
+      return { frame: plaintext }
     }
     if (!isRecord(parsed) || typeof parsed.id !== 'string') {
-      return plaintext
+      return { frame: plaintext }
+    }
+    // A reply from the target cannot establish that the desktop never forwarded a request.
+    if (
+      parsed.ok === false &&
+      isRecord(parsed.error) &&
+      typeof parsed.error.data === 'string' &&
+      parsed.error.data.startsWith(RELAY_REQUEST_NOT_FORWARDED)
+    ) {
+      delete parsed.error.data
+      plaintext = JSON.stringify(parsed)
     }
     const open = this.openRequests.get(parsed.id)
     if (!open) {
@@ -169,7 +198,7 @@ export class RelayedPhoneReplies {
         }
         return null
       }
-      return plaintext
+      return { frame: plaintext }
     }
     open.settle?.(parsed)
     const result = parsed.result
@@ -178,11 +207,14 @@ export class RelayedPhoneReplies {
       open.browserScreencast?.() &&
       parsed.ok === true &&
       isRecord(result) &&
-      Array.isArray(result.capabilities) &&
-      !result.capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
+      Array.isArray(result.capabilities)
     ) {
-      result.capabilities = [...result.capabilities, BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
-      rewritten = true
+      // This desktop renders the host's pages and serves their screencast and page controls itself.
+      const capabilities = withRelayedHostedPageCapabilities(result.capabilities)
+      if (capabilities) {
+        result.capabilities = capabilities
+        rewritten = true
+      }
     }
     if (parsed.ok === true && isRecord(result) && open.rewriteStatusResult?.(result)) {
       rewritten = true
@@ -198,7 +230,9 @@ export class RelayedPhoneReplies {
     if (open.swallow) {
       return null
     }
-    return rewritten ? JSON.stringify(parsed) : plaintext
+    const frame = rewritten ? JSON.stringify(parsed) : plaintext
+    // Stream events default to normal priority so bulk streams cannot occupy the high lane.
+    return parsed.streaming === true || !open.method ? { frame } : { frame, method: open.method }
   }
 
   /** Drop terminal frames for streams never announced to the phone. */

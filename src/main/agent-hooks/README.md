@@ -14,7 +14,10 @@ status store.
 - hooks not installed (a fresh SSH host, an agent run by hand),
 - programs with no integration at all,
 - hooks that went silent for 2 minutes on a state the program has since left. A finished turn is
-  silent by design, so only new work takes it; an approval reported after it rides the facet.
+  silent by design, so only new work takes it; an approval reported after it rides the facet,
+- Claude's session boundary, which only says no turn is running: its `blocked` "dialog open" report
+  (resuming under another account) takes that row at once, and a SessionStart hook that lands after
+  the report keeps it. A finished turn's row still waits out the 2 minutes.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in
@@ -49,6 +52,7 @@ terminal answered queries the way Orca does.
 | Codex (`codex`)        | ✅ live, 0.163.0                          | sends without asking                       | all five | none sent (0.163)    | none                                                           | —            | hooks            | Fallback; state only                                                          |
 | Kimi Code (`kimi`)     | ✅ live, 2.6.3 (also in 2.5.3)            | required (`PI_PROGRAM_STATUS=1` forces it) | 3 of 5   | —                    | the turn's prompt                                              | —            | hooks            | Fallback; reports as `app=kimi-code`                                          |
 | Kiro (`kiro`)          | reported on 3.1.0 (#40567), not run live  | —                                          | —        | —                    | —                                                              | —            | hooks            | Fallback; reports as `app=kiro-cli`                                           |
+| Qoder (`qoder`)        | source, 1.1.106 (CN 1.1.110)              | —                                          | —        | —                    | —                                                              | —            | hooks            | Fallback; reports as `app=qodercli` (CN: `app=qoderclicn`)                    |
 
 ### Agents that don't send OSC 7501 yet
 
@@ -58,7 +62,6 @@ terminal answered queries the way Orca does.
 | Kilocode (`kilo`)                                                                | installed package and source        | —                          |
 | Cursor (`cursor`)                                                                | installed binary 2026.06.02         | hooks                      |
 | Amp, Droid, Hermes, Muse, Devin                                                  | installed binaries                  | hooks                      |
-| Qoder (`qoder`)                                                                  | installed binary 1.1.65             | hooks                      |
 | CodeBuddy (`codebuddy`)                                                          | installed package                   | hooks                      |
 | Jcode (`jcode`)                                                                  | installed binary 0.95.0             | hooks                      |
 | Qwen Code, Freebuff, DeepSeek (`dsh`)                                            | source                              | hooks (qwen-code, dsh)     |

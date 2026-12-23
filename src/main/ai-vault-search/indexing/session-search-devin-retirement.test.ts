@@ -71,15 +71,17 @@ test('distinguishes a Devin database access failure from a healthy empty databas
   }
 })
 
-test('retires the last indexed Devin session only after a successful full listing', async () => {
+test('retires a hidden Devin session only on a full listing and a deleted database on recent passes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-devin-retirement-'))
-  const db = new SyncDatabase(join(root, 'sessions.db'))
+  const dbPath = join(root, 'sessions.db')
+  const db = new SyncDatabase(dbPath)
+  let dbOpen = true
   const store = new SessionSearchStore(join(root, 'search.sqlite'))
   const engine = new SessionSearchEngine(store.connection)
   const unregister = registerSessionSearchIndexConsumer(store)
   const roots = isolatedScanRoots(root)
   let previousRootsWithFiles: Set<string> | undefined
-  async function scan(full: boolean): Promise<void> {
+  async function scan(full: boolean) {
     const result = await runSessionSearchPass({
       store,
       roots,
@@ -89,6 +91,7 @@ test('retires the last indexed Devin session only after a successful full listin
       listings: new SessionSearchDirectoryListings()
     })
     previousRootsWithFiles = result.rootsWithFiles
+    return result
   }
   const hits = () => engine.search({ query: 'archiveneedle' }).hits.map(({ agent }) => agent)
 
@@ -107,15 +110,29 @@ test('retires the last indexed Devin session only after a successful full listin
     expect(hits()).toEqual(['devin'])
 
     db.exec('ALTER TABLE unknown_schema RENAME TO message_nodes; UPDATE sessions SET hidden = 1')
-    await scan(false)
+    // Without an enumeration a recent pass keeps rows of a present database, leaving the root healthy.
+    expect((await scan(false)).degradedRoots).toEqual([])
     expect(hits()).toEqual(['devin'])
 
     await scan(true)
     expect(hits()).toEqual([])
+
+    db.exec('UPDATE sessions SET hidden = 0')
+    await scan(true)
+    expect(hits()).toEqual(['devin'])
+    db.close()
+    dbOpen = false
+    await rm(dbPath)
+    // A newly emptied root keeps its rows for one pass of grace; the next recent pass retires them.
+    await scan(false)
+    await scan(false)
+    expect(hits()).toEqual([])
   } finally {
     unregister()
     store.close()
-    db.close()
+    if (dbOpen) {
+      db.close()
+    }
     await rm(root, { recursive: true, force: true })
   }
 })

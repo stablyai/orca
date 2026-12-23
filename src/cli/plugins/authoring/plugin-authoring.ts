@@ -20,6 +20,7 @@ import { checkPluginEditors, formatPluginEditorCheck } from './plugin-editor-che
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { PLUGIN_INVALID_CODE } from '../../../shared/plugins/approval/plugin-cli-approval'
 import { formatPluginGrantLines } from '../plugin-grant-lines'
+import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function optionalString(flags: Map<string, string | boolean>, name: string): string | undefined {
   const value = flags.get(name)
@@ -115,7 +116,7 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
           ? [`  ${created.typeFiles.join(', ')} (generated typings, ignored by Git)`]
           : []),
         ...formatGrants(report),
-        'Next: orca plugin dev load <dir>'
+        `Next: ${resolveInvokedCliCommand()} plugin dev load <dir>`
       ].join('\n')
     )
   },
@@ -243,7 +244,11 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
       // Why not plugin_invalid: the files are valid; HEAD or the repository is what is missing.
       throw new RuntimeClientError('invalid_argument', result.note ?? 'no catalog release entry', {
         ...result,
-        nextSteps: ['Commit the plugin in a Git repository, then run this again.']
+        nextSteps: [
+          result.gitError
+            ? 'Make sure Git can run here and read the repository, then run this again.'
+            : 'Commit the plugin in a Git repository, then run this again.'
+        ]
       })
     }
     printPluginResult(ctx, result, formatPluginReleaseEntry(result))

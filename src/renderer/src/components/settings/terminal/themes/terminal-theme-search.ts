@@ -20,6 +20,21 @@ export const getTerminalDarkThemeSearchEntries = createLocalizedCatalog(() => [
       }),
       ...translateSearchKeyword('auto.components.settings.terminal.search.7718d70356', 'preview')
     ]
+  },
+  {
+    // The divider row follows the Theme mode target, so a light-target editor shows only the light one.
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
+    title: translate('auto.components.settings.terminal.search.88f3d1cec0', 'Dark divider color'),
+    description: translate(
+      'auto.components.settings.terminal.search.9c32726f47',
+      'Controls the split divider line between panes in dark mode.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f785374072', 'dark'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.674b7c8436', 'color')
+    ]
   }
 ])
 
@@ -90,6 +105,20 @@ export const getTerminalLightThemeSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.411229c636', 'light'),
       ...translateSearchKeyword('auto.components.settings.terminal.search.7718d70356', 'preview')
     ]
+  },
+  {
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
+    title: translate('auto.components.settings.terminal.search.18a9f63aff', 'Light divider color'),
+    description: translate(
+      'auto.components.settings.terminal.search.77d9f9cd55',
+      'Controls the split divider line between panes in light mode.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.411229c636', 'light'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.674b7c8436', 'color')
+    ]
   }
 ])
 
@@ -147,7 +176,7 @@ export const getClaudeCodeThemeSyncSearchEntry = createLocalizedCatalog(() => [
     ),
     description: translate(
       'components.settings.terminal.claudeCodeThemeSync.description',
-      'Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.'
+      'Sync Claude Code colors across this computer, even outside Orca. Turn off to restore the previous theme. Choosing a theme in Claude Code stops syncing.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme'),

@@ -23,6 +23,9 @@ import type { WorkspaceScope } from './rewind-checkpoint-workspace-scope'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 import { beginSubmissionHandover } from '../agent-session-wire/delivery/structured-agent-session-handover'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+
+installRealWorkerThreadChildProcesses()
 
 type ScopeProbeOverride = (
   cwd: string,
@@ -788,11 +791,12 @@ describe('RewindCheckpointService bounded restore fence wait and abort-aware sco
             itemBody: async () => ({
               kind: 'message' as const,
               role: 'user' as const,
-              parts: [{ type: 'text' as const, text: 'hello' }]
+              blocks: [{ type: 'text' as const, text: 'hello' }]
             }),
-            submission: async () => null
+            submission: async () => null,
+            automationResultNotes: async () => ({ items: [], submissions: [] })
           },
-          prepareHandover: async () => null,
+          prepareHandover: async () => ({ carried: null, personal: true }),
           resolveDispatch
         },
         fence: 1,

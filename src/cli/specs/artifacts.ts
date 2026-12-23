@@ -3,6 +3,11 @@ import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
 const CLOUD_FLAGS = ['api-url']
 
+const PUBLISH_NOTES = [
+  'Publish only when the user explicitly asks to publish through Orca. A request for "a link" or "a page" is not that, and a provider the user names wins.',
+  'Only a person can allow publishing (Settings → Artifacts), and a team can block it. On artifact_sharing_disabled or sharing_unavailable_on_host nothing was uploaded: do not retry, deliver the file another way.'
+]
+
 export const ARTIFACT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['artifacts', 'share'],
@@ -10,6 +15,7 @@ export const ARTIFACT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca artifacts share <file> [--api-url <url>] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, ...CLOUD_FLAGS, 'file'],
     positionalArgs: ['file'],
+    notes: PUBLISH_NOTES,
     examples: ['orca artifacts share ./report.html', 'orca artifacts share ./notes.md --json']
   },
   {
@@ -17,7 +23,8 @@ export const ARTIFACT_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Update a file previously shared from this Orca profile',
     usage: 'orca artifacts update <file> [--api-url <url>] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, ...CLOUD_FLAGS, 'file'],
-    positionalArgs: ['file']
+    positionalArgs: ['file'],
+    notes: PUBLISH_NOTES
   },
   {
     path: ['artifacts', 'unshare'],

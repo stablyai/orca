@@ -7,6 +7,7 @@ import {
   type BotItemCommentImage
 } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
@@ -125,11 +126,10 @@ export class BotItemsWrites extends BotItemsEdits {
       }
       let eventId = this.appendEvent(uid, 'linked', actor, data, mail, now)
       this.insertLinks(uid, fresh, eventId)
-      // A worker its own bot links picks a Waiting item back up.
+      // A worker its own bot links picks up Planned, Waiting, or unquestioned Needs you.
       if (
-        item.status === 'waiting' &&
-        actor.botId === item.ownerBotId &&
-        fresh.some((link) => link.kind === 'dispatch')
+        fresh.some((link) => link.kind === 'dispatch') &&
+        this.picksUpOnWorker(item, actor.botId)
       ) {
         eventId = this.moveToWorking(item, actor, mail, now)
       }
@@ -164,12 +164,7 @@ export class BotItemsWrites extends BotItemsEdits {
       let eventId = this.appendEvent(uid, 'linked', actor, links, mail, now)
       this.insertLinks(uid, [{ kind: 'dispatch', ref: dispatchId }], eventId)
       // A question still open keeps the item on its owner: the answer moves it on.
-      if (
-        botId === item.ownerBotId &&
-        (item.status === 'planned' ||
-          item.status === 'waiting' ||
-          (item.status === 'needs_you' && this.waitingAsk(item) === null))
-      ) {
+      if (this.picksUpOnWorker(item, botId)) {
         eventId = this.moveToWorking(item, actor, mail, now)
       }
       return eventId
@@ -233,6 +228,23 @@ export class BotItemsWrites extends BotItemsEdits {
       )
       .all(BOT_ITEM_USAGE_LIMIT_WAIT)
       .map((row) => String(row.uid))
+  }
+
+  /** Note-only Waiting items past 3 days: one Orca check-back comment per Waiting episode. */
+  waitingCheckBacks(now = Date.now(), bots: readonly string[] = [], skip: readonly string[] = []) {
+    const tx = <T>(write: () => T) => this.transaction(write)
+    const add = (u: string, a: BotItemActor, d: Record<string, unknown>, t: number) =>
+      this.appendEvent(u, 'commented', a, d, true, t)
+    return runWaitingCheckBacks({ db: this.db, readOnly: this.readOnly, tx, add }, now, bots, skip)
+  }
+
+  private picksUpOnWorker(item: BotItemRecord, botId: string | null): boolean {
+    return (
+      botId === item.ownerBotId &&
+      (item.status === 'planned' ||
+        item.status === 'waiting' ||
+        (item.status === 'needs_you' && this.waitingAsk(item) === null))
+    )
   }
 
   private moveToWorking(item: BotItemRecord, actor: BotItemActor, mail: boolean, now: number) {

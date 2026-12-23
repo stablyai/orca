@@ -10,6 +10,7 @@ export type RemoteFederatedWorkerStartReceipt = {
   launch?: OrchestrationWorkerLaunchReceipt
   effects?: unknown[]
   residualResources?: unknown[]
+  warning?: string
   failedStage?: string
   lastError?: string
 }

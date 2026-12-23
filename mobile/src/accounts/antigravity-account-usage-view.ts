@@ -1,4 +1,4 @@
-import { hasUsageData } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '../../../src/shared/agent-usage/display/usage-provider-windows'
 import {
   ProviderRateLimitsSchema,
   type AccountsSnapshot,
@@ -20,6 +20,7 @@ export type AntigravityAccountRowUsage =
 export type AntigravityAccountRowView = {
   id: string
   email: string | null
+  displayName?: string
   active: boolean
   current: boolean
   note: 'launchesUse' | 'loginNow' | null
@@ -113,15 +114,16 @@ export function resolveAntigravityAccountView({
     activeRowExists &&
     (accountStamp === undefined || accountStamp.id === activeAccountId)
   const liveHasRenderableReading =
-    liveUsage !== null && (hasUsageData(liveUsage) || liveUsage.status === 'error')
+    liveUsage !== null && (hasWindowsOrPrepaidBalance(liveUsage) || liveUsage.status === 'error')
   const showsLiveInSection = liveMatchesActiveRow && liveHasRenderableReading
 
+  const streamById = new Map(streamAccounts.map((account) => [account.accountId, account]))
   const cachedById = new Map<string, ProviderRateLimits>()
   for (const account of streamAccounts) {
     if (
       account.rateLimits &&
       account.rateLimits.provider === 'antigravity' &&
-      hasUsageData(account.rateLimits)
+      hasWindowsOrPrepaidBalance(account.rateLimits)
     ) {
       cachedById.set(account.accountId, account.rateLimits)
     }
@@ -136,6 +138,8 @@ export function resolveAntigravityAccountView({
     // agy on a saved login other than the selection can still be picked, which selects it.
     const current = active && (selectedAccountId === null || selectedAccountId === account.id)
     const cached = cachedById.get(account.id) ?? null
+    const streamed = streamById.get(account.id)
+    const displayName = streamed ? streamed.displayName : account.displayName
     let usage: AntigravityAccountRowUsage = cached
       ? { kind: 'cached', limits: cached }
       : { kind: 'none' }
@@ -155,6 +159,7 @@ export function resolveAntigravityAccountView({
     return {
       id: account.id,
       email: account.email,
+      ...(displayName ? { displayName } : {}),
       active,
       current,
       note,

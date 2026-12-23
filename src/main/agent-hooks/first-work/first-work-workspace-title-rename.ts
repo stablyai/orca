@@ -1,8 +1,9 @@
 import { humanizeBranchSlug } from '../../../shared/source-control/ai/naming/branch-name-from-work'
-import { resolveGenerationTarget } from './first-work-generation-target'
+import { prepareGenerationTarget } from './first-work-generation-target'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import {
   failedGenerationVerdict,
+  unpreparedTargetVerdict,
   resolveFirstWorkContext,
   type FirstWorkContextSource,
   type FirstWorkVerdictBuilders
@@ -44,11 +45,21 @@ export async function runFolderWorkspaceTitleAutoRename(
   if (resolved.kind === 'outcome') {
     return { outcome: resolved.outcome, settles: false }
   }
-  const target = await resolveGenerationTarget(folderPath, resolvedParams.params.agentId, deps)
-  if (!target) {
-    deps.setRenameError(worktreeId, WORKSPACE_NAME_ENVIRONMENT_FAILED_HEADLINE)
-    return failed('could not prepare generation environment', false)
+  const prepared = await prepareGenerationTarget(
+    { worktreeId, cwd: folderPath },
+    resolvedParams.params.agentId,
+    deps
+  )
+  if (prepared.kind !== 'ready') {
+    return unpreparedTargetVerdict(
+      prepared,
+      worktreeId,
+      WORKSPACE_NAME_ENVIRONMENT_FAILED_HEADLINE,
+      deps,
+      verdicts
+    )
   }
+  const { target } = prepared
 
   // Target preparation awaits; a replaced workspace must not launch generation.
   attempt.assertIncarnation()

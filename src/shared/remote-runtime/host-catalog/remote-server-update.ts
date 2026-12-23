@@ -21,10 +21,28 @@ export type RemoteServerUpdateSupport = {
     | 'updater-unavailable'
     | 'pinned-update-unsupported'
     | 'updates-disabled-by-policy'
+    | 'disabled-by-host-policy'
+  /** Set by current orcad builds that cannot update remotely (arm64, Bun, AppImage, unwritable store). */
+  manualOnly?: true
 }
 
 export type RemoteServerUpdateInstallOptions = {
   expectedVersion?: string
+}
+
+/** The pinned-install check every host applies: a supplied version must be both the offered and the staged one. */
+export function assertExpectedRemoteUpdateVersion(
+  expectedVersion: string | undefined,
+  targetVersion: string | undefined,
+  pendingVersion: string | null | undefined
+): void {
+  if (expectedVersion === undefined) {
+    return
+  }
+  const expected = expectedVersion.trim()
+  if (!expected || targetVersion !== expected || pendingVersion !== expected) {
+    throw new Error('remote_update_version_mismatch')
+  }
 }
 
 export type RemoteServerUpdaterSnapshot = {

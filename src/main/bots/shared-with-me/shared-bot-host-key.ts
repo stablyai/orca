@@ -9,6 +9,8 @@ import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-s
 import { nextPairingStep } from './shared-bot-pairing'
 import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { parseSharedFolderWorkspaceId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
+import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
 
 /** Null before the host's offer: until then there is nothing to dial or sign in to. */
 export function sharedHostOfEntry(
@@ -52,9 +54,19 @@ export function sharedHostOfEntry(
 function sharedHostViewOf(store: SharedBotHostStore, environmentId: string): SharedHost | null {
   const key = teammateViewKeyOf(environmentId)
   const ref = key ? parsePersonWorkspaceKey(key) : null
-  const entry = ref ? store.list().find((kept) => kept.botId === ref.botId) : undefined
+  if (!ref) {
+    return null
+  }
+  const scoped = parseSharedFolderWorkspaceId(ref.folderWorkspaceId)
+  // A paired server's own teammate view (bound on a raw folder id) stays on the paired server.
+  if (!scoped && pairedTeammateViewHost(environmentId)) {
+    return null
+  }
+  const entry = scoped
+    ? store.get(scoped.shareId)
+    : store.list().find((kept) => kept.botId === ref.botId)
   const host = entry && sharedHostOfEntry(store, entry)
-  return host && ref
+  return host
     ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }
     : null
 }
@@ -82,18 +94,16 @@ export function keptSharedHostRegistry(
       if (!on()) {
         return null
       }
-      const entry = store.list().find((kept) => kept.environmentId === environmentId)
+      const entry = listed().find((kept) => kept.environmentId === environmentId)
       return entry ? sharedHostOfEntry(store, entry) : sharedHostViewOf(store, environmentId)
     },
     // Those whose host has made its offer, as `host` answers them; none while off.
     environmentIds: () =>
       on() ? listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])) : [],
-    // Off, the kept ones still count as kept, so their saved state survives, and every other
+    // Off or hidden, the kept ones still count as kept, so their saved state survives, and every other
     // removed host is cleaned up as for anyone with no shares at all.
     keptEnvironmentIds: () =>
-      store.readEveryShare()
-        ? (on() ? listed() : store.list()).map((entry) => entry.environmentId)
-        : null,
+      store.readEveryShare() ? store.list().map((entry) => entry.environmentId) : null,
     ready
   }
 }

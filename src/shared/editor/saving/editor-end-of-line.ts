@@ -14,12 +14,7 @@ export function normalizeEditorEndOfLine(value: unknown): EditorEndOfLine {
 export function resolveNewModelLineEnding(args: {
   setting: unknown
   hostPlatform: NodeJS.Platform | null
-  language: string
 }): EditorLineEnding | null {
-  // Why: the editor's built-in [shellscript] default is LF and outranks the global choice.
-  if (args.language === 'shellscript') {
-    return null
-  }
   const setting = normalizeEditorEndOfLine(args.setting)
   if (setting !== 'auto') {
     return setting === 'crlf' ? '\r\n' : '\n'
