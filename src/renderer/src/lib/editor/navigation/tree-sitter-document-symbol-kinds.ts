@@ -178,6 +178,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   }
   if (
     parentType === 'delegate_declaration' ||
+    parentType === 'associated_type' ||
     parentType === 'concept_definition' ||
     /type_|alias/.test(parentType)
   ) {
