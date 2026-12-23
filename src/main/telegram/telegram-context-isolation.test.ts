@@ -294,6 +294,40 @@ describe('Telegram group and topic context isolation', () => {
           ]
         }
       ],
+      [
+        'mention by name',
+        true,
+        {
+          ...TOPIC,
+          text: 'Scout check logs',
+          entities: [{ type: 'text_mention', offset: 0, length: 5, user: scout }]
+        }
+      ],
+      [
+        'another person by name',
+        false,
+        {
+          ...TOPIC,
+          text: 'Norah, lunch?',
+          entities: [
+            {
+              type: 'text_mention',
+              offset: 0,
+              length: 5,
+              user: { id: 700001, is_bot: false, first_name: 'Nora' }
+            }
+          ]
+        }
+      ],
+      [
+        'written through an inline app',
+        false,
+        {
+          ...TOPIC,
+          ...marked('mention', `${HANDLE} check logs`),
+          via_bot: { id: 200002002, is_bot: true, first_name: 'Pip' }
+        }
+      ],
       ['no mention', false, { ...TOPIC, text: 'Sam, lunch?' }],
       [
         'reply to the assistant',

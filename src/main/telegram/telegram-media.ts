@@ -225,9 +225,13 @@ export function sendReplyDocument(
 }
 
 /** Whether the sender's own words @mention the assistant. Narrower than isBotAddressed, which admits
- *  messages: only what Telegram marked as a mention or a command to it, outside quotes and forwards. */
-function senderMentionsTelegramBot(msg: TelegramMessage, username: string): boolean {
-  const target = `@${username.toLowerCase()}`
+ *  messages: only what Telegram marked as a mention or a command to it, outside quotes, forwards and
+ *  inline results. */
+function senderMentionsTelegramBot(
+  msg: TelegramMessage,
+  { telegramBotId, botUsername }: TelegramRoutedMessage['botRef']
+): boolean {
+  const target = `@${botUsername.toLowerCase()}`
   return (msg.album ?? [msg]).some((item) => {
     const text = item.text ?? item.caption ?? ''
     const entities = item.entities ?? item.caption_entities ?? []
@@ -235,12 +239,13 @@ function senderMentionsTelegramBot(msg: TelegramMessage, username: string): bool
     return (
       !item.from?.is_bot &&
       !item.forward_origin &&
+      !item.via_bot &&
       entities.some((e) => {
         const words = text.slice(e.offset, e.offset + e.length).toLowerCase()
         return (
-          (e.type === 'mention'
-            ? words === target
-            : e.type === 'bot_command' && words.endsWith(target)) &&
+          ((e.type === 'mention' && words === target) ||
+            (e.type === 'bot_command' && words.endsWith(target)) ||
+            (e.type === 'text_mention' && String(e.user?.id) === telegramBotId)) &&
           !quotes.some((q) => e.offset >= q.offset && e.offset < q.offset + q.length)
         )
       })
@@ -264,8 +269,7 @@ export function buildTelegramStartInput(
     text,
     context: routed.context
   }
-  const mentioned =
-    !routed.isDm && senderMentionsTelegramBot(routed.message, routed.botRef.botUsername)
+  const mentioned = !routed.isDm && senderMentionsTelegramBot(routed.message, routed.botRef)
   return {
     agent: routed.bot.agent,
     target: { kind: 'bot', botId: routed.bot.id },
