@@ -70,6 +70,10 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.notifyHiddenWorkspaces,
       defaults.notifyHiddenWorkspaces
     ),
+    mutedWorkspacesShowUnread: booleanOr(
+      candidate.mutedWorkspacesShowUnread,
+      defaults.mutedWorkspacesShowUnread
+    ),
     dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge)
   }
 }

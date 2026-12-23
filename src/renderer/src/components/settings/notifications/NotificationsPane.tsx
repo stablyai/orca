@@ -11,6 +11,7 @@ import {
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { MutedWorkspaceUnreadToggle } from './MutedWorkspaceUnreadToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
@@ -218,6 +219,15 @@ export function NotificationsPane({
           onToggle={() =>
             void updateNotificationSettings({
               notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
+            })
+          }
+        />
+
+        <MutedWorkspaceUnreadToggle
+          checked={notificationSettings.mutedWorkspacesShowUnread}
+          onToggle={() =>
+            void updateNotificationSettings({
+              mutedWorkspacesShowUnread: !notificationSettings.mutedWorkspacesShowUnread
             })
           }
         />

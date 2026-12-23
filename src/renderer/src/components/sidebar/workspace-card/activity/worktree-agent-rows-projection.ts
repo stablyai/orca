@@ -131,7 +131,10 @@ export const lineageFields = [
   'paneForegroundAgentByPaneKey',
   'runtimePaneTitlesByTabId',
   'agentStatusEpoch',
-  'acknowledgedAgentsByPaneKey'
+  'acknowledgedAgentsByPaneKey',
+  // A muted workspace with unread off rolls no agent unread up to its parent.
+  'settings',
+  'notificationsMutedByWorktree'
 ] as const
 export type LineageState = Pick<AppState, (typeof lineageFields)[number]>
 

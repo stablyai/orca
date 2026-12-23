@@ -41,6 +41,10 @@ import {
   workspaceUnreadTarget,
   type SlotTarget
 } from './worktree-card-slot-targets'
+import { isWorkspaceUnreadMuted } from '@/attention/worktree-notification-mute'
+
+// Why: with "Muted workspaces still show unread" off, a muted workspace's finished agents read as seen.
+const NO_AGENT_UNREAD: readonly boolean[] = []
 
 function worktreeForIdentity(
   state: LineageState,
@@ -59,7 +63,7 @@ const ownSlots = new Map<
     hostId: ExecutionHostId | null
     slot: WorkspaceSlot
     agents: DashboardAgentRow[]
-    unread: boolean[]
+    unread: readonly boolean[]
   }
 >()
 
@@ -77,7 +81,9 @@ function ownSlot(
   const agents = hostId
     ? getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(state)
     : EMPTY_AGENT_ROWS
-  const unread = selectAgentRowsUnread(state, agents)
+  const unread = isWorkspaceUnreadMuted(state, worktreeId)
+    ? NO_AGENT_UNREAD
+    : selectAgentRowsUnread(state, agents)
   if (
     cached &&
     cached.worktree === worktree &&
