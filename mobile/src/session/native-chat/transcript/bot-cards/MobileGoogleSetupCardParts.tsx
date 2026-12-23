@@ -15,6 +15,8 @@ import { pressedStyle, spacing, typography } from '../../../../theme/mobile-them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { CHAT_CARD_INSET, chatCardLabelType } from '../kit/mobile-native-chat-card-layout'
+import { NOTIFICATION_MARK } from '../kit/MobileNativeChatNotificationRow'
 import { MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 import { answerMobileGoogleSetup } from './mobile-google-setup-store'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -30,18 +32,15 @@ export type MobileGoogleSetupScope = {
   fontScale: number
 }
 
-/** Records an answer, with the card's busy state and the host's refusal to show. A choice card
- *  reopened with Change folds back once its new answer lands. */
+/** Records an answer, with the card's busy state and the host's refusal to show. */
 export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
   busy: boolean
   error: string | null
-  reopened: boolean
-  reopen: () => void
-  answer: (card: GoogleSetupCard, values: string[]) => Promise<void>
+  /** Resolves whether the host took it. */
+  answer: (card: GoogleSetupCard, values: string[]) => Promise<boolean>
   run: (work: () => Promise<void>) => Promise<boolean>
 } {
   const [busy, setBusy] = useState(false)
-  const [reopened, setReopened] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const run = async (work: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
@@ -57,17 +56,13 @@ export function useMobileGoogleSetupAnswer(scope: MobileGoogleSetupScope): {
     }
   }
   const { client, hostKey, botId } = scope
-  const answer = async (card: GoogleSetupCard, values: string[]): Promise<void> => {
-    const ok = await run(async () => {
+  const answer = (card: GoogleSetupCard, values: string[]): Promise<boolean> =>
+    run(async () => {
       if (client) {
         await answerMobileGoogleSetup(client, hostKey, botId, card, values, scope.run)
       }
     })
-    if (ok) {
-      setReopened(false)
-    }
-  }
-  return { busy, error, reopened, reopen: () => setReopened(true), answer, run }
+  return { busy, error, answer, run }
 }
 
 /** Also the Composio setup cards' frame, as on the desktop; `avatar` replaces the Google mark. */
@@ -157,6 +152,8 @@ export function MobileGoogleSetupReceipt({
   )
 }
 
+export const GOOGLE_LINE_MARK = <MobileConnectorLogo source="google" size={NOTIFICATION_MARK} />
+
 /** A line with its key words in <b>, as the computer's notes are written. */
 function BoldMarked({ text, style }: { text: string; style: object[] }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -200,12 +197,12 @@ export function MobileGoogleSetupNotes({
     <View style={styles.notes}>
       {notes.map((note, index) => (
         <View key={note} style={styles.note}>
-          <Text style={[styles.noteNumber, scaledType(typography.bodySize, fontScale)]}>
+          <Text style={[styles.noteNumber, chatCardLabelType(fontScale), styles.plain]}>
             {index + 1}
           </Text>
           <BoldMarked
             text={note}
-            style={[styles.noteText, scaledType(typography.bodySize, fontScale)]}
+            style={[styles.noteText, chatCardLabelType(fontScale), styles.plain]}
           />
         </View>
       ))}
@@ -264,16 +261,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   receipt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   receiptText: { flex: 1, color: colors.textSecondary },
   link: { color: colors.textPrimary, fontWeight: '600' },
-  bold: { fontWeight: '600' },
-  notes: { gap: 6 },
+  bold: { fontWeight: '600', color: colors.textPrimary },
+  plain: { fontWeight: '400' },
+  notes: { gap: spacing.xsm, marginTop: spacing.md, paddingHorizontal: CHAT_CARD_INSET },
   note: { flexDirection: 'row', gap: spacing.sm },
-  noteNumber: {
-    width: 14,
-    textAlign: 'right',
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  },
-  noteText: { flex: 1, color: colors.textPrimary },
+  noteNumber: { minWidth: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  noteText: { flex: 1, color: colors.textSecondary },
   onComputer: {
     flexDirection: 'row',
     alignItems: 'center',

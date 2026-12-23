@@ -4981,64 +4981,37 @@
         "openMemory": "Open memory"
       },
       "google": {
-        "ended": "This Google setup ended.",
         "receipt": {
-          "change": "Change",
-          "dismissed": "✓ Dismissed",
-          "imported": "✓ You added your team’s file",
-          "chose": "✓ You chose {{what}}",
-          "signedInAs": "✓ Signed in as {{email}}",
-          "signedIn": "✓ Signed in",
-          "done": "✓ Done",
-          "takeOver": "✓ {{bot}} takes over from here",
-          "stopped": "Setup stopped"
+          "change": "Change"
         },
-        "heading": "Connect Google",
         "path": {
           "title": "How should we set it up?",
-          "why": "You create your own Google app, so your sign-in stays on your computer.",
           "doIt": "Do it for me",
           "guideHere": "Guide me here",
           "guideBrowser": "Guide me in my browser",
           "doItNote": "{{bot}} clicks through it",
-          "guideHereNote": "You click, in Orca",
-          "guideBrowserNote": "You click, in your browser"
+          "stays": "Your sign-in stays on your computer.",
+          "guideHereHow": "You click, in Orca",
+          "guideBrowserHow": "You click, with a step at a time here"
         },
-        "notNow": "Not now",
         "progress": {
           "heading": "Setting up Google",
-          "done": "Done",
-          "waiting": "Waiting for you",
-          "working": "Working",
-          "stopped": "Stopped",
-          "doneCount": "{{count}} steps done",
-          "more": "+ {{count}} more steps"
-        },
-        "account": {
-          "title": "Which Google account should I use?",
-          "personal": "Personal account",
-          "work": "Work account",
-          "note": "Every Google Cloud page opens as the account you pick."
-        },
-        "services": {
-          "title": "Which Google services should I use?",
-          "note": "With any of these, I can find people by name. You can add more later."
+          "waiting": "Waiting for you"
         },
         "continue": "Continue",
         "connect": {
-          "titleAccount": "Sign in to connect {{email}}",
-          "title": "Sign in to connect",
-          "onComputer": "Sign in to Google in Orca on your computer.",
-          "signIn": "Sign in to Google"
+          "signIn": "Sign in to Google",
+          "inOrca": "In Orca on your computer",
+          "whichAccount": "Which account should {{bot}} use?",
+          "signedInAs": "You signed in as {{email}}.",
+          "orOnComputer": "To use {{email}}, sign in on your computer.",
+          "finish": "Sign in to finish"
         },
-        "movedDown": "Continued further down.",
         "connected": {
-          "heading": "Google connected",
-          "canUse": "{{bot}} can use {{services}}."
+          "heading": "Google connected"
         },
         "copied": "Copied. Send it to your Google admin.",
         "action": {
-          "onComputer": "For “{{action}}”, use Orca on your computer.",
           "makeNewKey": "Make a new key",
           "importKey": "Import a key file",
           "allow": "Allow {{services}}",
@@ -5050,14 +5023,12 @@
           "copyForAdmin": "Copy for your admin",
           "checkAgain": "Check again",
           "continue": "Continue",
-          "startOver": "Start over"
+          "startOver": "Start over",
+          "orOnComputer": "{{action}} in Orca on your computer"
         },
         "otherAccount": "Switch account",
         "letMe": "Let me do this one",
         "step": {
-          "headingCount": "Your turn · {{n}} of {{total}}",
-          "watching": "Watching the page",
-          "onComputer": "Do this in Google Cloud on your computer.",
           "account": "Sign in to Google",
           "project": "Create a project",
           "apis": "Turn on {{services}}",
@@ -5068,14 +5039,11 @@
           "connect": "Connect and check"
         },
         "done": "Done",
-        "takeOver": "Take over from here",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Calendar",
           "files": "Drive, Docs and Sheets",
-          "gmailDescription": "Search and read mail, write drafts, send when you say so",
-          "calendarDescription": "See, create and move events",
-          "filesDescription": "Find, read and edit files"
+          "drive": "Drive"
         },
         "notes": {
           "project": {
@@ -5085,15 +5053,6 @@
           "apis": {
             "project": "Check the project at the top is the one you just made.",
             "enable": "Click <b>Next</b>, then <b>Enable</b>."
-          },
-          "branding": {
-            "start": "Click <b>Get started</b>.",
-            "name": "App name <b>Orca</b>, and your email as the support email.",
-            "external": "Audience: <b>External</b>.",
-            "internal": "Audience: <b>Internal</b>.",
-            "either": "Audience: <b>External</b> for a Gmail account, <b>Internal</b> for a work account.",
-            "contact": "Your email as the contact email.",
-            "agree": "Tick <b>I agree to the Google API Services: User Data Policy</b>, then <b>Create</b>."
           },
           "links": {
             "domain": "Under <b>App domain</b>, paste the home page and privacy policy links.",
@@ -5108,12 +5067,20 @@
             "type": "Application type: <b>Desktop app</b>, then <b>Create</b>.",
             "agent": "If you see <b>Use this client for an AI-powered agent</b>, tick it.",
             "download": "Click <b>Download JSON</b>. Orca saves the key."
+          },
+          "branding": {
+            "begin": "Click <b>Get started</b>",
+            "app": "App name <b>Orca</b>",
+            "emails": "Your own email for <b>support</b> and <b>contact</b>",
+            "isExternal": "Audience <b>External</b>",
+            "isInternal": "Audience <b>Internal</b>",
+            "isEither": "Audience <b>External</b> for Gmail, <b>Internal</b> for work",
+            "accept": "Tick <b>I agree</b>, then <b>Create</b>"
           }
         },
         "blocker": {
           "stoppedWhy": "Setup stopped: {{reason}}",
           "stopped": "Setup stopped.",
-          "paused": "The setup paused at {{step}}. Everything so far is saved.",
           "yourTurn": "Your turn: {{step}}.",
           "noKey": "Orca needs the app’s key first.",
           "keyGone": "This app’s key no longer works: it was removed in Google Cloud.",
@@ -5123,10 +5090,31 @@
           "needsPermission": "Almost there: allow {{services}}. Google shows a box for each one; tick them all.",
           "apiOff": "{{services}} is turned off in Google Cloud.",
           "adminBlocked": "Your company’s Google admin blocked {{services}}.",
-          "checkFailed": "Orca couldn’t check {{services}}."
+          "checkFailed": "Orca couldn’t check {{services}}.",
+          "pausedHere": "Paused here. Everything so far is saved."
         },
-        "ownerStep": "Step {{step}} of 3",
-        "adminRequest": "Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}"
+        "adminRequest": "Please mark this Google app as Trusted in the Admin console (Security › API controls › Manage third-party app access): {{clientId}}",
+        "fallbackTitle": "Google setup",
+        "endedCapsule": "Google setup ended",
+        "changeServices": "Change what {{bot}} can use",
+        "changeAccount": "Use another Google account",
+        "changePath": "Set it up another way",
+        "connectTitle": "Connect Google",
+        "connectWhy": "So {{bot}} can read your mail and calendar.",
+        "dontSetUp": "Don’t set up Google",
+        "account": {
+          "which": "Which Google account?"
+        },
+        "services": {
+          "canUse": "What can {{bot}} use?"
+        },
+        "keepChatting": "You can keep chatting.",
+        "paused": "Google setup is paused",
+        "savedSoFar": "Everything so far is saved.",
+        "letBot": "Let {{bot}} do it",
+        "capsule": {
+          "stopped": "Google setup stopped"
+        }
       },
       "importDone": {
         "heading": "Import finished",
@@ -5238,7 +5226,8 @@
         "stopped": "Paused",
         "failed": "Failed",
         "todo": "Not started"
-      }
+      },
+      "finishOnComputer": "Finish it in Orca on your computer"
     },
     "eventRow": {
       "running": "Running",

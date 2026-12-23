@@ -1,0 +1,411 @@
+// A Google setup as one card that moves on: connect, what to use, the bot's work, your sign-in. Each
+// step asks one thing; other ways to do it are behind a tap on its words.
+import { useState } from 'react'
+import {
+  GOOGLE_SERVICE_CHOICES,
+  type GoogleServiceChoice
+} from '../../../../../../src/shared/google/google-scopes'
+import type { GoogleSetupCardRef } from '../../../../../../src/shared/google/google-setup-card'
+import {
+  googleSetupAnsweredServices,
+  googleSetupChoiceChangeable,
+  googleSetupProgressView,
+  googleSetupShownStepStatus,
+  googleSetupStepCardView
+} from '../../../../../../src/shared/google/google-setup-card-view'
+import {
+  GOOGLE_SETUP_MODES,
+  type GoogleSetupCard
+} from '../../../../../../src/shared/google/google-setup-run'
+import { MobileConnectorLogo } from '../../../../bots/MobileConnectorSourceIcon'
+import { MobileGoogleProductIcon } from '../../../../bots/MobileGoogleProductIcon'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
+import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
+import {
+  MobileNativeChatCard,
+  MobileNativeChatCardNote,
+  mobileNativeChatSavedForLater,
+  type MobileNativeChatCardProps
+} from '../kit/MobileNativeChatCard'
+import { MobileNativeChatCardRow, MobileNativeChatCardRows } from '../kit/MobileNativeChatCardRow'
+import { useMobileNativeChatDetailsSheet } from '../kit/MobileNativeChatDetailsSheet'
+import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
+import { MobileBotCardProgress, type MobileBotCardStep } from './MobileBotCardParts'
+import {
+  isGoogleSetupStepDone,
+  mobileGoogleSetupFace,
+  mobileGoogleSetupStepState,
+  type MobileGoogleSetupChanging
+} from './mobile-google-setup-face'
+import {
+  googleChoiceLabel,
+  googleSetupPathNote,
+  googleSetupPathTitle,
+  googleSetupStepNotes,
+  googleSetupStepTitle
+} from './mobile-google-setup-copy'
+import { MobileSetupSheet, type MobileSetupSheetChoice } from './MobileGoogleSetupSheet'
+import {
+  MobileGoogleSetupConnected,
+  useMobileGoogleSetupSignIn
+} from './MobileGoogleSetupConnected'
+import {
+  GOOGLE_LINE_MARK,
+  MobileGoogleSetupNotes,
+  useMobileGoogleSetupAnswer,
+  type MobileGoogleSetupScope
+} from './MobileGoogleSetupCardParts'
+import { useMobileGoogleSetupBlocker } from './use-mobile-google-setup-blocker'
+
+type FaceCard = Omit<MobileNativeChatCardProps, 'icon' | 'later' | 'fontScale'> & {
+  sheet?: {
+    title: string
+    steps?: readonly MobileBotCardStep[]
+    choices: MobileSetupSheetChoice[]
+    note?: string
+  }
+}
+
+const FIRST_PICKS: GoogleServiceChoice[] = ['gmail', 'calendar']
+
+export function MobileGoogleSetupRunCard({
+  scope,
+  card
+}: {
+  scope: MobileGoogleSetupScope
+  card: GoogleSetupCardRef
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
+  const { run, blocker, botName, fontScale } = scope
+  const { busy, error, answer } = useMobileGoogleSetupAnswer(scope)
+  const [changing, setChanging] = useState<MobileGoogleSetupChanging | null>(null)
+  const [picked, setPicked] = useState<GoogleServiceChoice[]>(
+    () => googleSetupAnsweredServices(run) ?? FIRST_PICKS
+  )
+  const sheet = useMobileNativeChatDetailsSheet()
+  const signIn = useMobileGoogleSetupSignIn(scope)
+  const face = mobileGoogleSetupFace(run, blocker, card, changing)
+  const stuck = useMobileGoogleSetupBlocker(
+    scope,
+    face.kind === 'stuck' || face.kind === 'connect' ? face.blocker : null,
+    signIn
+  )
+  const send = (which: GoogleSetupCard, values: string[]) => (): void =>
+    void answer(which, values).then((took) => took && setChanging(null))
+  const onComputer = t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
+  const settingUp = t('chat.botCards.google.progress.heading', 'Setting up Google')
+
+  const view = googleSetupProgressView(run, blocker, true)
+  const open = view.steps.findIndex(
+    (step) => !isGoogleSetupStepDone(run.steps[step]?.status ?? 'pending')
+  )
+  const progress = (
+    <MobileBotCardProgress
+      step={open === -1 ? view.steps.length : open + 1}
+      total={view.steps.length}
+    />
+  )
+  const steps = view.steps.map((step): MobileBotCardStep => {
+    const entry = run.steps[step]
+    const status = googleSetupShownStepStatus(run, step)
+    return {
+      key: step,
+      label: googleSetupStepTitle(t, locale, step, run.services ?? []),
+      state: mobileGoogleSetupStepState(status, face.kind === 'stuck'),
+      // A stopped run's open step drops what it asked of the person.
+      note: status === (entry?.status ?? 'pending') ? entry?.note : null,
+      asks: status === 'needs-user'
+    }
+  })
+  /** What can still change, before the bot starts in Google Cloud. */
+  const changes: MobileSetupSheetChoice[] = googleSetupChoiceChangeable(run)
+    ? [
+        ...(googleSetupAnsweredServices(run) === null
+          ? []
+          : [
+              {
+                label: t('chat.botCards.google.changeServices', 'Change what {{bot}} can use', {
+                  bot: botName
+                }),
+                onPress: () => {
+                  // From the latest answer, which another device may have changed.
+                  setPicked(googleSetupAnsweredServices(run) ?? FIRST_PICKS)
+                  setChanging('services')
+                }
+              }
+            ]),
+        ...(run.answers.account && (run.accounts?.length ?? 0) > 1
+          ? [
+              {
+                label: t('chat.botCards.google.changeAccount', 'Use another Google account'),
+                onPress: () => setChanging('account')
+              }
+            ]
+          : []),
+        ...(run.answers.path
+          ? [
+              {
+                label: t('chat.botCards.google.changePath', 'Set it up another way'),
+                onPress: () => setChanging('path')
+              }
+            ]
+          : [])
+      ]
+    : []
+
+  const faceCard = (): FaceCard | null => {
+    switch (face.kind) {
+      case 'connected':
+      case 'stopped':
+        return null
+      case 'path':
+        return {
+          title: t('chat.botCards.google.connectTitle', 'Connect Google'),
+          text: t(
+            'chat.botCards.google.connectWhy',
+            'So {{bot}} can read your mail and calendar.',
+            { bot: botName }
+          ),
+          actions: [
+            {
+              label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
+              pending: busy,
+              onPress: send('path', ['do-it-for-me'])
+            }
+          ],
+          sheet: {
+            title: t('chat.botCards.google.path.title', 'How should we set it up?'),
+            choices: [
+              ...GOOGLE_SETUP_MODES.map((mode) => ({
+                label: googleSetupPathTitle(t, mode),
+                detail: googleSetupPathNote(t, mode, botName),
+                disabled: busy,
+                onPress: send('path', [mode])
+              })),
+              {
+                label: t('chat.botCards.google.dontSetUp', 'Don’t set up Google'),
+                destructive: true,
+                disabled: busy,
+                onPress: send('path', ['not-now'])
+              }
+            ],
+            note: t('chat.botCards.google.path.stays', 'Your sign-in stays on your computer.')
+          }
+        }
+      case 'account':
+        return {
+          title: t('chat.botCards.google.account.which', 'Which Google account?'),
+          quiet: true,
+          actions: (run.accounts ?? []).map((email) => ({
+            label: email,
+            disabled: busy,
+            onPress: send('account', [email])
+          }))
+        }
+      case 'services':
+        return {
+          title: t('chat.botCards.google.services.canUse', 'What can {{bot}} use?', {
+            bot: botName
+          }),
+          actions: [
+            {
+              label: t('chat.botCards.google.continue', 'Continue'),
+              disabled: picked.length === 0,
+              pending: busy,
+              onPress: send('services', picked)
+            }
+          ],
+          children: (
+            <MobileNativeChatCardRows>
+              {GOOGLE_SERVICE_CHOICES.map((choice) => (
+                <MobileNativeChatCardRow
+                  key={choice}
+                  icon={<MobileGoogleProductIcon product={choice} size={20} />}
+                  title={
+                    choice === 'files'
+                      ? t('chat.botCards.google.choice.drive', 'Drive')
+                      : googleChoiceLabel(t, choice)
+                  }
+                  checked={picked.includes(choice)}
+                  disabled={busy}
+                  onPress={() =>
+                    setPicked((now) =>
+                      GOOGLE_SERVICE_CHOICES.filter(
+                        (entry) => now.includes(entry) !== (entry === choice)
+                      )
+                    )
+                  }
+                  fontScale={fontScale}
+                />
+              ))}
+            </MobileNativeChatCardRows>
+          )
+        }
+      case 'progress': {
+        const asks = steps.find((step) => step.asks)
+        return {
+          title: settingUp,
+          text: asks
+            ? (asks.note ?? t('chat.botCards.google.progress.waiting', 'Waiting for you'))
+            : t('chat.botCards.google.keepChatting', 'You can keep chatting.'),
+          children: progress,
+          sheet: {
+            title: settingUp,
+            steps,
+            choices: [
+              ...(view.letMe
+                ? [
+                    {
+                      label: t('chat.botCards.google.letMe', 'Let me do this one'),
+                      disabled: busy,
+                      onPress: send('step', ['let-me', view.letMe])
+                    }
+                  ]
+                : []),
+              ...(view.switchAccount
+                ? [
+                    {
+                      label: t('chat.botCards.google.otherAccount', 'Switch account'),
+                      disabled: busy,
+                      onPress: send('account', ['other'])
+                    }
+                  ]
+                : []),
+              ...changes
+            ]
+          }
+        }
+      }
+      case 'stuck': {
+        const paused = face.blocker.kind === 'paused'
+        return {
+          title: paused ? t('chat.botCards.google.paused', 'Google setup is paused') : settingUp,
+          text: t('chat.botCards.google.savedSoFar', 'Everything so far is saved.'),
+          // Paused says it all already; a refused press still says why.
+          problem: paused && !stuck?.refused ? null : stuck?.problem,
+          actions: stuck?.actions.slice(0, 2),
+          children: stuck?.note ? (
+            <MobileNativeChatCardNote fontScale={fontScale}>{stuck.note}</MobileNativeChatCardNote>
+          ) : null,
+          sheet: {
+            title: settingUp,
+            steps,
+            choices: [...(stuck?.actions.slice(2) ?? []), ...changes]
+          }
+        }
+      }
+      case 'step': {
+        const step = googleSetupStepCardView(run, face.step, true)
+        return {
+          title: googleSetupStepTitle(t, locale, face.step, run.services ?? []),
+          text: run.steps[face.step]?.note ?? onComputer,
+          actions: [
+            {
+              label: t('chat.botCards.google.done', 'Done'),
+              disabled: busy,
+              onPress: send('step', ['done', face.step])
+            },
+            step.takeOver && {
+              label: t('chat.botCards.google.letBot', 'Let {{bot}} do it', { bot: botName }),
+              disabled: busy,
+              onPress: send('step', ['take-over', face.step])
+            }
+          ],
+          children: (
+            <>
+              <MobileGoogleSetupNotes
+                notes={googleSetupStepNotes(t, face.step, run.kind)}
+                fontScale={fontScale}
+              />
+              {progress}
+            </>
+          ),
+          sheet: { title: settingUp, steps, choices: changes }
+        }
+      }
+      case 'connect': {
+        const wanted = face.blocker?.kind === 'other-account' ? face.blocker : null
+        if (wanted && stuck) {
+          const keep = wanted.actions.find((action) => action.id === 'keep-account')
+          const again = wanted.actions.find((action) => action.id === 'sign-in-again')
+          const keepIt = keep ? stuck.pressOf(keep) : null
+          const signInAgain = again ? stuck.pressOf(again) : null
+          return {
+            title: t(
+              'chat.botCards.google.connect.whichAccount',
+              'Which account should {{bot}} use?',
+              { bot: botName }
+            ),
+            text: signInAgain
+              ? t('chat.botCards.google.connect.signedInAs', 'You signed in as {{email}}.', {
+                  email: wanted.signedIn
+                })
+              : t(
+                  'chat.botCards.google.connect.orOnComputer',
+                  'To use {{email}}, sign in on your computer.',
+                  { email: wanted.wanted }
+                ),
+            problem: stuck.refused ? stuck.problem : null,
+            quiet: true,
+            actions: [
+              keepIt && { label: wanted.signedIn, disabled: stuck.busy, onPress: keepIt },
+              signInAgain && { label: wanted.wanted, disabled: stuck.busy, onPress: signInAgain }
+            ]
+          }
+        }
+        return {
+          title: stuck
+            ? t('chat.botCards.google.connect.signIn', 'Sign in to Google')
+            : t('chat.botCards.google.connect.finish', 'Sign in to finish'),
+          text: signIn ? run.account : onComputer,
+          problem: stuck?.problem,
+          actions: stuck
+            ? stuck.actions.slice(0, 2)
+            : [signIn && { label: t('chat.notice.signIn', 'Sign in'), onPress: signIn }],
+          children: stuck?.note ? (
+            <MobileNativeChatCardNote fontScale={fontScale}>{stuck.note}</MobileNativeChatCardNote>
+          ) : stuck ? null : (
+            progress
+          )
+        }
+      }
+    }
+  }
+
+  const shown = faceCard()
+  const { sheet: more, ...asked } = shown ?? { title: settingUp }
+  const working = face.kind === 'progress' || face.kind === 'stuck'
+  return (
+    <>
+      <MobileNativeChatCard
+        {...asked}
+        step={face.kind === 'step' ? `step:${face.step}` : face.kind}
+        icon={<MobileConnectorLogo source="google" size={CHAT_CARD_ICON} />}
+        problem={error ? { tone: 'red', text: error } : asked.problem}
+        later={{
+          // Put away, the bot's work still goes on.
+          label: working ? asked.title : mobileNativeChatSavedForLater(t, 'Google'),
+          icon: GOOGLE_LINE_MARK,
+          // A choice opened again goes back to the setup as it was.
+          ...(changing ? { folds: false, onClose: () => setChanging(null) } : {})
+        }}
+        onOpen={more ? sheet.show : undefined}
+        settled={
+          shown ? null : face.kind === 'connected' ? (
+            <MobileGoogleSetupConnected scope={scope} />
+          ) : (
+            <MobileNativeChatSettledLine
+              icon={GOOGLE_LINE_MARK}
+              label={t('chat.botCards.google.capsule.stopped', 'Google setup stopped')}
+              fontScale={fontScale}
+            />
+          )
+        }
+        fontScale={fontScale}
+      />
+      {more ? <MobileSetupSheet sheet={sheet} {...more} /> : null}
+    </>
+  )
+}
