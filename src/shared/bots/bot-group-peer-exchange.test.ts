@@ -109,30 +109,47 @@ it('never hides an exchange that is still running, failed, or led to no words in
   }
 })
 
-it('keeps a line that read two replies until both exchanges can fold', () => {
-  const both = (b: Partial<BotGroupTurn>) =>
-    shown([
-      post(FINAL),
-      ask('ask-a', 'lead', 'a'),
-      ask('ask-b', 'lead', 'b', b),
-      read('read', 'lead', ['ask-a', 'ask-b'], keptBy('post'))
-    ])
-  expect(both({ answer: 'Looks fine' })).toEqual([
-    { id: 'post', folded: ['ask-a'] },
-    ...plain('ask-b', 'read')
+it('folds what one read answered whole, once every request in it is loaded and done', () => {
+  const room = (reader: Partial<BotGroupTurn>, b: Partial<BotGroupTurn>) => [
+    post(FINAL),
+    ask('ask-a', 'lead', 'a'),
+    ask('ask-b', 'lead', 'b', b),
+    read('read', 'lead', ['ask-a', 'ask-b'], reader)
+  ]
+  for (const reader of [FINAL, keptBy('post')]) {
+    expect(shown(room(reader, { answer: 'Looks fine' }))).toEqual(
+      plain('post', 'ask-a', 'ask-b', 'read')
+    )
+  }
+  expect(shown(room(keptBy('post'), ANSWERED))).toEqual([
+    { id: 'post', folded: ['ask-a', 'ask-b', 'read'] }
   ])
-  expect(both(ANSWERED)).toEqual([{ id: 'post', folded: ['ask-a', 'ask-b', 'read'] }])
+
+  // The page starts after the request that `waited` answered.
+  expect(
+    shown([
+      read('waited', 'lead', ['earlier page'], { reply: null, outcome: 'success' }),
+      ask('ask-b', 'lead', 'b'),
+      read('answered', 'lead', ['ask-b'], FINAL)
+    ])
+  ).toEqual([...plain('waited'), { id: 'answered', folded: ['ask-b', 'answered'] }])
 })
 
-it('loses no line when two members took in each other’s replies', () => {
+it('keeps members that read each other’s replies, and what already folded into them', () => {
   const rows = [
     post(FINAL),
     ask('ask-b', 'lead', 'b', FINAL),
+    ask('b-asks-c', 'b', 'c'),
+    read('b-reads-c', 'b', ['b-asks-c'], keptBy('ask-b')),
     ask('b-asks-lead', 'b', 'lead', FINAL),
-    read('b-reads-lead', 'b', ['b-asks-lead'], keptBy('ask-b')),
-    read('lead-reads-b', 'lead', ['ask-b'], keptBy('b-asks-lead'))
+    read('b-reads-lead', 'b', ['b-asks-lead'], keptBy('ask-b'))
   ]
-  expect(shown(rows)).toEqual(plain(...rows.map(({ id }) => id)))
+  const loop = [...rows, read('lead-reads-b', 'lead', ['ask-b'], keptBy('b-asks-lead'))]
+  expect(shown(loop)).toEqual([
+    ...plain('post'),
+    { id: 'ask-b', folded: ['b-asks-c', 'b-reads-c'] },
+    ...plain('b-asks-lead', 'b-reads-lead', 'lead-reads-b')
+  ])
 })
 
 it('leaves an exchange under a reader who scrolled up until they are back at the end', () => {
@@ -145,6 +162,17 @@ it('leaves an exchange under a reader who scrolled up until they are back at the
   expect(ids(reading)).toEqual(['post', 'ask', 'read'])
   const back = nextBotGroupFold(reading, finished, false)
   expect(ids(back)).toEqual(['post'])
+  // Nor does what folded into a peer's words move on to a newer answer.
+  const nested = [
+    post(FINAL),
+    ask('ask-a', 'lead', 'a', FINAL),
+    ask('a-asks-b', 'a', 'b'),
+    read('a-reads-b', 'a', ['a-asks-b'], keptBy('ask-a'))
+  ]
+  const before = nextBotGroupFold(null, nested, false)
+  const after = nextBotGroupFold(before, [...nested, read('new', 'lead', ['ask-a'], FINAL)], true)
+  expect(ids(after)).toEqual(['post', 'ask-a', 'new'])
+  expect(after.shown[1]?.exchanges?.size).toBe(1)
   // Scrolling up again, or a late line for the same answer, does not take it apart.
   const late = [...finished, read('late', 'lead', [], keptBy('post'))]
   expect(ids(nextBotGroupFold(nextBotGroupFold(back, finished, true), late, true))).toEqual([

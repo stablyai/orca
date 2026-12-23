@@ -84,62 +84,90 @@ export function foldBotGroupPeerExchanges(
     return row.requester ? readers.get(row.id) : speaks(turn) ? undefined : nextReads.get(row)
   }
 
-  /** The last words in the room a line led to. Members waiting on each other lead to none. */
-  function answerTo(row: BotGroupRoomRow): Seat | undefined {
-    const turn = peerMailTurn(row)
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const placed = new Set(inPlace.map(({ id }) => id))
+  const leadsOut = new Set<BotGroupTurn>()
+  /** Members that read each other's replies go round in a loop, whose lines all stay. */
+  function loops(row: BotGroupRoomRow, turn: BotGroupTurn): boolean {
     const passed = new Set([turn])
-    let answer: Seat | undefined
-    for (let seat = turn && next({ row, turn }); seat; seat = next(seat)) {
-      if (passed.has(seat.turn)) {
-        return undefined
-      }
+    let seat = next({ row, turn })
+    while (seat && !passed.has(seat.turn) && !leadsOut.has(seat.turn)) {
       passed.add(seat.turn)
-      if (speaks(seat.turn) && succeeded(seat.turn)) {
-        answer = seat
-      }
+      seat = next(seat)
     }
-    return answer
+    if (!seat || leadsOut.has(seat.turn)) {
+      passed.forEach((each) => leadsOut.add(each))
+    }
+    return seat?.turn === turn
+  }
+  const staying = new Set(
+    rows.filter((row) => {
+      const turn = peerMailTurn(row)
+      return !turn || placed.has(row.id) || loops(row, turn)
+    })
+  )
+  /** Reads of a request that stays: one running, failed, or on a page not loaded yet. */
+  const waiting = new Set<BotGroupRoomRow>()
+  const homes = new Map<BotGroupRoomRow, Seat | null>()
+
+  /** The words a line folds into: the first on its way that stay in the room. Null if it stays. */
+  function homeOf(row: BotGroupRoomRow): Seat | null {
+    const way: { from: BotGroupRoomRow; to: Seat }[] = []
+    let at = row
+    while (!homes.has(at)) {
+      const turn = staying.has(at) || waiting.has(at) ? undefined : peerMailTurn(at)
+      const to = turn && next({ row: at, turn })
+      if (!to) {
+        homes.set(at, null)
+        break
+      }
+      way.push({ from: at, to })
+      at = to.row
+    }
+    let home = homes.get(at) ?? null
+    for (let step = way.pop(); step; step = way.pop()) {
+      const { from, to } = step
+      const says = speaks(to.turn) && succeeded(to.turn) && !waiting.has(to.row)
+      home ??= says ? to : null
+      homes.set(from, home)
+    }
+    return home
   }
 
-  const placed = new Set(inPlace.map(({ id }) => id))
-  const answers = new Map<BotGroupRoomRow, string>()
-  for (const row of rows) {
-    const answer = placed.has(row.id) ? undefined : answerTo(row)
-    if (answer) {
-      answers.set(row, answer.turn.operationId)
-    }
-  }
-  const staying = new Set(rows.filter((row) => !answers.has(row)).map(({ id }) => id))
-  const readsStaying = (row: BotGroupRoomRow) =>
-    row.answeredLines?.some((id) => staying.has(id)) === true
-  // A read stays with a request it answered, and one that was itself a request keeps its own read.
-  for (let held = true; held;) {
-    held = false
-    for (const row of answers.keys()) {
-      if (readsStaying(row)) {
-        answers.delete(row)
-        staying.add(row.id)
-        held = true
+  // A read and the requests it answered fold together, so each one that stays can keep others.
+  for (let count = -1; count !== waiting.size;) {
+    count = waiting.size
+    homes.clear()
+    for (const row of rows) {
+      const kept = row.answeredLines?.some((id) => {
+        const asked = byId.get(id)
+        return !asked || !homeOf(asked)
+      })
+      if (kept) {
+        waiting.add(row)
       }
     }
   }
   const exchanges = new Map<string, BotGroupRoomRow[]>()
-  for (const operationId of answers.values()) {
-    exchanges.set(operationId, [])
+  for (const row of rows) {
+    const home = homeOf(row)
+    if (home) {
+      exchanges.set(home.turn.operationId, [])
+    }
   }
   // A bot that answers on reading a reply: that line sits with the exchange, above its words.
   const readAndAnswered = (row: BotGroupRoomRow) =>
-    !row.requester && !readsStaying(row) && exchanges.has(peerMailTurn(row)?.operationId ?? '')
+    !row.requester && exchanges.has(peerMailTurn(row)?.operationId ?? '')
   for (const row of rows) {
-    const answer = answers.get(row)
-    if (answer !== undefined) {
-      exchanges.get(answer)?.push(row)
+    const home = homeOf(row)
+    if (home) {
+      exchanges.get(home.turn.operationId)?.push(row)
     } else if (readAndAnswered(row)) {
       exchanges.get(row.turns[0]!.operationId)?.push({ ...row, turns: [] })
     }
   }
   return rows.flatMap((row): BotGroupFoldedRow[] => {
-    if (answers.has(row)) {
+    if (homeOf(row)) {
       return []
     }
     const own = row.turns.flatMap(({ operationId }) => {
