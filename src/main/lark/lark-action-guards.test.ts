@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { larkChatActions } from './lark-actions'
 import { replyPreferringThread } from './lark-bridge-delivery'
 import { LarkApiError } from './lark-http-transport'
@@ -359,7 +358,7 @@ describe('lark action review guards', () => {
           drainReplies: async () => undefined,
           externalId: `${APP_ID}:omt_woke`,
           replyId: 'r1',
-          files: [{ path, name: 'notes.txt', isImage: false } as OutboundFileItem]
+          files: [{ path, name: 'notes.txt', isImage: false }]
         })
         expect(sent).toEqual({ sent: 1 })
       } else {
