@@ -58,11 +58,12 @@ type DeliveryInput = {
   signal?: AbortSignal
 }
 
-const draining = new Map<string, { again: boolean; done: Promise<void> }>()
+const draining = new Map<string, { input: DeliveryInput; again: boolean; done: Promise<void> }>()
 
 /**
  * Appends a chat's pending CI lines oldest first, each in the transaction that marks it delivered.
- * One drain per chat at a time; a trigger while one runs makes it look again when it ends.
+ * One drain per chat at a time; a trigger while one runs makes it look again when it ends, with that
+ * trigger's journal and fence.
  */
 export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<void> {
   if (input.signal?.aborted) {
@@ -70,15 +71,23 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
   }
   const running = draining.get(input.sessionId)
   if (running) {
+    running.input = input
     running.again = true
     return running.done
   }
-  const state = { again: false, done: Promise.resolve() }
+  const state = { input, again: false, done: Promise.resolve() }
   state.done = (async () => {
     try {
       do {
         state.again = false
-        await drain(input)
+        try {
+          await drain(state.input)
+        } catch (error) {
+          // A trigger that arrived during the failed pass is still unserved.
+          if (!state.again) {
+            throw error
+          }
+        }
       } while (state.again)
     } finally {
       draining.delete(input.sessionId)

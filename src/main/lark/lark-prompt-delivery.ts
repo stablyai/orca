@@ -4,12 +4,18 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
-import { buildNoteCard, buildPromptCard, buildResolvedPromptCard } from './lark-cards'
+import {
+  buildNoteCard,
+  buildPromptCard,
+  buildResolvedPromptCard,
+  larkPlainWords
+} from './lark-cards'
 import {
   deliverLarkMessage,
   resolveLarkDeliveryTarget,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
+import { larkMentionText } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
@@ -38,7 +44,10 @@ export async function postLarkPromptCard(
   }
   const rawTitle =
     prompt.kind === 'approval' ? `Approve ${prompt.tool}` : (prompt.header ?? 'Question')
-  const body = prompt.kind === 'approval' ? (prompt.summary ?? '') : prompt.question
+  const body =
+    prompt.kind === 'approval'
+      ? (prompt.summary ?? '')
+      : (await larkMentionText(client, target, prompt.question)).plain
   const card = buildPromptCard({
     promptId: prompt.promptId,
     externalId,
@@ -73,7 +82,7 @@ export async function postLarkPromptCard(
       client,
       target,
       'text',
-      { text: fallbackText },
+      { text: larkPlainWords(fallbackText) },
       { replyInThreadDisabled }
     )
     return null

@@ -3,7 +3,7 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
-import { canActOnLocalConversation } from '../local-connectors/admission'
+import { canActOnLocalConversation } from '../local-connectors/sender-role'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,

@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
@@ -11,6 +11,8 @@ import {
 } from '../../shared/connector-cloud-features'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
+import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
+import { takesSharePhones } from './connector-share-phones'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
 import { fakeMachine } from './fake-connector-seam.test-fixture'
 import { isRecord } from './connector-poll-client.test-fixture'
@@ -25,6 +27,29 @@ function helloOf(hostKey: (() => string | null) | null): Record<string, unknown>
 }
 
 describe('the hello and held messages', () => {
+  withTeamSharingOn()
+
+  it('lists shares.phones only on a desktop where a phone can be let in and cut off', () => {
+    const ready = {
+      phoneAccess: { renew: vi.fn(), teammates: {}, phones: {} },
+      botShareDevices: { getE2EEPublicKey: () => 'key' }
+    }
+    const lists = (runtime: object, kind: 'desktop' | 'serve' = 'desktop') => {
+      const machine = fakeMachine(() => null)
+      machine.takesSharePhones = () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: it reads only these two fields.
+        takesSharePhones({ ...ready, ...runtime } as unknown as OrcaRuntimeService, kind)
+      const { body } = connectorHello(machine, connectorHelloSaid(machine, null))
+      return JSON.stringify(body.features).includes('"shares.phones"')
+    }
+    expect(lists({})).toBe(true)
+    expect(lists({}, 'serve')).toBe(false)
+    expect(lists({ phoneAccess: null })).toBe(false)
+    expect(lists({ botShareDevices: { getE2EEPublicKey: () => null } })).toBe(false)
+    vi.stubEnv('ORCA_TEST_TEAM_SHARING', '0')
+    expect(lists({})).toBe(false)
+  })
+
   it('lists bots.shares, and a hostKey only once the RPC server has started', async () => {
     const runtime = new OrcaRuntimeService()
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-hello-share-key-'))

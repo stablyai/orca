@@ -4,6 +4,7 @@ import type { FakeLarkHttpState } from './fake-lark-http-types'
 import {
   handleFakeHistoryHttp,
   maybeRejectSendMessage,
+  maybeRejectUnknownTag,
   rejectOversizedLarkUuid
 } from './fake-lark-messages'
 
@@ -109,7 +110,10 @@ export function handleFakeLarkHttp(
       return
     }
     const msgType = str(data.msg_type)
-    if (maybeRejectSendMessage(app, msgType, res, sendJson)) {
+    if (
+      maybeRejectSendMessage(app, msgType, res, sendJson) ||
+      maybeRejectUnknownTag(app, str(data.content), res, sendJson)
+    ) {
       return
     }
     const uuid = str(data.uuid)
@@ -144,6 +148,9 @@ export function handleFakeLarkHttp(
       return
     }
     if (maybeRejectSendMessage(app, undefined, res, sendJson, false)) {
+      return
+    }
+    if (maybeRejectUnknownTag(app, str(data.content), res, sendJson)) {
       return
     }
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
@@ -242,16 +249,16 @@ export function handleFakeLarkHttp(
     const items = app.messagesById?.[messageId] ?? []
     return sendJson(res, 200, { code: 0, data: { items } })
   }
-  if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+  if (msgMatch && ['PATCH', 'PUT', 'DELETE'].includes(req.method ?? '')) {
     if (req.method === 'PATCH' && app.patchError) {
       const { httpStatus, code, msg } = app.patchError
       return sendJson(res, httpStatus, { code, msg })
     }
-    const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
+    const edits = req.method !== 'DELETE'
     state.ops.push({
-      kind: req.method === 'PATCH' ? 'patch' : 'delete',
+      kind: edits ? 'patch' : 'delete',
       messageId: msgMatch[1]!,
-      ...(req.method === 'PATCH' ? { content: str(data.content) } : {})
+      ...(edits ? { content: str(readFakeRecord(body).content) } : {})
     })
     return sendJson(res, 200, { code: 0 })
   }

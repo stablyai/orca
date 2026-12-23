@@ -172,8 +172,9 @@ export async function pasteTextIntoTextControl(
   const chunkMaxBytes = options.chunkMaxBytes ?? TEXT_CONTROL_PASTE_CHUNK_MAX_BYTES
   const continuePaste = options.canContinue
   const inputType = options.inputType ?? 'insertFromPaste'
+  const isEmailInput = target.type === 'email'
 
-  if (pastePayloadMeasurement.exceededLimit) {
+  if (pastePayloadMeasurement.exceededLimit || (isEmailInput && byteLength > directMaxBytes)) {
     return createTextControlRejectedResult(
       'too-large',
       pastePayloadMeasurement,
@@ -195,9 +196,25 @@ export async function pasteTextIntoTextControl(
     target.focus()
 
     if (byteLength <= directMaxBytes) {
-      const { start, end } = getSelectionRange(target)
-      target.setRangeText(text, start, end, 'end')
-      dispatchTextControlInputEvent(target, text, inputType)
+      if (isEmailInput) {
+        // Email inputs lack setRangeText support, but Chromium can edit their native selection.
+        const { ownerDocument } = target
+        if (
+          ownerDocument.activeElement !== target ||
+          !ownerDocument.execCommand('insertText', false, text)
+        ) {
+          return createTextControlRejectedResult(
+            'target-unavailable',
+            pastePayloadMeasurement,
+            source,
+            getDurationMs()
+          )
+        }
+      } else {
+        const { start, end } = getSelectionRange(target)
+        target.setRangeText(text, start, end, 'end')
+        dispatchTextControlInputEvent(target, text, inputType)
+      }
       return createTextControlPastedResult({
         byteLength,
         chunksWritten: 1,
