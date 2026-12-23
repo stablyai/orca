@@ -19,7 +19,7 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
   private var waitingForRules = false
   private var observations: [NSKeyValueObservation] = []
   // Where each running download is being saved; the share sheet opens on it when it finishes.
-  private var downloads: [ObjectIdentifier: URL] = [:]
+  private var downloads: [ObjectIdentifier: (download: WKDownload, file: URL)] = [:]
   private var downloadWatch: NSKeyValueObservation?
   private var sharing = false
   // A page can start downloads without a tap, so one runs at a time and none is bigger than this.
@@ -61,7 +61,13 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
 
   func goBack() { webView?.goBack() }
   func goForward() { webView?.goForward() }
-  func reload() { webView?.reload() }
+  func reload() {
+    if let webView {
+      webView.reload()
+    } else {
+      propsDidUpdate()
+    }
+  }
   func stopLoading() { webView?.stopLoading() }
 
   override func layoutSubviews() {
@@ -78,7 +84,13 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
       guard !waitingForRules else { return }
       waitingForRules = true
       ProxiedBrowserLocalDestination.withSubresourceRules { [weak self] rules in
-        guard let self, let rules else { return }
+        guard let self else { return }
+        self.waitingForRules = false
+        guard let rules else {
+          // Reload tries again; until the rules exist no page loads.
+          self.publishState(error: "the rules that keep it off local addresses could not be prepared. Reload to try again.")
+          return
+        }
         self.subresourceRules = rules
         self.propsDidUpdate()
       }
@@ -126,14 +138,15 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
   }
 
   private func publishState(error: String? = nil) {
-    guard let webView else { return }
+    // Without a web view there is only a setup error to report.
+    guard webView != nil || error != nil else { return }
     var payload: [String: Any] = [
-      "url": webView.url?.absoluteString ?? "",
-      "title": webView.title ?? "",
-      "loading": webView.isLoading,
-      "canGoBack": webView.canGoBack,
-      "canGoForward": webView.canGoForward,
-      "progress": webView.estimatedProgress
+      "url": webView?.url?.absoluteString ?? "",
+      "title": webView?.title ?? "",
+      "loading": webView?.isLoading ?? false,
+      "canGoBack": webView?.canGoBack ?? false,
+      "canGoForward": webView?.canGoForward ?? false,
+      "progress": webView?.estimatedProgress ?? 0
     ]
     if let error {
       payload["error"] = error
@@ -231,7 +244,7 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
       return
     }
     let destination = folder.appendingPathComponent(name.isEmpty || name == "." || name == ".." ? "download" : name)
-    downloads[ObjectIdentifier(download)] = destination
+    downloads[ObjectIdentifier(download)] = (download, destination)
     // A response without a length is stopped once it passes the cap.
     downloadWatch = download.progress.observe(\.completedUnitCount) { [weak self, weak download] progress, _ in
       guard progress.completedUnitCount > Self.maxDownloadBytes else { return }
@@ -263,9 +276,9 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
   /// Stops tracking `download` and returns where it was saved. A refused download was never tracked, so it
   /// leaves the running one and its size watch alone.
   private func endDownload(_ download: WKDownload) -> URL? {
-    guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return nil }
+    guard let running = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return nil }
     downloadWatch = nil
-    return file
+    return running.file
   }
 
   private func discardDownload(_ download: WKDownload) {
@@ -318,8 +331,10 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
   deinit {
     observations.removeAll()
     downloadWatch = nil
-    for file in downloads.values {
-      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+    // Without this view nothing holds a running download to the size limit, so it stops here.
+    for (download, file) in downloads.values {
+      let folder = file.deletingLastPathComponent()
+      download.cancel { _ in try? FileManager.default.removeItem(at: folder) }
     }
   }
 }
