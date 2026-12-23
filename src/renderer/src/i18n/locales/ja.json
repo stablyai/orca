@@ -7616,7 +7616,7 @@
           "agentsNone": "Agent が選択されていません",
           "agentsSelected": "インストール対象: {{value0}}",
           "linkHint": "リンクを開いても何もインストールされません。最初にリンクを確認してください。",
-          "rowNeedsDecision": "選択が必要",
+          "rowNeedsDecision": "置き換えるか確認",
           "rowInstalled": "すでにインストールされています",
           "rowUpdate": "更新",
           "rowNew": "新規",
