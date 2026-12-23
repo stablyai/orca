@@ -18,11 +18,11 @@ export type BotTurnAudience =
   /** People the owner shared the bot with, by Orca account, however they asked (in Orca, or from
    *  a Slack login linked to that account); one each, in account order. */
   | { kind: 'teammates'; people: readonly BotTurnTeammate[] }
-  /** Someone on the bot's Who can ask without a linked Orca account (Feishu/Lark, Telegram, Slack),
-   *  alone or beside the owner. */
+  /** Someone on the bot's Who can ask without a linked Orca account, whichever connector they asked
+   *  through (Slack, GitHub, Discord, Telegram, Feishu/Lark), alone or beside the owner. */
   | { kind: 'guests' }
-  /** No teammate or guest and not only the owner (a GitHub event's causer, a look-around run), or
-   *  not recorded yet. */
+  /** No teammate or guest and not only the owner (someone Orca can't name, another app, a
+   *  look-around run), or not recorded yet. */
   | { kind: 'other' }
 
 /** What a turn hears besides its person's items: `ownerChats` the owner's other chats, `ownerWork`
