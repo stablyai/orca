@@ -154,6 +154,12 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
             tabSwitchSeqRef.current += 1
+            const pending = pendingSelectionRef.current
+            if (pending?.kind === 'tab' && pending.tabId === tab.id && pending.fallbackTabId) {
+              // A notification can pick the chat Back is still verifying.
+              pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
+              activateTab(tab.id, options)
+            }
             subscribeToTerminal(tab.terminal, { intent: 'user' })
             return
           }
