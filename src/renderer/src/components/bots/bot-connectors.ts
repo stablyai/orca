@@ -108,7 +108,7 @@ export function useBotConnectorAvailable(
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
-    discord: cloudHasIt(discord.status) && (discord.status !== 'ready' || discord.discord.allowed),
+    discord: cloudHasIt(discord.status),
     telegram: localConnectorAvailable(telegram),
     lark: localConnectorAvailable(lark)
   }

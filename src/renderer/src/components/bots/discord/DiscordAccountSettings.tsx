@@ -24,10 +24,7 @@ import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
 export const shouldShowDiscordAccountSettings = (view: BotDiscordView, count: number): boolean =>
-  view.status === 'failed'
-    ? count > 0
-    : view.status === 'ready' &&
-      (view.discord.allowed || view.discord.accounts.length > 0 || view.discord.guilds.length > 0)
+  view.status === 'failed' ? count > 0 : view.status === 'ready'
 
 export function DiscordAccountSettings(p: {
   hostId: ExecutionHostId

@@ -35235,7 +35235,7 @@
       "errors": {
         "capacityReached": "Orca no se puede añadir a más servidores de Discord en este momento. Vuelve a intentarlo más tarde.",
         "off": "Discord aún no está disponible.",
-        "notAllowed": "Discord aún no está habilitado para esta cuenta de Orca.",
+        "notAllowed": "Discord no está disponible para esta cuenta.",
         "notLinked": "Vincula primero tu cuenta de Discord y vuelve a intentarlo.",
         "notInstalled": "Orca no está instalado en ese servidor de Discord.",
         "notConnected": "Ese servidor de Discord ya está desconectado.",

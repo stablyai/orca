@@ -204,21 +204,6 @@ describe('Discord roles, card face, multi-host disconnect, and settings gate', (
       shouldShowDiscordAccountSettings(
         {
           status: 'ready',
-          discord: {
-            allowed: false,
-            canInstall: false,
-            accounts: [],
-            defaultBotId: null,
-            guilds: []
-          }
-        },
-        0
-      )
-    ).toBe(false)
-    expect(
-      shouldShowDiscordAccountSettings(
-        {
-          status: 'ready',
           discord: { allowed: true, canInstall: true, accounts: [], defaultBotId: null, guilds: [] }
         },
         0

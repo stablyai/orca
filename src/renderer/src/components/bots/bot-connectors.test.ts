@@ -34,10 +34,9 @@ async function offered(host: string, discordState: () => unknown): Promise<strin
   return ids()
 }
 
-it('hides Discord only when the cloud has it off or refuses the account', async () => {
+it('offers Discord like Linear: hidden only while loading or when the cloud has it off', async () => {
   expect(await offered('signed-out', failed('signed_out'))).toEqual(['discord', 'linear'])
   expect(await offered('unreachable', unreachable)).toEqual(['discord', 'linear'])
-  expect(await offered('allowed', discord(true))).toEqual(['discord', 'linear'])
+  expect(await offered('blocked', discord(false))).toEqual(['discord', 'linear'])
   expect(await offered('off', failed('discord_off'))).toEqual(['linear'])
-  expect(await offered('refused', discord(false))).toEqual(['linear'])
 })

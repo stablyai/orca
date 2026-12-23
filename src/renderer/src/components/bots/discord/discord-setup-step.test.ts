@@ -73,7 +73,7 @@ describe('Discord connector entries and two-step setup', () => {
     ])
   })
 
-  it('enforces dark gate, two-step Link -> Install progression, and the 8-workspace cap', () => {
+  it('refuses a blocked account, and enforces two-step Link -> Install and the 8-workspace cap', () => {
     const idle = { status: 'idle' as const }
     expect(
       botDiscordSetupStep({ status: 'off' }, idle, {

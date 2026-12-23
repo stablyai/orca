@@ -51,7 +51,5 @@ export function discordConnectorSummary(
   if (view.status === 'failed') {
     return botDiscordErrorMessage(view.error, hostName)
   }
-  return view.discord.allowed
-    ? botsLinkSummary(bots, 'discord')
-    : botDiscordErrorMessage('discord_not_allowed', hostName)
+  return botsLinkSummary(bots, 'discord')
 }

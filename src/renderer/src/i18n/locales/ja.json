@@ -34660,7 +34660,7 @@
       "errors": {
         "capacityReached": "現在、Orca をこれ以上 Discord サーバーに追加できません。しばらくしてからもう一度お試しください。",
         "off": "Discord はまだ利用できません。",
-        "notAllowed": "この Orca アカウントではまだ Discord を利用できません。",
+        "notAllowed": "このアカウントでは Discord を利用できません。",
         "notLinked": "先に Discord アカウントを連携してから、もう一度お試しください。",
         "notInstalled": "その Discord サーバーに Orca がインストールされていません。",
         "notConnected": "その Discord サーバーはすでに切断されています。",
