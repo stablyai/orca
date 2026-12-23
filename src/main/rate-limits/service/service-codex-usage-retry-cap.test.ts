@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -12,6 +14,7 @@ import {
   withCodexHomeProcessLock
 } from '../../codex-cli/codex-home-process-lock'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import { resolveStructuredAgentCommandAsync } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import {
   chatgptAuth,
@@ -95,6 +98,62 @@ it('answers a held login without queueing behind a busy home lock', async () => 
   expect(isCodexUsageSignInRequired(reading)).toBe(true)
   expect(spawn).toHaveBeenCalledTimes(3)
   chatSpawn.resolve()
+})
+
+it('launches a usage refresh with the configured executable and profile before the probe flags', async () => {
+  const home = newHome()
+  const program = join(home, process.platform === 'win32' ? 'Custom Codex.exe' : 'Custom Codex')
+  writeFileSync(program, '', { mode: 0o755 })
+  const settings = { agentCmdOverrides: { codex: `"${program}" --profile "Usage Fixture"` } }
+  const service = new RateLimitService()
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: home }))
+  service.setCodexHostCommandResolver(async (signal) => ({
+    ...(await resolveStructuredAgentCommandAsync('codex', settings, { signal })),
+    env: { CODEX_HOME: join(home, 'other'), WRAPPER_MODE: 'usage', MISE_OFFLINE: '0' }
+  }))
+  spawn.mockImplementation(() => usageRpcChild(37))
+  try {
+    const state = await service.refreshCodexForUser()
+
+    expect(state.codex?.session?.usedPercent).toBe(37)
+    const launch = spawn.mock.calls[0][0]
+    expect(launch.program).toBe(program)
+    expect(launch.args.slice(0, 4)).toEqual([
+      '--profile',
+      'Usage Fixture',
+      '-c',
+      'cli_auth_credentials_store=file'
+    ])
+    expect(launch.args.at(-1)).toBe('app-server')
+    expect(launch.env.CODEX_HOME).toBe(home)
+    expect(launch.env.WRAPPER_MODE).toBe('usage')
+    expect(launch.env.MISE_OFFLINE).toBe('1')
+  } finally {
+    service.stop()
+  }
+})
+
+it('releases the home lock on cancellation while command lookup is still pending', async () => {
+  const codexHomePath = newHome()
+  const controller = new AbortController()
+  const started = Promise.withResolvers<void>()
+  const lookup = Promise.withResolvers<null>()
+  const reading = fetchCodexRateLimits({
+    codexHomePath,
+    signal: controller.signal,
+    resolveHostCommand: () => {
+      started.resolve()
+      return lookup.promise
+    }
+  })
+  await started.promise
+  const next = withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(codexHomePath), async () => {
+    lookup.resolve(null)
+  })
+  controller.abort()
+
+  await next
+  expect((await reading).error).toBe('Rate-limit fetch aborted')
 })
 
 it('keeps polling through transport failures and recovers when the network returns', async () => {

@@ -2,7 +2,6 @@ import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -23,7 +22,10 @@ import {
   runGuardedCodexProbe
 } from './codex-usage-retry-guard'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
-import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import type {
+  CodexProbeOptions,
+  CodexRateLimitFetchOptions
+} from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { consumeCodexRateLimitResetCreditFromBackend } from './codex-reset-credit-client'
 import {
@@ -88,6 +90,7 @@ async function fetchViaRpc(
           runCodexAppServerProbe(
             {
               codexHomePath,
+              resolveHostCommand: options?.resolveHostCommand,
               networkProxySettings: options?.networkProxySettings,
               envOverride: attemptEnv,
               signal: options?.signal,
@@ -101,11 +104,9 @@ async function fetchViaRpc(
   )
 }
 
-export async function consumeCodexRateLimitResetCredit(options: {
-  codexHomePath?: string | null
-  idempotencyKey: string
-  networkProxySettings?: NetworkProxySettings
-}): Promise<CodexRateLimitResetOutcome> {
+export async function consumeCodexRateLimitResetCredit(
+  options: CodexProbeOptions & { idempotencyKey: string }
+): Promise<CodexRateLimitResetOutcome> {
   if (!options.idempotencyKey.trim()) {
     throw new Error('Codex reset idempotency key is required')
   }
@@ -127,6 +128,7 @@ export async function consumeCodexRateLimitResetCredit(options: {
         return runCodexAppServerProbe(
           {
             codexHomePath,
+            resolveHostCommand: options.resolveHostCommand,
             networkProxySettings: options.networkProxySettings,
             rpcTimeoutMs: REDEEM_RPC_TIMEOUT_MS
           },

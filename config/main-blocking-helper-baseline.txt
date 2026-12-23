@@ -1005,7 +1005,7 @@
 2 src/main/qoder/workspace-trust.ts
 3 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 1 src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.ts # Restored opt-in WSL usage probe calls runWslProcess (which resolves wsl.exe via wsl-executable-path.ts)
-3 src/main/rate-limits/providers/codex/codex-app-server-spawn.ts # runCodexAppServerProbe moved here unchanged from codex-fetcher.ts, whose row dropped by more
+2 src/main/rate-limits/providers/codex/codex-app-server-spawn.ts # runCodexAppServerProbe moved here unchanged from codex-fetcher.ts, whose row dropped by more
 4 src/main/rate-limits/providers/codex/codex-fetcher.ts # app-server-first consume and System default share existing Codex app-server probe helpers
 3 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
 1 src/main/rate-limits/providers/copilot/copilot-wsl-usage.ts # WSL host Copilot usage read calls runWslProcess; its only sync call is the once-cached wsl.exe path probe

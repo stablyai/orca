@@ -245,7 +245,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       bindClaudeOutcome: () => this.bindClaudeOutcome(cp.explicit, claudeTarget, claudeGeneration),
       codexDisabled,
       codexFetchGated,
-      codexHomePath,
+      codexProbeOptions: this.codexProbeOptions(codexHomePath),
       codexReadingAccount: codexHome.readingAccount,
       missingWslCodexHome,
       opencodeSkipped,

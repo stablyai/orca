@@ -1,5 +1,10 @@
+import { codexResetUsageVisible } from './codex-reset-usage-visible'
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
+import type {
+  CodexHostCommandResolver,
+  CodexProbeOptions
+} from '../providers/codex/codex-rate-limit-fetch-options'
 import {
   isSystemDefaultClaudeAuth,
   type MiniMaxResolvedConfig,
@@ -32,26 +37,17 @@ function waitForCodexResetRefresh(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, CODEX_RESET_REFRESH_DELAY_MS))
 }
 
-function codexResetUsageVisible(
-  fresh: ProviderRateLimits,
-  previous: ProviderRateLimits | null
-): boolean {
-  if (fresh.status !== 'ok') {
-    return false
-  }
-  if (!previous) {
-    return (fresh.session?.usedPercent ?? 0) <= 0 && (fresh.weekly?.usedPercent ?? 0) <= 0
-  }
-  const sessionImproved =
-    fresh.session !== null &&
-    (previous.session === null || fresh.session.usedPercent < previous.session.usedPercent)
-  const weeklyImproved =
-    fresh.weekly !== null &&
-    (previous.weekly === null || fresh.weekly.usedPercent < previous.weekly.usedPercent)
-  return sessionImproved || weeklyImproved
-}
-
 export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResultPolicy {
+  private resolveCodexHostCommand?: CodexHostCommandResolver
+
+  setCodexHostCommandResolver(resolver: CodexHostCommandResolver): void {
+    this.resolveCodexHostCommand = resolver
+  }
+
+  protected codexProbeOptions(codexHomePath: string | null): CodexProbeOptions {
+    return { codexHomePath, resolveHostCommand: this.resolveCodexHostCommand }
+  }
+
   protected async resolveCodexHome(target?: CodexAccountSelectionTarget): Promise<{
     skip: boolean
     homePath: string | null
@@ -186,7 +182,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
       try {
         const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
         fresh = await fetchCodexRateLimits({
-          codexHomePath,
+          ...this.codexProbeOptions(codexHomePath),
           networkProxySettings: this.networkProxySettingsResolver?.(),
           signal: controller.signal
         })
