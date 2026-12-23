@@ -38,7 +38,9 @@ function equalsIgnoreCase(a: string | null | undefined, b: string | null | undef
 }
 
 function normalizePathForMatch(path: string): string {
-  return normalizeRuntimePathSeparators(path.trim()).toLowerCase()
+  const normalized = normalizeRuntimePathSeparators(path.trim())
+  // Fold case only on Windows drive-letter paths; preserve case on POSIX filesystems.
+  return /^[a-z]:\//i.test(normalized) ? normalized.toLowerCase() : normalized
 }
 
 function matchesTabKind(
@@ -69,7 +71,10 @@ function findMatchingTerminalLeafId(
   const paneState = asOriginalPaneState(lookup)
 
   for (const [paneKey, status] of lookup.agentStatusByPaneKey.entries()) {
-    if (!equalsIgnoreCase(status.providerSession?.id, sessionId)) {
+    if (
+      !equalsIgnoreCase(status.providerSession?.id, sessionId) &&
+      !equalsIgnoreCase(status.orcaSessionId, sessionId)
+    ) {
       continue
     }
     const target = resolveOriginalPaneTarget({

@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   isAiVaultSessionResumableContent,
   type AiVaultAgent,
@@ -43,6 +45,8 @@ import {
 import { buildAiVaultResumeStartupForWorktree } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
+
+const pendingCliResumes = new Set<string>()
 
 function resumeHostForWorktree(worktreeId: string): ExecutionHostId {
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), worktreeId)
@@ -186,8 +190,25 @@ export async function resumeCliSessionFromPalette(session: AiVaultSession): Prom
 
   if (!isWorkspaceOwnedByThisWindow(target.worktreeId, session.executionHostId)) {
     routeWorkspaceSelectionToOwner(target.worktreeId, session.executionHostId)
+    toast.info(
+      translate(
+        'auto.components.WorktreeJumpPalette.resumeInOwnerWindow',
+        'Switched to the window owning this workspace. Resume the session from there.'
+      )
+    )
     return
   }
+
+  const resumeKey = JSON.stringify([
+    session.executionHostId,
+    session.agent,
+    session.id,
+    target.worktreeId
+  ])
+  if (pendingCliResumes.has(resumeKey)) {
+    return
+  }
+  pendingCliResumes.add(resumeKey)
 
   try {
     const prepared = await prepareAiVaultSessionForTerminalResume(session).then(
@@ -218,11 +239,13 @@ export async function resumeCliSessionFromPalette(session: AiVaultSession): Prom
         aiVaultTitle: { title: session.title, kind: session.titleKind },
         ...startup
       },
-      (message) => describeAiVaultResumeFailure(message, session.agent)
+      (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
     )
   } catch (error) {
     notifyAiVaultSessionPreparationFailure(error, session.agent, (message) =>
-      describeAiVaultResumeFailure(message, session.agent)
+      describeAiVaultResumeFailure(new Error(message), session.agent)
     )
+  } finally {
+    pendingCliResumes.delete(resumeKey)
   }
 }

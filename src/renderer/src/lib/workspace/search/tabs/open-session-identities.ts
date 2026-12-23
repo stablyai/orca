@@ -65,14 +65,15 @@ export function collectAllOpenSessionIds(args: {
 
   for (const [paneKey, status] of args.lookup.agentStatusByPaneKey.entries()) {
     if (
-      status.providerSession?.id &&
+      (status.providerSession?.id || status.orcaSessionId) &&
       resolveOriginalPaneTarget({
         state: paneState,
         paneKey,
         worktreeIdHint: status.worktreeId ?? undefined
       })
     ) {
-      add(status.providerSession.id)
+      add(status.providerSession?.id)
+      add(status.orcaSessionId)
     }
   }
 

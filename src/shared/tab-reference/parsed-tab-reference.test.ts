@@ -39,7 +39,7 @@ describe('parseTabReferenceQuery', () => {
     })
   })
 
-  it('preserves spaces, colons, and Windows drive letters inside filePath', () => {
+  it('preserves spaces, colons, Windows drive letters, and embedded field names inside filePath', () => {
     expect(
       parseTabReferenceQuery(
         'orcaTabId: tab-2 tabKind: editor filePath: C:\\Users\\dev\\my project\\a:b.ts'
@@ -52,6 +52,21 @@ describe('parseTabReferenceQuery', () => {
       terminalTabId: null,
       browserPageId: null,
       filePath: 'C:\\Users\\dev\\my project\\a:b.ts',
+      bareUuid: null
+    })
+
+    expect(
+      parseTabReferenceQuery(
+        'orcaTabId: tab-2 tabKind: editor filePath: /repo/myorcaSessionId:notes.ts'
+      )
+    ).toEqual({
+      hasExplicitPrefix: true,
+      orcaTabId: 'tab-2',
+      tabKind: 'editor',
+      orcaSessionId: null,
+      terminalTabId: null,
+      browserPageId: null,
+      filePath: '/repo/myorcaSessionId:notes.ts',
       bareUuid: null
     })
   })
@@ -71,7 +86,7 @@ describe('parseTabReferenceQuery', () => {
     expect(parseTabReferenceQuery(`orca_session_id:${SESSION_A}`)).toEqual({
       hasExplicitPrefix: true,
       orcaTabId: null,
-      tabKind: 'chat',
+      tabKind: null,
       orcaSessionId: SESSION_A,
       terminalTabId: null,
       browserPageId: null,

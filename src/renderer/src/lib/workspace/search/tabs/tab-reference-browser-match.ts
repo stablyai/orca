@@ -24,38 +24,25 @@ function equalsIgnoreCase(a: string | null | undefined, b: string | null | undef
   return Boolean(a && b && a.toLowerCase() === b.toLowerCase())
 }
 
-/** Exact ID lookup for open browser pages (including cross-window pageIds). */
+/** Exact ID lookup for open browser pages whose matched page can be focused directly. */
 export function matchBrowserPagesByReference(
   entries: readonly SearchableBrowserPage[],
   reference: ParsedTabReference,
-  otherWindowOverview: readonly OtherWindowTabOverview[] | null,
+  _otherWindowOverview: readonly OtherWindowTabOverview[] | null,
   context: PaletteSearchContext = createPaletteSearchContext(Date.now())
 ): BrowserPaletteSearchResult[] {
   if (reference.tabKind && reference.tabKind !== 'browser') {
     return []
   }
-  const overviewPageIdsByTabKey = new Map<string, readonly string[]>()
-  for (const item of otherWindowOverview ?? []) {
-    if (item.contentType === 'browser' && item.pageIds?.length) {
-      overviewPageIdsByTabKey.set(`${item.hostId}|${item.tabId}`, item.pageIds)
-    }
-  }
 
   const results: BrowserPaletteSearchResult[] = []
   for (const entry of entries) {
-    const overviewPageIds = entry.unifiedTabId
-      ? overviewPageIdsByTabKey.get(`${entry.executionHostId ?? 'local'}|${entry.unifiedTabId}`)
-      : undefined
     const matched =
       equalsIgnoreCase(entry.unifiedTabId, reference.orcaTabId) ||
       equalsIgnoreCase(entry.page.id, reference.browserPageId) ||
       equalsIgnoreCase(entry.page.id, reference.orcaTabId) ||
       equalsIgnoreCase(entry.page.remoteBrowserPageId, reference.browserPageId) ||
-      equalsIgnoreCase(entry.workspace.id, reference.orcaTabId) ||
-      Boolean(
-        reference.browserPageId &&
-        overviewPageIds?.some((id) => equalsIgnoreCase(id, reference.browserPageId))
-      )
+      equalsIgnoreCase(entry.workspace.id, reference.orcaTabId)
     if (!matched) {
       continue
     }

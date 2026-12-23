@@ -118,11 +118,29 @@ export function useWorktreeJumpPaletteController({
     ...extraResults,
     ...evaluation
   })
+  const historyTerminalLookup = useMemo(
+    () => ({
+      tabsByWorktree: storeState.tabsByWorktree,
+      terminalLayoutsByTabId: storeState.terminalLayoutsByTabId,
+      agentStatusByPaneKey: storeState.agentStatusByPaneKey,
+      agentConversationsByPaneKey: storeState.agentConversationsByPaneKey,
+      sleepingAgentSessionsByPaneKey: storeState.sleepingAgentSessionsByPaneKey
+    }),
+    [
+      storeState.agentConversationsByPaneKey,
+      storeState.agentStatusByPaneKey,
+      storeState.sleepingAgentSessionsByPaneKey,
+      storeState.tabsByWorktree,
+      storeState.terminalLayoutsByTabId
+    ]
+  )
   const tabReferenceHistorySource = useTabReferenceHistoryPaletteSource({
     query: othersLocal.paletteSearchQuery,
     visible,
     scoped,
-    otherWindowOverview: openTabs.otherWindowOverview
+    otherWindowOverview: openTabs.otherWindowOverview,
+    unifiedTabsByWorktree: storeState.unifiedTabsByWorktree,
+    terminalLookup: historyTerminalLookup
   })
   const combinedExtraResults = useMemo(() => {
     if (!tabReferenceHistorySource || tabReferenceHistorySource.results.length === 0) {

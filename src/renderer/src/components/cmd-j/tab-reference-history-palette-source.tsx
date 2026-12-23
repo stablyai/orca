@@ -4,11 +4,15 @@ import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-va
 import { createRecognizedPaletteRank } from '../../../../shared/palette-match/palette-document'
 import { parseTabReferenceQuery } from '../../../../shared/tab-reference/parsed-tab-reference'
 import type { OtherWindowTabOverview } from '../../../../shared/window-ownership/window-ownership-contracts'
-import { useAppStore } from '@/store/index'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { runtimeHostConnectionState } from '../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { agentLabel } from '../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { collectAllOpenSessionIds } from '@/lib/workspace/search/tabs/open-session-identities'
+import {
+  collectAllOpenSessionIds,
+  type TerminalSessionLookupState
+} from '@/lib/workspace/search/tabs/open-session-identities'
 import {
   restoreStructuredSessionFromPalette,
   resumeCliSessionFromPalette
@@ -41,12 +45,16 @@ export function useTabReferenceHistoryPaletteSource({
   query,
   visible,
   scoped,
-  otherWindowOverview
+  otherWindowOverview,
+  unifiedTabsByWorktree,
+  terminalLookup
 }: {
   query: string
   visible: boolean
   scoped: boolean
   otherWindowOverview: readonly OtherWindowTabOverview[] | null
+  unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>
+  terminalLookup: TerminalSessionLookupState
 }): PaletteExtraSource | null {
   const parsed = useMemo(
     () => (visible && !scoped ? parseTabReferenceQuery(query) : null),
@@ -59,29 +67,31 @@ export function useTabReferenceHistoryPaletteSource({
   const connectedRuntimeEnvIds = useMemo(
     () =>
       runtimeEnvironments
-        .filter((env) => runtimeStatusByEnvironmentId[env.id]?.state === 'connected')
+        .filter((env) => {
+          const entry = runtimeStatusByEnvironmentId.get(env.id)
+          return (
+            runtimeHostConnectionState({
+              hasStatusEntry: Boolean(entry),
+              status: entry?.status,
+              remoteControl: entry?.remoteControl
+            }) === 'connected'
+          )
+        })
         .map((env) => env.id),
     [runtimeEnvironments, runtimeStatusByEnvironmentId]
   )
 
-  // Dedupe against unfiltered store + cross-window overview so filter chips never leak open tabs into history.
+  // Dedupe against reactive unfiltered store state + cross-window overview so newly opened sessions clear immediately.
   const openSessionIds = useMemo(() => {
     if (!visible || !targetSessionId) {
       return null
     }
-    const state = useAppStore.getState()
     return collectAllOpenSessionIds({
-      unifiedTabsByWorktree: state.unifiedTabsByWorktree,
-      lookup: {
-        tabsByWorktree: state.tabsByWorktree,
-        terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-        agentStatusByPaneKey: state.agentStatusByPaneKey,
-        agentConversationsByPaneKey: state.agentConversationsByPaneKey,
-        sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey
-      },
+      unifiedTabsByWorktree,
+      lookup: terminalLookup,
       otherWindowOverview
     })
-  }, [otherWindowOverview, targetSessionId, visible])
+  }, [otherWindowOverview, targetSessionId, terminalLookup, unifiedTabsByWorktree, visible])
 
   const alreadyOpen = Boolean(targetSessionId && openSessionIds?.has(targetSessionId.toLowerCase()))
   const queryKey = visible && targetSessionId && !alreadyOpen ? targetSessionId.toLowerCase() : ''

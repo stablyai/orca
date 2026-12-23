@@ -19,9 +19,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const CHAT_TAB_PREFIXES = ['structured-agent-session-', 'agent-session:'] as const
 const BOT_GROUP_MEMBER_PREFIX = 'bot-group-member-'
 
-// Whitelist the 6 real tab-reference keys so spaces, colons, or Windows drive letters inside
-// `filePath` are never mistaken for field boundaries.
-const FIELD_ANCHOR_RE =
+// Whitelist the 6 real tab-reference keys.
+const LINE_FIELD_RE =
+  /^(orcaTabId|tabKind|orcaSessionId|terminalTabId|browserPageId|filePath)\s*:\s*(.*)$/i
+const INLINE_FIELD_ANCHOR_RE =
   /(orcaTabId|tabKind|orcaSessionId|terminalTabId|browserPageId|filePath)\s*:/gi
 
 function extractEmbeddedChatSessionId(tabId: string | null): string | null {
@@ -53,6 +54,65 @@ function stripOrcaSessionPrefix(value: string): string {
   return trimmed
 }
 
+function parseFieldsFromLines(trimmed: string): Map<string, string> | null {
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  if (lines.length === 0) {
+    return null
+  }
+  const fields = new Map<string, string>()
+  for (const line of lines) {
+    const match = LINE_FIELD_RE.exec(line)
+    if (!match) {
+      return null
+    }
+    const key = match[1].toLowerCase()
+    const value = match[2].trim()
+    if (value && !fields.has(key)) {
+      fields.set(key, value)
+    }
+  }
+  return fields.size > 0 ? fields : null
+}
+
+function parseFieldsInline(trimmed: string): Map<string, string> | null {
+  INLINE_FIELD_ANCHOR_RE.lastIndex = 0
+  const matches: { key: string; keyStart: number; valueStart: number }[] = []
+  let match: RegExpExecArray | null
+  while ((match = INLINE_FIELD_ANCHOR_RE.exec(trimmed)) !== null) {
+    // Require the first anchor at offset 0 so normal prose or file paths never false-positive.
+    if (matches.length === 0 && match.index !== 0) {
+      break
+    }
+    const key = match[1].toLowerCase()
+    matches.push({
+      key,
+      keyStart: match.index,
+      valueStart: match.index + match[0].length
+    })
+    // `filePath` is always emitted last in a tab reference; stop scanning so embedded field names
+    // inside a file path (e.g. `/repo/myorcaSessionId:notes.ts`) never split the path value.
+    if (key === 'filepath') {
+      break
+    }
+  }
+
+  if (matches.length === 0) {
+    return null
+  }
+  const fields = new Map<string, string>()
+  for (let i = 0; i < matches.length; i++) {
+    const valueEnd = i + 1 < matches.length ? matches[i + 1].keyStart : trimmed.length
+    const value = trimmed.slice(matches[i].valueStart, valueEnd).trim()
+    if (value && !fields.has(matches[i].key)) {
+      fields.set(matches[i].key, value)
+    }
+  }
+  return fields
+}
+
 /**
  * Parse a copied Orca tab reference block, explicit session/tab prefix, or bare UUID.
  * Handles multi-line blocks, single-line space-flattened text, and newline-stripped
@@ -64,30 +124,9 @@ export function parseTabReferenceQuery(raw: string): ParsedTabReference | null {
     return null
   }
 
-  FIELD_ANCHOR_RE.lastIndex = 0
-  const matches: { key: string; keyStart: number; valueStart: number }[] = []
-  let match: RegExpExecArray | null
-  while ((match = FIELD_ANCHOR_RE.exec(trimmed)) !== null) {
-    // Require the first anchor at offset 0 so normal prose or file paths never false-positive.
-    if (matches.length === 0 && match.index !== 0) {
-      break
-    }
-    matches.push({
-      key: match[1].toLowerCase(),
-      keyStart: match.index,
-      valueStart: match.index + match[0].length
-    })
-  }
+  const fields = /[\r\n]/.test(trimmed) ? parseFieldsFromLines(trimmed) : parseFieldsInline(trimmed)
 
-  if (matches.length > 0) {
-    const fields = new Map<string, string>()
-    for (let i = 0; i < matches.length; i++) {
-      const valueEnd = i + 1 < matches.length ? matches[i + 1].keyStart : trimmed.length
-      const value = trimmed.slice(matches[i].valueStart, valueEnd).trim()
-      if (value && !fields.has(matches[i].key)) {
-        fields.set(matches[i].key, value)
-      }
-    }
+  if (fields && fields.size > 0) {
     const orcaTabId = fields.get('orcatabid') ?? null
     const tabKind = parseTabKind(fields.get('tabkind'))
     const rawSessionId = fields.get('orcasessionid')
@@ -122,7 +161,8 @@ export function parseTabReferenceQuery(raw: string): ParsedTabReference | null {
     return {
       hasExplicitPrefix: true,
       orcaTabId: null,
-      tabKind: 'chat',
+      // `orca_session_id:` identifies both chat and terminal agents.
+      tabKind: null,
       orcaSessionId: id,
       terminalTabId: null,
       browserPageId: null,
