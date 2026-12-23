@@ -35,3 +35,27 @@ export function encodeRepoIconPng(bytes: Uint8Array, maxEdge: number): Uint8Arra
   const png = fitted.toPNG()
   return png.byteLength > 0 ? png : null
 }
+
+/** Center crop to a square, scaled to `side`; null if undecodable or smaller than `minSide`. */
+export function encodeSquarePng(
+  bytes: Uint8Array,
+  side: number,
+  minSide: number
+): Uint8Array | null {
+  const image = nativeImage.createFromBuffer(Buffer.from(bytes))
+  const { width, height } = image.getSize()
+  const edge = Math.min(width, height)
+  if (image.isEmpty() || edge < minSide) {
+    return null
+  }
+  const png = image
+    .crop({
+      x: Math.floor((width - edge) / 2),
+      y: Math.floor((height - edge) / 2),
+      width: edge,
+      height: edge
+    })
+    .resize({ width: side, height: side, quality: 'best' })
+    .toPNG()
+  return png.byteLength > 0 ? png : null
+}

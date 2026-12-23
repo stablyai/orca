@@ -11,16 +11,11 @@ import {
   type AvatarGenerationResult
 } from '../../shared/avatar-generation/avatar-generation-contract'
 import { avatarGenerationPrompt } from '../../shared/avatar-generation/avatar-generation-prompt'
-import {
-  prepareLocalCommitMessageAgentEnv,
-  type CommitMessageAgentEnvironmentResolvers
-} from '../text-generation/execution/commit-message-agent-environment'
-import {
-  probeAvatarGenerationCapability,
-  type AvatarAgentEnv
-} from './avatar-generation-capability'
+import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
+import { probeAvatarGenerationCapability } from './avatar-generation-capability'
 import { abortWhenOwnerDocumentEnds } from './avatar-run-owner-lifetime'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
+import { avatarAgentEnv } from './bot-picture-generation'
 
 const GenerateArgs = lazyZodSchema(() =>
   z.object({
@@ -47,11 +42,7 @@ export function registerAvatarGenerationHandlers(
     hasSignedOut: boolean
   } | null = null
 
-  // Never fall back to the default account when the selected one fails to prepare.
-  const envFor: AvatarAgentEnv = async (agent) => {
-    const prepared = await prepareLocalCommitMessageAgentEnv(agent, agentEnvironment())
-    return prepared.ok ? prepared.env : null
-  }
+  const envFor = avatarAgentEnv(agentEnvironment)
   const antigravitySignIn = async (env: NodeJS.ProcessEnv | undefined) =>
     (await import('./antigravity-avatar-sign-in')).antigravityAvatarSignIn(env)
   // Windows share a check still running; its answer is never kept.

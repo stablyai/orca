@@ -70,6 +70,9 @@ export type RuntimeDesktopSurface = {
   watchBrowserGuestDeviceScaleFactor?(guestId: number, listener: () => void): () => void
   /** Re-encodes as a PNG fitting `maxEdge`; null if undecodable. Absent on Node hosts. */
   encodeRepoIconPng?(bytes: Uint8Array, maxEdge: number): Uint8Array | null
+  /** A PNG or JPEG cropped square from its center as a `side` px PNG; null if undecodable or under
+   *  `minSide`. Absent on Node hosts. */
+  encodeSquarePng?(bytes: Uint8Array, side: number, minSide: number): Uint8Array | null
   /** A GET on the page's own browser session, so the icon leaves by the page's route; null without a live guest here. */
   browserTabFaviconFetch?(
     browserPageId: string

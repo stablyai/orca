@@ -66,6 +66,10 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (request.method === 'browser.clientHost.attach') {
     return 'browser-host'
   }
+  // Generating a picture takes minutes; keep the socket alive and stop the run if the caller goes.
+  if (request.method === 'bots.avatar.set') {
+    return 'wait'
+  }
   if (request.method === 'terminal.wait') {
     return 'wait'
   }

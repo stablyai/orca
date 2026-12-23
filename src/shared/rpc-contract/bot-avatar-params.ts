@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { MAX_AVATAR_DESCRIPTION_CHARS } from '../avatar-generation/avatar-generation-contract'
 import { isSettableBotAvatar, MAX_BOT_AVATAR_BYTES } from '../bot-avatar'
 import { requiredString } from './rpc-param-primitives'
 
@@ -33,6 +34,26 @@ export const BotAvatarRead = lazyZodSchema(() =>
     catalogRevision: z.number().int().nonnegative().optional(),
     catalogEpoch: z.uuid().optional()
   })
+)
+
+/** A bot's picture from a description or an image file; a bot's own chat names itself. */
+export const BotAvatarSet = lazyZodSchema(() =>
+  z
+    .object({
+      botId: requiredString('Missing bot id').optional(),
+      callerSessionId: z.string().min(1).optional(),
+      description: z.string().trim().min(1).max(MAX_AVATAR_DESCRIPTION_CHARS).optional(),
+      /** A PNG or JPEG on the host's own disk; only its own callers may name one. */
+      path: z.string().min(1).optional(),
+      /** The same file's bytes, base64, from a paired computer. */
+      image: BotAvatarUpload.shape.png.optional()
+    })
+    .refine(
+      (params) =>
+        [params.description, params.path, params.image].filter((value) => value !== undefined)
+          .length === 1,
+      'Pass a description or an image file, not both'
+    )
 )
 
 /** Whether a window should draw the bot's Slack icon for `look` (bots.avatar.slackIcon.wanted). */
