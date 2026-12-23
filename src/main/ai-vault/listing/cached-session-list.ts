@@ -152,7 +152,7 @@ export async function listAiVaultSessions(
         const result = live ? wslScan.apply(local, confirmedHomes, canCacheList) : local
         // A newer scan at another depth can supersede the rows but not the requested refresh.
         if (canRefresh && args?.force === true) {
-          forgetAllCachedLists()
+          clearCachedLists(wslScan.superseded ? key : undefined)
           forcedRefreshEpoch++
         }
         if (canCacheList && wslScan.canPublishList) {
@@ -214,7 +214,8 @@ function retainCompatibleDepth(
     ...older,
     expiresAt: Math.min(newer.expiresAt, older.expiresAt),
     result: {
-      ...older.result,
+      ...newer.result,
+      scannedAt: older.result.scannedAt,
       fingerprint: undefined,
       sessions: deep.map((row, i) => prefix[i] ?? row)
     }
@@ -249,9 +250,11 @@ function forgetCachedList(key: string): void {
   expiryTimers.delete(key)
 }
 
-function forgetAllCachedLists(): void {
+function clearCachedLists(exceptKey?: string): void {
   for (const key of cachedLists.keys()) {
-    forgetCachedList(key)
+    if (key !== exceptKey) {
+      forgetCachedList(key)
+    }
   }
 }
 
@@ -277,7 +280,7 @@ export function aiVaultSessionListCacheGeneration(): number {
 // Invalidate cached results and disarm in-flight cache writes after deletion.
 export function invalidateAiVaultSessionListCache(): void {
   cacheGeneration++
-  forgetAllCachedLists()
+  clearCachedLists()
   // A deleted WSL session must not come back as a carried-over row.
   resetAiVaultWslSessionCarryover()
 }

@@ -75,7 +75,7 @@ it('retains confirmed WSL rows across a concurrent refresh of another scope with
   expect(next.issues[0]?.messageCode).toBe('wslSessionsFromLastScan')
 })
 
-it('invalidates other cached lists even when a normal read at another depth confirms first', async () => {
+it('invalidates other lists but keeps a newer confirmed page when a forced refresh finishes last', async () => {
   const other = { scopePaths: ['/other'] }
   vi.mocked(resolveLocalAiVaultScanRoots)
     .mockResolvedValueOnce(confirmed)
@@ -88,25 +88,31 @@ it('invalidates other cached lists even when a normal read at another depth conf
   vi.mocked(scanAiVaultSessionsInBackground)
     .mockResolvedValueOnce(empty)
     .mockResolvedValueOnce(empty)
-  await listAiVaultSessions({ limit: 2 })
+  const latest = await listAiVaultSessions({ limit: 2 })
   await finish(empty)
 
+  expect((await listAiVaultSessions({ limit: 2 })).scanId).toBe(latest.scanId)
   expect((await listAiVaultSessions(other)).sessions).toEqual([])
 })
 
-it('keeps the depth of a pending local scan and the metadata of a newer shallow scan', async () => {
+it.each([false, true])('retains depth and fresh diagnostics (force=%s)', async (force) => {
   const local = { ...confirmed, roots: { ...roots, wslHomeDirs: [] } }
   vi.mocked(resolveLocalAiVaultScanRoots).mockResolvedValueOnce(local).mockResolvedValueOnce(local)
   const first = aiVaultSessionAt('/first')
-  const finish = await holdScan({ limit: 2 })
+  const finish = await holdScan({ limit: 2, force })
   vi.mocked(scanAiVaultSessionsInBackground).mockResolvedValueOnce({
     ...empty,
+    scannedAt: '2026-12-01T00:00:01Z',
+    issues: [{ agent: 'codex', path: '/first', message: 'new issue' }],
     sessions: [{ ...first, title: 'latest' }]
   })
-  await listAiVaultSessions({ limit: 1 })
+  const latest = await listAiVaultSessions({ limit: 1 })
   await finish({ ...empty, sessions: [first, aiVaultSessionAt('/second')] })
 
   const deep = await listAiVaultSessions({ limit: 2 })
+  expect(deep.scanId).toBe(latest.scanId)
+  expect(deep.issues.map((issue) => issue.message)).toEqual(['new issue'])
+  expect(deep.scannedAt).toBe(empty.scannedAt)
   expect(deep.sessions).toMatchObject([{ id: '/first', title: 'latest' }, { id: '/second' }])
   expect((await listAiVaultSessions({ limit: 1 })).sessions).toMatchObject([
     { id: '/first', title: 'latest' }
