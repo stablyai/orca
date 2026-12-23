@@ -1542,6 +1542,10 @@
         "link": "关联项目",
         "search": "搜索项目",
         "noMatch": "没有匹配搜索的项目",
+        "noProjects": "此 bot 的主机上还没有项目",
+        "loadingProjects": "正在加载项目…",
+        "projectsFailed": "无法加载此主机的项目",
+        "otherHost": "位于其他主机上。{{bot}} 只能从其所在主机上的项目加载技能",
         "title": "技能",
         "listedTitle": "{{agent}} 无法直接加载这些技能",
         "listedBody": "{{bot}} 会在其指令中获得这些技能的列表，并在合适时读取对应的技能。它们不会出现在其 / 菜单中",
@@ -2664,6 +2668,8 @@
             "gitStatusUnavailableOlderPeer": "Orca 无法将此 Git 状态检查失败与主机匹配，请更新较旧的已连接端，或从对应主机的侧边栏或项目列表中删除该工作区",
             "forceNeedsApproval": "请先检查并确认此工作区，然后再强制删除",
             "agentStartedSinceConfirmation": "此工作区中有一个智能体正在运行，请再次删除以确认停止该智能体",
+            "hostCollisionUpdateNamedServer": "此工作区在多个主机的相同路径下存在。请更新 {{server}} 上的 Orca，以便安全移除",
+            "hostCollisionUpdateServer": "此工作区在多个主机的相同路径下存在。请更新已配对服务器上的 Orca，以便安全移除",
             "hostCollision": "错误：此工作区在多个主机的相同路径下存在",
             "hostUnresolved": "Orca 无法确定哪个主机拥有此工作区，请刷新项目并重新检查"
           }
@@ -17874,7 +17880,7 @@
             "0bb39f8fe6": "发送",
             "69334b4b10": "语音输入",
             "29f2d13839": "输入命令…",
-            "fa22927f13": "Paste",
+            "fa22927f13": "粘贴",
             "985373052e": "切换到手机模式",
             "606aa93192": "文件",
             "94febb0976": "源代码管理",
@@ -35710,7 +35716,8 @@
           "workspaceMissing": "工作区已不存在",
           "forceNeedsApproval": "强制删除前需要确认",
           "hostOwnerUnclear": "所属主机不明确",
-          "removalFailed": "移除失败"
+          "removalFailed": "移除失败",
+          "pairedServerUpdateRequired": "已配对服务器需要更新"
         }
       }
     },
