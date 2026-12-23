@@ -155,7 +155,8 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await writeRuntimeReleaseReceipt(release, pin)
     const swap = (): Promise<void> => publishRuntimeRelease(release, folder, previous, signal)
     const { replacing } = input.runtime
-    await (replacing && existsSync(folder) ? replacing(swap) : swap())
+    const replaces = replacing && (await lstat(folder).catch(() => null))
+    await (replaces ? replacing(swap) : swap())
     published = true
     input.commit()
   } finally {
