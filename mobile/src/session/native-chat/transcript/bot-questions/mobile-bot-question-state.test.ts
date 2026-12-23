@@ -62,6 +62,7 @@ it('closes a question that was replaced or whose item moved on without an answer
   expect(mobileBotQuestionState('e1', replaced)).toEqual({ kind: 'closed' })
   const done = { item: item({ status: 'done' }), events: [ask('e1', 'A?')], earlier: null }
   expect(mobileBotQuestionState('e1', done)).toEqual({ kind: 'closed' })
+  expect(mobileBotQuestionState('e1', 'gone')).toEqual({ kind: 'closed', gone: true })
 })
 
 it('stays open while the read is older than the question, so a new one is never hidden', () => {

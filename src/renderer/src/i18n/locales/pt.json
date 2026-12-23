@@ -258,6 +258,8 @@
       "savedBranchRecipeGlobal": "Receita de nome de branch salva como padrão global."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Defina uma branch upstream ou escolha explicitamente o destino do push. Depois, atualize a visualização e revise a branch remota.",
+      "forcePushDestinationChanged": "O destino do push mudou. Atualize a visualização e revise a branch remota.",
       "trackingIncomplete": "O push foi concluído. Confira as configurações de rastreamento deste branch antes de fazer outro push.",
       "submodule": {
         "namedRemoteChanged": "O submódulo '{{name}}' tem alterações no remoto. Faça pull dentro do submódulo e tente novamente.",
@@ -3073,6 +3075,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Editar arquivo",
+        "unreadable": "O Orca não consegue ler este arquivo e continua usando as configurações anteriores.",
+        "unwritable": "O Orca não consegue salvar as alterações neste arquivo.",
+        "pending": "As alterações feitas aqui ficam salvas neste computador.",
+        "invalid": "Configurações não aplicadas por terem valores inválidos: {{keys}}",
+        "ignored": "Não é possível definir estas configurações neste arquivo: {{keys}}",
+        "openFailed": "Não foi possível abrir settings.json",
+        "title": "Arquivo de configurações",
+        "description": "Você pode sincronizar o arquivo de preferências ou guardá-lo junto com seus arquivos de configuração ocultos (dotfiles). Ele não inclui contas, pastas nem comandos.",
+        "repeated": "A chave {{key}} se repete na linha {{line}}.",
+        "mistake": "Verifique o JSON próximo à linha {{line}}."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -3110,6 +3125,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "arquivos de configuração ocultos",
+          "sync": "sincronizar",
+          "backup": "backup",
           "claude": "Claude",
           "auto_save": "salvamento automático",
           "source": "origem",
@@ -13378,6 +13396,10 @@
       "right": {
         "sidebar": {
           "SourceControl": {
+            "memberPushSkipped": "O commit foi criado localmente. Outra operação está em andamento. Faça push quando ela terminar.",
+            "memberReviewChanged": "O repositório mudou. Atualize a visualização e revise as alterações antes de tentar novamente.",
+            "incompleteTaskIndex": "O Controle de Código-Fonte não consegue mostrar todas as alterações. Reduza o conjunto de alterações e atualize a visualização antes de fazer o commit.",
+            "createPrIntentReviewStaged": "Revise as alterações em staging e tente “Criar PR” novamente.",
             "1406954883": "Limpar todas as notas...",
             "conflictsSection": "Conflitos",
             "cc05b2d088": "Abrir no Explorador de Arquivos",
@@ -27241,7 +27263,7 @@
         "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
         "followUpBehaviorShortcutCopy": "Aguarde o fim do turno para enviar mensagens e imagens. {{shortcut}} inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "sendShortcutTitle": "Enviar mensagens com",
-        "sendShortcutCopy": "Escolha {{shortcut}} para adicionar novas linhas com Enter.",
+        "sendShortcutCopy": "Escolha {{shortcut}} ou {{shiftShortcut}} para adicionar novas linhas com Enter.",
         "sendShortcutSearchNewLine": "nova linha",
         "sendShortcutSearchShortcut": "atalho de teclado",
         "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",

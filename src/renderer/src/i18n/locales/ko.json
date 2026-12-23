@@ -1522,6 +1522,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "파일 편집",
+        "unreadable": "Orca가 이 파일을 읽을 수 없어 기존 설정을 계속 사용합니다.",
+        "unwritable": "Orca가 이 파일에 변경 사항을 저장할 수 없습니다.",
+        "pending": "여기서 변경한 내용은 이 컴퓨터에 저장됩니다.",
+        "invalid": "값이 올바르지 않아 적용되지 않은 설정: {{keys}}",
+        "ignored": "이 파일에서 지정할 수 없는 설정: {{keys}}",
+        "openFailed": "settings.json을 열 수 없습니다.",
+        "title": "설정 파일",
+        "description": "환경설정이 담긴 파일을 동기화하거나 숨김 설정 파일(dotfiles)과 함께 보관할 수 있습니다. 계정, 폴더, 명령은 포함되지 않습니다.",
+        "repeated": "{{line}}번째 줄에 {{key}} 키가 다시 나옵니다.",
+        "mistake": "{{line}}번째 줄 근처의 JSON을 확인하세요."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1555,6 +1568,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "숨김 설정 파일",
+          "sync": "동기화",
+          "backup": "백업",
           "claude": "Claude",
           "auto_save": "자동 저장",
           "source": "소스",
@@ -16072,6 +16088,10 @@
             "a1f2c8d901": "보기"
           },
           "SourceControl": {
+            "memberPushSkipped": "로컬에 커밋했습니다. 다른 작업이 진행 중입니다. 작업이 끝나면 푸시하세요.",
+            "memberReviewChanged": "저장소가 변경되었습니다. 새로고침하고 변경 사항을 검토한 후 다시 시도하세요.",
+            "incompleteTaskIndex": "소스 제어에서 모든 변경 사항을 표시할 수 없습니다. 변경 범위를 줄이고 새로고침한 후 커밋하세요.",
+            "createPrIntentReviewStaged": "스테이징된 변경 사항을 검토한 후 PR 만들기를 다시 시도하세요.",
             "1406954883": "모든 메모 지우기...",
             "conflictsSection": "충돌",
             "cc05b2d088": "파일 탐색기에서 열기",
@@ -24818,7 +24838,7 @@
         "markNewMessagesSearchUnread": "읽지 않음",
         "followUpBehaviorShortcutCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. {{shortcut}}은(는) 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
         "sendShortcutTitle": "메시지 전송 키",
-        "sendShortcutCopy": "{{shortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
+        "sendShortcutCopy": "{{shortcut}} 또는 {{shiftShortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
         "sendShortcutSearchNewLine": "줄바꿈",
         "sendShortcutSearchShortcut": "키보드 단축키",
         "followUpBehaviorCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. Cmd/Ctrl+Enter는 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
@@ -27580,6 +27600,8 @@
       "savedBranchRecipeGlobal": "브랜치 이름 레시피를 전역 기본값으로 저장했습니다."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "업스트림 브랜치를 설정하거나 푸시 대상을 직접 선택하세요. 그런 다음 새로고침하고 원격 브랜치를 검토하세요.",
+      "forcePushDestinationChanged": "푸시 대상이 변경되었습니다. 새로고침하고 원격 브랜치를 검토하세요.",
       "trackingIncomplete": "푸시했습니다. 다시 푸시하기 전에 이 브랜치의 업스트림 설정을 확인하세요.",
       "submodule": {
         "namedRemoteChanged": "'{{name}}' 하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
