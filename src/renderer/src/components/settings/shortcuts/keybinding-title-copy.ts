@@ -18,6 +18,16 @@ type StaticKeybindingActionId = Exclude<
   AgentTabActionId | PluginKeybindingActionId
 >
 
+// Built from the sidebar control's own labels, so these rows and its options always read the same.
+const groupByTitle = (option: string): string =>
+  translate('keybindings.title.sidebarGroupBy', '{{groupBy}}: {{option}}', {
+    groupBy: translate(
+      'auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc',
+      'Group by'
+    ),
+    option
+  })
+
 // Literal keys keep extraction and coverage gates aware of every shortcut title.
 const STATIC_TITLE_COPY = {
   'worktree.quickOpen': () => translate('keybindings.title.1d1d2ec47b', 'Go to file'),
@@ -159,6 +169,20 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.terminalToggleNativeChat', 'Switch between Chat UI and terminal'),
   'sidebar.childWorkspaces.toggle': () =>
     translate('keybindings.title.8788e3be3a', 'Toggle child workspaces'),
+  'sidebar.groupBy.none': () =>
+    groupByTitle(
+      translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.c2c7a45cda', 'None')
+    ),
+  'sidebar.groupBy.status': () =>
+    groupByTitle(
+      translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.e029a2d775', 'Status')
+    ),
+  'sidebar.groupBy.pr': () =>
+    groupByTitle(translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.0f9b959b31', 'PR')),
+  'sidebar.groupBy.project': () =>
+    groupByTitle(
+      translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.2170d553cf', 'Project')
+    ),
   'terminal.clearPaneTitle': () => translate('keybindings.title.d286d1ab85', 'Clear pane title'),
   'terminal.copySessionId': () =>
     translate('keybindings.title.terminalCopySessionId', 'Copy Session ID'),

@@ -269,11 +269,18 @@ export function useGlobalKeybindings(args: {
 
     const onSecondaryWindowKeyDown = (e: KeyboardEvent): void =>
       routeSecondaryWindowShortcut?.(e, doubleTapReader.readKeyDown(e), shortcutStateRef.current)
+    let consumedKeyCode: string | null = null
     const onKeyDown = (e: KeyboardEvent & { doubleTapModifier?: PhysicalModifierToken }): void => {
       const detected = doubleTapReader.readKeyDown(e)
-      if (e.repeat) {
-        return
+      const consume = (): void => {
+        consumedKeyCode = e.code
+        e.preventDefault()
+        e.stopImmediatePropagation()
       }
+      if (e.repeat) {
+        return e.code === consumedKeyCode ? consume() : undefined
+      }
+      consumedKeyCode = e.code === consumedKeyCode ? null : consumedKeyCode
       if (detected || e.doubleTapModifier) {
         // No key/modifier flags: synthetic input matches only DoubleTap bindings.
         dispatchShortcutInput({
@@ -282,7 +289,8 @@ export function useGlobalKeybindings(args: {
           doubleTapModifier: detected?.modifier ?? e.doubleTapModifier,
           target: e.target,
           defaultPrevented: e.defaultPrevented,
-          preventDefault: () => e.preventDefault()
+          preventDefault: () => e.preventDefault(),
+          consume
         })
         return
       }
@@ -297,12 +305,16 @@ export function useGlobalKeybindings(args: {
         shiftKey: e.shiftKey,
         target: e.target,
         defaultPrevented: e.defaultPrevented,
-        preventDefault: () => e.preventDefault()
+        preventDefault: () => e.preventDefault(),
+        consume
       })
     }
 
     // Blur must disarm an unfinished gesture.
-    const onBlur = (): void => doubleTapReader.reset()
+    const onBlur = (): void => {
+      doubleTapReader.reset()
+      consumedKeyCode = null
+    }
 
     if (routeSecondaryWindowShortcut) {
       addAppKeyListener('keydown', onSecondaryWindowKeyDown, { first: true })

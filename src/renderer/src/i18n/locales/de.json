@@ -29882,6 +29882,7 @@
       "e37b19864c": "Checks anzeigen",
       "6bd12f3071": "Browser-Seite ohne Cache neu laden",
       "8788e3be3a": "Untergeordnete Arbeitsbereiche ein-/ausblenden",
+      "sidebarGroupBy": "{{groupBy}}: {{option}}",
       "44e8b7dcb5": "Quellcodeverwaltung anzeigen",
       "2f2961bebf": "Browser-Adressleiste fokussieren",
       "cb816639bd": "Ports anzeigen",

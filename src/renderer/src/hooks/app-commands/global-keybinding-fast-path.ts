@@ -6,18 +6,24 @@ import {
   getEffectiveKeybindingsForDefinition
 } from '../../../../shared/keybindings/effective'
 import { parseKeybinding } from '../../../../shared/keybindings/parser'
-import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  KeybindingOverrides
+} from '../../../../shared/keybindings/types'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
-import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-handlers'
+import { SIDEBAR_GROUP_BY_ACTIONS } from '../../lib/app-commands/sidebar-group-by-shortcuts'
 
 export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
   'sidebar.childWorkspaces.toggle',
+  ...SIDEBAR_GROUP_BY_ACTIONS,
   'view.plugins',
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
 ]
 
 export const DEFERRED_APP_ACTIONS_NO_PLUGINS: readonly KeybindingActionId[] = [
   'sidebar.childWorkspaces.toggle',
+  ...SIDEBAR_GROUP_BY_ACTIONS,
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
 ]
 
@@ -77,7 +83,7 @@ export function createBareOrShiftOnlyKeybindingMatcher(
   let cachedBindings: string[] = []
 
   return function canSkipPlainKeystroke(
-    input: ShortcutDispatchInput,
+    input: KeybindingInput,
     overrides: KeybindingOverrides | undefined,
     pluginCommands: readonly ActivePluginCommand[]
   ): boolean {

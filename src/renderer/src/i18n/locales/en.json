@@ -30023,6 +30023,7 @@
       "e37b19864c": "Show checks",
       "6bd12f3071": "Hard reload browser page",
       "8788e3be3a": "Toggle child workspaces",
+      "sidebarGroupBy": "{{groupBy}}: {{option}}",
       "44e8b7dcb5": "Show source control",
       "2f2961bebf": "Focus browser address bar",
       "cb816639bd": "Show ports",
