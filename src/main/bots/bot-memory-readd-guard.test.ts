@@ -38,6 +38,16 @@ describe('linesToKeepOut', () => {
   })
 
   it.each([
+    [
+      'without one of its numbers',
+      `- 2026-12-01 ${RETRY} 3 attempts (PR #420)`,
+      `- 2026-12-01 ${RETRY} 3 attempts`
+    ],
+    [
+      'from the archive with the date it was moved',
+      `- 2026-12-01 ${RETRY} three attempts`,
+      `- 2026-12-01 ${RETRY} three attempts \u00b7 moved 2026-12-05`
+    ],
     ['without its date', `- 2026-12-01 ${RETRY} 3 attempts`, `- ${RETRY} 3 attempts now`],
     [
       'under a new date with its mark copied',

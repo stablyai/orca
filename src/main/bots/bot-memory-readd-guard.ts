@@ -22,21 +22,20 @@ const OWNER_ASKED = 0.5
 const plainText = (text: string): string =>
   lineWords(text).join(' ') || text.replace(/\s+/g, ' ').trim().toLowerCase()
 
-/** A fact's key words without its source mark; its date counts as one word that any date matches. */
-const factWords = (text: string): Set<string> => keyWords(text).add('<date>')
-
-/** The words holding a number, so another PR number or value never reads as the same fact. */
-const numberWords = (words: ReadonlySet<string>): string =>
-  [...words]
-    .filter((word) => /\p{N}/u.test(word))
-    .toSorted()
-    .join(' ')
-
-/** What a near match compares: the whole line, and the fact alone. */
+/** What a near match compares: the whole line, and the fact without its source mark. The fact's date
+ *  counts as one word that any date matches. */
 const matchWords = (line: string, text: string) => {
-  const fact = factWords(text)
-  return { line: keyWords(line), fact, numbers: numberWords(fact) }
+  const fact = keyWords(text).add('<date>')
+  return { line: keyWords(line), fact, numbers: [...fact].filter((word) => /\p{N}/u.test(word)) }
 }
+
+/** Each fact has a number the other lacks, like another PR number or value. A number on one side
+ *  only is a detail added or dropped, such as the date on a line copied back from the archive. */
+const numbersConflict = (
+  x: ReturnType<typeof matchWords>,
+  y: ReturnType<typeof matchWords>
+): boolean =>
+  x.numbers.some((word) => !y.fact.has(word)) && y.numbers.some((word) => !x.fact.has(word))
 
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
  *  near enough, that `ownerWords` doesn't ask for. */
@@ -62,7 +61,7 @@ export function linesToKeepOut(
       (words.has(plainText(text)) ||
         movedWords.some(
           (old) =>
-            old.numbers === mine.numbers &&
+            !numbersConflict(old, mine) &&
             wordSimilarity(old.line, mine.line) >= SAME_LINE &&
             // A shared source mark alone can't make two facts alike. An undated line skips this: no
             // tidy-up would take it out again.
