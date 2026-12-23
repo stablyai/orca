@@ -87,10 +87,11 @@ export class ReaderSlot {
       throw error
     }
     this.running = new JournalReaderRunningRecord(claimJournalReaderRecord(this))
+    // A cold filesystem (e.g. a home on a network mount) can take over 10 s to boot a reader and open its database.
     const startup = setTimeout(() => {
-      this.fail(new Error('journal SQL reader did not open within 10000 ms'))
+      this.fail(new Error('journal SQL reader did not open within 60000 ms'))
       void this.close()
-    }, 10000)
+    }, 60_000)
     void this.ready.promise.finally(() => clearTimeout(startup)).catch(() => {})
     // A hosted reader's release frees its relay budget; anything no caller takes frees it at once.
     this.worker.on('message', (reply: JournalSqlReaderReply, release?: () => void) => {
