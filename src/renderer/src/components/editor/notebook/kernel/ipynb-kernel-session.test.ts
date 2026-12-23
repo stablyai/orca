@@ -89,6 +89,27 @@ it('does not let an earlier interrupt deadline mark a rerun of the same cell as 
   expect(getSession(filePath).interruptStalled).toBe(true)
 })
 
+it('does not run cells interrupted while the kernel was starting', async () => {
+  const filePath = '/project/starting.ipynb'
+  let reply: (result: KernelStartResult) => void = () => {}
+  startKernel.mockImplementation(
+    () =>
+      new Promise<KernelStartResult>((resolve) => {
+        reply = resolve
+      })
+  )
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  const started = runCells(filePath, [{ key: 'cell', code: 'delete_rows()' }], null)
+
+  interruptKernel(filePath)
+  reply({ status: 'ready' })
+  await started
+
+  expect(getSession(filePath).status).toBe('ready')
+  expect(execute).not.toHaveBeenCalledWith({ filePath, code: 'delete_rows()' })
+})
+
 it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
   const filePath = '/project/deleted.ipynb'
   startKernel.mockRejectedValue(
