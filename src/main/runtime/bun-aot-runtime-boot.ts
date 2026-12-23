@@ -12,6 +12,7 @@ import {
   downloadAndVerifyBunAotBinary,
   resolveAvailableBunAotBinary,
   resolveBunAotTarget,
+  type SupportedBunAotPlatform,
   sanitizeBunAotTelemetryErrorCode
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
@@ -137,6 +138,7 @@ export function createStallTimer(
 export async function runManagedBunAotDownload(options: {
   url: string
   installPath: string
+  platform: SupportedBunAotPlatform
   signal: AbortSignal
   stallTimeoutMs: number
   progressIntervalMs: number
@@ -179,6 +181,7 @@ export async function runManagedBunAotDownload(options: {
     const { downloadedBytes, totalBytes } = await downloadAndVerifyBunAotBinary({
       url: options.url,
       installPath: options.installPath,
+      platform: options.platform,
       signal: options.signal,
       onProgress: (bytes, total) => {
         if (!options.isCurrent()) {
