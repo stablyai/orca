@@ -3,7 +3,10 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import {
+  selectRailPageHidesWorkspaceList,
+  selectWorkspaceListAutoHidden
+} from '@/components/app-rail/app-rail-layout'
 
 // Keeps the full card for the launch that pitched it, after its seen mark lands.
 let pitchedThisLaunch = false
@@ -18,6 +21,10 @@ export function useSidebarBotsCardPitch(): boolean {
     ['settings', 'activeView', 'appRailIntroStage'],
     selectRailPageHidesWorkspaceList
   )
+  const listAutoHidden = useAppStoreFields(
+    ['settings', 'sidebarOpen'],
+    selectWorkspaceListAutoHidden
+  )
   const proactiveSurfaceBusy = useAppStoreFields(
     ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
     selectProactiveSurfaceBusy
@@ -25,7 +32,8 @@ export function useSidebarBotsCardPitch(): boolean {
   const tipSeen = useAppStoreKey('featureTipsSeenIds', (ids) => ids.includes('bots-teammate'))
   const pitch =
     persistedUIReady &&
-    (pitchedThisLaunch || (!tipSeen && !hiddenByRailPage && !proactiveSurfaceBusy))
+    (pitchedThisLaunch ||
+      (!tipSeen && !hiddenByRailPage && !listAutoHidden && !proactiveSurfaceBusy))
   useEffect(() => {
     if (pitch && !tipSeen && !useAppStore.getState().featureTipsSeenIds.includes('bots-teammate')) {
       pitchedThisLaunch = true

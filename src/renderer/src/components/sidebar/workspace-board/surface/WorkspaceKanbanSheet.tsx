@@ -7,7 +7,7 @@ import {
 } from '../../../../app-shell/chrome/workspace-chrome-metrics'
 import { resolveSidebarDrawerLeftEdge } from '../../chrome/sidebar-drawer-left-edge'
 import { useAppStore } from '@/store/index'
-import { selectAppRailWidth } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListLeft } from '@/components/app-rail/app-rail-layout'
 import { trackWorkspaceBoardBounds, workspaceBoardSheetWidth } from './workspace-board-sheet-bounds'
 
 type WorkspaceKanbanSheetProps = {
@@ -35,7 +35,7 @@ export default function WorkspaceKanbanSheet({
   sidebarWidth,
   statusBarVisible
 }: WorkspaceKanbanSheetProps): React.JSX.Element {
-  const railWidth = useAppStore(selectAppRailWidth)
+  const railWidth = useAppStore(selectWorkspaceListLeft)
   const { left: drawerLeft, leftCss: drawerLeftCss } = resolveSidebarDrawerLeftEdge({
     sidebarOpen,
     sidebarWidth,

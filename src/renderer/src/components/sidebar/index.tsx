@@ -47,7 +47,7 @@ import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
   selectRailPageHidesWorkspaceList,
-  selectWorkspaceListOpen,
+  selectWorkspaceListMounted,
   WORKSPACE_LIST_REGION_ID
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
@@ -66,12 +66,12 @@ function Sidebar({
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef
 }: SidebarProps): React.JSX.Element {
-  // Whether the list shows: collapsed on a rail page (rail on) while the saved choice stays.
-  const sidebarOpen = useAppStore(selectWorkspaceListOpen)
   // Why the saved choice: a rail page only hides the rows (zero width, inert), so their drafts, open dialogs, sort
-  // session and smart-sort latch survive the visit; only the user's own collapse unmounts them.
-  const rowsMounted = useAppStoreKey('sidebarOpen')
+  // session and smart-sort latch survive the visit; only the user's own collapse without auto-hide unmounts them.
+  const rowsMounted = useAppStoreFields(['settings', 'sidebarOpen'], selectWorkspaceListMounted)
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
+  // Whether the list shows or is one hover away: collapsed on a rail page (rail on) while the saved choice stays.
+  const sidebarOpen = rowsMounted && !hiddenByRailPage
   useRailPageListFocusRelease(hiddenByRailPage)
   const { setAgentDashboardDrawerOpen, fetchAllWorktrees } = appStoreActions
   const repoCount = useAppStoreKey('repos', (s) => s.length)

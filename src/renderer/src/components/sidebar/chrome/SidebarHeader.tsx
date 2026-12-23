@@ -1,5 +1,6 @@
 import React, { useId } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorkspaceListAutoHidden } from '@/components/app-rail/app-rail-layout'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
 import { cancelPendingProjectsReveal } from '../worktree-list/navigation/pending-reveal-inputs'
@@ -84,8 +85,16 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const introTitleId = useId()
   const introDescriptionId = useId()
   // Existing users who opted into the former Experimental Agents view get one explanation.
+  const listAutoHidden = useAppStoreFields(
+    ['settings', 'sidebarOpen'],
+    selectWorkspaceListAutoHidden
+  )
   const introOpen =
-    migratedFromExperimental && !agentsSidebarIntroShown && !activityInbox && !scopedWindow
+    migratedFromExperimental &&
+    !agentsSidebarIntroShown &&
+    !activityInbox &&
+    !scopedWindow &&
+    !listAutoHidden
   const hasOpenedIntro = useLatchedOpen(introOpen)
   const acknowledgeIntro = React.useCallback(() => {
     void updateSettings?.({ agentsSidebarIntroShown: true })

@@ -37,11 +37,12 @@ function Host(): React.JSX.Element {
 
 const initial = useAppStore.getState()
 
-function setRail(on: boolean): void {
+function setRail(on: boolean, leftSidebarAutoHide = false): void {
   useAppStore.setState({
     settings: {
       ...(initial.settings ?? getDefaultSettings('/fixture-home')),
-      experimentalAppRail: on
+      experimentalAppRail: on,
+      leftSidebarAutoHide
     }
   })
 }
@@ -136,4 +137,15 @@ it('lifts the rail header with z-10 only when floating, never when docked', () =
   expect(floatingHeader).not.toBeNull()
   expect(floatingHeader?.classList.contains('titlebar-left-floating')).toBe(true)
   expect(floatingHeader?.classList.contains('z-10')).toBe(true)
+})
+
+it('keeps the list instance while it auto-hides with the rail off', () => {
+  // Without a column slot of its own, the hidden list would move to a sibling on a page and lose its drafts.
+  start({ ...ACTIVE_WORKSPACE, sidebarOpen: true }, false)
+  act(() => setRail(false, true))
+  act(() => useAppStore.getState().toggleSidebar())
+  act(() => useAppStore.getState().openTaskPage())
+  act(() => useAppStore.getState().toggleSidebar())
+  expect(useAppStore.getState().sidebarOpen).toBe(true)
+  expect(mounts).toBe(1)
 })

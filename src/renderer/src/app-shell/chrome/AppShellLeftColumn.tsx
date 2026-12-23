@@ -1,10 +1,18 @@
 import { Fragment } from 'react'
 import type React from 'react'
+import { cn } from '@/lib/class-names'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  selectWorkspaceListAutoHidden,
+  selectWorkspaceListLeft
+} from '@/components/app-rail/app-rail-layout'
+import { LeftColumnFrame } from './LeftColumnFrame'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 
 type LeftColumnLayout = Pick<
   AppChromeLayout,
   | 'appRailVisible'
+  | 'appRailWidth'
   | 'showSidebar'
   | 'sidebarOpen'
   | 'listHiddenByRailPage'
@@ -22,6 +30,8 @@ type LeftColumnLayout = Pick<
  * direct). A rail flag flip therefore keeps the list only while the header is mounted; with no header it remounts
  * once. That is accepted: the in-app toggle lives on Settings, where the list is not mounted, and at startup the
  * header is mounted because the list defaults open.
+ * An auto-hidden list keeps its slot in the column with the rail on or off. The slot floats where the docked list sits,
+ * so docking it moves nothing sideways.
  */
 export function AppShellLeftColumn({
   layout,
@@ -35,9 +45,18 @@ export function AppShellLeftColumn({
   list: React.ReactNode
 }): React.JSX.Element {
   const railOn = layout.appRailVisible
+  const startupSessionHydrated = useAppStoreKey('startupSessionHydrated')
   const { shouldMount, isFloating } = layout.leftTitlebarChromeLayout
-  const listInColumn = layout.showSidebar && (railOn || shouldMount)
-  const listDirect = layout.showSidebar && !railOn && !shouldMount
+  const listAutoHidden = useAppStoreFields(
+    ['settings', 'sidebarOpen'],
+    selectWorkspaceListAutoHidden
+  )
+  const listLeft = useAppStoreFields(
+    ['settings', 'sidebarOpen', 'activeView', 'appRailPreview', 'appRailIntroStage'],
+    selectWorkspaceListLeft
+  )
+  const listInColumn = layout.showSidebar && (railOn || shouldMount || listAutoHidden)
+  const listDirect = layout.showSidebar && !listInColumn
   // The header follows the chrome layout, not the list's slot: with the rail on the list is always in the column.
   const header =
     listInColumn && shouldMount ? (
@@ -51,7 +70,7 @@ export function AppShellLeftColumn({
               // docked header stays at auto z-index so a tinted sidebar's corner-fill shadow paints behind the card.
               `titlebar-left absolute top-0 left-0${
                 isFloating
-                  ? ' z-10 titlebar-left-floating w-max border-r border-border'
+                  ? ` ${listAutoHidden ? 'z-32' : 'z-10'} titlebar-left-floating w-max border-r border-border`
                   : ' right-0'
               }`
             : `titlebar-left${
@@ -79,8 +98,11 @@ export function AppShellLeftColumn({
   const column =
     railOn || listInColumn ? (
       // Remove the collapsed header from flex layout so panes reclaim the left edge.
-      <div
+      <LeftColumnFrame
         key="left-column"
+        listAutoHidden={listAutoHidden}
+        lipShown={listAutoHidden && listInColumn && !layout.listHiddenByRailPage}
+        belowHeader={shouldMount}
         // Rail pages' ⌘F treats focus left here (rail, list, left titlebar) as page focus.
         data-app-left-column=""
         data-sidebar-tinted={layout.sidebarOpen && layout.leftSidebarStyle ? '' : undefined}
@@ -93,7 +115,14 @@ export function AppShellLeftColumn({
         {header}
         {railOn ? (
           // One stable position across views so a page switch never remounts the rail and drops keyboard focus.
-          <div key="app-rail" className="flex min-h-0 shrink-0 flex-col">
+          <div
+            key="app-rail"
+            className={cn(
+              'flex min-h-0 shrink-0 flex-col',
+              // The list slides out from under a docked rail; a floating rail layers itself. The header stays above both.
+              listAutoHidden && layout.appRailWidth > 0 && 'relative z-31'
+            )}
+          >
             {/* The left titlebar covers this gap so the traffic-light row spans rail and list. */}
             {shouldMount ? <div className="h-(--app-header-height) shrink-0" /> : null}
             {rail}
@@ -106,22 +135,45 @@ export function AppShellLeftColumn({
             // Rail-on only, so the flag-off DOM stays exactly the plain layout.
             data-left-column-list={railOn ? '' : undefined}
             className={
-              railOn
-                ? `flex min-h-0 shrink-0${
-                    layout.sidebarOpen
-                      ? ' mt-(--app-header-height)'
-                      : layout.listHiddenByRailPage
-                        ? ' w-0 overflow-hidden'
-                        : ' w-0'
-                  }`
-                : // The list fills the column, which grows past the saved width when the header needs more room.
-                  'flex min-h-0 flex-1 *:grow'
+              listAutoHidden
+                ? cn(
+                    'absolute bottom-0 z-30 flex border-r border-worktree-sidebar-border bg-worktree-sidebar shadow-floating',
+                    // No slide at startup, when the saved collapse replaces the default open list.
+                    startupSessionHydrated &&
+                      'transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
+                    // The tint fill for the card's corners would show as a strip beside the floating list.
+                    '[&_[data-sidebar-content-shell]]:shadow-none!',
+                    shouldMount ? 'top-(--app-header-height)' : 'top-0',
+                    layout.listHiddenByRailPage && 'invisible'
+                  )
+                : railOn
+                  ? `flex min-h-0 shrink-0${
+                      layout.sidebarOpen
+                        ? ' mt-(--app-header-height)'
+                        : layout.listHiddenByRailPage
+                          ? ' w-0 overflow-hidden'
+                          : ' w-0'
+                    }`
+                  : // The list fills the column, which grows past the saved width when the header needs more room.
+                    'flex min-h-0 flex-1 *:grow'
+            }
+            // As on the floating rail: docked DevTools, a native view, swaps to a snapshot under the list.
+            data-paints-over-native-views={listAutoHidden ? '' : undefined}
+            data-floating-workspace-list={listAutoHidden ? '' : undefined}
+            style={
+              listAutoHidden
+                ? {
+                    ...layout.leftSidebarStyle,
+                    left: layout.appRailWidth,
+                    paddingLeft: listLeft - layout.appRailWidth
+                  }
+                : undefined
             }
           >
             {list}
           </div>
         ) : null}
-      </div>
+      </LeftColumnFrame>
     ) : null
   return (
     <>

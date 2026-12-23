@@ -1147,6 +1147,10 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "leftSidebarAutoHide": {
+      "title": "Auto-hide sidebar",
+      "description": "When the sidebar is collapsed, move the pointer to the left window edge to show it. An open sidebar stays pinned until you collapse it."
+    },
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

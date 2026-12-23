@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListLive } from '@/components/app-rail/app-rail-layout'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useWorkspaceStatusDocumentDrop } from '../../worktree-list/drag/use-workspace-status-drop'
@@ -56,7 +56,7 @@ export default function WorkspaceKanbanDrawerContent({
   const workspaceBoardColumnWidth = useAppStoreKey('workspaceBoardColumnWidth')
   const setWorkspaceBoardColumnWidth = appStoreActions.setWorkspaceBoardColumnWidth
   const sortBy = useAppStoreKey('sortBy')
-  const sidebarOpen = useAppStore(selectWorkspaceListOpen)
+  const sidebarOpen = useAppStore(selectWorkspaceListLive)
   const sidebarWidth = useAppStoreKey('sidebarWidth')
   const boardRef = useRef<HTMLDivElement>(null)
   const laneScrollerRef = useRef<HTMLDivElement>(null)
