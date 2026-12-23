@@ -4,12 +4,11 @@ import { ChevronLeft, ChevronRight, RotateCcw, Server } from 'lucide-react-nativ
 import { deriveBotMentionHostBadge } from '../../../../../../src/shared/bots/bot-mention-targets'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { ChatBadgedIcon } from '../../../../bots/MobileBotChatLeading'
-import { useNow } from '../../../../hooks/use-now'
+import { useTimeAgo } from '../../../../hooks/use-time-ago'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { formatTimeAgo } from '../../../../worktree/agent-lineage/agent-row-display'
 import type { ComposerMenuRow, MentionBotRow } from './MobileNativeChatComposerMenu'
 
 type BotRow = Extract<MentionBotRow, { kind: 'bot' }>
@@ -153,8 +152,8 @@ function BotChatMenuRow({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const now = useNow(30_000, true)
   const { chat } = row
+  const age = useTimeAgo(chat.lastActivityAt > 0 ? chat.lastActivityAt : null, t)
   const title = chat.home
     ? t('bots.chats.home', 'Home Chat')
     : chat.title || t('bots.chats.untitled', 'New chat')
@@ -166,7 +165,7 @@ function BotChatMenuRow({
       style={({ pressed }) => [styles.row, styles.main, pressed && styles.pressed]}
       onPress={() => onPick(row)}
     >
-      <ChatBadgedIcon chat={{ origin: chat.home ? 'home' : 'side', live: 'idle' }} />
+      <ChatBadgedIcon origin={chat.home ? 'home' : 'side'} live="idle" />
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
           {title}
@@ -177,9 +176,7 @@ function BotChatMenuRow({
           </Text>
         ) : null}
       </View>
-      {chat.lastActivityAt > 0 ? (
-        <Text style={styles.muted}>{formatTimeAgo(chat.lastActivityAt, now, t)}</Text>
-      ) : null}
+      {age !== null ? <Text style={styles.muted}>{age}</Text> : null}
     </Pressable>
   )
 }

@@ -1,13 +1,23 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { GITHUB_WORK_ITEMS_BATCH_MAX } from '../../../../src/shared/github/work-items/work-item-types'
+import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
+import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
-import { listTaskSourceRepos, reconcileRepoSelection } from '../repositories/hosted-repo-selection'
+import type { GitLabView } from '../mobile-tasks-view-state-types'
+import {
+  hostedReposSignature,
+  isWideningFromRecordedSelection,
+  listTaskSourceRepos,
+  reconcileRepoSelection,
+  taskStreamSourceSignature
+} from '../repositories/hosted-repo-selection'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
+import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
 import { streamFailure } from './task-stream-failures'
 import type { TaskStream } from './task-streams'
 
@@ -55,7 +65,9 @@ type StreamReadPlanInput = {
   freshMs: number
   join?: boolean
   repoListEnsureLoaded: () => Promise<RepoSummary[]>
+  getCurrentRepos?: () => readonly RepoSummary[]
   getSelectedRepoIds: () => ReadonlySet<string>
+  getSelectedGitLabTodoRepoId?: () => string | null
   fetchGitHubItemsPage: (
     requestClient: RpcClient,
     queriedRepos: RepoSummary[],
@@ -72,23 +84,53 @@ type StreamReadPlanInput = {
     options?: { wakeWslDistro?: TasksWslWake }
   ) => Promise<GitHubItemsPageResult[]>
   readStream: (stream: TaskStream) => Promise<string>
+  getInvalidationEpoch: (provider: TaskProvider, gitlabView?: GitLabView) => number
   wakeWslDistro?: TasksWslWake
 }
 
 export type PlannedStreamRead = {
   key: string
+  provider: TaskProvider
+  gitlabView?: GitLabView
+  startedEpoch: number
   skip: boolean
   start: () => Promise<string>
 }
 
 /** Plans each stream read for a tab pass, sharing one batched GitHub repo pass across due GitHub streams. */
 export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[] {
+  const currentRepos = input.getCurrentRepos?.() ?? []
+  const selectedRepoIds = input.getSelectedRepoIds()
+  const selectedGitLabTodoRepoId = input.getSelectedGitLabTodoRepoId?.() ?? null
   const entries = input.streams.map((stream) => {
     const queryKey = taskStreamKey(input.hostId, stream.params)
     const key = hashKey(queryKey)
     const out = input.join ? input.reads.get(key) : undefined
-    const readAt = input.queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0
-    const fresh = Date.now() - readAt < input.freshMs && !input.failures[key]
+    const state = input.queryClient.getQueryState(queryKey)
+    const readAt = state?.dataUpdatedAt ?? 0
+    const recordedSource = readStreamSnapshotSource(input.queryClient, key)
+    const wideningFromSelection =
+      stream.gitlabView !== 'todos' &&
+      recordedSource !== undefined &&
+      isWideningFromRecordedSelection(recordedSource, currentRepos, selectedRepoIds)
+    const sourceMatches =
+      (stream.provider !== 'github' && stream.provider !== 'gitlab') ||
+      currentRepos.length === 0 ||
+      recordedSource === undefined ||
+      wideningFromSelection ||
+      recordedSource ===
+        taskStreamSourceSignature(
+          currentRepos,
+          selectedRepoIds,
+          stream.gitlabView === 'todos' ? (stream.gitlabInbox ?? null) : selectedGitLabTodoRepoId,
+          stream.gitlabView === 'todos'
+        )
+    const fresh =
+      !state?.isInvalidated &&
+      !holdsRestoredHostQueryData(input.queryClient, key) &&
+      sourceMatches &&
+      Date.now() - readAt < input.freshMs &&
+      !input.failures[key]
     return { stream, key, out, skip: Boolean(input.join && !out && fresh) }
   })
   const dueGitHub = entries.filter(
@@ -98,7 +140,11 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
   const batchIndexByKey = new Map(
     batchable ? dueGitHub.map((entry, index) => [entry.key, index]) : []
   )
-  let batchRun: Promise<{ repoCount: number; pages: GitHubItemsPageResult[] }> | null = null
+  let batchRun: Promise<{
+    repoCount: number
+    sourceSignature: string
+    pages: GitHubItemsPageResult[]
+  }> | null = null
   const abortedStreams = new Set<number>()
   const consumedStreams = new Set<number>()
   const loadRepos = async () => {
@@ -108,8 +154,9 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
   const startBatch = () =>
     (batchRun ??= (async () => {
       const repos = await loadRepos()
+      const sourceSignature = hostedReposSignature(repos)
       if (repos.length === 0) {
-        return { repoCount: 0, pages: [] }
+        return { repoCount: 0, sourceSignature, pages: [] }
       }
       const pages = await input.fetchGitHubItemsBatch(
         input.client,
@@ -119,48 +166,51 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
         () => abortedStreams.size < dueGitHub.length,
         input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : undefined
       )
-      return { repoCount: repos.length, pages }
+      return { repoCount: repos.length, sourceSignature, pages }
     })())
 
-  const runBatchedGitHub = async (stream: TaskStream, batchIndex: number): Promise<string> => {
+  const runBatchedGitHub = async (
+    stream: TaskStream,
+    streamKey: string,
+    batchIndex: number,
+    startedEpoch: number
+  ): Promise<string> => {
+    let resolvedSignature = ''
     try {
       const snapshot = await readTaskList(
         input.queryClient,
         { hostId: input.hostId, client: input.client },
         stream.params,
         async (signal) => {
+          const stale = () =>
+            signal.aborted || input.getInvalidationEpoch('github') !== startedEpoch
+          if (stale()) {
+            throw new Error('Aborted')
+          }
           // Single-use per stream: a retry or refetch runs fresh instead of replaying a prior batch pass.
           if (consumedStreams.has(batchIndex)) {
             const repos = await loadRepos()
+            resolvedSignature = hostedReposSignature(repos)
             if (repos.length === 0) {
               return { items: [] }
             }
-            const page = await input.fetchGitHubItemsPage(
-              input.client,
-              repos,
-              0,
-              () => !signal.aborted,
-              {
-                ...(input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : {}),
-                query: stream.query
-              }
-            )
-            if (signal.aborted) {
+            const page = await input.fetchGitHubItemsPage(input.client, repos, 0, () => !stale(), {
+              ...(input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : {}),
+              query: stream.query
+            })
+            if (stale()) {
               throw new Error('Aborted')
             }
             return githubPageToTaskListSnapshot(page, repos.length)
           }
           consumedStreams.add(batchIndex)
           const onAbort = () => abortedStreams.add(batchIndex)
-          if (signal.aborted) {
-            onAbort()
-            throw new Error('Aborted')
-          }
           signal.addEventListener('abort', onAbort, { once: true })
           try {
-            const { repoCount, pages } = await startBatch()
-            // Never cache a partial pass if this stream aborted while the batch was stopping.
-            if (signal.aborted) {
+            const { repoCount, sourceSignature, pages } = await startBatch()
+            resolvedSignature = sourceSignature
+            // Never cache a pre-mutation or aborted batch pass across sibling streams.
+            if (stale()) {
               throw new Error('Aborted')
             }
             return repoCount === 0
@@ -172,6 +222,9 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
         },
         taskStreamQuery
       )
+      if (input.getInvalidationEpoch('github') === startedEpoch) {
+        recordStreamSnapshotSource(input.queryClient, streamKey, resolvedSignature)
+      }
       return taskListSnapshotFailure(snapshot)
     } catch (err) {
       return streamFailure(stream.provider, err)
@@ -180,13 +233,17 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
 
   return entries.map((entry) => {
     const batchIndex = batchIndexByKey.get(entry.key)
+    const startedEpoch = input.getInvalidationEpoch(entry.stream.provider, entry.stream.gitlabView)
     return {
       key: entry.key,
+      provider: entry.stream.provider,
+      gitlabView: entry.stream.gitlabView,
+      startedEpoch,
       skip: entry.skip,
       start: () =>
         entry.out ??
         (batchIndex !== undefined
-          ? runBatchedGitHub(entry.stream, batchIndex)
+          ? runBatchedGitHub(entry.stream, entry.key, batchIndex, startedEpoch)
           : input.readStream(entry.stream))
     }
   })
