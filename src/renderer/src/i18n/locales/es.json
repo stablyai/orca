@@ -13755,11 +13755,6 @@
           "permissionsTitle": "Completa la configuración para usar apps locales."
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Predeterminado del cliente",
-          "2b3c4d5e6f": "Aplicar a",
-          "3c4d5e6f7a": "Anula el valor predeterminado del cliente",
-          "4d5e6f7a8b": "Hereda el valor predeterminado del cliente",
-          "5e6f7a8b9c": "Restablecer",
           "6f7a8b9cad": "Usa una ruta relativa como .orca/worktrees por proyecto o una ruta absoluta para una carpeta compartida."
         },
         "ProviderHostScopeControl": {
@@ -13777,8 +13772,6 @@
           "projectOnThisHost": "Proyecto en este host",
           "repositorySourceControlAi": "Este proyecto hereda los valores predeterminados de IA de Control de código fuente de este dispositivo hasta que los cambies.",
           "agentLaunchDefaults": "El host seleccionado guarda los valores predeterminados de agentes, comandos, argumentos y variables de inicio.",
-          "hostOverride": "Anulación del host",
-          "workspaceDirectory": "Se hereda el valor predeterminado del cliente hasta que un host necesite su propio directorio de worktree.",
           "providerHost": "Host del proveedor",
           "providerAccounts": "El host que gestiona cada integración guarda sus credenciales y comprueba sus cuentas.",
           "hostCollectionProjectScopes": "Alcance de comandos",
@@ -28343,6 +28336,16 @@
     },
     "threadsSplit": {
       "resize": "Ajustar la altura de la sección de hilos"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Iniciado por una automatización",
+      "startedBy": "Iniciado por {{name}}",
+      "madeWithCli": "Creado con la CLI de Orca",
+      "stopPort": "Detener",
+      "stopNamedPort": "Detener {{name}}"
     }
   },
   "rendererRecovery": {
@@ -30314,6 +30317,7 @@
     "leaveDefault": "WSL no se puede volver a seleccionar; puedes añadir proyectos en su host de WSL en su lugar. Los proyectos que usan la opción predeterminada también dejan de usar WSL."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Algunos chats de este proyecto están trabajando. Deja que terminen o detenlos y vuelve a intentarlo.",
     "label": "Ubicación",
     "description": "Orca abre este proyecto a través de WSL. Ábrelo en {{drivePath}}: Git se ejecuta en Windows, que aquí es mucho más rápido, y los terminales y agentes se quedan en {{distro}}.",
     "convert": "Abrir en {{drivePath}}",
@@ -30851,6 +30855,10 @@
       "done": "Listo"
     },
     "blocker": {
+      "chatWorking": "Un chat está trabajando o esperando una respuesta",
+      "chatWorkingNamed": "Chats trabajando o esperando una respuesta: {{names}}",
+      "chatUnverifiable": "Orca no puede comprobar un chat ahora mismo",
+      "chatUnverifiableNamed": "Orca no puede comprobar estos chats ahora mismo: {{names}}",
       "agentWorkingOne": "Un agente está trabajando o esperando una respuesta",
       "agentWorkingMany": "{{n}} agentes están trabajando o esperando una respuesta",
       "processRunningOne": "Una terminal está ejecutando un programa",
@@ -30867,6 +30875,7 @@
       "scrollbackTooLargeMany": "{{n}} terminales tienen demasiado historial de salida para moverlas"
     },
     "blockerHint": {
+      "chatWorking": "Deja que termine o detenlo en el chat y vuelve a comprobar.",
       "agentWorking": "Deja que termine, o detenlo en su terminal, y vuelve a comprobarlo.",
       "processRunning": "Detén el programa (por ejemplo, un servidor de desarrollo o un editor) y vuelve a comprobarlo.",
       "agentNotResumable": "Sal del agente en su terminal y vuelve a comprobarlo.",
@@ -30890,6 +30899,8 @@
       "title": "Recarga para terminar el traslado"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca no pudo abrir ese chat. Vuelve a comprobar para actualizar.",
+      "showChat": "Mostrar chat",
       "showTerminal": "Mostrar terminal",
       "moveAgain": "Mover de nuevo",
       "move": "Mover",
@@ -31696,7 +31707,6 @@
       "hideBotWorkspaces": "Ocultar espacios de trabajo de bots",
       "hideBotWorkspacesAria": "Mostrar los espacios de trabajo de un bot, creados o asumidos por él, solo bajo el bot y no en su proyecto",
       "madeBy": "Creado por {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Mover al proyecto",
       "heading": "Espacios de trabajo · {{total}}"
     },
