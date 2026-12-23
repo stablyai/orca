@@ -34,7 +34,7 @@ import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
 import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
-import { isInsideRemoteUri } from './terminal-uri-scheme-guard'
+import { createRemoteTargetClassifier } from './terminal-remote-target'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -115,12 +115,11 @@ function getImmediateUriPrefix(lineText: string, endIndex: number): string {
 
 function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRange): boolean {
   const prefix = getImmediateUriPrefix(lineText, range.startIndex)
-  // Why: local-path matching can start at the `//host/path` portion of a URL, and scp/userinfo targets are remote.
+  // Why: local-path matching can start at the `//host/path` portion of a URL.
   return (
     range.text.includes('://') ||
     (/[A-Za-z][A-Za-z0-9+.-]*:(?:\/\/)?$/.test(prefix) &&
-      (prefix.endsWith('://') || range.text.startsWith('//'))) ||
-    isInsideRemoteUri(lineText, range.startIndex, prefix)
+      (prefix.endsWith('://') || range.text.startsWith('//')))
   )
 }
 
@@ -140,6 +139,7 @@ function detectLocalPathLinks(
     return { paths, spacedPaths, repoRootPaths }
   }
   const hasDollar = lineText.includes('$')
+  const isInsideRemoteTarget = createRemoteTargetClassifier(lineText)
   let grownWordEndIndex = 0
   let matchEndIndex = 0
   let dollarPathEndIndex = 0
@@ -148,6 +148,9 @@ function detectLocalPathLinks(
     const rawStart = match.index ?? 0
     const previousMatchEndIndex = matchEndIndex
     matchEndIndex = rawStart + match[0].length
+    if (isInsideRemoteTarget(rawStart)) {
+      continue
+    }
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
     const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
     const range = parenthesizedRange ?? literalRange
