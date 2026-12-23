@@ -168,6 +168,45 @@ export function listAllWorktreeMetaEntries(runtime: {
   return entries
 }
 
+export type PushTargetQuery = {
+  hostId: ExecutionHostId
+  repoId: string
+  matches: (target: NonNullable<WorktreeMeta['pushTarget']>) => boolean
+}
+
+// A one-off prune must check every possible owner without building all host and repository indexes.
+export function hasWorktreePushTarget(
+  state: WorktreeMetaState,
+  { hostId, repoId, matches }: PushTargetQuery
+): boolean {
+  const owns = (meta: WorktreeMeta | undefined) =>
+    meta?.pushTarget && (!meta.hostId || meta.hostId === hostId) && matches(meta.pushTarget)
+  const prefix = repoId + WORKTREE_ID_SEPARATOR
+  for (const id in state.worktreeMeta) {
+    if (
+      matchesRepoId(id, repoId, prefix) &&
+      Object.hasOwn(state.worktreeMeta, id) &&
+      owns(state.worktreeMeta[id])
+    ) {
+      return true
+    }
+  }
+  const aliases = state.worktreeIdentityAliases
+  const exact = composeWorktreeHostIdentity(hostId, repoId)
+  const aliasPrefix = exact + WORKTREE_ID_SEPARATOR
+  for (const alias in aliases) {
+    if (!matchesRepoId(alias, exact, aliasPrefix) || !Object.hasOwn(aliases, alias)) {
+      continue
+    }
+    for (const key of aliases[alias]) {
+      if (owns(state.worktreeMetaByIdentity?.[key])) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 export function hasWorktreeConversationLinks(
   source: WorktreeMetaState,
   getHosts: () => ReadonlySet<ExecutionHostId>

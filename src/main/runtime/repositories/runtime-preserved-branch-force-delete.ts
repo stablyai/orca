@@ -6,6 +6,7 @@ import {
   notPendingMessage
 } from '../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import {
+  getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
@@ -104,7 +105,8 @@ export async function forceDeletePreservedBranch(
     removalTarget.id,
     target.pushTarget,
     store,
-    options
+    options,
+    getRepoExecutionHostId(repo)
   )
   deleteTarget(removalTarget.id, target.hostId)
   return { deleted: true }

@@ -152,7 +152,7 @@ import {
 import type { WorktreeLineageResolution } from '../../runtime/workspaces/lineage/runtime-worktree-lineage-resolution'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
-  sameGitHubRemoteUrl,
+  referencesPushTargetRemote,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from '../../git/remotes/worktree-push-target-cleanup'
@@ -925,14 +925,7 @@ function isPushTargetRemoteCreatedByKnownWorktree(
     if (!meta.pushTarget?.remoteCreated) {
       return false
     }
-    const otherRemoteUrl = meta.pushTarget.remoteUrl
-    const targetRemoteUrl = target.remoteUrl
-    return (
-      meta.pushTarget.remoteName === target.remoteName ||
-      (typeof otherRemoteUrl === 'string' &&
-        typeof targetRemoteUrl === 'string' &&
-        sameGitHubRemoteUrl(otherRemoteUrl, targetRemoteUrl))
-    )
+    return referencesPushTargetRemote(meta.pushTarget, target)
   })
 }
 
@@ -941,7 +934,8 @@ export async function cleanupUnusedWorktreePushTargetRemote(
   removedWorktreeId: string,
   target: GitPushTarget | undefined,
   store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  gitOptions: { wslDistro?: string } = {},
+  preservedBranchHostId?: ExecutionHostId
 ): Promise<void> {
   try {
     await cleanupUnusedWorktreePushTargetRemoteWithExec(
@@ -949,7 +943,8 @@ export async function cleanupUnusedWorktreePushTargetRemote(
       removedWorktreeId,
       target,
       store,
-      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
+      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
+      preservedBranchHostId
     )
   } catch (error) {
     console.warn(`[worktrees] Failed to clean up fork PR remote for ${removedWorktreeId}`, error)

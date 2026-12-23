@@ -224,7 +224,8 @@ export function registerWorktreeForgetHandlers(
         args.worktreeId,
         cleanupTarget.pushTarget,
         store,
-        localWorktreeGitOptions
+        localWorktreeGitOptions,
+        cleanupTarget.hostId
       )
 
       preservedBranchCleanupByScope.delete(

@@ -1,6 +1,8 @@
 // Prune unused fork remotes after removal; reconciliation reuses these ownership and usage predicates.
 
 import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-command-resolution'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { Store } from '../../persistence/loading-store/store'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
@@ -14,7 +16,12 @@ export type GitRemoteExec = (
   cwd: string
 ) => Promise<{ stdout: string; stderr?: string }>
 export type WorktreePushTargetStore = Pick<Store, 'getAllWorktreeMeta'> &
-  Partial<Pick<Store, 'setWorktreeMeta' | 'getRepos' | 'getAllWorktreeMetaForHost'>>
+  Partial<
+    Pick<
+      Store,
+      'setWorktreeMeta' | 'getRepos' | 'getAllWorktreeMetaForHost' | 'hasWorktreePushTarget'
+    >
+  >
 
 export function sameGitHubRemoteUrl(left: string, right: string): boolean {
   if (left === right) {
@@ -29,6 +36,18 @@ export function sameGitHubRemoteUrl(left: string, right: string): boolean {
   )
 }
 
+export function referencesPushTargetRemote(
+  other: GitPushTarget,
+  target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'>
+): boolean {
+  return (
+    other.remoteName === target.remoteName ||
+    (typeof other.remoteUrl === 'string' &&
+      typeof target.remoteUrl === 'string' &&
+      sameGitHubRemoteUrl(other.remoteUrl, target.remoteUrl))
+  )
+}
+
 export type WorktreeMetaReferencingRemote = { worktreeId: string; meta: WorktreeMeta }
 
 export function findWorktreeMetaReferencingRemote(
@@ -36,22 +55,20 @@ export function findWorktreeMetaReferencingRemote(
   repoId: string,
   target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'>
 ): WorktreeMetaReferencingRemote[] {
-  return Object.entries(store.getAllWorktreeMeta())
-    .filter(([worktreeId, meta]) => {
-      // Remotes are repo-local; another repo's metadata must not retain this fork remote.
-      if (getRepoIdFromWorktreeId(worktreeId) !== repoId || !meta.pushTarget) {
-        return false
-      }
-      const otherRemoteUrl = meta.pushTarget.remoteUrl
-      const targetRemoteUrl = target.remoteUrl
-      return (
-        meta.pushTarget.remoteName === target.remoteName ||
-        (typeof otherRemoteUrl === 'string' &&
-          typeof targetRemoteUrl === 'string' &&
-          sameGitHubRemoteUrl(otherRemoteUrl, targetRemoteUrl))
-      )
-    })
-    .map(([worktreeId, meta]) => ({ worktreeId, meta }))
+  const all = store.getAllWorktreeMeta()
+  const found: WorktreeMetaReferencingRemote[] = []
+  for (const worktreeId in all) {
+    const meta = all[worktreeId]
+    if (
+      meta?.pushTarget &&
+      Object.hasOwn(all, worktreeId) &&
+      getRepoIdFromWorktreeId(worktreeId) === repoId &&
+      referencesPushTargetRemote(meta.pushTarget, target)
+    ) {
+      found.push({ worktreeId, meta })
+    }
+  }
+  return found
 }
 
 function isPushTargetUsedByAnotherWorktree(
@@ -201,7 +218,8 @@ export async function cleanupUnusedWorktreePushTargetRemoteWithExec(
   removedWorktreeId: string,
   target: GitPushTarget | undefined,
   store: WorktreePushTargetStore,
-  execGit: GitRemoteExec
+  execGit: GitRemoteExec,
+  preservedBranchHostId?: ExecutionHostId
 ): Promise<void> {
   if (!target?.remoteUrl || target.remoteName === 'origin' || target.remoteName === 'upstream') {
     return
@@ -231,5 +249,18 @@ export async function cleanupUnusedWorktreePushTargetRemoteWithExec(
     return
   }
 
+  // A deferred branch retry can outlive the removed checkout and its path-based ID.
+  if (preservedBranchHostId) {
+    const repoId = getRepoIdFromWorktreeId(removedWorktreeId)
+    const matches = (owner: GitPushTarget) => referencesPushTargetRemote(owner, target)
+    const used =
+      store.hasWorktreePushTarget?.({ hostId: preservedBranchHostId, repoId, matches }) ??
+      Object.values(readAllWorktreeMetaForHost(store, preservedBranchHostId, repoId)).some(
+        (meta) => meta.pushTarget && matches(meta.pushTarget)
+      )
+    if (used) {
+      return
+    }
+  }
   await execGit(['remote', 'remove', target.remoteName], repoPath)
 }

@@ -1,4 +1,8 @@
-import { hasWorktreeConversationLinks } from '../worktree-metadata/worktree-host-meta-projection'
+import {
+  hasWorktreeConversationLinks,
+  hasWorktreePushTarget,
+  type PushTargetQuery
+} from '../worktree-metadata/worktree-host-meta-projection'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 
@@ -97,6 +101,10 @@ export class MetadataLineageOperations {
       hostId,
       repoId
     )
+  }
+
+  hasWorktreePushTarget(query: PushTargetQuery): boolean {
+    return hasWorktreePushTarget(this[metadataLineageOperationsContext].runtime.state, query)
   }
 
   hasWorktreeConversationLinks(getHosts: () => ReadonlySet<ExecutionHostId>): boolean {
