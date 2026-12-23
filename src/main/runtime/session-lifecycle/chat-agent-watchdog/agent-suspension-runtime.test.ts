@@ -514,7 +514,7 @@ it('keeps both holds when the agent is in front with two unnamed stops of it', a
   host.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
   Object.assign(front, { name: 'claude', shell: false })
   host.onPtyData(PTY, '\x1b]133;C\x07', 5)
-  await new Promise((resolve) => setTimeout(resolve, 1_500))
+  await new Promise((resolve) => setTimeout(resolve, 0))
   // The first conversation's end is proven; the second one's job may still be stopped.
   agentRow.providerSession = { key: 'session_id', id: 'session-1' }
   host.observeWorkerAgentExit(makePaneKey('tab-1', LEAF))
