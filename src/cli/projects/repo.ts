@@ -10,6 +10,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
@@ -90,10 +91,11 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const repo = getRequiredStringFlag(flags, 'repo')
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    if (visibility === undefined && browserProfile === undefined) {
+    const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
+    if (visibility === undefined && browserProfile === undefined && upstream === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --external-worktree-visibility or --browser-profile.'
+        'Pass --upstream, --external-worktree-visibility, or --browser-profile.'
       )
     }
     if (
@@ -107,6 +109,9 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         '--external-worktree-visibility must be show, hide, or inherit.'
       )
     }
+    if (upstream !== undefined && upstream.trim() !== 'none') {
+      throw new RuntimeClientError('invalid_argument', '--upstream must be none.')
+    }
     const browserProfileId =
       browserProfile === undefined
         ? undefined
@@ -114,6 +119,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
       repo,
       updates: {
+        ...(upstream === undefined ? {} : { upstream: null }),
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
