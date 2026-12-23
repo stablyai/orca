@@ -1,3 +1,4 @@
+import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -17,6 +18,7 @@ import {
   resolveEditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
 import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -33,6 +35,9 @@ export type EditorExternalWatchTarget = {
   connectionId: string | undefined
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  /** Set for one visible file watched on its own; `worktreePath` is then its folder. */
+  documentPath?: string
+  access?: LocalFileAccess
 }
 
 export type EditorExternalWatchTargetState = Pick<
@@ -49,6 +54,9 @@ export type EditorExternalWatchTargetState = Pick<
   | 'sshConnectionStates'
   | 'folderWorkspaces'
   | 'projectGroups'
+  | 'activeView'
+  | 'activePendingCreationId'
+  | 'pendingWorktreeCreations'
 > &
   Partial<
     Pick<
@@ -77,6 +85,7 @@ let cachedActiveWorktreeId: string | null = null
 let cachedActiveWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId'] = null
 let cachedRuntimeEnvironmentId: string | undefined
 let cachedRightSidebarOpen: boolean | null = null
+let cachedCreationShown: boolean | null = null
 let cachedRightSidebarTab: AppState['rightSidebarTab'] | null = null
 let cachedRightSidebarEffectiveTab: AppState['rightSidebarEffectiveTab'] | undefined
 let cachedRightSidebarExplorerView: AppState['rightSidebarExplorerView'] | null = null
@@ -112,7 +121,7 @@ export function getLocalWindowsWslAliasOption(
 }
 
 /** The host an open file was opened on; never the current selection, which may name another host's same-id workspace. */
-function getOpenFileWatchConsumer(
+export function getOpenFileWatchConsumer(
   file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance' | 'runtimeEnvironmentId'>
 ): WatchConsumer {
   const owner = getOpenFileRuntimeOwner(file)
@@ -149,6 +158,8 @@ export function selectEditorExternalWatchTargets(
   const explorerWatchView = getExplorerWatchView(state)
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
+  // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
+  const creationShown = selectWorktreeCreationSurfaceShown(state)
   if (
     cachedSectionTargets === sectionTargets &&
     cachedOpenFiles === state.openFiles &&
@@ -158,6 +169,7 @@ export function selectEditorExternalWatchTargets(
     cachedActiveWorkspaceExecutionHostId === activeWorkspaceExecutionHostId &&
     cachedRuntimeEnvironmentId === runtimeEnvironmentId &&
     cachedRightSidebarOpen === state.rightSidebarOpen &&
+    cachedCreationShown === creationShown &&
     cachedRightSidebarTab === state.rightSidebarTab &&
     cachedRightSidebarEffectiveTab === state.rightSidebarEffectiveTab &&
     cachedRightSidebarExplorerView === explorerWatchView &&
@@ -217,6 +229,7 @@ export function selectEditorExternalWatchTargets(
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
     state.rightSidebarOpen &&
+    !(creationShown && !state.rightSidebarEffectiveTab) &&
     ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
       (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
   if (activeWorktreeNeedsSidebarWatch) {
@@ -253,6 +266,7 @@ export function selectEditorExternalWatchTargets(
   cachedActiveWorkspaceExecutionHostId = activeWorkspaceExecutionHostId
   cachedRuntimeEnvironmentId = runtimeEnvironmentId
   cachedRightSidebarOpen = state.rightSidebarOpen
+  cachedCreationShown = creationShown
   cachedRightSidebarTab = state.rightSidebarTab
   cachedRightSidebarEffectiveTab = state.rightSidebarEffectiveTab
   cachedRightSidebarExplorerView = explorerWatchView

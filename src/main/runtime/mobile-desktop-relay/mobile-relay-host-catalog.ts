@@ -1,21 +1,23 @@
-import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import {
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type {
   MobileRelayHostsListResult,
-  MobileRelayHostWorktreesResult,
-  MobileRelayServerWorktreeRow
+  MobileRelayHostWorktreesResult
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
-import { stampDesktopSidebarView, stampRecipeEnvironment } from './mobile-relay-row-stamping'
-import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
+import {
+  finalizeRelayedWorktreesResult,
+  type MobileRelayRecipeEnvironmentLookup
+} from './mobile-relay-row-stamping'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+import {
+  announceRowChanges,
+  refreshRelayedRows,
+  type ServerRowsMode,
+  type ServerWorktreeRows
+} from './mobile-relay-host-rows-reads'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
   MobileDesktopRelayHosts,
@@ -28,11 +30,7 @@ import {
   toMobileRelayHost,
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
-import {
-  RelayHostRowsAnnouncer,
-  relayHostRowsSources,
-  type RelayPhoneReader
-} from './mobile-relay-host-rows-announcer'
+import type { RelayHostRowsAnnouncer, RelayPhoneReader } from './mobile-relay-host-rows-announcer'
 import {
   RelayHostListAnnouncer,
   type RelayHostListAnnouncerSources
@@ -42,28 +40,16 @@ import {
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { newerServerRows } from './on-demand-server-worktree-rows'
 import {
   MobileRelayServerProjectCatalogs,
   withinFetchBound
 } from './mobile-relay-server-project-catalogs'
+import type { MobileRelayAsleepRuntimesLookup } from './asleep-recipe-worktree-rows'
 
-export type MobileRelayRecipeEnvironmentLookup = (
-  hostId: string
-) => ReadonlyMap<string, RecipeEnvironmentDescription>
+export type { MobileRelayAsleepRuntimesLookup, MobileRelayRecipeEnvironmentLookup }
 
-/** Sidebar live rows or per-phone-request fetches, always read as the desktop. */
-export type ServerWorktreeRows = {
-  sync: (listing?: MobileDesktopRelayListing) => void | Promise<void>
-  /** Fetch now or join the in-flight fetch; may return the post-fetch host listing it verified. */
-  refresh: (
-    environmentId: string,
-    host?: DescribedRelayHost
-  ) => Promise<MobileDesktopRelayListing | void>
-  /** Last-fetched rows under this pairing; null before a successful fetch. */
-  rows: (environmentId: string, fence: string) => readonly MobileRelayServerWorktreeRow[] | null
-  /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
-  sentAt: (environmentId: string, fence: string) => number | null
-}
+export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
@@ -73,8 +59,8 @@ export type PairedWorkspaceContext = {
   displayName: string
 }
 
-/** The phones' own floor between row reads, so reused rows are never older than a poll's would be. */
-export const RELAYED_ROWS_REUSE_MS = 3_000
+/** Reuse quiet rows briefly after receipt (spans a phone's 3 s signal floor + RTT); watched changes still invalidate via sentAt > quietSince. */
+export const RELAYED_ROWS_REUSE_MS = 6_000
 
 /** Below a plugin's 2 s readContext poll; a miss answers null instead of holding the call. */
 export const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
@@ -92,6 +78,8 @@ export class MobileRelayHostCatalog {
       hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>
       getWorkspaceSession: (hostId: ExecutionHostId) => WorkspaceSessionState | null
       recipeEnvironmentsFor?: MobileRelayRecipeEnvironmentLookup
+      asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup
+      repoNameFor?: (repoId: string) => string | undefined
       /** VM checkouts a desktop create has not adopted yet; the phone must not list them. */
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
       now?: () => number
@@ -134,11 +122,11 @@ export class MobileRelayHostCatalog {
       this.contextMissFetchedAt.clear()
     }
     this.contextMissFetchedAt.set(missKey, now)
-    const refreshedListing = await withinFetchBound(
+    const refreshed = await withinFetchBound(
       this.options.serverRows.refresh(environmentId, host).catch(() => undefined),
       PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS
     )
-    const postListing = refreshedListing ?? (await this.options.hosts.list())
+    const postListing = refreshed?.listing ?? (await this.options.hosts.list())
     const fetched =
       this.cachedWorkspaceContext(postListing, hostId, environmentId, worktreeId) ?? null
     if (fetched) {
@@ -155,9 +143,10 @@ export class MobileRelayHostCatalog {
     worktreeId: string
   ): PairedWorkspaceContext | null | undefined {
     const current = listing.environments.find((environment) => environment.id === environmentId)
-    const rows = current
-      ? this.options.serverRows.rows(environmentId, relayHostFence(current))
-      : null
+    const fence = current ? relayHostFence(current) : null
+    const { serverRows } = this.options
+    // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
     if (!rows) {
       return undefined
     }
@@ -224,9 +213,9 @@ export class MobileRelayHostCatalog {
 
   /** Calls `changed` when a server a connected phone read has new agent rows, so phones need not poll them. */
   publishRowChanges(changed: (hostId: `runtime:${string}`) => void): () => void {
-    const announcer = new RelayHostRowsAnnouncer(relayHostRowsSources(this.options.hosts), changed)
+    const { announcer, dispose } = announceRowChanges(this.options, changed)
     this.rowsAnnouncer = announcer
-    return () => announcer.dispose()
+    return dispose
   }
 
   /** Releases all server row watches held by a phone connection that navigated away from row views. */
@@ -256,14 +245,18 @@ export class MobileRelayHostCatalog {
    * Rows whose fetch was sent after the ready watch last heard a change, within one read floor, are
    * reused: a change the server is still coalescing goes unheard, but its notice makes readers re-read.
    */
-  private rowsStillCurrent(host: DescribedRelayHost): boolean {
+  private rowsStillCurrent(host: DescribedRelayHost, mode: ServerRowsMode): boolean {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
-    const sentAt = this.options.serverRows.sentAt(host.environmentId, relayHostFence(host.identity))
+    const fence = relayHostFence(host.identity)
+    const sentAt = this.options.serverRows.sentAt(host.environmentId, fence, mode)
+    const receivedAt =
+      this.options.serverRows.receivedAt?.(host.environmentId, fence, mode) ?? sentAt
     return (
       quietSince !== null &&
       sentAt !== null &&
+      receivedAt !== null &&
       sentAt > quietSince &&
-      performance.now() - sentAt < RELAYED_ROWS_REUSE_MS
+      performance.now() - receivedAt < RELAYED_ROWS_REUSE_MS
     )
   }
 
@@ -271,7 +264,7 @@ export class MobileRelayHostCatalog {
   async worktrees(
     hostId: string,
     by?: RelayPhoneReader,
-    options?: { coarseActivity: true }
+    options?: { coarseActivity?: true; retryTooLarge?: true }
   ): Promise<MobileRelayHostWorktreesResult> {
     const parsed = parseExecutionHostId(hostId)
     if (parsed?.kind !== 'runtime') {
@@ -284,59 +277,59 @@ export class MobileRelayHostCatalog {
     if (!host) {
       return { worktrees: null }
     }
+    const snapshotPoll = options?.coarseActivity === true
     let postListing = initialListing
     if (host.health === 'available') {
-      this.rowsAnnouncer?.hold(host, by)
-      if (!this.rowsStillCurrent(host)) {
-        const refreshedListing = await withinFetchBound(
-          this.options.serverRows.refresh(host.environmentId, host),
-          SERVER_FETCH_TIMEOUT_MS
-        )
-        this.rowsAnnouncer?.refreshed(host.environmentId)
-        postListing = refreshedListing ?? (await this.options.hosts.list())
-      }
+      this.rowsAnnouncer?.hold(host, by, !snapshotPoll)
+    }
+    // Why: a server that announces row changes also answers coarse row deltas (both shipped before it), so
+    // its snapshot polls skip the full list. Beside a phone reading exact rows, or while exact rows are
+    // current, they read those, coarsened below, so one fetch per notice serves both kinds of phone.
+    const exactBeside =
+      this.rowsAnnouncer?.heldByPlainReader(host) || this.rowsStillCurrent(host, 'exact')
+    const mode: ServerRowsMode =
+      snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
+    if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
+      const refreshedListing = await refreshRelayedRows(
+        this.options,
+        this.rowsAnnouncer,
+        host,
+        mode,
+        options?.retryTooLarge
+      )
+      postListing = refreshedListing ?? (await this.options.hosts.list())
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
-    // The request belongs to the pairing that admitted its fetch.
     if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
       return { worktrees: null }
     }
-    const rows = this.options.serverRows.rows(host.environmentId, relayHostFence(current))
-    if (!current || !rows) {
-      return { worktrees: null }
-    }
-    const desktopDeviceIds = getPairedDeviceIdsByEnvironment([current], statusByEnvironmentId)
-    const sessionActivity = new Set(
-      [
-        ...getWorkspaceSessionTabActivityIds(
-          this.options.getWorkspaceSession(toRuntimeExecutionHostId(host.environmentId))
-        )
-      ].map(worktreeIdentityKey)
-    )
-    let recipeEnvironments: ReadonlyMap<string, RecipeEnvironmentDescription> | undefined
-    try {
-      recipeEnvironments = this.options.recipeEnvironmentsFor?.(
-        toRuntimeExecutionHostId(host.environmentId)
-      )
-    } catch {
-      // The tag only decorates rows; an unreadable VM store must not blank the phone's list.
-      recipeEnvironments = undefined
-    }
-    const pending = this.options.pendingVmCheckouts?.()
-    // Only desktop reads request background-removal support.
-    const listed = rows.filter(
-      (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
-    )
-    return {
-      // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; cached rows stay exact.
-      worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
-        (row) =>
-          stampRecipeEnvironment(
-            stampDesktopSidebarView(row, host.environmentId, desktopDeviceIds, sessionActivity),
-            recipeEnvironments
-          )
-      )
-    }
+    const postHost =
+      postListing === initialListing ? host : describeRelayHost(postListing, host.environmentId)
+    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
+    const fence = relayHostFence(current)
+    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
+    const cached = tooLarge
+      ? null
+      : snapshotPoll
+        ? newerServerRows(this.options.serverRows, host.environmentId, fence)
+        : this.options.serverRows.rows(host.environmentId, fence)
+    const statusEntry = statusByEnvironmentId.get(host.environmentId)
+    // Match applyEphemeralVmHostLifecycles: only a verified or blocked ready answer counts; failed probes do not.
+    const availableCheckedAt =
+      (postHost?.health === 'available' ||
+        (postHost?.health === 'blocked' && statusEntry?.snapshot?.transport === 'ready')) &&
+      (statusEntry?.status != null || statusEntry?.snapshot?.verification === 'blocked')
+        ? statusEntry.checkedAt
+        : null
+    return finalizeRelayedWorktreesResult(this.options, {
+      environment: current,
+      hostId: host.hostId,
+      cached,
+      tooLarge,
+      availableCheckedAt,
+      coarseActivity: snapshotPoll,
+      statusByEnvironmentId
+    })
   }
 }

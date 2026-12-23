@@ -3,6 +3,10 @@ import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
+import {
   buildSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree
@@ -58,15 +62,16 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
-  const normalizedQuery = query.trim().toLowerCase()
-  if (normalizedQuery.length === 0 && excludedExtensions.size === 0) {
+  const composedQuery = toComposedSearchQuery(query.trim())
+  const hasQuery = composedQuery.lower.length > 0
+  if (!hasQuery && excludedExtensions.size === 0) {
     return entries
   }
   return entries.filter((entry) => {
     if (excludedExtensions.size > 0 && excludedExtensions.has(getEntryExtension(entry))) {
       return false
     }
-    return normalizedQuery.length === 0 || getEntrySearchText(entry).includes(normalizedQuery)
+    return !hasQuery || includesComposedSearchText(getEntrySearchText(entry), composedQuery)
   })
 }
 

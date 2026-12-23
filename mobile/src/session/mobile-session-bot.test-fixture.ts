@@ -4,11 +4,13 @@ import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-p
 
 /** A bot's home route as useRouteBot reads it, listed under the host key `host-1`. */
 export function makeRouteBot() {
+  // A string, as a host may name an agent this build can't.
+  const agent: string = 'claude'
   return {
     bot: {
       id: 'bot-1',
       name: 'Helper',
-      agent: 'claude' as const,
+      agent,
       chatSessionId: 'chat-1',
       paused: false
     },
@@ -43,6 +45,7 @@ export function makeBotScope(overrides: {
   setActivePanel?: ReturnType<typeof vi.fn>
   client?: RpcClient | null
   getSendCompletionGeneration?: () => number
+  showCreateTabDrawer?: boolean
 }): MobileSessionPanelRouteActionsModel {
   const scope: Partial<Record<keyof MobileSessionPanelRouteActionsModel, unknown>> = {
     hostId: 'host-1',
@@ -55,7 +58,7 @@ export function makeBotScope(overrides: {
     fetchSessionTabs: vi.fn(async () => {}),
     showToast: vi.fn(),
     getSendCompletionGeneration: overrides.getSendCompletionGeneration ?? (() => 0),
-    showCreateTabDrawer: false,
+    showCreateTabDrawer: overrides.showCreateTabDrawer ?? false,
     canDockPanel: false,
     activePanel: null,
     setActivePanel: overrides.setActivePanel ?? vi.fn(),

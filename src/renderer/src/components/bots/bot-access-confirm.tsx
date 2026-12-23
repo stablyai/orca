@@ -6,7 +6,8 @@ import {
   MessageSquare,
   ShieldAlert,
   ShieldOff,
-  SquarePen
+  SquarePen,
+  Users
 } from 'lucide-react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { DialogDescription } from '@/components/ui/dialog'
@@ -14,8 +15,16 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useHostBots } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../shared/bot-types'
-import { botAccessGrantFacts, type BotAccessGrant } from '../../../../shared/bots/bot-access-grant'
+import { botMemberSource, type Bot } from '../../../../shared/bot-types'
+import {
+  botAccessApproval,
+  botAccessGrantFacts,
+  botAccessScope,
+  botAccessTitleId,
+  botSharedApproves,
+  type BotAccessApproval,
+  type BotAccessGrant
+} from '../../../../shared/bots/bot-access-grant'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import {
   botAccessConfirm,
@@ -27,7 +36,7 @@ import { useBotAccessPlace } from './use-bot-access-place'
 
 /** The grant, and the bot and connector whose reach the confirm lists. */
 export type BotAccessConfirm = BotAccessGrant & {
-  details: { bot: Bot; connector: BotAccessConnector }
+  details: { bot: Bot; connector: BotAccessConnector; workspaceId?: string }
 }
 
 // Fixed palette values, not theme tokens: the security surface keeps plugin themes from restyling them.
@@ -71,7 +80,7 @@ function AccessTile({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   )
 }
 
-/** "@neil · Slack (Stably)": who, which truncates, then where, which doesn't. */
+/** "@neil · Slack (Stably)": who, then where, wrapping so a long handle stays readable. */
 function AccessWho({
   grant,
   place
@@ -83,16 +92,9 @@ function AccessWho({
   // Without a handle, the full name, since the title shows only the first.
   const who = person ? (identity ?? (person !== firstName ? person : null)) : names.join(', ')
   return (
-    <p className="flex min-w-0 whitespace-nowrap">
-      {who ? (
-        <span className="min-w-0 truncate" title={who}>
-          {who}
-        </span>
-      ) : null}
-      <span className="max-w-full shrink-0 truncate">
-        {who ? ' · ' : null}
-        {place}
-      </span>
+    <p className="min-w-0 [overflow-wrap:anywhere]">
+      {who ? `${who} · ` : null}
+      {place}
     </p>
   )
 }
@@ -114,6 +116,16 @@ function connectorRow(
         text: t('bots.access.reachDiscord', BOT_ACCESS_COPY.reachDiscord, { name }),
         Icon: MessageSquare
       }
+    case 'telegram':
+      return {
+        text: t('bots.access.reachTelegram', BOT_ACCESS_COPY.reachTelegram, { name }),
+        Icon: MessageSquare
+      }
+    case 'lark':
+      return {
+        text: t('bots.access.reachLark', BOT_ACCESS_COPY.reachLark, { name }),
+        Icon: MessageSquare
+      }
     case 'github':
       return {
         text: t('bots.access.confirmGitHub', BOT_ACCESS_COPY.confirmGitHub),
@@ -127,10 +139,43 @@ function connectorRow(
   }
 }
 
+function hasExistingIndividualApprovers(grant: BotAccessConfirm, bot: Bot): boolean {
+  const { connector, workspaceId } = grant.details
+  const addingIds = new Set(grant.people.map((person) => person.id))
+  return bot.members.some(
+    (member) =>
+      botMemberSource(member) === connector &&
+      (workspaceId === undefined || member.workspaceId === workspaceId) &&
+      member.kind === undefined &&
+      !addingIds.has(member.id)
+  )
+}
+
+// Literal keys, so the protected-copy list keeps finding this dialog's sentences.
+function approvalWords(t: Translate, approval: BotAccessApproval): string {
+  switch (approval.id) {
+    case 'confirmApproveOne':
+      return t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
+        person: approval.person
+      })
+    case 'confirmApproveMany':
+      return t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany)
+    case 'confirmApproveOnlyOne':
+      return t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
+        person: approval.person
+      })
+    case 'confirmApproveOnlyInvited':
+      return t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited)
+    case 'confirmApproveOwnerOnly':
+      return t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly)
+  }
+}
+
 function rowWords(
   t: Translate,
   grant: BotAccessConfirm,
-  row: BotAccessConfirmRow
+  row: BotAccessConfirmRow,
+  existingIndividualApprovers: boolean
 ): { text: string; Icon: React.ElementType; warn?: true } {
   switch (row.kind) {
     case 'computer':
@@ -151,15 +196,8 @@ function rowWords(
         warn: true
       }
     case 'approves': {
-      const { firstName } = botAccessGrantFacts(grant)
-      return {
-        text: firstName
-          ? t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
-              person: firstName
-            })
-          : t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany),
-        Icon: ShieldAlert
-      }
+      const approval = botAccessApproval(grant.people, existingIndividualApprovers)
+      return { text: approvalWords(t, approval), Icon: ShieldAlert }
     }
     case 'google':
       return { text: t('bots.access.confirmGoogle', BOT_ACCESS_COPY.confirmGoogle), Icon: Mail }
@@ -168,50 +206,108 @@ function rowWords(
   }
 }
 
-/** One warning line, which describes the dialog, then what they reach, one line each. */
+function scopeWords(t: Translate, grant: BotAccessConfirm): string | null {
+  const scope = botAccessScope(grant.people)
+  const name = grant.botName
+  const names = scope?.names.join(', ') ?? ''
+  switch (scope?.id) {
+    case 'confirmGroupScopeOne':
+      return t('bots.access.confirmGroupScopeOne', BOT_ACCESS_COPY.confirmGroupScopeOne, {
+        groups: names,
+        name
+      })
+    case 'confirmGroupScopeMany':
+      return t('bots.access.confirmGroupScopeMany', BOT_ACCESS_COPY.confirmGroupScopeMany, {
+        groups: names,
+        name
+      })
+    case 'confirmRoleScope':
+      return t('bots.access.confirmRoleScope', BOT_ACCESS_COPY.confirmRoleScope, {
+        roles: names,
+        server: grant.workspace || grant.connector,
+        name
+      })
+    case undefined:
+      return null
+  }
+}
+
+function titleWords(grant: BotAccessConfirm): string {
+  const { firstName, count } = botAccessGrantFacts(grant)
+  const name = grant.botName
+  switch (botAccessTitleId(grant.people)) {
+    case 'titleOne':
+      // A person's first name; the full one is in the line under it.
+      return translate('bots.access.titleOne', BOT_ACCESS_COPY.titleOne, {
+        person: firstName,
+        name
+      })
+    case 'titleManyGroups':
+      return translate('bots.access.titleManyGroups', BOT_ACCESS_COPY.titleManyGroups, {
+        count,
+        name
+      })
+    case 'titleManyRoles':
+      return translate('bots.access.titleManyRoles', BOT_ACCESS_COPY.titleManyRoles, {
+        count,
+        name
+      })
+    case 'titleMixed':
+      return translate('bots.access.titleMixed', BOT_ACCESS_COPY.titleMixed, { name })
+    case 'titleMany':
+      return translate('bots.access.titleMany', BOT_ACCESS_COPY.titleMany, { count, name })
+  }
+}
+
+/** One warning line, which describes the dialog, then what they reach, one row each. */
 function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   const t = useTranslate()
-  const place = useBotAccessPlace(grant.details.bot.hostId)
+  const asked = grant.details.bot
+  const bot = useHostBots(asked.hostId).find((candidate) => candidate.id === asked.id) ?? asked
+  const existingIndividualApprovers =
+    hasExistingIndividualApprovers(grant, bot) || botSharedApproves(bot, grant.details.connector)
+  const place = useBotAccessPlace(asked.hostId)
   const { tone, rows } = useAccessConfirm(grant)
-  const roles = grant.people.filter((p) => p.role).map((p) => p.name)
-  const roleWarning =
-    roles.length > 0
-      ? t('bots.access.confirmRoleWarning', BOT_ACCESS_COPY.confirmRoleWarning, {
-          roles: roles.join(', '),
-          server: grant.workspace || grant.connector,
-          name: grant.botName
-        })
-      : null
+  const scopeNote = scopeWords(t, grant)
   return (
     <div className="mt-0.5 min-w-0">
       {/* The description keeps its own type; the tone and weight sit on the line inside it. */}
       <DialogDescription asChild>
-        <p className="flex items-center gap-2">
-          <ShieldAlert className={cn('size-4 shrink-0', TONE[tone].icon)} aria-hidden />
-          <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE[tone].ink)}>
+        <p className="flex items-start gap-2.5">
+          <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', TONE[tone].icon)} aria-hidden />
+          <span
+            className={cn(
+              'min-w-0 text-sm leading-5 font-medium [overflow-wrap:anywhere]',
+              TONE[tone].ink
+            )}
+          >
             {t('bots.access.confirmWarning', BOT_ACCESS_COPY.confirmWarning, place)}
           </span>
         </p>
       </DialogDescription>
-      {roleWarning ? (
-        <p className={cn('mt-2 text-xs leading-5', TONE[tone].ink)}>{roleWarning}</p>
-      ) : null}
       <ul className="mt-2.5 flex flex-col gap-2 text-sm leading-5">
         {rows.map((row) => {
-          const { text, Icon, warn } = rowWords(t, grant, row)
+          const { text, Icon, warn } = rowWords(t, grant, row, existingIndividualApprovers)
           return (
-            <li key={row.kind} className="flex min-w-0 items-center gap-2.5">
+            <li key={row.kind} className="flex min-w-0 items-start gap-2.5">
               <Icon
-                className={cn('size-4 shrink-0', warn ? TONE.high.icon : 'text-muted-foreground')}
+                className={cn(
+                  'mt-0.5 size-4 shrink-0',
+                  warn ? TONE.high.icon : 'text-muted-foreground'
+                )}
                 aria-hidden
               />
-              <span className="min-w-0 truncate" title={text}>
-                {text}
-              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
             </li>
           )
         })}
       </ul>
+      {scopeNote ? (
+        <p className="mt-3 flex items-start gap-2.5 border-t border-border pt-2.5 text-[13px] leading-[18px] text-muted-foreground">
+          <Users className="mt-px size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{scopeNote}</span>
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -234,7 +330,6 @@ export function useConfirmBotAccess(): (
   const confirm = useConfirmationDialog()
   return useCallback(
     (grant, onReject) => {
-      const { firstName, count } = botAccessGrantFacts(grant)
       const opened = nextConfirmKey()
       const place = grant.workspace
         ? translate('bots.access.place', BOT_ACCESS_COPY.place, {
@@ -244,16 +339,7 @@ export function useConfirmBotAccess(): (
         : grant.connector
       return confirm({
         surface: 'security',
-        // The first name, so a long name can't wrap the title; the full one is in the line under it.
-        title: firstName
-          ? translate('bots.access.titleOne', BOT_ACCESS_COPY.titleOne, {
-              person: firstName,
-              name: grant.botName
-            })
-          : translate('bots.access.titleMany', BOT_ACCESS_COPY.titleMany, {
-              count,
-              name: grant.botName
-            }),
+        title: titleWords(grant),
         media: <AccessTile key={opened} grant={grant} />,
         subtitle: <AccessWho grant={grant} place={place} />,
         details: <AccessFacts key={opened} grant={grant} />,

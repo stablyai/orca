@@ -3,6 +3,7 @@ import { runProcess } from '@orca/process-host'
 import {
   AntigravityKeychainAccessError,
   readAntigravityMacOSCredentialPresence,
+  readAntigravityMacOSCredentialPresenceDetail,
   readAntigravityMacOSCredentialRevision,
   writeAntigravityMacOSCredential
 } from './native-macos-credentials'
@@ -69,11 +70,14 @@ it('reports a refused or unanswered keychain write as keychain access, and other
   expect(other).not.toBeInstanceOf(AntigravityKeychainAccessError)
 })
 
-it('reports a locked macOS keychain as locked even when the item attribute lookup succeeds', async () => {
+it('reports a locked macOS keychain as locked even when the item attribute lookup succeeds, and a slow check as timeout', async () => {
   // Locked keychain: find-generic-password without -w still exits 0, so lock status must be checked.
   answer({ code: 0, stdout: attributes('20261127235448') })
   answer({ code: 0, stdout: 'locked\n' })
-  expect(await readAntigravityMacOSCredentialPresence()).toBe('locked')
+  expect(await readAntigravityMacOSCredentialPresenceDetail()).toEqual({
+    presence: 'locked',
+    modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
+  })
 
   // Unlocked keychain: reports present and inspects the exact keychain returned by security(1).
   answer({ code: 0, stdout: attributes('20261127235448') })
@@ -83,6 +87,13 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
     program: '/usr/bin/osascript',
     args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
   })
+
+  // A lock check that didn't answer says nothing about the lock, so a later one may pass.
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('timeout')
+  answer({ code: null, timedOut: true })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('timeout')
 
   // Missing item: exits early as absent without calling osascript.
   vi.mocked(runProcess).mockClear()

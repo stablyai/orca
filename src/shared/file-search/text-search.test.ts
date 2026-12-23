@@ -18,6 +18,13 @@ describe('buildRgArgs', () => {
     expect(includeIndex).toBeGreaterThan(-1)
     expect(vcsExcludeIndex).toBeGreaterThan(includeIndex)
   })
+
+  it('anchors a ./ exclude at the search root, where rg would match nothing for ./dist', () => {
+    const globs = buildRgArgs('needle', '.', { excludePattern: './dist, out' }).filter((arg) =>
+      arg.startsWith('!')
+    )
+    expect(globs).toEqual(['!/dist', '!out', '!{.git,.jj}'])
+  })
 })
 
 describe('toRgIncludeGlobs', () => {
@@ -30,7 +37,10 @@ describe('toRgIncludeGlobs', () => {
     ['/,src/', ['**/src/**']],
     ['/,!*.md', ['!*']],
     ['!*.md', ['!*.md']],
-    ['#notes/a/', ['\\#notes/a/**']]
+    ['#notes/a/', ['\\#notes/a/**']],
+    ['./src', ['/src', '/src/**']],
+    ['./src/', ['/src/**']],
+    ['./*.ts,!./gen', ['/*.ts', '/*.ts/**', '!/gen']]
   ])('expands the include %s to %j', (includePattern, globs) => {
     expect(toRgIncludeGlobs(includePattern)).toEqual(globs)
   })

@@ -8,6 +8,11 @@ import {
   type FileDiffMetadata
 } from '@pierre/diffs'
 import type { Theme } from '@pierre/highlights/core'
+import {
+  ensurePierreHighlightsLoaded,
+  isPierreHighlightsReady,
+  subscribePierreHighlightsReady
+} from '@/lib/syntax-highlighting/pierre-highlights-loader'
 
 const LIGHT_THEME = 'orca-chat-light-plus'
 const DARK_THEME = 'orca-chat-dark-plus'
@@ -133,6 +138,11 @@ export function useNativeChatDiffHighlighterFailed(): boolean {
   )
 }
 
+/** Diffs tokenize only after Orca's highlighter loads, in the page or in the pool, whose workers also fill the page's shared highlighter. */
+export function useNativeChatDiffHighlighterReady(): boolean {
+  return useSyncExternalStore(subscribePierreHighlightsReady, isPierreHighlightsReady)
+}
+
 /** Loads the highlighter, themes and this file's grammar before its card opens, so rows draw on the opening frame. */
 export function warmNativeChatDiffHighlighter(path: string): void {
   const language = getFiletypeFromFileName(path)
@@ -140,16 +150,21 @@ export function warmNativeChatDiffHighlighter(path: string): void {
     return
   }
   warmed.add(language)
-  preloadHighlighter({
-    themes: [LIGHT_THEME, DARK_THEME],
-    langs: [language],
-    preferredHighlighter: NATIVE_CHAT_DIFF_RENDER_OPTIONS.preferredHighlighter
-  }).then(
-    () => setHighlighterFailed(false),
-    () => {
-      // The next open tries again.
-      warmed.delete(language)
-      setHighlighterFailed(true)
-    }
-  )
+  // In-page diffs share Orca's highlighter module, so it must be initialized before they tokenize.
+  ensurePierreHighlightsLoaded()
+    .then(() =>
+      preloadHighlighter({
+        themes: [LIGHT_THEME, DARK_THEME],
+        langs: [language],
+        preferredHighlighter: NATIVE_CHAT_DIFF_RENDER_OPTIONS.preferredHighlighter
+      })
+    )
+    .then(
+      () => setHighlighterFailed(false),
+      () => {
+        // The next open tries again.
+        warmed.delete(language)
+        setHighlighterFailed(true)
+      }
+    )
 }

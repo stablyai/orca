@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword, uniqueKeywords } from '../search/settings-search-keywords'
+import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 type StaticKeybindingActionId = Exclude<
   KeybindingActionId,
@@ -115,6 +116,11 @@ const STATIC_TITLE_COPY = {
   'editor.copyContext': () => translate('keybindings.title.258e7f75ec', 'Copy context'),
   'editor.previousChange': () => translate('keybindings.title.324e886c0f', 'Go to previous change'),
   'editor.nextChange': () => translate('keybindings.title.7055c70bdb', 'Go to next change'),
+  'editor.navigateBack': () => translate('keybindings.title.editorNavigateBack', 'Navigate back'),
+  'editor.navigateForward': () =>
+    translate('keybindings.title.editorNavigateForward', 'Navigate forward'),
+  'editor.goToSymbolInWorkspace': () =>
+    translate('keybindings.title.editorGoToSymbolInWorkspace', 'Go to symbol in workspace'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
   'sourceControl.sendReviewNotes': () =>
     translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
@@ -244,6 +250,7 @@ export function localizeKeybindingDefinition(
       ...definition.searchKeywords,
       definition.title,
       definition.group,
+      ...(definition.group === 'Bots' ? botsSearchKeywords() : []),
       ...(FORMER_TITLE_KEYWORDS_BY_ID.get(definition.id)?.() ?? [])
     ])
   }
