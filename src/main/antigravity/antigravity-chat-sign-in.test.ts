@@ -317,8 +317,14 @@ it('answers a sign-in still saving its account as verifying, however long the sa
     const answer = await saving
     expect(answer.flow?.phase).toBe('verifying')
 
+    // A client that holds that answer and asks again is held while the save runs, not answered at once.
+    const finished = waitAntigravityChatSignIn(owner, flowId, answer.revision)
+    const answered = vi.fn()
+    void finished.then(answered)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(answered).not.toHaveBeenCalled()
     saved.resolve()
-    const done = await waitAntigravityChatSignIn(owner, flowId, answer.revision)
+    const done = await finished
     expect(done.flow?.phase).toBe('signedIn')
     // Clients drop an answer whose revision they already hold.
     expect(done.revision).toBeGreaterThan(answer.revision)

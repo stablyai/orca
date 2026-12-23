@@ -174,8 +174,6 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       await host.afterFailedSignIn?.()
     }
     active = null
-    // Waits read an ended flow as verifying until its run lets go, so letting go is a change too.
-    antigravityChatSignIn.set(antigravityChatSignIn.get().value)
   }
 }
 
