@@ -14,7 +14,8 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
-import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import type { MobileBotGroupSession } from './MobileBotGroupReader'
 
 export function MobileBotGroupPost({
   message,
@@ -60,13 +61,13 @@ export function MobileBotGroupPost({
   return (
     <View>
       {message.detached ? null : ownerMessage ? (
-        <>
+        <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
-        </>
+        </View>
       ) : message.fromItems && message.turns.length === 1 ? null : (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
@@ -84,8 +85,8 @@ export function MobileBotGroupPost({
           folderId={botFolderById.get(turn.botId)}
           session={sessions.get(turn.sessionId)}
           fontScale={fontScale}
-          onStop={() => onStop(turn.botId)}
-          onReply={() => onReply(turn.botId)}
+          onStop={onStop}
+          onReply={onReply}
         />
       ))}
       {message.remoteAsks?.map((ask) => (
@@ -96,9 +97,10 @@ export function MobileBotGroupPost({
 }
 
 const stylesSheet = themedStyleSheet(() => ({
+  owner: { paddingTop: spacing.lg },
   ownerTime: {
     alignSelf: 'flex-end',
     paddingHorizontal: spacing.lg,
-    marginTop: -spacing.xs
+    marginTop: spacing.md
   }
 }))
