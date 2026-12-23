@@ -13,6 +13,7 @@ import {
 import {
   flushCrossSiteFrameWheelIfNeeded,
   invalidateWheelRouteCache,
+  guardWheelViewport,
   resolveCachedWheelRoute,
   type PointerRoute
 } from './cross-site-frame-wheel-flush'
@@ -301,6 +302,7 @@ export async function sendOffscreenPagePointerInput(
       (type === 'mousePressed' && isChordPress(params)))
       ? pressed
       : null
+  const currentSend = guardWheelViewport(webContents, send, type === 'mouseWheel')
   let route = captured
     ? await remapCapturedRoute(webContents, send, captured)
     : type === 'mouseWheel'
@@ -310,7 +312,7 @@ export async function sendOffscreenPagePointerInput(
       : await resolvePointerRoute(webContents, send, point, { pressing: type === 'mousePressed' })
   let result: unknown
   try {
-    result = await sendToRoute(webContents, send, route, params, point)
+    result = await sendToRoute(webContents, currentSend, route, params, point)
   } catch (error) {
     if (!isSessionGone(error)) {
       throw error
@@ -330,7 +332,7 @@ export async function sendOffscreenPagePointerInput(
           await reattachRoute(webContents, send, captured)
         )
       : await resolvePointerRoute(webContents, send, point, { pressing: type === 'mousePressed' })
-    result = await sendToRoute(webContents, send, route, params, point)
+    result = await sendToRoute(webContents, currentSend, route, params, point)
   }
   // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
   if (type === 'mouseReleased' && !isButtonHeld(params)) {

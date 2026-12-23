@@ -119,6 +119,13 @@ const LAUNCHERS = new Set([
   'systemd-run',
   'numactl',
   'strace',
+  'bwrap',
+  'caffeinate',
+  'dbus-run-session',
+  'doas',
+  'pkexec',
+  'runuser',
+  'setpriv',
   'npx',
   'pnpx',
   'pnx',
@@ -126,15 +133,10 @@ const LAUNCHERS = new Set([
   'wsl',
   'wsl.exe'
 ])
-const WSL_VALUE_FLAGS = new Set([
-  '-d',
-  '--distribution',
-  '--distribution-id',
-  '-u',
-  '--user',
-  '--cd',
-  '--shell-type'
-])
+const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split(' '))
+const WSL_VALUE_FLAGS = valueFlags(
+  '-d --distribution --distribution-id -u --user --cd --shell-type'
+)
 // Package runners launch the package named by their subcommand: `pnpm exec claude` runs claude.
 const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
   ['npm', new Set(['exec', 'x'])],
@@ -147,7 +149,6 @@ const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
 // npx, bunx and yarn dlx also take `-p`, which npm itself reads as `--parseable`.
 const LONG_PACKAGE_FLAGS = new Set(['--package'])
 const PACKAGE_FLAGS = new Set(['--package', '-p'])
-const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split(' '))
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
@@ -159,33 +160,14 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['ionice', new Set(['-c', '--class', '-n', '--classdata'])],
   [
     'chrt',
-    new Set([
-      '-T',
-      '--sched-runtime',
-      '-P',
-      '--sched-period',
-      '-D',
-      '--sched-deadline',
-      '-U',
-      '--clamp-min',
-      '-X',
-      '--clamp-max'
-    ])
+    valueFlags(
+      '-T --sched-runtime -P --sched-period -D --sched-deadline -U --clamp-min -X --clamp-max'
+    )
   ],
   ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
   [
     'flock',
-    new Set([
-      '-w',
-      '--timeout',
-      '--wait',
-      '-E',
-      '--conflict-exit-code',
-      '-c',
-      '--command',
-      '--start',
-      '--length'
-    ])
+    valueFlags('-w --timeout --wait -E --conflict-exit-code -c --command --start --length')
   ],
   [
     'unshare',
@@ -196,6 +178,22 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
     )
   ],
   ['chroot', valueFlags('--userspec --groups -u -g -G')],
+  ['caffeinate', valueFlags('-t -w')],
+  ['dbus-run-session', valueFlags('--config-file --dbus-daemon')],
+  ['doas', valueFlags('-a -u')],
+  ['pkexec', valueFlags('-u --user')],
+  [
+    'runuser',
+    valueFlags('-g --group -G --supp-group -u --user -s --shell -w --whitelist-environment')
+  ],
+  [
+    'setpriv',
+    valueFlags(
+      '--ambient-caps --inh-caps --bounding-set --ruid --euid --rgid --egid --reuid --regid ' +
+        '--groups --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile ' +
+        '--landlock-access --landlock-rule --seccomp-filter'
+    )
+  ],
   [
     'systemd-run',
     valueFlags(
@@ -223,6 +221,16 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
         '--verbose --raw --signals --status --read --write --fault --inject --kvm --decode-pids'
     )
   ],
+  [
+    'bwrap',
+    valueFlags(
+      '--args --argv0 --userns --userns2 --pidns --uid --gid --hostname --chdir --unsetenv ' +
+        '--lock-file --sync-fd --remount-ro --exec-label --file-label --proc --dev --tmpfs ' +
+        '--mqueue --dir --seccomp --add-seccomp-fd --block-fd --userns-block-fd --info-fd ' +
+        '--json-status-fd --cap-add --cap-drop --perms --size --overlay-src --tmp-overlay ' +
+        '--ro-overlay --umask'
+    )
+  ],
   ['wsl', WSL_VALUE_FLAGS],
   ['wsl.exe', WSL_VALUE_FLAGS],
   ['npm', LONG_PACKAGE_FLAGS],
@@ -235,6 +243,22 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['bun', PACKAGE_FLAGS],
   ['yarn', PACKAGE_FLAGS]
 ])
+const flagWordCounts = (flags: string, count: number): [string, number][] =>
+  flags.split(' ').map((flag) => [flag, count])
+// `bwrap --ro-bind SRC DEST` takes two words and `--overlay RWSRC WORKDIR DEST` three; skip them all.
+const LAUNCHER_MULTI_VALUE_FLAGS = new Map<string, ReadonlyMap<string, number>>([
+  [
+    'bwrap',
+    new Map([
+      ...flagWordCounts(
+        '--setenv --bind --bind-try --dev-bind --dev-bind-try --ro-bind --ro-bind-try ' +
+          '--bind-fd --ro-bind-fd --file --bind-data --ro-bind-data --symlink --chmod',
+        2
+      ),
+      ['--overlay', 3]
+    ])
+  ]
+])
 // `timeout`, `taskset`, `flock` and `chroot` take a duration, CPU mask, lock file or root before the command.
 const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
   ['timeout', 1],
@@ -246,7 +270,7 @@ const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
 const CHRT_PRIORITY = /^\d+$/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
-export function commandProgramIndex(words: readonly string[]): number {
+export function commandProgramIndex(words: readonly string[], nativeOnly = false): number {
   let launcher = ''
   let launcherIndex = -1
   let launcherValuesLeft = 0
@@ -258,9 +282,9 @@ export function commandProgramIndex(words: readonly string[]): number {
       continue
     }
     if (launcher && word.startsWith('-')) {
-      if (LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)) {
-        index += 1
-      }
+      index += LAUNCHER_VALUE_FLAGS.get(launcher)?.has(word)
+        ? 1
+        : (LAUNCHER_MULTI_VALUE_FLAGS.get(launcher)?.get(word) ?? 0)
       continue
     }
     if (launcherValuesLeft > 0) {
@@ -280,6 +304,9 @@ export function commandProgramIndex(words: readonly string[]): number {
       index += 1
     } else if (!LAUNCHERS.has(name)) {
       return index
+    }
+    if (nativeOnly && (name === 'wsl' || name === 'wsl.exe')) {
+      return -1
     }
     launcher = name
     launcherIndex = index

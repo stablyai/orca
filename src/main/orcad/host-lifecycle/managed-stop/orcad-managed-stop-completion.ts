@@ -19,7 +19,10 @@ import {
   hasErrorCode,
   inspectProcessSignal
 } from '../../../daemon/endpoint/identity/daemon-process-inspection'
-import { persistOrcadCompletedStopReceipt } from './orcad-completed-stop-receipt'
+import {
+  persistOrcadCompletedStopReceipt,
+  pollOrcadStopDecision
+} from './orcad-completed-stop-receipt'
 import { readOrcadManagedStopDecision } from './orcad-managed-stop-decision'
 import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
 import {
@@ -124,7 +127,8 @@ export async function completeOrcadManagedStop(
     throw new Error('orcad_managed_stop_request_permissions_unconfirmed')
   }
   // A cancel between the first check and write had no request file to remove.
-  if (readOrcadManagedStopDecision(request) === 'canceled') {
+  let decision = readOrcadManagedStopDecision(request)
+  if (decision === 'canceled') {
     withdrawOrcadManagedStopRequest(request)
     return 'live'
   }
@@ -133,6 +137,11 @@ export async function completeOrcadManagedStop(
     verdict = await observeInstance(request.instance, recorded, options)
     if (verdict !== 'live') {
       return verdict === 'exited' ? completed() : verdict
+    }
+    // A refused stop leaves the server alive. Let the desktop reopen sends immediately.
+    decision ??= await pollOrcadStopDecision(request)
+    if (decision === 'canceled') {
+      return 'live'
     }
   }
   return 'live'

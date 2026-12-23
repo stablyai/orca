@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
+import { acpProcessEnvironment } from '../acp/launch/acp-launch-invocation'
+import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
 
 const unused = (): never => {
   throw new Error('unused')
@@ -116,5 +118,21 @@ describe('Hermes chat account home', () => {
       }
       expect(warn).toHaveBeenCalledTimes(1)
     }
+  })
+
+  it('strips per-chat scratch variables from the spawned Hermes process environment', () => {
+    const processEnv = acpProcessEnvironment({
+      spec: HERMES_LAUNCH_SPEC,
+      env: {
+        HERMES_HOME: root,
+        ORCA_CHAT_SCRATCH_DIR: '/orca-data/chat-scratch/abc',
+        ORCA_CHAT_VISUALS_DIR: '/orca-data/native-chat-visuals/abc'
+      },
+      envToDelete: []
+    })
+    expect(processEnv.env.ORCA_CHAT_SCRATCH_DIR).toBeUndefined()
+    expect(processEnv.env.ORCA_CHAT_VISUALS_DIR).toBeUndefined()
+    expect(processEnv.envToDelete).toContain('ORCA_CHAT_SCRATCH_DIR')
+    expect(processEnv.envToDelete).toContain('ORCA_CHAT_VISUALS_DIR')
   })
 })

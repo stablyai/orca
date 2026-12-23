@@ -5,7 +5,7 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-statu
 import { structuredAgentSessionAgentStatus } from '../../../../shared/agent-session/view/structured-agent-session-agent-status'
 import { structuredStatusChildrenEqual } from './structured-agent-session-status-child-work'
 import { agentSessionForkNamingEqual } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
-import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { stagedTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
@@ -22,6 +22,7 @@ export function structuredStatusSummariesEqual(
     a.usageLimitContinue?.limitedAccountMethod === b.usageLimitContinue?.limitedAccountMethod &&
     a.agent === b.agent &&
     a.status === b.status &&
+    a.commandOnly === b.commandOnly &&
     a.hostExecutionOwned === b.hostExecutionOwned &&
     a.hostExecutionPhase === b.hostExecutionPhase &&
     a.restartResume?.phase === b.restartResume?.phase &&
@@ -35,6 +36,7 @@ export function structuredStatusSummariesEqual(
     a.latestPrompt === b.latestPrompt &&
     a.model === b.model &&
     a.fallbackModel === b.fallbackModel &&
+    a.steering === b.steering &&
     a.permissionMode === b.permissionMode &&
     a.launchPermissionMode === b.launchPermissionMode &&
     a.runningPermissionMode === b.runningPermissionMode &&
@@ -45,10 +47,11 @@ export function structuredStatusSummariesEqual(
     a.fastMode === b.fastMode &&
     a.serviceTier === b.serviceTier &&
     a.interactionMode === b.interactionMode &&
-    structuredTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
+    stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     a.toolName === b.toolName &&
     a.toolInput === b.toolInput &&
     a.lastAssistantMessage === b.lastAssistantMessage &&
+    botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&
     a.launchDirectory === b.launchDirectory &&
     a.hostProgram === b.hostProgram &&
     a.ownLogin === b.ownLogin &&
@@ -60,6 +63,8 @@ export function structuredStatusSummariesEqual(
     a.namingError?.failedAt === b.namingError?.failedAt &&
     a.turnOutcome === b.turnOutcome &&
     a.stopping === b.stopping &&
+    a.compacting === b.compacting &&
+    a.replyItemEvents?.join() === b.replyItemEvents?.join() &&
     a.awaitsAnswer === b.awaitsAnswer &&
     a.awaitsQuestion?.itemId === b.awaitsQuestion?.itemId &&
     a.awaitsQuestion?.text === b.awaitsQuestion?.text &&
@@ -98,9 +103,22 @@ export function permissionReportOnly(
       {
         ...previous,
         runtimePermission: summary.runtimePermission,
-        usageLimitSwitch: summary.usageLimitSwitch
+        usageLimitSwitch: summary.usageLimitSwitch,
+        steering: summary.steering
       },
       summary
     )
   )
+}
+
+function botLatestRequestsEqual(
+  a: AgentSessionStatusSummary['botLatestRequest'],
+  b: AgentSessionStatusSummary['botLatestRequest']
+): boolean {
+  if (!a || !b) {
+    return a === b
+  }
+  return a.from === 'automation'
+    ? b.from === 'automation' && a.name === b.name
+    : b.from === 'person' && a.text === b.text && a.name === b.name
 }

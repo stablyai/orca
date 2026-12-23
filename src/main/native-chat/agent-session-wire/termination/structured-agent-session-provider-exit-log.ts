@@ -33,6 +33,7 @@ export function logProviderChildExit(
     ...(close
       ? { closeCause: close.cause, closeReason: close.reason && redactString(close.reason) }
       : {}),
+    ...(close?.evictedBy ? { evictedBy: close.evictedBy } : {}),
     ...(close?.quit ? { quit: true } : {}),
     ...(end.failure ? { failure: end.failure.kind } : {})
   }

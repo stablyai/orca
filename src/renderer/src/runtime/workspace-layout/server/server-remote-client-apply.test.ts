@@ -36,6 +36,7 @@ import {
 } from '@/components/terminal-pane/pty-connection/spawn/main-starts-pane'
 import { useAppStore } from '@/store/index'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import * as layoutApplySend from '../commands/layout-apply-send'
 import {
   recordPaneSleepThroughLayoutOwner,
@@ -735,5 +736,73 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
       _resetLayoutFramePositionForTests()
       vi.useRealTimers()
     }
+  })
+
+  it('translates moveTabs indices and anchors skipping desktop-only tabs in the drawn group', () => {
+    registerRoute(ENV, {
+      [WS_A]: {
+        tabMap: {
+          [WEB_TAB_1]: HOST_TAB_1,
+          [WEB_TAB_2]: HOST_TAB_2
+        }
+      }
+    })
+    const drawn = {
+      groupsByWorktree: {
+        [WS_A]: [
+          {
+            id: 'group-1',
+            worktreeId: WS_A,
+            activeTabId: WEB_TAB_1,
+            tabOrder: ['local-only-browser', WEB_TAB_1, WEB_TAB_2]
+          }
+        ]
+      },
+      unifiedTabsByWorktree: {
+        [WS_A]: [
+          makeUnifiedTab({
+            id: 'local-only-browser',
+            groupId: 'group-1',
+            worktreeId: WS_A,
+            contentType: 'browser'
+          }),
+          makeUnifiedTab({
+            id: WEB_TAB_1,
+            groupId: 'group-1',
+            worktreeId: WS_A,
+            contentType: 'terminal'
+          }),
+          makeUnifiedTab({
+            id: WEB_TAB_2,
+            groupId: 'group-1',
+            worktreeId: WS_A,
+            contentType: 'terminal'
+          })
+        ]
+      }
+    }
+    // Move WEB_TAB_2 right after the desktop-only tab (desktop index 1 -> server index 0, anchor null),
+    // then WEB_TAB_1 after WEB_TAB_2 (desktop index 2 -> server index 1, anchor HOST_TAB_2).
+    const moved = serverLayoutApplyFor(
+      ENV,
+      WS_A,
+      {
+        type: 'moveTabs',
+        toGroupId: 'group-1',
+        moves: [
+          { tabId: WEB_TAB_2, index: 1, afterTabId: 'local-only-browser' },
+          { tabId: WEB_TAB_1, index: 2, afterTabId: WEB_TAB_2 }
+        ]
+      },
+      drawn
+    )
+    expect(moved?.command).toEqual({
+      type: 'moveTabs',
+      toGroupId: 'group-1',
+      moves: [
+        { tabId: HOST_TAB_2, index: 0, afterTabId: null },
+        { tabId: HOST_TAB_1, index: 1, afterTabId: HOST_TAB_2 }
+      ]
+    })
   })
 })
