@@ -72,6 +72,9 @@ describe("a project move's pause of a crashed chat", () => {
     await expect(sleep(current, true)).resolves.toEqual(refused('chat_released_this_run'))
 
     await nextAppRun(current, 'run-3')
+    const { workspaceId } = current.store.getConversation(SESSION)!.location
+    await current.host.conversation(SESSION)
+    await expect(current.host.sleepWorkspace.moveBlockingChats([workspaceId])).resolves.toEqual([])
     await expect(sleep(current, true)).resolves.toEqual({
       stoppedSessionIds: [SESSION],
       unprovenSessionIds: [SESSION]

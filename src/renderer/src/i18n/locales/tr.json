@@ -30132,6 +30132,10 @@
       "done": "Bitti"
     },
     "blocker": {
+      "chatWorking": "Bir sohbet çalışıyor veya yanıt bekliyor",
+      "chatWorkingNamed": "Çalışan veya yanıt bekleyen sohbetler: {{names}}",
+      "chatUnverifiable": "Orca şu anda bir sohbeti kontrol edemiyor",
+      "chatUnverifiableNamed": "Orca şu anda bu sohbetleri kontrol edemiyor: {{names}}",
       "agentWorkingOne": "Bir ajan çalışıyor veya yanıt bekliyor",
       "agentWorkingMany": "{{n}} ajan çalışıyor veya yanıt bekliyor",
       "processRunningOne": "Bir terminalde program çalışıyor",
@@ -30148,6 +30152,7 @@
       "scrollbackTooLargeMany": "{{n}} terminalin çıktı geçmişi taşınamayacak kadar büyük"
     },
     "blockerHint": {
+      "chatWorking": "Bitmesini bekleyin veya sohbette durdurun, ardından yeniden kontrol edin.",
       "agentWorking": "Bitmesini bekleyin veya ajanı terminalinde durdurun, ardından yeniden kontrol edin.",
       "processRunning": "Programı (örneğin bir geliştirme sunucusunu veya düzenleyiciyi) durdurun, ardından yeniden kontrol edin.",
       "agentNotResumable": "Ajandan kendi terminalinde çıkın, ardından yeniden kontrol edin.",
@@ -30171,6 +30176,8 @@
       "title": "Taşımayı tamamlamak için yeniden yükleyin"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca bu sohbeti açamadı. Yenilemek için tekrar kontrol edin.",
+      "showChat": "Sohbeti göster",
       "showTerminal": "Terminali göster",
       "moveAgain": "Yeniden taşı",
       "move": "Taşı",
@@ -35571,6 +35578,7 @@
     "warning": "Yalnızca ajanlar ve terminaller için. Kaynak denetimi, worktree'ler ve branch'ler Windows girişinde kalır. Windows'ta yapılan düzenlemeler yenilemede görünür. Büyük klasörlerde arama ve hızlı açma yavaş olabilir veya zaman aşımına uğrayabilir. Ajanların orada kendilerinin çalıştırdığı Git, yanlış satır sonu değişiklikleri bildirebilir ve yavaş olabilir."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Bu projedeki bazı sohbetler çalışıyor. Bitmelerini bekleyin veya durdurun, ardından yeniden deneyin.",
     "label": "Konum",
     "description": "Orca bu projeyi WSL üzerinden açıyor. Bunun yerine {{drivePath}} konumundan açın. Böylece Git bu konumda çok daha hızlı olan Windows üzerinde çalışır; terminaller ve ajanlar {{distro}} içinde kalır.",
     "convert": "{{drivePath}} konumundan aç",
