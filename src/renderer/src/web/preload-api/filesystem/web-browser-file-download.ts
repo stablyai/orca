@@ -14,7 +14,7 @@ type SaveFilePicker = (options: {
 
 type BrowserDownload =
   | { kind: 'stream'; name: string; writable: BrowserWritable }
-  | { kind: 'blob'; name: string; parts: Uint8Array<ArrayBuffer>[] }
+  | { kind: 'blob'; name: string; parts: Uint8Array<ArrayBuffer>[]; bufferedBytes: number }
 
 type WebDownloadMethods = Pick<
   NonNullable<PreloadApi['fs']>,
@@ -26,6 +26,8 @@ type WebDownloadMethods = Pick<
 >
 
 const BLOB_URL_LIFETIME_MS = 30_000
+// Without the save picker the whole file sits in tab memory until the browser takes it.
+export const BLOB_DOWNLOAD_MAX_BYTES = 512 * 1024 * 1024
 
 /** Hands bytes to the browser's own download manager under `name`. */
 export function triggerBrowserDownload(name: string, parts: BlobPart[]): void {
@@ -46,7 +48,7 @@ function hasSaveFilePicker(scope: object): scope is { showSaveFilePicker: SaveFi
 
 async function openBrowserDownload(name: string): Promise<BrowserDownload | null> {
   if (!hasSaveFilePicker(globalThis)) {
-    return { kind: 'blob', name, parts: [] }
+    return { kind: 'blob', name, parts: [], bufferedBytes: 0 }
   }
   let handle: Awaited<ReturnType<SaveFilePicker>>
   try {
@@ -56,7 +58,7 @@ async function openBrowserDownload(name: string): Promise<BrowserDownload | null
       return null
     }
     // The picker needs a recent user gesture, which a slow host round trip can outlive.
-    return { kind: 'blob', name, parts: [] }
+    return { kind: 'blob', name, parts: [], bufferedBytes: 0 }
   }
   // Once a destination is picked, failing to open it must surface rather than save elsewhere.
   return { kind: 'stream', name: handle.name, writable: await handle.createWritable() }
@@ -110,6 +112,13 @@ export function createWebDownloadMethods(): WebDownloadMethods {
       if (download.kind === 'stream') {
         await download.writable.write(bytes)
       } else {
+        download.bufferedBytes += bytes.byteLength
+        if (download.bufferedBytes > BLOB_DOWNLOAD_MAX_BYTES) {
+          downloads.delete(transferId)
+          throw new Error(
+            `'${download.name}' is too large to download without the browser's save dialog; use a Chromium-based browser`
+          )
+        }
         download.parts.push(bytes)
       }
       return { ok: true }

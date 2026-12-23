@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
-import { createWebDownloadMethods } from './web-browser-file-download'
+import { BLOB_DOWNLOAD_MAX_BYTES, createWebDownloadMethods } from './web-browser-file-download'
 
 function stubSavePicker(pickedName: string): {
   written: Uint8Array[]
@@ -94,5 +94,27 @@ describe('web download methods', () => {
     await expect(
       createWebDownloadMethods().startDownloadedFile({ suggestedName: 'report.pdf' })
     ).rejects.toThrow('read-only folder')
+  })
+
+  it('stops buffering a picker-less download once it outgrows tab memory', async () => {
+    const methods = createWebDownloadMethods()
+    const started = await methods.startDownloadedFile({ suggestedName: 'huge.bin' })
+    if (started.canceled) {
+      throw new Error('expected a started download')
+    }
+    const chunk = encodeBase64Bytes(new Uint8Array(BLOB_DOWNLOAD_MAX_BYTES / 4))
+    for (let i = 0; i < 4; i += 1) {
+      await methods.appendDownloadedFileChunk({
+        transferId: started.transferId,
+        contentBase64: chunk
+      })
+    }
+
+    await expect(
+      methods.appendDownloadedFileChunk({ transferId: started.transferId, contentBase64: 'AA==' })
+    ).rejects.toThrow('too large')
+    await expect(methods.finishDownloadedFile({ transferId: started.transferId })).rejects.toThrow(
+      'Download is no longer in progress'
+    )
   })
 })
