@@ -223,11 +223,19 @@ export async function addAntigravityAccount(ctx: HandlerContext): Promise<void> 
       done.error ?? (done.phase === 'cancelled' ? 'The sign-in was cancelled.' : 'Sign-in failed.')
     )
   }
-  printResult(
-    await ctx.client.call<AntigravityAccountState>('accounts.antigravityList', { runtime: 'host' }),
-    ctx.json,
-    formatAntigravityAccounts
-  )
+  // The host already saved the account; a list that can't be read doesn't undo the add.
+  const list = await ctx.client
+    .call<AntigravityAccountState>('accounts.antigravityList', { runtime: 'host' })
+    .catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error)
+      process.stderr.write(
+        `Antigravity account added, but the account list couldn't be read: ${reason}\nSee it with \`${cli} account list --agent antigravity\`.\n`
+      )
+      return null
+    })
+  if (list) {
+    printResult(list, ctx.json, formatAntigravityAccounts)
+  }
 }
 
 /** The Antigravity block for the full `orca account list`, or null on a host that cannot read it. */
