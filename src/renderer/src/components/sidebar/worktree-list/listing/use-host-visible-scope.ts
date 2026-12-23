@@ -9,11 +9,9 @@ import {
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getWorktreeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
+import { windowProjectContents } from './window-project-contents'
 import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
   canHidePoppedOut,
@@ -25,10 +23,7 @@ import {
   withoutPoppedOutProjectGroups,
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
-import {
-  withoutBotListedFolderWorkspaces,
-  withoutBotListedWorktrees
-} from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
@@ -104,12 +99,14 @@ export function useSidebarHostVisibleScope(args: {
     () =>
       withoutPoppedOutRepos(
         hostRepos,
-        () => ({
-          worktrees: withoutBotListedWorktrees(worktrees, botListedWorktreeIdentities),
-          worktreeHostIdOf: (worktree) =>
-            getWorktreeExecutionHostId(worktree, repoMap.get(worktree.repoId), defaultHostId),
-          creations: toPendingCreationRefs(pendingCreationKeys)
-        }),
+        () =>
+          windowProjectContents(
+            worktrees,
+            botListedWorktreeIdentities,
+            repoMap,
+            defaultHostId,
+            toPendingCreationRefs(pendingCreationKeys)
+          ),
         hidePoppedOutWorkspaces,
         ownershipIndex,
         defaultHostId,

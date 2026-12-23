@@ -20,15 +20,14 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
   getLocalExecutionHostLabel,
-  getSettingsFocusedExecutionHostId,
-  getWorktreeExecutionHostId
+  getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import {
   getIndexedAllWorktrees,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { withoutBotListedWorktrees } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import { windowProjectContents } from './window-project-contents'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
@@ -131,15 +130,14 @@ export function computeRenderedSidebarRows(
     !projectWindowScope && visibility
       ? withoutPoppedOutRepos(
           hostVisibleRepos,
-          () => ({
-            worktrees: withoutBotListedWorktrees(
+          () =>
+            windowProjectContents(
               getIndexedAllWorktrees(worktreesByRepo),
-              visibility.botListedWorktreeIdentities
+              visibility.botListedWorktreeIdentities,
+              repoMap,
+              defaultHostId,
+              pendingCreations
             ),
-            worktreeHostIdOf: (worktree) =>
-              getWorktreeExecutionHostId(worktree, repoMap.get(worktree.repoId), defaultHostId),
-            creations: pendingCreations
-          }),
           visibility.hidePoppedOutWorkspaces,
           visibility.windowOwnership,
           defaultHostId,
