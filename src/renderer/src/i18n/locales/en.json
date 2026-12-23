@@ -351,10 +351,13 @@
       "moveToWindow": "Move to Window",
       "showWindow": "Show Window",
       "mainWindow": "Main Window",
-      "moveBackToMainWindow": "Move Back to Main Window",
-      "moveCountBackToMainWindow": "Move {{count}} Back to Main Window",
+      "andMore_one": "and {{count}} more",
+      "andMore_other": "and {{count}} more",
+      "moveBackToMainWindow": "Move to Main Window",
+      "moveAllBackToMainWindow": "Move all {{count}} to Main Window",
+      "moveCountBackToMainWindow": "Move {{count}} to Main Window",
       "showHostWindow": "{{host}} (Show Window)",
-      "moveHostBackToMain": "{{host}} (Move Back to Main)",
+      "moveHostBackToMain": "{{host}} (Move to Main)",
       "floatingTerminal": "Floating Terminal",
       "busy": "Workspace is already moving between windows.",
       "archived": "Archived workspaces cannot be opened in a new window.",
@@ -1349,7 +1352,7 @@
         "textSize": "Text size",
         "textSizeDescription": "Applies to messages, activity and input. Adjust in chat with {{increase}} or {{decrease}}.",
         "codeTextSize": "Code text size",
-        "codeTextSizeDescription": "Code blocks, inline code, commands and tool output.",
+        "codeTextSizeDescription": "Code blocks, commands and tool output.",
         "lineHeight": "Line height",
         "lineHeightDescription": "Line spacing for message paragraphs and lists.",
         "lineHeightKeywordLineHeight": "line height",
@@ -1428,7 +1431,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR focused",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Preview",
+        "sampleTitle": "Fix checkout total",
+        "sampleAgentMessage": "Totals now include tax"
       },
       "warpThemes": {
         "couldNotReadFile": "Could not read file.",
@@ -2891,6 +2897,7 @@
         "restartIdle_other": "Restart {{count}} idle sessions"
       },
       "fileAgent": {
+        "terminalsWait": "Not in {{agent}} terminals until Orca can edit its MCP file",
         "title": "Let Orca edit {{agent}}’s MCP file?",
         "line": "Orca manages its servers in {{agent}}’s settings ({{file}}) and leaves your entries intact.",
         "allow": "Allow"
@@ -3578,7 +3585,7 @@
     "mainWindow": "Main Window",
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
     "moveTabToNewWindow": "Move Tab to New Window",
-    "moveBackToMainWindow": "Move Back to Main Window",
+    "moveBackToMainWindow": "Move to Main Window",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -13369,7 +13376,7 @@
             },
             "worktreeCardStyle": {
               "title": "Card style",
-              "description": "Choose how workspace cards look in the sidebar."
+              "description": "How workspace cards look."
             },
             "appRail": {
               "title": "App rail",
@@ -28921,8 +28928,12 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "{{count}} hidden by repository scope",
     "empty": {
-      "repoSelection": "GitHub returned items, but none match the repositories selected in Orca."
+      "unmatchedRepos_one": "{{count}} item is hidden because its repository isn't added to Orca or couldn't be matched to a GitHub remote.",
+      "unmatchedRepos_other": "{{count}} items are hidden because their repositories aren't added to Orca or couldn't be matched to a GitHub remote.",
+      "unselectedRepos_one": "{{count}} item is hidden because its repository isn't selected in Orca.",
+      "unselectedRepos_other": "{{count}} items are hidden because their repositories aren't selected in Orca."
     },
     "layout": {
       "board": "Board",
@@ -29635,7 +29646,7 @@
       "distroReplacedFoldersUnreadable": "Couldn't check which project folders are in {{distro}}, so nothing was moved. Try Move to host again.",
       "distroReplacedRegistryUnreadable": "Couldn't read Windows' list of WSL distros, so nothing was moved. Try Move to host again.",
       "distroReplacedMoveRunning": "A move to the {{distro}} host is already running. Try Move to host again when it finishes.",
-      "deferred": "Finishing your move to the {{distro}} host: some terminals are still busy.",
+      "deferred": "Finishing your move to the {{distro}} host: some terminals or chats are still busy.",
       "stuck": "An earlier move to the {{distro}} host hasn't finished settling.",
       "declined": "Moving is paused because you brought these projects back to this computer.",
       "stateLost": "Orca lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
@@ -34696,9 +34707,9 @@
       "notFound": "Bot is no longer available.",
       "failed": "Could not open bot in a new window.",
       "moveBackFailed": "Could not move bot back to main window.",
-      "moveBackToMainWindow": "Move back to main window",
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
-      "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+      "openCountInNewWindow_other": "Open {{count}} Bots in New Window",
+      "openItemsInNewWindow": "Open {{count}} in New Window"
     },
     "batchMenu": {
       "pauseDisabled": "Pause Bots",
@@ -35939,7 +35950,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Move back",
-      "moveBackToMain": "Move back to main window",
       "moveBackToProject": "Move back to project window",
       "moveBackToBot": "Move back to bot window"
     },
@@ -35956,6 +35966,14 @@
       "reparentedTitle": "{{name}} moved to {{window}} with its parent",
       "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
       "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
+    },
+    "dropHighlight": {
+      "dropHere": "Drop here",
+      "dropNamed": "Drop {{name}} here",
+      "dropBots": "Drop {{count}} bots here",
+      "dropWorkspaces": "Drop {{count}} workspaces here",
+      "dropItems": "Drop {{count}} items here",
+      "cannotDropHere": "Can't drop here"
     }
   },
   "ownership": {

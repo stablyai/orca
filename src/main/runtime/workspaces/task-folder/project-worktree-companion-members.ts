@@ -231,7 +231,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         continue
       }
 
-      await addTaskFolderGitMember({
+      const baseRef = await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
@@ -273,6 +273,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         relativePath: companion.segment,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
         branch: branchName,
+        ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
         branchCreatedByOrca: true

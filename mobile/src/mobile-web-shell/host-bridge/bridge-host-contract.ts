@@ -26,6 +26,7 @@ import type {
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
+import type { BridgeChatDismissZone } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
 import type { BridgeErrorCapture } from '../bridge/protocol/bridge-error-capture'
@@ -147,6 +148,8 @@ export type BridgeHostOptions = {
   ) => void
   /** Connector sources this document is actively waiting on (empty once no trip waits or document ends). */
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
+  /** Active chat composer bar bounds for native interactive keyboard dismissal, or null when inactive/document ends. */
+  onChatDismissZone?: (zone: BridgeChatDismissZone | null) => void
   /**
    * The page applied a one-shot route param and is asking for it to be erased (ruling 34), naming
    * the value it applied. The holder of that param compares before it clears: a tap that has moved
