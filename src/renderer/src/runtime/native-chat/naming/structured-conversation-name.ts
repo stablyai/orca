@@ -24,13 +24,15 @@ import {
   structuredChatForkSourceSavedName,
   structuredChatNameReadsSource
 } from './structured-chat-shown-name'
-import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import { resolvePreWorkChatTabPresentation } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import {
   readNativeChatComposerDraft,
   setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
 } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+
+export { resolvePreWorkChatTabPresentation }
 
 const noSubscription = (): (() => void) => () => {}
 
@@ -274,30 +276,6 @@ export function useStructuredChatTabPreWorkStagedAgent(
       ? null
       : (draftSelection?.agent ?? null)
   return hostState || effectiveDraft || null
-}
-
-/** Resolve a pre-work empty chat tab's icon agent and default label without touching renamed, started, or bot tabs. */
-export function resolvePreWorkChatTabPresentation(args: {
-  baseAgent: string | undefined
-  preWorkStagedAgent: string | null
-  tabLabel: string
-  conversationName: string | null
-  customLabel: string | null | undefined
-  userNamed: boolean
-  isBotChat: boolean
-}): { agent: string | undefined; label: string } {
-  if (args.isBotChat || !args.preWorkStagedAgent) {
-    return { agent: args.baseAgent, label: args.tabLabel }
-  }
-  const canRewriteLabel =
-    !args.conversationName &&
-    !args.customLabel &&
-    !args.userNamed &&
-    args.tabLabel === defaultAgentChatLabel(args.baseAgent)
-  return {
-    agent: args.preWorkStagedAgent,
-    label: canRewriteLabel ? defaultAgentChatLabel(args.preWorkStagedAgent) : args.tabLabel
-  }
 }
 
 /** Reactive pre-work icon agent and default label for an agent-session tab row. */

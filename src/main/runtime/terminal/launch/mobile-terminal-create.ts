@@ -61,12 +61,7 @@ export type OwnedMobileTerminalCreateOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-  startupFollowup?: {
-    agent: TuiAgent
-    prompt: string
-    beforePaste?: (ptyId: string) => Promise<string | undefined>
-    onSettled?: (accepted: boolean) => void
-  }
+  startupFollowup?: TerminalCreateOptions['startupFollowup']
   identity?: { tabId: string; leafId: string; sessionId?: string }
   createMutation?: { clientIdentity: string; id: string }
   launchAgent?: TuiAgent
@@ -90,6 +85,7 @@ export type OwnedMobileTerminalCreateOptions = {
   resumesSleepingRecord?: true
   reopensPane?: true
   historySeed?: PtyHistorySeed
+  manualStart?: Pick<TerminalCreateOptions, 'assertManualResume' | 'onPtySpawnCommitted'>
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
   onPtySpawnDispatched?: () => void
   /** The PTY this create produced, reported before publication can fail. */

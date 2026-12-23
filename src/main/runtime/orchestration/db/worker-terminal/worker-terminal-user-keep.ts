@@ -133,6 +133,10 @@ export function keptOpenStopRefusal(dispatchId: string): OrchestrationError {
   )
 }
 
+export function keptOpenReleaseRefusal(dispatchId: string): string {
+  return `The user chose Keep open for Dispatch ${dispatchId}, so it was not released. worker-release clears that only once Orca can confirm that the worker's process exited and its worktree was deleted.`
+}
+
 export function getWorkerAutoCloseState(
   this: OrchestrationDb,
   paneKey: string

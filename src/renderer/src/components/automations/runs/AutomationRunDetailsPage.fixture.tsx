@@ -128,6 +128,7 @@ function renderRunPage(runId: string, scenario: Scenario = {}) {
           workspaceRemoved
         })}
         workspaceActionLabel={actionLabel}
+        linkTarget={null}
         canRerun={canRerunAutomationRun({ automation, run })}
         isRerunPending={scenario.isRerunPending ?? false}
         onRerun={noop}

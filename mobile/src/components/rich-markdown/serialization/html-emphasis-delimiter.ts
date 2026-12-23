@@ -1,4 +1,5 @@
 import { isWordAt } from './markdown-emphasis-boundaries'
+import { bareUrlLinkEnd } from './markdown-inline-scanners'
 import {
   BARE_URL_LINK_ATTRIBUTE,
   SOURCE_BREAK_ATTRIBUTE,
@@ -74,6 +75,15 @@ export function isBareUrl(node: Element): boolean {
     node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
     /^https?:\/\/[^\s<]+$/.test((node.textContent ?? '').replace(/\u00a0/g, ' '))
   )
+}
+
+/** The address a bare URL opens: as the reader ended it, or once its text is edited, up to where the reader would. */
+export function bareUrlLink(node: Element): string {
+  const url = (node.textContent ?? '').replace(/\u00a0/g, ' ')
+  const exact =
+    url === node.getAttribute(BARE_URL_LINK_ATTRIBUTE) ||
+    (node.previousSibling?.nodeValue?.endsWith('<') && node.nextSibling?.nodeValue?.startsWith('>'))
+  return exact ? url : url.slice(0, bareUrlLinkEnd(url))
 }
 
 export function oddBsAt(s: string, index: number): boolean {
