@@ -82,7 +82,10 @@ const RATCHET = {
   explain: (entry, root) => explainZhCatalogQualityEntry(cachedCatalogs(root), entry),
   fix: [
     'This zh.json value contradicts the locale policy or carries translation residue.',
-    'Policy drift: run `node config/scripts/locale-catalog/repair-locale-catalog.mjs --locale zh`.',
+    'Policy drift: the line under each entry shows what the policy would write. If that is the better zh, edit the value to it.',
+    'If the current value is the correct one, the rule is wrong: narrow it, or add a key override in',
+    'config/scripts/locale-catalog/locale-key-overrides.mjs. Do not clear this with',
+    'repair-locale-catalog.mjs --locale zh: it rewrites every drifted value in the catalog, wrong rules included.',
     'Residue: edit the string (full-width punctuation, curly quotes, 你, mainland terms).'
   ]
 }

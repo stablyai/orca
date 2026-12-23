@@ -28,6 +28,15 @@ test('zh keeps 代理 for SSH and authentication agents and 智能体 only for A
     repairZh('threads.finishedUnread', 'Agent finished · Unread', '代理已完成 · 未读'),
     '智能体已完成 · 未读'
   )
+  assert.equal(repairZh('ssh.forwarding', 'Agent forwarding', '代理转发'), '代理转发')
+  assert.equal(
+    repairZh(
+      'ssh.forwardingHint',
+      'Enable agent forwarding to share keys',
+      '启用代理转发以共享密钥'
+    ),
+    '启用代理转发以共享密钥'
+  )
 })
 
 test('zh 检测到 repair does not double the 已 the value already carries', () => {
@@ -46,7 +55,7 @@ test('zh 检测到 repair does not double the 已 the value already carries', ()
   assert.equal(repairZh('hooks.missing', 'No hooks detected', '未检测到钩子'), '未检测到钩子')
 })
 
-test('zh 检测到 repair leaves the attributive 检测到的 and a negated 检测到 alone', () => {
+test('zh 检测到 repair fires only where 检测到 opens a sentence', () => {
   assert.equal(
     repairZh(
       'coverage.other',
@@ -63,6 +72,11 @@ test('zh 检测到 repair leaves the attributive 检测到的 and a negated 检�
     ),
     '未在此工作区主机上检测到 {{agent}}'
   )
+  assert.equal(repairZh('devices.none', 'No devices detected', '没有检测到设备'), '没有检测到设备')
+  assert.equal(
+    repairZh('files.untracked', 'Untracked files detected', '未跟踪文件已检测完毕'),
+    '未跟踪文件已检测完毕'
+  )
   assert.equal(
     repairZh(
       'members.upgradedToGit',
@@ -73,7 +87,15 @@ test('zh 检测到 repair leaves the attributive 检测到的 and a negated 检�
   )
 })
 
-test('the transcript new-rows marker is a label, not the 新建 action word', () => {
-  assert.equal(repairZh('components.native-chat.newRowsMarker', 'New', '新消息'), '新消息')
+test('zh "New" badges and tags keep their label; the 新建 action word stays for buttons', () => {
+  for (const [key, zh] of [
+    ['components.native-chat.newRowsMarker', '新消息'],
+    ['agentCliUpdate.newBadge', '新'],
+    ['auto.components.skills.install.rowNew', '新增'],
+    ['components.contextualTours.badgeNew', '新功能'],
+    ['featureTips.eyebrowNew', '新功能']
+  ]) {
+    assert.equal(repairZh(key, 'New', zh), zh)
+  }
   assert.equal(repairZh('tab.bar.newTerminal', 'New', '新建'), '新建')
 })

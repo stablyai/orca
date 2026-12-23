@@ -541,8 +541,12 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'auto.components.WorktreeJumpPalette.739bda980c': { ja: 'プライマリ' },
   // "Dismiss" on a bot's create offer is sent to the bot as the owner's reply, so it reads 忽略, not 关闭.
   'components.native-chat.offerCard.dismiss': { zh: '忽略' },
-  // The chat transcript's "new rows below" marker is a label, not the 新建 action word.
+  // "New" badges and tags are labels; `New: '新建'` is the action word for buttons and filters.
   'components.native-chat.newRowsMarker': { zh: '新消息' },
+  'agentCliUpdate.newBadge': { zh: '新' },
+  'auto.components.skills.install.rowNew': { zh: '新增' },
+  'components.contextualTours.badgeNew': { zh: '新功能' },
+  'featureTips.eyebrowNew': { zh: '新功能' },
   // Bot statuses read as states (已完成), not the imperative button word 完成.
   'bots.items.status.done': { zh: '已完成' },
   'bots.webhooks.calls.completed': { zh: '已完成' },

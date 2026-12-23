@@ -4,9 +4,10 @@ import { ZH_PHRASE_FIXES_ROUND5 } from './locale-zh-phrase-fixes-round5.mjs'
 import { JA_PHRASE_FIXES } from './locale-ja-phrase-fixes.mjs'
 
 // Why: Orca names the Agent concept 智能体; 代理 stays for proxy, SSH and authentication agents
-// (the OpenSSH/keychain kind), and user-agent copy.
+// (the OpenSSH/keychain kind, agent forwarding included), and user-agent copy.
 const ZH_AGENT_SOURCE = /(?<!user[ -])(?:sub)?agents?\b/i
-const ZH_NON_AI_AGENT_SOURCE = /\b(?:ssh|authentication|auth|signing|gpg|user)[ -]agents?\b/i
+const ZH_NON_AI_AGENT_SOURCE =
+  /\b(?:(?:ssh|authentication|auth|signing|gpg|user)[ -]agents?|agent[ -](?:forward(?:ing|ed)?|prox(?:y|ies)))\b/i
 // Duck-types RegExp so it can be a whenEnMatches.
 export const ZH_AI_AGENT_SOURCE = {
   test: (enValue) => ZH_AGENT_SOURCE.test(enValue) && !ZH_NON_AI_AGENT_SOURCE.test(enValue)
@@ -209,16 +210,11 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /当前的/g, replacement: '当前', whenEnIncludes: 'Current' },
     { pattern: /返回应用程序/g, replacement: '返回应用', whenEnIncludes: 'Back to app' },
     { pattern: /可以安装/g, replacement: '可安装', whenEnIncludes: 'Available to install' },
-    // Why: 检测到 is the completed predicate (检测到 Git 仓库 → 已检测 Git 仓库), but stays as
-    // the attributive 检测到的 and after a negation (未…检测到), where 已检测 breaks the sentence.
+    // Why: only a 检测到 that opens a sentence is the completed predicate (检测到 Git 仓库 →
+    // 已检测 Git 仓库); elsewhere a rewrite breaks correct copy (没有检测到设备, 未跟踪文件已检测完毕).
     {
-      pattern: /(?<![未已])(检测到)(?!的)/g,
-      replacement: '已检测',
-      whenEnIncludes: 'detected'
-    },
-    {
-      pattern: /(未[^，。；]*?)已检测(?!到)/g,
-      replacement: '$1检测到',
+      pattern: /(^|[，。；：！？、]\s*)(检测到)(?!的)/g,
+      replacement: '$1已检测',
       whenEnIncludes: 'detected'
     },
     { pattern: /技巧/g, replacement: '技能', whenEnIncludes: 'skill' },

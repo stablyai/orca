@@ -5,7 +5,6 @@
 policy-drift:accounts.claude.switchSessions.review
 policy-drift:accounts.directory.active
 policy-drift:activityInbox.statusDone
-policy-drift:agentCliUpdate.newBadge
 policy-drift:auto.components.GitHubItemDialog.745c9089ec
 policy-drift:auto.components.GitHubItemDialog.86f809e2ce
 policy-drift:auto.components.GitHubItemDialog.b0b09778c8
@@ -88,7 +87,6 @@ policy-drift:auto.components.sidebar.preserved.branch.batch.toast.review
 policy-drift:auto.components.sidebar.sidebar.project.drop.669e12dd97
 policy-drift:auto.components.sidebar.useAddRepoNestedImportFlow.1b33c5f090
 policy-drift:auto.components.sidebar.useAddRepoNestedImportFlow.cbfbc7a797
-policy-drift:auto.components.skills.install.rowNew
 policy-drift:auto.components.stats.MuseUsagePane.disabledDescription
 policy-drift:auto.components.stats.MuseUsagePane.noCostNote
 policy-drift:auto.components.stats.UsageOverviewPane.noLocalUsageYet
@@ -114,12 +112,10 @@ policy-drift:bots.imessage.owner
 policy-drift:bots.items.row.cancel
 policy-drift:bots.telegram.setup.notYouBody
 policy-drift:browser.navigation.back
-policy-drift:components.contextualTours.badgeNew
 policy-drift:components.native-chat.notes.discard
 policy-drift:components.native-chat.prompt.collapse
 policy-drift:components.native-chat.usage.confirmReset
 policy-drift:dashboardPopout.bucket.done
-policy-drift:featureTips.eyebrowNew
 policy-drift:resourceManager.pty.clearSelection
 policy-drift:settings.agents.removeEnvironment
 policy-drift:settings.bots.discordStatus.checking
