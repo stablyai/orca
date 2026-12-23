@@ -111,13 +111,21 @@ export function renderListItems(
         : kind === 'ol' && group[0]!.orderedNumber !== null
           ? ` start="${group[0]!.orderedNumber}"`
           : ''
+    const repeated =
+      first.orderedNumber !== null &&
+      group.length > 1 &&
+      group.every((item) => item.orderedNumber === first.orderedNumber)
     const rendered = group
-      .map((item) => {
+      .map((item, position) => {
         const children = item.children.length
           ? renderListItems(scope, item.children, renderBlocks)
           : ''
         const holdsBlocks = item.blockSource !== undefined || item.children.some(isBlocksAfterList)
+        const previous = group[position - 1]?.orderedNumber
+        const reset =
+          item.orderedNumber !== null && previous != null && item.orderedNumber <= previous
         const blockAttrs =
+          (repeated ? ' data-list-reset="repeat"' : reset ? ` data-list-reset="${position}"` : '') +
           (holdsBlocks ? ` ${ITEM_BLOCKS_ATTRIBUTE}=""` : '') +
           (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {

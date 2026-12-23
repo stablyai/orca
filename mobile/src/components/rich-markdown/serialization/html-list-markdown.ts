@@ -262,7 +262,7 @@ export function listMarkdown(
           : ''
       }
       // `||` rather than `??`: an empty attribute is no number, and the next source answers.
-      const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
+      const listNumber = item.getAttribute('value') || item.getAttribute('data-list-number')
       const itemNumber = isTask
         ? listNumber
         : tag === 'ol'
