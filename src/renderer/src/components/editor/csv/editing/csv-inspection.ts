@@ -10,25 +10,30 @@ export type CsvInspectionSort = { column: number; direction: 'ascending' | 'desc
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
   rows: readonly string[][],
-  column: number
+  column: number,
+  collator: Intl.Collator
 ): ((a: number, b: number) => number) | null {
   const values = rows.map((row, index) => {
     const cell = index === 0 ? '' : (row[column] ?? '').trim()
     return PLAIN_NUMBER.test(cell) ? Number(cell) : cell
   })
-  if (values.some((value) => typeof value === 'string' && /\d/.test(value))) {
+  if (
+    !values.some((value) => typeof value === 'number') ||
+    values.some((value) => typeof value === 'string' && /\d/.test(value))
+  ) {
     return null
   }
-  // Blanks, then numbers, then text such as N/A.
-  const rank = (value: string | number): number =>
-    value === '' ? 0 : typeof value === 'number' ? 1 : 2
+  // Text stays on its collation side of the numbers: blanks and dashes before, N/A after.
+  const ranks = values.map((value) =>
+    typeof value === 'number' ? 1 : collator.compare(value, '0') < 0 ? 0 : 2
+  )
   return (a, b) => {
     const left = values[a]!
     const right = values[b]!
     if (typeof left === 'number' && typeof right === 'number') {
       return left < right ? -1 : left > right ? 1 : 0
     }
-    return rank(left) - rank(right)
+    return ranks[a]! - ranks[b]!
   }
 }
 
@@ -50,7 +55,7 @@ export function csvInspectionRows(
   }
   if (sort) {
     const collator = uiCollator(NUMERIC_COLLATION, intlLocale)
-    const compareNumbers = compareNumericColumn(rows, sort.column)
+    const compareNumbers = compareNumericColumn(rows, sort.column, collator)
     const direction = sort.direction === 'ascending' ? 1 : -1
     result.sort(
       (a, b) =>
