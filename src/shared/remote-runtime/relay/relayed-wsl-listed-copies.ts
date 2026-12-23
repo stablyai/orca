@@ -12,6 +12,15 @@ export type RelayedWslCopies = {
   inUseIdentities: ReadonlySet<string>
 }
 
+/** The direct copy that stands for a relayed row wherever both are listed; null when none does. */
+export function directCopyIdentity(identity: string, copies: RelayedWslCopies): string | null {
+  const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
+  const directHostId = hostId && copies.directHostByRelayedHost.get(hostId)
+  return directHostId && !copies.inUseIdentities.has(identity)
+    ? composeWorktreeHostIdentity(directHostId, getWorktreeIdFromHostIdentity(identity))
+    : null
+}
+
 /** Lists each workspace of a server reached both ways once, under its direct pairing. Run it on the
  *  rows a list is about to show: a relayed row goes only when its direct copy is among them. */
 export function withoutRelayedWslCopies<T>(
@@ -34,15 +43,7 @@ export function withoutRelayedWslCopies<T>(
   }
   const listed = new Set(rows.map(identityOf))
   return rows.filter((row) => {
-    const identity = identityOf(row)
-    const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
-    const directHostId = hostId && copies.directHostByRelayedHost.get(hostId)
-    return (
-      !directHostId ||
-      copies.inUseIdentities.has(identity) ||
-      !listed.has(
-        composeWorktreeHostIdentity(directHostId, getWorktreeIdFromHostIdentity(identity))
-      )
-    )
+    const direct = directCopyIdentity(identityOf(row), copies)
+    return direct === null || !listed.has(direct)
   })
 }

@@ -1,5 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
+import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import { getBrowserPageRemoteOwnerEnvironmentId } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { subscribeWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
@@ -8,24 +10,21 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { collectWorkspaceSurfaceOwners } from '@/store/slices/worktrees/teardown/host-twin-purge-scopes'
 import type { AppState } from '@/store/types'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
-  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { relayedWslDirectCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import {
-  relayedWslHostsSnapshot,
-  subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { subscribeRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { directHostByRelayedWslHost, type DirectHosts } from './relayed-wsl-direct-hosts'
+import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { WindowOwnershipLookup } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import {
@@ -38,57 +37,32 @@ import {
 const SEAM_IN_USE_FIELDS = [
   'activeWorktreeId',
   'activeWorkspaceExecutionHostId',
+  'openFiles',
+  'editorDrafts',
   'unifiedTabsByWorktree',
-  'tabsByWorktree',
-  'ptyIdsByTabId',
-  'terminalLayoutsByTabId',
-  'lastKnownRelayPtyIdByTabId',
-  'deferredSshSessionIdsByTabId',
-  'pendingReconnectPtyIdByTabId',
   'browserTabsByWorktree',
   'browserPagesByWorkspace',
-  'remoteBrowserPageHandlesByPageId',
-  'openFiles',
-  'restoredRuntimeHostIdByWorkspaceSessionKey'
+  'remoteBrowserPageHandlesByPageId'
 ] as const
 
-type DirectHosts = RelayedWslCopies['directHostByRelayedHost']
-
-const NO_DIRECT_HOSTS: DirectHosts = new Map()
-let directHosts: { inputs: readonly unknown[]; hosts: DirectHosts } = {
-  inputs: [],
-  hosts: NO_DIRECT_HOSTS
-}
 let latest: { inputs: readonly unknown[]; copies: RelayedWslCopies } | null = null
 
-const sameInputs = (left: readonly unknown[], right: readonly unknown[]): boolean =>
-  left.length === right.length && left.every((input, index) => input === right[index])
+const MIRRORED_TAB_KINDS: ReadonlySet<TabContentType> = new Set([
+  'terminal',
+  'agent-session',
+  'browser',
+  'editor'
+])
 
-function selectDirectHostByRelayedHost(state: AppState, statuses: RuntimeStatuses): DirectHosts {
-  const views = relayedWslHostsSnapshot()
-  if (views.size === 0) {
-    return NO_DIRECT_HOSTS
-  }
-  const inputs = [views, state.runtimeEnvironments, statuses]
-  if (!sameInputs(directHosts.inputs, inputs)) {
-    const next = new Map(
-      [
-        ...relayedWslDirectCopies([...views.values()], state.runtimeEnvironments ?? [], statuses)
-      ].map(([relayed, direct]) => [
-        toRuntimeExecutionHostId(relayed),
-        toRuntimeExecutionHostId(direct)
-      ])
-    )
-    const { hosts } = directHosts
-    const unchanged =
-      next.size === hosts.size && [...next].every(([id, to]) => hosts.get(id) === to)
-    directHosts = { inputs, hosts: unchanged ? hosts : next }
-  }
-  return directHosts.hosts
+/** Whether a page opened through the relay is one its server has not published yet. */
+function isUnpublishedPage(state: AppState, page: BrowserPage): boolean {
+  const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+  return handle ? handle.staged === true : !page.remoteBrowserPageId
 }
 
-/** Workspaces only the relayed row reaches: the active one, any with a tab, terminal or file open
- *  through the relay, and those another window holds. */
+/** Workspaces only the relayed row reaches: the active one, those another window holds, and any with
+ *  something opened through the relay that lives in this client. The server's own tabs don't count:
+ *  the direct row shows them too, and their stamp names whichever route's frame came last. */
 function identitiesInUse(
   state: AppState,
   ownership: WindowOwnershipLookup,
@@ -103,22 +77,25 @@ function identitiesInUse(
   if (state.activeWorktreeId) {
     add(state.activeWorkspaceExecutionHostId, state.activeWorktreeId)
   }
-  const openIds = new Set([
-    ...ownWorkspaceKeys(state.unifiedTabsByWorktree),
-    ...ownWorkspaceKeys(state.tabsByWorktree),
-    ...ownWorkspaceKeys(state.browserTabsByWorktree),
-    ...state.openFiles.map((file) => file.worktreeId)
-  ])
-  for (const workspaceId of openIds) {
-    const hasTabs =
-      state.unifiedTabsByWorktree[workspaceId]?.length || state.tabsByWorktree[workspaceId]?.length
-    const owners = collectWorkspaceSurfaceOwners(state, workspaceId)
-    if (owners.length === 0 && hasTabs) {
-      const restored = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[workspaceId]
-      add(parseExecutionHostId(restored)?.id, workspaceId)
+  for (const file of state.openFiles) {
+    if (
+      !file.mirroredFromRuntimeSession ||
+      (file.isDirty && state.editorDrafts[file.id] !== undefined)
+    ) {
+      add(getOpenFileExecutionHostId(file), file.worktreeId)
     }
-    for (const hostId of owners) {
-      add(hostId, workspaceId)
+  }
+  for (const tab of ownWorkspaceValues(state.unifiedTabsByWorktree).flat()) {
+    if (!MIRRORED_TAB_KINDS.has(tab.contentType)) {
+      add(tab.executionHostId, tab.worktreeId)
+    }
+  }
+  for (const workspace of ownWorkspaceValues(state.browserTabsByWorktree).flat()) {
+    for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
+      const environmentId = getBrowserPageRemoteOwnerEnvironmentId(state, page)
+      if (environmentId && isUnpublishedPage(state, page)) {
+        add(toRuntimeExecutionHostId(environmentId), workspace.worktreeId)
+      }
     }
   }
   for (const identity of Object.keys(ownership.snapshot.ownerByWorkspace)) {
@@ -132,7 +109,9 @@ function identitiesInUse(
     for (const claim of claims) {
       if (claim.kind === 'project' && relayedHosts.has(claim.hostId)) {
         for (const worktree of worktreesByRepo[claim.repoId] ?? []) {
-          add(worktree.hostId, worktree.id)
+          if (worktree.hostId === claim.hostId) {
+            add(claim.hostId, worktree.id)
+          }
         }
       }
     }
@@ -146,7 +125,7 @@ export function readRelayedWslCopies(
   state: AppState,
   statuses: RuntimeStatuses
 ): RelayedWslCopies | undefined {
-  const directHostByRelayedHost = selectDirectHostByRelayedHost(state, statuses)
+  const directHostByRelayedHost = directHostByRelayedWslHost(state, statuses)
   if (directHostByRelayedHost.size === 0) {
     return undefined
   }
@@ -157,7 +136,7 @@ export function readRelayedWslCopies(
     ...SEAM_IN_USE_FIELDS.map((field) => state[field]),
     ownership.ownerByProject.size > 0 ? selectWorktreesByRepo(state) : null
   ]
-  if (latest && sameInputs(latest.inputs, inputs)) {
+  if (latest?.inputs.every((input, index) => input === inputs[index])) {
     return latest.copies
   }
   const inUseIdentities = identitiesInUse(state, ownership, directHostByRelayedHost)

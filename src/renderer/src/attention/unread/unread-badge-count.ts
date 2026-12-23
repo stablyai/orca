@@ -16,6 +16,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
+  directCopyIdentity,
   withoutRelayedWslCopies,
   type RelayedWslCopies
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
@@ -170,7 +171,9 @@ export function countUnreadParentsKeptByChildren(
   const kept = new Set<string>()
   for (const row of ownedElsewhere) {
     const identity = getWorktreeHostIdentity(row)
-    if (hasShownChild(identity)) {
+    const copies = sources.relayedWslCopies
+    const direct = copies ? directCopyIdentity(identity, copies) : null
+    if (hasShownChild(identity) && (direct === null || !hasShownChild(direct))) {
       kept.add(identity)
     }
   }
