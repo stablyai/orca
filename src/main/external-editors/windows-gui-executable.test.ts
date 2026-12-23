@@ -3,11 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
-import {
-  resolveExternalEditorLaunchSpec,
-  showWindowsGuiExecutableWindow
-} from './external-editor-launch'
-import { isWindowsGuiExecutable } from './windows-gui-executable'
+import { resolveExternalEditorLaunchSpec } from './external-editor-launch'
+import { isWindowsGuiExecutable, showWindowsGuiExecutableWindow } from './windows-gui-executable'
 
 const root = mkdtempSync(join(tmpdir(), 'orca-gui-exe-'))
 afterAll(() => removeTreeSync(root))
@@ -57,6 +54,21 @@ describe('Open in launch for a Windows GUI executable', () => {
       kind: 'executable',
       hideWindowsConsole: false
     })
+  })
+
+  it('leaves an unresolved bare name alone when the current folder has a GUI exe of that name', async () => {
+    writePeImage('orca-unresolved-editor.exe', 2)
+    const previousFolder = process.cwd()
+    process.chdir(root)
+    try {
+      expect(await isWindowsGuiExecutable('orca-unresolved-editor.exe')).toBe(true)
+      expect(await launch('orca-unresolved-editor.exe')).toMatchObject({
+        spawnCmd: 'orca-unresolved-editor.exe',
+        hideWindowsConsole: true
+      })
+    } finally {
+      process.chdir(previousFolder)
+    }
   })
 
   it('still hides console executables and leaves other platforms alone', async () => {

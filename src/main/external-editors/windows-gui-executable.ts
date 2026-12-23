@@ -1,4 +1,6 @@
 import { open } from 'node:fs/promises'
+import { win32 } from 'node:path'
+import type { ExternalEditorLaunchSpec } from './external-editor-launch'
 
 const IMAGE_SUBSYSTEM_WINDOWS_GUI = 2
 // e_lfanew points past the DOS stub; real images keep it well inside this window.
@@ -30,4 +32,22 @@ export async function isWindowsGuiExecutable(path: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/** windowsHide makes a GUI app's first ShowWindow use SW_HIDE, so its first window never appears. */
+export async function showWindowsGuiExecutableWindow(
+  launchSpec: ExternalEditorLaunchSpec,
+  platform: NodeJS.Platform = process.platform
+): Promise<ExternalEditorLaunchSpec> {
+  if (
+    platform !== 'win32' ||
+    launchSpec.kind !== 'executable' ||
+    !launchSpec.hideWindowsConsole ||
+    // Why: plain spawn would run an unresolved bare name from Orca's current folder.
+    !win32.isAbsolute(launchSpec.spawnCmd) ||
+    !(await isWindowsGuiExecutable(launchSpec.spawnCmd))
+  ) {
+    return launchSpec
+  }
+  return { ...launchSpec, hideWindowsConsole: false }
 }
