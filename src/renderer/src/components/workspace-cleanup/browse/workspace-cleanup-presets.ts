@@ -112,7 +112,12 @@ export function queryWorkspaceCleanupPickRows(
       shown.push(row)
     }
   }
-  return { shown: newestFirst ? shown.toReversed() : shown, counts }
+  if (!newestFirst) {
+    return { shown, counts }
+  }
+  // Unknown activity sorts last in both directions.
+  const known = shown.filter((row) => row.candidate.lastActivityAt)
+  return { shown: [...known.toReversed(), ...shown.slice(known.length)], counts }
 }
 
 /** Ignored and bot-held rows stay individually removable, but select-all never sweeps them. */

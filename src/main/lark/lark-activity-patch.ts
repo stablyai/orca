@@ -34,6 +34,7 @@ function buildLiveActivityCard(
 ): LarkCard2 {
   return buildStatusCard({
     statusText,
+    isCommand: turn.currentIsCommand,
     steps: turn.planSteps,
     canStop: true,
     stopValue: {
@@ -55,7 +56,12 @@ export async function dispatchLarkActivityPatch<
 >(params: {
   turns: Map<string, ActiveTurnSlot<TMeta, string>[]>
   externalId: string
-  event: { text?: string; steps?: readonly ConnectorTurnActivityStep[]; turnId?: number }
+  event: {
+    text?: string
+    command?: true
+    steps?: readonly ConnectorTurnActivityStep[]
+    turnId?: number
+  }
   now: () => number
   patchThrottleMs: number
   getClient: (appId: string) => TClient | null

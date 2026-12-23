@@ -22,7 +22,14 @@ const activeTeardowns = new WeakMap<object, Promise<ProviderProcessTeardownVerdi
 
 type TeardownChild = Pick<
   ProviderChild,
-  'pid' | 'kill' | 'leaderExited' | 'writerPid' | 'groupVerdict' | 'numericIdentityRetired'
+  | 'pid'
+  | 'kill'
+  | 'leaderExited'
+  | 'writerPid'
+  | 'groupVerdict'
+  | 'numericIdentityRetired'
+  | 'refreshProtected'
+  | 'requestNativeClose'
 >
 
 export type ProviderProcessTeardownDeps = {
@@ -200,6 +207,10 @@ async function terminateOnce(
   // Group absence retires the numeric writer even if its actual wait status was lost.
   if (child.groupVerdict === 'exited') {
     return null
+  }
+  if (child.refreshProtected) {
+    void (child.requestNativeClose ? child.requestNativeClose('reap') : child.kill('SIGKILL'))
+    return 'unverifiable'
   }
   if (child.numericIdentityRetired || child.leaderExited) {
     const delivered = child.kill('SIGKILL')
