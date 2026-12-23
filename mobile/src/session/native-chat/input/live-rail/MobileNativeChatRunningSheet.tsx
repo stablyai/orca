@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, use, useContext, useMemo, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
@@ -53,7 +53,7 @@ type Props = {
   onOpenWorker: ((dispatchId: string, name: string) => void) | null
 }
 
-// Keep the drawer mounted through its closing animation. Only its mounted content reads the roster.
+// BottomDrawer owns the content lifetime, including the close animation.
 const SheetContext = createContext<Props | null>(null)
 // Roster updates can replace every worker without changing either clock.
 const SheetClock = createContext({ now: 0, hostNow: 0 })
@@ -204,8 +204,9 @@ function TaskRow({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const { row, stopId } = task
-  const { hostNow } = useContext(SheetClock)
-  const { trail } = mobileAgentChildRowText(row, hostNow, t)
+  // Only a stale detail needs the clock. The elapsed column reads it independently.
+  const detailTime = row.detail?.kind === 'no-update' ? use(SheetClock).hostNow : row.recencyAt
+  const { trail } = mobileAgentChildRowText(row, detailTime, t)
   const name = liveRailTaskName(t, task)
   return (
     <Row
