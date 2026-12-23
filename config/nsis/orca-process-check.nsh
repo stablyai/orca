@@ -276,12 +276,9 @@
     Sleep 100
   ${Loop}
   !ifndef BUILD_UNINSTALLER
-    ; The outgoing app has released its single-instance lock. Nothing has been uninstalled yet.
+    ; The outgoing app has released its single-instance lock.
     ${If} $orcaRelaunchOnFull != ""
-      !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
-      ${StdUtils.ExecShellAsUser} $0 "$orcaRelaunchOnFull" "open" ""
-      SetErrorLevel 112 ; ERROR_DISK_FULL
-      Quit
+      !insertmacro ORCA_QUIT_ON_FULL
     ${EndIf}
   !endif
   Pop $R9

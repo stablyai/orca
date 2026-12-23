@@ -2,6 +2,9 @@
 Var /GLOBAL orcaInstallMiB
 Var /GLOBAL orcaStageMiB
 Var /GLOBAL orcaSetupMiB
+Var /GLOBAL orcaPreviousDir
+Var /GLOBAL orcaCreditRoot
+Var /GLOBAL orcaUncreditedMiB
 Var /GLOBAL orcaRelaunchOnFull
 
 ; Drive letters and folder mounts can alias one volume. Shares may have only a mount path.
@@ -50,8 +53,30 @@ Var /GLOBAL orcaRelaunchOnFull
   ${EndIf}
 !macroend
 
+!macro ORCA_REPORT_DISK_FULL
+  ; A silent cancellation in the shutdown loop must also return ERROR_DISK_FULL.
+  SetErrorLevel 112
+  System::Call "kernel32::FormatMessageW(i 0x1200, p 0, i 112, i 0, w .r1, i ${NSIS_MAX_STRLEN}, p 0)"
+  MessageBox MB_OK|MB_ICONSTOP "$0$\r$\n$1$\r$\n$4" /SD IDOK
+  ${If} ${isUpdated}
+  ${AndIf} ${isForceRun}
+  ${AndIf} $orcaPreviousDir != ""
+  ${AndIf} ${FileExists} "$orcaPreviousDir\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $orcaRelaunchOnFull "$orcaPreviousDir\${APP_EXECUTABLE_FILENAME}"
+  ${EndIf}
+!macroend
+
+!macro ORCA_QUIT_ON_FULL
+  !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
+  ${If} $orcaRelaunchOnFull != ""
+    ${StdUtils.ExecShellAsUser} $0 "$orcaRelaunchOnFull" "open" ""
+  ${EndIf}
+  Quit
+!macroend
+
 !macro ORCA_CHECK_INSTALL_SPACE
   StrCpy $orcaRelaunchOnFull ""
+  StrCpy $orcaCreditRoot ""
   ; Single-arch builds: unpacked KiB plus 32 MiB per tree for cluster slack and metadata.
   IntOp $orcaInstallMiB ${ESTIMATED_SIZE} + 1023
   IntOp $orcaInstallMiB $orcaInstallMiB / 1024
@@ -63,25 +88,21 @@ Var /GLOBAL orcaRelaunchOnFull
   !insertmacro ORCA_SPACE_VOLUME "$INSTDIR" $R0 $R1
   !insertmacro ORCA_SPACE_VOLUME "$PLUGINSDIR" $R2 $R3
 
-  ; uninstallOldVersion removes the registered copy before extraction. /D can point elsewhere.
-  ReadRegStr $R6 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+  ; /D can point elsewhere. Keep the registered volume ID in $R6 and its credit in $3.
+  StrCpy $3 0
+  ReadRegStr $orcaPreviousDir SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" "InstallLocation"
   ReadRegStr $R7 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "UninstallString"
   !insertmacro GetInQuotes $R7 $R7
   ReadRegDWORD $R8 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "EstimatedSize"
-  ${If} $R6 != ""
-  ${AndIf} ${FileExists} "$R6\${APP_EXECUTABLE_FILENAME}"
+  ${If} $orcaPreviousDir != ""
+  ${AndIf} ${FileExists} "$orcaPreviousDir\${APP_EXECUTABLE_FILENAME}"
   ${AndIf} ${FileExists} "$R7"
   ${AndIf} $R8 > 0
-    !insertmacro ORCA_SPACE_VOLUME "$R6" $R4 $R5
+    !insertmacro ORCA_SPACE_VOLUME "$orcaPreviousDir" $R4 $R6
     IntOp $3 $R8 / 1024
     ; A stale estimate must never cancel the budget for a second tree or the archive.
     ${If} $3 > $orcaInstallMiB
       StrCpy $3 $orcaInstallMiB
-    ${EndIf}
-    ${If} $R5 == $R1
-      IntOp $orcaInstallMiB $orcaInstallMiB - $3
-    ${ElseIf} $R5 == $R3
-      IntOp $orcaStageMiB $orcaStageMiB - $3
     ${EndIf}
   ${EndIf}
 
@@ -97,34 +118,64 @@ Var /GLOBAL orcaRelaunchOnFull
   !insertmacro ORCA_SPACE_VOLUME "$R7" $R4 $R5
   !insertmacro ORCA_FILE_MIB "$R7" $R8
   ${If} $orcaSetupMiB L> $R8
-    IntOp $3 $orcaSetupMiB - $R8
+    IntOp $R8 $orcaSetupMiB - $R8
     ${If} $R5 == $R3
-      IntOp $orcaStageMiB $orcaStageMiB + $3
+      IntOp $orcaStageMiB $orcaStageMiB + $R8
     ${ElseIf} $R5 == $R1
-      IntOp $orcaInstallMiB $orcaInstallMiB + $3
+      IntOp $orcaInstallMiB $orcaInstallMiB + $R8
     ${EndIf}
   ${EndIf}
   ${If} $R1 == $R3
     IntOp $orcaStageMiB $orcaStageMiB + $orcaInstallMiB
-  ${Else}
+  ${EndIf}
+
+  ; Save the full budget for the one volume relying on uninstallOldVersion.
+  ${If} $3 > 0
+  ${AndIf} $R6 != ""
+    ${If} $R6 == $R3
+      StrCpy $orcaCreditRoot $R2
+      StrCpy $orcaUncreditedMiB $orcaStageMiB
+      IntOp $orcaStageMiB $orcaStageMiB - $3
+    ${ElseIf} $R6 == $R1
+      StrCpy $orcaCreditRoot $R0
+      StrCpy $orcaUncreditedMiB $orcaInstallMiB
+      IntOp $orcaInstallMiB $orcaInstallMiB - $3
+    ${EndIf}
+  ${EndIf}
+  ${If} $R1 != $R3
     !insertmacro ORCA_REQUIRE_SPACE $R0 $orcaInstallMiB
   ${EndIf}
   !insertmacro ORCA_REQUIRE_SPACE $R2 $orcaStageMiB
   Goto orcaSpaceReady
 
   orcaSpaceFull:
-    System::Call "kernel32::FormatMessageW(i 0x1200, p 0, i 112, i 0, w .r1, i ${NSIS_MAX_STRLEN}, p 0)"
-    MessageBox MB_OK|MB_ICONSTOP "$0$\r$\n$1$\r$\n$4" /SD IDOK
-    ${If} ${isUpdated}
-    ${AndIf} ${isForceRun}
-    ${AndIf} $R6 != ""
-    ${AndIf} ${FileExists} "$R6\${APP_EXECUTABLE_FILENAME}"
-      ; Wait for customCheckAppRunning to finish before starting the old version.
-      StrCpy $orcaRelaunchOnFull "$R6\${APP_EXECUTABLE_FILENAME}"
-    ${Else}
-      SetErrorLevel 112 ; ERROR_DISK_FULL
+    !insertmacro ORCA_REPORT_DISK_FULL
+    ; Only a requested restart needs to wait for the outgoing app.
+    ${If} $orcaRelaunchOnFull == ""
       Quit
     ${EndIf}
   orcaSpaceReady:
     ClearErrors
+!macroend
+
+; Replaces electron-builder's SHELL_CONTEXT result handler. A failed launch normally
+; continues to extraction, whereas a nonzero uninstaller exit must still abort setup.
+!macro customUnInstallCheck
+  ${If} ${Errors}
+    DetailPrint "Unable to launch the previous uninstaller."
+  ${ElseIf} $R0 != 0
+    !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${ElseIf} $orcaCreditRoot == ""
+  ${OrIfNot} ${FileExists} "$orcaPreviousDir\${APP_EXECUTABLE_FILENAME}"
+    Return
+  ${EndIf}
+
+  !insertmacro ORCA_REQUIRE_SPACE $orcaCreditRoot $orcaUncreditedMiB
+  Return
+  orcaSpaceFull:
+    !insertmacro ORCA_REPORT_DISK_FULL
+    !insertmacro ORCA_QUIT_ON_FULL
 !macroend
