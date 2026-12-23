@@ -189,6 +189,59 @@ orca orchestration gate-resolve --id <gateId> --resolution "yes"
 
 The first resolution is kept. Repeating it succeeds; a different resolution fails with `answer_conflict`.
 
+### Example: verify a fix before merging
+
+Suppose `tags.mjs` exports `uniqueTags`. It sorts the tags as it removes duplicates, breaking the order users chose. Give one worker the fix and a second worker the check. Keep the merge task for the coordinator.
+
+Use Bash and Node.js in a clean feature worktree. Run each step from the same coordinator terminal. Replace `task_fix`, `task_check`, `task_merge` and `gate_merge` with the IDs printed by the preceding commands.
+
+```bash
+orca orchestration run-create --objective "Keep tags in first-seen order"
+orca orchestration task-create --task-title Fix \
+  --spec "Change only tags.mjs. Keep the first occurrence of each tag. Commit locally and report the SHA. Do not push or merge."
+orca orchestration task-create --task-title Check --deps '["task_fix"]' \
+  --spec "Without editing files, check uniqueTags on ['b','a','b'] and []. Expect ['b','a'] and [] respectively. Report HEAD, commands and actual outputs."
+orca orchestration task-create --task-title Merge --deps '["task_check"]' \
+  --spec "Coordinator only. Merge the reviewed commit after both cases pass."
+orca orchestration gate-create --task task_merge --question "Which verified commit may land?"
+orca orchestration worker-start --task task_fix --worktree current --agent codex
+```
+
+Wait for the fix worker's `worker_done`. Check that the reported commit is at `HEAD` and the worktree is clean. Once Check is `ready`, start it in that same worktree so it sees the fix.
+
+```bash
+orca orchestration task-list
+orca orchestration worker-start --task task_check --worktree current --agent codex
+```
+
+After the checker reports, Merge should still be `blocked`. A checker can finish successfully **and find a bug**. Check that the worker changed only the expected file. Stop if the worktree is dirty or the reported SHAs differ. Run the assertions yourself.
+
+```bash
+git status --short
+reviewed=
+candidate=$(git rev-parse HEAD)
+git show "$candidate"
+node --input-type=module -e '
+  import assert from "node:assert/strict"
+  import { uniqueTags } from "./tags.mjs"
+  assert.deepEqual(uniqueTags(["b", "a", "b"]), ["b", "a"])
+  assert.deepEqual(uniqueTags([]), [])
+' && reviewed=$candidate
+```
+
+If a check fails (for example, the output is `["a", "b"]`), leave the gate pending. Create fresh Fix and Check tasks for the failed case and repeat the review. Keep the original Merge task and gate. Resolving with `no` would also lift the block once dependencies are complete.
+
+When both checks pass and the reviewed SHA still matches `HEAD`, record that SHA in the decision:
+
+```bash
+test -n "$reviewed" && test "$(git rev-parse HEAD)" = "$reviewed" &&
+  changes=$(git status --short) && test -z "$changes" &&
+  orca orchestration gate-resolve --id gate_merge --resolution "Approved $reviewed"
+orca orchestration task-list
+```
+
+If Merge is still `blocked`, recheck the commit and worktree. A `ready` task still needs a merge. Use your usual review process for the approved SHA. If it changes after approval, open a new gate and verify again. Only after the change lands, run `orca orchestration task-update --id task_merge --status completed --result "Merged"`.
+
 ## Recovery
 
 ```bash
