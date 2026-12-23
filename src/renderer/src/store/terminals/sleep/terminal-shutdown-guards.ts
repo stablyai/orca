@@ -71,7 +71,9 @@ export function createTerminalShutdownGuardController({
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []
   let partialRendererStopSettled = false
   const notices =
-    preserveWorkspace && new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))
+    preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
+      ? new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))
+      : undefined
 
   const markShutdownPending = (): void => {
     // Already-exited workspaces have no guard IDs; skip spreads that would churn both map identities.
@@ -181,7 +183,7 @@ export function createTerminalShutdownGuardController({
     // A concurrent sleep can roll back after this confirmed stop. Release on the last guard.
     noteCommittedPtyShutdownSettlements(
       stoppedPtyIds,
-      preserve ? { captured, release: releaseShared } : undefined
+      preserve ? { captured, release: releaseShared } : lifetime
     )
     settleGuards(stopped, preserve !== undefined)
     // A host sleep can also report stops this window never guarded.
@@ -192,6 +194,8 @@ export function createTerminalShutdownGuardController({
     const current = getTerminalNoticeLifetime(id)
     return !current || current === notices?.get(id)
   }
+
+  const lifetime = notices ? { captured } : undefined
 
   const releaseShared = (ids: Set<string>) => {
     const replaced = preserveWorkspace?.() === 'replaced'
@@ -220,7 +224,7 @@ export function createTerminalShutdownGuardController({
       for (const snapshot of handlerSnapshots) {
         snapshot.commit?.()
       }
-      noteCommittedPtyShutdownSettlements(exitGuardPtyIds)
+      noteCommittedPtyShutdownSettlements(exitGuardPtyIds, lifetime)
     },
     markShutdownPending,
     rollbackShutdown,
