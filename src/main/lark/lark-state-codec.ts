@@ -14,6 +14,10 @@ export type LarkThreadRecord = {
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
+  /** A topic in a direct message, not in a group. */
+  direct?: boolean
+  /** The newest message asked there, still answerable when the topic's first one was recalled. */
+  latestMessageId?: string
 }
 
 export type LarkSeenPerson = {
@@ -33,6 +37,8 @@ export type LarkPendingStatusCard = {
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
   patchFolded?: boolean
+  /** Sent, but Lark's answer isn't known: `messageId` is the request id it went under. */
+  unsent?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -44,7 +50,9 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     botId: z.string(),
     createdAt: z.number(),
     updatedAt: z.number(),
-    lastHandledCreateTime: z.string().optional()
+    lastHandledCreateTime: z.string().optional(),
+    direct: z.boolean().optional(),
+    latestMessageId: z.string().optional()
   })
 )
 
@@ -75,7 +83,8 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     patchedAnswerDeliveryId: z.string().optional(),
     patchConfirmed: z.boolean().optional(),
-    patchFolded: z.boolean().optional()
+    patchFolded: z.boolean().optional(),
+    unsent: z.boolean().optional()
   })
 )
 

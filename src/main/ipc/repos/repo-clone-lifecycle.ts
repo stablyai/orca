@@ -12,6 +12,7 @@ import { promptGuardGitEnv } from '../../git/command-runner/git-environment/git-
 import { reuseSavedCloneTarget } from '../../git/repositories/cloning/saved-clone-target'
 import { checkCloneTarget } from '../../git/repositories/cloning/clone-target-check'
 import type { CloneTargetArgs } from '../../../shared/git/clone/clone-target-check'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 
@@ -20,7 +21,6 @@ import {
   cleanupClaimedCloneTarget,
   claimCloneTarget,
   deriveValidatedClonePath,
-  ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
 } from '../../git/repositories/cloning/repo-clone-path'
@@ -114,7 +114,7 @@ export function registerRepoCloneHandlers(
                 return reused
               }
               throwIfSignalAborted(pendingController.signal)
-              await ensureCloneDestination(resolvedDestination)
+              await ensureDirectory(resolvedDestination)
               throwIfSignalAborted(pendingController.signal)
               claimedTarget = await claimCloneTarget(resolvedClonePath)
               // Stream progress to avoid execFile buffer limits; --progress also works without a TTY.

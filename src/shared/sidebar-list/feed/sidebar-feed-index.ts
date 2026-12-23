@@ -13,7 +13,8 @@ import {
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
 } from '../../worktree/host-qualified-identity'
-import type { Worktree } from '../../worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
+import { getWorkspaceStatusOnHost } from '../../workspace-view/workspace-row-filters'
 import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import type { SidebarFeedView } from './sidebar-feed-rows'
@@ -148,6 +149,17 @@ export function feedWorktreeHostId(
   return repo ? getWorktreeExecutionHostId(worktree, repo, defaultHostId) : null
 }
 
+/** The status `worktree` is filed under on its own host. */
+export function feedWorktreeStatus(
+  index: Pick<SidebarFeedIndex, 'repoOf'>,
+  worktree: Worktree,
+  defaultHostId: ExecutionHostId,
+  statuses: readonly WorkspaceStatusDefinition[]
+): string {
+  const hostId = feedWorktreeHostId(index, worktree, defaultHostId)
+  return getWorkspaceStatusOnHost(worktree, hostId, statuses)
+}
+
 export function createHostScopedRepoOf(
   repos: readonly Repo[],
   repoMap: ReadonlyMap<string, Repo>
@@ -225,30 +237,4 @@ export function withHeldProjectRecency<T extends Pick<SidebarFeedIndex, 'worktre
     return { ...worktree, lastActivityAt }
   })
   return changed ? { ...live, worktrees } : live
-}
-
-/** First-seen row per id, unarchived lineage ancestors by host identity, and rows per repo. */
-export function indexFeedWorktreeRows(worktrees: readonly Worktree[]): {
-  worktreeMap: Map<string, Worktree>
-  ancestorByIdentity: Map<string, Worktree>
-  worktreesByRepo: Record<string, Worktree[]>
-} {
-  const worktreeMap = new Map<string, Worktree>()
-  const ancestorByIdentity = new Map<string, Worktree>()
-  const worktreesByRepo: Record<string, Worktree[]> = {}
-  for (const worktree of worktrees) {
-    if (!worktreeMap.has(worktree.id)) {
-      worktreeMap.set(worktree.id, worktree)
-    }
-    if (!worktree.isArchived) {
-      ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
-    }
-    const repoWorktrees = worktreesByRepo[worktree.repoId]
-    if (repoWorktrees) {
-      repoWorktrees.push(worktree)
-    } else {
-      worktreesByRepo[worktree.repoId] = [worktree]
-    }
-  }
-  return { worktreeMap, ancestorByIdentity, worktreesByRepo }
 }

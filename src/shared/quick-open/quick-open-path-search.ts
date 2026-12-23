@@ -304,9 +304,10 @@ function fuzzyMatchIndexedFile(
     }
     const gap = lastMatchIdx === -1 ? 0 : ti - lastMatchIdx - 1
     score += gap
-    // `/`, `.`, `-`, or `_` when separators are equivalent, start a word.
+    // The path's start, `/`, `.`, `-`, or `_` when separators are equivalent, start a word.
     const before = ti > 0 ? lowerPath.charCodeAt(ti - 1) : 0
     if (
+      ti === 0 ||
       before === 47 ||
       before === 46 ||
       before === 45 ||
