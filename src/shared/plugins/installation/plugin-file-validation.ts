@@ -163,6 +163,18 @@ function validatePluginCatalog(raw: unknown, readCatalogFile?: PluginCatalogFile
       if (
         typeof rawRelease === 'object' &&
         rawRelease !== null &&
+        'keywords' in rawRelease &&
+        rawRelease.keywords !== undefined &&
+        (!Array.isArray(rawRelease.keywords) ||
+          rawRelease.keywords.length !== (release.keywords?.length ?? 0))
+      ) {
+        errors.push(
+          `${at}.releases[${releaseIndex}].keywords: has invalid, repeated or extra keywords`
+        )
+      }
+      if (
+        typeof rawRelease === 'object' &&
+        rawRelease !== null &&
         'images' in rawRelease &&
         release.images === undefined
       ) {

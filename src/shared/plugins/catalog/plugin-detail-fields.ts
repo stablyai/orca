@@ -2,11 +2,15 @@ import { z } from 'zod'
 import {
   pluginFieldDoc,
   PLUGIN_DERIVED_PUBLISHER_SINCE,
+  PLUGIN_KEYWORDS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE
 } from '../manifest/plugin-schema-field-docs'
+import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_CHANGELOG_MAX_LENGTH = 2_000
+export const PLUGIN_KEYWORD_LIMIT = 12
+export const PLUGIN_KEYWORD_MAX_LENGTH = 32
 
 // Why a bounded grammar, not the SPDX list: the list changes, and the detail page only shows it.
 const SPDX_ID = String.raw`[A-Za-z0-9][A-Za-z0-9.+-]*`
@@ -33,10 +37,54 @@ const releaseDateSchema = lazyZodSchema(() =>
 // Why plain text: the detail page renders it as text, so markup would show literally.
 const changelogSchema = lazyZodSchema(() => z.string().min(1).max(PLUGIN_CHANGELOG_MAX_LENGTH))
 
+const pluginKeywordSchema = lazyZodSchema(() =>
+  safePluginDisplayText(z.string().min(1).max(PLUGIN_KEYWORD_MAX_LENGTH))
+    .overwrite((value) => value.trim())
+    .min(1, 'must contain visible characters')
+)
+
+function hasUniquePluginKeywords(keywords: readonly string[]): boolean {
+  return new Set(keywords.map((keyword) => keyword.toLowerCase())).size === keywords.length
+}
+
+function dedupePluginKeywords(entries: readonly (string | undefined)[]): string[] {
+  const seen = new Set<string>()
+  const unique: string[] = []
+  for (const entry of entries) {
+    if (entry === undefined) {
+      continue
+    }
+    const key = entry.toLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      unique.push(entry)
+      if (unique.length >= PLUGIN_KEYWORD_LIMIT) {
+        break
+      }
+    }
+  }
+  return unique
+}
+
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
-/** Optional manifest fields shown on the plugin's detail page. */
+/** Optional manifest fields shown on the plugin's detail page or used by plugin search. */
 export const pluginManifestDetailFields = {
+  keywords: lazyZodSchema(() =>
+    z
+      .array(pluginKeywordSchema)
+      .max(PLUGIN_KEYWORD_LIMIT)
+      .refine(hasUniquePluginKeywords, 'duplicate keyword')
+      .optional()
+      .meta({
+        ...pluginFieldDoc(
+          `Search keywords for finding this plugin in Orca. At most ${PLUGIN_KEYWORD_LIMIT} unique terms, each up to ${PLUGIN_KEYWORD_MAX_LENGTH} characters.`,
+          PLUGIN_KEYWORDS_SINCE,
+          [['snippets', 'shortcuts', 'prompts']]
+        ),
+        uniqueItems: true
+      })
+  ),
   license: spdxLicenseSchema
     .optional()
     .meta(pluginFieldDoc('SPDX license expression.', NEXT, ['MIT', 'Apache-2.0 OR MIT'])),
@@ -48,6 +96,22 @@ export const pluginManifestDetailFields = {
 /** Why `.catch`: a newer or sloppy catalog must never hide a plugin over a display-only field, so
  *  an invalid value is dropped. The published schema still states the strict shape. */
 export const pluginCatalogReleaseDetailFields = {
+  keywords: lazyZodSchema(() =>
+    z
+      .array(pluginKeywordSchema.optional().catch(undefined))
+      .transform(dedupePluginKeywords)
+      .optional()
+      .catch(undefined)
+      .meta({
+        ...pluginFieldDoc(
+          `Search keywords copied from the manifest. At most ${PLUGIN_KEYWORD_LIMIT} unique terms; invalid or extra items are ignored.`,
+          PLUGIN_KEYWORDS_SINCE,
+          [['snippets', 'shortcuts', 'prompts']]
+        ),
+        uniqueItems: true,
+        maxItems: PLUGIN_KEYWORD_LIMIT
+      })
+  ),
   license: spdxLicenseSchema
     .optional()
     .catch(undefined)

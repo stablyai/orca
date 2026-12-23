@@ -4,6 +4,8 @@ import { stripUnsafeDisplayCharacters } from '../../text/display-text-safety'
 const LINE_BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]+/g
 /** Manifest and catalog keys whose strings Orca shows as plugin names, titles and listing text. */
 const DISPLAY_TEXT_KEYS = new Set(['name', 'title', 'displayName', 'description', 'label'])
+/** Manifest and catalog keys holding arrays of display/search strings. */
+const DISPLAY_TEXT_LIST_KEYS = new Set(['keywords'])
 
 /** Plugin text as Orca may show it: one line, with nothing that reorders or hides characters. */
 export function sanitizePluginDisplayText(value: string): string {
@@ -31,6 +33,13 @@ export function unsafePluginDisplayTextPaths(raw: unknown, path = ''): string[] 
     const at = path ? `${path}.${key}` : key
     if (typeof value === 'string') {
       return DISPLAY_TEXT_KEYS.has(key) && sanitizePluginDisplayText(value) !== value ? [at] : []
+    }
+    if (Array.isArray(value) && DISPLAY_TEXT_LIST_KEYS.has(key)) {
+      return value.flatMap((item, index) =>
+        typeof item === 'string' && sanitizePluginDisplayText(item) !== item
+          ? [`${at}[${index}]`]
+          : []
+      )
     }
     return unsafePluginDisplayTextPaths(value, at)
   })

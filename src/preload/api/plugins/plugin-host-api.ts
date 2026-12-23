@@ -113,6 +113,8 @@ export type PluginMarketplaceHostListing = {
   /** Release details from a v2 catalog; all absent for v1 catalogs. */
   name?: string
   version?: string
+  /** Search keywords from the catalog release; absent when none are listed or on older hosts. */
+  keywords?: string[]
   license?: string
   repository?: string
   homepage?: string

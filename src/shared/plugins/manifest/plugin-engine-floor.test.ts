@@ -6,10 +6,14 @@ import {
   pluginStatusBarItemPatchSchema
 } from '../contributions/plugin-status-bar-item-contribution'
 import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
+import { PLUGIN_CATALOG_FILENAME, pluginCatalogSchema } from '../catalog/plugin-catalog'
+import { pluginCatalogReleaseEntry } from '../catalog/plugin-catalog-release'
+import { validatePluginFile } from '../installation/plugin-file-validation'
 import { parsePluginManifest } from './plugin-manifest'
 import { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
+  PLUGIN_KEYWORDS_SINCE,
   PLUGIN_PANEL_PATH_ICON_SINCE,
   PLUGIN_PANEL_UI_SINCE,
   PLUGIN_SCHEMA_SINCE_V1
@@ -136,5 +140,88 @@ describe('status bar item alignment', () => {
       error: expect.stringMatching(/alignment/)
     })
     expect(pluginStatusBarItemPatchSchema.safeParse({ alignment: 'left' }).success).toBe(false)
+  })
+})
+
+describe('manifest and catalog keywords', () => {
+  const parseWithKeywords = (orca: string, keywords?: unknown) =>
+    parsePluginManifest({
+      manifestVersion: 2,
+      execution: 'data',
+      id: 'demo',
+      publisher: 'samples',
+      name: 'Demo',
+      version: '1.0.0',
+      engines: { orca },
+      ...(keywords !== undefined ? { keywords } : {})
+    })
+
+  it('enforces engine floor, bounds, uniqueness and display-text safety on manifest keywords', () => {
+    expect(satisfiesOrcaEngineRange(PLUGIN_SCHEMA_NEWEST_SINCE, `>=${PLUGIN_KEYWORDS_SINCE}`)).toBe(
+      true
+    )
+    expect(parseWithKeywords('>=1.4.245')).toMatchObject({ ok: true })
+    expect(parseWithKeywords('>=1.4.245', [])).toMatchObject({ ok: true })
+    expect(parseWithKeywords('>=1.4.245', ['snippets'])).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/keywords.*1\.4\.322/)
+    })
+    const valid = parseWithKeywords('>=1.4.322', [' snippets ', 'hotkeys'])
+    expect(valid).toMatchObject({ ok: true, manifest: { keywords: ['snippets', 'hotkeys'] } })
+    if (valid.ok) {
+      expect(
+        pluginCatalogReleaseEntry(valid.manifest, {
+          commit: 'a'.repeat(40),
+          contentHash: 'b'.repeat(64)
+        })
+      ).toMatchObject({ keywords: ['snippets', 'hotkeys'] })
+    }
+    expect(parseWithKeywords('>=1.4.322', ['Snippets', 'snippets'])).toMatchObject({ ok: false })
+    expect(
+      parseWithKeywords(
+        '>=1.4.322',
+        Array.from({ length: 13 }, (_, index) => `kw-${index}`)
+      )
+    ).toMatchObject({ ok: false })
+    expect(parseWithKeywords('>=1.4.322', ['a'.repeat(33)])).toMatchObject({ ok: false })
+    expect(parseWithKeywords('>=1.4.322', ['   '])).toMatchObject({ ok: false })
+    expect(parseWithKeywords('>=1.4.322', ['bad\u200Bkeyword'])).toMatchObject({ ok: false })
+  })
+
+  it('parses catalog release keywords tolerantly while strict validation rejects bad lists', () => {
+    const baseRelease = {
+      version: '1.0.0',
+      commit: 'a'.repeat(40),
+      contentHash: 'b'.repeat(64),
+      execution: 'data',
+      minimumOrca: '1.4.322'
+    }
+    const catalog = (keywords: unknown) => ({
+      catalogVersion: 2,
+      name: 'Community',
+      owner: 'acme',
+      plugins: [
+        {
+          id: 'acme.demo',
+          source: { kind: 'git', url: 'https://github.com/acme/demo.git', ref: 'main' },
+          releases: [{ ...baseRelease, keywords }]
+        }
+      ]
+    })
+
+    const tolerant = pluginCatalogSchema.parse(
+      catalog(['snippets', 'Snippets', '   ', 'a'.repeat(33), 'hotkeys'])
+    )
+    expect(tolerant.plugins[0]?.releases?.[0]?.keywords).toEqual(['snippets', 'hotkeys'])
+
+    expect(validatePluginFile(PLUGIN_CATALOG_FILENAME, catalog(['snippets', 'hotkeys']))).toEqual(
+      []
+    )
+    expect(
+      validatePluginFile(PLUGIN_CATALOG_FILENAME, catalog(['snippets', 'Snippets']))
+    ).toContainEqual(expect.stringMatching(/releases\[0\]\.keywords/))
+    expect(validatePluginFile(PLUGIN_CATALOG_FILENAME, catalog(['bad\nkeyword']))).toContainEqual(
+      expect.stringMatching(/keywords\[0\]/)
+    )
   })
 })

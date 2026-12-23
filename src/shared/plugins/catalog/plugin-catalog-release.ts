@@ -225,6 +225,7 @@ export function pluginCatalogReleaseEntry(
     execution: manifest.execution,
     minimumOrca: manifest.engines.orca.replace(/^>=/, ''),
     name: manifest.name,
+    ...(manifest.keywords?.length ? { keywords: manifest.keywords } : {}),
     contributes: pluginContributionSummary(manifest),
     ...(capabilities.length > 0 ? { capabilities } : {}),
     ...(fileTypes.length > 0 ? { fileTypes } : {}),

@@ -72,6 +72,7 @@ export type PluginMarketplaceListing = {
 export type PluginCatalogListingDetails = {
   name?: string
   version?: string
+  keywords?: string[]
   license?: string
   repository?: string
   homepage?: string
@@ -143,7 +144,10 @@ export function pluginCatalogListingDetails(
   if (!release) {
     return {}
   }
-  const details: PluginCatalogListingDetails = { version: release.version }
+  const details: PluginCatalogListingDetails = {
+    version: release.version,
+    ...(release.keywords?.length ? { keywords: release.keywords } : {})
+  }
   for (const key of DETAIL_KEYS) {
     const value = release[key]
     if (value !== undefined) {

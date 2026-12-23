@@ -18,6 +18,7 @@
 - `author.name` (string, required, since 1.4.160): Author or organization name.
 - `author.url` (string, since 1.4.160): Author homepage.
 - `repository` (string, since 1.4.160): Source repository URL.
+- `keywords` (string[], since 1.4.322): Search keywords for finding this plugin in Orca. At most 12 unique terms, each up to 32 characters.
 - `license` (string, since 1.4.245): SPDX license expression.
 - `homepage` (string, since 1.4.245): Project homepage, https only.
 - `icon` (string, since 1.4.160): Square image shown beside the plugin name. PNG, WEBP, static, at least 128×128, square, at most 256 KB.

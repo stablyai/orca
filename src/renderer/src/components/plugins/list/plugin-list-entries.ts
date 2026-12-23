@@ -32,6 +32,7 @@ export type PluginListEntry = {
   description: string | null
   official: boolean
   categories: readonly string[]
+  keywords?: readonly string[]
   /** What the catalog says this release contributes; empty when unknown. */
   types: readonly PluginCatalogType[]
   /** Oldest Orca the catalog release supports, e.g. "1.6.0". */
@@ -95,6 +96,10 @@ function installedVerifiedSource(
 // Why again here: hosts sanitize these too, but the list is where every name is read.
 function listingText(value: string | undefined): string | null {
   return (value && sanitizePluginDisplayText(value)) || null
+}
+
+function listingKeywords(values: readonly string[] | undefined): string[] {
+  return (values ?? []).map((value) => sanitizePluginDisplayText(value).trim()).filter(Boolean)
 }
 
 type PluginEntryAutoUpdate = { updatedTo: string | null; needsReview: boolean }
@@ -186,6 +191,7 @@ export function pluginListEntryFromInstalled(
     description: listingText(plugin.description ?? listing?.description),
     official: plugin.official,
     categories: listing?.categories ?? [],
+    keywords: listingKeywords(plugin.keywords ?? listing?.keywords ?? listing?.release?.keywords),
     types: listing?.release ? pluginCatalogReleaseTypes(listing.release) : (plugin.types ?? []),
     minimumOrca: listing?.release?.minimumOrca ?? null,
     updateVersion,
@@ -218,6 +224,7 @@ export function pluginListEntryFromListing(
     description: listingText(listing.description),
     official: listing.official,
     categories: listing.categories,
+    keywords: listingKeywords(listing.keywords ?? listing.release?.keywords),
     types: listing.release ? pluginCatalogReleaseTypes(listing.release) : [],
     minimumOrca: listing.release?.minimumOrca ?? null,
     updateVersion: null,
@@ -317,7 +324,7 @@ export function buildPluginListEntries(
   )
 }
 
-/** Search across what a user can see or would type: name, key, publisher, description, categories. */
+/** Search across what a user can see or would type: name, key, publisher, description, categories, keywords. */
 export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
   const query = search.trim().toLowerCase()
   if (!query) {
@@ -331,7 +338,8 @@ export function matchesPluginSearch(entry: PluginListEntry, search: string, t: T
       entry.publisher ?? '',
       entry.description ?? '',
       entry.listing?.marketplaceName ?? '',
-      ...entry.categories
+      ...entry.categories,
+      ...(entry.keywords ?? [])
     ].some(matches) ||
     [...pluginFilterKinds(entry)].some((kind) => matches(pluginCategoryLabel(kind, t)))
   )
