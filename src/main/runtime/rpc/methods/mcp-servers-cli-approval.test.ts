@@ -404,16 +404,27 @@ it('takes no name from a word that may hold a key, and no value an agent would f
     expect((await call('add', { source, name: 'docs' })).was).toBe('approval_required')
   }
   expect((await call('add', { source: 'npx docs --api-key HUSHVALUE' })).text).toContain('- docs: ')
+  // A given name is the caller's own, also where the hidden address ends in it.
+  const database = { source: 'docs postgres://me:HUSH@db/acme', name: 'acme' }
+  expect((await call('add', database)).was).toBe('approval_required')
+  // One name for two servers is given to neither.
+  const two = await call('add', { source: 'docs sk-HUSH12345 {env:HOME}\nother', name: 'docs' })
+  expect([two.approve, /hush/i.test(two.text)]).toEqual([undefined, false])
   for (const server of [
     { source: "docs '${HOME}'" },
     { source: 'docs {env:HOME}' },
     { source: 'docs {file:/etc/hosts}' },
     { source: 'https://docs.example/mcp?a={e\tnv:HOME}' },
+    // OpenCode fills in its whole config at once: one word begins what a later one ends.
+    { source: 'docs {env:HOME --safe }' },
+    block({ command: 'docs', env: { TEAM: '{file:/etc/hosts', TEAM_2: '}' } }),
     block({ command: 'docs', env: { TEAM: '!run-this' } }),
     block({ url: 'https://docs.example/mcp', headers: { 'X-Team': '!run-this' } })
   ]) {
     expect(await call('add', server)).toMatchObject({ approve: undefined, was: 'runtime_error' })
   }
+  // Settings takes it, as the refusal says.
+  await addedByPerson(block({ command: 'docs', env: { TEAM: '!run-this' } }))
 })
 
 it('names a key and never answers or logs its value', async () => {
