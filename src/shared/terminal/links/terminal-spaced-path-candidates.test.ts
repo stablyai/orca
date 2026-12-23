@@ -59,6 +59,8 @@ describe('terminal spaced path candidates', () => {
   it.each([
     ['(/tmp/a.txt)【note】', ['/tmp/a.txt']],
     ['[/tmp/a.txt]【note】', ['/tmp/a.txt']],
+    ['(/tmp/a【b】.md)【note】', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
+    ['(/tmp/a【b】.md) end', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
     ['/tmp/a【b）/c.md', ['/tmp/a']],
     ['/tmp/a【b　c d.md', ['/tmp/a']],
     ['/tmp/a【b　c d）.md', ['/tmp/a']]

@@ -31,17 +31,19 @@ export function readOpenFullWidthBrackets(text: string, expectedClosers = ''): s
   return expected
 }
 
-function closesUnopenedAsciiBracket(text: string): boolean {
+/** Index of the first `)` or `]` that `text` never opened, or -1. */
+function unopenedAsciiCloserIndex(text: string): number {
   let parens = 0
   let squares = 0
-  for (const char of text) {
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
     parens += char === '(' ? 1 : char === ')' ? -1 : 0
     squares += char === '[' ? 1 : char === ']' ? -1 : 0
     if (parens < 0 || squares < 0) {
-      return true
+      return index
     }
   }
-  return false
+  return -1
 }
 
 /** Longer readings of a path that stops right at a full-width mark (`/tmp/一覧` in `/tmp/一覧（最新）.md`), which names and prose both use. */
@@ -52,7 +54,7 @@ export function growFullWidthPathRanges(
 ): { ranges: DetectedTerminalFileLinkRange[]; endIndex: number; expectedClosers: string } {
   const ranges: DetectedTerminalFileLinkRange[] = []
   // Why: a wrapping closer (`(/tmp/a.txt)【note】`) ends the path; one opened inside it (`/tmp/a(1)【b】.md`) doesn't.
-  if (closesUnopenedAsciiBracket(lineText.slice(path.startIndex, rawEndIndex))) {
+  if (unopenedAsciiCloserIndex(lineText.slice(path.startIndex, rawEndIndex)) !== -1) {
     return { ranges, endIndex: rawEndIndex, expectedClosers: '' }
   }
   const addRange = (range: DetectedTerminalFileLinkRange | null): void => {
@@ -102,6 +104,12 @@ export function growFullWidthPathRanges(
       )
       addRange(range && trimGluedNonAsciiProse(range))
       addRange(range)
+    }
+    const closerIndex = unopenedAsciiCloserIndex(lineText.slice(path.startIndex, endIndex))
+    if (closerIndex !== -1) {
+      // Why: ending before the closer also stops growth across the next space (`(/tmp/a【b】.md) end`).
+      endIndex = path.startIndex + closerIndex
+      break
     }
   }
   return { ranges, endIndex, expectedClosers }
