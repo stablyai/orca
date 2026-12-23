@@ -1,7 +1,8 @@
-import type {
-  BundledSkillObserved,
-  BundledSkillPlan
-} from '../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillOp } from '../../../../shared/skills/bundled/bundled-skill-plan'
+import {
+  normalizeRuntimePathForComparison,
+  resolveRuntimePath
+} from '../../../../shared/file-access/cross-platform-path'
 import type {
   DiscoveredSkill,
   SkillDiscoverySource
@@ -71,53 +72,19 @@ export function getOrchestrationSkillAgentStatuses(
   }))
 }
 
-export type OrchestrationSkillPlanAgentStatus = OrchestrationSkillAgentStatus & {
-  needsAttention?: boolean
-}
-
-function skillReadFailed(observed: BundledSkillObserved | undefined): boolean {
+/** A kept link to the shared copy is planned before that copy is written, so it may not read yet. */
+export function keptSkillReadableNow(op: BundledSkillOp, shared?: BundledSkillOp): boolean {
+  if (op.kind !== 'keep') {
+    return false
+  }
+  if (op.observed.kind !== 'link' || !shared || shared.kind === 'keep') {
+    return true
+  }
+  if (shared.observed.kind === 'folder' && shared.observed.skillDigest !== null) {
+    return true
+  }
+  const target = resolveRuntimePath(`${op.path}/..`, op.observed.target)
   return (
-    observed?.kind === 'unreadable' ||
-    (observed?.kind === 'folder' &&
-      observed.entries.includes('SKILL.md:file') &&
-      observed.skillDigest === null)
+    normalizeRuntimePathForComparison(target) !== normalizeRuntimePathForComparison(shared.path)
   )
-}
-
-/** Per planned agent, whether the orchestration skill is already readable there. */
-export function getOrchestrationSkillPlanAgentStatuses(
-  plan: BundledSkillPlan,
-  skills: readonly DiscoveredSkill[],
-  sources: readonly SkillDiscoverySource[]
-): OrchestrationSkillPlanAgentStatus[] {
-  const ops = plan.skills.find((skill) => skill.name === ORCHESTRATION_SKILL_NAME)?.ops ?? []
-  const plannedAgents = sortOrchestrationAgents([...new Set(ops.flatMap((op) => op.agents))])
-  const shared = ops.find((op) => op.role === 'shared')?.observed
-  const readableShared = shared?.kind === 'folder' && shared.skillDigest !== null
-  return plannedAgents.map((agent) => {
-    const agentOps = ops.filter((op) => op.agents.some((provider) => provider === agent))
-    // The plan maps Codex only to the shared root; a copy it already reads ($CODEX_HOME/skills) counts.
-    const installed =
-      agentHasOrchestrationSkill(agent, skills, sources) ||
-      agentOps.some(
-        (op) =>
-          (op.kind === 'keep' && (op.observed.kind !== 'link' || readableShared)) ||
-          (op.observed.kind === 'folder' && op.observed.skillDigest !== null) ||
-          (op.observed.kind === 'link' && op.reason === 'shared-not-current' && readableShared)
-      )
-    return {
-      agent,
-      label: getAgentLabel(agent),
-      installed,
-      needsAttention:
-        !installed &&
-        agentOps.some(
-          (op) =>
-            skillReadFailed(op.observed) ||
-            (op.observed.kind === 'link' &&
-              op.reason === 'shared-not-current' &&
-              skillReadFailed(shared))
-        )
-    }
-  })
 }
