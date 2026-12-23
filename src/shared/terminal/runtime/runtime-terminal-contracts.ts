@@ -46,7 +46,7 @@ export type RuntimeTerminalSummary = {
 export type RuntimeTerminalAttention = {
   /** A paired client or phone is displaying it. Clients too old to report hidden panes never count. */
   shownRemotely: boolean
-  /** Last user input from any client; null if none reached its current process. */
+  /** Last user input from any client, except hover and wheel reports; null if none reached its current process. */
   lastInputAt: number | null
 }
 
@@ -215,10 +215,10 @@ export type RuntimeTerminalRowMetadata = {
   trailingSpaces: number
 }
 
-export type RuntimeTerminalProjection = {
+export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tailRows'> & {
   lines: string[]
-  draft?: string
-  tailRows?: RuntimeTerminalRowMetadata[]
+  /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
+  composerDraft?: string
 }
 
 export type RuntimeTerminalRead = {
@@ -234,7 +234,7 @@ export type RuntimeTerminalRead = {
   latestCursor?: string
   returnedLineCount?: number
   source?: 'stream' | 'screen' | 'screen-unavailable'
-  /** UI-only composer text, excluded from `tail`. */
+  /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted. */
   draft?: string
 }
 

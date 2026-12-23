@@ -289,7 +289,7 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
       )
     ).resolves.toEqual({ useRealCodexHome: true })
     expect(relayed.map(({ method, envelope }) => [method, envelope])).toEqual([
-      ['aiVault.prepareSessionResume', { executionHost: 'runtime:wsl%3Aubuntu' }]
+      ['aiVault.prepareSessionResume', { executionHost: 'runtime:wsl%3Aubuntu', personAsked: true }]
     ])
   })
 
@@ -309,7 +309,7 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
       })
     ).resolves.toEqual({ outcome: 'deleted' })
     expect(relayed.map(({ method, envelope }) => [method, envelope])).toEqual([
-      ['aiVault.deleteSession', { executionHost: 'runtime:wsl%3Aubuntu' }]
+      ['aiVault.deleteSession', { executionHost: 'runtime:wsl%3Aubuntu', personAsked: true }]
     ])
     // A re-pair of the machine since the row was read refuses the delete before sending.
     relayed.length = 0

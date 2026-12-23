@@ -4,6 +4,7 @@ import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-tran
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
+import { findKeptCard } from './lark-unsent-cards'
 
 // Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
@@ -250,8 +251,12 @@ export async function deletePendingStatusCard(
     return
   }
   inFlight.add(key)
+  let shownId: string | null = messageId
   try {
-    await client.deleteMessage(messageId)
+    shownId = await findKeptCard(client, stateStore, existing)
+    if (shownId) {
+      await client.deleteMessage(shownId)
+    }
   } catch (error) {
     if (isLarkTransientError(error)) {
       return
@@ -259,5 +264,5 @@ export async function deletePendingStatusCard(
   } finally {
     inFlight.delete(key)
   }
-  stateStore.removePendingStatusCard(appId, messageId)
+  stateStore.removePendingStatusCard(appId, shownId ?? messageId)
 }

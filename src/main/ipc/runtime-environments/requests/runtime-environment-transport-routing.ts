@@ -56,6 +56,8 @@ export type CallOptions = {
   onDispatched?: () => void
   /** The user asked for it: it may wake a WSL host Orca stopped idle (#46567). */
   wake?: boolean
+  /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+  personAsked?: boolean
 }
 
 export async function callRuntimeEnvironment(
@@ -201,8 +203,13 @@ async function callPairedRuntimeEnvironmentInner(
             userDataPath,
             environment.id,
             method,
-            options?.background || options?.wake
-              ? { ...options.preparation, background: options.background, wake: options.wake }
+            options?.background || options?.wake || options?.personAsked
+              ? {
+                  ...options.preparation,
+                  background: options.background,
+                  wake: options.wake,
+                  personAsked: options.personAsked
+                }
               : options?.preparation,
             {
               pairingRevision: expectedEnvironmentPairingRevision,

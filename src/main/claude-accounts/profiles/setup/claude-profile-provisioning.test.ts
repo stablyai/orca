@@ -4,8 +4,10 @@ import fs, {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -20,6 +22,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 let root: string | undefined
+
+function writeSkill(dir: string, text: string): void {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'SKILL.md'), text)
+}
 
 afterEach(() => {
   if (root) {
@@ -114,6 +121,60 @@ describe('provisionClaudeProfile', () => {
     expect(JSON.parse(readFileSync(join(profileHome, '.claude.json'), 'utf8'))).toEqual({
       theme: 'dark'
     })
+  })
+
+  it('links personal skills by name into an account skills folder Claude already filled', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
+    const userHome = join(root, 'home')
+    const personal = join(userHome, '.claude', 'skills')
+    const profileHome = join(root, 'profile', 'config')
+    const account = join(profileHome, 'skills')
+    writeSkill(join(personal, 'foo'), 'personal foo')
+    writeSkill(join(personal, 'clash'), 'personal clash')
+    writeSkill(join(personal, 'synced', 'other-account'), 'other account')
+    writeSkill(join(account, 'synced', 'this-account'), 'this account')
+    writeSkill(join(account, 'clash'), 'account clash')
+
+    const first = await provisionClaudeProfile({ profileHome, userHome })
+
+    expect(first.surfaces.skills).toBe('linked')
+    expect(realpathSync(join(account, 'foo'))).toBe(realpathSync(join(personal, 'foo')))
+    expect(readFileSync(join(account, 'clash', 'SKILL.md'), 'utf8')).toBe('account clash')
+    expect(readdirSync(join(account, 'synced'))).toEqual(['this-account'])
+    expect(readdirSync(join(personal, 'synced'))).toEqual(['other-account'])
+
+    const second = await provisionClaudeProfile({ profileHome, userHome })
+    expect(second.surfaces.skills).toBe('unchanged')
+  })
+
+  it('removes only its own links to skills gone from the personal folder', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-claude-provision-'))
+    const userHome = join(root, 'home')
+    const personal = join(userHome, '.claude', 'skills')
+    const shared = join(userHome, '.agents', 'skills')
+    const profileHome = join(root, 'profile', 'config')
+    const account = join(profileHome, 'skills')
+    const provision = () => provisionClaudeProfile({ profileHome, userHome })
+    writeSkill(join(shared, 'foo'), 'shared foo')
+    writeSkill(join(personal, 'bar'), 'personal bar')
+    mkdirSync(account, { recursive: true })
+    symlinkSync(join(personal, '.mine'), join(account, '.mine'), 'junction')
+    symlinkSync(join(personal, 'synced'), join(account, 'synced'), 'junction')
+    symlinkSync(join(shared, 'foo'), join(personal, 'foo'), 'junction')
+    symlinkSync(join(shared, 'foo'), join(account, 'mine'), 'junction')
+    symlinkSync(join(root, 'unmounted', 'gone'), join(account, 'gone'), 'junction')
+    await provision()
+    expect(readdirSync(account).sort()).toEqual(['.mine', 'bar', 'foo', 'gone', 'mine', 'synced'])
+
+    unlinkSync(join(personal, 'foo'))
+    await provision()
+    expect(readdirSync(account).sort()).toEqual(['.mine', 'bar', 'gone', 'mine', 'synced'])
+    expect(readFileSync(join(shared, 'foo', 'SKILL.md'), 'utf8')).toBe('shared foo')
+
+    rmSync(personal, { recursive: true })
+    const report = await provision()
+    expect(readdirSync(account).sort()).toEqual(['.mine', 'gone', 'mine', 'synced'])
+    expect(report.warnings).toEqual([])
   })
 })
 

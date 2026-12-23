@@ -1,6 +1,7 @@
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
   DesktopBrowserBridgeAttachParams,
@@ -16,6 +17,7 @@ import {
   DesktopBrowserBridgeDownloadWriteParams,
   DesktopBrowserBridgeFileReadParams
 } from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+import { desktopBrowserBridgePeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
 import {
   getDesktopBrowserBridgeRegistry,
   isDesktopBrowserBridgeHostEnabled
@@ -59,8 +61,22 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
       const { runtime, signal } = context
       const acceptsCancel =
         context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY) ?? false
+      const hasInstanceIdCapability =
+        context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY) === true
+      const peerKey = desktopBrowserBridgePeerKey(caller.pairedDeviceId, params.bridgeClientId)
       const handle = getDesktopBrowserBridgeRegistry(runtime).attach({
         ...caller,
+        peerKeyMatchesInstanceId: hasInstanceIdCapability,
+        resolvePeer: () => {
+          const declared = context.deviceSelf?.clientInstanceId()
+          return {
+            peerKey,
+            ...(declared
+              ? { declaredPeerKey: desktopBrowserBridgePeerKey(caller.pairedDeviceId, declared) }
+              : {}),
+            matchesInstanceId: hasInstanceIdCapability
+          }
+        },
         acceptsCancel,
         enforcesExpectUrl:
           context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY) ??
@@ -119,7 +135,9 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
         () => registry.setUnroutedReason(caller.connectionId, null),
         caller.connectionId
       )
-      registry.setUnroutedReason(caller.connectionId, params.reason)
+      registry.setUnroutedReason(caller.connectionId, params.reason, () =>
+        desktopBrowserBridgePeerKey(caller.pairedDeviceId, context.deviceSelf?.clientInstanceId())
+      )
       return { recorded: true }
     }
   }),
