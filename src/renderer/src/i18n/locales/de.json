@@ -1832,6 +1832,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Datei bearbeiten",
+        "unreadable": "Orca kann diese Datei nicht lesen. Die bisherigen Einstellungen bleiben aktiv.",
+        "unwritable": "Orca kann nicht in diese Datei schreiben.",
+        "pending": "Hier vorgenommene Änderungen bleiben auf diesem Computer gespeichert.",
+        "invalid": "Wegen ungültiger Werte nicht übernommen: {{keys}}",
+        "ignored": "Über diese Datei nicht einstellbar: {{keys}}",
+        "openFailed": "settings.json konnte nicht geöffnet werden.",
+        "title": "Einstellungsdatei",
+        "description": "Du kannst die Datei mit deinen Einstellungen synchronisieren oder bei deinen Dotfiles ablegen. Konten, Ordner und Befehle sind nicht enthalten.",
+        "repeated": "{{key}} ist in Zeile {{line}} erneut aufgeführt.",
+        "mistake": "Prüfe den JSON-Code im Bereich von Zeile {{line}}."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1869,6 +1882,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "versteckte Konfigurationsdateien",
+          "sync": "synchronisieren",
+          "backup": "Sicherung",
           "claude": "Claude",
           "auto_save": "automatisch speichern",
           "source": "Quelle",

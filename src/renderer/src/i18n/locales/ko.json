@@ -1519,6 +1519,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "파일 편집",
+        "unreadable": "Orca가 이 파일을 읽을 수 없어 기존 설정을 계속 사용합니다.",
+        "unwritable": "Orca가 이 파일에 변경 사항을 저장할 수 없습니다.",
+        "pending": "여기서 변경한 내용은 이 컴퓨터에 저장됩니다.",
+        "invalid": "값이 올바르지 않아 적용되지 않은 설정: {{keys}}",
+        "ignored": "이 파일에서 지정할 수 없는 설정: {{keys}}",
+        "openFailed": "settings.json을 열 수 없습니다.",
+        "title": "설정 파일",
+        "description": "환경설정이 담긴 파일을 동기화하거나 숨김 설정 파일(dotfiles)과 함께 보관할 수 있습니다. 계정, 폴더, 명령은 포함되지 않습니다.",
+        "repeated": "{{line}}번째 줄에 {{key}} 키가 다시 나옵니다.",
+        "mistake": "{{line}}번째 줄 근처의 JSON을 확인하세요."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1552,6 +1565,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "숨김 설정 파일",
+          "sync": "동기화",
+          "backup": "백업",
           "claude": "Claude",
           "auto_save": "자동 저장",
           "source": "소스",

@@ -2199,6 +2199,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Modifier le fichier",
+        "unreadable": "Orca ne peut pas lire ce fichier et conserve donc les paramètres précédents.",
+        "unwritable": "Orca ne peut pas enregistrer les modifications dans ce fichier.",
+        "pending": "Les modifications apportées ici sont conservées sur cet ordinateur.",
+        "invalid": "Paramètres non appliqués en raison de valeurs incorrectes : {{keys}}",
+        "ignored": "Impossible de définir ces paramètres depuis ce fichier : {{keys}}",
+        "openFailed": "Impossible d’ouvrir settings.json",
+        "title": "Fichier de paramètres",
+        "description": "Vous pouvez synchroniser ce fichier de préférences ou le conserver avec vos fichiers de configuration cachés (dotfiles). Il ne contient ni comptes, ni dossiers, ni commandes.",
+        "repeated": "La clé {{key}} apparaît de nouveau à la ligne {{line}}.",
+        "mistake": "Vérifiez le JSON autour de la ligne {{line}}."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -2232,6 +2245,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "fichiers de configuration cachés",
+          "sync": "synchroniser",
+          "backup": "sauvegarde",
           "claude": "Claude",
           "auto_save": "enregistrement automatique",
           "source": "source",

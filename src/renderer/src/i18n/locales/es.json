@@ -1543,6 +1543,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Editar archivo",
+        "unreadable": "Orca no puede leer este archivo, así que sigue usando la configuración anterior.",
+        "unwritable": "Orca no puede guardar los cambios en este archivo.",
+        "pending": "Los cambios que hagas aquí se guardan en este equipo.",
+        "invalid": "No se aplicaron estos ajustes porque sus valores no son válidos: {{keys}}",
+        "ignored": "No se pueden configurar desde este archivo: {{keys}}",
+        "openFailed": "No se pudo abrir settings.json",
+        "title": "Archivo de configuración",
+        "description": "Puedes sincronizar el archivo de preferencias o guardarlo junto a tus archivos de configuración ocultos (dotfiles). No incluye cuentas, carpetas ni comandos.",
+        "repeated": "La clave {{key}} se repite en la línea {{line}}.",
+        "mistake": "Revisa el JSON cerca de la línea {{line}}."
+      },
       "about": {
         "title": "Actualizaciones",
         "version": "Orca {{version}}"
@@ -1580,6 +1593,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "archivos de configuración ocultos",
+          "sync": "sincronizar",
+          "backup": "copia de seguridad",
           "claude": "Claude",
           "auto_save": "guardado automático",
           "source": "fuente",

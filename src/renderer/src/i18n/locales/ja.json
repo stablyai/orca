@@ -796,6 +796,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "ファイルを編集",
+        "unreadable": "Orca がこのファイルを読み取れないため、これまでの設定を引き続き使用します。",
+        "unwritable": "Orca がこのファイルに変更を保存できません。",
+        "pending": "ここでの変更はこのコンピュータに保存されます。",
+        "invalid": "値が無効なため適用されなかった設定：{{keys}}",
+        "ignored": "このファイルからは指定できない設定：{{keys}}",
+        "openFailed": "settings.json を開けませんでした。",
+        "title": "設定ファイル",
+        "description": "設定をまとめたファイルです。同期したり、ドットファイルと一緒に保管したりできます。アカウント、フォルダー、コマンドは含まれません。",
+        "repeated": "{{line}} 行目で {{key}} が重複しています。",
+        "mistake": "{{line}} 行目付近の JSON を確認してください。"
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -829,6 +842,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "ドットファイル",
+          "sync": "同期",
+          "backup": "バックアップ",
           "claude": "Claude",
           "auto_save": "自動保存",
           "source": "ソース",

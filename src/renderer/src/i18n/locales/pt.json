@@ -3071,6 +3071,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Editar arquivo",
+        "unreadable": "O Orca não consegue ler este arquivo e continua usando as configurações anteriores.",
+        "unwritable": "O Orca não consegue salvar as alterações neste arquivo.",
+        "pending": "As alterações feitas aqui ficam salvas neste computador.",
+        "invalid": "Configurações não aplicadas por terem valores inválidos: {{keys}}",
+        "ignored": "Não é possível definir estas configurações neste arquivo: {{keys}}",
+        "openFailed": "Não foi possível abrir settings.json",
+        "title": "Arquivo de configurações",
+        "description": "Você pode sincronizar o arquivo de preferências ou guardá-lo junto com seus arquivos de configuração ocultos (dotfiles). Ele não inclui contas, pastas nem comandos.",
+        "repeated": "A chave {{key}} se repete na linha {{line}}.",
+        "mistake": "Verifique o JSON próximo à linha {{line}}."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -3108,6 +3121,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "arquivos de configuração ocultos",
+          "sync": "sincronizar",
+          "backup": "cópia de segurança",
           "claude": "Claude",
           "auto_save": "salvamento automático",
           "source": "origem",

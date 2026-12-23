@@ -1084,6 +1084,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "编辑文件",
+        "unreadable": "Orca 无法读取此文件，将继续使用之前的设置。",
+        "unwritable": "Orca 无法将更改保存到此文件。",
+        "pending": "你在这里所做的更改会保存在这台电脑上",
+        "invalid": "以下设置的值无效，未应用：{{keys}}",
+        "ignored": "无法通过此文件指定以下设置：{{keys}}",
+        "openFailed": "无法打开 settings.json",
+        "title": "设置文件",
+        "description": "此文件保存了你的偏好设置。你可以同步此文件，也可以将它与其他隐藏配置文件（dotfiles）放在一起。文件中不包含账号、文件夹或命令",
+        "repeated": "第 {{line}} 行重复列出了 {{key}}",
+        "mistake": "请检查第 {{line}} 行附近的 JSON"
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1117,6 +1130,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "隐藏配置文件",
+          "sync": "同步",
+          "backup": "备份",
           "claude": "Claude",
           "auto_save": "自动保存",
           "source": "来源",
