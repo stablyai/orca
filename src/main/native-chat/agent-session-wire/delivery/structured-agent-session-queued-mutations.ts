@@ -2,6 +2,7 @@
 // Published cards own rendered text; mutation answers carry none.
 
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
+import { trackCodexTierChange } from './structured-agent-session-tier-rollback'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -155,6 +156,7 @@ export async function sendQueuedStructuredAgentMessage(
         }
       }
       const submissionId = operationId
+      const rollback = trackCodexTierChange(ctx.journal, submissionId, prepared.rollback)
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         await ctx.journal.appendSubmission(
@@ -172,8 +174,8 @@ export async function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
-        if (prepared.rollback && !ctx.operationReceipt?.isCommitted()) {
-          await prepared.rollback()
+        if (rollback && !ctx.operationReceipt?.isCommitted()) {
+          await rollback()
         }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')

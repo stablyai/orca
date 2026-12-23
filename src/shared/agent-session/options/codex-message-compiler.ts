@@ -29,7 +29,9 @@ export type StructuredMessageSteeringInputs =
   | { kind: 'codex-tier-unknown' }
   | {
       kind: 'codex'
-      compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
+      compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'> & {
+        fastServiceTier?: string
+      }
     }
 
 export function codexServiceTierForFastMode(
@@ -83,7 +85,8 @@ export function compileCodexMessageOptions(
 export function codexMessageInputOptions(
   choices: Readonly<Record<string, string | undefined>>,
   inherited: Readonly<Record<string, string>> = {},
-  applied: Readonly<Record<string, string>> = {}
+  applied: Readonly<Record<string, string>> = {},
+  fastServiceTier?: string
 ): Readonly<Record<string, string>> {
   const next = { ...inherited }
   for (const key of ['model', 'effort', 'personality', 'serviceTier', 'interactionMode'] as const) {
@@ -92,7 +95,7 @@ export function codexMessageInputOptions(
     }
   }
   if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
-    const legacy = codexServiceTierForFastMode(choices.fastMode, undefined)
+    const legacy = codexServiceTierForFastMode(choices.fastMode, fastServiceTier)
     const inheritedTier = inherited.serviceTier
     const tier =
       inheritedTier === 'priority' || inheritedTier === 'fast' ? inheritedTier : applied.serviceTier
@@ -118,7 +121,8 @@ export function structuredMessageSteeringOptionsDiffer(
   const next = codexMessageInputOptions(
     options ?? input.compiler.defaults,
     active,
-    input.compiler.active
+    input.compiler.active,
+    input.compiler.fastServiceTier
   )
   return CODEX_MESSAGE_CONTROL_KEYS.some(
     (key) => active[key] !== undefined && next[key] !== undefined && next[key] !== active[key]

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { trackCodexTierChange } from './structured-agent-session-tier-rollback'
 import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
@@ -144,12 +145,13 @@ export class StructuredAgentSessionQueuedMessageDrain {
           }
         }
       : undefined
+    const clientMessageId = createStructuredAgentSessionOperationId(randomUUID)
     const claim = (
       receipt?: JournalOperationReceipt,
       tierAttempt?: JournalAutomaticSelection['tierAttempt']
     ) =>
       journal.claimAutomaticSubmission(
-        { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
+        { clientMessageId, fence },
         async () => {
           const selection = await this.deps.captureSelection(sessionId, journal)
           if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
@@ -174,6 +176,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       const { messageId, fingerprint } = result
       const receipt = this.deps.submissionReceipt?.(sessionId)
       const change = await this.deps.prepareTier?.(sessionId, result)
+      const rollback = trackCodexTierChange(journal, clientMessageId, change?.rollback)
       let consumed = false
       try {
         const tracked =
@@ -189,7 +192,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
         consumed = result.kind === 'claimed'
       } finally {
         if (!consumed) {
-          await change?.rollback?.()
+          await rollback?.()
         }
       }
     }

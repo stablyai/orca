@@ -9,6 +9,7 @@ import type {
   StructuredAgentSessionHostDeps
 } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
+import { settleCodexTierChanges } from '../delivery/structured-agent-session-tier-rollback'
 import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import { StructuredAgentSessionSnapshotRoutes } from './structured-agent-session-snapshot-routes'
 
@@ -103,6 +104,7 @@ export class StructuredAgentSessionConversations extends Map<
         return
       }
       if (!isDisplayOnlySentRequest(commit)) {
+        settleCodexTierChanges(journal, commit, this.delivery.logger)
         operational = true
         this.publish(sessionId, 'commit', commit)
         session.workChanged?.()

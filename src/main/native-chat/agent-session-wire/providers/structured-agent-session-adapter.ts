@@ -156,6 +156,7 @@ export type StructuredAgentSessionAcquireInput = Pick<
   }
 
 type SteeringTarget = { sessionId: string; fence: number; acquisitionGeneration: string | null }
+type TierChange = { turnId: string; serviceTier: string; legacyFast?: true }
 
 export type StructuredAgentSessionSetOptionInput = {
   sessionId: string
@@ -320,7 +321,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Finite live compiler facts for this exact child, without a proposed card. */
   captureMessageSteeringInputs?(input: SteeringTarget): StructuredMessageSteeringInputs
   updateTurnServiceTier?(
-    input: SteeringTarget & { turnId: string; serviceTier: string; onTierRestored?: () => void }
+    input: SteeringTarget & TierChange & { onTierRestored?: () => void }
   ): Promise<false | { rollback: () => Promise<void> }>
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(

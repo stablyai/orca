@@ -83,29 +83,7 @@ export async function planCodexSteer(
     !options ||
     !adapter.updateTurnServiceTier ||
     work.hasActionablePrompt() ||
-    (steerIntoTurnItemId && work.activeTurn()?.item.itemId !== steerIntoTurnItemId)
-  ) {
-    return { needsNewTurn: true }
-  }
-  const binding = {
-    sessionId: record.sessionId,
-    fence: child.fence,
-    acquisitionGeneration: child.generation
-  }
-  const input = adapter.captureMessageSteeringInputs?.(binding)
-  if (input?.kind !== 'codex') {
-    return { needsNewTurn: true }
-  }
-  const { activeInput, active } = input.compiler
-  const next = codexMessageInputOptions(options, activeInput, active)
-  const { serviceTier } = next
-  if (
-    !activeInput.serviceTier ||
-    !serviceTier ||
-    serviceTier === activeInput.serviceTier ||
-    CODEX_MESSAGE_CONTROL_KEYS.some(
-      (key) => key !== 'serviceTier' && next[key] !== activeInput[key]
-    ) ||
+    (steerIntoTurnItemId && work.activeTurn()?.item.itemId !== steerIntoTurnItemId) ||
     !structuredAgentSessionChildAcceptsInput({
       child,
       work,
@@ -115,11 +93,43 @@ export async function planCodexSteer(
   ) {
     return { needsNewTurn: true }
   }
-  return {
-    needsNewTurn: false,
-    target: { turnId, fence: child.fence, acquisitionGeneration: child.generation },
-    serviceTier
+  const binding = {
+    sessionId: record.sessionId,
+    fence: child.fence,
+    acquisitionGeneration: child.generation
   }
+  const input = adapter.captureMessageSteeringInputs?.(binding)
+  const target = { turnId, fence: child.fence, acquisitionGeneration: child.generation }
+  // A composer steer can wait for confirmation without losing its intended turn. The writer
+  // rechecks all controls against the recovered tier before selecting this card.
+  if (input?.kind === 'codex-tier-unknown') {
+    return { needsNewTurn: false, target }
+  }
+  if (input?.kind !== 'codex') {
+    return { needsNewTurn: true }
+  }
+  const { activeInput, active } = input.compiler
+  const next = codexMessageInputOptions(
+    options,
+    activeInput,
+    active,
+    input.compiler.fastServiceTier
+  )
+  const { serviceTier } = next
+  // A background restore may have finished while the host was reading work and stop state.
+  if (CODEX_MESSAGE_CONTROL_KEYS.every((key) => next[key] === activeInput[key])) {
+    return { needsNewTurn: false }
+  }
+  if (
+    !activeInput.serviceTier ||
+    !serviceTier ||
+    CODEX_MESSAGE_CONTROL_KEYS.some(
+      (key) => key !== 'serviceTier' && next[key] !== activeInput[key]
+    )
+  ) {
+    return { needsNewTurn: true }
+  }
+  return { needsNewTurn: false, target, serviceTier }
 }
 
 /** Only apply a change once the person chose Send now or the writer selected this exact card. */
@@ -130,7 +140,8 @@ export async function prepareCodexSteer(
   const [record, options, child, , context] = args
   const { target, serviceTier } = plan
   if (!record || !child || !target || !serviceTier) {
-    return { needsNewTurn: plan.needsNewTurn }
+    // Only composer admission can defer a plan. Send now still requires a confirmed tier.
+    return { needsNewTurn: plan.needsNewTurn || !!target }
   }
   const { adapter } = context.deps
   const { sessionId } = record
@@ -138,6 +149,9 @@ export async function prepareCodexSteer(
     sessionId,
     ...target,
     serviceTier,
+    ...(options?.fastMode === 'true' && options.serviceTier === undefined
+      ? { legacyFast: true as const }
+      : {}),
     onTierRestored: () => {
       context.wakeQueuedDrain?.(sessionId)
       context.wakeDelivery(sessionId)

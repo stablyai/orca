@@ -1,4 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -175,12 +177,12 @@ async function runningSpeedTurn(owed = false) {
                 defaults: { serviceTier: 'priority' }
               }
             },
-      updateTurnServiceTier: async ({ turnId, serviceTier, onTierRestored }) => {
+      updateTurnServiceTier: async ({ turnId, serviceTier, legacyFast, onTierRestored }) => {
         if (!turn.allowChange || turnId !== 'running-turn') {
           return false
         }
         const previous = turn.tier
-        turn.tier = serviceTier
+        turn.tier = legacyFast ? 'priority' : serviceTier
         await turn.duringChange?.()
         if (turn.unknown) {
           turn.recover = () => {
@@ -256,6 +258,7 @@ it('keeps the new speed when an admitted composer steer passes through the drain
   )
   expect(turn.tier).toBe('default')
   await current.settleAccepted(await current.handoffId(id), 'correction')
+  expect(turn.tier).toBe('default')
   await finish('success')
 })
 
@@ -275,6 +278,95 @@ it('keeps a speed and new personality together when the turn had no personality'
   await expectWaitingCard(current, messageId)
   expect(await current.journal().queuedMessages.get(messageId)).toMatchObject({ options })
   expect(turn.tier).toBe('priority')
+})
+
+it('restores the original speed if Codex rejects a claimed composer correction', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  current.dispatch.mockResolvedValueOnce({
+    state: 'rejected',
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('providerRejected', { neverReachedAgent: true }),
+      { surface: 'rejection' }
+    )
+  })
+  const { id, result } = current.send('rejected', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  await eventually(async () =>
+    expect(await current.handoff(id)).toMatchObject({ dispatchState: 'rejected' })
+  )
+  expect(turn.tier).toBe('priority')
+})
+
+it('steers a legacy Fast correction but keeps an explicit Standard selection authoritative', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  turn.tier = 'default'
+  const legacy = current.send('faster', undefined, { carried: { fastMode: 'true' } })
+  expect(await legacy.result).toMatchObject({ ok: true })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  await eventually(async () =>
+    expect(await current.handoff(legacy.id)).toMatchObject({ handedOverAt: expect.any(Number) })
+  )
+  expect(turn.tier).toBe('priority')
+  await current.settleAccepted(await current.handoffId(legacy.id), 'faster')
+  const explicit = current.send('normal', undefined, {
+    carried: { fastMode: 'true', serviceTier: 'default' }
+  })
+  expect(await explicit.result).toMatchObject({ ok: true })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  await eventually(async () =>
+    expect(await current.handoff(explicit.id)).toMatchObject({ handedOverAt: expect.any(Number) })
+  )
+  expect(turn.tier).toBe('default')
+})
+
+it('keeps Send now reversible through admission until a late rejection', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const { id, result } = current.send('late refusal', 'queue-if-active', {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true })
+  expect(await current.sendNow(id)).toMatchObject({ ok: true })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(turn.tier).toBe('default')
+  await current.settleRejected(await current.handoffId(id), 'declined')
+  await eventually(() => expect(turn.tier).toBe('priority'))
+})
+
+it('preserves a new composer correction during recovery without promoting ordinary mail', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  turn.duringChange = async () => {
+    turn.unknown = true
+  }
+  const first = current.send('timed out', undefined, { carried: { serviceTier: 'default' } })
+  await first.result
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  await expectWaitingCard(current, first.id)
+  const options = { carried: { serviceTier: 'priority' } }
+  const queued = current.send('later', 'queue-if-active', options)
+  await queued.result
+  const correction = current.send('same speed', undefined, options)
+  expect(await correction.result).toMatchObject({ ok: true })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(await current.handoff(correction.id)).toBeUndefined()
+  expect(await current.journal().queuedMessages.get(correction.id)).toMatchObject({
+    state: 'waiting',
+    deliveryMode: 'steer'
+  })
+  turn.recover?.()
+  await eventually(async () =>
+    expect(await current.handoff(correction.id)).toMatchObject({ handedOverAt: expect.any(Number) })
+  )
+  await current.settleAccepted(await current.handoffId(correction.id), 'same-speed')
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  const linked = await current
+    .journal()
+    .reads.input({ kind: 'linked-to', messageId: correction.id })
+  expect(linked.submissions).toHaveLength(1)
+  await expectWaitingCard(current, first.id)
+  await expectWaitingCard(current, queued.id)
 })
 
 it('hands off a queued speed change once, only after Codex confirms it for the running turn', async () => {

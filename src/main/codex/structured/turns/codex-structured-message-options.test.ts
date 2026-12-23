@@ -19,6 +19,15 @@ function runningTurn(apply: (tier: string) => Promise<void>) {
     ...binding,
     threadId: 'thread',
     activeTurnIds,
+    appliedTurnOptions: { model: 'gpt', serviceTier: 'default' },
+    catalogAccess: {
+      read: () => ({
+        models: [
+          { id: 'other', serviceTiers: [{ value: 'fast', label: 'Fast' }] },
+          { id: 'gpt', serviceTiers: [{ value: 'priority', label: 'Fast' }] }
+        ]
+      })
+    },
     appliedTurnInputOptions: { serviceTier: 'default' },
     options: new Map(),
     connection: {
@@ -32,6 +41,8 @@ function runningTurn(apply: (tier: string) => Promise<void>) {
   const sessions = new Map([['chat', session]])
   return {
     activeTurnIds,
+    sessions,
+    session,
     change: (serviceTier: string, onTierRestored?: () => void) =>
       updateCodexTurnServiceTier(sessions, { ...binding, serviceTier, onTierRestored }),
     waits: (serviceTier: string) =>
@@ -43,6 +54,45 @@ function runningTurn(apply: (tier: string) => Promise<void>) {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+it('uses the running model’s Fast tier for a legacy toggle and recognizes it on recheck', async () => {
+  let speed = 'default'
+  const turn = runningTurn(async (tier) => {
+    speed = tier
+  })
+  const input = { ...binding, serviceTier: 'fast', legacyFast: true as const }
+  const change = await updateCodexTurnServiceTier(turn.sessions, input)
+  expect(change).toBeTruthy()
+  expect(speed).toBe('priority')
+  const live = readCodexMessageSteeringInputs(turn.session, binding)
+  expect(structuredMessageSteeringOptionsDiffer(live, { fastMode: 'true' })).toBe(false)
+  expect(
+    structuredMessageSteeringOptionsDiffer(live, { fastMode: 'true', serviceTier: 'default' })
+  ).toBe(true)
+})
+
+it('compensates a lost update reply and retries an unacknowledged restore once', async () => {
+  vi.useFakeTimers()
+  let speed = 'default'
+  let restores = 0
+  const turn = runningTurn(async (tier) => {
+    speed = tier
+    if (tier === 'priority' || ++restores === 1) {
+      throw new CodexAppServerTimeoutError('reply lost after apply')
+    }
+  })
+  let resumed = false
+  expect(
+    await turn.change('priority', () => {
+      resumed = true
+    })
+  ).toBe(false)
+  await vi.runAllTimersAsync()
+  expect(resumed).toBe(true)
+  expect(speed).toBe('default')
+  expect(turn.waits('default')).toBe(false)
+  expect(restores).toBe(2)
 })
 
 it('blocks both speeds until a late change has been undone on the same turn', async () => {
@@ -74,6 +124,28 @@ it('blocks both speeds until a late change has been undone on the same turn', as
   expect(resumed).toBe(true)
   expect(turn.waits('default')).toBe(false)
   expect(turn.waits('priority')).toBe(true)
+})
+
+it('does not overwrite a newer speed or retry the restore on a replacement turn', async () => {
+  const changes: string[] = []
+  const turn = runningTurn(async (tier) => {
+    changes.push(tier)
+    if (changes.length === 3) {
+      turn.activeTurnIds.delete('turn')
+      turn.activeTurnIds.add('replacement')
+      throw new CodexAppServerTimeoutError('lost reply')
+    }
+  })
+  const first = await turn.change('priority')
+  const second = await turn.change('default')
+  if (!first || !second) {
+    throw new Error('expected both changes to apply')
+  }
+  await first.rollback()
+  expect(changes).toEqual(['priority', 'default'])
+  await second.rollback()
+  expect(changes).toEqual(['priority', 'default', 'priority'])
+  expect(turn.waits('default')).toBe(false)
 })
 
 it('keeps an unconfirmed rollback isolated to its turn', async () => {
