@@ -3,6 +3,7 @@
 // sit under, each keeps its own line.
 import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
 import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { isImageOperation } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-generated-image'
 import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -61,7 +62,8 @@ export function mobileNativeChatTurnEffects(
       replyOf.set(key, Math.max(index, replyOf.get(key) ?? -1))
     }
   }
-  // A reply that more work or a failure follows can fold away with its turn, so it can't speak for it.
+  // A reply that more work or a failure follows, and an image being made, can fold away with the turn,
+  // so neither can speak for it.
   const last = new Map<string, number>()
   rows.forEach((row, index) => {
     const key = turnKeys[index]
@@ -70,7 +72,7 @@ export function mobileNativeChatTurnEffects(
     }
   })
   for (const [key, index] of replyOf) {
-    if (last.get(key) !== index) {
+    if (last.get(key) !== index || rows[index]!.blocks.some(isImageOperation)) {
       replyOf.delete(key)
     }
   }
