@@ -6,12 +6,8 @@ import {
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import {
-  applyFolderReorderDrop,
-  moveToFolder,
-  snapshotVisibleOrder,
-  type FolderLayout
-} from './bot-sidebar-folders'
+import { moveToFolder, snapshotVisibleOrder, type FolderLayout } from './bot-sidebar-folders'
+import { applyFolderReorderDrop } from './bot-folder-reorder-drop'
 import { snapshotPartialOrder } from './bot-folder-partial-view'
 import { planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'

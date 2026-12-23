@@ -9,13 +9,13 @@ import { folderLayoutHere } from './bot-folder-partial-view'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { toggleBotFolder, unfoldBotFolder } from './bot-folder-storage'
 import {
-  applyFolderReorderDrop,
   arrangeFolders,
   moveToFolder,
   readFolderLayout,
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
+import { applyFolderReorderDrop } from './bot-folder-reorder-drop'
 import { saveFolderDrop } from './use-bot-folder-drag'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 

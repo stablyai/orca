@@ -1,7 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { sanitizeRepoIcon, type RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { movingKeys } from './bot-folder-drop-plan'
-import { snapshotPartialOrder } from './bot-folder-partial-view'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
 
 export type FolderIcon = string | Exclude<RepoIcon, { type: 'lucide' }>
@@ -217,40 +216,6 @@ export function reorderFolder(
   }
   folders.splice(index, 0, ...folders.splice(from, 1))
   return withFolderSlots(folders, layout.loose)
-}
-
-// Reordering a folder among folders stays in the active sort; placing it among loose bots switches to Manual.
-export function applyFolderReorderDrop(
-  layout: FolderLayout,
-  id: string,
-  target: string,
-  after: boolean,
-  options: {
-    manual: boolean
-    savedOrder: readonly string[]
-    visibleOrder: readonly string[]
-    /** `visibleOrder` holds only what this window has of `savedOrder`. */
-    partial?: boolean
-  }
-): { layout: FolderLayout; switchesToManual: boolean } {
-  const switchesToManual = !options.manual && !target.startsWith('folder:')
-  const base = !switchesToManual
-    ? layout
-    : options.partial
-      ? snapshotPartialOrder(layout, options.visibleOrder, options.savedOrder)
-      : snapshotVisibleOrder(layout, options.visibleOrder)
-  // Shifting a partial list by folder slots would also move folders it does not show.
-  const order =
-    options.manual || options.partial
-      ? options.savedOrder
-      : switchesToManual
-        ? options.visibleOrder
-        : undefined
-  const moved = reorderFolder(base, id, target, after, order)
-  if (moved === base) {
-    return { layout, switchesToManual: false }
-  }
-  return { layout: moved, switchesToManual }
 }
 
 export type FolderRow<T> = { kind: 'folder'; id: string; folder: BotFolder; members: T[] }
