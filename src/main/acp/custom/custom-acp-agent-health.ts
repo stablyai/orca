@@ -1,5 +1,6 @@
 // Starts a custom ACP agent on its own to check it answers, read how it signs in, and sign it in.
 
+import { createHash } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,6 +39,27 @@ const SIGN_IN_MS = 5 * 60_000
 
 // Each result keeps the launch it checked, so a sign-in chosen from it runs only on that launch.
 const lastHealth = new Map<CustomAcpAgentId, { health: CustomAcpAgentHealth; launch: string }>()
+
+/** A check that started earlier never replaces a later one's result. */
+function rememberHealth(health: CustomAcpAgentHealth, launch: string): void {
+  const current = lastHealth.get(health.agent)
+  if (!current || current.health.checkedAt <= health.checkedAt) {
+    lastHealth.set(health.agent, { health, launch })
+  }
+}
+
+/** Everything the agent runs with, and the gate's setup changes so a same-path reinstall counts. */
+function launchIdentity(
+  generation: number,
+  launch: { command: string; prefixArgs: string[] },
+  args: string[],
+  env: Record<string, string>
+): string {
+  const entries = Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return createHash('sha256')
+    .update(JSON.stringify([generation, launch.command, launch.prefixArgs, args, entries]))
+    .digest('hex')
+}
 
 export function lastCustomAcpAgentHealth(agent: CustomAcpAgentId): CustomAcpAgentHealth | null {
   return lastHealth.get(agent)?.health ?? null
@@ -123,6 +145,8 @@ async function checkEntered(
   signIn: CustomAcpSignInChoice | undefined
 ): Promise<CustomAcpAgentHealth> {
   const agentId = agent.id
+  // Read once entered: a setup change from here on stops this check.
+  const generation = gate.generation
   const health: CustomAcpAgentHealth = {
     agent: agentId,
     checkedAt: Date.now(),
@@ -134,7 +158,7 @@ async function checkEntered(
   let launchKey = ''
   const failed = (error: unknown): CustomAcpAgentHealth => {
     health.error = errorText(error)
-    lastHealth.set(agentId, { health, launch: launchKey })
+    rememberHealth(health, launchKey)
     return health
   }
   let env: Record<string, string>
@@ -153,7 +177,7 @@ async function checkEntered(
   } catch (error) {
     return failed(error)
   }
-  launchKey = JSON.stringify([launch.command, launch.prefixArgs, agent.args, agent.env])
+  launchKey = launchIdentity(generation, launch, agent.args, env)
   const shown = signIn && lastHealth.get(agentId)
   if (signIn && (shown?.health.checkedAt !== signIn.checkedAt || shown.launch !== launchKey)) {
     // Not recorded as a failure: the check the person saw stays the one shown.
@@ -220,6 +244,6 @@ async function checkEntered(
       .then((gone) => (gone ? removeTree(cwd) : undefined))
       .catch(() => undefined)
   }
-  lastHealth.set(agentId, { health, launch: launchKey })
+  rememberHealth(health, launchKey)
   return health
 }
