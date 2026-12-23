@@ -5,11 +5,11 @@ export const BRIDGE_CHAT_DISMISS_ZONE_NOTIFY = 'chatDismissZone'
 export const LIVE_KEYBOARD_INSET_CSS_VAR = '--orca-live-kb-inset'
 export const LIVE_KEYBOARD_TRANSITION_CSS_VAR = '--orca-live-kb-transition-duration'
 
-const cap = BRIDGE_MAX_SAFE_AREA_INSET
-const coord = z.number().finite().min(0).max(cap)
+const coord = z.number().finite().min(0).max(BRIDGE_MAX_SAFE_AREA_INSET)
+/** The focused composer's height, and the part of the transcript a keyboard drag may start in. */
 export const BridgeChatDismissZoneSchema = z
-  .object({ composerTop: coord, composerHeight: coord })
-  .refine((v) => v.composerTop > 0 && v.composerHeight > 0)
+  .object({ composerHeight: coord, startBottom: coord, startLeft: coord, startRight: coord })
+  .refine((v) => v.composerHeight > 0 && v.startBottom > 0 && v.startRight > v.startLeft)
 export type BridgeChatDismissZone = z.infer<typeof BridgeChatDismissZoneSchema>
 
 export const BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS = {
@@ -23,62 +23,44 @@ export const sameChatDismissZone = (
   b: BridgeChatDismissZone | null
 ): boolean =>
   a === b ||
-  (!!a && !!b && a.composerTop === b.composerTop && a.composerHeight === b.composerHeight)
-
-const half = (n: number) => Math.round(n * 2) / 2
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-
-export function normalizeChatDismissZone(
-  raw: { readonly composerTop: number; readonly composerHeight: number } | null | undefined,
-  viewportHeight?: number
-): BridgeChatDismissZone | null {
-  if (!raw || !Number.isFinite(raw.composerTop) || !Number.isFinite(raw.composerHeight)) {
-    return null
-  }
-  const maxY =
-    viewportHeight && Number.isFinite(viewportHeight) && viewportHeight > 0
-      ? Math.min(viewportHeight, cap)
-      : cap
-  const top = clamp(raw.composerTop, 0, maxY)
-  const composerTop = half(top)
-  const composerHeight = Math.min(half(clamp(raw.composerHeight, 0, maxY - top)), cap)
-  return composerTop > 0 && composerHeight > 0 && composerTop <= cap
-    ? { composerTop, composerHeight }
-    : null
-}
+  (!!a &&
+    !!b &&
+    a.composerHeight === b.composerHeight &&
+    a.startBottom === b.startBottom &&
+    a.startLeft === b.startLeft &&
+    a.startRight === b.startRight)
 
 type Rect = {
   readonly top: number
   readonly bottom: number
-  readonly width: number
-  readonly height: number
+  readonly left: number
+  readonly right: number
 }
 
-export function measureChatDismissZone({
-  barRect,
-  insetRect,
-  clipRect,
-  viewportHeight
-}: {
-  readonly barRect: Rect | null
-  readonly insetRect?: Rect | null
-  readonly clipRect?: Rect | null
-  readonly viewportHeight: number
+const half = (n: number) => Math.round(n * 2) / 2
+
+/** `bar` is the composer, `inset` its padded box, `lower` the scrolling region that holds it, `chat` the chat's column. */
+export function measureChatDismissZone(args: {
+  readonly bar: Rect
+  readonly inset: Rect | null
+  readonly lower: Rect | null
+  readonly chat: Rect | null
+  readonly viewport: { readonly width: number; readonly height: number }
 }): BridgeChatDismissZone | null {
-  if (!barRect || barRect.width <= 0 || barRect.height <= 0 || viewportHeight <= 0) {
-    return null
+  const { bar, inset, lower, chat, viewport } = args
+  const floor = Math.min(viewport.height, lower?.bottom ?? viewport.height)
+  const top = Math.max(0, bar.top, lower?.top ?? 0)
+  const column = chat ?? inset ?? bar
+  const zone = {
+    composerHeight: half(Math.min(floor, Math.max(bar.bottom, inset?.bottom ?? 0)) - top),
+    // Queued cards and prompts sit in the lower region above the composer and take their own drags.
+    startBottom: half(Math.min(top, lower?.top ?? top)),
+    startLeft: half(Math.max(0, column.left)),
+    startRight: half(Math.min(viewport.width, column.right))
   }
-  const clipBottom = clipRect ? Math.min(viewportHeight, clipRect.bottom) : viewportHeight
-  const top = Math.max(clipRect ? Math.max(0, clipRect.top) : 0, barRect.top)
-  if (Math.min(clipBottom, barRect.bottom) <= top) {
-    return null
-  }
-  const bottom =
-    insetRect && insetRect.height > 0 ? Math.max(barRect.bottom, insetRect.bottom) : barRect.bottom
-  return normalizeChatDismissZone(
-    { composerTop: top, composerHeight: Math.max(0, Math.min(clipBottom, bottom) - top) },
-    viewportHeight
-  )
+  return Math.min(floor, bar.bottom) > top && BridgeChatDismissZoneSchema.safeParse(zone).success
+    ? zone
+    : null
 }
 
 export const isInteractiveKeyboardDragActive = (): boolean =>

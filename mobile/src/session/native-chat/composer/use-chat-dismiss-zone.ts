@@ -34,13 +34,17 @@ export function liveKeyboardBottomPadStyle(
   } as unknown as ViewStyle
 }
 
-type ReporterProps = { readonly anchorRef: RefObject<HostInstance | null> }
+type ReporterProps = {
+  readonly anchorRef: RefObject<HostInstance | null>
+  /** The suggestion menu lies over the transcript and scrolls on its own drags. */
+  readonly menuOpen: boolean
+}
 const SCROLL_REST_MS = 100
 const QUEUED_EDITOR = '[data-testid="queued-card-editor"]'
 
-function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
+function ActiveChatDismissZoneReporter({ anchorRef, menuOpen }: ReporterProps): null {
   const keyboardHeight = useKeyboardOcclusion()
-  const active = keyboardHeight > 0
+  const active = keyboardHeight > 0 && !menuOpen
   const ownerRef = useRef<symbol | null>(null)
   const scheduleRef = useRef<(() => void) | null>(null)
 
@@ -80,10 +84,11 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
       reportChatDismissZone(
         owner,
         measureChatDismissZone({
-          barRect: bar.getBoundingClientRect(),
-          insetRect: inset?.getBoundingClientRect() ?? null,
-          clipRect: lowerScroll?.getBoundingClientRect() ?? null,
-          viewportHeight: window.innerHeight
+          bar: bar.getBoundingClientRect(),
+          inset: inset?.getBoundingClientRect() ?? null,
+          lower: lowerScroll?.getBoundingClientRect() ?? null,
+          chat: chatRoot?.getBoundingClientRect() ?? null,
+          viewport: { width: window.innerWidth, height: window.innerHeight }
         })
       )
     }
@@ -141,8 +146,8 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
 }
 
 /** Zero-cost gate on Android and ungranted web: mounts observers and keyboard hooks only when granted. */
-export function ChatDismissZoneReporter({ anchorRef }: ReporterProps): ReactElement | null {
+export function ChatDismissZoneReporter(props: ReporterProps): ReactElement | null {
   return Platform.OS === 'web' && hasChatDismissZonePublisher()
-    ? createElement(ActiveChatDismissZoneReporter, { anchorRef })
+    ? createElement(ActiveChatDismissZoneReporter, props)
     : null
 }

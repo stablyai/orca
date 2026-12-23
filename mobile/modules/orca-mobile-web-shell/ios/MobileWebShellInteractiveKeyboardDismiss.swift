@@ -21,7 +21,13 @@ private final class DisplayLinkProxy: NSObject {
 /// Drives iOS interactive drag-down keyboard dismissal over WKWebView via a hidden helper UIScrollView
 /// and direct `--orca-live-kb-inset` CSS updates (zero React re-renders).
 final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
-  private struct ChatDismissZone: Equatable { let composerTop, composerHeight: CGFloat }
+  private struct ChatDismissZone: Equatable { let composerHeight, startBottom, startLeft, startRight: CGFloat }
+  /// iPhone Duo. By model, not by the window: folded or in split screen its window reports no fold, and a guide made then outlives unfolding.
+  private static let isFoldDevice: Bool = {
+    var info = utsname(); uname(&info)
+    let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    return (ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? machine) == "iPhone19,4"
+  }()
   private struct WillChangeKey: Equatable { let overlapPx: Double; let durationMs: Int }
   private static let maxZonePx: Double = 4096, backEdgeExclusionPx: CGFloat = 20, floatingWidthSlopPx: CGFloat = 40
   var onDragActiveChange: ((Bool) -> Void)?
@@ -75,8 +81,9 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   }
   func setDismissZone(_ raw: [String: Double]?) {
     let next = raw.flatMap { r -> ChatDismissZone? in
-      guard let t = r["composerTop"], let h = r["composerHeight"], t.isFinite, h.isFinite, t > 0, h > 0, t <= Self.maxZonePx, h <= Self.maxZonePx else { return nil }
-      return ChatDismissZone(composerTop: CGFloat(t), composerHeight: CGFloat(h))
+      let px = ["composerHeight", "startBottom", "startLeft", "startRight"].compactMap { r[$0] }.filter { $0 >= 0 && $0 <= Self.maxZonePx }.map { CGFloat($0) }
+      guard px.count == 4, px[0] > 0, px[1] > 0, px[3] > px[2] else { return nil }
+      return ChatDismissZone(composerHeight: px[0], startBottom: px[1], startLeft: px[2], startRight: px[3])
     }
     guard dismissZone != next else { return }
     dismissZone = next; setKeyboardDismissPadding(next?.composerHeight ?? 0)
@@ -94,7 +101,7 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   /// Reading the guide creates it, so only a page with a composer does, and never a fold device:
   /// a guide in the window has crashed UIKit's split keyboard on an unfolded Duo (#36742). No guide, no drag.
   private func prepareGuide() {
-    guard guide == nil, let webView, let window = webView.window else { return }
+    guard guide == nil, !Self.isFoldDevice, let webView, let window = webView.window else { return }
     #if canImport(UIKit, _version: 9127.0.85)
       if #available(iOS 27.1, *), !window.reservedRegions(kind: .division, options: .includeInactive).isEmpty { return }
     #endif
@@ -110,12 +117,13 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     return view.isDescendant(of: webView)
   }
   private func shouldBeginHelperPan(_ pan: UIPanGestureRecognizer) -> Bool {
-    guard let hostView, let z = dismissZone, z.composerTop > 0, z.composerHeight > 0, currentKeyboardOverlap() > 0, pan.numberOfTouches == 1 else { return false }
+    guard let hostView, let z = dismissZone, currentKeyboardOverlap() > 0, pan.numberOfTouches == 1 else { return false }
     let loc = pan.location(in: hostView), tr = pan.translation(in: hostView), vel = pan.velocity(in: hostView)
     let start = CGPoint(x: loc.x - tr.x, y: loc.y - tr.y)
     // UIKit often asks after a single move, when velocity is still zero; refusing then refuses the whole drag.
     let heading = vel == .zero ? tr : vel
-    return start.x > Self.backEdgeExclusionPx && heading.y > abs(heading.x) && start.y >= 0 && start.y < z.composerTop
+    return start.x > Self.backEdgeExclusionPx && heading.y > abs(heading.x) && start.y >= 0 && start.y < z.startBottom
+      && start.x >= z.startLeft && start.x <= z.startRight
   }
   private func currentKeyboardOverlap() -> CGFloat {
     guard let webView, webView.window != nil, let guide else { return 0 }

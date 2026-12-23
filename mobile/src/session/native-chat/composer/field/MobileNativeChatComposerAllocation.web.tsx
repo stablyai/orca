@@ -97,7 +97,9 @@ export function MobileNativeChatComposerAllocation({
   return (
     <AllocationContext value={value}>
       {children}
-      {hasChatDismissZonePublisher() ? <ChatDismissZoneReporter anchorRef={anchorRef} /> : null}
+      {hasChatDismissZonePublisher() ? (
+        <ChatDismissZoneReporter anchorRef={anchorRef} menuOpen={hasMenu} />
+      ) : null}
     </AllocationContext>
   )
 }

@@ -31,8 +31,13 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   // iOS only: a left-edge swipe fires onBackEdgeSwipe instead of reaching the page. Android has the hardware key.
   backEdgeSwipe?: boolean
   onBackEdgeSwipe?: () => void
-  // Active chat composer bar bounds in shell CSS px for native interactive drag-down keyboard dismissal, or null when inactive.
-  chatDismissZone?: { readonly composerTop: number; readonly composerHeight: number } | null
+  // iOS only: the focused chat composer's height, and the transcript a keyboard drag may start in, in CSS px. Null when none is focused.
+  chatDismissZone?: {
+    readonly composerHeight: number
+    readonly startBottom: number
+    readonly startLeft: number
+    readonly startRight: number
+  } | null
   // iOS only: true while native interactive keyboard drag or its settle transition is active.
   onInteractiveKeyboardDragChange?: (event: NativeSyntheticEvent<{ active: boolean }>) => void
 }

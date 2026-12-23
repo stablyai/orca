@@ -5,7 +5,6 @@ import {
   freezeDuringInteractiveKeyboardDrag,
   isInteractiveKeyboardDragActive,
   measureChatDismissZone,
-  normalizeChatDismissZone,
   publishChatDismissZonePublisher,
   reportChatDismissZone,
   syncSettledKeyboardInset,
@@ -21,78 +20,59 @@ afterEach(() => {
   publishChatDismissZonePublisher(null)
 })
 
-describe('normalizeChatDismissZone and measureChatDismissZone', () => {
-  it('rounds to half-pixel increments, clamps to viewport, and rejects invalid/off-screen coordinates', () => {
-    expect(normalizeChatDismissZone({ composerTop: 412.24, composerHeight: 98.74 }, 844)).toEqual({
-      composerTop: 412,
-      composerHeight: 98.5
-    })
-    expect(normalizeChatDismissZone({ composerTop: 780, composerHeight: 120 }, 844)).toEqual({
-      composerTop: 780,
-      composerHeight: 64
-    })
-    for (const bad of [
-      null,
-      { composerTop: 0, composerHeight: 80 },
-      { composerTop: -10, composerHeight: 80 },
-      { composerTop: 400, composerHeight: 0 },
-      { composerTop: 844, composerHeight: 80 },
-      { composerTop: Number.NaN, composerHeight: 80 }
-    ]) {
-      expect(normalizeChatDismissZone(bad, 844)).toBeNull()
-    }
+const zoneAt = (startBottom: number): BridgeChatDismissZone => ({
+  composerHeight: 98,
+  startBottom,
+  startLeft: 0,
+  startRight: 390
+})
+
+describe('measureChatDismissZone', () => {
+  const viewport = { width: 1024, height: 844 }
+  const box = (top: number, bottom: number, left = 320, right = 1024) => ({
+    top,
+    bottom,
+    left,
+    right
   })
 
-  it('includes composerInset bottom margin, clips to lower-scroll bounds, and ignores hidden bars', () => {
+  it('starts drags only in the transcript: beside the sidebar and above queued cards', () => {
     expect(
       measureChatDismissZone({
-        barRect: { top: 410, bottom: 500, width: 361, height: 90 },
-        insetRect: { top: 404, bottom: 508, width: 393, height: 104 },
-        clipRect: { top: 200, bottom: 508, width: 393, height: 308 },
-        viewportHeight: 844
+        bar: box(410, 500, 336, 1008),
+        inset: box(404, 508),
+        lower: box(300, 508),
+        chat: box(0, 844),
+        viewport
       })
-    ).toEqual({ composerTop: 410, composerHeight: 98 })
-    expect(
-      measureChatDismissZone({
-        barRect: { top: 390, bottom: 490, width: 361, height: 100 },
-        insetRect: { top: 384, bottom: 498, width: 393, height: 114 },
-        clipRect: { top: 420, bottom: 508, width: 393, height: 88 },
-        viewportHeight: 844
-      })
-    ).toEqual({ composerTop: 420, composerHeight: 78 })
-    expect(
-      measureChatDismissZone({
-        barRect: { top: 520, bottom: 600, width: 361, height: 80 },
-        clipRect: { top: 200, bottom: 508, width: 393, height: 308 },
-        viewportHeight: 844
-      })
-    ).toBeNull()
-    expect(
-      measureChatDismissZone({
-        barRect: { top: 410, bottom: 410, width: 0, height: 0 },
-        viewportHeight: 844
-      })
-    ).toBeNull()
+    ).toEqual({ composerHeight: 98, startBottom: 300, startLeft: 320, startRight: 1024 })
   })
 
+  it('clips a composer scrolled partly out, and has no zone for one that is hidden', () => {
+    const lower = box(420, 508)
+    const measure = (bar: ReturnType<typeof box>) =>
+      measureChatDismissZone({ bar, inset: null, lower, chat: null, viewport })
+    expect(measure(box(390, 490))).toMatchObject({ composerHeight: 70, startBottom: 420 })
+    expect(measure(box(520, 600))).toBeNull()
+    expect(measure(box(430, 430, 0, 0))).toBeNull()
+  })
+})
+
+describe('chat dismiss zone ownership', () => {
   it('deduplicates unchanged zones and prevents an inactive owner cleanup from clearing an active owner', () => {
     const published: (BridgeChatDismissZone | null)[] = []
     publishChatDismissZonePublisher((zone) => published.push(zone))
     const ownerA = Symbol('a')
     const ownerB = Symbol('b')
 
-    reportChatDismissZone(ownerA, { composerTop: 410, composerHeight: 98 })
-    reportChatDismissZone(ownerA, { composerTop: 410, composerHeight: 98 })
-    reportChatDismissZone(ownerB, { composerTop: 390, composerHeight: 118 })
+    reportChatDismissZone(ownerA, zoneAt(410))
+    reportChatDismissZone(ownerA, zoneAt(410))
+    reportChatDismissZone(ownerB, zoneAt(390))
     reportChatDismissZone(ownerA, null)
     reportChatDismissZone(ownerB, null)
     reportChatDismissZone(ownerB, null)
 
-    expect(published).toEqual([
-      { composerTop: 410, composerHeight: 98 },
-      { composerTop: 390, composerHeight: 118 },
-      null
-    ])
+    expect(published).toEqual([zoneAt(410), zoneAt(390), null])
   })
 })
 
@@ -140,7 +120,7 @@ describe('interactive drag settlement', () => {
 
 describe('chatDismissZone bridge contract', () => {
   it('validates bounds on the envelope and refuses invalid frames', () => {
-    for (const zone of [{ composerTop: 410, composerHeight: 98 }, null]) {
+    for (const zone of [zoneAt(410), null]) {
       expect(
         readBridgeClientMessage(
           JSON.stringify({ v: 1, type: 'notify', name: BRIDGE_CHAT_DISMISS_ZONE_NOTIFY, zone })
@@ -148,10 +128,11 @@ describe('chatDismissZone bridge contract', () => {
       ).toBe(true)
     }
     for (const zone of [
-      { composerTop: 0, composerHeight: 98 },
-      { composerTop: -5, composerHeight: 98 },
-      { composerTop: 410, composerHeight: 0 },
-      { composerTop: 5000, composerHeight: 98 }
+      zoneAt(0),
+      zoneAt(-5),
+      zoneAt(5000),
+      { ...zoneAt(410), composerHeight: 0 },
+      { ...zoneAt(410), startRight: 0 }
     ]) {
       expect(
         readBridgeClientMessage(
@@ -164,7 +145,7 @@ describe('chatDismissZone bridge contract', () => {
   it('repeats its zone, clears included, on every init, so a lost notify cannot outlive one', async () => {
     const received: (BridgeChatDismissZone | null)[] = []
     const pair = createFakeBridgePortPair({ onChatDismissZone: (zone) => received.push(zone) })
-    const zone = { composerTop: 410, composerHeight: 98 }
+    const zone = zoneAt(410)
     const reinit = async () => {
       received.length = 0
       pair.host.publishSafeAreaInsets({ top: 47, right: 0, bottom: 34, left: next++ })
@@ -193,7 +174,7 @@ describe('chatDismissZone bridge contract', () => {
     try {
       await pair.flush()
       const sent = pair.toShell.length
-      pair.client.publishChatDismissZone({ composerTop: 410, composerHeight: 98 })
+      pair.client.publishChatDismissZone(zoneAt(410))
       await pair.flush()
       expect(pair.toShell.length).toBe(sent)
     } finally {
