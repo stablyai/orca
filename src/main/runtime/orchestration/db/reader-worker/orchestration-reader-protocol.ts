@@ -62,7 +62,7 @@ export type OrchestrationReads = {
     value: CreatedDispatch[]
   }
   dispatchWorkerListing: {
-    args: { dispatchIds: readonly string[]; now: number }
+    args: { dispatchIds: readonly string[]; now: number; creatorSession?: string }
     value: DispatchWorkerListing
   }
   dispatchWorkerRows: {

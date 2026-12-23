@@ -42,10 +42,12 @@ import {
 import {
   filterDispatchFleetStatusRows,
   hasPendingQuestion,
+  projectRemoteSessionWorker,
   projectSessionWorker,
   sessionWorkerActivity,
   workerResultSummary
 } from './session-worker-projection'
+import { getRemoteDispatch } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 
 export { hasPendingQuestion, sessionWorkerActivity, workerResultSummary }
 
@@ -92,9 +94,14 @@ export async function readSessionWorkers(
   return readDispatchWorkers(
     runtime,
     options.connectorOnly
-      ? ids.filter((id) => db.getDispatchContextById(id)?.creator_turn_source === 'connector')
+      ? ids.filter((id) => {
+          const local = db.getDispatchContextById(id)
+          return local
+            ? local.creator_turn_source === 'connector'
+            : getRemoteDispatch(db, id)?.creator_turn_source === 'connector'
+        })
       : ids,
-    options
+    { ...options, creatorSession: session }
   )
 }
 
@@ -102,7 +109,7 @@ export async function readSessionWorkers(
 export async function readDispatchWorkers(
   runtime: SessionWorkersRuntime,
   dispatchIds: readonly string[],
-  options: DispatchWorkersReadOptions = {}
+  options: DispatchWorkersReadOptions & { creatorSession?: string } = {}
 ): Promise<OrchestrationSessionWorker[]> {
   if (dispatchIds.length === 0) {
     return []
@@ -111,13 +118,15 @@ export async function readDispatchWorkers(
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
-  const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
-    db,
-    'dispatchWorkerListing',
-    { dispatchIds, now }
-  )
+  const { rows, attentionFacts, federatedDispatches, remoteDispatches, chatParties } =
+    await reader.read(db, 'dispatchWorkerListing', {
+      dispatchIds,
+      now,
+      creatorSession: options.creatorSession
+    })
+  const remoteWorkers = remoteDispatches.map(projectRemoteSessionWorker)
   if (rows.length === 0) {
-    return []
+    return remoteDispatches.length > 0 ? orderSessionWorkers(dispatchIds, remoteWorkers, []) : []
   }
   const rowIds = rows.map((row) => row.dispatchId)
   const parties = chatParties.length > 0 ? prefetchedSessionParties(db, chatParties) : undefined
@@ -173,9 +182,35 @@ export async function readDispatchWorkers(
       })
     }
   }
-  return options.lostTerminalsEnded
-    ? projectTerminalPresence(runtime, reads)
+  const localWorkers = options.lostTerminalsEnded
+    ? await projectTerminalPresence(runtime, reads)
     : reads.map(({ read }) => read)
+  return remoteWorkers.length > 0
+    ? orderSessionWorkers(dispatchIds, localWorkers, remoteWorkers)
+    : localWorkers
+}
+
+/** Newest first in the order the creator query named them, keeping local rows ahead on any duplicate. */
+function orderSessionWorkers(
+  dispatchIds: readonly string[],
+  local: readonly OrchestrationSessionWorker[],
+  remote: readonly OrchestrationSessionWorker[]
+): OrchestrationSessionWorker[] {
+  const rank = new Map(dispatchIds.map((id, index) => [id, index]))
+  const byId = new Map<string, OrchestrationSessionWorker>()
+  for (const worker of local) {
+    byId.set(worker.dispatchId, worker)
+  }
+  for (const worker of remote) {
+    if (!byId.has(worker.dispatchId)) {
+      byId.set(worker.dispatchId, worker)
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) =>
+      (rank.get(a.dispatchId) ?? Number.MAX_SAFE_INTEGER) -
+      (rank.get(b.dispatchId) ?? Number.MAX_SAFE_INTEGER)
+  )
 }
 
 /** The fleet projection of these rows: this machine's statuses, session records and paired hosts' verdicts. */

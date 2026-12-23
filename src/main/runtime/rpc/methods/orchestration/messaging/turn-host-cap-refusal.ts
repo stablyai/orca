@@ -34,13 +34,18 @@ function refusedStartInTurn(
 ): ReturnType<typeof readTerminalHostCapRefusal> {
   // Rows hold whole seconds: a start in the turn's first second could be the turn before's.
   const since = toSqliteUtcTimestamp(startedAt)
-  for (const dispatchId of db.listDispatchIdsCreatedBySession(sessionId, RECENT_STARTS)) {
-    const worker = db.getWorkerDispatch(dispatchId)
-    if (worker?.state === 'failed' && worker.created_at > since) {
-      const refusal = readTerminalHostCapRefusal(worker.last_error)
-      if (refusal) {
-        return refusal
-      }
+  const rows = db.db
+    .prepare(`SELECT worker.last_error FROM (
+    SELECT id, rowid AS local_order FROM dispatch_contexts WHERE creator_orca_session_id = ?
+    ORDER BY rowid DESC LIMIT ?
+  ) recent JOIN worker_dispatches worker ON worker.dispatch_id = recent.id
+  WHERE worker.state = 'failed' AND worker.created_at > ?
+  ORDER BY recent.local_order DESC`)
+    .all(sessionId, RECENT_STARTS, since)
+  for (const row of rows) {
+    const refusal = readTerminalHostCapRefusal(row.last_error)
+    if (refusal) {
+      return refusal
     }
   }
   return null

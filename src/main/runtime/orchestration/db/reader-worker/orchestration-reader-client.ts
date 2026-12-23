@@ -73,7 +73,7 @@ const IN_PLACE: {
   dispatchesCreatedByAny: (connection, args) =>
     listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
   dispatchWorkerListing: (connection, args) =>
-    readDispatchWorkerListing(connection, args.dispatchIds, args.now),
+    readDispatchWorkerListing(connection, args.dispatchIds, args.now, args.creatorSession),
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
       structuredHandlesToFetch: args.structuredHandles,

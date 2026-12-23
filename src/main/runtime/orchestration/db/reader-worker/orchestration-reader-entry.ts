@@ -102,7 +102,12 @@ function runRead(
         request.args.recentLimit
       )
     case 'dispatchWorkerListing':
-      return readDispatchWorkerListing(connection, request.args.dispatchIds, request.args.now)
+      return readDispatchWorkerListing(
+        connection,
+        request.args.dispatchIds,
+        request.args.now,
+        request.args.creatorSession
+      )
     case 'dispatchWorkerRows':
       return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
         structuredHandlesToFetch: request.args.structuredHandles,

@@ -39,6 +39,7 @@ import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-wor
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 import { registerOrchestrationDbClass } from './orchestration-db-class'
+import { createRemoteWorkerStatusNotices } from './remote-worker-status-notices'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -159,6 +160,7 @@ class OrchestrationDbCore {
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
     installOrchestrationCacheRevisions(this.db)
+    const remoteNotices = createRemoteWorkerStatusNotices(this as unknown as OrchestrationDb)
     installWorkerStatusNotice(
       this.db,
       (dispatchId, change) => {
@@ -180,10 +182,19 @@ class OrchestrationDbCore {
       },
       () => {
         this.armedAutoReleasePaneKeys = null
+      },
+      (sessionId, dockChange) => {
+        if (this.workerStatusNoticeSuppressedDepth > 0) {
+          return
+        }
+        remoteNotices.changed(sessionId, dockChange)
       }
     )
     hardenOrchestrationDatabaseFiles(dbPath)
-    this.db.onActivity(() => this.idleShrink.noteActivity(this.getShrinkableDb))
+    this.db.onActivity(() => {
+      this.idleShrink.noteActivity(this.getShrinkableDb)
+      remoteNotices.schedule()
+    })
     this.idleShrink.schedule(this.getShrinkableDb)
   }
 

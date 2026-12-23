@@ -268,7 +268,10 @@ export function subscribeWorkerDock(
       seen = db.workerDockSources.version(source)
       armAging()
       // No SQL here: notices come from inside transactions that may still roll back.
-      unwatchDb = db.crewChanges.subscribe(() => {
+      unwatchDb = db.crewChanges.subscribe((facets) => {
+        if (facets.size === 0 && facets.sessionIds && !facets.sessionIds.has(source)) {
+          return
+        }
         if (closed) {
           return
         }

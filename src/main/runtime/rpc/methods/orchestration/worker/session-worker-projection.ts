@@ -28,6 +28,8 @@ import {
   dispatchWorkerResult,
   ownsTurnFailure
 } from '../../../../orchestration/db/dispatch-context/dispatch-worker-result'
+import { isRemoteDispatchTerminal } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import type { RemoteDispatchListingRow } from '../../../../orchestration/db/remote-owned/remote-dispatch-listing'
 import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
 import { sessionWorkerState } from './session-worker-state'
 
@@ -132,6 +134,69 @@ export function sessionWorkerActivity(
     return worker.stage.activity
   }
   return chatStatusRows.get(chatPaneKey(chatSessionId))?.state ?? 'unknown'
+}
+
+/** A Dispatch a paired server runs as its own, projected from this Orca's record of the server's state. */
+export function projectRemoteSessionWorker(
+  record: RemoteDispatchListingRow
+): OrchestrationSessionWorker {
+  const terminal = isRemoteDispatchTerminal({
+    status: record.status,
+    worker_state: record.workerState
+  })
+  // A server reset abandons the dispatch without proving that its process stopped.
+  const abandoned = record.workerState === 'abandoned'
+  // A stored dispatch is not a live process observation.
+  const state: OrchestrationSessionWorker['state'] = !terminal
+    ? record.linkClosed
+      ? 'failed'
+      : 'unverifiable'
+    : record.workerState === null
+      ? record.status === 'completed'
+        ? 'completed'
+        : 'failed'
+      : record.workerState === 'succeeded'
+        ? 'completed'
+        : record.workerState === 'failed' || abandoned
+          ? 'failed'
+          : 'stopped'
+  const progress =
+    record.status === 'dispatched' &&
+    !record.taskSettledHere &&
+    state === 'unverifiable' &&
+    record.progressNote
+      ? { note: record.progressNote, updatedAt: record.progressUpdatedAt }
+      : null
+  return {
+    dispatchId: record.dispatchId,
+    taskId: record.taskId,
+    runId: record.runId,
+    title: record.title,
+    agent: record.agent,
+    state,
+    activity: 'unknown',
+    pendingQuestion: !record.linkClosed && record.pendingQuestion,
+    liveness: terminal && !abandoned ? 'exited' : 'unverifiable',
+    host: 'remote',
+    hostEnvironmentId: record.environmentId,
+    worktreeId: record.worktreeId,
+    address: null,
+    paneKey: null,
+    chatSessionId: null,
+    summary: record.summary,
+    ...(progress
+      ? {
+          progressNote: progress.note,
+          progressUpdatedAt: epochMs(progress.updatedAt)
+        }
+      : {}),
+    startedAt: epochMs(record.createdAt) ?? Date.now(),
+    settledAt: terminal
+      ? epochMs(record.updatedAt)
+      : record.linkClosed
+        ? epochMs(record.taskCompletedAt)
+        : null
+  }
 }
 
 function epochMs(timestamp: string | null): number | null {
