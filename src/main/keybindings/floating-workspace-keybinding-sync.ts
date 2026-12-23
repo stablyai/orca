@@ -12,6 +12,7 @@ type FloatingWorkspaceKeybindingSyncArgs = {
   keybindings: Pick<
     KeybindingService,
     | 'reload'
+    | 'reloadForHiddenActions'
     | 'publishInactiveFloatingWorkspaceFallback'
     | 'committedFloatingWorkspaceShortcutsActive'
   >
@@ -23,7 +24,7 @@ function logFailure(step: string, error: unknown): void {
   console.error(`[keybindings] Floating workspace change: ${step} failed:`, error)
 }
 
-/** Republishes keybindings when the floating predicate or the disabled agents change, so no reader keeps a stale map. */
+/** Republishes keybindings when the floating predicate or the hidden Settings rows change, so no reader keeps a stale map. */
 export function installFloatingWorkspaceKeybindingSync({
   store,
   keybindings,
@@ -40,20 +41,20 @@ export function installFloatingWorkspaceKeybindingSync({
       'floatingTerminalEnabled' in updates &&
       areFloatingWorkspaceShortcutsActive(settings) !==
         keybindings.committedFloatingWorkspaceShortcutsActive()
-    // A disabled agent's chord is no conflict, so this decides which overrides the map keeps.
-    if (!floatingChanged && !('disabledTuiAgents' in updates)) {
-      return
-    }
-    let snapshot: KeybindingFileSnapshot
+    let snapshot: KeybindingFileSnapshot | null
     try {
       // Synchronous, so main's next keydown already matches against the republished snapshot.
-      snapshot = keybindings.reload()
+      // A hidden row's chord is no conflict, so the hidden rows decide which overrides the map keeps.
+      snapshot = floatingChanged ? keybindings.reload() : keybindings.reloadForHiddenActions()
     } catch (error) {
       logFailure('reload', error)
       if (!floatingChanged) {
         return
       }
       snapshot = keybindings.publishInactiveFloatingWorkspaceFallback()
+    }
+    if (!snapshot) {
+      return
     }
     try {
       broadcast(snapshot)

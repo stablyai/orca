@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -146,6 +146,24 @@ describe('floating workspace keybinding sync', () => {
 
     h.update({ disabledTuiAgents: ['claude'] })
     expect(h.keybindings.getOverrides()['tab.newBrowser']).toEqual(chord)
+  })
+
+  it('keeps the last good shortcuts when an agent toggles while the file is unreadable', () => {
+    const path = getUserKeybindingsPath(homePath)
+    const readable = readFileSync(path, 'utf8')
+    const h = harness({ disabledTuiAgents: [] })
+    h.keybindings.getSnapshot()
+
+    writeFileSync(path, readable.slice(0, -1))
+    h.update({ disabledTuiAgents: ['claude'] })
+    expect(h.keybindings.getOverrides()['tab.newTerminal']).toEqual(['Mod+Alt+Shift+F9'])
+    expect(h.broadcasts).toHaveLength(0)
+
+    writeFileSync(path, readable)
+    h.update({ disabledTuiAgents: ['claude'] })
+    expect(h.broadcasts).toHaveLength(1)
+    h.update({ disabledTuiAgents: ['claude'] })
+    expect(h.broadcasts).toHaveLength(1)
   })
 
   it('stops listening when its unsubscribe runs', () => {
