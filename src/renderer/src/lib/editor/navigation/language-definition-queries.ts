@@ -79,6 +79,7 @@ export const RUST_DEFINITIONS = `
   (mod_item !body) @import
   (macro_invocation) @import
   (macro_definition) @import
+  (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
 `
 
 export const JAVA_DEFINITIONS = `
