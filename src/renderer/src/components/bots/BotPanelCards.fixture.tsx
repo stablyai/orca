@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { BotPanelFrame } from '../../component-fixtures/BotPanelFrame'
 import {
-  BotPanelFrame,
   botPanelPage,
   fixtureAutomation as automation,
   fixtureChat,

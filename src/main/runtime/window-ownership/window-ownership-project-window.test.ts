@@ -8,8 +8,10 @@ import {
   workspaceIdentityOf,
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
+import { lineageEdge } from '../../../shared/window-ownership/window-ownership.test-fixture'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { notifyWorkspaceOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -177,15 +179,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_2)).toBe(projectWin)
 
     h.rows.push(row(WS_B, REPO_B))
-    h.lineageById[WS_B] = {
-      worktreeId: WS_B,
-      worktreeInstanceId: `${WS_B}-inst`,
-      parentWorktreeId: WS_1,
-      parentWorktreeInstanceId: `${WS_1}-inst`,
-      origin: 'orchestration',
-      capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-      createdAt: 1
-    }
+    h.lineageById[WS_B] = lineageEdge(row(WS_B, REPO_B), row(WS_1))
     await h.service.reconcileCreatedWorktree(HOST, WS_B, `${WS_B}-inst`)
     expect(h.service.ownerOf(ID_B)).toBe(projectWin)
   })
@@ -294,7 +288,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
   })
 
-  it('runtime-level: a late initial scan landing after the 300 ms bound reconciles a committed project claim', async () => {
+  it('keeps project and child ownership until the next scan replaces the previous rows', async () => {
     const repo = {
       id: REPO_A,
       path: '/repos/repo-a',
@@ -307,7 +301,7 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
       getRepo: (id: string) => (id === REPO_A ? repo : undefined),
       getFolderWorkspaces: () => [],
       getAllWorktreeMeta: () => ({}),
-      getAllWorktreeLineage: () => ({}),
+      getAllWorktreeLineage: () => ({ [WS_2]: lineageEdge(row(WS_2), row(WS_1)) }),
       getSettings: () => ({}),
       onStateWritten: () => () => {}
     }
@@ -351,7 +345,12 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     const deferredScan = new Promise<{ worktrees: Worktree[] }>((resolve) => {
       resolveScan = resolve
     })
-    const scannedRows = [row(WS_1), row(WS_2)]
+    const sibling: WindowClaim = {
+      kind: 'workspace',
+      hostId: HOST,
+      workspaceKey: 'repo-a::/tmp/ws-3'
+    }
+    const scannedRows = [row(WS_1), row(WS_2), row(sibling.workspaceKey)]
     let cachedWorktrees: { worktrees: Worktree[] } | undefined
     vi.spyOn(runtime, 'listResolvedWorktrees').mockImplementation(async () => {
       const result = await deferredScan
@@ -382,6 +381,37 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
       expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
       expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(projWin)
     })
+
+    cachedWorktrees = undefined
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
+
+    cachedWorktrees = { worktrees: scannedRows }
+    const parent = await runtime.windowOwnership.claimBatch(
+      [{ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }, sibling],
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(parent.ok).toBe(true)
+    const parentKey = parent.ok ? parent.windowKey : ''
+    expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(parentKey)
+    cachedWorktrees = undefined
+    await runtime.windowOwnership.release(parentKey, sibling)
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(parentKey)
+
+    cachedWorktrees = { worktrees: [...scannedRows] }
+    await runtime.windowOwnership.release(parentKey)
+    expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(projWin)
+    notifyWorkspaceOwnershipGone(HOST, WS_2)
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+    expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
+
+    cachedWorktrees = { worktrees: [] }
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    await runtime.windowOwnership.release(projWin)
   })
 
   it('R1: post-scan restore membership refresh serializes behind queued releases and in-flight claim transfers without overwriting applied owners mid-transfer', async () => {

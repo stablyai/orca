@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useGoogleCookieClear } from './use-google-cookie-clear'
 import { useProfileCookieClear } from './use-profile-cookie-clear'
 import type { BrowserSessionHostOption } from './browser-session-host-selection'
@@ -9,6 +10,8 @@ import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
 import {
   parseExecutionHostId,
@@ -50,6 +53,7 @@ export function BrowserSessionCookiesSection({
   onToggleSuggestSignInImport
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const hostId = useId()
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
     (profile) => profile?.id === activeProfileId
   )
@@ -126,7 +130,7 @@ export function BrowserSessionCookiesSection({
           className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border/70 px-3 py-2"
         >
           <div className="min-w-0 grow basis-32 space-y-0.5">
-            <Label className="text-xs">
+            <Label htmlFor={hostId}>
               {t('auto.components.settings.BrowserPane.5e19a692f7', 'Host')}
             </Label>
             <p className="wrap-anywhere text-2xs text-muted-foreground">
@@ -141,7 +145,7 @@ export function BrowserSessionCookiesSection({
             value={selectedHostId}
             onValueChange={(value) => onSelectHost(value as ExecutionHostId)}
           >
-            <SelectTrigger size="sm" className="max-w-[min(100%,12rem)]">
+            <SelectTrigger id={hostId} size="sm" className="max-w-[min(100%,12rem)]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
@@ -159,7 +163,14 @@ export function BrowserSessionCookiesSection({
         </div>
       ) : null}
 
-      <div className="space-y-2">
+      <div
+        className={cn(
+          'space-y-2',
+          // The default profile plus the others; past five they scroll, at about five and a half rows.
+          nonDefaultProfiles.length + 1 > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'max-h-[22rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+        )}
+      >
         <BrowserProfileRow
           profile={
             defaultProfile ?? {
@@ -200,7 +211,7 @@ export function BrowserSessionCookiesSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'browser.signInImport.settingDescription',
-              'When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site.'
+              'On sign-in pages, offer to import newer cookies for that site from another local browser.'
             )}
           </p>
         </div>
@@ -241,7 +252,7 @@ export function BrowserSessionCookiesSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'browser.googleCookieClear.explanationUpdated',
-              'Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in.'
+              'Orca skips device-bound Google cookies. For sign-in problems, clear Google cookies in the active profile and sign in again. Other sites stay signed in.'
             )}
           </p>
           {googleCookieClear.available === false ? (

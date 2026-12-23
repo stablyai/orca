@@ -1,5 +1,5 @@
 diff --git a/src/browser/CoreBrowserTerminal.ts b/src/browser/CoreBrowserTerminal.ts
-index 873f7a55ecc2dd5f276ef09df79a652b7f41b990..193ab03c1d39c8ae535e972f816ecbab6e0738e5 100644
+index 873f7a55ecc2dd5f276ef09df79a652b7f41b990..807fad105f90df51a7d6d6fa02dc3ceeb5b106ff 100644
 --- a/src/browser/CoreBrowserTerminal.ts
 +++ b/src/browser/CoreBrowserTerminal.ts
 @@ -325,6 +325,9 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
@@ -55,7 +55,7 @@ index 873f7a55ecc2dd5f276ef09df79a652b7f41b990..193ab03c1d39c8ae535e972f816ecbab
  
      this._keyPressHandled = true;
  
-@@ -1037,6 +1058,23 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
+@@ -1037,11 +1058,31 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
     * @param ev The input event to be handled.
     */
    protected _inputEvent(ev: InputEvent): boolean {
@@ -74,11 +74,19 @@ index 873f7a55ecc2dd5f276ef09df79a652b7f41b990..193ab03c1d39c8ae535e972f816ecbab
 +      this._compositionHelper instanceof CompositionHelper &&
 +      this._compositionHelper.input(ev.data)
 +    ) {
++      // Why: a keypress-only IME commit fires no keyup, so its consumed input ends the dedup.
++      this._keyPressHandled = false;
 +      return true;
 +    }
      // Only support emoji IMEs when screen reader mode is disabled as the event must bubble up to
      // support reading out character input which can doubling up input characters
      // Based on these event traces: https://github.com/xtermjs/xterm.js/issues/3679
+     if (ev.data && ev.inputType === 'insertText' && (!ev.composed || !this._keyDownSeen) && !this.optionsService.rawOptions.screenReaderMode) {
+       if (this._keyPressHandled) {
++        this._keyPressHandled = false;
+         return false;
+       }
+ 
 diff --git a/src/browser/RenderDebouncer.ts b/src/browser/RenderDebouncer.ts
 index eeadbe01862f79c735cbfd1df8029e92ce2d2d24..af435957b0042d4577668c164228d6a12855a1ac 100644
 --- a/src/browser/RenderDebouncer.ts
@@ -194,7 +202,7 @@ index 18c275ccbe583f48ccb5c5f66cd26d0bd8621e39..2dc0ef346d3ce07b3d0b5f03fd72c4f5
      if (diff !== 0) {
        this._latestYDisp = newRow;
 diff --git a/src/browser/input/CompositionHelper.ts b/src/browser/input/CompositionHelper.ts
-index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471b0eff613 100644
+index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..a6b277a2816dd9f1f875d8951282e51c9da7e5fe 100644
 --- a/src/browser/input/CompositionHelper.ts
 +++ b/src/browser/input/CompositionHelper.ts
 @@ -1,17 +1,67 @@
@@ -283,7 +291,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
  
    /**
     * The position within the input textarea's value of the current composition.
-@@ -36,52 +95,202 @@ export class CompositionHelper {
+@@ -36,52 +95,212 @@ export class CompositionHelper {
     */
    private _compositionSuffix: string;
  
@@ -359,6 +367,9 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +  /** One span per entry of `_compositionRemainderRuns`, reused across rebuilds. */
 +  private _compositionRemainderSpans: HTMLElement[] = [];
 +
++  /** Column of a fixed alternate-buffer boundary (border/sidebar) right of the remainder. */
++  private _compositionBoundaryCol?: number;
++
 +  private readonly _tailCell = new CellData();
 +
 +  private _tailWidthCache?: WidthCache;
@@ -380,6 +391,13 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +  private _tailKeyCellWidth = 0;
 +
 +  private _tailKeyHasPreedit = false;
++
++  private _tailKeyIsAltBuffer = false;
++
++  private _tailKeyPrevBg = 0;
++
++  /** Exclusive end column of the cells that can affect the cached alternate-buffer remainder. */
++  private _tailKeyScanEnd?: number;
 +
 +  /** Cleared when the view is reset or a theme or option the view is drawn with changes. */
 +  private _tailKeyValid = false;
@@ -496,7 +514,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
    }
  
    /**
-@@ -89,22 +298,98 @@ export class CompositionHelper {
+@@ -89,22 +308,98 @@ export class CompositionHelper {
     * @param ev The event.
     */
    public compositionupdate(ev: Pick<CompositionEvent, 'data'>): void {
@@ -604,7 +622,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
    }
  
    /**
-@@ -113,10 +398,33 @@ export class CompositionHelper {
+@@ -113,10 +408,33 @@ export class CompositionHelper {
     * @returns Whether the Terminal should continue processing the keydown event.
     */
    public keydown(ev: KeyboardEvent): boolean {
@@ -639,7 +657,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
          return false;
        }
        if (ev.keyCode === 16 || ev.keyCode === 17 || ev.keyCode === 18) {
-@@ -128,6 +436,10 @@ export class CompositionHelper {
+@@ -128,6 +446,10 @@ export class CompositionHelper {
        this._finalizeComposition(false);
      }
  
@@ -650,7 +668,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
      if (ev.keyCode === 229) {
        // If the "composition character" is used but gets to this point it means a non-composition
        // character (eg. numbers and punctuation) was pressed when the IME was active.
-@@ -138,6 +450,135 @@ export class CompositionHelper {
+@@ -138,6 +460,135 @@ export class CompositionHelper {
      return true;
    }
  
@@ -786,7 +804,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
    /**
     * Finalizes the composition, resuming regular input actions. This is called when a composition
     * is ending.
-@@ -146,23 +587,52 @@ export class CompositionHelper {
+@@ -146,23 +597,52 @@ export class CompositionHelper {
     *   compositionend event is triggered, such as enter, so that the composition is sent before
     *   the command is executed.
     */
@@ -850,7 +868,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
  
        // Since composition* events happen before the changes take place in the textarea on most
        // browsers, use a setTimeout with 0ms time to allow the native compositionend event to
-@@ -172,35 +642,313 @@ export class CompositionHelper {
+@@ -172,37 +652,315 @@ export class CompositionHelper {
        // - The last compositionupdate event's data property does not always accurately describe
        //   the character, a counter example being Korean where an ending consonsant can move to
        //   the following character if the following input is a vowel.
@@ -900,7 +918,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +    this._cancelPendingFinalizer(pending);
 +    if (this._pendingComposition === pending) {
 +      this._pendingComposition = undefined;
-     }
++    }
 +    const textareaInput = this._getPendingTextareaInput(pending, includeFollowingInput);
 +    const observedInput = this._removeAlreadySentData(
 +      pending.inputData || pending.keypressData,
@@ -1059,9 +1077,9 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +    }
 +    if (input.length > 0 && !prevented) {
 +      this._coreService.triggerDataEvent(input, true);
-+    }
-+  }
-+
+     }
+   }
+ 
 +  private _endPendingCompositionSession(pending: IPendingComposition): void {
 +    if (pending.sessionEnded) {
 +      return;
@@ -1188,10 +1206,12 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +    }
 +    clearTimeout(timer);
 +    this._compositionTimers.delete(timer);
-   }
- 
++  }
++
    /**
-@@ -222,6 +970,9 @@ export class CompositionHelper {
+    * Apply any changes made to the textarea after the current event chain is allowed to complete.
+    * This should be called when not currently composing but a keydown event with the "composition
+@@ -222,6 +980,9 @@ export class CompositionHelper {
  
          const diff = newValue.replace(oldValue, '');
  
@@ -1201,7 +1221,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
          this._dataAlreadySent = diff;
  
          if (newValue.length > oldValue.length) {
-@@ -236,6 +987,406 @@ export class CompositionHelper {
+@@ -236,6 +997,484 @@ export class CompositionHelper {
      }, 0);
    }
  
@@ -1244,11 +1264,10 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +    const start = Math.min(buffer.x, this._bufferService.cols - 1);
 +    // Reading cells, not translateToString, keeps this off the line string cache, whose
 +    // self-renewing idle-clear timer the composition path must not arm.
-+    // Full-screen TUIs run in the alternate buffer with fixed-column layouts that must not shift.
 +    const isAltBuffer = buffer === this._bufferService.buffers.alt;
-+    const end = !isAltBuffer && line && buffer.isCursorInViewport ? line.getTrimmedLength() : 0;
++    const end = line && buffer.isCursorInViewport ? line.getTrimmedLength() : 0;
 +    const cellWidth = this._renderService.dimensions.css.cell.width;
-+    if (!this._compositionCellsChanged(line, start, end, cellWidth)) {
++    if (!this._compositionCellsChanged(line, start, end, cellWidth, isAltBuffer)) {
 +      return;
 +    }
 +    // The preedit stands on the cursor cell, so the view takes that cell's background — a TUI
@@ -1268,19 +1287,39 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +    this._caretColor = colors && background &&
 +      (color.ensureContrastRatio(background, colors.cursor, 3) ?? colors.cursor);
 +    if (this._compositionPreedit) {
-+      this._renderCompositionRemainder(line && start < end ? this._getRowRemainder(line, start, end, cellWidth, background) : []);
++      if (line && start < end) {
++        this._renderCompositionRemainder(this._getRowRemainder(line, start, end, cellWidth, background, isAltBuffer));
++      } else {
++        this._compositionBoundaryCol = undefined;
++        this._tailKeyScanEnd = undefined;
++        this._renderCompositionRemainder([]);
++      }
++    } else {
++      this._tailKeyScanEnd = undefined;
 +    }
 +  }
 +
 +  /** Compares the cells and style inputs a build reads with the last build's, recording them. */
-+  private _compositionCellsChanged(line: IBufferLine | undefined, start: number, end: number, cellWidth: number): boolean {
++  private _compositionCellsChanged(line: IBufferLine | undefined, start: number, end: number, cellWidth: number, isAltBuffer: boolean): boolean {
 +    const hasPreedit = this._compositionPreedit !== undefined;
-+    let changed = !this._tailKeyValid || start !== this._tailKeyStart || end !== this._tailKeyEnd ||
-+      cellWidth !== this._tailKeyCellWidth || hasPreedit !== this._tailKeyHasPreedit;
++    const prevBg = isAltBuffer && line && start > 0 ? line.getBg(start - 1) : 0;
++    const canReuseScanEnd =
++      this._tailKeyValid &&
++      this._tailKeyScanEnd !== undefined &&
++      isAltBuffer &&
++      isAltBuffer === this._tailKeyIsAltBuffer &&
++      start === this._tailKeyStart &&
++      cellWidth === this._tailKeyCellWidth &&
++      hasPreedit === this._tailKeyHasPreedit &&
++      prevBg === this._tailKeyPrevBg;
++    const checkEnd = canReuseScanEnd ? Math.min(end, this._tailKeyScanEnd!) : end;
++    let changed = !this._tailKeyValid || start !== this._tailKeyStart || checkEnd !== this._tailKeyEnd ||
++      cellWidth !== this._tailKeyCellWidth || hasPreedit !== this._tailKeyHasPreedit ||
++      isAltBuffer !== this._tailKeyIsAltBuffer || prevBg !== this._tailKeyPrevBg;
 +    // Without a line there is nothing to compare, so the next call rebuilds.
 +    this._tailKeyValid = line !== undefined;
 +    this._tailKeyStart = start;
-+    this._tailKeyEnd = end;
++    this._tailKeyEnd = checkEnd;
 +    if (cellWidth !== this._tailKeyCellWidth) {
 +      // Cell width changes when the font loads or the zoom changes; either invalidates the widths.
 +      this._tailWidthCache?.clear();
@@ -1288,17 +1327,22 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +      this._tailKeyCellWidth = cellWidth;
 +    }
 +    this._tailKeyHasPreedit = hasPreedit;
++    this._tailKeyIsAltBuffer = isAltBuffer;
++    this._tailKeyPrevBg = prevBg;
 +    if (!line) {
++      this._tailKeyScanEnd = undefined;
 +      return true;
 +    }
-+    const count = Math.max(end, start + 1) - start;
-+    if (this._tailKey.length < count * 4) {
-+      this._tailKey = new Uint32Array(count * 4);
++    const checkCount = Math.max(checkEnd, start + 1) - start;
++    const fullCount = Math.max(end, start + 1) - start;
++    if (this._tailKey.length < checkCount * 4) {
++      this._tailKey = new Uint32Array(fullCount * 4);
 +      changed = true;
 +    }
-+    const key = this._tailKey;
++    let key = this._tailKey;
 +    const cell = this._tailCell;
-+    for (let i = 0; i < count; i++) {
++    let limit = checkCount;
++    for (let i = 0; i < limit; i++) {
 +      const x = start + i;
 +      if (i === 0) {
 +        this._loadCursorCell(line, x);
@@ -1317,6 +1361,17 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +      if (cell.combinedData && this._tailKeyCombined[i] !== cell.combinedData) {
 +        this._tailKeyCombined[i] = cell.combinedData;
 +        changed = true;
++      }
++      if (i + 1 === limit && changed && limit < fullCount) {
++        // A change inside the bounded prefix may shift or remove the boundary; record the full tail.
++        if (key.length < fullCount * 4) {
++          const nextKey = new Uint32Array(fullCount * 4);
++          nextKey.set(key.subarray(0, limit * 4));
++          this._tailKey = nextKey;
++          key = nextKey;
++        }
++        limit = fullCount;
++        this._tailKeyEnd = end;
 +      }
 +    }
 +    return changed;
@@ -1367,15 +1422,19 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +  }
 +
 +  /**
-+   * Stops the remainder before vertical box-drawing borders or a right-aligned suffix (RPROMPT)
-+   * separated by a wide whitespace gap, while preserving editable spaces inside mid-line text.
++   * Stops the remainder before vertical box-drawing borders, alternate-buffer sidebar/gutter
++   * boundaries, or a right-aligned suffix (RPROMPT) separated by a wide whitespace gap, while
++   * preserving editable spaces inside mid-line text. In the alternate buffer, also returns the
++   * column of any fixed boundary right of the remainder so the overlay clips before covering it.
 +   */
-+  private _findRemainderEnd(line: IBufferLine, start: number, end: number): number {
++  private _findRemainderBounds(line: IBufferLine, start: number, end: number, isAltBuffer: boolean): { end: number; boundaryCol: number | undefined; scanEnd: number | undefined } {
 +    const cell = this._tailCell;
 +    const buffer = this._bufferService.buffer;
 +    const nextLine = buffer.lines.get(buffer.ybase + buffer.y + 1);
 +    const isRightAligned = end >= this._bufferService.cols - 1 && !nextLine?.isWrapped;
++    const cursorBgIsolated = isAltBuffer && start > 0 && line.getBg(start) !== line.getBg(start - 1);
 +    let spaceRunStart = -1;
++    let spaceRunBg = 0;
 +    let spaceCount = 0;
 +    let lastWideGapStart = -1;
 +    for (let x = start; x < end;) {
@@ -1387,13 +1446,42 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +      const columns = cell.getWidth() || 1;
 +      const chars = cell.getChars() || WHITESPACE_CELL_CHAR;
 +      if (VERTICAL_BORDER_CHARS.has(chars)) {
-+        return spaceRunStart >= 0 ? spaceRunStart : x;
++        return {
++          end: spaceRunStart >= 0 ? spaceRunStart : x,
++          boundaryCol: isAltBuffer ? x : undefined,
++          scanEnd: isAltBuffer ? Math.min(end, x + columns) : undefined
++        };
 +      }
 +      if (chars === WHITESPACE_CELL_CHAR) {
 +        if (spaceRunStart < 0) {
 +          spaceRunStart = x;
++          spaceRunBg = cell.bg;
++        } else if (x === start + 1 && spaceRunStart === start && cursorBgIsolated) {
++          // A lone painted caret background on the cursor cell is not a gutter transition.
++          spaceRunBg = cell.bg;
++        } else if (isAltBuffer && cell.bg !== spaceRunBg) {
++          return { end: spaceRunStart, boundaryCol: x, scanEnd: Math.min(end, x + columns) };
 +        }
 +        spaceCount += columns;
++        if (isAltBuffer && spaceCount >= WIDE_WHITESPACE_GAP) {
++          if (spaceRunStart <= start) {
++            return { end: spaceRunStart, boundaryCol: undefined, scanEnd: Math.min(end, x + columns) };
++          }
++          let boundaryCol: number | undefined;
++          let scanEnd: number | undefined;
++          for (let probe = x + columns; probe < end;) {
++            line.loadCell(probe, cell);
++            const probeCols = cell.getWidth() || 1;
++            const probeChars = cell.getChars() || WHITESPACE_CELL_CHAR;
++            if (probeChars !== WHITESPACE_CELL_CHAR) {
++              boundaryCol = probe;
++              scanEnd = Math.min(end, probe + probeCols);
++              break;
++            }
++            probe += probeCols;
++          }
++          return { end: spaceRunStart, boundaryCol, scanEnd };
++        }
 +        if (isRightAligned && spaceCount >= WIDE_WHITESPACE_GAP) {
 +          lastWideGapStart = spaceRunStart;
 +        }
@@ -1403,15 +1491,23 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +      }
 +      x += columns;
 +    }
-+    return lastWideGapStart >= 0 ? lastWideGapStart : end;
++    if (isAltBuffer && spaceRunStart >= 0) {
++      return { end: spaceRunStart, boundaryCol: undefined, scanEnd: undefined };
++    }
++    return { end: lastWideGapStart >= 0 ? lastWideGapStart : end, boundaryCol: undefined, scanEnd: undefined };
 +  }
 +
 +  /**
 +   * The committed row from the cursor rightwards — what a mid-line preedit would cover — as runs
 +   * styled like their cells, each glyph spaced to the cells it spans so the tail stays on the grid.
 +   */
-+  private _getRowRemainder(line: IBufferLine, start: number, end: number, cellWidth: number, background: IColor | undefined): ITailRun[] {
-+    const remainderEnd = this._findRemainderEnd(line, start, end);
++  private _getRowRemainder(line: IBufferLine, start: number, end: number, cellWidth: number, background: IColor | undefined, isAltBuffer: boolean): ITailRun[] {
++    const { end: remainderEnd, boundaryCol, scanEnd } = this._findRemainderBounds(line, start, end, isAltBuffer);
++    this._compositionBoundaryCol = remainderEnd > start ? boundaryCol : undefined;
++    this._tailKeyScanEnd = scanEnd;
++    if (scanEnd !== undefined && this._tailKeyEnd > scanEnd) {
++      this._tailKeyEnd = scanEnd;
++    }
 +    if (remainderEnd <= start) {
 +      return [];
 +    }
@@ -1596,8 +1692,10 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +    this._compositionRemainder = undefined;
 +    this._compositionRemainderRuns = [];
 +    this._compositionRemainderSpans = [];
++    this._compositionBoundaryCol = undefined;
 +    this._compositionCaret = undefined;
 +    this._tailKeyValid = false;
++    this._tailKeyScanEnd = undefined;
 +    this._tailWidthCache?.dispose();
 +    this._tailWidthCache = undefined;
 +    this._tailWidthCacheLookups = 0;
@@ -1608,7 +1706,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
    /**
     * Positions the composition view on top of the cursor and the textarea just below it (so the
     * IME helper dialog is positioned correctly).
-@@ -243,10 +1394,26 @@ export class CompositionHelper {
+@@ -243,10 +1482,26 @@ export class CompositionHelper {
     *   necessary as the IME events across browsers are not consistently triggered.
     */
    public updateCompositionElements(dontRecurse?: boolean): void {
@@ -1636,7 +1734,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
      if (this._bufferService.buffer.isCursorInViewport) {
        const cursorX = Math.min(this._bufferService.buffer.x, this._bufferService.cols - 1);
  
-@@ -254,31 +1421,244 @@ export class CompositionHelper {
+@@ -254,31 +1509,255 @@ export class CompositionHelper {
        const cursorTop = this._bufferService.buffer.y * this._renderService.dimensions.css.cell.height;
        const cursorLeft = cursorX * this._renderService.dimensions.css.cell.width;
  
@@ -1655,18 +1753,31 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +      }
 +      // After the preedit render, which can move the caret into or out of the preedit.
 +      this._styleCompositionCaret();
++      const cellWidth = this._renderService.dimensions.css.cell.width;
        // Limit the composition view width to the space between the cursor and
        // the terminal's right edge, preventing it from overflowing the terminal.
-       const maxWidth = this._bufferService.cols * this._renderService.dimensions.css.cell.width - cursorLeft;
-       this._compositionView.style.maxWidth = maxWidth + 'px';
+-      const maxWidth = this._bufferService.cols * this._renderService.dimensions.css.cell.width - cursorLeft;
+-      this._compositionView.style.maxWidth = maxWidth + 'px';
++      const terminalMaxWidth = this._bufferService.cols * cellWidth - cursorLeft;
        this._compositionView.style.overflow = 'hidden';
 -      this._compositionView.style.direction = 'rtl';
 -      // Sync the textarea to the exact position of the composition view so the IME knows where the
 -      // text is.
 -      const compositionViewBounds = this._compositionView.getBoundingClientRect();
 -      this._textarea.style.left = cursorLeft + 'px';
++      if (!this._compositionPreedit) {
++        this._compositionView.style.maxWidth = terminalMaxWidth + 'px';
++      }
 +      const anchorBounds =
 +        (this._compositionPreedit ?? this._compositionView).getBoundingClientRect();
++      const boundaryWidth = this._compositionBoundaryCol !== undefined
++        ? Math.max(0, (this._compositionBoundaryCol - cursorX) * cellWidth)
++        : terminalMaxWidth;
++      const fitsBoundary = anchorBounds.width < boundaryWidth;
++      const maxWidth = this._compositionBoundaryCol !== undefined && fitsBoundary
++        ? Math.min(terminalMaxWidth, boundaryWidth)
++        : terminalMaxWidth;
++      this._compositionView.style.maxWidth = maxWidth + 'px';
 +      const anchorLeft = cursorLeft + Math.min(0, maxWidth - anchorBounds.width);
 +      // End alignment clips the start of an over-wide preedit. Like a text field scrolling to its
 +      // insertion point, slide the preedit right until a caret placed inside it is in view.
@@ -1679,7 +1790,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..24c6fa2e6697b5e312c94b6472a18471
 +        this._compositionPreedit.style.transform = shift ? `translateX(${shift}px)` : '';
 +      }
 +      const showsRemainder =
-+        Boolean(this._compositionRemainder) && anchorBounds.width < maxWidth;
++        Boolean(this._compositionRemainder) && anchorBounds.width < maxWidth && fitsBoundary;
 +      if (this._compositionRemainder) {
 +        this._compositionRemainder.style.display = showsRemainder ? '' : 'none';
 +      }
@@ -2031,6 +2142,103 @@ index d45938515e7a9903de0da0d61716fd42e4deea0c..17d6577e388eb2e4397338093e353738
    private _canvas: OffscreenCanvas | HTMLCanvasElement;
    private _ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
  
+diff --git a/src/browser/scrollable/scrollableElement.ts b/src/browser/scrollable/scrollableElement.ts
+index df3628e10ed43f77a8e7725191140f7412bb3f3b..710c7f1fa9ad7dcac5db15aa92f744734c1aaed9 100644
+--- a/src/browser/scrollable/scrollableElement.ts
++++ b/src/browser/scrollable/scrollableElement.ts
+@@ -170,6 +170,7 @@ export class SmoothScrollableElement extends Widget {
+   private _mouseIsOver: boolean;
+ 
+   private readonly _hideTimeout: TimeoutTimer;
++  private _hideAt = 0;
+   private _shouldRender: boolean;
+ 
+   private _revealOnScroll: boolean;
+@@ -533,9 +534,20 @@ export class SmoothScrollableElement extends Widget {
+     }
+   }
+ 
++  // Output may scroll twice per line. Extend the deadline without replacing the timer.
++  private readonly _hideWhenIdle = (): void => {
++    const remaining = this._hideAt - performance.now();
++    if (remaining > 0) {
++      this._hideTimeout.setIfNotSet(this._hideWhenIdle, Math.ceil(remaining));
++    } else {
++      this._hide();
++    }
++  };
++
+   private _scheduleHide(): void {
+     if (!this._mouseIsOver && !this._isDragging) {
+-      this._hideTimeout.cancelAndSet(() => this._hide(), Constants.HIDE_TIMEOUT);
++      this._hideAt = performance.now() + Constants.HIDE_TIMEOUT;
++      this._hideTimeout.setIfNotSet(this._hideWhenIdle, Constants.HIDE_TIMEOUT);
+     }
+   }
+ }
+diff --git a/src/browser/services/MouseService.ts b/src/browser/services/MouseService.ts
+index 58a26ff24d79150dfd8ac3ee0acc8eeb4c21bd79..161e19841998cbab0a3c2abb55fa9bf5cdf1cc14 100644
+--- a/src/browser/services/MouseService.ts
++++ b/src/browser/services/MouseService.ts
+@@ -241,6 +241,9 @@ export class MouseService implements IMouseService {
+     // Use the element's current document in case it moved to another window after open.
+     const { element, document: targetDocument } = ctx.target;
+     const listenerDocument = element.ownerDocument ?? targetDocument;
++    // Why: on a repeated mousedown, re-adding the same callback is a no-op and the setter then removes it.
++    ctx.mouseupListener.clear();
++    ctx.mousedragListener.clear();
+     if (ctx.requestedEvents.mouseup) {
+       ctx.mouseupListener.value = addDisposableListener(listenerDocument, 'mouseup', ctx.requestedEvents.mouseup);
+     }
+diff --git a/src/browser/services/SelectionService.ts b/src/browser/services/SelectionService.ts
+index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf054b06c08d 100644
+--- a/src/browser/services/SelectionService.ts
++++ b/src/browser/services/SelectionService.ts
+@@ -94,6 +94,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    * The animation frame ID used for refreshing the selection.
+    */
+   private _refreshAnimationFrame: number | undefined;
++  private _refreshWindow: Window | undefined;
+ 
+   /**
+    * Whether selection is enabled.
+@@ -150,6 +151,12 @@ export class SelectionService extends Disposable implements ISelectionService {
+     this._activeSelectionMode = SelectionMode.NORMAL;
+ 
+     this._register(toDisposable(() => {
++      // Hidden windows may never run the queued refresh. Frame IDs belong to the scheduling window.
++      if (this._refreshAnimationFrame !== undefined) {
++        this._refreshWindow?.cancelAnimationFrame(this._refreshAnimationFrame);
++        this._refreshAnimationFrame = undefined;
++        this._refreshWindow = undefined;
++      }
+       this._removeMouseDownListeners();
+     }));
+ 
+@@ -277,9 +284,13 @@ export class SelectionService extends Disposable implements ISelectionService {
+    * selection on Linux.
+    */
+   public refresh(isLinuxMouseSelection?: boolean): void {
++    if (this._store.isDisposed) {
++      return;
++    }
+     // Queue the refresh for the renderer
+-    if (!this._refreshAnimationFrame) {
+-      this._refreshAnimationFrame = this._coreBrowserService.window.requestAnimationFrame(() => this._refresh());
++    if (this._refreshAnimationFrame === undefined) {
++      this._refreshWindow = this._coreBrowserService.window;
++      this._refreshAnimationFrame = this._refreshWindow.requestAnimationFrame(() => this._refresh());
+     }
+ 
+     // If the platform is Linux and the refresh call comes from a mouse event,
+@@ -298,6 +309,7 @@ export class SelectionService extends Disposable implements ISelectionService {
+    */
+   private _refresh(): void {
+     this._refreshAnimationFrame = undefined;
++    this._refreshWindow = undefined;
+     this._onRedrawRequest.fire({
+       start: this._model.finalSelectionStart,
+       end: this._model.finalSelectionEnd,
 diff --git a/src/common/CircularList.ts b/src/common/CircularList.ts
 index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde307e1787f 100644
 --- a/src/common/CircularList.ts
@@ -2080,6 +2288,83 @@ index b773391f9645e157801aa6d6b1c10a08972fc5f3..f6852e5bdde5b91f1470a1c2a58bcde3
      this._startIndex += count;
      this._length -= count;
      this.onTrimEmitter.fire(count);
+diff --git a/src/common/Event.ts b/src/common/Event.ts
+index 9f7df4f9ccfa172145be94917eb11c9b77100c3a..e5d226737e9edf394f39711bdbca87911b2f500a 100644
+--- a/src/common/Event.ts
++++ b/src/common/Event.ts
+@@ -12,9 +12,11 @@ export interface IEvent<T> {
+   (listener: (e: T) => any, thisArgs?: any, disposables?: IDisposable[] | DisposableStore): IDisposable;
+ }
+ 
++const enum EmitterState { Mutable, Shared, Disposed }
++
+ export class Emitter<T> {
+   private _listeners: { fn: (e: T) => any, thisArgs: any }[] = [];
+-  private _disposed = false;
++  private _state = EmitterState.Mutable;
+   private _event: IEvent<T> | undefined;
+ 
+   public get event(): IEvent<T> {
+@@ -22,18 +24,18 @@ export class Emitter<T> {
+       return this._event;
+     }
+     this._event = (listener: (e: T) => any, thisArgs?: any, disposables?: IDisposable[] | DisposableStore) => {
+-      if (this._disposed) {
++      if (this._state === EmitterState.Disposed) {
+         return toDisposable(() => {});
+       }
+ 
+       const entry = { fn: listener, thisArgs };
+-      this._listeners = this._listeners.slice();
++      this._prepareMutation();
+       this._listeners.push(entry);
+ 
+       const result = toDisposable(() => {
+         const idx = this._listeners.indexOf(entry);
+         if (idx !== -1) {
+-          this._listeners = this._listeners.slice();
++          this._prepareMutation();
+           this._listeners.splice(idx, 1);
+         }
+       });
+@@ -51,14 +53,23 @@ export class Emitter<T> {
+     return this._event;
+   }
+ 
++  private _prepareMutation(): void {
++    if (this._state === EmitterState.Shared) {
++      this._listeners = this._listeners.slice();
++      this._state = EmitterState.Mutable;
++    }
++  }
++
+   public fire(event: T): void {
+-    if (this._disposed || !this._listeners.length) {
++    if (this._state === EmitterState.Disposed || !this._listeners.length) {
+       return;
+     }
+     if (this._listeners.length === 1) {
+       this._listeners[0].fn.call(this._listeners[0].thisArgs, event);
+       return;
+     }
++    // Preserve dispatch order during reentrant changes, copying at most once per snapshot.
++    this._state = EmitterState.Shared;
+     const listeners = this._listeners;
+     for (let i = 0, len = listeners.length; i < len; ++i) {
+       listeners[i].fn.call(listeners[i].thisArgs, event);
+@@ -66,10 +77,10 @@ export class Emitter<T> {
+   }
+ 
+   public dispose(): void {
+-    if (this._disposed) {
++    if (this._state === EmitterState.Disposed) {
+       return;
+     }
+-    this._disposed = true;
++    this._state = EmitterState.Disposed;
+     this._listeners.length = 0;
+   }
+ }
 diff --git a/src/common/InputHandler.ts b/src/common/InputHandler.ts
 index 30657812f49d3dd2ec706b5e0084788afa968168..a71b12e37ee7aee974337bdfd02f5b1a4be1fe35 100644
 --- a/src/common/InputHandler.ts
@@ -2237,7 +2522,7 @@ index b37c1550887d467d8af0c46da96defa296ede197..9569755e6d6b112c4403f424b5d2f394
    }
  }
 diff --git a/src/common/buffer/Buffer.ts b/src/common/buffer/Buffer.ts
-index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185da52568a 100644
+index b3ad14ee041fac933a7f90bf66fe7985eef4beed..7408fb14535922a5aa373d77825ed715af656075 100644
 --- a/src/common/buffer/Buffer.ts
 +++ b/src/common/buffer/Buffer.ts
 @@ -170,9 +170,9 @@ export class Buffer extends Disposable implements IBuffer {
@@ -2265,11 +2550,29 @@ index b3ad14ee041fac933a7f90bf66fe7985eef4beed..3e1b4e3f83231d810d633d3bd9991185
      }
  
      this._cols = newCols;
+@@ -465,14 +471,9 @@ export class Buffer extends Disposable implements IBuffer {
+       // Adjust viewport as needed
+       let viewportAdjustments = linesToAdd - trimmedLines;
+       while (viewportAdjustments-- > 0) {
+-        if (this.ybase === 0) {
+-          if (this.y < newRows - 1) {
+-            this.y++;
+-            this.lines.pop();
+-          } else {
+-            this.ybase++;
+-            this.ydisp++;
+-          }
++        if (this.ybase === 0 && this.y < newRows - 1) {
++          this.y++;
++          this.lines.pop();
+         } else {
+           // Ensure ybase does not exceed its maximum value
+           if (this.ybase < Math.min(this.lines.maxLength, this.lines.length + countToInsert) - newRows) {
 diff --git a/src/common/buffer/BufferLine.ts b/src/common/buffer/BufferLine.ts
-index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec330715624 100644
+index d21032f31175f9f6d738b5724e4365e85a2e2a54..49cae3c03b80c4579c5a170453de8c857639ae8f 100644
 --- a/src/common/buffer/BufferLine.ts
 +++ b/src/common/buffer/BufferLine.ts
-@@ -45,10 +45,18 @@ interface IExtendedAttrsExt extends IExtendedAttrs {
+@@ -45,10 +45,59 @@ interface IExtendedAttrsExt extends IExtendedAttrs {
  
  export const DEFAULT_ATTR_DATA = Object.freeze(new AttributeData());
  
@@ -2285,10 +2588,51 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
  const $workCell = new CellData();
  const $extended = DEFAULT_ATTR_DATA.extended.clone() as IExtendedAttrsExt;
 +const $compactPalette = new Uint32Array(MAX_COMPACT_PALETTE * 2);
++
++// One code unit per cell. Bound argument counts even for very wide terminals.
++function compactText(codes: number[]): string {
++  const block = 4096;
++  if (codes.length <= block) {
++    return String.fromCharCode.apply(null, codes);
++  }
++  let text = '';
++  for (let offset = 0; offset < codes.length; offset += block) {
++    text += String.fromCharCode(...codes.slice(offset, offset + block));
++  }
++  return text;
++}
++
++// Compact rows share immutable style data. Editing unpacks into private storage.
++const splitIndices: (Uint8Array | undefined)[] = [];
++const splitPalettes: (Uint32Array | undefined)[] = [];
++
++function getSplitIndices(cols: number, split: number): Uint8Array {
++  const slot = (cols + 31 * split) & 255;
++  const cached = splitIndices[slot];
++  // Each entry contains one run of zeros followed by one run of ones.
++  if (cached && cached.length === cols && cached[split - 1] === 0 && cached[split] === 1) {
++    return cached;
++  }
++  const indices = new Uint8Array(cols).fill(1, split);
++  splitIndices[slot] = indices;
++  return indices;
++}
++
++function getSplitPalette(): Uint32Array {
++  const slot = ($compactPalette[0] ^ $compactPalette[2]) & 63;
++  const cached = splitPalettes[slot];
++  if (cached && cached[0] === $compactPalette[0] && cached[1] === $compactPalette[1] &&
++      cached[2] === $compactPalette[2] && cached[3] === $compactPalette[3]) {
++    return cached;
++  }
++  const palette = $compactPalette.slice(0, 4);
++  splitPalettes[slot] = palette;
++  return palette;
++}
  
  
  /**
-@@ -68,10 +76,18 @@ const $extended = DEFAULT_ATTR_DATA.extended.clone() as IExtendedAttrsExt;
+@@ -68,10 +117,18 @@ const $extended = DEFAULT_ATTR_DATA.extended.clone() as IExtendedAttrsExt;
   */
  export class BufferLine implements IBufferLine {
    protected _data: Uint32Array;
@@ -2296,8 +2640,8 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 -  protected _combined: {[index: number]: string} = {};
 -  /** Sparse cache; only read when `HAS_EXTENDED` is set in `_data`. */
 -  protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = {};
-+  /** Compact 1-byte (Latin-1) or 2-byte (BMP) cell backing for single-width scrollback lines. */
-+  protected _compactChars: Uint8Array | Uint16Array | null = null;
++  /** Single-width scrollback cells, one UTF-16 code unit each (zero for empty). */
++  protected _compactChars: string | null = null;
 +  /** Per-cell palette index when a compacted line has >1 distinct (fg, bg) pair; null when uniform. */
 +  protected _compactAttrIdx: Uint8Array | null = null;
 +  /** Flat [fg0, bg0, fg1, bg1, ...] palette for multi-attribute compacted lines. */
@@ -2311,7 +2655,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
    public length: number;
  
    // INTERNAL - if modifying, use Buffer.setWrapped.
-@@ -92,30 +108,248 @@ export class BufferLine implements IBufferLine {
+@@ -92,30 +149,243 @@ export class BufferLine implements IBufferLine {
      fillCellData?: ICellData,
      isWrapped: boolean = false
    ) {
@@ -2348,15 +2692,8 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +        this._compactPalette = null;
 +        this._compactFg = 0;
 +        this._compactBg = 0;
-+      } else {
-+        if (this._compactChars.byteLength < this._compactChars.buffer.byteLength) {
-+          this._compactChars = this._compactChars instanceof Uint16Array
-+            ? new Uint16Array(this._compactChars.subarray(0, len))
-+            : new Uint8Array(this._compactChars.subarray(0, len));
-+        }
-+        if (this._compactAttrIdx !== null && this._compactAttrIdx.byteLength < this._compactAttrIdx.buffer.byteLength) {
-+          this._compactAttrIdx = new Uint8Array(this._compactAttrIdx.subarray(0, len));
-+        }
++      } else if (this._compactAttrIdx !== null && this._compactAttrIdx.byteLength < this._compactAttrIdx.buffer.byteLength) {
++        this._compactAttrIdx = new Uint8Array(this._compactAttrIdx.subarray(0, len));
 +      }
 +      this._cache = '';
 +      this._cacheValid = false;
@@ -2385,6 +2722,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +      let needsU16 = false;
 +      let paletteCount = 0;
 +      let lastPalIdx = -1;
++      let split = 0; // Zero for uniform, positive for one transition, negative for more.
 +      let lastFg = 0;
 +      let lastBg = 0;
 +      for (let i = 0; i < usedCols; i++) {
@@ -2420,6 +2758,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +            $compactPalette[found * 2] = fg;
 +            $compactPalette[found * 2 + 1] = bg;
 +          }
++          split = split === 0 ? i : -1;
 +          lastPalIdx = found;
 +          lastFg = fg;
 +          lastBg = bg;
@@ -2428,16 +2767,16 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +      const charsBytes = needsU16 ? usedCols * 2 : usedCols;
 +      const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
 +      if (canPack && (charsBytes + attrBytes) * 2 <= this._data.byteLength) {
-+        const chars = needsU16 ? new Uint16Array(usedCols) : new Uint8Array(usedCols);
-+        if (paletteCount === 1) {
++        const chars = new Array<number>(usedCols);
++        const singleSplit = split > 0 && usedCols <= 256;
++        if (paletteCount === 1 || singleSplit) {
 +          for (let i = 0; i < usedCols; i++) {
 +            chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
 +          }
-+          this._compactChars = chars;
-+          this._compactAttrIdx = null;
-+          this._compactPalette = null;
-+          this._compactFg = $compactPalette[0];
-+          this._compactBg = $compactPalette[1];
++          this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
++          this._compactPalette = singleSplit ? getSplitPalette() : null;
++          this._compactFg = singleSplit ? 0 : $compactPalette[0];
++          this._compactBg = singleSplit ? 0 : $compactPalette[1];
 +        } else {
 +          const attrIdx = new Uint8Array(usedCols);
 +          const palette = $compactPalette.slice(0, paletteCount * 2);
@@ -2462,12 +2801,12 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +            }
 +            attrIdx[i] = curPal;
 +          }
-+          this._compactChars = chars;
 +          this._compactAttrIdx = attrIdx;
 +          this._compactPalette = palette;
 +          this._compactFg = 0;
 +          this._compactBg = 0;
 +        }
++        this._compactChars = compactText(chars);
 +        this._data = EMPTY_LINE_DATA;
 +        this._combined = EMPTY_COMBINED;
 +        this._extendedAttrs = EMPTY_EXTENDED;
@@ -2500,7 +2839,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +        for (let i = 0; i < limit; i++) {
 +          const idx = i * Constants.CELL_INDICIES;
 +          const pi = attrIdx[i] * 2;
-+          data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[i];
++          data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars.charCodeAt(i);
 +          data[idx + Cell.FG] = palette[pi];
 +          data[idx + Cell.BG] = palette[pi + 1];
 +        }
@@ -2509,7 +2848,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +        const bg = this._compactBg;
 +        for (let i = 0; i < limit; i++) {
 +          const idx = i * Constants.CELL_INDICIES;
-+          data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[i];
++          data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars.charCodeAt(i);
 +          data[idx + Cell.FG] = fg;
 +          data[idx + Cell.BG] = bg;
 +        }
@@ -2546,7 +2885,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +      if ((index >>> 0) >= this._compactChars.length) {
 +        return [0, '', NULL_CELL_WIDTH, 0];
 +      }
-+      const cp = this._compactChars[index];
++      const cp = this._compactChars.charCodeAt(index);
 +      return [this._getCompactFg(index), cp ? stringFromCodePoint(cp) : '', NULL_CELL_WIDTH, cp];
 +    }
 +    const startIndex = index * Constants.CELL_INDICIES;
@@ -2569,7 +2908,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
          : cp
      ];
    }
-@@ -125,9 +359,13 @@ export class BufferLine implements IBufferLine {
+@@ -125,9 +395,13 @@ export class BufferLine implements IBufferLine {
     * @deprecated
     */
    public set(index: number, value: CharData): void {
@@ -2583,7 +2922,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        this._combined[index] = value[1];
        this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = index | Content.IS_COMBINED_MASK | (value[CHAR_DATA_WIDTH_INDEX] << Content.WIDTH_SHIFT);
      } else {
-@@ -140,22 +378,38 @@ export class BufferLine implements IBufferLine {
+@@ -140,22 +414,38 @@ export class BufferLine implements IBufferLine {
     * use these when only one value is needed, otherwise use `loadCell`
     */
    public getWidth(index: number): number {
@@ -2626,26 +2965,26 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
    }
  
    /**
-@@ -164,7 +418,11 @@ export class BufferLine implements IBufferLine {
+@@ -164,7 +454,11 @@ export class BufferLine implements IBufferLine {
     * from real empty cells.
     */
    public hasContent(index: number): number {
 -    return this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK;
 +    if (this._compactChars !== null) {
-+      return (index >>> 0) < this._compactChars.length ? this._compactChars[index] : 0;
++      return (index >>> 0) < this._compactChars.length ? this._compactChars.charCodeAt(index) : 0;
 +    }
 +    const startIndex = index * Constants.CELL_INDICIES;
 +    return startIndex < this._data.length ? this._data[startIndex + Cell.CONTENT] & Content.HAS_CONTENT_MASK : 0;
    }
  
    /**
-@@ -173,23 +431,45 @@ export class BufferLine implements IBufferLine {
+@@ -173,23 +467,45 @@ export class BufferLine implements IBufferLine {
     * a single UTF32 codepoint or the last codepoint of a combined string.
     */
    public getCodePoint(index: number): number {
 -    const content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
 +    if (this._compactChars !== null) {
-+      return (index >>> 0) < this._compactChars.length ? this._compactChars[index] : 0;
++      return (index >>> 0) < this._compactChars.length ? this._compactChars.charCodeAt(index) : 0;
 +    }
 +    const startIndex = index * Constants.CELL_INDICIES;
 +    if (startIndex >= this._data.length) {
@@ -2676,7 +3015,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +      if ((index >>> 0) >= this._compactChars.length) {
 +        return '';
 +      }
-+      const cp = this._compactChars[index];
++      const cp = this._compactChars.charCodeAt(index);
 +      return cp ? stringFromCodePoint(cp) : '';
 +    }
 +    const startIndex = index * Constants.CELL_INDICIES;
@@ -2690,7 +3029,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      }
      if (content & Content.CODEPOINT_MASK) {
        return stringFromCodePoint(content & Content.CODEPOINT_MASK);
-@@ -200,7 +480,11 @@ export class BufferLine implements IBufferLine {
+@@ -200,7 +516,11 @@ export class BufferLine implements IBufferLine {
  
    /** Get state of protected flag. */
    public isProtected(index: number): number {
@@ -2703,13 +3042,13 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
    }
  
    /**
-@@ -208,12 +492,46 @@ export class BufferLine implements IBufferLine {
+@@ -208,12 +528,46 @@ export class BufferLine implements IBufferLine {
     * to GC as it significantly reduced the amount of new objects/references needed.
     */
    public loadCell(index: number, cell: ICellData): ICellData {
 +    if (this._compactChars !== null) {
 +      if ((index >>> 0) < this._compactChars.length) {
-+        cell.content = DEFAULT_EMPTY_CONTENT | this._compactChars[index];
++        cell.content = DEFAULT_EMPTY_CONTENT | this._compactChars.charCodeAt(index);
 +        if (this._compactAttrIdx !== null) {
 +          const pi = this._compactAttrIdx[index] * 2;
 +          cell.fg = this._compactPalette![pi];
@@ -2751,7 +3090,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      } else {
        cell.combinedData = '';
      }
-@@ -238,8 +556,8 @@ export class BufferLine implements IBufferLine {
+@@ -238,8 +592,8 @@ export class BufferLine implements IBufferLine {
  
    public getExtended(index: number): IExtendedAttrs {
      $startIndex = index * Constants.CELL_INDICIES;
@@ -2762,7 +3101,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      }
      // Do not mutate cell.extended in place: it may still reference this line's map entry from a
      // prior loadCell into a reused CellData (e.g. $workCell during insert/delete).
-@@ -255,11 +573,18 @@ export class BufferLine implements IBufferLine {
+@@ -255,11 +609,18 @@ export class BufferLine implements IBufferLine {
     * Set data at `index` to `cell`.
     */
    public setCell(index: number, cell: ICellData): void {
@@ -2781,7 +3120,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        this._extendedAttrs[index] = cell.extended;
      }
      this._data[index * Constants.CELL_INDICIES + Cell.CONTENT] = cell.content;
-@@ -273,8 +598,12 @@ export class BufferLine implements IBufferLine {
+@@ -273,8 +634,12 @@ export class BufferLine implements IBufferLine {
     * it gets an optimized access method.
     */
    public setCellFromCodepoint(index: number, codePoint: number, width: number, attrs: IAttributeData): void {
@@ -2794,7 +3133,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        this._extendedAttrs[index] = attrs.extended;
      }
      const $idx = index * Constants.CELL_INDICIES;
-@@ -290,16 +619,23 @@ export class BufferLine implements IBufferLine {
+@@ -290,16 +655,23 @@ export class BufferLine implements IBufferLine {
     * by the previous `setDataFromCodePoint` call, we can omit it here.
     */
    public addCodepointToCell(index: number, codePoint: number, width: number): void {
@@ -2818,16 +3157,13 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
          this._combined[index] = stringFromCodePoint(content & Content.CODEPOINT_MASK) + stringFromCodePoint(codePoint);
          content &= ~Content.CODEPOINT_MASK; // set codepoint in buffer to 0
          content |= Content.IS_COMBINED_MASK;
-@@ -414,10 +750,28 @@ export class BufferLine implements IBufferLine {
+@@ -414,10 +786,25 @@ export class BufferLine implements IBufferLine {
    public resize(cols: number, fillCellData: ICellData): boolean {
      this._cacheValid = false;
      if (cols === this.length) {
 +      if (this._compactChars !== null) {
-+        return (
-+          this._compactChars.byteLength * Constants.CLEANUP_THRESHOLD < this._compactChars.buffer.byteLength ||
-+          (this._compactAttrIdx !== null &&
-+            this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength)
-+        );
++        return this._compactAttrIdx !== null &&
++          this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength;
 +      }
        return this._data.length * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength;
      }
@@ -2847,23 +3183,25 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        if (this._data.buffer.byteLength >= uint32Cells * 4) {
          // optimization: avoid alloc and data copy if buffer has enough room
          this._data = new Uint32Array(this._data.buffer, 0, uint32Cells);
-@@ -430,23 +784,42 @@ export class BufferLine implements IBufferLine {
+@@ -430,23 +817,44 @@ export class BufferLine implements IBufferLine {
        for (let i = this.length; i < cols; ++i) {
          this.setCell(i, fillCellData);
        }
 +    } else if (this._compactChars !== null) {
 +      if (cols < this._compactChars.length) {
-+        this._compactChars = this._compactChars.subarray(0, cols);
++        // Own the shortened text so a narrow pane can release the original row.
++        const codes = new Array<number>(cols);
++        for (let i = 0; i < cols; i++) {
++          codes[i] = this._compactChars.charCodeAt(i);
++        }
++        this._compactChars = compactText(codes);
 +        if (this._compactAttrIdx !== null) {
 +          this._compactAttrIdx = this._compactAttrIdx.subarray(0, cols);
 +        }
 +      }
 +      this.length = cols;
-+      return (
-+        this._compactChars.byteLength * Constants.CLEANUP_THRESHOLD < this._compactChars.buffer.byteLength ||
-+        (this._compactAttrIdx !== null &&
-+          this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength)
-+      );
++      return this._compactAttrIdx !== null &&
++        this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength;
      } else {
        // optimization: just shrink the view on existing buffer
 -      this._data = this._data.subarray(0, uint32Cells);
@@ -2901,31 +3239,24 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
          }
        }
        // handle fullwidth at line end: reset last cell if it is first cell of a wide char
-@@ -465,6 +838,23 @@ export class BufferLine implements IBufferLine {
+@@ -465,6 +873,16 @@ export class BufferLine implements IBufferLine {
     * Returns 0 or 1 indicating whether a cleanup happened.
     */
    public cleanupMemory(): number {
 +    if (this._compactChars !== null) {
-+      let cleaned = 0;
-+      if (this._compactChars.byteLength * Constants.CLEANUP_THRESHOLD < this._compactChars.buffer.byteLength) {
-+        this._compactChars = this._compactChars instanceof Uint16Array
-+          ? new Uint16Array(this._compactChars)
-+          : new Uint8Array(this._compactChars);
-+        cleaned = 1;
-+      }
 +      if (
 +        this._compactAttrIdx !== null &&
 +        this._compactAttrIdx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactAttrIdx.buffer.byteLength
 +      ) {
 +        this._compactAttrIdx = new Uint8Array(this._compactAttrIdx);
-+        cleaned = 1;
++        return 1;
 +      }
-+      return cleaned;
++      return 0;
 +    }
      if (this._data.length * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength) {
        const data = new Uint32Array(this._data.length);
        data.set(this._data);
-@@ -486,8 +876,23 @@ export class BufferLine implements IBufferLine {
+@@ -486,18 +904,66 @@ export class BufferLine implements IBufferLine {
        }
        return;
      }
@@ -2951,17 +3282,28 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      for (let i = 0; i < this.length; ++i) {
        this.setCell(i, fillCellData);
      }
-@@ -495,9 +900,31 @@ export class BufferLine implements IBufferLine {
+   }
  
++  public resetForScroll(blank: BufferLine, outgoing: BufferLine | undefined): void {
++    if (outgoing && outgoing !== this) {
++      const cells = outgoing._data;
++      outgoing.compact();
++      // Only transfer a released, full-size allocation. copyFrom overwrites every cell.
++      if (outgoing._data === EMPTY_LINE_DATA && cells.length === blank._data.length &&
++          cells.byteLength === cells.buffer.byteLength) {
++        this._data = cells;
++      }
++    }
++    this.copyFrom(blank, true);
++  }
++
    /** alter to a full copy of line  */
    public copyFrom(line: BufferLine, blank?: boolean): void {
 -    if (this.length !== line.length) {
 -      this._data = new Uint32Array(line._data);
 -    } else {
 +    if (line._compactChars !== null) {
-+      this._compactChars = line._compactChars instanceof Uint16Array
-+        ? new Uint16Array(line._compactChars)
-+        : new Uint8Array(line._compactChars);
++      this._compactChars = line._compactChars;
 +      this._compactAttrIdx = line._compactAttrIdx !== null ? new Uint8Array(line._compactAttrIdx) : null;
 +      this._compactPalette = line._compactPalette !== null ? new Uint32Array(line._compactPalette) : null;
 +      this._compactFg = line._compactFg;
@@ -2986,7 +3328,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        // use high speed copy if lengths are equal
        this._data.set(line._data);
      }
-@@ -505,8 +932,8 @@ export class BufferLine implements IBufferLine {
+@@ -505,8 +971,8 @@ export class BufferLine implements IBufferLine {
      if (blank) {
        // a blank line may never hold combined or extended attrs,
        // thus we can skip handling them
@@ -2997,15 +3339,13 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      } else {
        this._copySparseMapsFrom(line);
      }
-@@ -518,7 +945,20 @@ export class BufferLine implements IBufferLine {
+@@ -518,7 +984,18 @@ export class BufferLine implements IBufferLine {
    /** create a new clone */
    public clone(blank?: boolean): IBufferLine {
      const newLine = new BufferLine(0, undefined, false);
 -    newLine._data = new Uint32Array(this._data);
 +    if (this._compactChars !== null) {
-+      newLine._compactChars = this._compactChars instanceof Uint16Array
-+        ? new Uint16Array(this._compactChars)
-+        : new Uint8Array(this._compactChars);
++      newLine._compactChars = this._compactChars;
 +      newLine._compactAttrIdx = this._compactAttrIdx !== null ? new Uint8Array(this._compactAttrIdx) : null;
 +      newLine._compactPalette = this._compactPalette !== null ? new Uint32Array(this._compactPalette) : null;
 +      newLine._compactFg = this._compactFg;
@@ -3019,14 +3359,14 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      newLine.length = this.length;
      if (!blank) {
        // a blank line may never hold combined or extended attrs,
-@@ -530,7 +970,15 @@ export class BufferLine implements IBufferLine {
+@@ -530,7 +1007,15 @@ export class BufferLine implements IBufferLine {
    }
  
    public getTrimmedLength(): number {
 -    for (let i = this.length - 1; i >= 0; --i) {
 +    if (this._compactChars !== null) {
 +      for (let i = Math.min(this.length, this._compactChars.length) - 1; i >= 0; --i) {
-+        if (this._compactChars[i]) {
++        if (this._compactChars.charCodeAt(i)) {
 +          return i + 1;
 +        }
 +      }
@@ -3036,7 +3376,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        if ((this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK)) {
          return i + (this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT);
        }
-@@ -539,7 +987,29 @@ export class BufferLine implements IBufferLine {
+@@ -539,7 +1024,29 @@ export class BufferLine implements IBufferLine {
    }
  
    public getNoBgTrimmedLength(): number {
@@ -3048,7 +3388,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +          return limit;
 +        }
 +        for (let i = limit - 1; i >= 0; --i) {
-+          if (this._compactChars[i]) {
++          if (this._compactChars.charCodeAt(i)) {
 +            return i + 1;
 +          }
 +        }
@@ -3057,7 +3397,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +      const attrIdx = this._compactAttrIdx;
 +      const palette = this._compactPalette!;
 +      for (let i = limit - 1; i >= 0; --i) {
-+        if (this._compactChars[i] || (palette[attrIdx[i] * 2 + 1] & Attributes.CM_MASK)) {
++        if (this._compactChars.charCodeAt(i) || (palette[attrIdx[i] * 2 + 1] & Attributes.CM_MASK)) {
 +          return i + 1;
 +        }
 +      }
@@ -3067,10 +3407,14 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        if ((this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & Content.HAS_CONTENT_MASK) || (this._data[i * Constants.CELL_INDICIES + Cell.BG] & Attributes.CM_MASK)) {
          return i + (this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] >> Content.WIDTH_SHIFT);
        }
-@@ -548,21 +1018,89 @@ export class BufferLine implements IBufferLine {
+@@ -548,21 +1055,93 @@ export class BufferLine implements IBufferLine {
    }
  
    public copyCellsFrom(src: BufferLine, srcCol: number, destCol: number, length: number, applyInReverse: boolean): void {
++    // A narrower reflow copies the unchanged prefix of the first line onto itself.
++    if (src === this && destCol === srcCol) {
++      return;
++    }
 +    this._ensureUnpacked();
      this._cacheValid = false;
 +    if (src._compactChars !== null) {
@@ -3085,7 +3429,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +          const sCol = srcCol + cell;
 +          const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
 +          if ((sCol >>> 0) < charsLen) {
-+            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[sCol];
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars.charCodeAt(sCol);
 +            if (attrIdx !== null && palette !== null) {
 +              const pi = attrIdx[sCol] * 2;
 +              this._data[dIdx + Cell.FG] = palette[pi];
@@ -3105,7 +3449,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +          const sCol = srcCol + cell;
 +          const dIdx = (destCol + cell) * Constants.CELL_INDICIES;
 +          if ((sCol >>> 0) < charsLen) {
-+            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars[sCol];
++            this._data[dIdx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars.charCodeAt(sCol);
 +            if (attrIdx !== null && palette !== null) {
 +              const pi = attrIdx[sCol] * 2;
 +              this._data[dIdx + Cell.FG] = palette[pi];
@@ -3163,9 +3507,16 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
        }
      }
    }
-@@ -595,17 +1133,33 @@ export class BufferLine implements IBufferLine {
+@@ -594,18 +1173,40 @@ export class BufferLine implements IBufferLine {
+     if (outColumns) {
        outColumns.length = 0;
      }
++    if (
++      this._compactChars !== null && !outColumns && startCol === 0 &&
++      endCol === this._compactChars.length && !this._compactChars.includes('\x00')
++    ) {
++      return this._compactChars;
++    }
      const cellContents: string[] = [];
 -    while (startCol < endCol) {
 -      const content = this._data[startCol * Constants.CELL_INDICIES + Cell.CONTENT];
@@ -3178,7 +3529,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
 +      const chars = this._compactChars;
 +      const charsLen = chars.length;
 +      while (startCol < endCol) {
-+        const cp = (startCol >>> 0) < charsLen ? chars[startCol] : 0;
++        const cp = (startCol >>> 0) < charsLen ? chars.charCodeAt(startCol) : 0;
 +        const text = cp ? String.fromCharCode(cp) : WHITESPACE_CELL_CHAR;
 +        cellContents.push(text);
 +        if (outColumns) {
@@ -3205,7 +3556,7 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      }
      if (outColumns) {
        outColumns.push(startCol);
-@@ -622,19 +1176,32 @@ export class BufferLine implements IBufferLine {
+@@ -622,19 +1223,32 @@ export class BufferLine implements IBufferLine {
    /** Copy sparse map entries for a single cell when `_data` flags require them. */
    private _copyCellMapsFrom(src: BufferLine, srcCol: number, destCol: number): void {
      const srcStart = srcCol * Constants.CELL_INDICIES;
@@ -3242,22 +3593,42 @@ index d21032f31175f9f6d738b5724e4365e85a2e2a54..c5d2b0963d6628ea040ca176127cfec3
      }
    }
 diff --git a/src/common/services/BufferService.ts b/src/common/services/BufferService.ts
-index 3bd1f7e42df645b1a98af7feeb316784f06d754d..72b21a840d909c69635986953a154990f770f555 100644
+index 3bd1f7e42df645b1a98af7feeb316784f06d754d..6e2988fce69cb4101f5befd7630a1ae2eb410583 100644
 --- a/src/common/services/BufferService.ts
 +++ b/src/common/services/BufferService.ts
-@@ -110,6 +110,11 @@ export class BufferService extends Disposable implements IBufferService {
+@@ -86,11 +86,14 @@ export class BufferService extends Disposable implements IBufferService {
+       const willBufferBeTrimmed = buffer.lines.isFull;
+ 
+       // Insert the line using the fastest method
+-      if (bottomRow === buffer.lines.length - 1) {
+-        if (willBufferBeTrimmed) {
+-          buffer.lines.recycle().copyFrom(newLine, true);
+-        } else {
+-          buffer.lines.push(newLine.clone(true));
++      const append = bottomRow === buffer.lines.length - 1;
++      if (append) {
++        const next = willBufferBeTrimmed ? buffer.lines.recycle() as BufferLine : new BufferLine(0);
++        // recycle has already advanced the ring, while push has not.
++        const outgoing = willBufferBeTrimmed ? topRow - 1 : topRow;
++        next.resetForScroll(newLine as BufferLine, outgoing >= 0 ? buffer.lines.get(outgoing) as BufferLine : undefined);
++        if (!willBufferBeTrimmed) {
++          buffer.lines.push(next);
+         }
+       } else {
+         buffer.lines.splice(bottomRow + 1, 0, newLine.clone(true));
+@@ -110,6 +113,11 @@ export class BufferService extends Disposable implements IBufferService {
            buffer.ydisp = Math.max(buffer.ydisp - 1, 0);
          }
        }
 +
 +      // Orca: compact the line that just scrolled off the viewport into scrollback.
-+      if (buffer.ybase > 0) {
++      if (!append && buffer.ybase > 0) {
 +        (buffer.lines.get(buffer.ybase - 1) as BufferLine | undefined)?.compact();
 +      }
      } else {
        // scrollTop is non-zero which means no line will be going to the
        // scrollback, instead we can just shift them in-place.
-@@ -135,6 +140,10 @@ export class BufferService extends Disposable implements IBufferService {
+@@ -135,6 +143,10 @@ export class BufferService extends Disposable implements IBufferService {
     * viewport originally.
     */
    public scrollLines(disp: number, suppressScrollEvent?: boolean): void {
