@@ -187,4 +187,39 @@ describeOnPosix('PID marker writes', () => {
       }
     }
   })
+
+  // A duplicate launch while a slot process is already live must preserve its PID and readiness (#59592).
+  it('a duplicate launch preserves a live incumbent PID and readiness markers', async () => {
+    const command = launch(
+      'nohup',
+      "process.stdout.write(JSON.stringify({ type: 'orca_server_ready', boundEndpoint: 'ws://127.0.0.1:6800' }) + '\\n'); setTimeout(() => {}, 30000)"
+    )
+    const launched = Number(
+      execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
+    )
+    try {
+      await expect
+        .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8'), {
+          timeout: 10_000
+        })
+        .toContain('ws://127.0.0.1:6800')
+      const duplicate = Number(
+        execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
+      )
+      expect(duplicate).toBe(launched)
+      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
+        String(launched)
+      )
+      expect(readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8')).toContain(
+        'ws://127.0.0.1:6800'
+      )
+      expect(probe()).toBe('LIVE')
+    } finally {
+      if (Number.isInteger(launched) && launched > 0) {
+        try {
+          process.kill(launched, 'SIGKILL')
+        } catch {}
+      }
+    }
+  })
 })

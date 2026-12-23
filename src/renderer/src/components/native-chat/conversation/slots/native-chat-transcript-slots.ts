@@ -132,8 +132,6 @@ export function buildNativeChatTranscript(
   forkPoint: NativeChatSideChatForkPoint | null
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
-  /** True when the live turn already draws a running top status bar. */
-  hasLiveTurnStatus: boolean
 } {
   const {
     imageSources = nativeChatMarkdownImageSources,
@@ -282,12 +280,10 @@ export function buildNativeChatTranscript(
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
   const lastImageByTurn = new Map<string, NativeChatMessageSlot>()
   let newestOffered: NativeChatMessageSlot | undefined
-  let hasLiveTurnStatus = false
   for (const slot of drawn) {
     if (slot.kind !== 'message') {
       continue
     }
-    hasLiveTurnStatus ||= slot.turnKey === liveTurnKey && slot.status?.workedSeconds === null
     if (forkOffer && nativeChatSlotOffersFork(slot, forkOffer)) {
       newestOffered = slot
     }
@@ -341,7 +337,6 @@ export function buildNativeChatTranscript(
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
-    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null,
-    hasLiveTurnStatus
+    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
   }
 }

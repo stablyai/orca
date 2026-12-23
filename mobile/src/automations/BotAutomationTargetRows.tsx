@@ -166,6 +166,15 @@ export function BotAutomationTargetRows(props: {
           }
         ]
       : []),
+    ...(target.resultsTo === 'owner'
+      ? [
+          {
+            value: 'owner' as const,
+            label: botResultsPlace('owner'),
+            renderIcon: icon(MessageSquare)
+          }
+        ]
+      : []),
     {
       value: 'none',
       label: t('automations.botTarget.resultsToNone', 'Nowhere'),

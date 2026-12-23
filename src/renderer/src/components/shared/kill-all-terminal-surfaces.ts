@@ -155,7 +155,8 @@ function createDefaultDependencies(): KillAllTerminalSurfaceDependencies {
 
 export async function runKillAllTerminalSurfaces(
   snapshotTargetIds: readonly string[],
-  dependencies: Partial<KillAllTerminalSurfaceDependencies> = {}
+  dependencies: Partial<KillAllTerminalSurfaceDependencies> = {},
+  options: { abortOnIncompleteInventory?: boolean } = {}
 ): Promise<KillAllTerminalSurfacesSummary> {
   const deps = { ...createDefaultDependencies(), ...dependencies }
   const targetIds = [...new Set(snapshotTargetIds)]
@@ -172,6 +173,10 @@ export async function runKillAllTerminalSurfaces(
   } catch {
     // A stale badge must not abort the destructive action already in progress.
   }
+
+  const abortCloseWave =
+    options.abortOnIncompleteInventory === true &&
+    (daemon.status !== 'fulfilled' || daemon.listingIncomplete || daemon.remainingCount > 0)
 
   const cleanupState = deps.getState()
   const remainingTargetIds = new Set(targetIds)
@@ -213,7 +218,7 @@ export async function runKillAllTerminalSurfaces(
   let closeBatchStartedAt = closeStartedAt
   let maxCloseBatchDurationMs = 0
   let closeYieldCount = 0
-  while (closeWave.closeOrder.length > 0) {
+  while (!abortCloseWave && closeWave.closeOrder.length > 0) {
     const batchTargetIds = closeWave.closeOrder.splice(0, CLOSE_BATCH_SIZE)
     let mustReplanAfterYield = false
     for (const targetId of batchTargetIds) {

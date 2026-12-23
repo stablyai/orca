@@ -19,7 +19,7 @@ import {
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
@@ -105,13 +105,12 @@ export function SessionInlineDetails({
   const detailTurns = sessionDetailConversationTurns(session, 3)
   const accountLabel = useAiVaultSessionAccount(session)
   // Chat first where chat is the default for a chat that can take the row over; buttons keep their surface.
+  const adopters = adoptsCliConversations(session.agent)
+    ? CLI_CONVERSATION_ADOPTING_AGENTS[session.agent]
+    : []
   const chatFirst =
-    useAppStore(
-      (state) =>
-        adoptsCliConversations(session.agent) &&
-        CLI_CONVERSATION_ADOPTING_AGENTS[session.agent].some((agent) =>
-          nativeChatPreferenceFor(state.settings, agent)
-        )
+    useAppStoreKey('settings', (settings) =>
+      adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
     ) && onResumeInNewChat !== undefined
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
