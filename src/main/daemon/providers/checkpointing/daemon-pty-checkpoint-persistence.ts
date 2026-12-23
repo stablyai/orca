@@ -4,6 +4,9 @@ import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { SnapshotCheckpointResult } from '../adapter/daemon-pty-runtime-state'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
 
+// First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
+const DRAINED_RECORDS_PROTOCOL_VERSION = 34
+
 export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpointScheduler {
   // Defer without appending so cooldown preserves a consistent log prefix; keep the session dirty for retry.
   protected async writeSessionCheckpoint(
@@ -90,6 +93,21 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       const probedCwd = await readDaemonLiveSleepCwd(this.client, sessionId)
       if (probedCwd) {
         await this.historyManager.recordProbedCwd(sessionId, probedCwd)
+      }
+    }
+    if (
+      appendResult === 'checkpoint-due' &&
+      this.protocolVersion >= DRAINED_RECORDS_PROTOCOL_VERSION &&
+      !this.isFullCheckpointCoolingDown(sessionId)
+    ) {
+      // Compact before the cap refuses a batch, while the log can still rebuild rows evicted from live.
+      const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
+        teardown: false,
+        requireContinuityProof: true
+      })
+      if (checkpoint.checkpoint === 'retryable') {
+        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        return 'deferred'
       }
     }
     return 'done'
