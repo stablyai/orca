@@ -1,12 +1,18 @@
 // Summarize categories in first-use order using the same vocabulary as glyphs so headers and icons agree.
 
 import {
+  isShellActivityToolCall,
   nativeChatToolCategory,
   type NativeChatToolCategory,
   type NativeChatToolCategoryCall
 } from './native-chat-tool-icon'
-import { toolInputCommand } from './native-chat-tool-summary'
-import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
+import { nativeChatCommandRow, type NativeChatCommandRow } from './native-chat-command-row'
+import { withoutCompanionDiffs } from './native-chat-companion-diff'
+import {
+  isToolCallBlock,
+  type NativeChatBlock,
+  type NativeChatToolCallBlock
+} from '../native-chat-types'
 
 /** Shared singular/plural category copy; desktop translates and mobile formats directly. */
 export const NATIVE_CHAT_TOOL_RUN_SENTENCE_COPY: Record<
@@ -70,7 +76,7 @@ export function nativeChatToolRunClauses(
 }
 
 // Only these languages start a mid-sentence clause lowercase; German nouns and others keep their casing.
-const LOWERCASE_CONTINUATION_LANGUAGES = new Set(['en', 'es', 'fr', 'pt', 'ru', 'tr'])
+const LOWERCASE_CONTINUATION_LANGUAGES = new Set(['en', 'es', 'fr', 'pt', 'ru', 'tr', 'vi'])
 
 export function continueNativeChatToolRunClause(clause: string, locale: string): string {
   return LOWERCASE_CONTINUATION_LANGUAGES.has(locale.split('-')[0].toLowerCase())
@@ -113,23 +119,28 @@ export type NativeChatToolRunSentenceWords = {
   list: (leading: readonly string[], last: string) => string
 }
 
+/** The command of a run that is one shell call; null for any other run. */
+export function nativeChatLoneRunCommand(
+  blocks: readonly NativeChatBlock[]
+): (NativeChatCommandRow & { call: NativeChatToolCallBlock }) | null {
+  const calls = withoutCompanionDiffs(blocks.filter(isToolCallBlock))
+  const [call] = calls
+  if (!call || calls.length !== 1 || !isShellActivityToolCall(call)) {
+    return null
+  }
+  const row = nativeChatCommandRow(call.name, call.input)
+  return row && { ...row, call }
+}
+
 /** The one line a run reads as: past tense once settled, present while live. */
 export function nativeChatToolRunSentence(
   blocks: readonly NativeChatBlock[],
   { live = false }: { live?: boolean },
   words: NativeChatToolRunSentenceWords
 ): string | null {
-  const calls = blocks.filter(isToolCallBlock)
+  const calls = withoutCompanionDiffs(blocks.filter(isToolCallBlock))
   if (calls.length === 0) {
     return null
-  }
-  // Settled lone shell calls show their command instead of Ran 1 command. While live, commands stay in the adjacent preview;
-  // keep header shape stable when another call arrives.
-  if (calls.length === 1 && !live) {
-    const command = toolInputCommand(calls[0].input)
-    if (command !== null && command.length > 0) {
-      return command
-    }
   }
   return joinNativeChatToolRunClauses(
     nativeChatToolRunClauses(calls).map(({ category, count }) =>

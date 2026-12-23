@@ -1,168 +1,70 @@
 import { describe, expect, it } from 'vitest'
 import {
-  deriveComposerAutocomplete,
-  isSkillPickerTriggered
+  applyMentionSuggestion,
+  deriveComposerAutocomplete
 } from './native-chat-composer-autocomplete'
-import type { SlashCommandSuggestion } from '../commands/native-chat-slash-commands'
 
-import type { DiscoveredSkill } from '../../../skills/discovery/skills'
-import { getNativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
-import { buildNativeChatPickerItems } from './native-chat-picker-items'
-
-const COMMANDS: SlashCommandSuggestion[] = [
-  { name: 'clear' },
-  { name: 'compact' },
-  { name: 'help' }
-]
-
-function skill(overrides: Partial<DiscoveredSkill>): DiscoveredSkill {
-  return {
-    id: overrides.name ?? 'skill',
-    name: 'typescript',
-    description: null,
-    providers: ['codex'],
-    sourceKind: 'repo',
-    sourceLabel: 'Repository',
-    rootPath: '/repo/.agents/skills',
-    directoryPath: '/repo/.agents/skills/typescript',
-    skillFilePath: '/repo/.agents/skills/typescript/SKILL.md',
-    installed: true,
-    updatedAt: null,
-    ...overrides
-  }
+function autocompleteAtEnd(draft: string) {
+  return deriveComposerAutocomplete(draft, draft.length, [])
 }
 
-describe('deriveComposerAutocomplete — one grammar for every agent', () => {
-  const skills = [
-    skill({ name: 'typescript' }),
-    skill({ name: 'react-useeffect', directoryPath: '/repo/.agents/skills/react-useeffect' })
-  ]
-  const codex = getNativeChatAgentProfile('codex')
-
-  // `echo $HOME` + Enter once swapped `$HOME` for a skill whose description named $CODEX_HOME.
-  it.each(['echo $HOME', 'costs $5', 'run $(pwd)'])('leaves shell `$` in %j as prose', (draft) => {
-    expect(isSkillPickerTriggered(draft, codex)).toBe(false)
-    expect(deriveComposerAutocomplete(draft, draft.length, COMMANDS, skills, codex).mode).toBe(
-      'none'
-    )
-  })
-
-  // Before Claude's init classifies its catalog, a plugin skill arrives as an unclassified `fwx:discuss`.
-  it('picks a scanned Claude plugin skill under its plugin namespace', () => {
-    const draft = '/fwx:di'
-    const pluginSkill = skill({
-      name: 'Discuss',
-      providers: ['claude'],
-      sourceKind: 'plugin',
-      pluginName: 'fwx',
-      directoryPath: '/cache/fwx/1.0.0/skills/discuss',
-      skillFilePath: '/cache/fwx/1.0.0/skills/discuss/SKILL.md'
-    })
-    const result = deriveComposerAutocomplete(
-      draft,
-      draft.length,
-      [{ name: 'fwx:discuss', kindUnspecified: true }],
-      [pluginSkill],
-      getNativeChatAgentProfile('claude')
-    )
-
-    expect(result.mode === 'slash' && result.items).toEqual([
-      expect.objectContaining({ kind: 'skill', name: 'fwx:discuss', token: '/fwx:discuss' })
-    ])
-  })
-})
-
-function repoSkills(count: number, prefix = 'repo-skill'): DiscoveredSkill[] {
-  return Array.from({ length: count }, (_, index) =>
-    skill({
-      name: `${prefix}-${String(index).padStart(3, '0')}`,
-      skillFilePath: `/repo/.agents/skills/${prefix}-${index}/SKILL.md`
-    })
+describe('mention trigger', () => {
+  it.each(['帮我看看@ma', '了解，@ma', '見て@ma', '확인@ma', '𠀀@ma'])(
+    'opens after unspaced CJK text in %s',
+    (draft) => {
+      expect(autocompleteAtEnd(draft)).toMatchObject({ mode: 'mention', query: 'ma' })
+    }
   )
-}
 
-describe('skill picker scope retention', () => {
-  it('shows personal and plugin skills after a large project catalog in the bare slash menu', () => {
-    const skills = [
-      ...repoSkills(61),
-      skill({ name: 'personal', sourceKind: 'home', skillFilePath: '/home/personal/SKILL.md' }),
-      skill({ name: 'plugin', sourceKind: 'plugin', skillFilePath: '/cache/plugin/SKILL.md' })
-    ]
-    const result = deriveComposerAutocomplete(
-      '/',
-      1,
-      COMMANDS,
-      skills,
-      getNativeChatAgentProfile('claude')
-    )
-    expect(result.mode === 'slash' && result.items.slice(-3).map((item) => item.token)).toEqual([
-      '/repo-skill-060',
-      '/personal',
-      '/plugin'
-    ])
+  it.each([
+    'test@gmail.com',
+    'git@github.com:x',
+    'react@19',
+    'x.com/@u',
+    '{@link',
+    'npm:@types/node',
+    'jsr:@scope/pkg',
+    'key:@val'
+  ])('stays closed for the word-internal @ in %s', (draft) => {
+    expect(autocompleteAtEnd(draft)).toEqual({ mode: 'none' })
   })
 
-  it('retains smaller and unlocated reported scopes when the safety cap binds', () => {
-    const skills = [
-      ...repoSkills(800),
-      skill({ name: 'personal', sourceKind: 'home', skillFilePath: '/home/personal/SKILL.md' }),
-      skill({ name: 'plugin', sourceKind: 'plugin', skillFilePath: '/cache/plugin/SKILL.md' }),
-      skill({ name: 'not-loaded', sourceKind: 'bundled', skillFilePath: '/bundle/absent/SKILL.md' })
-    ]
-    const sessionSkills = [
-      ...skills
-        .filter((item) => item.name !== 'not-loaded')
-        .map((item) => ({
-          name: item.name,
-          path: item.skillFilePath
-        })),
-      { name: 'reported-only' }
-    ]
-    const items = buildNativeChatPickerItems([], skills, '', '/', sessionSkills)
-    expect(items).toHaveLength(500)
-    expect(items.slice(-4).map((item) => item.name)).toEqual([
-      'repo-skill-496',
-      'personal',
-      'plugin',
-      'reported-only'
-    ])
-    expect(items.some((item) => item.name === 'not-loaded')).toBe(false)
-    expect(items.find((item) => item.name === 'personal')).toMatchObject({
-      path: '/home/personal/SKILL.md',
-      token: '/personal'
+  it('keeps a later @ in the same run as part of the file query', () => {
+    expect(autocompleteAtEnd('看@assets/图标@2x')).toEqual({
+      mode: 'mention',
+      query: 'assets/图标@2x',
+      triggerKey: '@:1'
     })
-    expect(buildNativeChatPickerItems([], skills, '', '/', [])).toEqual([])
   })
 
-  it('keeps search relevance ahead of scope fairness', () => {
-    const skills = [
-      ...repoSkills(600, 'deploy'),
-      skill({ name: 'alpha-deploy', sourceKind: 'home', skillFilePath: '/home/deploy/SKILL.md' })
-    ]
-    const items = buildNativeChatPickerItems([], skills, 'deploy', '/')
-    expect(items).toHaveLength(500)
-    expect(items[0].name).toBe('deploy-000')
-    expect(items[499].name).toBe('deploy-499')
-    expect(items.some((item) => item.name === 'alpha-deploy')).toBe(false)
+  it('reads an unspaced run longer than one scan chunk from its start', () => {
+    const run = `@${'a'.repeat(600)}@b`
+    expect(autocompleteAtEnd(`x ${run}`)).toMatchObject({ query: run.slice(1) })
+    expect(autocompleteAtEnd(`x ${'a'.repeat(600)}@b`)).toEqual({ mode: 'none' })
   })
 })
 
-describe('command aliases', () => {
-  // A translated description must not be the only way to find Session History by "session".
-  const commands: SlashCommandSuggestion[] = [
-    { name: 'review', description: '审查更改' },
-    { name: 'resume', description: '打开代理会话历史', aliases: ['sessions'] }
-  ]
-  const tokens = (list: SlashCommandSuggestion[], query: string) =>
-    buildNativeChatPickerItems(list, [], query, '/').map((item) => item.token)
-
-  it('finds a command by its alias when its description does not name it', () => {
-    expect(tokens(commands, 'session')).toEqual(['/resume'])
-    expect(tokens(commands, 'sessions')).toEqual(['/resume'])
+describe('applyMentionSuggestion', () => {
+  it.each(['assets/图标@2x', './assets/图标@2x'])('replaces the entire file query %s', (query) => {
+    const draft = `看@${query}`
+    expect(applyMentionSuggestion(draft, draft.length, 'assets/图标@2x.png').draft).toBe(
+      '看 @"assets/图标@2x.png" '
+    )
   })
 
-  it('ranks an agent command named like the alias ahead of the aliased row', () => {
-    const withSession = [...commands, { name: 'session', description: '会话信息' }]
-    expect(tokens(withSession, 'sess')).toEqual(['/session', '/resume'])
+  it('spaces a file picked after CJK text from it', () => {
+    const before = '帮我看看@ma'
+    expect(applyMentionSuggestion(`${before}的区别`, before.length, 'src/main.ts')).toEqual({
+      draft: '帮我看看 @src/main.ts 的区别',
+      caret: '帮我看看 @src/main.ts '.length
+    })
+  })
+
+  it('spaces a member picked after CJK text from it', () => {
+    expect(applyMentionSuggestion('请@Al', 4, 'Alice', '@Alice').draft).toBe('请 @Alice ')
+  })
+
+  it('leaves a pick after whitespace unchanged', () => {
+    expect(applyMentionSuggestion('ask @Al', 7, 'Alice', '@Alice').draft).toBe('ask @Alice ')
   })
 })

@@ -1,11 +1,26 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, readdir, rename, stat } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { mkdir, readdir, rename, stat } from 'node:fs/promises'
+import { join, relative, resolve } from 'node:path'
+import { copyPath } from '../../shared/copy-path'
+import { speechModelDownload } from './speech-vad-model'
 
 export type SpeechModelCacheDir = {
   modelsDir: string
   migrationSourceDir: string | null
+}
+
+export function speechModelCachePath(root: string, modelId: string): string {
+  if (!speechModelDownload(modelId)) {
+    throw new Error(`Unknown model: ${modelId}`)
+  }
+  const modelsRoot = resolve(root)
+  const modelDir = resolve(modelsRoot, modelId)
+  const rel = relative(modelsRoot, modelDir)
+  if (rel.startsWith('..') || rel === '' || rel.includes('..') || resolve(rel) === rel) {
+    throw new Error(`Invalid model id: ${modelId}`)
+  }
+  return modelDir
 }
 
 const WINDOWS_SAFE_CACHE_HASH_LENGTH = 16
@@ -79,7 +94,7 @@ async function copyMissingCacheEntry(sourcePath: string, targetPath: string): Pr
 
   // Atomic promotion prevents interrupted copies from passing existence-only validation.
   const tempPath = `${targetPath}.partial`
-  await cp(sourcePath, tempPath, { force: true })
+  await copyPath(sourcePath, tempPath, { force: true })
   await rename(tempPath, targetPath)
 }
 

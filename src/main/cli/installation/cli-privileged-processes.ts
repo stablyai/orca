@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../../shared/shell/launch/powershell-command-encoding'
 import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
 import { WINDOWS_PATH_WRITE_TIMEOUT_MS } from './cli-install-constants'
 
@@ -19,12 +20,28 @@ function quoteAppleScript(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 }
 
-export async function writeWindowsUserPath(value: string): Promise<void> {
+export async function writeWindowsUserPath(value: string, expandable: boolean): Promise<void> {
   await runWindowsPathCommand([
     '-NoProfile',
     '-Command',
-    `[Environment]::SetEnvironmentVariable('Path', ${quotePowerShellLiteral(value)}, 'User')`
+    `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}${windowsUserPathWriteScript(value, expandable)}`
   ])
+}
+
+function windowsUserPathWriteScript(value: string, expandable: boolean): string {
+  const quoted = quotePowerShellLiteral(value)
+  // An empty value goes through SetEnvironmentVariable too, which deletes Path as before.
+  if (!expandable || value === '') {
+    return `[Environment]::SetEnvironmentVariable('Path', ${quoted}, 'User')`
+  }
+  // Why: SetEnvironmentVariable always writes REG_SZ, so Windows would stop expanding %VAR% entries.
+  // Deleting an absent variable through it sends the WM_SETTINGCHANGE broadcast without Add-Type.
+  // Stop makes a failed write exit nonzero instead of being masked by the broadcast succeeding.
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\\Environment', 'Path', ${quoted}, [Microsoft.Win32.RegistryValueKind]::ExpandString)`,
+    "[Environment]::SetEnvironmentVariable('OrcaUserPathBroadcast', $null, 'User')"
+  ].join('; ')
 }
 
 // Private on purpose: its timeout retry is only safe for the idempotent PATH write above.

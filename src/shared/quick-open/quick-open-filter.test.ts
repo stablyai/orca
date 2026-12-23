@@ -1,6 +1,12 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { bundledRipgrepCommand } from '../../main/ripgrep/bundled-ripgrep-path'
 import {
   buildExcludePathPrefixes,
+  buildRgArgsForQuickOpen,
   normalizeQuickOpenRgLine,
   shouldExcludeQuickOpenRelPath
 } from './quick-open-filter'
@@ -14,6 +20,34 @@ describe('buildExcludePathPrefixes', () => {
         '/home/u/repo/../outside'
       ])
     ).toEqual(['..env', '..workspace/app'])
+  })
+})
+
+describe('buildRgArgsForQuickOpen', () => {
+  it('excludes a nested worktree only at the root, not same-named folders deeper', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-quick-open-exclude-'))
+    try {
+      for (const file of ['wt/inside.ts', 'src/wt/keep.ts', 'top.ts']) {
+        mkdirSync(join(root, file, '..'), { recursive: true })
+        writeFileSync(join(root, file), '')
+      }
+      const args = buildRgArgsForQuickOpen({
+        searchRoot: '.',
+        excludePathPrefixes: buildExcludePathPrefixes(root, [join(root, 'wt')]),
+        forceSlashSeparator: process.platform === 'win32'
+      })
+      for (const pass of [args.primary, args.ignoredPass]) {
+        const result = spawnSync(bundledRipgrepCommand(), pass, { cwd: root, encoding: 'utf8' })
+        const listed = result.stdout
+          .split('\0')
+          .map((line) => normalizeQuickOpenRgLine(line, { kind: 'cwd-relative' }))
+          .filter((path) => path !== null)
+          .toSorted()
+        expect(listed).toEqual(['src/wt/keep.ts', 'top.ts'])
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 

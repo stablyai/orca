@@ -15,6 +15,7 @@ import {
   collectScopeAssignments,
   selectThresholdAssignment,
   summarizeCandidates,
+  type AssignmentInput,
   type RankedAssignment
 } from './palette-assignment-ranking'
 import { buildRangesByField, buildSupportingEvidence } from './palette-match-rendering'
@@ -186,24 +187,17 @@ function toTokenAssignments(
   return assignments
 }
 
-export function matchPaletteDocument(args: {
-  document: PaletteDocument
-  tokens: readonly PaletteQueryToken[]
-  normalizedQuery: string
-  tokenCountBeforeDeduplication?: number
-  exactIntent?: boolean
-  isFieldAllowed?: (field: PaletteIndexedField) => boolean
-  diagnostics?: PaletteMatchDiagnostics
-}): PaletteDocumentMatch | null {
-  const candidates: TokenCandidates[] = []
-  for (const token of args.tokens) {
-    const collected = collectTokenCandidates(args.document, token, args.isFieldAllowed)
-    if (!collected) {
-      return null
-    }
-    candidates.push(collected)
+function rankCandidates(args: AssignmentInput): RankedAssignment[] {
+  const { candidates } = args
+  const ranked = collectCompleteVisibleAssignments(args)
+  // With one token and only single-field hits, every possible selection is already ranked.
+  if (
+    candidates.length === 1 &&
+    candidates[0].byEvidenceId.size === 0 &&
+    ranked.length === candidates[0].visible.length
+  ) {
+    return ranked
   }
-
   const visibleSummaries = candidates.map((candidate) =>
     summarizeCandidates(candidate.visible, args.diagnostics)
   )
@@ -216,14 +210,6 @@ export function matchPaletteDocument(args: {
         ])
       )
   )
-  const ranked: RankedAssignment[] = [
-    ...collectCompleteVisibleAssignments({
-      document: args.document,
-      candidates,
-      normalizedQuery: args.normalizedQuery,
-      diagnostics: args.diagnostics
-    })
-  ]
   addRankedAssignment(
     ranked,
     args.document,
@@ -249,15 +235,36 @@ export function matchPaletteDocument(args: {
       })
     )
   }
+  return ranked
+}
+
+export function matchPaletteDocument(args: {
+  document: PaletteDocument
+  tokens: readonly PaletteQueryToken[]
+  normalizedQuery: string
+  tokenCountBeforeDeduplication?: number
+  exactIntent?: boolean
+  isFieldAllowed?: (field: PaletteIndexedField) => boolean
+  diagnostics?: PaletteMatchDiagnostics
+}): PaletteDocumentMatch | null {
+  const candidates: TokenCandidates[] = []
+  for (const token of args.tokens) {
+    const collected = collectTokenCandidates(args.document, token, args.isFieldAllowed)
+    if (!collected) {
+      return null
+    }
+    candidates.push(collected)
+  }
+
+  const input = {
+    document: args.document,
+    candidates,
+    normalizedQuery: args.normalizedQuery,
+    diagnostics: args.diagnostics
+  }
+  const ranked = rankCandidates(input)
   if ((args.tokenCountBeforeDeduplication ?? args.tokens.length) === 1) {
-    ranked.push(
-      ...collectRecognizedIdentifierAssignments({
-        document: args.document,
-        candidates,
-        normalizedQuery: args.normalizedQuery,
-        diagnostics: args.diagnostics
-      })
-    )
+    ranked.push(...collectRecognizedIdentifierAssignments(input))
   }
   if (!ranked.length) {
     return null
@@ -287,7 +294,10 @@ export function matchPaletteDocument(args: {
         : resolvePaletteResultQualityClass({
             worstQuality,
             usesSupportingEvidence,
-            isContainerOnly: assignmentsAreContainerOnly(args.document, assignments)
+            // Whole-field equality on a destination field names the row itself, e.g. a pasted absolute path.
+            isContainerOnly:
+              winnerRank.destination !== 1 &&
+              assignmentsAreContainerOnly(args.document, assignments)
           }),
     rank: winnerRank,
     assignments,

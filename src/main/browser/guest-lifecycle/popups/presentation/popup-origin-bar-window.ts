@@ -9,6 +9,7 @@ import {
   prepareNativeBrowserPopup
 } from './browser-popup-native-window'
 import { MIN_POPUP_CONTENT_HEIGHT, MIN_POPUP_CONTENT_WIDTH } from './popup-window-minimum-size'
+import { centerPopupOverOpener, resolvePopupOpenerPlacement } from './popup-window-position'
 import { describeCommittedPopupOrigin } from './popup-committed-origin'
 import type { PopupChildWindowOptions, PopupOriginBarWindow } from './browser-popup-window-contract'
 
@@ -88,6 +89,24 @@ function closeUnpreparedPopup(
   }
 }
 
+/** A child Chromium opened without adoptable contents (its OpenURL path) has no opener. */
+export function popupChildOpener(options: PopupChildWindowOptions): Electron.WebFrameMain | null {
+  return (options.nativeWindow?.webContents ?? options.webContents)?.opener ?? null
+}
+
+/** Another surface loads the URL; discard the provisional popup before its first request. */
+export function discardPopupChildWindow(
+  options: PopupChildWindowOptions,
+  url: string
+): Electron.WebContents {
+  if (options.webContents && !options.nativeWindow) {
+    // Discard directly to avoid flashing a window that would immediately close.
+    discardBrowserPopupContents(options.webContents)
+    return options.webContents
+  }
+  return openPopupWithOriginBar(options, url, () => false).contentWebContents
+}
+
 // Native child windows lack an address bar; untrusted popups need an Orca-controlled origin display.
 export function openPopupWithOriginBar(
   options: PopupChildWindowOptions,
@@ -103,21 +122,33 @@ export function openPopupWithOriginBar(
     Boolean(options.webContents || options.loadInitialUrl) &&
     !isBackgroundLaunch() &&
     options.show !== false
+  const hasRequestedPosition = typeof options.x === 'number' && typeof options.y === 'number'
+  const openerPlacement = hasRequestedPosition
+    ? undefined
+    : resolvePopupOpenerPlacement(options.openerPage)
+  // Create on the target display: Windows mis-sizes a window moved between display scales.
+  const initialPosition = hasRequestedPosition ? options : openerPlacement?.workArea
   const window = new BaseWindow({
     width,
     height: height + POPUP_ORIGIN_BAR_HEIGHT,
     // window.open requests content dimensions, excluding the native frame.
     useContentSize: true,
-    ...(typeof options.x === 'number' && typeof options.y === 'number'
-      ? { x: options.x, y: options.y }
-      : {}),
+    ...(initialPosition ? { x: initialPosition.x, y: initialPosition.y } : {}),
     minWidth: MIN_POPUP_CONTENT_WIDTH,
     minHeight: MIN_POPUP_CONTENT_HEIGHT + POPUP_ORIGIN_BAR_HEIGHT,
     title: 'about:blank',
     // Windows/Linux attach the app menu to web popups too.
     autoHideMenuBar: true,
-    show: presentable && !options.showWhenAppActive
+    show: false
   })
+  // Only the created window knows its size with the native frame.
+  if (openerPlacement) {
+    const position = centerPopupOverOpener(openerPlacement, window.getBounds())
+    window.setPosition(position.x, position.y)
+  }
+  if (presentable && !options.showWhenAppActive) {
+    window.show()
+  }
 
   // Isolate the trusted origin bar from the arbitrary web content below it.
   const originBarView = new WebContentsView({
@@ -219,7 +250,7 @@ export function openPopupWithOriginBar(
   renderOrigin()
 
   if (options.loadInitialUrl && !options.webContents) {
-    void contentWebContents.loadURL(initialUrl).catch(() => {})
+    void contentWebContents.loadURL(initialUrl, options.initialLoadOptions).catch(() => {})
   }
 
   const closedListeners: (() => void)[] = []

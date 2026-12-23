@@ -12,8 +12,11 @@ import {
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
+  PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
+  type PluginLinkClick,
+  type PluginOpenHttpLinkRequest,
   type PluginViewRequest
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type {
@@ -60,6 +63,7 @@ export const pluginsApi = {
     sessionToken: string
     action: string
     params?: unknown
+    click?: PluginLinkClick
   }): Promise<PluginHostCallOutcome> => ipcRenderer.invoke('plugins:panelAction', args),
   panelState: (args) => ipcRenderer.invoke('plugins:panelState', args),
   subscribePanelPush: subscribePluginPanelPush,
@@ -69,11 +73,11 @@ export const pluginsApi = {
   resolveGitSource: (args) => ipcRenderer.invoke('plugins:resolveGitSource', args),
   install: (source: PluginHostInstallSource): Promise<PluginHostInstallResult> =>
     ipcRenderer.invoke('plugins:install', source),
-  listMarketplaces: () => ipcRenderer.invoke('plugins:listMarketplaces'),
+  listMarketplaces: (args) => ipcRenderer.invoke('plugins:listMarketplaces', args),
   addMarketplace: (source) => ipcRenderer.invoke('plugins:addMarketplace', source),
   removeMarketplace: (args) => ipcRenderer.invoke('plugins:removeMarketplace', args),
   refreshMarketplaces: (args = {}) => ipcRenderer.invoke('plugins:refreshMarketplaces', args),
-  listMarketplacePlugins: () => ipcRenderer.invoke('plugins:listMarketplacePlugins'),
+  listMarketplacePlugins: (args) => ipcRenderer.invoke('plugins:listMarketplacePlugins', args),
   suggestForFileType: (fileType, purpose) =>
     ipcRenderer.invoke('plugins:suggestForFileType', fileType, purpose),
   previewMarketplacePlugin: (args) => ipcRenderer.invoke('plugins:previewMarketplacePlugin', args),
@@ -106,7 +110,18 @@ export const pluginsApi = {
     }
   },
   answerViewRequest: (reply) => ipcRenderer.send(PLUGIN_VIEW_REPLY_CHANNEL, reply),
+  onOpenHttpLink: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      request: PluginOpenHttpLinkRequest
+    ): void => callback(request)
+    ipcRenderer.on(PLUGIN_OPEN_HTTP_LINK_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(PLUGIN_OPEN_HTTP_LINK_CHANNEL, listener)
+    }
+  },
   getAutoUpdateState: () => ipcRenderer.invoke('plugins:getAutoUpdateState'),
+  takeRequiredPluginFailures: () => ipcRenderer.invoke('plugins:takeRequiredPluginFailures'),
   takeUpdateReviewNotices: () => ipcRenderer.invoke('plugins:takeUpdateReviewNotices'),
   getInstallCounts: () => ipcRenderer.invoke('plugins:getInstallCounts'),
   onInstallCountsChanged: (callback): (() => void) => {

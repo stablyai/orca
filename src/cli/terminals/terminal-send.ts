@@ -1,10 +1,11 @@
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import '../../shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY } from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalSend, terminalSendWarnings } from './terminal-format'
 import { printResult } from '../output/command-result-output'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerFlag, getPresentStringFlag } from '../arguments/flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachUnverifiedTerminalPromptRecovery } from '../runtime/connection/terminal-prompt-mutation-recovery'
@@ -13,7 +14,8 @@ import { getTerminalHandle } from './terminal-selector'
 type TerminalSendResult = { send: RuntimeTerminalSend; warnings?: string[] }
 
 export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
-  const text = getOptionalStringFlag(flags, 'text')
+  // An empty --text must fail: it would drop to a bare Enter and submit whatever the terminal holds.
+  const text = getPresentStringFlag(flags, 'text')
   const enter = flags.get('enter') === true
   const interrupt = flags.get('interrupt') === true
   const promptCandidate = !!text && enter && !interrupt
@@ -32,7 +34,7 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
   let promptDeliverySupported = false
   let promptDeliveryRuntimeId: string | null = null
   if (promptCandidate) {
-    const status = await client.getCliStatus()
+    const status = await readReachableCliStatus(client)
     if (!status.result.runtime.reachable) {
       throw new RuntimeClientError(
         'runtime_unavailable',

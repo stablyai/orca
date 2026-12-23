@@ -12,7 +12,6 @@ import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connec
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import {
   claudeAuthDiagnostic,
-  claudeInitializationAuthError,
   readClaudeCapabilities,
   readClaudeReportedPermissionMode,
   readClaudeModels,
@@ -22,7 +21,8 @@ import {
 } from './claude-structured-init-proof'
 import {
   claudeStructuredSessionPublicationOptions,
-  prepareClaudeStructuredSessionAcquisitionOptions
+  prepareClaudeStructuredSessionAcquisitionOptions,
+  readClaudeStructuredSessionSettings
 } from '../launch/claude-structured-session-acquisition-options'
 import {
   claudeStructuredSessionOptionsFrom,
@@ -36,7 +36,18 @@ import {
   claudeExitForReport,
   claudeStartupAnswerAfterExit
 } from './claude-structured-session-startup-exit'
+import {
+  syncClaudeExternalAuth,
+  verifyClaudeStartupAuth,
+  type ClaudeExternalAuthSettingsSnapshot
+} from './claude-external-auth'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import {
+  readClaudeSettingsAutoDisabled,
+  readClaudeSettingsBypassDisabled
+} from '../permissions/claude-full-access-refusal'
+import { syncClaudeBackgroundCompaction } from '../launch/claude-background-compaction'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type {
   ClaudeAuthDiagnostic,
   ClaudeStructuredSessionEvent
@@ -52,6 +63,7 @@ export type ClaudeInitializeFacts = {
   init: ClaudeInitObservation | null
   initProof: ClaudeInitProof
   initialization: unknown
+  settingsAuthSnapshot?: ClaudeExternalAuthSettingsSnapshot | null
   resumesTranscript: boolean
   requestTimeoutMs: number | undefined
 }
@@ -68,14 +80,19 @@ export async function readClaudeStartupFacts(input: {
   providerSessionId: string
   resumesTranscript: boolean
   account?: AgentSessionAccountKind
+  launchSendsCustomAuthHeader: boolean
   requestTimeoutMs: number | undefined
   emit: (event: ClaudeStructuredSessionEvent) => void
 }): Promise<ClaudeInitializeFacts> {
-  const control = input.connection.initializationResult().then((result) => {
-    const authError = claudeInitializationAuthError(result, input.account)
-    if (authError) {
-      throw authError
-    }
+  let settingsAuthSnapshot: ClaudeExternalAuthSettingsSnapshot | null | undefined
+  const control = input.connection.initializationResult().then(async (result) => {
+    settingsAuthSnapshot = await verifyClaudeStartupAuth({
+      result,
+      account: input.account,
+      launchSendsCustomAuthHeader: input.launchSendsCustomAuthHeader,
+      readSettings: () =>
+        readClaudeStructuredSessionSettings(input.connection, input.requestTimeoutMs)
+    })
     return result
   })
   const initialization = await Promise.race([
@@ -123,6 +140,7 @@ export async function readClaudeStartupFacts(input: {
     init: input.initProof.seen(),
     initProof: input.initProof,
     initialization,
+    ...(settingsAuthSnapshot !== undefined ? { settingsAuthSnapshot } : {}),
     resumesTranscript: input.resumesTranscript,
     requestTimeoutMs: input.requestTimeoutMs
   }
@@ -148,10 +166,13 @@ function applyClaudeInitializeFacts(session: ClaudeSession, facts: ClaudeInitial
     session.fastModeState = fastModeFacts.state
   }
   session.capabilities = readClaudeCapabilities(session.capabilities, initialization, init?.message)
-  // Streamed catalog updates take precedence over initialize.
+  // Streamed catalog updates take precedence; a late initialize only respells and describes them.
   if (session.commands.commands === undefined) {
     session.commands = new ClaudeSlashCommandCatalog(init?.message, initialization)
+  } else {
+    session.commands.adoptInitialization(initialization)
   }
+  syncClaudeExternalAuth(session, facts)
   session.events?.publish()
 }
 
@@ -214,6 +235,8 @@ export async function openClaudeSession(input: {
   diagnose: (diagnostic: ClaudeAuthDiagnostic) => void
   onLateRefusal: (error: Error) => void
   report: (event: ClaudeStartupReport) => void
+  backgroundCompaction?: () => boolean
+  logger?: StructuredAgentSessionLogger
 }): Promise<ClaudeOpenFacts> {
   const { session } = input
   const initialized = await input.facts
@@ -222,6 +245,12 @@ export async function openClaudeSession(input: {
       session.connection.startupFailure?.() ??
       new Error('claude session closed before startup completed')
     )
+  }
+  // Facts can settle long before the host opens; a refusal in that gap had no listener yet.
+  const refused = initialized.initProof.refusal()
+  if (refused) {
+    input.onLateRefusal(refused)
+    throw refused
   }
   initialized.initProof.onRefusal = (error) => {
     if (input.isCurrent()) {
@@ -232,7 +261,8 @@ export async function openClaudeSession(input: {
   const result: ClaudeOpenFacts = {
     ...claudeStartedReportedOptions(session, readClaudeModels(initialized.initialization))
   }
-  void settleClaudeStartupSettings(input, initialized)
+  // A refused Full access chat's first send waits on this read to choose its mode.
+  session.startupSettings = settleClaudeStartupSettings(input, initialized).catch(() => {})
   return result
 }
 
@@ -245,6 +275,20 @@ async function settleClaudeStartupSettings(
   const token = { pending: session.settingsObservation?.pending ?? false }
   session.settingsObservation = token
   const settings = await input.readSettings()
+  // A process policy fact: a newer option write cannot make it stale, and a refusal Claude already
+  // gave outranks a read that may predate it.
+  if (input.isCurrent()) {
+    session.bypassDisabled ??= readClaudeSettingsBypassDisabled(settings)
+    session.autoDisabled ??= readClaudeSettingsAutoDisabled(settings)
+    syncClaudeExternalAuth(session, initialized, settings)
+    void syncClaudeBackgroundCompaction({
+      session,
+      backgroundCompaction: input.backgroundCompaction,
+      settings,
+      timeoutMs: initialized.requestTimeoutMs,
+      logger: input.logger
+    })
+  }
   if (!input.isCurrent() || token.pending || session.settingsObservation !== token) {
     return
   }

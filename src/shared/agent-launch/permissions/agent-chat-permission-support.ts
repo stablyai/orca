@@ -1,4 +1,8 @@
-import type { AgentChatPermissionMode } from './agent-chat-permission-mode'
+import { isAgentFullAccessBlocked } from './agent-full-access-policy'
+import type {
+  AgentChatPermissionChoice,
+  AgentChatPermissionMode
+} from './agent-chat-permission-mode'
 /** The modes one agent's chats offer. */
 export type AgentChatPermissionModeSupport = {
   modes: readonly AgentChatPermissionMode[]
@@ -17,8 +21,8 @@ const ACP_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
   modes: ['ask', 'full-access']
 }
 
-// Kimi's own modes: Ask When Needed approves routine work and still asks before risky commands.
-const KIMI_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
+// The agent's own Ask When Needed mode approves routine work and still asks before risky commands.
+const ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
   modes: ['ask', 'auto', 'full-access']
 }
 
@@ -38,9 +42,22 @@ export const NATIVE_CHAT_AGENTS = [
   'copilot',
   'cursor',
   'kimi',
+  'kiro',
   'pi',
   'antigravity',
-  'hermes'
+  'hermes',
+  'goose',
+  'aug',
+  'kilo',
+  'mimo-code',
+  'gemini',
+  'droid',
+  'qwen-code',
+  'cline',
+  'devin',
+  'codebuddy',
+  'dsh',
+  'qoder-cn'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -55,14 +72,45 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   opencode: ACP_CHAT_PERMISSION_MODES,
   opencode2: ACP_CHAT_PERMISSION_MODES,
   omp: ACP_CHAT_PERMISSION_MODES,
-  copilot: ACP_CHAT_PERMISSION_MODES,
+  // Copilot ACP exposes native Manual (`off`), Assisted (`auto`), and Allow All (`on`) permissions.
+  copilot: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   cursor: ACP_CHAT_PERMISSION_MODES,
-  kimi: KIMI_CHAT_PERMISSION_MODES,
+  kimi: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
+  kiro: ACP_CHAT_PERMISSION_MODES,
+  goose: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
+  droid: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   // Pi asks no approvals, so its chats run with every tool it has, as its terminal does.
   pi: null,
-  antigravity: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
-  hermes: EDIT_ACCEPTING_CHAT_PERMISSION_MODES
+  // AGY offers native Accept edits and Auto modes; full access is a launch flag.
+  antigravity: CLAUDE_CHAT_PERMISSION_MODES,
+  hermes: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
+  // Auggie asks none unless its own tool permissions say so, as in its terminal.
+  aug: null,
+  kilo: ACP_CHAT_PERMISSION_MODES,
+  'mimo-code': ACP_CHAT_PERMISSION_MODES,
+  gemini: ACP_CHAT_PERMISSION_MODES,
+  // Qwen's own modes: Auto Edit approves edits, and Auto has a model approve what is safe.
+  'qwen-code': CLAUDE_CHAT_PERMISSION_MODES,
+  cline: ACP_CHAT_PERMISSION_MODES,
+  // Devin's own modes: Code approves edits, and Smart has a model approve what is safe.
+  devin: CLAUDE_CHAT_PERMISSION_MODES,
+  // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
+  codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
+  dsh: ACP_CHAT_PERMISSION_MODES,
+  'qoder-cn': ACP_CHAT_PERMISSION_MODES
 }
+
+// Built once so a caller comparing supports by identity sees one per agent, as with the full table.
+const WITHOUT_FULL_ACCESS: ReadonlyMap<
+  AgentChatPermissionModeSupport,
+  AgentChatPermissionModeSupport
+> = new Map(
+  Object.values(AGENT_CHAT_PERMISSION_MODES_BY_AGENT).flatMap((support) =>
+    support
+      ? [[support, { modes: support.modes.filter((mode) => mode !== 'full-access') }] as const]
+      : []
+  )
+)
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {
   return NATIVE_CHAT_AGENTS.some((entry) => entry === agent)
@@ -73,7 +121,36 @@ export function chatAsksNoApprovals(agent: string): boolean {
   return isNativeChatAgent(agent) && AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] === null
 }
 
-/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions. */
-export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+/** The modes a chat of `agent` can be saved in, whatever a team allows now. Use it only to record a
+ *  choice, so the choice outlives a team's rule; launch and display read `agentChatPermissionModes`. */
+export function savableChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
   return isNativeChatAgent(agent) ? AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] : null
+}
+
+/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.
+ *  A team that blocks full access takes it out of every agent's modes, so a saved one asks. */
+export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+  const support = savableChatPermissionModes(agent)
+  return support && isAgentFullAccessBlocked()
+    ? (WITHOUT_FULL_ACCESS.get(support) ?? support)
+    : support
+}
+
+/** The saved choice if this agent offers it; anything else asks, never grants more access. */
+export function savedChatPermissionMode(
+  support: AgentChatPermissionModeSupport,
+  intent: AgentChatPermissionMode
+): AgentChatPermissionMode
+export function savedChatPermissionMode(
+  support: AgentChatPermissionModeSupport,
+  intent: unknown
+): AgentChatPermissionChoice
+export function savedChatPermissionMode(
+  support: AgentChatPermissionModeSupport,
+  intent: unknown
+): AgentChatPermissionChoice {
+  if (intent === 'own') {
+    return 'own'
+  }
+  return support.modes.find((mode) => mode === intent) ?? 'ask'
 }

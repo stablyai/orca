@@ -1,6 +1,8 @@
 // The picker's intake: the file chooser, and image paste and drop anywhere in its dialog or popover.
 // New bot's picture button and its popover picker share one intake state, each listening on its own surface.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
   avatarPngFromBlob,
   BotAvatarIntakeFailure,
@@ -14,7 +16,8 @@ import {
 export type BotAvatarIntakeLine =
   | { kind: 'hint' }
   | { kind: 'drop' }
-  | { kind: 'saved' }
+  /** `used`: the generated picture it saved. */
+  | { kind: 'saved'; used?: string }
   | { kind: 'error'; error: BotAvatarIntakeError }
 
 const HINT: BotAvatarIntakeLine = { kind: 'hint' }
@@ -35,20 +38,26 @@ export type BotAvatarIntake = {
   take: (image: Blob) => void
   /** Back to the hint; a decode in flight is dropped. */
   dismiss: () => void
-  /** Another way of choosing a picture (Generate) takes the next turn: a decode in flight is dropped,
-   *  and the returned check says whether that turn is still the newest when its picture arrives. */
-  claim: () => () => boolean
+  /** A generated picture was used: a decode in flight is dropped, and Undo is offered as for an upload. */
+  saved: (png: string) => void
   /** A picture is dragged over one of its surfaces, or no longer. */
   setDragging: (dragging: boolean) => void
 }
 
 export function useBotAvatarIntakeState({
   onPicture,
-  undoable
+  undoable,
+  onTake,
+  disabled = false
 }: {
   onPicture: (png: string) => void
   /** The picture saves at once, so "Picture updated · Undo" follows it. */
   undoable: boolean
+  /** A picture is being taken in: a choice as it begins, before it is read. The returned call runs
+   *  once that read settles, whichever way. */
+  onTake?: () => () => void
+  /** Takes nothing in (New bot while Create runs). */
+  disabled?: boolean
 }): BotAvatarIntake {
   const [line, setLineState] = useState<BotAvatarIntakeLine>(HINT)
   const [reading, setReading] = useState(false)
@@ -57,10 +66,17 @@ export function useBotAvatarIntakeState({
   const run = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // A decode can finish after the carousel moved; the picture lands where it is now.
-  const latest = useRef({ onPicture, undoable })
+  const latest = useRef({ onPicture, undoable, onTake, disabled })
   useEffect(() => {
-    latest.current = { onPicture, undoable }
+    latest.current = { onPicture, undoable, onTake, disabled }
   })
+  // The read in flight's settle call, run when it lands, fails, or is dropped.
+  const settleTake = useRef<(() => void) | null>(null)
+  const settle = (): void => {
+    const end = settleTake.current
+    settleTake.current = null
+    end?.()
+  }
 
   const setLine = (next: BotAvatarIntakeLine, resetAfterMs?: number): void => {
     if (timer.current) {
@@ -75,19 +91,26 @@ export function useBotAvatarIntakeState({
 
   const dismiss = (): void => {
     run.current += 1
+    settle()
     setReading(false)
     setLine(HINT)
   }
 
-  const claim = (): (() => boolean) => {
+  const saved = (png: string): void => {
     dismiss()
-    const id = run.current
-    return () => run.current === id
+    if (latest.current.undoable) {
+      setLine({ kind: 'saved', used: png }, SAVED_MS)
+    }
   }
 
   const take = (image: Blob): void => {
+    if (latest.current.disabled) {
+      return
+    }
     run.current += 1
+    settle()
     const id = run.current
+    settleTake.current = latest.current.onTake?.() ?? null
     setReading(true)
     setLine(HINT)
     void avatarPngFromBlob(image).then(
@@ -98,6 +121,7 @@ export function useBotAvatarIntakeState({
         setReading(false)
         setTaken((count) => count + 1)
         latest.current.onPicture(png)
+        settle()
         if (latest.current.undoable) {
           setLine({ kind: 'saved' }, SAVED_MS)
         } else {
@@ -108,6 +132,7 @@ export function useBotAvatarIntakeState({
         if (run.current !== id) {
           return
         }
+        settle()
         setReading(false)
         if (error instanceof BotAvatarIntakeFailure) {
           setLine({ kind: 'error', error: error.error }, ERROR_MS)
@@ -128,6 +153,7 @@ export function useBotAvatarIntakeState({
   useEffect(
     () => () => {
       run.current += 1
+      settle()
       if (timer.current) {
         clearTimeout(timer.current)
       }
@@ -135,14 +161,16 @@ export function useBotAvatarIntakeState({
     []
   )
 
-  return { line, reading, taken, take, dismiss, claim, setDragging }
+  return { line, reading, taken, take, dismiss, saved, setDragging }
 }
 
 /** Takes pasted and dropped pictures into `intake` from the dialog or popover around `rootRef`; whether
  *  the picker draws the drop outline itself (in a dialog) or the popover does. */
 export function useBotAvatarIntakeHost(
   rootRef: React.RefObject<HTMLElement | null>,
-  intake: BotAvatarIntake
+  intake: BotAvatarIntake,
+  /** Off while there is no picture to change, so a paste or drop isn't taken into a hidden draft. */
+  enabled = true
 ): boolean {
   const [outlinePicker, setOutlinePicker] = useState(true)
   const takeFromHost = useEffectEvent(intake.take)
@@ -150,7 +178,7 @@ export function useBotAvatarIntakeHost(
   useEffect(() => {
     const root = rootRef.current
     const host = root?.closest<HTMLElement>('[role="dialog"]') ?? root
-    if (!root || !host) {
+    if (!enabled || !root || !host) {
       return
     }
     // In a popover the popover itself is the outline; in a dialog the picker is.
@@ -163,7 +191,7 @@ export function useBotAvatarIntakeHost(
     }
     const onPaste = (event: ClipboardEvent): void => {
       const image = pastedAvatarSource(event.clipboardData)
-      if (image) {
+      if (image && !(isEditableTarget(event.target) && clipboardEventHasRealText(event))) {
         event.preventDefault()
         event.stopPropagation()
         takeFromHost(image)
@@ -227,8 +255,12 @@ export function useBotAvatarIntakeHost(
       document.removeEventListener('dragend', leave, true)
       document.removeEventListener('drop', leave, true)
       host.removeAttribute(BOT_PICTURE_DROP_ATTRIBUTE)
+      // Turned off mid-drag: the drag's end won't reach this host, so its drop feedback ends here.
+      if (depth > 0) {
+        setDragging(false)
+      }
     }
-  }, [rootRef])
+  }, [rootRef, enabled])
   return outlinePicker
 }
 

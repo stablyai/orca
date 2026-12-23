@@ -6,15 +6,19 @@ import {
 import {
   BROWSER_AGENT_LEAD_CHANNEL,
   BROWSER_AGENT_LEAD_QUERY_CHANNEL,
-  BROWSER_PRINT_REFUSED_CHANNEL
+  BROWSER_PRINT_REFUSED_CHANNEL,
+  BROWSER_PRINTS_HERE_CHANNEL
 } from '../shared/browser/guest-lifecycle/browser-system-dialogs'
+import { BROWSER_SHARED_WORKER_POISONED_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
 import { installBrowserPasskeyRequestWatch } from './browser/passkeys/browser-passkey-request-watch'
 import { installBrowserPrintGuard } from './browser/printing/browser-print-guard'
+import { installBrowserGuestSharedWorkerGuard } from './browser/workers/browser-guest-shared-worker-guard'
+import { installStreamedBrowserClipboard } from './browser/clipboard/browser-streamed-clipboard'
 
 // A session preload: it runs in every frame of every browser page, popup and serve window.
 const electron: {
   contextBridge: ContextBridge
-  ipcRenderer: Pick<IpcRenderer, 'send' | 'on'>
+  ipcRenderer: Pick<IpcRenderer, 'send' | 'on' | 'invoke'>
 } = require('electron')
 const { contextBridge, ipcRenderer } = electron
 
@@ -24,6 +28,11 @@ let agentLed: boolean | null = null
 ipcRenderer.on(BROWSER_AGENT_LEAD_CHANNEL, (_event, led: unknown) => {
   agentLed = led === true
 })
+// A server page has no screen to print on; main sends its print() to the devices streaming it.
+let printsHere = false
+ipcRenderer.on(BROWSER_PRINTS_HERE_CHANNEL, (_event, here: unknown) => {
+  printsHere = here === true
+})
 ipcRenderer.send(BROWSER_AGENT_LEAD_QUERY_CHANNEL)
 // Only Windows hands a passkey request to a system dialog (Windows Hello).
 const passkeysOpenSystemDialog = process.platform === 'win32'
@@ -32,7 +41,8 @@ const cancel: unknown = contextBridge.executeInMainWorld({
   func: installBrowserPasskeyRequestWatch,
   args: [
     (pending: boolean) => ipcRenderer.send(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, pending),
-    () => !(passkeysOpenSystemDialog && agentLed !== false)
+    () => !(passkeysOpenSystemDialog && agentLed !== false),
+    passkeysOpenSystemDialog
   ]
 })
 ipcRenderer.on(BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL, () => {
@@ -44,7 +54,7 @@ contextBridge.executeInMainWorld({
   func: installBrowserPrintGuard,
   args: [
     () => {
-      if (agentLed === false) {
+      if (agentLed === false && printsHere) {
         return true
       }
       ipcRenderer.send(BROWSER_PRINT_REFUSED_CHANNEL)
@@ -52,3 +62,11 @@ contextBridge.executeInMainWorld({
     }
   ]
 })
+const swKey = Symbol.for(BROWSER_SHARED_WORKER_POISONED_CHANNEL)
+const markSw = () => Object.defineProperty(globalThis, swKey, { configurable: true, value: true })
+ipcRenderer.on(BROWSER_SHARED_WORKER_POISONED_CHANNEL, markSw)
+contextBridge.executeInMainWorld({
+  func: installBrowserGuestSharedWorkerGuard,
+  args: [() => Object.getOwnPropertyDescriptor(globalThis, swKey)?.value === true]
+})
+installStreamedBrowserClipboard(contextBridge, ipcRenderer)

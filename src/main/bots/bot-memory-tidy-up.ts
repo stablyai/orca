@@ -1,30 +1,41 @@
 // Tidy-up: once a night, a bot tidies its own memory from its new chats. Its run has no tools and
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { createHash } from 'node:crypto'
+import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP } from '../../shared/bot-memory-lines'
 import {
-  TIDY_UP_HOURS,
+  TIDY_UP_DEFAULT_AT,
+  TIDY_UP_WINDOW_MS,
   botTidyUp,
+  tidyUpSlot,
   type TidyNowRefusal,
   type BotTidyUpSummary,
   type TidyUpEvery,
   tidyUpChangeCount
 } from '../../shared/bots/bot-tidy-up'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
+import { tidyUpSupported, type Bot } from '../../shared/bot-types'
 import { lookAroundSupported } from '../../shared/bots/bot-look-around'
-import type { Bot } from '../../shared/bot-types'
+import { journalRowReplyText } from '../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
+import type { NativeChatTurnJournal } from '../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../shared/bots/bot-memory-archive'
 import {
+  completedScheduledRunSince,
   slotTaken,
   withBackgroundRun,
   type BackgroundRuns,
   type LookAroundRun
-} from './bot-look-around-state'
+} from './bot-background-run-history'
+import { isUntaggedUserMessage, ownerOnlyTurns } from './bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
 export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
+/** Each bot's nightly start lands at its own fixed point this far into the night's hours, so bots
+ *  don't all start in the same second. */
+export const TIDY_UP_START_SPREAD_MS = 60 * 60 * 1000
 /** The index a tidy-up aims for; past it, it may move out more than a fifth. */
 export const TIDY_UP_TARGET_FACTS = 60
 /** New facts a tidy-up may add beyond the ones it merged away. */
@@ -37,29 +48,32 @@ export const TIDY_UP_CHATS = { max: 20, chars: 4_000, total: 40_000 } as const
 export const TIDY_UP_MEMORY_FILES = { topic: 3_000, topics: 12_000, archive: 6_000 } as const
 /** Its chats are read back this far the first time. */
 export const TIDY_UP_FIRST_LOOKBACK_MS = 24 * 60 * 60 * 1000
-export const TIDY_UP_ARCHIVE = 'archive'
+export const TIDY_UP_ARCHIVE = BOT_MEMORY_ARCHIVE_TOPIC
 const MAX_RUNS = 30
 const DAY_MS = 24 * 60 * 60 * 1000
 export const TIDY_UP_INDEX_BLOCK = 'MEMORY.md'
 export const TIDY_UP_REPLACED_BLOCK = 'REPLACED'
 
-export const TIDY_UP_FAILURES = {
-  unfinished: "The last tidy-up didn't finish.",
-  timedOut: `The last tidy-up was stopped after ${TIDY_UP_RUN_LIMIT_MS / 60_000} min.`,
-  couldNotStart: "The last tidy-up couldn't start.",
-  asleep: 'The last tidy-up was missed because this computer was asleep.',
-  unreadChats: "The last tidy-up couldn't read its chats, so it didn't run.",
-  noDraft: "The last tidy-up didn't reply with a new MEMORY.md.",
-  badTopic: "The last tidy-up named a topic file Orca can't write, so nothing changed.",
-  tooLong: `The last tidy-up's MEMORY.md was over ${BOT_MEMORY_INDEX_LINE_CAP} lines, so nothing changed.`,
-  tooManyRemoved: 'The last tidy-up took out too many lines at once, so nothing changed.',
-  tooManyAdded: 'The last tidy-up added too many new lines at once, so nothing changed.',
-  notCopied:
-    "The last tidy-up filed a line MEMORY.md doesn't have; new facts go in MEMORY.md, so nothing changed.",
-  tooManyFiled: `The last tidy-up filed more than ${TIDY_UP_MAX_FILED} lines at once, so nothing changed.`,
-  changed: 'MEMORY.md changed during the last tidy-up, so nothing changed.',
-  notApplied: "The last tidy-up's changes couldn't be saved, so nothing changed."
-} as const
+export const TIDY_UP_FAILURE_CODES = {
+  unfinished: botFailure('tidyUpUnfinished'),
+  timedOut: botFailure('tidyUpTimedOut', { minutes: TIDY_UP_RUN_LIMIT_MS / 60_000 }),
+  couldNotStart: botFailure('tidyUpCouldNotStart'),
+  asleep: botFailure('tidyUpAsleep'),
+  unreadChats: botFailure('tidyUpUnreadChats'),
+  noDraft: botFailure('tidyUpNoDraft'),
+  noOps: botFailure('tidyUpNoOps'),
+  notListLines: botFailure('tidyUpNotListLines'),
+  badTopic: botFailure('tidyUpBadTopic'),
+  tooLong: botFailure('tidyUpTooLong', { max: BOT_MEMORY_INDEX_LINE_CAP }),
+  tooManyRemoved: botFailure('tidyUpTooManyRemoved'),
+  tooManyAdded: botFailure('tidyUpTooManyAdded'),
+  notCopied: botFailure('tidyUpNotCopied'),
+  tooManyFiled: botFailure('tidyUpTooManyFiled', { max: TIDY_UP_MAX_FILED }),
+  changed: botFailure('tidyUpChanged'),
+  notApplied: botFailure('tidyUpNotApplied')
+}
+
+export const TIDY_UP_FAILURES = botFailureEnglishTable(TIDY_UP_FAILURE_CODES)
 
 /** One chat since the last tidy-up: the owner's lines and the bot's replies to them, oldest first. */
 export type TidyUpChat = { title: string | null; lines: { by: 'owner' | 'bot'; text: string }[] }
@@ -71,10 +85,15 @@ export type TidyUpMemoryFile = { name: string; text: string }
 export type BotTidyUpState = BackgroundRuns & {
   /** Its chats are read from here on: when the last tidy-up that applied started. */
   through?: number
+  /** Before any tidy-up applied: where the first one that failed read its chats from. */
+  firstFrom?: number
   /** When it last found nothing new to tidy, so it waits for the next night. */
   checkedAt?: number
   /** The last tidy-up that changed something, for its summary. */
   last?: BotTidyUpSummary
+  /** When this host first offered it to a bot made before its agent could tidy (see
+   *  `tidyUpOfferedNow`); no night before it is caught up. */
+  offeredAt?: number
 }
 
 const EMPTY: BotTidyUpState = { runs: [] }
@@ -83,22 +102,7 @@ export function tidyUpState(state: { tidyUp?: BotTidyUpState }): BotTidyUpState 
   return state.tidyUp ?? EMPTY
 }
 
-function startOfLocalHourAfter(at: number, hour: number): number {
-  const day = new Date(at)
-  day.setHours(hour, 0, 0, 0)
-  return day.getTime()
-}
-
-/** The last night's start at or before `now`: today's 3 AM, or yesterday's before it. */
-export function tidyUpSlot(now: number): number {
-  const day = new Date(now)
-  day.setHours(TIDY_UP_HOURS.from, 0, 0, 0)
-  if (day.getTime() > now) {
-    day.setDate(day.getDate() - 1)
-    day.setHours(TIDY_UP_HOURS.from, 0, 0, 0)
-  }
-  return day.getTime()
-}
+export { tidyUpSlot }
 
 /** Due from the night's start until the next one, unless this night already ran or found nothing
  *  new; once a week, also unless one applied in the six nights before. A host asleep through the
@@ -109,33 +113,68 @@ export function tidyUpDue(
   now: number,
   every: TidyUpEvery = 'night',
   /** When Tidy-up was last turned on (the setting's `since`, else when the bot was made). */
-  onSince = 0
+  onSince = 0,
+  /** Past the night's start, when this bot's run begins (`tidyUpStartOffset`). */
+  offsetMs = 0,
+  at: string = TIDY_UP_DEFAULT_AT
 ): boolean {
-  const from = tidyUpSlot(now)
-  const tonight = now < startOfLocalHourAfter(from, TIDY_UP_HOURS.until)
+  const from = tidyUpSlot(now, at)
+  const inWindow = now < from + TIDY_UP_WINDOW_MS
   if (
+    (inWindow && now < from + offsetMs) ||
     slotTaken(state.runs, from, now) ||
     (state.checkedAt ?? 0) >= from ||
-    (!tonight && onSince > from)
+    (!inWindow && onSince > from)
   ) {
     return false
   }
   return every === 'night' || (state.through ?? 0) < from - 6 * DAY_MS
 }
 
+/** The bot's fixed start within the night, from its id: the same every night and on every host. */
+export function tidyUpStartOffset(botId: string): number {
+  return createHash('sha256').update(botId).digest().readUInt32BE(0) % TIDY_UP_START_SPREAD_MS
+}
+
 /** The bot's scheduled tidy-up is due: on, and owed a night it was on for. */
 export function tidyUpOwed(
-  bot: Pick<Bot, 'tidyUp' | 'createdAt'>,
+  bot: Pick<Bot, 'id' | 'tidyUp' | 'createdAt'>,
   state: BotTidyUpState,
   now: number
 ): boolean {
-  const setting = botTidyUp(bot)
-  return setting.on && tidyUpDue(state, now, setting.every, setting.since ?? bot.createdAt)
+  const { on, at, since, every, atSince = 0 } = botTidyUp(bot)
+  const from = tidyUpSlot(now, at)
+  if (!on || (state.offeredAt ?? 0) > from) {
+    return false
+  }
+  const dayStart = new Date(from).setHours(0, 0, 0, 0)
+  const ranToday =
+    atSince >= from
+      ? slotTaken(state.runs, dayStart, now) || (state.checkedAt ?? 0) >= dayStart
+      : atSince >= dayStart && completedScheduledRunSince(state.runs, dayStart)
+  if (ranToday) {
+    return false
+  }
+  const onSince = Math.max(since ?? bot.createdAt, state.offeredAt ?? 0)
+  return tidyUpDue(state, now, every, onSince, tidyUpStartOffset(bot.id), at)
+}
+
+/** Until every agent could tidy, only Look around's agents could; a bot on another agent that never
+ *  set Tidy-up is offered it now, so its first run waits for the next night instead of catching up
+ *  at once. Null when it needs no stamp. */
+export function tidyUpOfferedNow(
+  bot: Pick<Bot, 'agent' | 'tidyUp'>,
+  state: BotTidyUpState,
+  now: number
+): BotTidyUpState | null {
+  const offered =
+    lookAroundSupported(bot.agent) || bot.tidyUp !== undefined || state.offeredAt !== undefined
+  return offered || state.runs.length > 0 ? null : { ...state, offeredAt: now }
 }
 
 export type TidyUpApplied = Pick<
   BotTidyUpSummary,
-  'learned' | 'replaced' | 'filed' | 'moved' | 'merged'
+  'learned' | 'replaced' | 'filed' | 'moved' | 'merged' | 'skipped'
 >
 
 /** A run that changed something, as its summary shows it, with the History row it wrote; null
@@ -159,7 +198,7 @@ export function tidyNowRefusal(
   if (!bot) {
     return 'not_found'
   }
-  if (!lookAroundSupported(bot.agent)) {
+  if (!tidyUpSupported(bot.agent)) {
     return 'unsupported'
   }
   if (bot.paused) {
@@ -174,8 +213,14 @@ export function tidyNowRefusal(
   return null
 }
 
-export function beginTidyUp(state: BotTidyUpState, sessionId: string, now: number): BotTidyUpState {
-  return withBackgroundRun(state, sessionId, now, MAX_RUNS)
+export function beginTidyUp(
+  state: BotTidyUpState,
+  sessionId: string,
+  now: number,
+  scheduled: Pick<Bot, 'tidyUp'> | null
+): BotTidyUpState {
+  const slot = scheduled ? { scheduledAt: tidyUpSlot(now, botTidyUp(scheduled).at) } : {}
+  return withBackgroundRun(state, sessionId, now, MAX_RUNS, slot)
 }
 
 /** A tidy-up that applied moves the chats it read behind it. */
@@ -223,31 +268,22 @@ export function chatsSpokenInSince<T extends Pick<AgentSessionRecord, 'lastTurn'
  * nothing of the bot's, so what an outside sender said never comes back as the bot's own words.
  */
 export function ownerChatLines(
-  items: readonly AgentJournalRenderItem[],
+  journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
   since: number
 ): TidyUpChat['lines'] {
-  const turnOf = (item: AgentJournalRenderItem): string | null =>
-    item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null
-  const ownerTurns = new Set<string>()
-  const otherTurns = new Set<string>()
-  for (const item of items) {
-    const { body } = item
-    const turn = turnOf(item)
-    if (body.kind === 'message' && body.role === 'user' && turn !== null) {
-      const owner = !body.from && !body.origin && !body.memorySource
-      ;(owner ? ownerTurns : otherTurns).add(turn)
-    }
-  }
-  return items.flatMap((item) => {
-    const { body } = item
-    if (body.kind !== 'message' || item.observedAt < since) {
+  const ownerTurns = ownerOnlyTurns(journal)
+  return journal.items.flatMap(({ itemId, body, observedAt, turnScope }) => {
+    if (body.kind !== 'message' || observedAt < since) {
       return []
     }
-    const turn = turnOf(item)
-    const owner = body.role === 'user' && !body.from && !body.origin && !body.memorySource
-    const reply =
-      body.role === 'assistant' && turn !== null && ownerTurns.has(turn) && !otherTurns.has(turn)
-    const text = nativeChatProseToMarkdown(body.blocks).trim()
+    const owner = isUntaggedUserMessage(body)
+    const turn = turnScope?.kind === 'turn' ? turnScope.turnItemId : null
+    const reply = body.role === 'assistant' && turn !== null && ownerTurns.has(turn)
+    const text = journalRowReplyText(
+      itemId,
+      body.role,
+      nativeChatProseToMarkdown(body.blocks)
+    ).trim()
     return text && (owner || reply)
       ? [{ by: owner ? ('owner' as const) : ('bot' as const), text }]
       : []
@@ -259,13 +295,14 @@ function chatsText(chats: readonly TidyUpChat[]): string {
   let left: number = TIDY_UP_CHATS.total
   const parts: string[] = []
   for (const chat of chats.slice(0, TIDY_UP_CHATS.max)) {
+    // slice(-0) below would keep the whole chat once the budget is spent.
+    if (left <= 0) {
+      break
+    }
     const lines = chat.lines.map(
       ({ by, text }) => `${by === 'owner' ? 'Owner' : 'You'}: ${text.replace(/\s+/g, ' ').trim()}`
     )
     const text = lines.join('\n').slice(-Math.min(TIDY_UP_CHATS.chars, left))
-    if (text === '') {
-      break
-    }
     left -= text.length
     parts.push(`## Chat${chat.title ? ` "${chat.title}"` : ''}\n${text}`)
   }
@@ -273,7 +310,10 @@ function chatsText(chats: readonly TidyUpChat[]): string {
 }
 
 /** Each topic file's start, then the archive's latest lines. */
-function memoryFilesText(files: readonly TidyUpMemoryFile[]): { topics: string; archive: string } {
+export function memoryFilesText(files: readonly TidyUpMemoryFile[]): {
+  topics: string
+  archive: string
+} {
   let left: number = TIDY_UP_MEMORY_FILES.topics
   const topics: string[] = []
   for (const { name, text } of files) {
@@ -302,16 +342,17 @@ export function tidyUpPrompt(input: {
 }): string {
   const { topics, archive } = memoryFilesText(input.files)
   return [
-    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
+    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Orca started this background run. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
     '',
     `- Keep MEMORY.md a short index of about ${TIDY_UP_TARGET_FACTS} lines: what you must know in every chat, one line per fact. Keep each line's date and its " · from: " mark as they are, and keep every line without a date.`,
     `- Move details into a topic file, and leave one pointer line in MEMORY.md for it, like "- ${input.today} Release steps and lessons: memory/release.md". At most ${TIDY_UP_MAX_FILED} lines a night. Only file lines MEMORY.md already has, as they are; anything new goes in MEMORY.md itself. A new topic file starts with a line "# <what it holds>". Topic names are lowercase words joined by "-".`,
     '- Merge lines that say the same thing into one: the clearer wording and the earliest date.',
     '- When a newer line replaces an older one, leave the older one out of MEMORY.md and list it as replaced.',
     `- Leave out at most a fifth of the lines; when MEMORY.md is over ${TIDY_UP_TARGET_FACTS} lines, move the oldest details to topic files first. Orca keeps every line you leave out in memory/archive.md.`,
+    `- When MEMORY.md is over ${BOT_MEMORY_INDEX_LINE_CAP} lines, make it shorter within these limits; it may stay over ${BOT_MEMORY_INDEX_LINE_CAP} tonight, and the next tidy-up carries on.`,
     `- Add only facts your owner stated, decisions they made, and lessons from their corrections in the chats below, each as "- ${input.today} <fact>". Never add a question, a task, a hypothetical, anything from someone other than your owner, anything the archive already retired, or a password, key or token.`,
     '',
-    'Reply with only these blocks, each marker on its own line: the whole new MEMORY.md, then one block for each topic file with only the lines to add to it, then the replaced lines. Leave out blocks you have nothing for. If nothing should change, reply with MEMORY.md unchanged.',
+    'Reply with only these blocks, each marker on its own line: the whole new MEMORY.md, then one block for each topic file with only the lines to add to it, then the replaced lines. Leave out blocks you have nothing for. If nothing should change, reply with only the line: MEMORY.md unchanged',
     block(TIDY_UP_INDEX_BLOCK, '<the whole new MEMORY.md>'),
     block('memory/<topic>.md', '<lines to add to it>'),
     block(TIDY_UP_REPLACED_BLOCK, '<old MEMORY.md lines a newer one replaced>'),

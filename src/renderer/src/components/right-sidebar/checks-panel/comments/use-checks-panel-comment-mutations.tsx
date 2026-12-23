@@ -3,11 +3,8 @@ import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/for
 import { toast } from 'sonner'
 import { mergePRCommentIntoList } from '@/store/github/comments/pr-comment-cache'
 import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
-import {
-  setReactionOnSubject,
-  restoreReactionOnSubject
-} from '@/lib/source-control/review/comments/pr-comment-reactions'
-import { buildPRCommentConversationReplyBody } from './pr-comment-fixing-reply-body'
+import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
+import { buildPRCommentConversationReplyBody } from './pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply,
@@ -81,7 +78,7 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         toast.error(codeHostErrorText(failure))
         return failure
       }
-      const result = await addPRConversationComment(repo.path, prNumber, body, {
+      const result = await addPRConversationComment(repo.path, prNumber, body.trim(), {
         repoId: repo.id,
         repoOwnerExecutionHostId,
         prRepo: pr.prRepo
@@ -225,7 +222,6 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         pr.prRepo,
         pr.headSha
       )
-      const previousReaction = comment.reactions?.find((reaction) => reaction.content === content)
       let optimisticApplied = false
       let ok: boolean
       try {
@@ -245,7 +241,7 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       }
       if (optimisticApplied) {
         setComments((current) =>
-          restoreReactionOnSubject(current, reactionSubjectId, content, previousReaction)
+          setReactionOnSubject(current, reactionSubjectId, content, !reacted)
         )
       }
       toast.error(
@@ -299,7 +295,7 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
         return failure
       }
       const result = canPostPRReviewThreadReply(comment)
-        ? await addPRReviewCommentReply(repo.path, prNumber, comment.id, body, {
+        ? await addPRReviewCommentReply(repo.path, prNumber, comment.id, body.trim(), {
             repoId: repo.id,
             repoOwnerExecutionHostId,
             prRepo: pr.prRepo,

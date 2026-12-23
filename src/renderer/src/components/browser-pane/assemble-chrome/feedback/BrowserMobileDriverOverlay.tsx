@@ -1,8 +1,13 @@
-import { useCallback, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import type { RuntimeTerminalDriverState } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useTranslate } from '@/i18n/use-translate'
+import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  isInsideHiddenTree,
+  shouldFocusMobileDriverAction
+} from '../../../terminal-pane/mobile-driver/mobile-driver-overlay-focus'
 
 type Props = {
   driver: RuntimeTerminalDriverState
@@ -20,10 +25,12 @@ export function BrowserMobileDriverOverlay({
   const t = useTranslate()
   const [pending, setPending] = useState(false)
   const [takeBackFailed, setTakeBackFailed] = useState(false)
-  const mountedRef = useRef(false)
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const takeBackButtonRef = useRef<HTMLButtonElement | null>(null)
+  const isMobileDriving = driver.kind === 'mobile'
 
   const setOverlayRef = useCallback((node: HTMLDivElement | null): void => {
-    mountedRef.current = node !== null
+    overlayRef.current = node
     if (node) {
       // Reset when the overlay returns; a late prior reclaim must not leave the next session disabled.
       setPending(false)
@@ -31,7 +38,25 @@ export function BrowserMobileDriverOverlay({
     }
   }, [])
 
-  if (driver.kind !== 'mobile') {
+  // Only a visible, focused split takes focus, and only from this page's paused input or no owner.
+  useEffect(() => {
+    const root = overlayRef.current
+    if (
+      !isMobileDriving ||
+      !root ||
+      isInsideHiddenTree(root) ||
+      root.closest('[data-unfocused-split-group]')
+    ) {
+      return
+    }
+    // The slot also holds this tab's webviews, which sit outside the overlay's wrapper.
+    const paneScope = root.closest('[data-browser-overlay-tab-id]') ?? root.parentElement
+    if (shouldFocusMobileDriverAction(document.activeElement, document.body, paneScope)) {
+      takeBackButtonRef.current?.focus()
+    }
+  }, [isMobileDriving])
+
+  if (!isMobileDriving) {
     return null
   }
 
@@ -41,18 +66,23 @@ export function BrowserMobileDriverOverlay({
     }
     setPending(true)
     setTakeBackFailed(false)
-    try {
-      await takeBack()
-    } catch {
-      // Show reclaim failure and permit retry when the runtime is gone or the phone still holds the lock.
-      if (mountedRef.current) {
-        setTakeBackFailed(true)
+    await runWithFinally(
+      async () => {
+        try {
+          await takeBack()
+        } catch {
+          // Show reclaim failure and permit retry when the runtime is gone or the phone still holds the lock.
+          if (overlayRef.current !== null) {
+            setTakeBackFailed(true)
+          }
+        }
+      },
+      () => {
+        if (overlayRef.current !== null) {
+          setPending(false)
+        }
       }
-    } finally {
-      if (mountedRef.current) {
-        setPending(false)
-      }
-    }
+    )
   }
 
   return (
@@ -108,13 +138,12 @@ export function BrowserMobileDriverOverlay({
           >
             {t('auto.components.terminal.pane.MobileDriverOverlay.2f7b4d1e95', 'Take back all')}
           </Button>
-          {/* autoFocus puts keyboard users on the recovery action when the lock appears. */}
           <Button
+            ref={takeBackButtonRef}
             type="button"
             size="sm"
             onClick={() => runTakeBack(onTakeBack)}
             disabled={pending}
-            autoFocus
           >
             {t('auto.components.browser.pane.BrowserMobileDriverOverlay.a6914ee43f', 'Take back')}
           </Button>

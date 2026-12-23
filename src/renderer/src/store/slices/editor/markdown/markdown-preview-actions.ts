@@ -1,14 +1,17 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/file-operations/create-untitled-markdown'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
-import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
-import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
+import { resolveMarkdownPreviewTarget } from '../file-ids/editor-file-ids'
+import {
+  buildEditorActiveResult,
+  resolveEditorLinkOpenPlacement
+} from '../tabs/editor-open-target-group'
+import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { previewEditorTabsOf } from '../tabs/editor-tab-layout-owner'
 import {
@@ -20,23 +23,7 @@ import {
   promotePreviewTabsThroughLayoutOwner
 } from '../../tabs/preview-tab-promotion'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
-
-type FileReadAuthority = Pick<
-  OpenFile,
-  'externalSshTargetId' | 'terminalArtifactGrantId' | 'readOnly'
->
-
-/** A preview reads its source's file, so it must read with the same host, grant and client-local flag (#31034). */
-function inheritFileReadAuthority(
-  file: FileReadAuthority,
-  source: FileReadAuthority | undefined
-): FileReadAuthority {
-  return {
-    externalSshTargetId: file.externalSshTargetId ?? source?.externalSshTargetId,
-    terminalArtifactGrantId: file.terminalArtifactGrantId ?? source?.terminalArtifactGrantId,
-    readOnly: file.readOnly === true || source?.readOnly === true ? true : undefined
-  }
-}
+import { inheritFileReadAuthority } from './markdown-preview-read-authority'
 
 export function createMarkdownPreviewActions(
   set: EditorSet,
@@ -53,8 +40,12 @@ export function createMarkdownPreviewActions(
       const created = await createUntitledFileInActiveWorkspace(
         get,
         groupId,
-        (context) =>
-          createUntitledMarkdownFileWithTemplateSelection(
+        async (context) => {
+          const { createUntitledMarkdownFileWithTemplateSelection } = await loadChunkWithRetry(
+            () => import('@/lib/editor/file-operations/create-untitled-markdown'),
+            { reloadKey: 'markdown-preview-actions', canRecover: () => false }
+          )
+          return createUntitledMarkdownFileWithTemplateSelection(
             context.worktreePath,
             context.worktreeId,
             context.connectionId,
@@ -64,14 +55,14 @@ export function createMarkdownPreviewActions(
             context.expectedSshTargetId,
             context.expectedExecutionHostId,
             context.assertOperationCurrent
-          ),
+          )
+        },
         'Failed to create untitled markdown file.'
       )
       if (created) {
         get().recordFeatureInteraction('markdown-file-created')
       }
     },
-
     openMarkdownPreview: (file, options) => {
       const initialState = get()
       const placementWorkspaceId = options?.placementWorkspaceId ?? file.worktreeId
@@ -82,18 +73,43 @@ export function createMarkdownPreviewActions(
           : (file.runtimeEnvironmentId ??
             initialState.settings?.activeRuntimeEnvironmentId?.trim() ??
             undefined)
-      const sourceFileId =
-        options?.sourceFileId ??
-        resolveEditorFileIdForOwner(
-          initialState,
-          file.filePath,
-          file.worktreeId,
-          resolvedRuntimeEnvironmentId,
-          ['edit']
-        )
-      const id = `markdown-preview::${sourceFileId}`
+      const { id, sourceFileId } = resolveMarkdownPreviewTarget(
+        initialState,
+        file,
+        resolvedRuntimeEnvironmentId,
+        options?.sourceFileId
+      )
+      // A link open lands where an editor open of the same link would: beside its source, never over it.
+      const linkIntent = options?.linkIntent
+      const placement = linkIntent
+        ? resolveEditorLinkOpenPlacement(
+            initialState,
+            placementWorkspaceId,
+            linkIntent,
+            id,
+            'markdown-preview'
+          )
+        : null
+      if (placement?.kind === 'refused') {
+        return false
+      }
+      const targetGroupId =
+        placement?.kind === 'group'
+          ? placement.groupId
+          : placement?.kind === 'split'
+            ? (initialState.createEmptySplitGroup?.(
+                placementWorkspaceId,
+                placement.split.sourceGroupId,
+                placement.split.splitDirection,
+                { activate: false }
+              ) ?? undefined)
+            : options?.targetGroupId
+      if (placement?.kind === 'split' && !targetGroupId) {
+        return false
+      }
       intent.register(id)
       const anchor = options?.anchor || undefined
+      let previewRelativePath = file.relativePath
       set((s) => {
         const existing = s.openFiles.find((openFile) => openFile.id === id)
         // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
@@ -113,14 +129,18 @@ export function createMarkdownPreviewActions(
         const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)
 
         if (existing) {
+          const isPathAlias = existing.filePath !== file.filePath
+          const nextFilePath = isPathAlias ? existing.filePath : file.filePath
+          const nextRelativePath = isPathAlias ? existing.relativePath : file.relativePath
+          previewRelativePath = nextRelativePath
           // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
           const grantChanged =
             terminalArtifactGrantId !== undefined &&
             existing.terminalArtifactGrantId !== terminalArtifactGrantId
           const needsUpdate =
             existing.operationProvenance !== operationProvenance ||
-            existing.relativePath !== file.relativePath ||
-            existing.filePath !== file.filePath ||
+            existing.relativePath !== nextRelativePath ||
+            existing.filePath !== nextFilePath ||
             existing.language !== file.language ||
             existing.externalSshTargetId !== externalSshTargetId ||
             existing.terminalArtifactGrantId !== terminalArtifactGrantId ||
@@ -134,8 +154,8 @@ export function createMarkdownPreviewActions(
                   openFile.id === id
                     ? {
                         ...openFile,
-                        filePath: file.filePath,
-                        relativePath: file.relativePath,
+                        filePath: nextFilePath,
+                        relativePath: nextRelativePath,
                         worktreeId: file.worktreeId,
                         language: file.language,
                         runtimeEnvironmentId,
@@ -179,25 +199,38 @@ export function createMarkdownPreviewActions(
           ...activeResult
         }
       })
+      // Why: a reentrant update may remove the chosen group after selection; never recreate it.
+      if (
+        linkIntent &&
+        targetGroupId &&
+        !isLiveLinkOpenGroup(get(), placementWorkspaceId, targetGroupId)
+      ) {
+        intent.finish(null)
+        return false
+      }
       intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           id,
           placementWorkspaceId,
-          `${file.relativePath} (preview)`,
+          `${previewRelativePath} (preview)`,
           'editor',
           false,
-          options?.targetGroupId
+          targetGroupId
         )
       )
+      if (linkIntent && targetGroupId) {
+        // Like an editor link open: created and reused views land identically, with focus on them.
+        get().focusGroup?.(placementWorkspaceId, targetGroupId)
+      }
+      return true
     },
 
     makePreviewFilePermanent: (fileId, tabId) => {
       const promoted: Tab[] = []
       set((s) => {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId, tabId))
-        }
+        promoted.push(...previewEditorTabsOf(s.unifiedTabsByWorktree, fileId, tabId))
+
         let changed = false
         const openFiles = s.openFiles.map((file) => {
           if (file.id !== fileId || !file.isPreview) {
@@ -213,7 +246,7 @@ export function createMarkdownPreviewActions(
             if (tab.entityId !== fileId || (tabId && tab.id !== tabId) || !tab.isPreview) {
               return tab
             }
-            // Switch point: main's frame ends a preview main owns.
+            // Main's frame ends a preview main owns.
             if (!endsPreviewHere(s, worktreeId)) {
               return tab
             }
@@ -231,13 +264,13 @@ export function createMarkdownPreviewActions(
             : s.unifiedTabsByWorktree
         return changed ? { openFiles, unifiedTabsByWorktree } : s
       })
-      // Switch point: main makes the preview tabs the user kept permanent.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && promoted.length > 0) {
+      // Main makes the preview tabs the user kept permanent.
+      if (promoted.length > 0) {
         promotePreviewTabsThroughLayoutOwner(get(), set, promoted)
       }
-      // Switch point: a double click keeps a preview main has yet to draw, once its frame does.
+      // A double click keeps a preview main has yet to draw, once its frame does.
       const worktreeId = get().openFiles.find((file) => file.id === fileId)?.worktreeId
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && worktreeId && hasPendingEntityTab(worktreeId, fileId)) {
+      if (worktreeId && hasPendingEntityTab(worktreeId, fileId)) {
         // Tabs asked for above are not asked again, even after main answered (or refused) them.
         const asked = new Set(promoted.map((tab) => tab.id))
         afterPendingEntityTabs(worktreeId, fileId, () =>

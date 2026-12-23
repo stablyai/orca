@@ -36,11 +36,6 @@ vi.mock('../../configuration/toml/config-toml-atomic-write', async (importOrigin
   }
 })
 
-vi.mock('./codex-project-trust-worker-spawn', async () => ({
-  spawnCodexProjectTrustWorker: (await import('./codex-project-trust-worker.test-fixture'))
-    .codexProjectTrustTestWorker.factory
-}))
-
 const PROJECT = '/tmp/worktrees/feature-r1'
 const OTHER = '/tmp/worktrees/other-r1'
 
@@ -147,6 +142,20 @@ describe('Orca-created project trust lifecycle', () => {
       expect(readFileSync(configPath, 'utf-8')).toBe(trusted.join('\n'))
       expect(existsSync(`${configPath}.bak`)).toBe(false)
     }
+    expect(existsSync(ledgerPath)).toBe(false)
+  })
+
+  // A `[projects."…"]` table beside either form is a duplicate key, and Codex then loads nothing.
+  it('writes nothing where the projects are inline tables', async () => {
+    const inlineEntry = `model = "o3"\n\n[projects]\n"${PROJECT}" = { trust_level = "trusted" }\n`
+    const inlineProjects = `projects = { "${OTHER}" = { trust_level = "trusted" } }\n`
+    writeFileSync(managedConfigPath, inlineEntry)
+    writeFileSync(systemConfigPath, inlineProjects)
+
+    await markCodexProjectTrusted(PROJECT, [managedConfigPath, systemConfigPath])
+
+    expect(readFileSync(managedConfigPath, 'utf-8')).toBe(inlineEntry)
+    expect(readFileSync(systemConfigPath, 'utf-8')).toBe(inlineProjects)
     expect(existsSync(ledgerPath)).toBe(false)
   })
 

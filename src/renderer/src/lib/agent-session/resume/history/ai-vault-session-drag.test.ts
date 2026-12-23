@@ -1,62 +1,56 @@
-import { afterEach, describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, expect, it } from 'vitest'
 import {
+  AI_VAULT_SESSION_DRAG_PAYLOAD_MAX_BYTES,
   AI_VAULT_SESSION_DRAG_TYPE,
   clearAiVaultSessionDragData,
-  hasAiVaultSessionDragData,
   readAiVaultSessionDragData,
-  writeAiVaultSessionDragData,
-  type AiVaultSessionDragPayload
+  writeAiVaultSessionDragData
 } from './ai-vault-session-drag'
 
-class FakeDataTransfer {
-  effectAllowed = 'all'
-  types: string[] = []
-  private readonly data = new Map<string, string>()
+const base = {
+  agent: 'claude',
+  sessionId: 's1',
+  title: 'Manual name',
+  command: 'claude --resume s1'
+} as const
 
-  setData(type: string, value: string): void {
-    if (!this.types.includes(type)) {
-      this.types.push(type)
-    }
-    this.data.set(type, value)
+afterEach(clearAiVaultSessionDragData)
+
+it('round-trips provider title metadata, keeps legacy payloads, and rejects malformed fields', () => {
+  const transfer = new DataTransfer()
+  const payload = { ...base, sessionTitle: 'Provider name', sessionTitleKind: 'named' as const }
+  writeAiVaultSessionDragData(transfer, payload)
+  clearAiVaultSessionDragData()
+  expect(readAiVaultSessionDragData(transfer)).toEqual(payload)
+
+  const legacy = { ...base, kind: 'ai-vault-session', version: 1 }
+  transfer.setData(AI_VAULT_SESSION_DRAG_TYPE, JSON.stringify(legacy))
+  expect(readAiVaultSessionDragData(transfer)).toEqual(base)
+
+  for (const invalid of [
+    { sessionTitle: ' ' },
+    { sessionTitleKind: 'named' },
+    { sessionTitle: 'Valid', sessionTitleKind: 'unknown' }
+  ]) {
+    transfer.setData(AI_VAULT_SESSION_DRAG_TYPE, JSON.stringify({ ...legacy, ...invalid }))
+    expect(readAiVaultSessionDragData(transfer)).toBeNull()
   }
+})
 
-  getData(type: string): string {
-    return this.data.get(type) ?? ''
+it('drops optional provider title metadata instead of failing when near the 16 KiB drag cap', () => {
+  const transfer = new DataTransfer()
+  const paddingLength = AI_VAULT_SESSION_DRAG_PAYLOAD_MAX_BYTES - 150
+  const nearLimit = {
+    ...base,
+    command: `claude --resume ${'x'.repeat(paddingLength)}`,
+    sessionTitle: 'A'.repeat(200),
+    sessionTitleKind: 'fallback' as const
   }
-}
-
-class TypeOnlyDataTransfer extends FakeDataTransfer {
-  override getData(_type: string): string {
-    return ''
-  }
-}
-
-function createTransfer(): DataTransfer {
-  return new FakeDataTransfer() as unknown as DataTransfer
-}
-
-describe('Session History session drag data', () => {
-  afterEach(() => {
-    clearAiVaultSessionDragData()
-  })
-
-  it('falls back to the active renderer drag payload when Chromium hides custom data', () => {
-    const source = createTransfer()
-    const payload: AiVaultSessionDragPayload = {
-      agent: 'codex',
-      sessionId: 'session-2',
-      title: 'Resume a hidden payload',
-      command: "cd '/repo' && codex resume session-2"
-    }
-    writeAiVaultSessionDragData(source, payload)
-
-    const dropTransfer = new TypeOnlyDataTransfer() as unknown as DataTransfer
-    dropTransfer.setData(AI_VAULT_SESSION_DRAG_TYPE, '')
-
-    expect(hasAiVaultSessionDragData(dropTransfer)).toBe(true)
-    expect(readAiVaultSessionDragData(dropTransfer)).toEqual(payload)
-
-    clearAiVaultSessionDragData()
-    expect(readAiVaultSessionDragData(dropTransfer)).toBeNull()
+  writeAiVaultSessionDragData(transfer, nearLimit)
+  clearAiVaultSessionDragData()
+  expect(readAiVaultSessionDragData(transfer)).toEqual({
+    ...base,
+    command: nearLimit.command
   })
 })

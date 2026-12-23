@@ -3,6 +3,9 @@ import type { Editor } from '@tiptap/react'
 import type { SlashCommand, SlashMenuState } from './rich-markdown-slash-command-primitives'
 import './rich-markdown-slash-command-catalog'
 
+// A slash query has no spaces and block names are short, so longer text cannot be one.
+const MAX_SLASH_QUERY_LENGTH = 64
+
 export function runSlashCommand(
   editor: Editor,
   slashMenu: { from: number; to: number },
@@ -28,7 +31,8 @@ export function syncSlashMenu(
   root: HTMLDivElement | null,
   setSlashMenu: React.Dispatch<React.SetStateAction<SlashMenuState | null>>
 ): void {
-  if (!root || editor.view.composing || !editor.isEditable) {
+  // Stays open while an IME composes; the composing text is already in the doc.
+  if (!root || !editor.isEditable) {
     setSlashMenu(null)
     return
   }
@@ -46,8 +50,15 @@ export function syncSlashMenu(
     return
   }
 
+  // Checked before reading the block text so long paragraphs stay O(1) per keystroke.
+  if ($from.parentOffset > MAX_SLASH_QUERY_LENGTH + 1) {
+    setSlashMenu(null)
+    return
+  }
+
   const blockTextBeforeCursor = $from.parent.textBetween(0, $from.parentOffset, '\0', '\0')
-  const slashMatch = blockTextBeforeCursor.match(/^\s*\/([a-z0-9-]*)$/i)
+  // Letters of any script, so a query can match the translated command names.
+  const slashMatch = blockTextBeforeCursor.match(/^\s*\/([\p{L}\p{M}\p{N}-]*)$/u)
   if (!slashMatch) {
     setSlashMenu(null)
     return

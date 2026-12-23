@@ -1,22 +1,25 @@
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import { isResourceWindowVisible } from '../../../window/visibility/resource-view-admission'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import {
+  createPageActivity,
+  isFiniteNumber,
+  resolveAgentPointerViewport,
+  type PageActivity
+} from './agent-page-viewport'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import {
   BROWSER_AGENT_ACTIVITY_CHANNEL,
   BROWSER_AGENT_CURSOR_ARRIVED_CHANNEL,
   BROWSER_AGENT_CURSOR_CHANNEL,
   type BrowserAgentActivityEvent,
-  type BrowserAgentCursorEvent
+  type BrowserAgentCursorEvent,
+  type BrowserAgentPointerPoint
 } from '../../../../shared/browser/automation/browser-agent-activity-contract'
 import {
   getActiveRpcAgentSessionId,
   getActiveRpcCaller
 } from '../../../runtime/rpc/callers/active-call'
-import {
-  remoteCliBrowserScopeController,
-  type RemoteCliBrowserController
-} from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { remoteCliBrowserScopeController } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { AGENT_PAGE_ACTIVITY_IDLE_MS } from '../../agent-browser/session-routing/person-pick-hold'
 
 const CURSOR_ARRIVAL_TIMEOUT_MS = 1500
@@ -27,18 +30,6 @@ export type AgentPointerInput = {
   x?: unknown
   y?: unknown
   buttons?: unknown
-}
-
-type PageActivity = {
-  /** Agent commands queued or running; the tab stays marked while any remain. */
-  commands: number
-  /** An agent command is running now; only its pointer input shows the cursor. */
-  executing: boolean
-  idleTimer: ReturnType<typeof setTimeout> | null
-  /** The SSH host whose command marked the page last, if it came through the desktop bridge. */
-  controller: RemoteCliBrowserController | null
-  /** The chat whose agent marked the page last, when its CLI named one. */
-  agentSessionId: string | undefined
 }
 
 /** One page-targeted command, held from when it is queued until it settles. */
@@ -60,6 +51,8 @@ type BrowserAgentActivityDeps = {
   pageIdForGuest: (guestWebContentsId: number) => string | null
   rendererForPage: (browserPageId: string) => WebContents | null
   worktreeForPage: (browserPageId: string) => string | null
+  /** The page started or stopped being agent-driven; hosts republish its session row. */
+  onPageActiveChanged?: (browserPageId: string) => void
 }
 
 const NOT_AN_AGENT: AgentCommandLease = {
@@ -72,10 +65,21 @@ const NOT_AN_AGENT: AgentCommandLease = {
 export class BrowserAgentActivity {
   private readonly pages = new Map<string, PageActivity>()
   private readonly pendingArrivals = new Map<number, PendingArrival>()
+  /** Viewers of a streamed page, which draw its cursor without a renderer of this process. */
+  private readonly cursorWatchers = new Map<
+    string,
+    Set<(point: BrowserAgentPointerPoint) => void>
+  >()
   private sequence = 0
+  private activitySeq = 0
+  private readonly instanceToken = Math.random().toString(36).slice(2, 10)
   private listening = false
 
   constructor(private readonly deps: BrowserAgentActivityDeps) {}
+
+  private nextActivityId(): string {
+    return `${this.instanceToken}:${++this.activitySeq}`
+  }
 
   /** Marks the page as agent-driven for one command; people's relayed input never counts. */
   beginCommand(browserPageId: string): AgentCommandLease {
@@ -84,14 +88,9 @@ export class BrowserAgentActivity {
     }
     let page = this.pages.get(browserPageId)
     if (!page) {
-      page = {
-        commands: 0,
-        executing: false,
-        idleTimer: null,
-        controller: null,
-        agentSessionId: undefined
-      }
+      page = createPageActivity(this.nextActivityId())
       this.pages.set(browserPageId, page)
+      this.deps.onPageActiveChanged?.(browserPageId)
     }
     page.controller = remoteCliBrowserScopeController() ?? null
     page.agentSessionId = getActiveRpcAgentSessionId()
@@ -117,6 +116,7 @@ export class BrowserAgentActivity {
     return {
       agent: true,
       run: async (execute) => {
+        owned.generation += 1
         owned.executing = true
         try {
           return await execute()
@@ -138,17 +138,13 @@ export class BrowserAgentActivity {
     if (!from || (existing && existing.commands > 0)) {
       return
     }
-    const page = existing ?? {
-      commands: 0,
-      executing: false,
-      idleTimer: null,
-      controller: from.controller,
-      agentSessionId: from.agentSessionId
-    }
+    const page =
+      existing ?? createPageActivity(this.nextActivityId(), from.controller, from.agentSessionId)
     this.restartIdleWindow(toPageId, page)
     if (!existing) {
       this.pages.set(toPageId, page)
       this.publish(toPageId, true, page)
+      this.deps.onPageActiveChanged?.(toPageId)
     }
   }
 
@@ -168,8 +164,17 @@ export class BrowserAgentActivity {
     }
   }
 
+  /** An agent's command is running on the page now. */
+  isExecuting(browserPageId: string): boolean {
+    return this.pages.get(browserPageId)?.executing === true
+  }
+
   isActive(browserPageId: string): boolean {
     return this.pages.has(browserPageId)
+  }
+
+  activeId(browserPageId: string): string | undefined {
+    return this.pages.get(browserPageId)?.activityId
   }
 
   activePageIds(): IterableIterator<string> {
@@ -191,6 +196,23 @@ export class BrowserAgentActivity {
       }
     }
     this.publish(browserPageId, false)
+    this.deps.onPageActiveChanged?.(browserPageId)
+  }
+
+  /** Sends where the agent points on the page to a stream viewer until the returned stop runs. */
+  watchCursor(
+    browserPageId: string,
+    listener: (point: BrowserAgentPointerPoint) => void
+  ): () => void {
+    const watchers = this.cursorWatchers.get(browserPageId) ?? new Set()
+    watchers.add(listener)
+    this.cursorWatchers.set(browserPageId, watchers)
+    return () => {
+      watchers.delete(listener)
+      if (watchers.size === 0 && this.cursorWatchers.get(browserPageId) === watchers) {
+        this.cursorWatchers.delete(browserPageId)
+      }
+    }
   }
 
   /** Moves the page's agent cursor to an input's point; resolves once it has visibly landed. */
@@ -201,31 +223,50 @@ export class BrowserAgentActivity {
       return
     }
     const browserPageId = this.deps.pageIdForGuest(guest.id)
-    if (!browserPageId || !this.pages.get(browserPageId)?.executing) {
+    const page = browserPageId ? this.pages.get(browserPageId) : undefined
+    if (!browserPageId || !page?.executing) {
       return
     }
-    const renderer = this.deps.rendererForPage(browserPageId)
-    if (!renderer || renderer.isDestroyed()) {
+    const commandGeneration = page.generation
+    const pageRenderer = this.deps.rendererForPage(browserPageId)
+    const renderer = pageRenderer && !pageRenderer.isDestroyed() ? pageRenderer : null
+    // Only a page with no window here streams its cursor: its row carries the agent mark that clears it.
+    if (!renderer && !this.cursorWatchers.has(browserPageId)) {
       return
     }
-    const viewport = await readPageViewport(guest)
-    if (!viewport || renderer.isDestroyed()) {
+    const viewport = await resolveAgentPointerViewport({
+      guest,
+      page,
+      commandGeneration,
+      press,
+      currentPage: () => this.pages.get(browserPageId)
+    })
+    if (!viewport) {
+      return
+    }
+    const point: BrowserAgentPointerPoint = {
+      x,
+      y,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
+      press,
+      activityId: page.activityId
+    }
+    if (!renderer) {
+      // A stream viewer is a network hop away, so the agent never waits for it to draw.
+      for (const watcher of this.cursorWatchers.get(browserPageId) ?? []) {
+        watcher(point)
+      }
+      return
+    }
+    if (renderer.isDestroyed()) {
       return
     }
     // Drag steps and the press after a move follow without waiting; only a fresh move is shown first.
     const watchable = isResourceWindowVisible(BrowserWindow.fromWebContents(renderer))
     const awaitsArrival = watchable && !press && !input.buttons
     const sequence = ++this.sequence
-    const event: BrowserAgentCursorEvent = {
-      browserPageId,
-      sequence,
-      x,
-      y,
-      viewportWidth: viewport.width,
-      viewportHeight: viewport.height,
-      press,
-      awaitsArrival
-    }
+    const event: BrowserAgentCursorEvent = { ...point, browserPageId, sequence, awaitsArrival }
     if (!awaitsArrival) {
       renderer.send(BROWSER_AGENT_CURSOR_CHANNEL, event)
       return
@@ -268,7 +309,7 @@ export class BrowserAgentActivity {
   private publish(
     browserPageId: string,
     active: boolean,
-    { controller, agentSessionId }: Partial<PageActivity> = {}
+    { controller, agentSessionId, activityId }: Partial<PageActivity> = {}
   ): void {
     const renderer = this.deps.rendererForPage(browserPageId)
     if (renderer && !renderer.isDestroyed()) {
@@ -277,42 +318,10 @@ export class BrowserAgentActivity {
         worktreeId: this.deps.worktreeForPage(browserPageId),
         active,
         ...(controller ? { controllerHostLabel: controller.hostLabel } : {}),
-        ...(agentSessionId ? { agentSessionId } : {})
+        ...(agentSessionId ? { agentSessionId } : {}),
+        ...(active && activityId ? { activityId } : {})
       }
       renderer.send(BROWSER_AGENT_ACTIVITY_CHANNEL, event)
     }
   }
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
-// Input points are in the page's CSS px; innerWidth/innerHeight include classic scrollbars,
-// matching the webview box the renderer scales against, where clientWidth would not.
-async function readPageViewport(
-  guest: WebContents
-): Promise<{ width: number; height: number } | null> {
-  try {
-    const response: unknown = await sendGuestCdpCommand(guest, 'Runtime.evaluate', {
-      expression: '[innerWidth, innerHeight]',
-      returnByValue: true
-    })
-    const result =
-      response !== null && typeof response === 'object' && 'result' in response
-        ? response.result
-        : null
-    const size =
-      result !== null && typeof result === 'object' && 'value' in result ? result.value : null
-    if (Array.isArray(size) && isPositiveNumber(size[0]) && isPositiveNumber(size[1])) {
-      return { width: size[0], height: size[1] }
-    }
-  } catch {
-    // A page that cannot report its viewport just shows no cursor.
-  }
-  return null
-}
-
-function isPositiveNumber(value: unknown): value is number {
-  return isFiniteNumber(value) && value > 0
 }
