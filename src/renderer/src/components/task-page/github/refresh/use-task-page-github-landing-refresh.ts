@@ -5,6 +5,7 @@ export function useTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
   const {
     workItemsInvalidationNonce,
     selectedReposKey,
+    sourceConsumedReposKey,
     taskSource,
     taskResumeApplied,
     githubMode,
@@ -15,10 +16,11 @@ export function useTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
   } = model
   useEffect(() => {
     return runTaskPageGitHubLandingRefresh(model)
-    // Why: selectedReposKey covers every repo field read by the request.
+    // Why: selectedReposKey + sourceConsumedReposKey cover every repo field and routing change read by the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     selectedReposKey,
+    sourceConsumedReposKey,
     appliedTaskSearch,
     taskRefreshNonce,
     taskSource,

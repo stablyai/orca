@@ -9,6 +9,7 @@ import type {
 } from '../../../../../shared/plugins/plugin-list-entry'
 import { disambiguatedPluginNames } from '../../../components/plugins/presentation/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
+import { setReadyPluginTaskSources } from '../../../lib/work-items/active-plugin-task-sources-registry'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */
 export type ActivePluginPanel = PluginHostPanel & {
@@ -79,6 +80,7 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
     if (!pluginsApi?.list) {
       if (generation === pluginListGeneration) {
         pluginListRetryAttempt = 0
+        setReadyPluginTaskSources([])
         set({ fetchStatus: 'ready', plugins: [], panelErrors: {} })
       }
       return
@@ -88,6 +90,9 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
       const plugins = await pluginsApi.list()
       if (generation === pluginListGeneration) {
         pluginListRetryAttempt = 0
+        setReadyPluginTaskSources(
+          collectActivePluginTaskSources(plugins).map((source) => source.sourceKey)
+        )
         set((state) => ({
           plugins,
           fetchStatus: 'ready',
@@ -97,6 +102,7 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
     } catch {
       if (generation === pluginListGeneration) {
         // Failed authority refresh must unmount stale panel documents; bounded retries recover startup races without endless polling.
+        setReadyPluginTaskSources(null)
         set({ plugins: [], panelErrors: {}, fetchStatus: 'error' })
         schedulePluginListRetry(generation)
       }
@@ -106,6 +112,9 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
     pluginListGeneration += 1
     pluginListRetryAttempt = 0
     clearPluginListRetryTimer()
+    setReadyPluginTaskSources(
+      collectActivePluginTaskSources(plugins).map((source) => source.sourceKey)
+    )
     set((state) => ({
       plugins,
       fetchStatus: 'ready',

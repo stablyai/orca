@@ -5,12 +5,15 @@ import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-
 type LandingRequestInput = Pick<
   TaskPageJiraCreationMetadataModel,
   'selectedReposKey' | 'appliedTaskSearch' | 'taskRefreshNonce' | 'workItemsInvalidationNonce'
->
+> & {
+  sourceConsumedReposKey?: string
+}
 
 /** The request a landing run dispatches for these inputs; until a run records it, that request is owed. */
 export function taskPageGitHubLandingRequestKey(input: LandingRequestInput): string {
   return JSON.stringify([
     input.selectedReposKey,
+    input.sourceConsumedReposKey ?? '',
     input.appliedTaskSearch,
     input.taskRefreshNonce,
     input.workItemsInvalidationNonce
@@ -35,14 +38,19 @@ export function useTaskPageGitHubListPending(
       | 'selectedWorkItemsCacheEntries'
       | 'pages'
       | 'currentPage'
-    >
+    > & { sourceConsumedRepos?: readonly unknown[] }
 ): boolean {
   const { selectedRepos, tasksLoading, selectedWorkItemsCacheEntries, pages, currentPage } = model
   // Why a store selector: a save's begin and settlement publish repos/nonce, and retirement runs inside that publication.
   const savePending = useAppStoreKey('githubSourceCollections', (githubSourceCollections) =>
     selectedRepos.some((repo) => githubSourceCollections.saving(repo))
   )
-  if (model.taskSource !== 'github' || model.githubMode !== 'items' || selectedRepos.length === 0) {
+  if (
+    model.taskSource !== 'github' ||
+    model.githubMode !== 'items' ||
+    selectedRepos.length === 0 ||
+    (Array.isArray(model.sourceConsumedRepos) && model.sourceConsumedRepos.length === 0)
+  ) {
     return false
   }
   // Why: contributors' entries land before the aggregate publishes its page, so its own request decides until then.

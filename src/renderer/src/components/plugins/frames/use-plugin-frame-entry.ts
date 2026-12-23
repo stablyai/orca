@@ -9,6 +9,8 @@ export type PluginFrameEntryState =
   | { status: 'unresponsive' }
   | {
       status: 'ready'
+      pluginKey: string
+      contributionId: string
       html: string
       sessionToken: string | null
       revision: number
@@ -85,6 +87,8 @@ export function usePluginFrameEntry(
           }
           const ready: PluginFrameEntryState = {
             status: 'ready',
+            pluginKey,
+            contributionId,
             html: result.html,
             sessionToken: result.sessionToken,
             revision,
@@ -128,5 +132,11 @@ export function usePluginFrameEntry(
 
   const markUnresponsive = useCallback(() => setEntry({ status: 'unresponsive' }), [])
   const remountGone = useCallback(() => remountRef.current(), [])
-  return { entry, markUnresponsive, remountGone }
+  // Never expose a ready entry belonging to a prior contribution during the render before the effect resets it.
+  const activeEntry: PluginFrameEntryState =
+    entry.status === 'ready' &&
+    (entry.pluginKey !== pluginKey || entry.contributionId !== contributionId)
+      ? { status: 'loading' }
+      : entry
+  return { entry: activeEntry, markUnresponsive, remountGone }
 }

@@ -90,6 +90,29 @@ describe('plugin task source settings and repository routing', () => {
       'plugin:acme.generic/all'
     ])
   })
+  it('strips embedded credentials from remote URLs and matches explicit default ports', () => {
+    const credRepo = repoWithRemote(
+      'cred',
+      'https://alice:secret-token@git.corp.local:443/team/app.git',
+      'git.corp.local/team/app'
+    )
+    const info = extractTaskSourceRemoteInfo(credRepo)
+    expect(info.remoteUrl).toBe('https://git.corp.local:443/team/app.git')
+
+    const httpsPortHandler = createPluginTaskSourceHandler({
+      sourceKey: 'plugin:acme.corp/code',
+      title: 'Corp',
+      repoHosts: ['git.corp.local:443']
+    })
+    expect(httpsPortHandler.matchRepo(credRepo, info)).toBe('match')
+
+    const httpRepo = repoWithRemote(
+      'http-only',
+      'http://git.corp.local:80/team/app.git',
+      'git.corp.local/team/app'
+    )
+    expect(httpsPortHandler.matchRepo(httpRepo, extractTaskSourceRemoteInfo(httpRepo))).toBe('none')
+  })
 })
 
 describe('task source handlers (built-in + plugin remote ownership)', () => {

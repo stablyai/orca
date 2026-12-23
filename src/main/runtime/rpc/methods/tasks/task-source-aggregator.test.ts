@@ -252,4 +252,78 @@ describe('unified task source aggregator', () => {
       /Unknown task source/
     )
   })
+
+  it('rejects malformed plugin payloads, passes state queries to providers, and falls back when a plugin lacks tasks.list', async () => {
+    const ghMock = vi.fn(async () => ({
+      items: [],
+      errors: { issues: { message: 'GitHub 403 rate limit' } }
+    }))
+    const glMock = vi.fn(async () => ({
+      items: [
+        {
+          id: 'gl-fallback-1',
+          type: 'mr' as const,
+          number: 3,
+          title: 'Fallback GitLab MR',
+          state: 'opened' as const,
+          url: 'https://git.woa.com/team/wechat-app/-/merge_requests/3',
+          author: 'alice',
+          labels: [],
+          updatedAt: '2026-12-22T12:00:00Z'
+        }
+      ]
+    }))
+    const jiraSearchMock = vi.fn(async () => [])
+    const deps = createDeps({
+      listRepos: () => [ghRepo, gongfengRepo],
+      listPluginTaskSources: async () => [gongfengPlugin],
+      listGitHubRepoWorkItems: ghMock,
+      listGitLabRepoWorkItems: glMock,
+      isJiraConnected: async () => true,
+      searchJiraIssues: jiraSearchMock,
+      queryPluginTaskSource: async () => ({
+        status: 'unsupported',
+        message: 'No tasks.list handler'
+      })
+    })
+
+    const fallbackRun = await listUnifiedTasks(deps, {
+      allSources: true,
+      state: 'closed',
+      query: 'release'
+    })
+    expect(ghMock).toHaveBeenCalledWith('repo-gh', 50, 'state:closed release')
+    expect(jiraSearchMock).toHaveBeenCalledWith(
+      'statusCategory = Done AND text ~ "release" ORDER BY updated DESC',
+      50
+    )
+    expect(glMock).toHaveBeenCalledWith('repo-gf', 'closed', 50, 'release')
+    expect(fallbackRun.items.map((item) => item.key)).toEqual(['!3'])
+    expect(fallbackRun.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourceId: 'github',
+          status: 'error',
+          message: expect.stringContaining('GitHub 403 rate limit')
+        }),
+        expect.objectContaining({
+          sourceId: 'plugin:tencent.gongfeng/gongfeng',
+          status: 'unsupported'
+        })
+      ])
+    )
+
+    const malformed = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [gongfengRepo],
+        listPluginTaskSources: async () => [gongfengPlugin],
+        queryPluginTaskSource: async () => ({ status: 'ok', data: { unexpected: true } })
+      }),
+      { source: 'gongfeng' }
+    )
+    expect(malformed.sources[0]).toMatchObject({
+      sourceId: 'plugin:tencent.gongfeng/gongfeng',
+      status: 'error'
+    })
+  })
 })

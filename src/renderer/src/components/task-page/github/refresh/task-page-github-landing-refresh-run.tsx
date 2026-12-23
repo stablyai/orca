@@ -27,6 +27,8 @@ import {
 import { translate } from '@/i18n/i18n'
 import { taskPageGitHubLandingRequestKey } from '../listing/use-task-page-github-list-pending'
 import {
+  resetEmptyGitHubLandingState,
+  resetInactiveGitHubLandingState,
   resolveGitHubTargetRepos,
   spendGitHubLandingEntry,
   taskPageGitHubLandingWake
@@ -82,14 +84,14 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   // Every pass spends an entry into GitHub, so a later flap back is no user act (E9).
   const openedSource = spendGitHubLandingEntry(model.visibleTaskSources, model.visibleTaskProviders)
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
-    model.settledLandingIntentRef.current = null
-    setRetryingSourceKeys(new Set())
-    setTasksRefreshing(false)
-    setTasksFiltering(false)
-    setGithubListRevalidating(false)
+    resetInactiveGitHubLandingState(model)
     return
   }
   const targetRepos = resolveGitHubTargetRepos(selectedRepos, model.sourceConsumedRepos)
+  if (targetRepos.length === 0) {
+    resetEmptyGitHubLandingState(model, taskPageGitHubLandingRequestKey(model))
+    return
+  }
 
   // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
   const q = stripRepoQualifiers(appliedTaskSearch.trim())
@@ -108,10 +110,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       : currentPageRef.current
   const liveTargetItems = contextChanged ? null : pagesRef.current[targetPage]
   const cachedTargetPage = liveTargetItems
-    ? {
-        items: liveTargetItems,
-        cachedAt: Date.now()
-      }
+    ? { items: liveTargetItems, cachedAt: Date.now() }
     : taskPageGitHubResumeCache.read(githubResumeContextKey, targetPage)
   const cachedTargetIsFresh =
     cachedTargetPage !== null &&

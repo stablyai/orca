@@ -21,6 +21,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function readOpaqueIdentifier(value: unknown): string | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value)
+  }
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+export function isValidPluginTaskListPayload(rawResponse: unknown): boolean {
+  return Array.isArray(rawResponse) || (isRecord(rawResponse) && Array.isArray(rawResponse.items))
+}
+
 function readTrimmedString(value: unknown, maxChars = MAX_STRING_FIELD_CHARS): string | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return String(value)
@@ -206,16 +221,17 @@ export function normalizePluginTaskItems(
       continue
     }
     const rawId =
-      readTrimmedString(raw.id) ??
-      readTrimmedString(raw.key) ??
-      readTrimmedString(raw.identifier) ??
-      readTrimmedString(raw.number) ??
+      readOpaqueIdentifier(raw.id) ??
+      readOpaqueIdentifier(raw.key) ??
+      readOpaqueIdentifier(raw.identifier) ??
+      readOpaqueIdentifier(raw.number) ??
       `item-${index + 1}`
     const rawNumber = readTrimmedString(raw.number)
     const rawKey =
       readTrimmedString(raw.key) ??
       readTrimmedString(raw.identifier) ??
       (rawNumber ? `#${rawNumber}` : undefined) ??
+      readTrimmedString(rawId) ??
       rawId
     const repoId = readTrimmedString(raw.repoId ?? raw.projectId)
     const repoFromMap = repoId ? meta.reposById?.get(repoId) : undefined

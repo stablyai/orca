@@ -154,6 +154,7 @@ export function summaryContributionSource(
     })),
     languagePacks: of('languagePacks').map((item) => ({ locale: item.name })),
     panels: of('panels').map((item) => item.name),
+    taskSources: of('taskSources').map((item) => item.name),
     customEditors: of('customEditors').map((item) => ({
       title: item.name,
       extensions: item.detail ? item.detail.split(', ') : [],

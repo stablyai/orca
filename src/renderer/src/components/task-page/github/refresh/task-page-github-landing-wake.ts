@@ -16,9 +16,58 @@ export function resolveGitHubTargetRepos(
   selectedRepos: readonly Repo[],
   sourceConsumedRepos?: readonly Repo[]
 ): readonly Repo[] {
-  return Array.isArray(sourceConsumedRepos) && sourceConsumedRepos.length > 0
-    ? sourceConsumedRepos
-    : selectedRepos
+  return Array.isArray(sourceConsumedRepos) ? sourceConsumedRepos : selectedRepos
+}
+
+export function resetEmptyGitHubLandingState(
+  model: {
+    pagesRef: { current: (unknown[] | null)[] }
+    currentPageRef: { current: number }
+    countedTotalPagesRef: { current: number | null }
+    setPages: (pages: (never[] | null)[]) => void
+    setCurrentPage: (page: number) => void
+    setCountedTotalPages: (total: number | null) => void
+    setProvenPageLimit: (limit: number | null) => void
+    setTasksError: (error: string | null) => void
+    setFailedCount: (count: number) => void
+    setGithubUnavailable: (unavailable: boolean) => void
+    setTasksLoading: (loading: boolean) => void
+    setTasksRefreshing: (refreshing: boolean) => void
+    setTasksFiltering: (filtering: boolean) => void
+    setGithubListRevalidating: (revalidating: boolean) => void
+    setLandingRequestKey: (key: string) => void
+  },
+  landingRequestKey: string
+): void {
+  model.pagesRef.current = [[]]
+  model.currentPageRef.current = 0
+  model.setPages([[]])
+  model.setCurrentPage(0)
+  model.setCountedTotalPages(null)
+  model.countedTotalPagesRef.current = null
+  model.setProvenPageLimit(null)
+  model.setTasksError(null)
+  model.setFailedCount(0)
+  model.setGithubUnavailable(false)
+  model.setTasksLoading(false)
+  model.setTasksRefreshing(false)
+  model.setTasksFiltering(false)
+  model.setGithubListRevalidating(false)
+  model.setLandingRequestKey(landingRequestKey)
+}
+
+export function resetInactiveGitHubLandingState(model: {
+  settledLandingIntentRef: { current: string | null }
+  setRetryingSourceKeys: (keys: Set<string>) => void
+  setTasksRefreshing: (refreshing: boolean) => void
+  setTasksFiltering: (filtering: boolean) => void
+  setGithubListRevalidating: (revalidating: boolean) => void
+}): void {
+  model.settledLandingIntentRef.current = null
+  model.setRetryingSourceKeys(new Set())
+  model.setTasksRefreshing(false)
+  model.setTasksFiltering(false)
+  model.setGithubListRevalidating(false)
 }
 
 /**

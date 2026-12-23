@@ -35,7 +35,11 @@ export function resolveRuntimeMethodTimeoutMs(
   if (method === 'orchestration.send') {
     return Math.max(resolveWorkerStartClientTimeoutMs(), requestTimeoutMs)
   }
-  if ((method === 'orchestration.check' && isWaitingCheck(params)) || method === 'terminal.wait') {
+  if (
+    (method === 'orchestration.check' && isWaitingCheck(params)) ||
+    method === 'terminal.wait' ||
+    method === 'tasks.list'
+  ) {
     const inner = Number(getTimeoutMsParam(params))
     if (Number.isFinite(inner) && inner > 0) {
       return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, requestTimeoutMs)

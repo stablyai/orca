@@ -5,6 +5,7 @@ import {
   type TaskSourceHandler
 } from '../../../../../shared/work-items/task-source-handlers'
 import {
+  isValidPluginTaskListPayload,
   normalizePluginTaskItems,
   PLUGIN_TASK_SOURCE_LIST_METHOD,
   type PluginTaskListProjectInput,
@@ -110,6 +111,23 @@ export async function queryPluginSource(
         pluginKey: plugin.pluginKey,
         pluginSourceId: plugin.pluginSourceId,
         message: outcome.message
+      }
+    }
+  }
+  if (!isValidPluginTaskListPayload(outcome.data)) {
+    return {
+      items: [],
+      report: {
+        sourceId: plugin.sourceKey,
+        label: plugin.title,
+        kind: 'plugin',
+        scope: handler.scope,
+        status: 'error',
+        itemCount: 0,
+        repoIds,
+        pluginKey: plugin.pluginKey,
+        pluginSourceId: plugin.pluginSourceId,
+        message: `Plugin "${plugin.pluginKey}" returned an invalid '${PLUGIN_TASK_SOURCE_LIST_METHOD}' payload; expected an array or { items: [...] }.`
       }
     }
   }

@@ -28,6 +28,7 @@ import {
   type SingleSourceQueryResult,
   type TaskSourceQueryDeps
 } from './task-source-queries'
+import { mergeTaskSourceQueryResult } from './task-source-query-filters'
 import {
   resolveRequestedSourceHandler,
   resolveScopedRepos,
@@ -157,7 +158,8 @@ export async function listUnifiedTasks(
     allSources: request.allSources
   })
 
-  const activeRegistry = buildRegistry(visibleProviders, plugins)
+  const queryablePlugins = plugins.filter((plugin) => plugin.hasWorker)
+  const activeRegistry = buildRegistry(visibleProviders, queryablePlugins)
   const allRegistry = buildRegistry(TASK_PROVIDERS, plugins)
 
   let selectedHandlers: TaskSourceHandler[]
@@ -180,46 +182,116 @@ export async function listUnifiedTasks(
     })
   }
 
-  const results: SingleSourceQueryResult[] = await Promise.all(
-    selectedHandlers.map(async (handler) => {
-      const targetRepos = request.source
-        ? repos
-        : routingRegistry.selectReposForSource(handler.id, repos).consumedRepos
-      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.github.id) {
-        return queryGitHubSource(deps, targetRepos, { query: request.query, state, limit })
+  const runHandler = async (
+    handler: TaskSourceHandler,
+    targetRepos: readonly Repo[]
+  ): Promise<SingleSourceQueryResult> => {
+    if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.github.id) {
+      return queryGitHubSource(deps, targetRepos, { query: request.query, state, limit })
+    }
+    if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.gitlab.id) {
+      return queryGitLabSource(deps, targetRepos, { query: request.query, state, limit })
+    }
+    if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.linear.id) {
+      return queryLinearSource(deps, { query: request.query, state, limit })
+    }
+    if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.jira.id) {
+      return queryJiraSource(deps, { query: request.query, state, limit })
+    }
+    const plugin = pluginsByKey.get(handler.id)
+    if (!plugin) {
+      const emptyReport: UnifiedTaskSourceReport = {
+        sourceId: handler.id,
+        label: handler.label,
+        kind: 'plugin',
+        scope: handler.scope,
+        status: 'error',
+        itemCount: 0,
+        repoIds: [],
+        message: 'Plugin task source is no longer available.'
       }
-      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.gitlab.id) {
-        return queryGitLabSource(deps, targetRepos, { query: request.query, state, limit })
-      }
-      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.linear.id) {
-        return queryLinearSource(deps, { query: request.query, state, limit })
-      }
-      if (handler.id === BUILTIN_TASK_SOURCE_HANDLERS.jira.id) {
-        return queryJiraSource(deps, { query: request.query, state, limit })
-      }
-      const plugin = pluginsByKey.get(handler.id)
-      if (!plugin) {
-        const emptyReport: UnifiedTaskSourceReport = {
-          sourceId: handler.id,
-          label: handler.label,
-          kind: 'plugin',
-          scope: handler.scope,
-          status: 'error',
-          itemCount: 0,
-          repoIds: [],
-          message: 'Plugin task source is no longer available.'
-        }
-        return { items: [], report: emptyReport }
-      }
-      return queryPluginSource(deps.queryPluginTaskSource, plugin, handler, targetRepos, {
-        query: request.query,
-        state,
-        limit,
-        timeoutMs,
-        signal: request.signal
-      })
+      return { items: [], report: emptyReport }
+    }
+    return queryPluginSource(deps.queryPluginTaskSource, plugin, handler, targetRepos, {
+      query: request.query,
+      state,
+      limit,
+      timeoutMs,
+      signal: request.signal
     })
+  }
+
+  const initialPairs = selectedHandlers.map((handler) => ({
+    handler,
+    targetRepos: request.source
+      ? repos
+      : routingRegistry.selectReposForSource(handler.id, repos).consumedRepos
+  }))
+  const results: SingleSourceQueryResult[] = await Promise.all(
+    initialPairs.map(({ handler, targetRepos }) => runHandler(handler, targetRepos))
   )
+
+  // Surface UI-only plugins as unsupported in unscoped/all-sources listings without letting them claim repos.
+  if (!request.source && (!scopedRepo || request.allSources)) {
+    for (const plugin of plugins) {
+      if (plugin.hasWorker) {
+        continue
+      }
+      const handler = allRegistry.get(plugin.sourceKey)
+      if (handler) {
+        results.push(
+          await queryPluginSource(deps.queryPluginTaskSource, plugin, handler, [], {
+            query: request.query,
+            state,
+            limit,
+            timeoutMs,
+            signal: request.signal
+          })
+        )
+      }
+    }
+  }
+
+  // If an auto-routed plugin worker does not implement tasks.list, retry its repos on remaining fallback handlers.
+  if (!request.source) {
+    const unsupportedPluginIds = new Set<TaskSourceId>()
+    const orphanedById = new Map<string, Repo>()
+    for (let i = 0; i < initialPairs.length; i++) {
+      const { handler, targetRepos } = initialPairs[i]
+      if (handler.kind === 'plugin' && results[i].report.status === 'unsupported') {
+        unsupportedPluginIds.add(handler.id)
+        for (const repo of targetRepos) {
+          orphanedById.set(repo.id, repo)
+        }
+      }
+    }
+    if (unsupportedPluginIds.size > 0 && orphanedById.size > 0) {
+      const orphanedRepos = [...orphanedById.values()]
+      const fallbackRegistry = buildRegistry(
+        visibleProviders,
+        queryablePlugins.filter((plugin) => !unsupportedPluginIds.has(plugin.sourceKey))
+      )
+      const fallbackResults = await Promise.all(
+        fallbackRegistry.handlers
+          .filter((handler) => handler.scope === 'repo')
+          .map(async (handler) => {
+            const retryRepos = fallbackRegistry.selectReposForSource(
+              handler.id,
+              orphanedRepos
+            ).consumedRepos
+            if (retryRepos.length === 0) {
+              return null
+            }
+            return { handler, result: await runHandler(handler, retryRepos) }
+          })
+      )
+      for (const entry of fallbackResults) {
+        if (entry) {
+          mergeTaskSourceQueryResult(results, entry.result)
+        }
+      }
+    }
+  }
 
   return {
     items: sortUnifiedTaskItems(results.flatMap((result) => result.items)).slice(0, limit),

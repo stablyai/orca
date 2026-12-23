@@ -1,26 +1,19 @@
-import {
-  foldComparableGitLabHost,
-  foldWwwHostAlias,
-  normalizeForgeWebHost
-} from '../git/remotes/git-remote-host-alias'
-import { normalizeGitRemoteUrl } from '../git/remotes/git-remote-identity'
+import { foldComparableGitLabHost } from '../git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import { isGitHubBackedRepo } from '../project/host-setup/project-host-setup-projection'
-import type { Repo } from '../repository/repo-types'
 import type { PluginTaskSourceRoutingCandidate, TaskProvider, TaskSourceId } from './task-providers'
+import {
+  extractTaskSourceRemoteInfo,
+  type TaskSourceRemoteInfo,
+  type TaskSourceRepoCandidate
+} from './task-source-remote'
 
-export type TaskSourceRepoCandidate = Partial<
-  Pick<Repo, 'id' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>
->
-
-export type TaskSourceRemoteInfo = {
-  remoteUrl: string | null
-  canonicalKey: string | null
-  hostWithPort: string | null
-  rawBareHost: string | null
-  bareHost: string | null
-  repoPath: string | null
-}
+export {
+  extractTaskSourceRemoteInfo,
+  sanitizeRemoteUrlForPlugin,
+  type TaskSourceRemoteInfo,
+  type TaskSourceRepoCandidate
+} from './task-source-remote'
 
 /**
  * How a task source handler classifies a repository's git remote:
@@ -69,32 +62,6 @@ export type TaskSourceHandlerRegistry = {
 }
 
 const GITLAB_HOST_RE = /(?:^|\.)gitlab(?:\.|$)/i
-
-function splitHostAndPath(key: string): { hostWithPort: string | null; repoPath: string | null } {
-  const trimmed = key.trim().replace(/\/+$/, '')
-  if (!trimmed) {
-    return { hostWithPort: null, repoPath: null }
-  }
-  const slash = trimmed.indexOf('/')
-  return {
-    hostWithPort: (slash > 0 ? trimmed.slice(0, slash) : trimmed).trim().toLowerCase() || null,
-    repoPath: slash > 0 && slash < trimmed.length - 1 ? trimmed.slice(slash + 1) : null
-  }
-}
-
-/** Extracts normalized remote host/path metadata once so every handler evaluates the same view. */
-export function extractTaskSourceRemoteInfo(repo: TaskSourceRepoCandidate): TaskSourceRemoteInfo {
-  const remoteUrl = repo.gitRemoteIdentity?.remoteUrl?.trim() || null
-  const canonicalKey = repo.gitRemoteIdentity?.canonicalKey?.trim() || null
-  const keyForHost =
-    (remoteUrl ? normalizeGitRemoteUrl(remoteUrl, { keepPort: true }) : null) ?? canonicalKey
-  const { hostWithPort, repoPath } = keyForHost
-    ? splitHostAndPath(keyForHost)
-    : { hostWithPort: null, repoPath: null }
-  const rawBareHost = hostWithPort ? hostWithPort.replace(/:\d+$/, '') : null
-  const bareHost = rawBareHost ? normalizeForgeWebHost(foldWwwHostAlias(rawBareHost)) : null
-  return { remoteUrl, canonicalKey, hostWithPort, rawBareHost, bareHost, repoPath }
-}
 
 export const githubTaskSourceHandler: TaskSourceHandler = {
   id: 'github',
@@ -168,7 +135,10 @@ export function createPluginTaskSourceHandler(
     hasDeclaredHosts,
     isFallback,
     matchRepo(_repo, remote) {
-      if (remote.hostWithPort && exactPortHosts.has(remote.hostWithPort)) {
+      if (
+        (remote.hostWithPort && exactPortHosts.has(remote.hostWithPort)) ||
+        (remote.effectiveHostWithPort && exactPortHosts.has(remote.effectiveHostWithPort))
+      ) {
         return 'match'
       }
       if (

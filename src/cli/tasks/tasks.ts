@@ -28,7 +28,7 @@ export const TASKS_HANDLERS: Record<string, CommandHandler> = {
     const repo = getOptionalStringFlag(context.flags, 'repo')
     const response = await context.client.call<UnifiedTaskSourcesResponse>('tasks.sources', {
       ...(repo ? { repo } : {}),
-      cwd: process.cwd()
+      cwd: context.cwd
     })
     printResult(response, context.json, formatUnifiedTaskSources)
   },
@@ -39,12 +39,12 @@ export const TASKS_HANDLERS: Record<string, CommandHandler> = {
     const state = parseStateFilter(context)
     const limit = getOptionalPositiveIntegerFlag(context.flags, 'limit')
     const timeoutMs = getOptionalPositiveIntegerFlag(context.flags, 'timeout-ms')
-    const allSources = context.flags['all-sources'] === true
+    const allSources = context.flags.get('all-sources') === true
 
     const response = await context.client.call<UnifiedTaskListResult>('tasks.list', {
       ...(source ? { source } : {}),
       ...(repo ? { repo } : {}),
-      cwd: process.cwd(),
+      cwd: context.cwd,
       ...(query ? { query } : {}),
       ...(state ? { state } : {}),
       ...(limit !== undefined ? { limit } : {}),

@@ -6,18 +6,25 @@ import {
   type LinearIssue
 } from '../../../../../shared/linear/issue-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import {
   normalizeGitHubWorkItemToUnifiedTask,
   normalizeGitLabWorkItemToUnifiedTask,
   normalizeJiraIssueToUnifiedTask,
   normalizeLinearIssueToUnifiedTask,
   type UnifiedTaskItem,
-  type UnifiedTaskSourceReport,
-  type UnifiedTaskSourceStatus,
   type UnifiedTaskStateFilter
 } from '../../../../../shared/work-items/unified-task-item'
 import type { PluginTaskQueryFn, SingleSourceQueryResult } from './task-source-plugin-query'
+import {
+  buildGitHubSearchQuery,
+  buildUnifiedJiraJql,
+  builtinReport,
+  errorMessage,
+  matchesOpenClosedState,
+  matchesQuery,
+  providerErrorText,
+  type ProviderErrorLike
+} from './task-source-query-filters'
 
 export type {
   PluginTaskQueryFn,
@@ -26,92 +33,35 @@ export type {
   SingleSourceQueryResult
 } from './task-source-plugin-query'
 export { queryPluginSource } from './task-source-plugin-query'
+export { buildUnifiedJiraJql } from './task-source-query-filters'
 
 type GitHubWorkItemLike = Omit<GitHubWorkItem, 'repoId'> & { repoId?: string }
 type GitLabWorkItemLike = Omit<GitLabWorkItem, 'repoId'> & { repoId?: string }
+
+export type UnifiedLinearListFilter = 'open' | 'completed' | 'all'
 
 export type TaskSourceQueryDeps = {
   listGitHubRepoWorkItems: (
     repoId: string,
     limit: number,
     query?: string
-  ) => Promise<{ items: GitHubWorkItemLike[] }>
+  ) => Promise<{
+    items: GitHubWorkItemLike[]
+    errors?: { issues?: ProviderErrorLike; prs?: ProviderErrorLike }
+  }>
   listGitLabRepoWorkItems: (
     repoId: string,
     state: 'opened' | 'closed' | 'all',
     perPage: number,
     query?: string
-  ) => Promise<{ items: GitLabWorkItemLike[] }>
+  ) => Promise<{ items: GitLabWorkItemLike[]; error?: ProviderErrorLike }>
   isLinearConnected: () => Promise<boolean>
-  listLinearIssues: (limit: number) => Promise<LinearIssue[]>
+  listLinearIssues: (filter: UnifiedLinearListFilter, limit: number) => Promise<LinearIssue[]>
+  searchLinearIssues?: (query: string, limit: number) => Promise<LinearIssue[]>
   isJiraConnected: () => Promise<boolean>
   listJiraIssues: (filter: JiraIssueFilter, limit: number) => Promise<JiraIssue[]>
+  searchJiraIssues?: (jql: string, limit: number) => Promise<JiraIssue[]>
   queryPluginTaskSource: PluginTaskQueryFn
-}
-
-const BUILTIN_META: Record<TaskProvider, { label: string; scope: 'repo' | 'account' }> = {
-  github: { label: 'GitHub', scope: 'repo' },
-  gitlab: { label: 'GitLab', scope: 'repo' },
-  linear: { label: 'Linear', scope: 'account' },
-  jira: { label: 'Jira', scope: 'account' }
-}
-
-function builtinReport(
-  sourceId: TaskProvider,
-  status: UnifiedTaskSourceStatus,
-  itemCount: number,
-  repoIds: string[],
-  message?: string
-): UnifiedTaskSourceReport {
-  return {
-    sourceId,
-    label: BUILTIN_META[sourceId].label,
-    kind: 'builtin',
-    scope: BUILTIN_META[sourceId].scope,
-    status,
-    itemCount,
-    repoIds,
-    ...(message ? { message } : {})
-  }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function matchesQuery(item: UnifiedTaskItem, query?: string): boolean {
-  const needle = query?.trim().toLowerCase()
-  if (!needle) {
-    return true
-  }
-  return [
-    item.key,
-    item.title,
-    item.state,
-    item.author ?? '',
-    item.repoName ?? '',
-    ...(item.labels ?? []),
-    ...(item.assignees ?? [])
-  ]
-    .join(' ')
-    .toLowerCase()
-    .includes(needle)
-}
-
-function matchesOpenClosedState(state: string, filter: UnifiedTaskStateFilter): boolean {
-  if (filter === 'all') {
-    return true
-  }
-  const lowered = state.trim().toLowerCase()
-  const isClosed =
-    lowered === 'closed' ||
-    lowered === 'merged' ||
-    lowered === 'done' ||
-    lowered === 'completed' ||
-    lowered === 'canceled' ||
-    lowered === 'cancelled' ||
-    lowered === 'duplicate'
-  return filter === 'closed' ? isClosed : !isClosed
 }
 
 export async function queryGitHubSource(
@@ -127,23 +77,40 @@ export async function queryGitHubSource(
     }
   }
   const perRepoLimit = Math.max(10, Math.min(options.limit, 50))
+  const githubQuery = buildGitHubSearchQuery(options.state, options.query)
   const settled = await Promise.allSettled(
     gitRepos.map(async (repo) => {
-      const response = await deps.listGitHubRepoWorkItems(repo.id, perRepoLimit, options.query)
-      return response.items.map((item) =>
-        normalizeGitHubWorkItemToUnifiedTask(item, { id: repo.id, displayName: repo.displayName })
-      )
+      const response = await deps.listGitHubRepoWorkItems(repo.id, perRepoLimit, githubQuery)
+      const partialErrors = [
+        providerErrorText(response.errors?.issues),
+        providerErrorText(response.errors?.prs)
+      ].filter((text): text is string => text !== null)
+      return {
+        items: response.items.map((item) =>
+          normalizeGitHubWorkItemToUnifiedTask(item, { id: repo.id, displayName: repo.displayName })
+        ),
+        partialErrors
+      }
     })
   )
   const items: UnifiedTaskItem[] = []
   const errors: string[] = []
+  let failedRepos = 0
   for (let i = 0; i < settled.length; i++) {
     const outcome = settled[i]
     if (outcome.status === 'fulfilled') {
-      items.push(
-        ...outcome.value.filter((item) => matchesOpenClosedState(item.state, options.state))
+      const filtered = outcome.value.items.filter((item) =>
+        matchesOpenClosedState(item.state, options.state)
       )
+      items.push(...filtered)
+      if (outcome.value.partialErrors.length > 0) {
+        errors.push(`${gitRepos[i].displayName}: ${outcome.value.partialErrors.join('; ')}`)
+        if (filtered.length === 0 && outcome.value.items.length === 0) {
+          failedRepos += 1
+        }
+      }
     } else {
+      failedRepos += 1
       errors.push(`${gitRepos[i].displayName}: ${errorMessage(outcome.reason)}`)
     }
   }
@@ -151,7 +118,7 @@ export async function queryGitHubSource(
     items,
     report: builtinReport(
       'github',
-      errors.length === gitRepos.length ? 'error' : 'ok',
+      failedRepos === gitRepos.length && items.length === 0 ? 'error' : 'ok',
       items.length,
       gitRepos.map((repo) => repo.id),
       errors.length > 0 ? errors.join('; ') : undefined
@@ -181,18 +148,29 @@ export async function queryGitLabSource(
         perRepoLimit,
         options.query
       )
-      return response.items.map((item) =>
-        normalizeGitLabWorkItemToUnifiedTask(item, { id: repo.id, displayName: repo.displayName })
-      )
+      return {
+        items: response.items.map((item) =>
+          normalizeGitLabWorkItemToUnifiedTask(item, { id: repo.id, displayName: repo.displayName })
+        ),
+        error: providerErrorText(response.error)
+      }
     })
   )
   const items: UnifiedTaskItem[] = []
   const errors: string[] = []
+  let failedRepos = 0
   for (let i = 0; i < settled.length; i++) {
     const outcome = settled[i]
     if (outcome.status === 'fulfilled') {
-      items.push(...outcome.value)
+      items.push(...outcome.value.items)
+      if (outcome.value.error) {
+        errors.push(`${gitRepos[i].displayName}: ${outcome.value.error}`)
+        if (outcome.value.items.length === 0) {
+          failedRepos += 1
+        }
+      }
     } else {
+      failedRepos += 1
       errors.push(`${gitRepos[i].displayName}: ${errorMessage(outcome.reason)}`)
     }
   }
@@ -200,7 +178,7 @@ export async function queryGitLabSource(
     items,
     report: builtinReport(
       'gitlab',
-      errors.length === gitRepos.length ? 'error' : 'ok',
+      failedRepos === gitRepos.length && items.length === 0 ? 'error' : 'ok',
       items.length,
       gitRepos.map((repo) => repo.id),
       errors.length > 0 ? errors.join('; ') : undefined
@@ -219,7 +197,17 @@ export async function queryLinearSource(
         report: builtinReport('linear', 'skipped', 0, [], 'Linear is not connected.')
       }
     }
-    const rawIssues = await deps.listLinearIssues(Math.min(Math.max(options.limit, 20), 100))
+    const trimmedQuery = options.query?.trim()
+    const linearFilter: UnifiedLinearListFilter =
+      options.state === 'open' ? 'open' : options.state === 'closed' ? 'completed' : 'all'
+    const fetchLimit = Math.min(Math.max(options.limit, 20), 100)
+    const rawIssues =
+      trimmedQuery && deps.searchLinearIssues
+        ? await deps.searchLinearIssues(
+            trimmedQuery,
+            Math.min(Math.max(options.limit * 2, 40), 100)
+          )
+        : await deps.listLinearIssues(linearFilter, fetchLimit)
     const items = rawIssues
       .filter((issue) => {
         if (options.state === 'all') {
@@ -230,6 +218,7 @@ export async function queryLinearSource(
       })
       .map((issue) => normalizeLinearIssueToUnifiedTask(issue))
       .filter((item) => matchesQuery(item, options.query))
+      .slice(0, options.limit)
     return { items, report: builtinReport('linear', 'ok', items.length, []) }
   } catch (error) {
     return { items: [], report: builtinReport('linear', 'error', 0, [], errorMessage(error)) }
@@ -247,8 +236,10 @@ export async function queryJiraSource(
         report: builtinReport('jira', 'skipped', 0, [], 'Jira is not connected.')
       }
     }
-    const filter: JiraIssueFilter = options.state === 'closed' ? 'done' : 'all'
-    const rawIssues = await deps.listJiraIssues(filter, Math.min(Math.max(options.limit, 30), 100))
+    const fetchLimit = Math.min(Math.max(options.limit, 30), 100)
+    const rawIssues = deps.searchJiraIssues
+      ? await deps.searchJiraIssues(buildUnifiedJiraJql(options.state, options.query), fetchLimit)
+      : await deps.listJiraIssues(options.state === 'closed' ? 'done' : 'all', fetchLimit)
     const items = rawIssues
       .filter((issue) => {
         if (options.state === 'all') {
@@ -258,7 +249,8 @@ export async function queryJiraSource(
         return options.state === 'closed' ? isDone : !isDone
       })
       .map((issue) => normalizeJiraIssueToUnifiedTask(issue))
-      .filter((item) => matchesQuery(item, options.query))
+      .filter((item) => (deps.searchJiraIssues ? true : matchesQuery(item, options.query)))
+      .slice(0, options.limit)
     return { items, report: builtinReport('jira', 'ok', items.length, []) }
   } catch (error) {
     return { items: [], report: builtinReport('jira', 'error', 0, [], errorMessage(error)) }

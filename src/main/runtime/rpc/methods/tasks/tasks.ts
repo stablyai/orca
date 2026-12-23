@@ -146,9 +146,13 @@ function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
     listGitLabRepoWorkItems: (repoId, state, perPage, query) =>
       runtime.listGitLabRepoWorkItems(repoId, state, 1, perPage, query),
     isLinearConnected: async () => (await runtime.linearStatus()).connected,
-    listLinearIssues: async (limit) => (await runtime.linearListIssues('all', limit)).items,
+    listLinearIssues: async (filter, limit) =>
+      (await runtime.linearListIssues(filter, limit)).items,
+    searchLinearIssues: (query, limit) => runtime.linearSearchIssues(query, limit),
     isJiraConnected: async () => (await runtime.jiraStatus()).connected,
     listJiraIssues: (filter, limit) => runtime.jiraListIssues(filter, limit),
+    searchJiraIssues: (jql, limit) =>
+      runtime.jiraSearchIssues(jql, limit, undefined, context.signal),
     queryPluginTaskSource: queryPluginTaskSourceViaBridge
   }
 }

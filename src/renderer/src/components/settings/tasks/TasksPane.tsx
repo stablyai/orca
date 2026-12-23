@@ -5,6 +5,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import {
   type TaskProvider,
   TASK_PROVIDERS,
+  isPluginTaskSourceId,
   normalizeVisibleTaskProviders,
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
@@ -130,7 +131,9 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
 
     updateSettings({
       visibleTaskProviders: nextProviders,
-      defaultTaskSource: resolveVisibleTaskProvider(settings.defaultTaskSource, nextProviders)
+      defaultTaskSource: isPluginTaskSourceId(settings.defaultTaskSource)
+        ? settings.defaultTaskSource
+        : resolveVisibleTaskProvider(settings.defaultTaskSource, nextProviders)
     })
   }
 

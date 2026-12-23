@@ -138,10 +138,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     // Let the GitLab source handler consume its matched repos when mixed selections include other forges.
-    const eligibleRepos =
-      Array.isArray(model.sourceConsumedRepos) && model.sourceConsumedRepos.length > 0
-        ? model.sourceConsumedRepos
-        : selectedRepos
+    const eligibleRepos = Array.isArray(model.sourceConsumedRepos)
+      ? model.sourceConsumedRepos
+      : selectedRepos
     if (eligibleRepos.length === 0) {
       // An entry with nothing to read is spent, so a repo arriving later is no user act.
       enteredRef.current = false

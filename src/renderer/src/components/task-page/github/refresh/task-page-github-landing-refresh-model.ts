@@ -51,4 +51,9 @@ export type TaskPageGitHubLandingRefreshModel = Pick<
   | 'unreachableTaskSourceHostIds'
   | 'recheckUnreachableTaskSourceHosts'
 > &
-  Partial<Pick<TaskPageGitHubSearchPaginationModel, 'visibleTaskSources' | 'sourceConsumedRepos'>>
+  Partial<
+    Pick<
+      TaskPageGitHubSearchPaginationModel,
+      'visibleTaskSources' | 'sourceConsumedRepos' | 'sourceConsumedReposKey'
+    >
+  >

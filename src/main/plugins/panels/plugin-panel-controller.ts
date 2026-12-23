@@ -26,6 +26,7 @@ import {
   readPluginFrameShell,
   type PluginFrameContributionKind
 } from './plugin-panel-frame-loader'
+import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
 
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -299,6 +300,13 @@ export class PluginPanelController {
       return null
     }
     const declarative = contribution.ui === 'components'
+    // Source-module HTML entries (.ts/.tsx/.mts/.jsx) require isolated guest transpilation and cannot load via srcdoc shell.
+    if (withShell && !declarative && isPluginSourceModulePath(contribution.entry)) {
+      this.options.log(target.pluginKey)(
+        `${target.surface} entry ${contribution.entry} rejected: source-module HTML entries require isolated plugin frames`
+      )
+      return null
+    }
     const shellEntry = declarative || contribution.frame === 'isolated' ? null : contribution.entry
     const html = withShell
       ? await readPluginFrameShell(this.options, plugin, shellEntry, target.surface)

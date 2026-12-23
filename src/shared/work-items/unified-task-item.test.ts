@@ -166,5 +166,21 @@ describe('unified-task-item normalization', () => {
       kind: 'task',
       url: undefined
     })
+
+    // Opaque IDs longer than 200 chars must remain distinct instead of colliding after truncation.
+    const prefix = 'x'.repeat(210)
+    const longIdItems = normalizePluginTaskItems(
+      [
+        { id: `${prefix}-a`, title: 'First' },
+        { id: `${prefix}-b`, title: 'Second' }
+      ],
+      {
+        sourceId: 'plugin:tencent.gongfeng/gongfeng',
+        sourceLabel: 'Gongfeng',
+        pluginKey: 'tencent.gongfeng',
+        pluginSourceId: 'gongfeng'
+      }
+    )
+    expect(longIdItems.map((entry) => entry.id)).toEqual([`${prefix}-a`, `${prefix}-b`])
   })
 })

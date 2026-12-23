@@ -93,9 +93,14 @@ export function PluginTaskSourceView({
     [taskContextPayload]
   )
 
-  // Push current repo selection into HTML task-source frames whenever selection or document changes.
+  // Push current repo selection into HTML task-source frames only when the loaded entry matches the active source.
+  const entryMatchesSource =
+    entry.status === 'ready' &&
+    source !== null &&
+    entry.pluginKey === source.pluginKey &&
+    entry.contributionId === source.id
   useEffect(() => {
-    if (!frameKey || declarative) {
+    if (!frameKey || declarative || !entryMatchesSource) {
       return
     }
     const postContext = (): void => {
@@ -114,7 +119,7 @@ export function PluginTaskSourceView({
     return () => {
       element.removeEventListener(readyEvent, postContext)
     }
-  }, [declarative, frameKey, taskContextPayload])
+  }, [declarative, entryMatchesSource, frameKey, taskContextPayload])
 
   if (!source) {
     return (

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
+import { sanitizeRemoteUrlForPlugin } from '../../../../shared/work-items/task-source-handlers'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   PLUGIN_PROJECT_LIST_LIMIT,
@@ -272,9 +273,10 @@ export async function listPluginProjects(
   const { repos } = projectListAnswer.parse(await call('repo.list', {}))
   const candidates = repos.slice(0, PLUGIN_PROJECT_LIST_LIMIT).map((repo) => {
     const remote = repo.gitRemoteIdentity
+    const sanitizedRemoteUrl = sanitizeRemoteUrlForPlugin(remote?.remoteUrl)
     const remoteUrl =
-      remote?.remoteUrl && remote.remoteUrl.length <= PLUGIN_HOST_ID_MAX_LENGTH
-        ? remote.remoteUrl
+      sanitizedRemoteUrl && sanitizedRemoteUrl.length <= PLUGIN_HOST_ID_MAX_LENGTH
+        ? sanitizedRemoteUrl
         : null
     const remoteCanonicalKey =
       remote?.canonicalKey && remote.canonicalKey.length <= PLUGIN_HOST_ID_MAX_LENGTH

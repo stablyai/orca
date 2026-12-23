@@ -80,7 +80,7 @@ export function TaskPageContent({
   ) : taskSource === 'gitlab' ? (
     <TaskPageGitLabItemList model={model} />
   ) : isPluginTaskSourceId(taskSource) ? (
-    <PluginTaskSourceView model={model} />
+    <PluginTaskSourceView key={taskSource} model={model} />
   ) : (
     <TaskPageJiraContent model={model} />
   )

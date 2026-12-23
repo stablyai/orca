@@ -82,12 +82,6 @@ export function PluginDeclarativePanel({
     sendToGuest,
     hotReload
   })
-  useEffect(() => {
-    if (!state.readyDocument || !hostEvent) {
-      return
-    }
-    sendToGuest(hostEvent.event, hostEvent.payload)
-  }, [hostEvent, sendToGuest, state.readyDocument])
   const {
     rendered,
     issue,
@@ -102,6 +96,14 @@ export function PluginDeclarativePanel({
   } = usePluginDeclarativeTree(sendToGuest, {
     onGuestEvent: (event, payload) => state.onGuestEvent(event, payload)
   })
+  // Deliver host events after the guest renders its first tree so `setup()` has registered listeners.
+  const mountedDocument = rendered?.document ?? null
+  useEffect(() => {
+    if (!mountedDocument || !hostEvent) {
+      return
+    }
+    sendToGuest(hostEvent.event, hostEvent.payload)
+  }, [hostEvent, mountedDocument, sendToGuest])
   // A reload, navigation or (dev save) new guest brings a fresh runtime counting revisions from 1.
   useLayoutEffect(() => {
     resetDocument()

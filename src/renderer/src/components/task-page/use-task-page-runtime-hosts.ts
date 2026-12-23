@@ -68,6 +68,10 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     [selectedRepos, taskSource, taskSourceHandlerRegistry]
   )
   const sourceConsumedRepos = sourceRepoSelection.consumedRepos
+  const sourceConsumedReposKey = useMemo(
+    () => sourceConsumedRepos.map((repo) => repo.id).join('\0'),
+    [sourceConsumedRepos]
+  )
   const runtimePreflightMountedRef = useRef(true)
   const runtimePreflightRequestedHostIdsRef = useRef<Set<TaskSourceContext['hostId']>>(new Set())
   const [runtimePreflightStatusByHostId, setRuntimePreflightStatusByHostId] = useState<
@@ -83,11 +87,10 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     if (taskSource !== 'github' && taskSource !== 'gitlab') {
       return []
     }
-    const reposForContext = sourceConsumedRepos.length > 0 ? sourceConsumedRepos : selectedRepos
-    return reposForContext
+    return sourceConsumedRepos
       .map((repo) => getTaskPageRepoSourceContext(repo, taskSource))
       .filter((context): context is TaskSourceContext => context !== null)
-  }, [selectedRepos, sourceConsumedRepos, taskSource])
+  }, [sourceConsumedRepos, taskSource])
   const hostRegistryById = useMemo(
     () =>
       new Map(
@@ -193,6 +196,7 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     setTaskSource,
     sourceRepoSelection,
     sourceConsumedRepos,
+    sourceConsumedReposKey,
     runtimePreflightMountedRef,
     runtimePreflightRequestedHostIdsRef,
     runtimePreflightStatusByHostId,

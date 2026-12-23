@@ -18,7 +18,8 @@ export const PLUGIN_TASK_SOURCE_LIMIT = 16
 
 const COMPONENTS_TASK_SOURCE_ENTRY = /\.(?:m?js|tsx?|mts|jsx)$/i
 // Matches hostname (or IPv4) with optional :port, no scheme, credentials, path or whitespace.
-const REPO_HOST_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[1-9]\d{0,4})?$/i
+// Explicit A-Z ensures published JSON Schema patterns (which lack regex flags) match runtime validation.
+const REPO_HOST_RE = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[1-9]\d{0,4})?$/
 
 export const pluginTaskSourceRepoHostSchema = lazyZodSchema(() =>
   z
