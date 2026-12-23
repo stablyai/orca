@@ -9,6 +9,7 @@ type ManageSessionsTableProps = {
   sessions: PtyManagementSession[]
   hasLoadedOnce: boolean
   sessionCount: number
+  degraded?: boolean
   isBusy: boolean
   isRefreshing: boolean
   daemonBusyKind: 'killAll' | 'restart' | null
@@ -24,6 +25,7 @@ export function ManageSessionsTable({
   sessions,
   hasLoadedOnce,
   sessionCount,
+  degraded,
   isBusy,
   isRefreshing,
   daemonBusyKind,
@@ -79,30 +81,41 @@ export function ManageSessionsTable({
               {t('auto.components.settings.ManageSessionsSection.3282db098c', 'Kill all sessions')}
             </TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={isBusy}
-                onClick={onRestartDaemon}
-                aria-label={t(
-                  'auto.components.settings.ManageSessionsSection.5ed15e778c',
-                  'Restart daemon'
-                )}
-                className="text-muted-foreground"
-              >
-                {daemonBusyKind === 'restart' ? (
-                  <LoaderCircle className="animate-spin" />
-                ) : (
-                  <RotateCw />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
+          {degraded ? (
+            <Button variant="outline" size="sm" disabled={isBusy} onClick={onRestartDaemon}>
+              {daemonBusyKind === 'restart' ? (
+                <LoaderCircle className="animate-spin motion-reduce:animate-none" />
+              ) : (
+                <RotateCw />
+              )}
               {t('auto.components.settings.ManageSessionsSection.5ed15e778c', 'Restart daemon')}
-            </TooltipContent>
-          </Tooltip>
+            </Button>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  disabled={isBusy}
+                  onClick={onRestartDaemon}
+                  aria-label={t(
+                    'auto.components.settings.ManageSessionsSection.5ed15e778c',
+                    'Restart daemon'
+                  )}
+                  className="text-muted-foreground"
+                >
+                  {daemonBusyKind === 'restart' ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <RotateCw />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {t('auto.components.settings.ManageSessionsSection.5ed15e778c', 'Restart daemon')}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
       </div>
 
@@ -115,7 +128,8 @@ export function ManageSessionsTable({
           {t('auto.components.settings.ManageSessionsSection.e26a60d9eb', 'No sessions.')}
         </div>
       ) : (
-        <div className="max-h-[360px] overflow-y-auto scrollbar-sleek">
+        // Caps at about five and a half rows, like other Settings lists.
+        <div className="max-h-[12.75rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain">
           <table className="w-full table-fixed text-xs">
             <tbody>
               {sessions.map((session) => {

@@ -14,6 +14,7 @@ export function IpynbCellRunPrompt({
   executionCount,
   onRun
 }: CellRunProps & { executionCount: number | null; onRun: () => void }): React.JSX.Element {
+  const t = useTranslate()
   const { run, queued } = useCellRun(filePath, cellKey)
   return (
     <IpynbRunPrompt
@@ -22,7 +23,7 @@ export function IpynbCellRunPrompt({
       // Only a kernel execution has a duration worth showing, not an Orca notice.
       duration={
         run?.finishedAt && run.executionCount !== null
-          ? formatToolDuration(run.finishedAt - run.startedAt)
+          ? formatToolDuration(run.finishedAt - run.startedAt, t)
           : null
       }
       onRun={onRun}

@@ -177,11 +177,16 @@ describe('layout command refusals', () => {
       isBindingLive: () => false,
       isStartConsumed: (key: string) => key === paneKey
     }
-    // A view's miss never runs a settled start's startup from tab facts again.
+    // A view's miss never runs a settled start's startup from tab facts again, and hears it exited.
     expect(applyLayoutCommand(exited, start, consumed)).toMatchObject({
       ok: true,
+      result: { exited: true },
       effects: { startPaneKeys: [] }
     })
+    // A live binding is attached as it is, whatever its start's history.
+    const live = applyLayoutCommand(exited, start, { ...consumed, isBindingLive: () => true })
+    expect(live).toMatchObject({ ok: true, effects: { startPaneKeys: [] } })
+    expect(live.ok && live.result).toEqual({})
     expect(
       applyLayoutCommand(exited, start, { ...consumed, isStartConsumed: () => false })
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
@@ -494,6 +499,30 @@ describe('layout command effects', () => {
     const entities = previews.model.workspaces[WS]!.tabs.map((tab) => tab.entityId)
     expect(entities).toContain('/w/c.ts')
     expect(entities).not.toContain('/w/b.ts')
+  })
+
+  it('keeps a pinned preview tab when another preview opens', () => {
+    const { model, ctx } = setup()
+    const open = (fileId: string): LayoutCommand => ({
+      type: 'openEditorTab',
+      workspace: WS,
+      fileId,
+      contentType: 'editor',
+      preview: true
+    })
+    const pinned = build(ctx, [open('/w/b.ts')], model)
+    const tabId = pinned.model.workspaces[WS]!.tabs.find((tab) => tab.entityId === '/w/b.ts')!.id
+    const next = build(
+      ctx,
+      [{ type: 'setTabProps', workspace: WS, tabId, isPinned: true }, open('/w/c.ts')],
+      pinned.model
+    )
+    const tabs = next.model.workspaces[WS]!.tabs
+    expect(tabs.find((tab) => tab.id === tabId)).toMatchObject({
+      entityId: '/w/b.ts',
+      isPinned: true
+    })
+    expect(tabs.map((tab) => tab.entityId)).toContain('/w/c.ts')
   })
 
   it('refuses viewMode on non-terminal tabs with invalid_params and accepts it on terminal tabs', () => {

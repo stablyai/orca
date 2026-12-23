@@ -11,6 +11,12 @@ on:
       - '.github/workflows/ci-cache-warmup.yml'
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
+      - '.github/actions/desktop-rust-cache/**'
+      - 'native/orca-sidecar/**'
+      - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/rust-binary-build.mjs'
+      - 'native/orca-terminal-host/**'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
       - '.github/actions/install-node-dependencies/**'
       - '.github/actions/restore-pnpm-verification/**'
       - '.github/actions/prepare-native-runtime/**'
@@ -47,11 +53,13 @@ on:
       - 'config/scripts/artifact-storage/reflink-copy/space-sharing-copy.mjs'
       - 'config/patches/**'
       - 'native/windows-notifications/**'
+      - 'native/windows-power/**'
       - 'native/windows-registry/**'
       - 'native/windows-security/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
+      - '.github/actions/desktop-rust-cache/**'
       - '.github/workflows/ci-cache-warmup.yml'
       - '.github/actions/prepare-headless-compiler/**'
       - 'config/scripts/runtime-verification/headless-detector/headless-detector-compiler-cache.mjs'
@@ -99,6 +107,12 @@ jobs:
       - uses: ./.github/actions/prepare-wayland-clipboard
         with:
           save-cache: 'true'
+
+      # Keep existing post-job cache saves eligible if the optional helper build fails on main.
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        with:
+          warm: 'true'
 
   warm-platforms:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

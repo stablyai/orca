@@ -60,17 +60,45 @@ export function createProjectRuntimeGitRouter(
     automountRoots: knownWslAutomountRoots
   }
 ): ProjectRuntimeGitRouter {
-  let routes: Route[] | null = null
+  let tableCache: { routes: Route[]; byRoot: Map<string, Route> } | null = null
   // Bumped by each write, so a miss rebuilds the table at most once per write.
   let generation = 0
   let rebuiltForGeneration = -1
   // Each folder is traced once per write; the walk stats the disk, on the main thread.
   const traced = new Map<string, string | undefined>()
-  const table = (): Route[] => (routes ??= buildProjectRuntimeGitRoutes(store))
-  const lookup = (folder: string): Route | undefined =>
-    table().find(
-      ({ root }) => folder === root || folder.startsWith(root.endsWith('/') ? root : `${root}/`)
-    )
+  const table = (): { routes: Route[]; byRoot: Map<string, Route> } => {
+    if (!tableCache) {
+      const routes = buildProjectRuntimeGitRoutes(store)
+      const byRoot = new Map<string, Route>()
+      for (const entry of routes) {
+        if (!byRoot.has(entry.root)) {
+          byRoot.set(entry.root, entry)
+        }
+      }
+      tableCache = { routes, byRoot }
+    }
+    return tableCache
+  }
+  const lookup = (folder: string): Route | undefined => {
+    const { byRoot } = table()
+    const exact = byRoot.get(folder)
+    if (exact) {
+      return exact
+    }
+    for (
+      let end = folder.lastIndexOf('/');
+      end >= 0;
+      end = end > 0 ? folder.lastIndexOf('/', end - 1) : -1
+    ) {
+      const hit =
+        byRoot.get(folder.slice(0, end + 1)) ??
+        (end > 0 ? byRoot.get(folder.slice(0, end)) : undefined)
+      if (hit) {
+        return hit
+      }
+    }
+    return undefined
+  }
   const trace = (cwd: string): string | undefined => {
     const found = fs.readDotGit(cwd)
     if (!found) {
@@ -98,7 +126,7 @@ export function createProjectRuntimeGitRouter(
     if (!known && rebuiltForGeneration !== generation) {
       // A miss rebuilds once, in case a write reached the store without a change event.
       rebuiltForGeneration = generation
-      routes = null
+      tableCache = null
       known = lookup(folder)
     }
     if (known) {
@@ -110,7 +138,7 @@ export function createProjectRuntimeGitRouter(
     return traced.get(folder)
   }
   const invalidate = (): void => {
-    routes = null
+    tableCache = null
     traced.clear()
     generation += 1
   }
@@ -119,7 +147,9 @@ export function createProjectRuntimeGitRouter(
     isLegacyGitFolder: (cwd: string) =>
       lookup(normalizeRuntimePathForComparison(cwd))?.legacy === true,
     invalidate,
-    distros: () => [...new Set(table().flatMap(({ wslDistro }) => (wslDistro ? [wslDistro] : [])))]
+    distros: () => [
+      ...new Set(table().routes.flatMap(({ wslDistro }) => (wslDistro ? [wslDistro] : [])))
+    ]
   })
 }
 

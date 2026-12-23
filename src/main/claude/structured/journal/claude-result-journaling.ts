@@ -1,3 +1,4 @@
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { claudeResultEndedStepEarly, claudeResultOutcome } from '../turns/claude-result-outcome'
@@ -133,7 +134,7 @@ export function journalClaudeResult(
     command &&
     commandResult?.end.outcome === 'failure' &&
     (command.failed !== null || failure !== null)
-      ? { ...command.failed, rejections: command.rejections }
+      ? { ...command.failed }
       : undefined
   const usageLimit = settlesTurn
     ? usageLimits.result(
@@ -141,7 +142,8 @@ export function journalClaudeResult(
         observedAt,
         !command && failure !== null,
         usageEvidence,
-        compactionFailure
+        compactionFailure,
+        turn.usageLimitAttempt
       )
     : null
   // A sign-in or model notice from the hidden reply outranks quota, as on an ordinary send.
@@ -246,4 +248,21 @@ export function journalClaudeResult(
         : undefined
     )
   }
+}
+
+export function settleClaudeIdle(
+  { turn, sink }: Pick<ClaudeResultJournalContext, 'turn' | 'sink'>,
+  at: number
+): void {
+  const { admitted, refusal } = turn.usageLimitEvidence ?? {}
+  const identity = turn.identity
+  if (
+    !turn.command &&
+    identity &&
+    refusal &&
+    !structuralValuesEqualIgnoringUndefined(admitted, refusal.failure.usageLimit ?? {})
+  ) {
+    writeClaudeTerminalFailure(sink, identity, refusal)
+  }
+  turn.settle({ state: 'completed', completedAt: at })
 }

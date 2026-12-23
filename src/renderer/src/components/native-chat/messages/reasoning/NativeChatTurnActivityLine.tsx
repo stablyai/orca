@@ -17,12 +17,11 @@ import { NativeChatCompactionRow } from '../notices/NativeChatCompactionRow'
 import { describeNativeChatRetryStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
 import {
   describeNativeChatActiveTurnLabel,
+  formatNativeChatDuration,
   type NativeChatActiveTurnLabel
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import {
-  NativeChatReasoningBody,
-  NativeChatReasoningChevron
-} from './NativeChatReasoningDisclosure'
+import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
+import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
@@ -47,13 +46,10 @@ function retryStatusLabel(
   remainingSeconds: number,
   t: Translate = translate
 ): string {
-  const described = describeNativeChatRetryStatus(retry, remainingSeconds)
-  const params = {
-    ...(described.duration !== undefined ? { duration: described.duration } : {}),
-    ...(described.attempt !== undefined ? { attempt: described.attempt } : {}),
-    ...(described.maxAttempts !== undefined ? { maxAttempts: described.maxAttempts } : {})
-  }
-  switch (described.key) {
+  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds, (seconds) =>
+    formatNativeChatDuration(seconds, t)
+  )
+  switch (key) {
     case 'rateLimitedRetryingInAttempts':
       return t(
         'components.native-chat.status.rateLimitedRetryingInAttempts',
@@ -94,6 +90,73 @@ function retryStatusLabel(
       )
     case 'serverBusyRetrying':
       return t('components.native-chat.status.serverBusyRetrying', 'Server busy · retrying')
+    case 'connectionProblemRetryingInAttempts':
+      return t(
+        'components.native-chat.status.connectionProblemRetryingInAttempts',
+        'Connection problem · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'connectionProblemRetryingIn':
+      return t(
+        'components.native-chat.status.connectionProblemRetryingIn',
+        'Connection problem · retrying in {{duration}}',
+        params
+      )
+    case 'connectionProblemRetryingAttempts':
+      return t(
+        'components.native-chat.status.connectionProblemRetryingAttempts',
+        'Connection problem · retrying ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'connectionProblemRetrying':
+      return t(
+        'components.native-chat.status.connectionProblemRetrying',
+        'Connection problem · retrying'
+      )
+    case 'temporaryErrorRetryingInAttempts':
+      return t(
+        'components.native-chat.status.temporaryErrorRetryingInAttempts',
+        'Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorRetryingIn':
+      return t(
+        'components.native-chat.status.temporaryErrorRetryingIn',
+        'Temporary error · retrying in {{duration}}',
+        params
+      )
+    case 'temporaryErrorRetryingAttempts':
+      return t(
+        'components.native-chat.status.temporaryErrorRetryingAttempts',
+        'Temporary error · retrying ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorRetrying':
+      return t('components.native-chat.status.temporaryErrorRetrying', 'Temporary error · retrying')
+    case 'temporaryErrorWithHttpStatusRetryingInAttempts':
+      return t(
+        'components.native-chat.status.temporaryErrorWithHttpStatusRetryingInAttempts',
+        'Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})',
+        params
+      )
+    case 'temporaryErrorWithHttpStatusRetryingIn':
+      return t(
+        'components.native-chat.status.temporaryErrorWithHttpStatusRetryingIn',
+        'Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})',
+        params
+      )
+    case 'temporaryErrorWithHttpStatusRetryingAttempts':
+      return t(
+        'components.native-chat.status.temporaryErrorWithHttpStatusRetryingAttempts',
+        'Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})',
+        params
+      )
+    case 'temporaryErrorWithHttpStatusRetrying':
+      return t(
+        'components.native-chat.status.temporaryErrorWithHttpStatusRetrying',
+        'Temporary error · retrying (HTTP {{httpStatus}})',
+        params
+      )
   }
 }
 
@@ -153,7 +216,7 @@ export function NativeChatTurnActivityLine({
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
       {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
       <div
-        className="group/reasoning relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
+        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}
         aria-live="polite"
@@ -186,7 +249,7 @@ export function NativeChatTurnActivityLine({
         )}
         {reasoning ? (
           <>
-            <NativeChatReasoningChevron />
+            <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
             <CollapsibleTrigger asChild>
               <button
                 type="button"
