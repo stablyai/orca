@@ -285,7 +285,7 @@ it('ends failed, not signedIn, when the account it signed in is not saved', asyn
   })
 })
 
-it('answers a sign-in still saving its account as verifying, however long the save takes', async () => {
+it('answers a sign-in still saving its account as verifying, however long the save takes, then its end at a newer revision', async () => {
   await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
   vi.useFakeTimers()
   try {
@@ -319,6 +319,8 @@ it('answers a sign-in still saving its account as verifying, however long the sa
     saved.resolve()
     const done = await waitAntigravityChatSignIn(owner, flowId, answer.revision)
     expect(done.flow?.phase).toBe('signedIn')
+    // Clients drop an answer whose revision they already hold.
+    expect(done.revision).toBeGreaterThan(answer.revision)
   } finally {
     vi.useRealTimers()
   }
