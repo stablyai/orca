@@ -220,7 +220,7 @@ it('skips future retryAtMs inactive Codex accounts even with force=true and resu
   }
 })
 
-it('makes a forced Codex request wait for the saved-account fetch already running', async () => {
+it('joins the running saved Codex read for both manual and ordinary requests', async () => {
   const service = new RateLimitService()
   service.setProviderUsagePolicyResolver(() => 'enabled')
   vi.mocked(fetchCodexRateLimits).mockReset()
@@ -244,8 +244,10 @@ it('makes a forced Codex request wait for the saved-account fetch already runnin
     const open = service.fetchInactiveCodexAccountsOnOpen()
     await started.promise
     const forced = service.fetchInactiveCodexAccountsOnOpen(true)
+    const ordinary = service.fetchInactiveCodexAccountsOnOpen()
     const settledEarly = await Promise.race([
       forced.then(() => true),
+      ordinary.then(() => true),
       new Promise<boolean>((resolve) => setImmediate(() => resolve(false)))
     ])
     expect(settledEarly).toBe(false)
@@ -257,7 +259,7 @@ it('makes a forced Codex request wait for the saved-account fetch already runnin
       error: null,
       status: 'ok'
     })
-    await forced
+    await Promise.all([forced, ordinary])
     expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
       { accountId: 'team', rateLimits: { session: { usedPercent: 12 } } }
     ])
