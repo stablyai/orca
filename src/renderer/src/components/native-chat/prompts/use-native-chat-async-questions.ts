@@ -2,9 +2,11 @@ import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-p
 import {
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore
 } from 'react'
 import {
@@ -16,6 +18,10 @@ import {
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '../../../../../shared/native-chat/input/native-chat-ask'
+import {
+  takeNewAsyncQuestions,
+  type SeenAsyncQuestions
+} from '../../../../../shared/native-chat/input/questions/native-chat-new-async-questions'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { nativeChatPromptDismissals as dismissals } from './native-chat-prompt-dismissals'
 import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
@@ -23,6 +29,7 @@ import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-a
 import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { heldSteerQueuedCards } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 
+const NO_ANNOUNCEMENT = { id: 0, text: '' }
 const NO_HELD_STEERS: ReturnType<typeof heldSteerQueuedCards> = []
 
 // Skips a released view left behind, by tab, so closing the tab sweeps them; a rewind leaves old scopes, so few are kept.
@@ -100,6 +107,8 @@ export function useNativeChatAsyncQuestions({
   // Asks are tool calls and answers are sends, so a streamed reply's text revision keeps the scan.
   const structure = projectionBesideStreamedText(messages)
   const scan = useMemo(() => (settled ? scanPendingAsks(structure) : null), [structure, settled])
+  const seen = useRef<SeenAsyncQuestions | null>(null)
+  const [announcement, setAnnouncement] = useState(NO_ANNOUNCEMENT)
   // A steer the host still holds stands for its queue card: it holds the questions it quotes, one
   // shown from the host's waiting state included, and its answer stays queued until handed off.
   const heldSteers = useMemo(() => {
@@ -131,6 +140,12 @@ export function useNativeChatAsyncQuestions({
     () => aggregateAsyncQuestions(contributors, sourceScope, hidden, answerTexts),
     [contributors, sourceScope, hidden, answerTexts]
   )
+  useEffect(() => {
+    const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors) : ''
+    if (text || (scan && !prompt)) {
+      setAnnouncement((current) => (text ? { id: current.id + 1, text } : NO_ANNOUNCEMENT))
+    }
+  }, [scan, sourceKey, prompt])
   const save = skip?.save
   const dismiss = useCallback(() => {
     if (active.current !== owner) {
@@ -146,6 +161,7 @@ export function useNativeChatAsyncQuestions({
   }, [owner, scopeKey, prompt, contributors, sourceScope, save])
   return {
     prompt,
+    announcement,
     answerPending: scan?.answerPending === true,
     heldSteers,
     blocking: scan?.blocking ?? null,

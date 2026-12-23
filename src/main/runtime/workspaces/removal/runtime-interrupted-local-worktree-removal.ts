@@ -62,21 +62,19 @@ export function interruptedLocalWorktreeRemovalJob(
   host: InterruptedWorktreeRemovalHost,
   mode: 'startup' | 'retry' = 'retry'
 ): BackgroundWorktreeRemovalJob {
-  const resolveRemovedPushTarget = () =>
-    resolveWorktreeRemovalMetadata(
-      host.store,
-      record.repoId,
-      record.worktreeId,
-      LOCAL_EXECUTION_HOST_ID
-    )?.pushTarget
   return {
     run: async (stopSignal) => {
-      const removedPushTarget = resolveRemovedPushTarget()
+      const removedMeta = resolveWorktreeRemovalMetadata(
+        host.store,
+        record.repoId,
+        record.worktreeId,
+        LOCAL_EXECUTION_HOST_ID
+      )
       const { result, notifyRemoved } = await finishInterruptedLocalWorktreeRemoval({
         record,
         store: host.store,
         stopSignal,
-        removedPushTarget,
+        removedMeta,
         acquireWatcherRemoval: (path) => {
           // Take the gate in the same tick as the loading fence so no spawn can enter between them.
           releaseStartupRemovalFence(record.worktreeId)
@@ -94,7 +92,7 @@ export function interruptedLocalWorktreeRemovalJob(
             undefined,
             result,
             fallbackHead,
-            removedPushTarget
+            removedMeta?.pushTarget
           )
           await host.purge(record)
         }
@@ -110,10 +108,11 @@ export function interruptedLocalWorktreeRemovalJob(
 
 type InterruptedLocalWorktreeRemovalArgs = Pick<
   RuntimeLocalWorktreeRemovalFinishArgs,
-  'removedPushTarget' | 'closeWatchers' | 'preserveBranchHead' | 'finishRemoval'
+  'closeWatchers' | 'preserveBranchHead' | 'finishRemoval'
 > & {
   store: RuntimeStore
   record: WorktreeRemovalRecord
+  removedMeta: ReturnType<typeof resolveWorktreeRemovalMetadata>
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
@@ -146,7 +145,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   const localOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
     store,
-    removedPushTarget: args.removedPushTarget,
+    removedPushTarget: args.removedMeta?.pushTarget,
     closeWatchers: args.closeWatchers,
     preserveBranchHead: args.preserveBranchHead,
     finishRemoval: args.finishRemoval,
@@ -155,7 +154,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     force: record.force,
     backgroundBranchProof,
     deleteBranch: record.deleteBranch,
-    target: { id: record.worktreeId }
+    target: { id: record.worktreeId, instanceId: args.removedMeta?.instanceId }
   }
   const branch = record.branch ? { name: record.branch, head: record.head } : null
   const branchCleanupOptions = {

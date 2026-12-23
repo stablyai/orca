@@ -31,6 +31,7 @@ export type MobileTerminalSessionTab = Partial<
   title: string
   parentTabId?: string
   leafId?: string
+  parentLayout?: { activeLeafId: string | null }
   status?: 'pending-handle' | 'ready'
   terminal: string | null
   agentStatus?: AgentStatusEntry | null
@@ -150,6 +151,7 @@ function mobileSessionTabEqual(
         b.type === 'terminal' &&
         a.parentTabId === b.parentTabId &&
         a.leafId === b.leafId &&
+        a.parentLayout?.activeLeafId === b.parentLayout?.activeLeafId &&
         a.status === b.status &&
         a.terminal === b.terminal &&
         a.launchDraft === b.launchDraft &&

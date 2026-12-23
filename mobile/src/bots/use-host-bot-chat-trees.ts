@@ -47,7 +47,7 @@ export function useHostBotChatListInputs(args: {
 }
 
 /** The chats of each bot opened on this phone, which it lists; a paused bot's while the Paused section is open.
- *  The paired host's bots re-read on a botsChanged that names them, a reconnect and the foreground;
+ *  The paired host's bots re-read on relevant bot changes, read marks, reconnect and foreground;
  *  another server's, with each read of its listing (it sends the phone no notices). */
 export function useHostBotChatTrees(args: {
   client: RpcClient | null
@@ -117,7 +117,7 @@ export function useHostBotChatTrees(args: {
       if (AppState.currentState !== 'active') {
         return
       }
-      if (event.type === 'ready' && 'replayed' in event) {
+      if (event.type === 'agentListChanged' || (event.type === 'ready' && 'replayed' in event)) {
         readPaired(() => true)
       } else if (event.type === 'botsChanged') {
         const scope = readBotChangeScope(event)

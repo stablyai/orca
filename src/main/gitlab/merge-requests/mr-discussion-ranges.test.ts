@@ -17,6 +17,7 @@ it('retains new-side discussion ranges and falls back to single-line positions',
             position: {
               new_path: 'src/app.ts',
               new_line: 7,
+              head_sha: 'earlier',
               line_range: {
                 start: { type: 'new', new_line: 3 },
                 end: { type: 'new', new_line: 7 }
@@ -67,8 +68,11 @@ it('retains new-side discussion ranges and falls back to single-line positions',
     17,
     undefined,
     {},
-    false
+    false,
+    Promise.resolve('current')
   )
+  expect(comments[0]).toMatchObject({ isOutdated: true, startLine: 3, line: 7 })
+  expect(comments[2]).toMatchObject({ side: 'LEFT', line: 9 })
   expect(comments.map(({ id, path, line, startLine }) => ({ id, path, line, startLine }))).toEqual([
     { id: 1, path: 'src/app.ts', line: 7, startLine: 3 },
     { id: 2, path: 'src/app.ts', line: 10, startLine: undefined },

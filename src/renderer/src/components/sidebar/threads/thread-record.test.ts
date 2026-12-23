@@ -1,7 +1,12 @@
 import { rollbackReplacement } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import {
+  closedThread,
+  describe as describeThread,
   pendingLaunchForPane,
   mergeThread,
   migrateThreadKeys,
@@ -107,6 +112,69 @@ it('recovers a completed snapshot without a turn clock only at the same pane tim
   rows.set('other', { ...saved, key: 'other', provider: 'other' })
   expect(providerForSameTurn(rows)(snapshot).key).toBe('provisional')
 })
+
+function describeWorking(paneKey: string, status: Partial<AgentStatusEntry>) {
+  const entry: AgentStatusEntry = {
+    state: 'working',
+    prompt: 'Question',
+    updatedAt: 500,
+    stateStartedAt: 500,
+    paneKey,
+    stateHistory: [],
+    ...status
+  }
+  const worktree = makeWorktree({ id: 'w', repoId: 'r', path: '/w' })
+  const row = describeThread(
+    {
+      ...closedThread(session, worktree, { repos: [] }),
+      paneKey,
+      latestTimestamp: entry.updatedAt,
+      currentAgentEntry: entry,
+      currentAgentState: 'working'
+    },
+    undefined
+  )
+  if (!row) {
+    throw new Error('Expected a thread record')
+  }
+  return row
+}
+
+it.each([
+  ['shell', { workingMode: 'monitoring', stateStartedAt: 500 }],
+  // A row held by an agent child keeps the clock it had while compacting.
+  ['agent', { stateStartedAt: 400 }]
+] as const)(
+  'keeps a Done chat done when compaction ends over a background %s, until a real turn',
+  (_child, held) => {
+    const pane = chatPaneKey('chat')
+    const lead = (state: 'working' | 'done', stateStartedAt: number) => ({
+      mainAgent: { state, stateStartedAt }
+    })
+    const done: SavedThread = {
+      ...describeWorking(pane, { ...lead('working', 100), stateStartedAt: 100, updatedAt: 200 }),
+      done: true,
+      completionAt: 300
+    }
+    const compacting = describeWorking(pane, {
+      ...lead('working', 400),
+      commandOnly: true,
+      stateStartedAt: 400
+    })
+    const compacted = mergeThread(compacting, done, undefined, 450, false)
+    const childHeld = describeWorking(pane, { ...lead('done', 500), ...held })
+    const kept = mergeThread(childHeld, compacted, undefined, 550, false)
+    expect(kept).toMatchObject({ done: true, completionAt: 300, turn: 100 })
+    expect(kept.reopenedAt).toBeUndefined()
+
+    const turn = describeWorking(pane, {
+      ...lead('working', 600),
+      stateStartedAt: 600,
+      updatedAt: 600
+    })
+    expect(mergeThread(turn, kept, undefined, 650, false)).toMatchObject({ done: false, turn: 600 })
+  }
+)
 
 it('transfers an unresolved launch stop only to its original pane and tab lifetime', () => {
   const launch: SavedThread = {

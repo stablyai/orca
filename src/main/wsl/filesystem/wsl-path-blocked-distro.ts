@@ -28,6 +28,8 @@ export type BlockedWslDistro = {
   state: Exclude<WslDistroRunningState, 'running'> | 'offline'
   /** Offline only: a Windows drive seen through the distro. */
   drive?: boolean
+  /** Offline only: a Windows-drive project's workspace inside the distro. */
+  driveProject?: true
 }
 
 async function blockedDistro(
