@@ -1,5 +1,6 @@
 import {
   isFinalAutomationRunStatus,
+  type AutomationDispatchResult,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import type {
@@ -46,6 +47,19 @@ export function observeRunSession(
   }
 }
 
+/** Restates a run's outcome on a terminal-retention write, so the store keeps its status, dispatch
+ *  time and full failure diagnosis (an omitted error clears its code and detail). */
+export function keptRunOutcome(
+  run: AutomationRun
+): Pick<AutomationDispatchResult, 'runId' | 'status' | 'dispatchedAt' | 'error'> {
+  return {
+    runId: run.id,
+    status: run.status,
+    ...(run.dispatchedAt ? { dispatchedAt: run.dispatchedAt } : {}),
+    error: run.error
+  }
+}
+
 export async function recordRunSession(
   service: Pick<AutomationService, 'markDispatchResult'>,
   run: AutomationRun,
@@ -56,18 +70,21 @@ export async function recordRunSession(
   // A run closed before its agent reported a result ends there; its saved output stays.
   const unfinished = closed && !isFinalAutomationRunStatus(run.status)
   await service.markDispatchResult({
-    runId: run.id,
-    status: unfinished ? 'dispatch_failed' : run.status,
-    ...(run.dispatchedAt && !unfinished ? { dispatchedAt: run.dispatchedAt } : {}),
-    ...(unfinished && run.error === null
-      ? automationRunFailure(
-          session.closedReason === 'waiting'
-            ? 'sessionClosedWaiting'
-            : session.closedReason === 'idle'
-              ? 'sessionClosedIdle'
-              : 'sessionClosedBeforeResult'
-        )
-      : { error: run.error }),
+    ...(unfinished
+      ? {
+          runId: run.id,
+          status: 'dispatch_failed' as const,
+          ...(run.error === null
+            ? automationRunFailure(
+                session.closedReason === 'waiting'
+                  ? 'sessionClosedWaiting'
+                  : session.closedReason === 'idle'
+                    ? 'sessionClosedIdle'
+                    : 'sessionClosedBeforeResult'
+              )
+            : { error: run.error })
+        }
+      : keptRunOutcome(run)),
     ...(closed && !keepPane ? { terminalSessionId: null, terminalPaneKey: null } : {}),
     ...(closed ? { terminalPtyId: null } : {}),
     session

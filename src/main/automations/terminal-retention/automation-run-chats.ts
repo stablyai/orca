@@ -86,6 +86,8 @@ const runOwnSends = new Map<string, number>()
 // The latest turn each idle chat showed; a later turn without an end time is idle from first seen.
 const idleTurns = new Map<string, { itemId: string; at: number | null }>()
 const processStartedAt = Date.now() - process.uptime() * 1000
+// A kept chat stays open without a tab until its background write lands; null: it failed, retry.
+const backgroundKeeps = new Map<string, Promise<void> | null>()
 
 function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
   const count = getStructuredAgentSessionHost()?.deps.store.admittedSendCount(sessionId) ?? 0
@@ -116,6 +118,7 @@ function idleSince(
 function forgetRunChat(sessionId: string): void {
   runOwnSends.delete(sessionId)
   idleTurns.delete(sessionId)
+  backgroundKeeps.delete(sessionId)
 }
 
 /** Working, waiting on a prompt for you, or idle; a message a person sent makes it theirs. */
@@ -152,10 +155,17 @@ export function runChatViewedNow(run: RunChat): boolean {
 /** False once its tab is closed; without a host or records Orca can't tell, so it stays tracked. */
 export function runChatOpen(run: RunChat): boolean {
   const records = readAgentSessionRecordStore()
-  if (!getStructuredAgentSessionHost() || !records) {
+  const host = getStructuredAgentSessionHost()
+  if (!host || !records) {
     return true
   }
   const live = liveSession(run.chatSessionId)
+  if (backgroundKeeps.has(live)) {
+    if (backgroundKeeps.get(live) === null) {
+      void keepInBackground(host, live)
+    }
+    return true
+  }
   if (sessionTabClosedCheck(records)(live)) {
     forgetRunChat(live)
     return false
@@ -171,10 +181,11 @@ function tabGone(sessionId: string): boolean {
 /** A person reached the chat after its tab went, so its agent runs on: it stays open without a tab. */
 async function keepInBackground(host: StructuredAgentSessionHost, sessionId: string) {
   if (!tabGone(sessionId)) {
+    backgroundKeeps.delete(sessionId)
     return
   }
   const reopened = new Error('Chat tab reopened')
-  await host
+  const write = host
     .setSessionTabVisibility(sessionId, false, undefined, {
       background: true,
       check: () => {
@@ -183,11 +194,20 @@ async function keepInBackground(host: StructuredAgentSessionHost, sessionId: str
         }
       }
     })
-    .catch((error: unknown) => {
-      if (error !== reopened) {
+    .then(
+      () => void backgroundKeeps.delete(sessionId),
+      (error: unknown) => {
+        if (error === reopened) {
+          backgroundKeeps.delete(sessionId)
+          return
+        }
+        // The next sweep retries it.
+        backgroundKeeps.set(sessionId, null)
         console.warn('[automations] could not keep a run chat open in the background:', error)
       }
-    })
+    )
+  backgroundKeeps.set(sessionId, write)
+  await write
 }
 
 /** Plain automation run chats, closed as their tab's close button closes them. */

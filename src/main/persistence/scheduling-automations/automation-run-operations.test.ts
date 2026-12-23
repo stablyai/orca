@@ -18,8 +18,10 @@ import {
 import {
   createAutomationRun,
   snapshotAutomationRunWorkspaceDisplayName,
+  updateAutomationRun,
   type AutomationRunOperations
 } from './automation-run-operations'
+import { keptRunOutcome } from '../../automations/terminal-retention/runtime-run-session-state'
 
 const slot = Date.parse('2026-11-30T09:30:00Z')
 
@@ -88,6 +90,51 @@ it('keeps a scheduled run distinct from a Run Now row at the same timestamp', ()
   expect(scheduled.id).not.toBe(manual.id)
   expect(scheduled.trigger).toBe('scheduled')
   expect(createAutomationRun(operations, automation, slot, 'scheduled').id).toBe(scheduled.id)
+})
+
+it('keeps a failed run outcome and last run time across terminal retention writes', () => {
+  const state = getDefaultPersistedState('/home/test')
+  const failed = makeLegacyRun({
+    id: 'run-failed',
+    automationId: automation.id,
+    status: 'dispatch_failed',
+    error: 'Provider rejected the request',
+    errorCode: 'providerRejected',
+    providerDetail: 'quota exceeded',
+    terminalPaneKey: 'tab-1:leaf-1',
+    terminalPtyId: 'pty-1'
+  })
+  state.automations = [{ ...automation, lastRunAt: slot }]
+  state.automationRuns = [failed]
+  const operations: AutomationRunOperations = {
+    state,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+  const snapshot = {
+    format: 'plain_text' as const,
+    content: '$ ',
+    capturedAt: slot,
+    truncated: false
+  }
+
+  updateAutomationRun(operations, { ...keptRunOutcome(failed), outputSnapshot: snapshot })
+  const closed = updateAutomationRun(operations, {
+    ...keptRunOutcome(state.automationRuns[0]!),
+    terminalPaneKey: null,
+    terminalPtyId: null,
+    session: { phase: 'closed', since: slot + 1 }
+  })
+
+  expect(closed).toMatchObject({
+    status: 'dispatch_failed',
+    error: 'Provider rejected the request',
+    errorCode: 'providerRejected',
+    providerDetail: 'quota exceeded',
+    outputSnapshot: snapshot
+  })
+  expect(state.automations[0]!.lastRunAt).toBe(slot)
 })
 
 it('uses automation host evidence before twin fallback when snapshotting legacy hostless runs', () => {

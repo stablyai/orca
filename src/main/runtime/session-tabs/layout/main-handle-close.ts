@@ -15,7 +15,10 @@ export type MainHandleCloseHost = {
   livePty: () => { ptyId: string; worktreeId: string } | null
   /** The handle's pane in the runtime graph; throws as a stale handle does. */
   liveLeaf: () => { worktreeId: string; tabId: string; leafId: string; ptyId: string | null }
-  applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
+  applyLayoutCommand: (
+    command: WindowLayoutCommand,
+    run?: { admit: () => boolean }
+  ) => Promise<LayoutApplyReply>
   /** The tab's dormant SSH relay session, which a tab close also ends. */
   remoteSessionIdOf: (worktreeId: string, tabId: string) => string | undefined
   stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
@@ -31,7 +34,8 @@ export type MainHandleCloseHost = {
 export async function closeMainOwnedPaneByHandle(
   host: MainHandleCloseHost,
   handle: string,
-  wholeTab: boolean
+  wholeTab: boolean,
+  stillWanted?: () => boolean
 ): Promise<RuntimeTerminalClose | null> {
   const surfaces = startedMainTerminalSurfaces(host.runtime)
   if (!surfaces) {
@@ -64,7 +68,8 @@ export async function closeMainOwnedPaneByHandle(
           wholeTab,
           addressedPtyId: target.ptyId,
           stopEnded: true,
-          recordClose: 'user'
+          recordClose: 'user',
+          ...(stillWanted ? { stillWanted } : {})
         }
       )
     : null
@@ -78,6 +83,15 @@ export async function closeMainOwnedPaneByHandle(
   // A pane a concurrent close already took is a stale handle.
   if (close.outcome === 'gone') {
     throw new Error('terminal_handle_stale')
+  }
+  if (close.outcome === 'kept') {
+    return {
+      handle,
+      tabId: pane.tabId,
+      ptyKilled: false,
+      ptyStopVerdict: 'live',
+      ptyStopReason: 'close_no_longer_wanted'
+    }
   }
   return wholeTab
     ? { handle, tabId: pane.tabId, closeMode: 'tab', ptyKilled: false }

@@ -13,7 +13,10 @@ const NO_STOP: ExplicitCloseStop = { stopped: false }
 export type MainLayoutCloseHost = {
   /** Every pane of a tab main owns, in pane order. */
   panesOfTab: (tabId: string) => { leafId: string; ptyId: string | null }[]
-  applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
+  applyLayoutCommand: (
+    command: WindowLayoutCommand,
+    run?: { admit: () => boolean }
+  ) => Promise<LayoutApplyReply>
   stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
   /** The tab's saved remote session id, which a relay may still run with no pane bound to it. */
   remoteSessionIdOf: (tabId: string) => string | undefined
@@ -33,11 +36,13 @@ export type MainLayoutCloseTarget = {
   stopEnded: boolean
   /** 'user' keeps the tab for reopen; a lifecycle close (its terminal ended) does not. */
   recordClose: RuntimeSessionTabCloseReason
+  /** Asked at the layout commit; false keeps the pane and its terminal ('kept'). */
+  stillWanted?: () => boolean
 }
 
 export type MainLayoutClose = {
   /** 'gone': a concurrent close already took the tab or pane, so this one changed nothing. */
-  outcome: 'closed' | 'gone'
+  outcome: 'closed' | 'gone' | 'kept'
   closesTab: boolean
   /** How the addressed terminal's stop ended; NO_STOP with no addressed terminal. */
   addressedStop: ExplicitCloseStop
@@ -60,6 +65,14 @@ export async function closeInMainLayout(
     return null
   }
   const closesTab = target.wholeTab || panes.length <= 1
+  const { stillWanted } = target
+  let kept = false
+  const admit =
+    stillWanted &&
+    ((): boolean => {
+      kept = !stillWanted()
+      return !kept
+    })
   const reply = await host.applyLayoutCommand(
     closesTab
       ? {
@@ -75,8 +88,12 @@ export async function closeInMainLayout(
           workspace: target.worktreeId,
           tabId: target.tabId,
           leafId: target.leafId
-        }
+        },
+    admit ? { admit } : undefined
   )
+  if (kept) {
+    return { outcome: 'kept', closesTab, addressedStop: NO_STOP }
+  }
   if (!reply.ok) {
     if (reply.code === 'tab_not_found' || reply.code === 'pane_not_found') {
       return { outcome: 'gone', closesTab, addressedStop: NO_STOP }

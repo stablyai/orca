@@ -51,11 +51,16 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
       subtitleLines={1}
       value={time}
       navigates
-      accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
-        title: run.title,
-        status,
-        date: time
-      })}
+      accessibilityLabel={[
+        t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
+          title: run.title,
+          status,
+          date: time
+        }),
+        session
+      ]
+        .filter(Boolean)
+        .join(', ')}
       onPress={() => props.onSelect(run)}
     />
   )

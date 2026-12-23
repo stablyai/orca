@@ -15,7 +15,10 @@ import { closePairedHostLeafFirst } from './paired-host-terminal-close'
 
 export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRuntimeWithExplicitCloseTabPtyStops {
   protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
-  abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+  abstract applyLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: { admit: () => boolean }
+  ): Promise<LayoutApplyReply>
   protected abstract refreshPtyWorktreeRecordsFromController(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId?: string | null,
@@ -63,7 +66,8 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
       remoteSessionIdOf: (worktreeId: string, tabId: string) =>
         this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
-      applyLayoutCommand: (command: WindowLayoutCommand) => this.applyLayoutCommand(command),
+      applyLayoutCommand: (command: WindowLayoutCommand, run?: { admit: () => boolean }) =>
+        this.applyLayoutCommand(command, run),
       stop: (ptyIds: string[], addressed: string) =>
         this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
       describe: (
@@ -72,11 +76,16 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     }
   }
 
-  async closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
+  /** `stillWanted`: asked at a main-owned pane's layout commit; false keeps the pane running. */
+  async closeTerminal(
+    handle: string,
+    options: { stillWanted?: () => boolean } = {}
+  ): Promise<RuntimeTerminalClose> {
     const mainClose = await closeMainOwnedPaneByHandle(
       this.mainHandleCloseHost(handle),
       handle,
-      false
+      false,
+      options.stillWanted
     )
     if (mainClose) {
       this.claudeAgentTeams.removeTeamForLeaderHandle(handle)

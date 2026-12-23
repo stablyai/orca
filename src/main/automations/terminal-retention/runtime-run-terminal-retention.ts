@@ -8,7 +8,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
 import { createRunTerminalRetention, type RunTerminalRetention } from './run-terminal-retention'
 import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-session'
-import { observeRunSession, recordRunSession } from './runtime-run-session-state'
+import { keptRunOutcome, observeRunSession, recordRunSession } from './runtime-run-session-state'
 import { readTerminalSnapshot } from '../observation/runtime-terminal-run-observer'
 import { automationRunChats, isChatRun, type RunChatSessions } from './automation-run-chats'
 
@@ -36,9 +36,10 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
 async function closeRunPane(
   runtime: OrcaRuntimeService,
   handle: string,
-  finished = true
+  finished = true,
+  stillWanted?: () => boolean
 ): Promise<boolean | 'pending'> {
-  const close = await runtime.closeTerminal(handle)
+  const close = await runtime.closeTerminal(handle, stillWanted ? { stillWanted } : {})
   if (close.ptyStopVerdict === undefined) {
     return true
   }
@@ -92,7 +93,7 @@ export function createRuntimeRunTerminalRetention(
       return false
     }
     // Preserve tab and pane keys for resuming the slept agent.
-    await service.markDispatchResult({ runId: run.id, status: run.status, terminalPtyId: null })
+    await service.markDispatchResult({ ...keptRunOutcome(run), terminalPtyId: null })
     return true
   }
   return createRunTerminalRetention({
@@ -147,12 +148,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       if (outputSnapshot) {
-        await service.markDispatchResult({
-          runId: run.id,
-          status: run.status,
-          ...(run.dispatchedAt ? { dispatchedAt: run.dispatchedAt } : {}),
-          outputSnapshot
-        })
+        await service.markDispatchResult({ ...keptRunOutcome(run), outputSnapshot })
         if (!unchanged()) {
           return false
         }
@@ -163,7 +159,12 @@ export function createRuntimeRunTerminalRetention(
         return (await sleepRunPty(run, unchanged)) && 'slept'
       }
       // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
-      const closed = await closeRunPane(runtime, handle, isFinalAutomationRunStatus(run.status))
+      const closed = await closeRunPane(
+        runtime,
+        handle,
+        isFinalAutomationRunStatus(run.status),
+        unchanged
+      )
       return closed === true ? 'closed' : closed
     },
     recordRunSession: (run, session, closed, keepPane) =>

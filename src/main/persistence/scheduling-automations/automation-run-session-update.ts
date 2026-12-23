@@ -1,24 +1,22 @@
 import { isDeepStrictEqual } from 'node:util'
-import {
-  isFinalAutomationRunStatus,
-  type AutomationRun
-} from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 
-function withoutSession(run: AutomationRun): AutomationRun {
+function withoutRetention(run: AutomationRun): AutomationRun {
   return {
     ...run,
     session: undefined,
     terminalSessionId: null,
     terminalPaneKey: null,
-    terminalPtyId: null
+    terminalPtyId: null,
+    outputSnapshot: null
   }
 }
 
-/** A finished run's session timer moving on, or its closed terminal's references clearing, is not
- *  a run: the automation's last run time stays. */
+/** A run's session timer moving on, its closing screen saved, or its terminal's references clearing
+ *  is not a run: the automation's last run time stays. */
 export function isSessionOnlyRunUpdate(previous: AutomationRun, updated: AutomationRun): boolean {
   return (
-    isFinalAutomationRunStatus(previous.status) &&
-    isDeepStrictEqual(withoutSession(previous), withoutSession(updated))
+    previous.status === updated.status &&
+    isDeepStrictEqual(withoutRetention(previous), withoutRetention(updated))
   )
 }
