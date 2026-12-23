@@ -1139,6 +1139,10 @@
         "stoppedBySignal": "Stopped by {{signal}}.",
         "timedOut": "Timed out."
       }
+    },
+    "preview": {
+      "exitFullscreen": "Exit fullscreen",
+      "fullscreen": "Fullscreen"
     }
   },
   "githubChecks": {

@@ -17,4 +17,6 @@ export type HtmlDocPreviewProps = {
   convertedFrom?: BrowserPageConversionOrigin | null
   /** Set when Back returned across a conversion to this page; Forward re-crosses it. */
   convertedTo?: BrowserPageConversionOrigin | null
+  isFullscreen?: boolean
+  onToggleFullscreen?: () => void
 }

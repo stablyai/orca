@@ -9,6 +9,8 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from './toolbar/browser-chrome-toolbar'
+import { PreviewFullscreenButton } from '@/components/editor/panel/PreviewFullscreenButton'
+import { usePreviewFullscreen } from '@/components/editor/panel/use-preview-fullscreen'
 import { BrowserPasswordSaveButton } from '../passwords/BrowserPasswordSaveButton'
 import { BrowserReloadControl } from './toolbar/browser-reload-control'
 import { BrowserToolbarMenu } from './toolbar/BrowserToolbarMenu'
@@ -149,6 +151,13 @@ export function BrowserPageToolbar({
       isActive && state.activeTabType === 'browser' && state.activeBrowserTabId === workspaceId
   )
   useBrowserExtensionsTour(extensionDiscoveryTarget, extensionToolbar !== null)
+  // Local HTML and file previews open as file: URLs in BrowserPagePane.
+  const isLocalDocumentPreview = currentBrowserUrl.startsWith('file:')
+  const { isFullscreen, toggleFullscreen } = usePreviewFullscreen({
+    surfaceId: `doc-preview:${browserPageId}`,
+    enabled: isLocalDocumentPreview,
+    isVisible: isActive
+  })
 
   return (
     <BrowserChromeToolbar
@@ -260,6 +269,15 @@ export function BrowserPageToolbar({
         canShowDiscoveryHint: isActive
       }}
       notes={notes}
+      fullscreenControl={
+        isLocalDocumentPreview || isFullscreen ? (
+          <PreviewFullscreenButton
+            isFullscreen={isFullscreen}
+            onToggle={toggleFullscreen}
+            dataTestAttr="doc-preview"
+          />
+        ) : null
+      }
       overflowMenu={(overflow) => (
         <BrowserToolbarMenu
           extensionDiscoveryTarget={extensionDiscoveryTarget}

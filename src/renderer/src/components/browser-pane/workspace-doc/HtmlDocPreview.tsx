@@ -59,7 +59,9 @@ export function HtmlDocPreview({
   runtimeEnvironmentId = null,
   externalSshTargetId = null,
   convertedFrom = null,
-  convertedTo = null
+  convertedTo = null,
+  isFullscreen = false,
+  onToggleFullscreen
 }: HtmlDocPreviewProps): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -321,6 +323,11 @@ export function HtmlDocPreview({
   const notices = docPreviewNotices(isUnavailable, downloadBlocked, assetFailures, t)
   const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
 
+  const handleCopyPath = (): void => {
+    const owner = getOpenFileRevealOwner(useAppStore.getState(), previewDocument)
+    void copyPathText(formatClipboardFilePath(identity.absolutePath, owner))
+  }
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-editor-surface"
@@ -334,14 +341,7 @@ export function HtmlDocPreview({
         history={historyWithConversionCrossings}
         onReload={handleReload}
         onHardReload={handleHardReload}
-        onCopyPath={() =>
-          void copyPathText(
-            formatClipboardFilePath(
-              identity.absolutePath,
-              getOpenFileRevealOwner(useAppStore.getState(), previewDocument)
-            )
-          )
-        }
+        onCopyPath={handleCopyPath}
         onCopyRelativePath={() => void copyPathText(relativePath)}
         onOpenSource={handleOpenSource}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
@@ -351,6 +351,8 @@ export function HtmlDocPreview({
         // Nothing has painted yet on a loading or failed preview, so there is nothing to draw on.
         markupDisabled={isUnavailable || state !== 'ready' || guestTools.grab.state !== 'idle'}
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={onToggleFullscreen}
       />
       {notices.map((notice) => (
         <div

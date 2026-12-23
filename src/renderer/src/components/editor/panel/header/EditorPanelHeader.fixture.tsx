@@ -37,13 +37,22 @@ const store = {
   activeFileId: file.id
 }
 
-function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
+function Header({
+  dirty = false,
+  isFullscreen = false
+}: {
+  dirty?: boolean
+  isFullscreen?: boolean
+}): React.JSX.Element {
   const shown = dirty ? { ...file, isDirty: true } : file
   return (
-    <div className="bg-editor-surface">
+    <div className="bg-editor-surface" data-preview-fullscreen={isFullscreen ? 'true' : undefined}>
       <EditorPanelHeader
         activeFile={shown}
         copiedPathVisible={false}
+        canToggleFullscreen
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => {}}
         isSingleDiff={false}
         isDiffSurface={false}
         isMarkdown
@@ -172,4 +181,51 @@ export const conflict = defineFixture({
   setup: resetReloadState,
   store: { ...store, openFiles: [{ ...file, isDirty: true, externalMutation: 'changed' }] },
   render: () => <Header dirty />
+})
+
+/** Fullscreen preview header showing the Minimize2 exit control. */
+export const fullscreenHeader = defineFixture({
+  width: 900,
+  setup: resetReloadState,
+  store,
+  render: () => (
+    <div className="bg-editor-surface">
+      <EditorPanelHeader
+        activeFile={file}
+        copiedPathVisible={false}
+        canToggleFullscreen
+        isFullscreen
+        onToggleFullscreen={() => {}}
+        isSingleDiff={false}
+        isDiffSurface={false}
+        isMarkdown
+        isCsv={false}
+        isNotebook={false}
+        hasEditorToggle
+        availableEditorToggleModes={['source', 'rich', 'changes']}
+        effectiveToggleValue="rich"
+        canOpenPreview={false}
+        canShowMarkdownPreview
+        canShowMarkdownTableOfContents
+        isMarkdownTableOfContentsDisabled={false}
+        shouldShowMarkdownExportAction
+        canExportMarkdownToPdf
+        showMarkdownTableOfContents={false}
+        canShowMarkdownFrontmatterToggle={false}
+        markdownFrontmatterVisible={false}
+        sideBySide={false}
+        openFileState={{ canOpen: true }}
+        onCopyPath={() => {}}
+        onOpenDiffTargetFile={() => {}}
+        onOpenPreview={() => {}}
+        onOpenMarkdownPreview={() => {}}
+        onToggleSideBySide={() => {}}
+        onEditorToggleChange={() => {}}
+        onToggleMarkdownTableOfContents={() => {}}
+        onToggleMarkdownFrontmatter={() => {}}
+        onExportMarkdownToPdf={() => {}}
+        onReloadFromDisk={() => {}}
+      />
+    </div>
+  )
 })

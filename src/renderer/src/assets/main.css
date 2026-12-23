@@ -3049,6 +3049,61 @@ html.native-shell body > .status-bar-change-notice-card {
   flex-shrink: 0;
 }
 
+/* In-window fullscreen preview: promote the live document surface to fill the app window without remounting. */
+[data-preview-fullscreen='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: var(--editor-surface);
+  -webkit-app-region: no-drag;
+  /* Widen the centered Markdown reading column so wide tables and plans use the expanded viewport. */
+  --markdown-reading-measure-em: 78;
+}
+
+/* Electron drag hit-testing follows DOM order and ignores z-index; suspend underlying drag regions
+   while a preview is fullscreen so header controls stay clickable across the entire top bar. */
+:root[data-preview-fullscreen-active]
+  :is(
+    .titlebar,
+    .titlebar-left,
+    .right-sidebar-header-drag,
+    [data-terminal-focus-release-surface='true'],
+    [data-teammate-viewing-row]
+  ) {
+  -webkit-app-region: no-drag;
+}
+
+/* Lift stacking-context ancestors so the fullscreen surface paints above sidebars, split panes,
+   and retained overlays while staying below dialogs (z-50), popovers (z-60), menus (z-70),
+   tooltips (z-90), and window controls (z-9999). */
+:is(
+  [data-tab-group-body-id],
+  [data-retained-pane-host],
+  [data-workspace-doc-pane],
+  [data-browser-overlay-tab-id],
+  [data-floating-terminal-panel]
+):has([data-preview-fullscreen='true']) {
+  isolation: auto;
+  z-index: 48;
+}
+
+/* Clear macOS traffic lights and Windows/Linux window controls when a fullscreen header spans the window. */
+[data-preview-fullscreen='true'] > .editor-header {
+  min-height: max(var(--app-header-height), var(--window-controls-height, 0px));
+  padding-left: calc(
+    max(var(--mac-traffic-lights-width, 0px), var(--window-controls-leading-width, 0px)) + 14px
+  );
+  padding-right: calc(var(--window-controls-width, 0px) + 14px);
+}
+
+[data-preview-fullscreen='true'] [data-browser-chrome-toolbar] {
+  min-height: max(var(--app-header-height), var(--window-controls-height, 0px));
+  padding-left: calc(
+    max(var(--mac-traffic-lights-width, 0px), var(--window-controls-leading-width, 0px)) + 8px
+  );
+  padding-right: calc(var(--window-controls-width, 0px) + 8px);
+}
+
 .editor-header-text {
   min-width: 0;
   flex: 1;

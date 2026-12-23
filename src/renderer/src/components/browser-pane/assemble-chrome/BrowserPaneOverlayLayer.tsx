@@ -27,6 +27,7 @@ import { ClientHostedBrowserHostRowPane } from './client-hosted/client-hosted-br
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
 import { BrowserExtensionSidePanelDock } from '../extension-side-panel/BrowserExtensionSidePanelDock'
+import { useIsPreviewFullscreenSurface } from '@/components/editor/panel/use-preview-fullscreen'
 import { appStoreActions } from '@/store/actions'
 
 // Why: Electron <webview> destroys its guest on DOM reparent, so BrowserPanes render at worktree level and moving a tab between groups only swaps the overlay's CSS position-anchor.
@@ -90,31 +91,46 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
   const needsGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   const isMountAdmitted = useAnyBrowserPageMountAdmission(browserPageIds)
   const isPaintable = isActive || needsGuestPaint || isMountAdmitted
+  const activePageId = browserTab.activePageId ?? browserTab.id
+  const isPreviewFullscreen = useIsPreviewFullscreenSurface(
+    isActive ? `doc-preview:${activePageId}` : null
+  )
   // Anchor changes move tabs without reparenting guests; unassigned orphans stay hidden.
   const style: React.CSSProperties = useMemo(
     () =>
-      anchorName
+      isPreviewFullscreen
         ? {
-            position: 'absolute',
-            positionAnchor: anchorName,
-            top: `anchor(${anchorName} top)`,
-            left: `anchor(${anchorName} left)`,
-            width: `anchor-size(${anchorName} width)`,
-            height: `anchor-size(${anchorName} height)`,
-            display: isPaintable ? 'flex' : 'none',
-            pointerEvents: isActive ? 'auto' : 'none',
-            opacity: isActive ? 1 : 0
+            position: 'fixed',
+            inset: 0,
+            width: '100vw',
+            height: '100vh',
+            zIndex: 48,
+            display: 'flex',
+            pointerEvents: 'auto',
+            opacity: 1
           }
-        : {
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: 0,
-            height: 0,
-            display: 'none',
-            pointerEvents: 'none'
-          },
-    [anchorName, isActive, isPaintable]
+        : anchorName
+          ? {
+              position: 'absolute',
+              positionAnchor: anchorName,
+              top: `anchor(${anchorName} top)`,
+              left: `anchor(${anchorName} left)`,
+              width: `anchor-size(${anchorName} width)`,
+              height: `anchor-size(${anchorName} height)`,
+              display: isPaintable ? 'flex' : 'none',
+              pointerEvents: isActive ? 'auto' : 'none',
+              opacity: isActive ? 1 : 0
+            }
+          : {
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: 0,
+              height: 0,
+              display: 'none',
+              pointerEvents: 'none'
+            },
+    [anchorName, isActive, isPaintable, isPreviewFullscreen]
   )
   // Portaled content still bubbles React focus here, so an inert hidden slot must not claim its group.
   const handleFocus = useCallback(() => {
@@ -129,6 +145,8 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       // Clip without scrolling: a squeezed toolbar must neither cover the divider nor slide when a hidden control takes focus.
       className="relative flex min-h-0 flex-1 flex-col overflow-clip"
       data-browser-overlay-tab-id={browserTab.id}
+      data-preview-fullscreen={isPreviewFullscreen ? 'true' : undefined}
+      data-window-controls-inset={isPreviewFullscreen ? '' : undefined}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}
       inert={!isActive}
