@@ -1,3 +1,4 @@
+import type { FirefoxDiscoveryFs } from './firefox-profile-discovery'
 import { createHash } from 'node:crypto'
 import { join, posix, win32 } from 'node:path'
 
@@ -211,6 +212,22 @@ export function parseFirefoxProfilesIni(
     })
   }
   return profiles
+}
+
+export async function readProfilesIniFromDir(
+  iniDir: string,
+  fsApi: FirefoxDiscoveryFs
+): Promise<FirefoxIniProfile[]> {
+  const iniPath = join(iniDir, 'profiles.ini')
+  const stat = await fsApi.statPath(iniPath)
+  if (!stat || !stat.isFile() || stat.size > BigInt(MAX_PROFILES_INI_BYTES)) {
+    return []
+  }
+  try {
+    return parseFirefoxProfilesIni(await fsApi.readUtf8(iniPath), iniDir)
+  } catch {
+    return []
+  }
 }
 
 export function firefoxProfileFolderKey(

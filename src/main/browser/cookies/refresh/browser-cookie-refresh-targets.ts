@@ -155,7 +155,9 @@ export async function refreshBrowserCookies(
   }
   const result = await source.importInto(partition)
   if (result.ok && forgotten()) {
-    return browserCookieImportFailure('noRefreshSource')
+    return result.summary.importedCookies > 0
+      ? { ...result, profileId: target.profileId }
+      : browserCookieImportFailure('noRefreshSource')
   }
   if (result.ok && (result.summary.refresh?.refreshedSites.length ?? 1) > 0) {
     browserSessionRegistry.updateProfileSource(target.profileId, {

@@ -269,7 +269,7 @@ type DetectedBrowserPickerEntry = {
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
 async function detectedBrowserPickerEntries(): Promise<DetectedBrowserPickerEntry[]> {
-  return (await detectInstalledBrowsers()).map((browser) => ({
+  return (await detectInstalledBrowsers({ checkCaseAliases: true })).map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

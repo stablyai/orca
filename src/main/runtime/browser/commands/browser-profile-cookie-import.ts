@@ -60,9 +60,7 @@ export async function importCookiesIntoRuntimeProfile(
     import('../../../browser/cookies/browser-cookie-import')
   ])
   const requestedFamily = resolveBrowserFamilyInput(params.browserFamily)
-  let browser = await det.detectInstalledBrowserByFamily(requestedFamily, {
-    beforeAgentApproval: params.agentApproval
-  })
+  let browser = await det.detectInstalledBrowserByFamily(requestedFamily)
   if (!browser) {
     return browserCookieImportFailure('browserNotFound')
   }

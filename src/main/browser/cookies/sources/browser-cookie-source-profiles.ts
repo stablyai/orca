@@ -282,7 +282,7 @@ export function firefoxProfilesRoot(): string | null {
 }
 
 export async function discoverFirefoxProfiles(options?: {
-  beforeAgentApproval?: boolean
+  checkCaseAliases?: boolean
 }): Promise<FirefoxProfileFolder[]> {
   const fsApi: FirefoxDiscoveryFs = {
     readDirEntries: (dir) => readdir(dir, { withFileTypes: true }),
