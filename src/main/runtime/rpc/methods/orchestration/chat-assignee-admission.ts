@@ -48,7 +48,7 @@ function closedWorkerChatMessage(
   })
   const sameItem =
     worker?.stage === 'settled'
-      ? ` To continue that worker's own item, use \`orchestration send --to dispatch:${worker.dispatch_id} --subject "<follow-up>"\`.`
+      ? ` To continue that worker's own work, use \`orchestration send --to dispatch:${worker.dispatch_id} --subject "<follow-up>"\`.`
       : ''
   return `The chat --terminal ${terminal} names is closed, so it can't take this task. Start a new worker without --terminal: \`${command}\`.${sameItem} ${NO_EFFECTS}`
 }
