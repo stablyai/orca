@@ -129,16 +129,16 @@ export function AutomationRunsView(props: {
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const t = useMobileTranslation()
-  const { history } = props
+  const { history, outcome } = props
   const query = props.query.trim().toLocaleLowerCase()
   const visible = useMemo(
     () =>
       history.runs.filter(
         (run) =>
-          runMatchesOutcome(run, props.outcome) &&
+          runMatchesOutcome(run, outcome) &&
           (!query || run.title.toLocaleLowerCase().includes(query))
       ),
-    [history.runs, props.outcome, query]
+    [history.runs, outcome, query]
   )
   const rows = useAutomationRunRows(visible, props.live, props.onSelect)
   const loadMore =
