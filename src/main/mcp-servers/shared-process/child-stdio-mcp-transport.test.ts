@@ -1,8 +1,9 @@
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { PassThrough, Writable } from 'node:stream'
 import { spawnProcess } from '@orca/process-host'
 import { ErrorCode, ResultSchema } from '@modelcontextprotocol/sdk/types.js'
-import { expect, it } from 'vitest'
-import { ChildStdioMcpTransport } from './child-stdio-mcp-transport'
+import { expect, it, vi } from 'vitest'
+import { ChildMessageNotSentError, ChildStdioMcpTransport } from './child-stdio-mcp-transport'
 import { McpPeer } from './shared-mcp-peer'
 
 function spawnNode(script: string) {
@@ -52,4 +53,26 @@ it('closes when the child ends its stdout but keeps running', async () => {
     child.kill('SIGKILL')
     await closed
   }
+})
+
+it('retires the child once a write to it fails', async () => {
+  const stdin = new Writable({
+    write(_chunk, _encoding, callback) {
+      callback(new Error('EPIPE'))
+    }
+  })
+  const child = Object.assign(new EventEmitter(), { stdin, stdout: new PassThrough() })
+  const transport = new ChildStdioMcpTransport(child as never)
+  const onclose = vi.fn()
+  transport.onclose = onclose
+  transport.onerror = () => {}
+  await transport.start()
+
+  await expect(
+    transport.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {} })
+  ).rejects.toThrow('EPIPE')
+  expect(onclose).toHaveBeenCalledOnce()
+  await expect(
+    transport.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: {} })
+  ).rejects.toBeInstanceOf(ChildMessageNotSentError)
 })

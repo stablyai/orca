@@ -9,12 +9,15 @@ import {
   type Request,
   type Result
 } from '@modelcontextprotocol/sdk/types.js'
+import { ChildMessageNotSentError } from './child-stdio-mcp-transport'
 import { McpPeer } from './shared-mcp-peer'
 
 export type ChildRequestWatch = {
   sent: () => unknown
   /** The child answered, even long after Orca stopped waiting. */
   answered: () => unknown
+  /** The write was refused before any of it reached the child, so it owes nothing. */
+  unsent: () => unknown
 }
 
 export class SharedMcpChildPeer extends McpPeer {
@@ -25,11 +28,20 @@ export class SharedMcpChildPeer extends McpPeer {
   override async connect(transport: Transport): Promise<void> {
     const send = transport.send.bind(transport)
     transport.send = (message, options) => {
-      if (this.sending && 'method' in message && 'id' in message) {
-        this.sending.sent()
-        this.owed.set(String(message.id), this.sending)
+      const watch = this.sending
+      if (!watch || !('method' in message) || !('id' in message)) {
+        return send(message, options)
       }
-      return send(message, options)
+      const id = String(message.id)
+      watch.sent()
+      this.owed.set(id, watch)
+      return send(message, options).catch((error: unknown) => {
+        if (error instanceof ChildMessageNotSentError && this.owed.get(id) === watch) {
+          this.owed.delete(id)
+          watch.unsent()
+        }
+        throw error
+      })
     }
     // The SDK keeps this and calls it ahead of its own handling.
     transport.onmessage = (message) => {

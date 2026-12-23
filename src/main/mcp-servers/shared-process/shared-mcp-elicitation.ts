@@ -50,7 +50,8 @@ export class ForwardedRequests {
     const mark = {}
     return send({
       sent: () => this.own.add(mark),
-      answered: () => this.own.delete(mark)
+      answered: () => this.own.delete(mark),
+      unsent: () => this.own.delete(mark)
     })
   }
 
@@ -71,6 +72,9 @@ export class ForwardedRequests {
           this.unfinished.delete(mark)
           // Its reply can settle after the child's next message is handled.
           this.waiting.delete(request)
+        },
+        unsent: () => {
+          owed = false
         }
       })
     } catch (error) {
