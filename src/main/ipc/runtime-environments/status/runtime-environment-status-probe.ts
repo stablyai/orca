@@ -51,9 +51,10 @@ export async function getRuntimeEnvironmentStatus(
     timeoutMs,
     ...options,
     // Decide on the resolved pairing. Managed servers and relays control their own recovery.
-    ...(options?.freshDirectStatus && canRecheckPairedRuntimeOnSend(environment)
-      ? { force: 'send' }
-      : {}),
+    force:
+      options?.freshDirectStatus === true && canRecheckPairedRuntimeOnSend(environment)
+        ? 'send'
+        : options?.force === true || undefined,
     reconnect:
       options?.reconnect && isWslHostRuntimeEnvironment(environment) ? 'wsl' : options?.reconnect
   })
