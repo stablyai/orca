@@ -9,8 +9,9 @@ import type { RelayFrontDoorMemory } from './relay-front-door-memory'
 import { BUSY_RELAY_HELLO, isRefusedInviteHello } from './relay-refused-invite-hello'
 import { otherRelayFrontDoorUrl, relayFrontDoorHost } from './relay-front-doors'
 
-// A healthy open is DNS, TCP, TLS and one edge round trip; past this the second front door is dialed too.
-export const FRONT_DOOR_STAGGER_MS = 2_000
+// A healthy open is DNS, TCP, TLS and one edge round trip.
+// Past this the second front door is dialed too; much sooner, slow but working links would dial both.
+export const FRONT_DOOR_STAGGER_MS = 3_500
 // The edge answers within its 10 s attach deadline even when the computer does not.
 const SILENT_OPEN_MS = 15_000
 // Given up on sooner, the second leg says nothing: the direct path may just have won.
@@ -213,14 +214,16 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     leg.heard = true
     if (this.winner !== leg) {
       if (this.rivalOf(leg) && isRefusedInviteHello(data)) {
+        // An open rival is waiting on the computer: it is the one to keep, for as long as the edge gives it.
         leg.refused = true
-        this.hold(leg)
+        this.failed(leg)
         return
       }
       this.settle(leg)
       this.activate(leg)
     }
     this.noteAnswered(leg)
+    // On a network that blocks the leading door a dead invite reads as busy too, until it expires.
     const unproven = this.singleUse && this.leaderUnanswered && isRefusedInviteHello(data)
     this.events.onMessage(unproven ? BUSY_RELAY_HELLO : data)
   }
@@ -247,11 +250,11 @@ class FrontDoorRaceSocket implements RelayClientSocket {
       this.failedUndecided(leg)
       return
     }
-    leg.close = closeEvidence(leg)
-    // A relay close code is an answer; a link dropped before any frame is not.
+    // A relay close code is an answer, even one that is no verdict on the credential; a dropped link is not.
     if (leg.close && leg.close.code >= 4000) {
       this.noteAnswered(leg)
     }
+    leg.close = closeEvidence(leg)
     this.report(leg)
   }
 
