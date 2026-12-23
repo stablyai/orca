@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMove } from '../../../shared/bots/bot-move'
+import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { remindAboutOldBots } from './bot-move-reminder'
 
@@ -17,15 +18,17 @@ const old: BotMove = {
 
 /** One old bot; `during` changes the saved record or the questions while the update waits. */
 function fakeRuntime(during: (state: { move: BotMove; asked: string | null }) => void) {
-  const state = { move: old, asked: null as string | null }
+  const state: { move: BotMove; asked: string | null } = { move: old, asked: null }
   const notices: string[] = []
-  const bot = () => ({ id: 'b', name: 'reviewer (old)', folderWorkspaceId: 'f', move: state.move })
+  const bot = () =>
+    makeTestBot({ id: 'b', name: 'reviewer (old)', folderWorkspaceId: 'f', move: state.move })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the runtime fields remindAboutOldBots and its owner notice read.
   const runtime = {
     bots: {
       list: () => [bot()],
       update: async (_id: string, edit: (current: Bot) => { move?: BotMove | null } | null) => {
         during(state)
-        const updates = edit(bot() as unknown as Bot)
+        const updates = edit(bot())
         if (updates?.move) {
           state.move = updates.move
         }
