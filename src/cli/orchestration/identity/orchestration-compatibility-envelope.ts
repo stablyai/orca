@@ -109,6 +109,12 @@ export class OrchestrationRequestEvidence {
         ? { orchestrationCompatibilityEvidence: evidence }
         : {}
     }
+    // Closing a bot's chats is the owner's; a terminal names itself so the host can tell whose it is.
+    if (method === 'bots.chats.close' && !request.remote) {
+      return {
+        orchestrationCompatibilityEvidence: this.remoteRead.orchestrationCompatibilityEvidence
+      }
+    }
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }

@@ -30,7 +30,7 @@ export type ActionEffectsHost = {
   httpStatus: () => number | null
   authNoticeProfile: () => BrowserAuthNoticeProfile
   /** True while the page may show text the agent must never read; effects then carry no `page`. */
-  withholdsPageText: () => boolean
+  withholdsPageText: () => Promise<boolean>
   /** False until this helper session has a `snapshot --delta` baseline to diff against. */
   hasDeltaBaseline: () => boolean
   forgetDeltaBaseline: () => void
@@ -141,13 +141,14 @@ async function settle(
   const effects: BrowserActionEffects = { settled: false }
   // The read can wait its turn behind other pages' reads, so the page is described only after it.
   let reply: unknown
-  const reading = liveGuest()
+  const navigations = watch.navigations()
   // A replacement guest was never admitted for this caller, so only the original is read.
-  if (reading && reading.id === start.guestId && !host.withholdsPageText()) {
-    host.admit(reading.id)
-    const navigations = watch.navigations()
-    // Unread: no `page`, so the agent snapshots.
-    reply = await host.snapshotDelta().catch(() => undefined)
+  if (liveGuest()?.id === start.guestId && !(await host.withholdsPageText())) {
+    if (liveGuest()?.id === start.guestId && watch.navigations() === navigations) {
+      host.admit(start.guestId)
+      // Unread: no `page`, so the agent snapshots.
+      reply = await host.snapshotDelta().catch(() => undefined)
+    }
     if (watch.navigations() !== navigations) {
       // A navigation began meanwhile: the reading may be of either document, and the quiet is the old one's.
       reply = undefined
@@ -171,7 +172,7 @@ async function settle(
     const stillLoading = loading || (replaced && isLoadingMainFrame(current))
     // An unfinished navigation would show the outgoing document; a guest replaced or a page
     // withheld since the read began is not the one read.
-    if (!replaced && !stillLoading && !host.withholdsPageText()) {
+    if (!replaced && !stillLoading && !(await host.withholdsPageText())) {
       effects.page = readPageChange(reply)
     }
     if (stillLoading) {
@@ -193,7 +194,7 @@ async function settle(
         httpStatus: host.httpStatus(),
         crossDocumentNavigated,
         urlChanged,
-        skipDomProbe: host.withholdsPageText(),
+        skipDomProbe: await host.withholdsPageText(),
         profile: host.authNoticeProfile(),
         isCurrentGuest: () => liveGuest()?.id === current.id,
         isStillLoading: () => {
