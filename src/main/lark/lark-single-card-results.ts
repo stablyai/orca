@@ -1,5 +1,6 @@
 import {
   type LarkCard2,
+  escapeCardHtml,
   serializedCardByteLength,
   LARK_CARD_MAX_BYTES,
   truncateUtf8
@@ -8,20 +9,16 @@ import type { LarkPendingStatusCard } from './lark-state-codec'
 
 // 进度、确认和最终结果都保留共享卡上先前已交付的答案。
 export function appendSingleCardResults(answer: LarkCard2, card: LarkPendingStatusCard, text = '') {
+  // 答案保留 Markdown，原生提及仅由已核验的独立节点生成。
+  let visible = [...(card.singleCardReplies ?? []).map((reply) => reply.text), text].join('\n\n')
   const result = {
-    tag: 'div',
-    text: {
-      tag: 'plain_text',
-      content: [...(card.singleCardReplies ?? []).map((reply) => reply.text), text].join('\n\n')
-    }
+    tag: 'markdown',
+    content: escapeCardHtml(visible).replace(/^#{1,6} +(.+)$/gm, '**$1**')
   }
   answer.body.elements.push(result)
-  // 超过整卡预算时明确标记预览，并指明授权用户查看全文的位置。
   if (serializedCardByteLength(answer) > LARK_CARD_MAX_BYTES) {
-    result.text.content = `Preview only. Open the linked Lark conversation in Orca to read the full answers.\n${truncateUtf8(
-      result.text.content,
-      3500
-    )}`
+    visible = `Preview only. Open the linked Lark conversation in Orca to read the full answers.\n${truncateUtf8(visible, 3500)}`
+    result.content = escapeCardHtml(visible)
   }
-  return result.text.content
+  return visible
 }

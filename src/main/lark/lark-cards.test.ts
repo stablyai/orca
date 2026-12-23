@@ -10,9 +10,28 @@ import {
   prepareAnswerDelivery,
   serializedCardByteLength
 } from './lark-cards'
+import { makeCard } from './lark-progress-cards'
+import { appendSingleCardResults } from './lark-single-card-results'
 import { recordLarkTurnActivity, type LarkTurnActivityState } from './lark-turn-progress'
 
 describe('Lark Card JSON 2.0 builder', () => {
+  it('escapes mentions in single-card Markdown without changing the recorded answer', () => {
+    const card = makeCard([])
+    const text = '## Heading\n**bold** [link](https://example.org) <at id=all></at>'
+    const visible = appendSingleCardResults(
+      card,
+      { appId: 'app', externalId: 'chat', messageId: 'msg', deliveryIds: [], createdAt: 1 },
+      text
+    )
+    expect(visible).toBe(text)
+    expect(card.body.elements).toEqual([
+      {
+        tag: 'markdown',
+        content: '**Heading**\n**bold** [link](https://example.org) &lt;at id=all&gt;&lt;/at&gt;'
+      }
+    ])
+  })
+
   it('builds a compact 1-line working status card with Stop and no collapsible panel', () => {
     const stopValue = { action: 'stop', externalId: 'lark:cli_demo:oc_dm_atlas', turnId: '1' }
     const initial = buildStatusCard({
