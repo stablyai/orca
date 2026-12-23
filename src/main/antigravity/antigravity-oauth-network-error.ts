@@ -236,15 +236,16 @@ export async function readAntigravityAcpLogTail(input: {
   platform?: NodeJS.Platform
   requirePidMatch?: boolean
 }): Promise<string | null> {
+  if (input.requirePidMatch && input.pid === undefined) {
+    return null
+  }
   const target = resolveAntigravityAcpLogTarget(input)
   const minMtimeMs =
     input.launchedAtMs === undefined ? undefined : input.launchedAtMs - LAUNCH_MTIME_GRACE_MS
   if (target.kind === 'file') {
-    const tail = await readRegularLogTail(target.path, minMtimeMs)
-    return tail?.text ?? null
-  }
-  if (input.requirePidMatch && input.pid === undefined) {
-    return null
+    return input.requirePidMatch
+      ? null
+      : ((await readRegularLogTail(target.path, minMtimeMs))?.text ?? null)
   }
   const entries = await fs.readdir(target.path).catch(() => null)
   if (!entries) {
