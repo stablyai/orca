@@ -6,7 +6,7 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { botMessageBody } from './bot-run-message-body'
 import { createBotTurnContext } from './bot-turn-context'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
-import { BOT_UNANSWERED_QUESTION_NOTE } from './bot-unanswered-question-note'
+import { unansweredQuestionNoteText } from './bot-unanswered-question-note'
 
 vi.mock('./bot-active-work-read', () => ({
   readBotActiveWork: async () => ({
@@ -46,11 +46,11 @@ it.each(['plan', 'launchUpdate'] as const)(
     const reply = botMessageBody('ship it')
     for (let i = 0; i < 4; i += 1) {
       const earlier = await context[route]?.('home', reply)
-      expect(earlier?.text ?? '').not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+      expect(earlier?.text ?? '').not.toContain(unansweredQuestionNoteText())
       earlier?.given(TAKEN)
     }
     const fifth = await context[route]?.('home', reply)
-    expect(fifth?.text).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    expect(fifth?.text).toContain(unansweredQuestionNoteText())
 
     const run = botMessageBody('check', {
       automationRun: {
@@ -70,16 +70,16 @@ it.each(['plan', 'launchUpdate'] as const)(
       }
     })
     const automated = await context[route]?.('home', run)
-    expect(automated?.text ?? '').not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    expect(automated?.text ?? '').not.toContain(unansweredQuestionNoteText())
     expect(automated?.text ?? '').not.toContain('#7 "Which release?"')
     automated?.given(TAKEN)
 
     // Automation did not consume the fifth person turn, so the owner's turn still gets it once.
     const owner = await context.plan('home', reply)
-    expect(owner?.text).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    expect(owner?.text).toContain(unansweredQuestionNoteText())
     owner?.given(TAKEN)
 
     const sixth = await context.plan('home', reply)
-    expect(sixth?.text ?? '').not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    expect(sixth?.text ?? '').not.toContain(unansweredQuestionNoteText())
   }
 )

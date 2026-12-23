@@ -6,18 +6,10 @@ import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
-import {
-  nativeChatFullCommand,
-  nativeChatPlainCommandInput,
-  nativeChatToolInputText
-} from './native-chat-tool-input-text'
-import {
-  clipToolInputPreview,
-  createNormalizedToolInputDisplay,
-  normalizeToolInput,
-  summarizeToolInput
-} from './native-chat-tool-summary'
-import { MAX_TOOL_PREVIEW_LENGTH, unwrapPowerShellCommand } from './native-chat-tool-preview-prefix'
+import { nativeChatCommandRow } from './native-chat-command-row'
+import { nativeChatPlainCommandInput, nativeChatToolInputText } from './native-chat-tool-input-text'
+import { createNormalizedToolInputDisplay, normalizeToolInput } from './native-chat-tool-summary'
+import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
 import {
   ANTIGRAVITY_SUBAGENT_ROW_NAMES,
   ANTIGRAVITY_SUBAGENT_ROWS,
@@ -72,6 +64,8 @@ export type NativeChatToolLineLabel = {
   target: string
   title: string
   command: boolean
+  /** `target` is the agent's description of the command, not the command. */
+  described?: boolean
   filePath: string | null
   /** The whole command a command row ran; null when its input names none. */
   fullCommand: string | null
@@ -260,6 +254,7 @@ export function nativeChatToolLineLabel(
   const input = normalizeToolInput(call.input)
   const display = createNormalizedToolInputDisplay(input)
   const phase = { running, completed, failed }
+  let described = false
   let fullCommand: string | null = null
   let commandDetail: string | null = null
   let commandLanguage: string | null = null
@@ -276,17 +271,14 @@ export function nativeChatToolLineLabel(
       : null
 
   if (command) {
-    fullCommand = nativeChatFullCommand(input)
-    title = fullCommand ?? target
-    if (fullCommand !== null) {
+    const row = nativeChatCommandRow(call.name, input)
+    title = row?.command ?? target
+    if (row !== null) {
       commandLanguage = nativeChatCommandLanguage(call.name, input)
-      const plainCommand = nativeChatPlainCommandInput(input)
-      const plain = plainCommand?.trim() === fullCommand
-      target =
-        plain && call.name === 'shell'
-          ? clipToolInputPreview(unwrapPowerShellCommand(fullCommand))
-          : summarizeToolInput(fullCommand)
-      commandDetail = plain && plainCommand !== target ? plainCommand : null
+      fullCommand = row.command
+      target = row.text
+      described = row.described
+      commandDetail = row.detail
     }
     if (running) {
       verb = 'running'
@@ -332,5 +324,15 @@ export function nativeChatToolLineLabel(
       title = plainCommand
     }
   }
-  return { verb, target, title, command, filePath, fullCommand, commandDetail, commandLanguage }
+  return {
+    verb,
+    target,
+    title,
+    command,
+    described,
+    filePath,
+    fullCommand,
+    commandDetail,
+    commandLanguage
+  }
 }
