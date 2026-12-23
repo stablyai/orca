@@ -168,10 +168,11 @@ function mergeLiveActiveCatalog(
     ...(choice.value === currentValue && serviceTiers.length > 0 ? { serviceTiers } : {})
   })
   if (entry.catalog.origin !== 'unknown') {
-    const liveRows = live.filter((choice) => choice.value.length > 0).map(buildLiveOption)
+    const rows = live.filter((choice) => choice.value.length > 0).map(buildLiveOption)
     const existing = entry.catalog.models
-    const models = fillUnknownModelEfforts(existing, liveRows)
-    const extras = liveRows.filter((row) => !existing.some((m) => m.id === row.id))
+    const current = rows.filter((row) => row.id === currentValue)
+    const models = fillUnknownModelEfforts(existing, current)
+    const extras = rows.filter((row) => !existing.some((m) => m.id === row.id))
     return !extras.length && models.every((row, index) => row === existing[index])
       ? entry
       : { ...entry, catalog: { ...entry.catalog, models: [...models, ...extras] } }

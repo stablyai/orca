@@ -230,6 +230,80 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(effort?.kind.type === 'select' ? effort.kind.choices : []).toHaveLength(5)
   })
 
+  it('keeps a Kiro non-current model chat effort menu when merging live models', () => {
+    const stops = ['low', 'medium', 'high', 'xhigh', 'max'].map((value) => ({
+      value,
+      label: value
+    }))
+    const kiroEntry: AgentPickerEntry = {
+      agent: 'kiro',
+      label: 'Kiro',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 100,
+        models: [
+          {
+            id: 'claude-sonnet-4-5',
+            label: 'Claude Sonnet 4.5',
+            isDefault: false,
+            efforts: [],
+            chatEfforts: stops,
+            effortsKnown: false as const
+          },
+          {
+            id: 'claude-opus-4-5',
+            label: 'Claude Opus 4.5',
+            isDefault: false,
+            efforts: [],
+            chatEfforts: stops,
+            effortsKnown: false as const
+          }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    const liveKiroModel: SessionOptionDescriptor = {
+      ...liveModel,
+      kind: {
+        type: 'select',
+        currentValue: 'claude-sonnet-4-5',
+        choices: [
+          { value: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5' },
+          { value: 'claude-opus-4-5', label: 'Claude Opus 4.5' }
+        ]
+      }
+    }
+    const liveKiroEffort: SessionOptionDescriptor = {
+      ...liveEffort,
+      kind: { type: 'select', currentValue: 'high', choices: stops }
+    }
+
+    const [active] = buildHarnessSwitcherChatEntries(
+      [kiroEntry],
+      'kiro',
+      'kiro',
+      'high',
+      liveKiroModel,
+      [liveKiroEffort]
+    )
+    const models = active ? agentPickerModels(active, 'chat') : []
+    const opus = models.find((model) => model.id === 'claude-opus-4-5')
+    expect(opus?.efforts).toEqual([])
+    expect(opus?.effortsKnown).toBe(false)
+    expect(opus?.chatEfforts).toEqual(stops)
+    const effort = active
+      ? agentPickerEntryOptions(active, 'claude-opus-4-5', 'chat').find(
+          (option) => option.id === 'effort'
+        )
+      : undefined
+    expect(effort?.kind.type === 'select' ? effort.kind.choices : []).toHaveLength(5)
+  })
+
   it('merges live-reported models missing from a stale host catalog for non-independent agents like pi', () => {
     const stalePiEntry: AgentPickerEntry = {
       agent: 'pi',
