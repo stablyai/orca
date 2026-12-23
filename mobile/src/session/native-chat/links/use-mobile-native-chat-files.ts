@@ -2,32 +2,11 @@ import { useCallback, useMemo } from 'react'
 import { chatFolderFileReference } from '../../../../../src/shared/native-chat/input/composer/native-chat-mention-folder'
 import { nativeChatPathBase } from '../../../../../src/shared/native-chat/file-access/native-chat-path-base'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
-import { formatNativeChatFileReference } from '../../../../../src/shared/native-chat/input/composer/agent-image-paste'
-import { mobileStructuredSessionStatusFeed } from '../agent-session/mobile-structured-session-status-feed'
 import { useMobileStructuredSessionLaunchDirectory } from '../agent-session/use-mobile-structured-session-host-execution'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
 import { useCachedKnownWorkspaceRoots } from '../../tabs/use-cached-host-worktrees'
 import { useMobileNativeChatMarkdownLinks } from './use-mobile-native-chat-markdown-links'
-
-/** The `@` reference for a workspace file as a chat's agent resolves it. Reads the chat's folder when
- *  called, since the host may report it only after the chat opened. */
-export function mobileNativeChatFileReference(
-  path: string,
-  source: MobileNativeChatController['nativeChatItemSource'],
-  worktreePath: string | null
-): string {
-  const launchDirectory = source?.sessionId
-    ? mobileStructuredSessionStatusFeed(source.client).getSnapshot().get(source.sessionId)
-        ?.launchDirectory
-    : null
-  const pathBase = worktreePath ? nativeChatPathBase(worktreePath, launchDirectory) : null
-  return (
-    (worktreePath && pathBase
-      ? chatFolderFileReference(path, worktreePath, pathBase)
-      : undefined) ?? formatNativeChatFileReference(path)
-  )
-}
 
 /** A chat's file wiring: `@` picks, transcript links and taps, all read from the folder the host
  *  runs it in. Files stay addressed from the workspace, as desktop's path base does. */

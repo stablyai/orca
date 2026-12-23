@@ -21,7 +21,7 @@ import { useMobileTerminalPaste } from '../../terminal/session/input-controls/us
 import { useMobileIncomingShareClaim } from '../../share/use-mobile-incoming-share-claim'
 import { SHARED_DOCUMENTS_DIRECTORY } from '../../share/incoming-share'
 import { mobileNativeChatDraftDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import { mobileNativeChatFileReference } from '../../session/native-chat/links/use-mobile-native-chat-files'
+import { mobileNativeChatFileReference } from '../../session/native-chat/links/mobile-native-chat-file-reference'
 import { saveMobileWorkspaceFile } from '../mobile-workspace-file-save'
 import type { MobileSessionAccessorySelectionModel } from '../../terminal/session/accessory-keys/use-mobile-session-accessory-selection'
 
