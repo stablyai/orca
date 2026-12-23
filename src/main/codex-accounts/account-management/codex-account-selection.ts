@@ -95,12 +95,18 @@ export class CodexAccountSelection {
     return account
   }
 
-  async remove(accountId: string, expectedEmail?: string): Promise<CodexRateLimitAccountsState> {
+  /** Refuses a confirmed removal whose row vanished or now signs in another email. */
+  async assertRemovalEmail(accountId: string, expectedEmail: string | undefined): Promise<void> {
     const account = this.requireAccount(accountId)
     if (expectedEmail !== undefined) {
       const email = await codexHomeEmailForRemoval(this.dependencies.readIdentityFromHome, account)
       assertManagedAccountEmail(expectedEmail, () => email)
     }
+  }
+
+  async remove(accountId: string, expectedEmail?: string): Promise<CodexRateLimitAccountsState> {
+    await this.assertRemovalEmail(accountId, expectedEmail)
+    const account = this.requireAccount(accountId)
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const previousSelection = normalizeCodexRuntimeSelection(settings)
