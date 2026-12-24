@@ -5246,6 +5246,7 @@
         "keptMany": "다른 채팅이 덮어쓴 {{count}}줄 유지",
         "keptOne": "다른 채팅이 덮어쓴 줄 유지",
         "owner": "나(설정에서)",
+        "cli": "Orca CLI에서",
         "secret": "{{author}} · 실행 취소할 수 없음: 비밀 정보 포함",
         "tidied_other": "{{count}}줄 정리",
         "tidied_one": "{{count}}줄 정리",
