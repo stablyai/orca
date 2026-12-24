@@ -677,6 +677,7 @@
     "accounts.deepseekCredentialsStatus",
     "accounts.deepseekSaveApiKey",
     "accounts.finishClaudeSignIn",
+    "accounts.fireworksNexusStatus",
     "accounts.hostSignInCancel",
     "accounts.hostSignInStart",
     "accounts.hostSignInSubmitCode",

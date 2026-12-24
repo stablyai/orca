@@ -45,6 +45,7 @@ type UsageProviderSnapshots = {
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
   mistralVibe?: ProviderRateLimits | null
+  fireworksNexus?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -272,7 +273,8 @@ export function isUsageEmptyState(
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
     (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
-    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
+    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe)) ||
+    (providers.fireworksNexus !== undefined && isProviderSnapshotPending(providers.fireworksNexus))
   ) {
     return false
   }
@@ -291,7 +293,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
     !isProviderConfigured(providers.deepseek) &&
-    !isProviderConfigured(providers.mistralVibe)
+    !isProviderConfigured(providers.mistralVibe) &&
+    !isProviderConfigured(providers.fireworksNexus)
   )
 }
 
@@ -309,6 +312,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.zcode,
     providers.muse,
     providers.deepseek,
-    providers.mistralVibe
+    providers.mistralVibe,
+    providers.fireworksNexus
   ].some((provider) => provider?.status === 'fetching')
 }

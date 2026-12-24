@@ -10,6 +10,7 @@ import { getCopilotStatusBarToggleSearchEntry } from './appearance-status-bar-co
 import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcode-toggle-search'
 import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
 import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
+import { getFireworksNexusStatusBarToggleSearchEntry } from './appearance-status-bar-fireworks-nexus-toggle-search'
 import { getMistralVibeStatusBarToggleSearchEntry } from './appearance-status-bar-mistral-vibe-toggle-search'
 import { getGitBlameStatusBarToggleSearchEntry } from './appearance-status-bar-git-blame-toggle-search'
 
@@ -179,6 +180,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
     getZcodeStatusBarToggleSearchEntry(),
     getMuseStatusBarToggleSearchEntry(),
     getDeepSeekStatusBarToggleSearchEntry(),
+    getFireworksNexusStatusBarToggleSearchEntry(),
     getMistralVibeStatusBarToggleSearchEntry(),
     {
       id: 'ssh',

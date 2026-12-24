@@ -29,7 +29,8 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['zcode', 'zcode'],
   ['muse', 'muse'],
   ['deepseek', 'deepseek'],
-  ['mistral-vibe', 'mistralVibe']
+  ['mistral-vibe', 'mistralVibe'],
+  ['fireworks-nexus', 'fireworksNexus']
 ]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
@@ -194,7 +195,8 @@ export class ProviderUsageGate {
       zcode: this.signal('zcode'),
       muse: this.signal('muse'),
       deepseek: this.signal('deepseek'),
-      'mistral-vibe': this.signal('mistral-vibe')
+      'mistral-vibe': this.signal('mistral-vibe'),
+      'fireworks-nexus': this.signal('fireworks-nexus')
     }
   }
 

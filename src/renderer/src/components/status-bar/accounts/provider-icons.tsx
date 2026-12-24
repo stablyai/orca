@@ -43,6 +43,25 @@ export function OpenCodeGoIcon({ size = 14 }: { size?: number }): React.JSX.Elem
   return <OpenCodeIcon size={size} />
 }
 
+export function FireworksNexusIcon({ size = 14 }: { size?: number }): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden="true"
+      height={size}
+      width={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <path d="M12 2.5c.6 3.2-1.9 4.7-3.6 6.6C6.5 11.2 5 13.2 5 15.6A7 7 0 0 0 12 22a7 7 0 0 0 7-6.4c0-2-.8-3.5-2.1-4.9-.4 1.5-1.2 2.4-2.4 2.9.5-3.6-.4-8.2-2.5-11.1Z" />
+    </svg>
+  )
+}
+
 export function ClaudeIcon({
   size = 14,
   className,

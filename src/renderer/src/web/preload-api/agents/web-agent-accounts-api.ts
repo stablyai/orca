@@ -70,6 +70,23 @@ export function createDeepSeekCredentialsApi(): PreloadApi['deepseekCredentials'
   }
 }
 
+export function createFireworksNexusStatusApi(): PreloadApi['fireworksNexusStatus'] {
+  return {
+    getStatus: () =>
+      Promise.resolve({
+        cliAvailable: false,
+        signedIn: false,
+        email: null,
+        accountId: null,
+        keyExpiresAt: null,
+        harnesses: [],
+        creditStanding: null,
+        error: null,
+        detailsUnavailable: true
+      })
+  }
+}
+
 export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['cursorAccounts']> {
   // Cursor auth is host-owned and unreadable here; claiming signed-out would contradict the host-provided usage meter.
   return {

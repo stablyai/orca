@@ -23,6 +23,7 @@ const DEFAULT_ON_STATUS_BAR_ENTRIES = [
   ['_museStatusBarDefaultAdded', 'muse'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
   ['_mistralVibeStatusBarDefaultAdded', 'mistral-vibe'],
+  ['_fireworksNexusStatusBarDefaultAdded', 'fireworks-nexus'],
   ['_gitBlameStatusBarDefaultAdded', 'git-blame']
 ] as const satisfies readonly (readonly [DefaultOnStatusBarFlag, StatusBarItem])[]
 
@@ -56,6 +57,7 @@ const LEGACY_BASELINE_STATUS_BAR_ITEMS: ReadonlySet<string> = new Set<StatusBarI
 
 // Reverse chronological order so downgraded hosts recover without dropping older supported items.
 const RECENT_STATUS_BAR_ITEMS_NEWEST_FIRST: readonly StatusBarItem[] = [
+  'fireworks-nexus',
   'mistral-vibe',
   'gemini',
   'copilot'

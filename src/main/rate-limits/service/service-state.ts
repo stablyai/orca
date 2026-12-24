@@ -25,6 +25,7 @@ import {
   DEFAULT_POLL_MS
 } from './service-types'
 import { ProviderUsageGate } from './provider-usage-gate'
+import { createProviderCountMap } from './service-provider-count-map'
 import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-read'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -52,7 +53,8 @@ export abstract class RateLimitServiceState {
     zcode: null,
     muse: null,
     deepseek: null,
-    mistralVibe: null
+    mistralVibe: null,
+    fireworksNexus: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
@@ -64,39 +66,11 @@ export abstract class RateLimitServiceState {
   protected deferredStartupRefreshTimer: ReturnType<typeof setTimeout> | null = null
   protected readonly credentialChangeWatcher = new CredentialChangeWatcher()
   // Coalesce focus/show/restore bursts into provider-throttled retries.
-  protected lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> = {
-    claude: 0,
-    codex: 0,
-    gemini: 0,
-    'opencode-go': 0,
-    kimi: 0,
-    minimax: 0,
-    grok: 0,
-    antigravity: 0,
-    cursor: 0,
-    copilot: 0,
-    zcode: 0,
-    muse: 0,
-    deepseek: 0,
-    'mistral-vibe': 0
-  }
+  protected lastActiveFailureRetryAtByProvider: Record<ActiveRateLimitProvider, number> =
+    createProviderCountMap()
   // Failures increase activation backoff; success/unavailable resets it.
-  protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
-    claude: 0,
-    codex: 0,
-    gemini: 0,
-    'opencode-go': 0,
-    kimi: 0,
-    minimax: 0,
-    grok: 0,
-    antigravity: 0,
-    cursor: 0,
-    copilot: 0,
-    zcode: 0,
-    muse: 0,
-    deepseek: 0,
-    'mistral-vibe': 0
-  }
+  protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> =
+    createProviderCountMap()
   protected mainWindow: BrowserWindow | null = null
   protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
@@ -115,6 +89,7 @@ export abstract class RateLimitServiceState {
   protected openCodeGoOnlyFetchQueued = false
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
+  protected fireworksNexusOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected isAntigravityCycleRunning = false
   protected antigravityFetchQueued: AntigravityQueuedFetch | null = null

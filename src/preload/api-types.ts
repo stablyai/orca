@@ -6,6 +6,7 @@ import type {
   CopilotAccountsApi,
   CursorAccountsApi,
   DeepSeekCredentialsApi,
+  FireworksNexusStatusApi,
   GrokAccountsApi,
   MinimaxCredentialsApi,
   ZcodePlanCredentialsApi
@@ -203,6 +204,7 @@ export type PreloadApi = {
   minimaxCredentials: MinimaxCredentialsApi
   zcodePlanCredentials: ZcodePlanCredentialsApi
   deepseekCredentials: DeepSeekCredentialsApi
+  fireworksNexusStatus: FireworksNexusStatusApi
   grokAccounts: GrokAccountsApi
   cursorAccounts: CursorAccountsApi
   copilotAccounts: CopilotAccountsApi

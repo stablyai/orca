@@ -44,6 +44,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
       getCurrent: () => this.state.deepseek
     })
+    const fireworksNexusCycle = this.startFireworksNexusFullCycle(signal, options)
     const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
     let prepared
     try {
@@ -266,6 +267,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       copilotTask.promise,
       prepared.mistralVibeResultPromise
     ])
+    await fireworksNexusCycle.promise
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return

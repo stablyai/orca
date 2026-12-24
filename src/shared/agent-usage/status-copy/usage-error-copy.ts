@@ -15,6 +15,7 @@ import {
   getDelegatedCliRefreshProvider,
   getMistralVibeRefreshMessage
 } from './delegated-cli-refresh-copy'
+import { getFireworksNexusStaleTokenMessage } from './fireworks-nexus-copy'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
@@ -152,7 +153,7 @@ export function getProviderUsageStatusLabel(
   }
   // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
   if (
-    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    (p.provider === 'minimax' || p.provider === 'deepseek' || p.provider === 'fireworks-nexus') &&
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
@@ -239,6 +240,9 @@ export function getProviderUsageErrorMessage(
       'auto.components.status.bar.tooltip.cursor.expired.message',
       'Run cursor-agent login in a terminal on the computer running Orca, then retry usage.'
     )
+  }
+  if (p.provider === 'fireworks-nexus' && p.usageMetadata?.failureKind === 'stale-token') {
+    return getFireworksNexusStaleTokenMessage(t)
   }
   if (p.provider === 'claude') {
     switch (p.usageMetadata?.failureKind) {

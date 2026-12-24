@@ -9950,6 +9950,11 @@
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
+            },
+            "fireworksNexus": {
+              "expired": {
+                "message": "Run `nexus login` in a terminal on the computer running Orca, then retry usage."
+              }
             }
           },
           "StatusBar": {

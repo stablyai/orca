@@ -116,6 +116,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return this.getState()
   }
 
+  async refreshFireworksNexus(): Promise<RateLimitState> {
+    await this.fetchQueuedProvider('fireworksNexusOnlyFetchQueued', (s) =>
+      this.runFetchFireworksNexusOnlyCycle(s, true)
+    )
+    return this.getState()
+  }
+
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
     this.claudeOAuthUsageEnabledResolver = resolver
   }

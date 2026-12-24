@@ -56,6 +56,9 @@ vi.mock('../providers/muse/muse-usage-fetcher', () => ({
 vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
   fetchMistralVibeRateLimits: unavailable('mistral-vibe')
 }))
+vi.mock('../providers/fireworks-nexus/fireworks-nexus-fetcher', () => ({
+  fetchFireworksNexusUsage: unavailable('fireworks-nexus')
+}))
 vi.mock('../providers/copilot/copilot-fetcher', () => ({
   fetchCopilotRateLimits: async () => ({
     configured: false,

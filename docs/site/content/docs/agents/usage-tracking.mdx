@@ -27,6 +27,7 @@ The source depends on the provider. For most providers, Orca fetches your usage 
 - **GitHub Copilot CLI**: AI credits appear in the status bar and Accounts.
 - **ZCode**: the **Coding Plan** quota appears alongside the session history it reads from on-disk transcripts.
 - **GLM Coding Plan**: link a plan directly under **Settings → Accounts → GLM Coding Plan** by picking the plan site (Z.AI or Zhipu BigModel) and saving the plan API key. No ZCode CLI sign-in is required, and a saved key takes priority over the ZCode CLI sign-in. The plan appears in the usage roster like any other provider.
+- **Fireworks Nexus**: Orca reads the `nexus` CLI (`nexus status --json`) and its sanitized plan-usage cache on the host, then shows session and monthly plan usage in the status bar and **Settings → Accounts → Fireworks Nexus**. Nexus keeps your Fireworks key; Orca never sees it. Nexus routes Claude Code, Codex, Pi, OpenCode, and other harnesses through Fireworks, so no extra agent is needed — configure Nexus with `nexus <harness> on` and launch that harness from Orca as usual.
 
 ### Claude usage polling
 

@@ -223,6 +223,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_deepseekStatusBarDefaultAdded',
   '_expandedWorktreeCardPropertiesDefaulted',
   '_explorerDisplayRootMigrated',
+  '_fireworksNexusStatusBarDefaultAdded',
   '_gitBlameStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
   '_hostWorktreeCardPropertyDefaulted',

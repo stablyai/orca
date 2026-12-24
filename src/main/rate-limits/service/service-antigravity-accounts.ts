@@ -10,14 +10,14 @@ import { antigravityTargetMatchesFetchTarget } from '../../antigravity/native-ac
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { RateLimitServiceFireworksNexusCycles } from './service-fireworks-nexus-cycles'
 import { hasKnownProvenanceChange } from './service-result-policy'
 
 const withOrigin = readingFetch.runWithAntigravityOriginProbeMode
 type Origin = readingFetch.AntigravityUsageRefreshOrigin
 type AntigravityTargetFilter = { runtime: 'host' | 'wsl'; wslDistro?: string | null }
 
-export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
+export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFireworksNexusCycles {
   private readonly displayNames = new AntigravityDisplayNameTracker()
 
   protected abstract fetchAntigravityOnly(

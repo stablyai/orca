@@ -75,6 +75,9 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
   fetchMistralVibeRateLimits: async () => okReading('mistral-vibe', 99)
 }))
+vi.mock('../providers/fireworks-nexus/fireworks-nexus-fetcher', () => ({
+  fetchFireworksNexusUsage: async () => okReading('fireworks-nexus', 99)
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
 }))
@@ -95,8 +98,7 @@ const START_MS = Date.parse('2026-11-30T12:00:00Z')
 
 function createMockWindow(focused = true) {
   let isFocused = focused
-  const emitter = new EventEmitter()
-  const win = Object.assign(emitter, {
+  return Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     isVisible: () => true,
     isMinimized: () => false,
@@ -106,7 +108,6 @@ function createMockWindow(focused = true) {
       isFocused = next
     }
   })
-  return win
 }
 
 type PolicyHarnessState = {

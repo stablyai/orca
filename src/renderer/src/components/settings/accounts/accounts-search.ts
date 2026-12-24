@@ -14,6 +14,10 @@ import {
   getAccountsDeepSeekSearchEntries
 } from './accounts-deepseek-search'
 import {
+  ACCOUNTS_FIREWORKS_NEXUS_SECTION_ID,
+  getAccountsFireworksNexusSearchEntries
+} from './accounts-fireworks-nexus-search'
+import {
   ACCOUNTS_MINIMAX_SECTION_ID,
   getAccountsMiniMaxSearchEntries
 } from './accounts-minimax-search'
@@ -25,6 +29,7 @@ import {
 
 export {
   getAccountsDeepSeekSearchEntries,
+  getAccountsFireworksNexusSearchEntries,
   getAccountsMiniMaxSearchEntries,
   getAccountsZcodePlanSearchEntries
 }
@@ -37,7 +42,8 @@ export const ACCOUNTS_SECTION_IDS = {
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
   copilot: ACCOUNTS_COPILOT_SECTION_ID,
-  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
+  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID,
+  fireworksNexus: ACCOUNTS_FIREWORKS_NEXUS_SECTION_ID
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
@@ -282,7 +288,8 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsCopilotSearchEntries(),
     ...getAccountsMistralVibeSearchEntries(),
     ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
-    ...getAccountsDeepSeekSearchEntries()
+    ...getAccountsDeepSeekSearchEntries(),
+    ...getAccountsFireworksNexusSearchEntries()
   ]
 }
 

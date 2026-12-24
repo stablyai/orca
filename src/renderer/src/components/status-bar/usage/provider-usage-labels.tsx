@@ -13,7 +13,13 @@ import {
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  ClaudeIcon,
+  FireworksNexusIcon,
+  MiniMaxIcon,
+  OpenAIIcon,
+  OpenCodeGoIcon
+} from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
@@ -89,6 +95,9 @@ export function ProviderIcon({
   }
   if (provider === 'deepseek') {
     return <AgentIcon agent="dsh" size={size} />
+  }
+  if (provider === 'fireworks-nexus') {
+    return <FireworksNexusIcon size={size} />
   }
   const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
   if (agent) {

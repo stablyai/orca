@@ -17,6 +17,7 @@ type BooleanQueuedFlag =
   | 'openCodeGoOnlyFetchQueued'
   | 'zcodeOnlyFetchQueued'
   | 'deepseekOnlyFetchQueued'
+  | 'fireworksNexusOnlyFetchQueued'
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
   private missingKimiFetchQueued = false
@@ -109,7 +110,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  private fetchQueuedProvider(
+  protected fetchQueuedProvider(
     flag: BooleanQueuedFlag,
     run: FetchCycle,
     force?: boolean
@@ -306,7 +307,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       ['copilotOnlyFetchQueued', (s) => this.runFetchCopilotOnlyCycle(s, { force: true })],
       ['openCodeGoOnlyFetchQueued', (s) => this.runFetchOpenCodeGoOnlyCycle(s, { force: true })],
       ['zcodeOnlyFetchQueued', (s) => this.runFetchZcodeOnlyCycle(s, { force: true })],
-      ['deepseekOnlyFetchQueued', (s) => this.runFetchDeepSeekOnlyCycle(s, { force: true })]
+      ['deepseekOnlyFetchQueued', (s) => this.runFetchDeepSeekOnlyCycle(s, { force: true })],
+      ['fireworksNexusOnlyFetchQueued', (s) => this.runFetchFireworksNexusOnlyCycle(s, true)]
     ]
     for (const [flag, run] of booleanQueued) {
       if (this[flag]) {

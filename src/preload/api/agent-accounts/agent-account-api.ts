@@ -15,6 +15,7 @@ import type {
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { FireworksNexusStatus } from '../../../shared/agent-accounts/usage-credentials/fireworks-nexus-status'
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>
@@ -126,6 +127,11 @@ export type DeepSeekCredentialsApi = {
   getStatus: () => Promise<DeepSeekCredentialsStatus>
   saveApiKey: (key: string) => Promise<DeepSeekCredentialsStatus>
   clearApiKey: () => Promise<DeepSeekCredentialsStatus>
+}
+
+export type FireworksNexusStatusApi = {
+  // Read-only Nexus sign-in, key expiry, harness routing and plan standing; never exposes the key.
+  getStatus: () => Promise<FireworksNexusStatus>
 }
 
 export type CodexConfigSyncApi = {

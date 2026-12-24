@@ -23,6 +23,7 @@ import {
   getDeepSeekCredentialsStatus,
   saveDeepSeekApiKeyCredential
 } from '../../../../deepseek/deepseek-credential-commands'
+import { readFireworksNexusStatus } from '../../../../fireworks-nexus/nexus-status-probe'
 
 // Host pollers own these keys; replies expose presence/protection only. Hosts without pollers refuse calls (including WSL).
 // Never overwrite keys sealed by another Orca app; forgetting them is allowed.
@@ -140,5 +141,12 @@ export const USAGE_CREDENTIAL_METHODS = [
       const rateLimits = runtime.requireUsageRateLimits()
       return clearDeepSeekApiKeyCredential(rateLimits)
     }
+  }),
+  defineMethod({
+    name: 'accounts.fireworksNexusStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async () => readFireworksNexusStatus()
   })
 ] as const
