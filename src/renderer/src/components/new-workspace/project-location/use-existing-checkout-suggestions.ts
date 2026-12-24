@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { getProjectCloneCheckTarget } from '../../../store/projects/project-host-routing'
-import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   ExistingCheckoutSuggestion,
@@ -44,9 +42,6 @@ export function useExistingCheckoutSuggestions(args: {
   remoteUrl: string
 }): ExistingCheckoutSuggestionsState {
   const { hostId, projectName, projectKind, remoteUrl } = args
-  const hostWorktreeRoot = useAppStore((state) =>
-    getHostSettingOverride(state.settings, hostId, 'defaultWorktreeLocation')
-  )
   const [state, setState] = useState<ExistingCheckoutSuggestionsState>({
     loading: true,
     suggestions: []
@@ -58,8 +53,7 @@ export function useExistingCheckoutSuggestions(args: {
     findExistingCheckoutsOnHost(hostId, {
       projectName,
       kind: projectKind,
-      ...(remoteUrl ? { remoteUrl } : {}),
-      ...(hostWorktreeRoot ? { extraRoots: [hostWorktreeRoot] } : {})
+      ...(remoteUrl ? { remoteUrl } : {})
     })
       .catch((error: unknown) => {
         console.warn('Failed to look for existing checkouts on host:', error)
@@ -73,7 +67,7 @@ export function useExistingCheckoutSuggestions(args: {
     return () => {
       cancelled = true
     }
-  }, [hostId, hostWorktreeRoot, projectKind, projectName, remoteUrl])
+  }, [hostId, projectKind, projectName, remoteUrl])
 
   return state
 }
