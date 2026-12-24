@@ -1,6 +1,7 @@
-import type {
-  BotWakeUsageReport,
-  BotWakeUsageRow
+import {
+  mergeBotWakeUsageRow,
+  type BotWakeUsageReport,
+  type BotWakeUsageRow
 } from '../../../../shared/agent-usage/analytics/bot-wake-usage'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -13,7 +14,6 @@ import { BotWakeUsageRange } from '../../../../shared/rpc-contract/bot-wake-usag
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
-import { mergeBotWakeUsageRow } from '../../../native-chat/agent-session-journal/journal-bot-wake-usage'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, notShared } from '../core'

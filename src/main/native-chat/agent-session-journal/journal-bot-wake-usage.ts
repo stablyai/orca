@@ -1,4 +1,7 @@
-import type { BotWakeUsageRow } from '../../../shared/agent-usage/analytics/bot-wake-usage'
+import {
+  mergeBotWakeUsageRow,
+  type BotWakeUsageRow
+} from '../../../shared/agent-usage/analytics/bot-wake-usage'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   readAgentMessageSource,
@@ -65,23 +68,6 @@ function wakeFor(items: AgentJournalRenderItem[], lookAround: boolean): Wake {
     return { source: 'look-around', detail: null }
   }
   return items[0] ? messageWake(items[0]) : { source: 'unknown', detail: null }
-}
-
-export function mergeBotWakeUsageRow(
-  rows: Map<string, BotWakeUsageRow>,
-  incoming: BotWakeUsageRow
-): void {
-  const key = JSON.stringify([incoming.source, incoming.detail])
-  const previous = rows.get(key)
-  if (!previous) {
-    rows.set(key, { ...incoming, usage: { ...incoming.usage } })
-    return
-  }
-  previous.wakes += incoming.wakes
-  previous.usage.inputTokens += incoming.usage.inputTokens
-  previous.usage.cacheCreationInputTokens += incoming.usage.cacheCreationInputTokens
-  previous.usage.cacheReadInputTokens += incoming.usage.cacheReadInputTokens
-  previous.usage.outputTokens += incoming.usage.outputTokens
 }
 
 export function readJournalBotWakeUsage(

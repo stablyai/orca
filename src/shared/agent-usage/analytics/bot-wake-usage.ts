@@ -38,3 +38,20 @@ export function botWakeTokens(usage: AgentSessionTokenUsage): number {
     usage.outputTokens
   )
 }
+
+export function mergeBotWakeUsageRow(
+  rows: Map<string, BotWakeUsageRow>,
+  incoming: BotWakeUsageRow
+): void {
+  const key = JSON.stringify([incoming.source, incoming.detail])
+  const previous = rows.get(key)
+  if (!previous) {
+    rows.set(key, { ...incoming, usage: { ...incoming.usage } })
+    return
+  }
+  previous.wakes += incoming.wakes
+  previous.usage.inputTokens += incoming.usage.inputTokens
+  previous.usage.cacheCreationInputTokens += incoming.usage.cacheCreationInputTokens
+  previous.usage.cacheReadInputTokens += incoming.usage.cacheReadInputTokens
+  previous.usage.outputTokens += incoming.usage.outputTokens
+}

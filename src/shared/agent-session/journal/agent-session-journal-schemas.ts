@@ -5,7 +5,6 @@
 // Older rewind replaces unknown turn/tool/resolution states with placeholders and blocks with raw-JSON text, retaining unknown bodies.
 // History pages lack row v: extensions must also remain safe for older clients.
 
-import { salvagedOptional } from '../../validation/zod-salvage'
 import * as compactionSchemas from '../conversation-context/agent-session-compaction'
 import { BOT_JOURNAL_ITEM_BODIES } from './agent-session-journal-bot-item-schemas'
 import { BoundedPayload, ProviderFrame } from './agent-session-journal-bounded-payload-schema'
@@ -146,7 +145,7 @@ const TurnLifecycleFields = {
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
   durationMs: z.number().finite().nonnegative().optional(),
-  tokenUsage: salvagedOptional('tokenUsage', ContextUsageSchemas.AgentSessionTokenUsageSchema)
+  tokenUsage: ContextUsageSchemas.AgentSessionTokenUsageSchema.optional()
 }
 
 const KnownItemBody = z.discriminatedUnion('kind', [
