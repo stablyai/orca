@@ -3,12 +3,7 @@ import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentRowFields } from '../../workspace-card/activity/worktree-agent-host-ownership'
 import { useShowsProjectChats } from './use-shows-project-chats'
-import {
-  canHidePoppedOut,
-  currentWindowKey
-} from '@/lib/workspace/ownership/window-ownership-identity'
-import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { createPoppedOutOwnershipFilter } from '#shared/sidebar-list/windows/popped-out-workspace-filter'
+import { useShownHere } from './use-shown-here'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import {
   isSingleHostProjectHeader,
@@ -26,7 +21,6 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { indexHiddenProjects } from '#shared/project/catalog/hidden-projects'
-import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filtering'
 import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import { createWorktreeAgentHostKeysSelector } from '../../workspace-card/activity/worktree-agent-rows-projection'
 import type { SectionRowsArgs } from './sidebar-list-model'
@@ -66,20 +60,10 @@ export function useChatCounts(homes: readonly Worktree[]): readonly number[] {
   return useMemo(() => (counts ? counts.split(',').map(Number) : []), [counts])
 }
 
-/** The hosts the sidebar's host filter shows; null shows all. */
-export function useVisibleHostIds(): ReadonlySet<ExecutionHostId> | null {
-  const visibleHostIds = useAppStoreKey('visibleWorkspaceHostIds')
-  const hostScope = useAppStoreKey('workspaceHostScope')
-  return useMemo(
-    () => getVisibleSidebarHostIdSet(visibleHostIds, hostScope),
-    [visibleHostIds, hostScope]
-  )
-}
-
 /** Where a header's main checkouts come from. */
 type ProjectHomes = {
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
-  /** The checkout's project is hidden, its host is filtered out, or it left for another window. */
+  /** The checkout's project is hidden, its host is filtered out, or it is not in this window. */
   isRowHidden: (home: Worktree) => boolean
   /** Each project section's repo ids: one project can span registrations with different ids. */
   sectionRepoIds: ReadonlyMap<string, ReadonlySet<string>>
@@ -112,37 +96,16 @@ export function useProjectTreeRows(
   const enabled = useShowsProjectChats() && listsProjects
   // Cached per repos array, so this is the same index the plan used.
   const { isRowHidden } = indexHiddenProjects(repos, defaultHostId)
-  const filteredHostIds = useVisibleHostIds()
-  // A project window ignores the host filter, as its rows do.
-  const visibleHostIds = projectWindowScope ? null : filteredHostIds
-  const hidePoppedOut =
-    useAppStoreKey('hidePoppedOutWorkspaces') === true && !projectWindowScope && canHidePoppedOut()
-  const windowOwnership = useWindowOwnershipIndex()
-  const poppedOut = useMemo(
-    () =>
-      createPoppedOutOwnershipFilter(
-        hidePoppedOut,
-        hidePoppedOut ? windowOwnership : undefined,
-        currentWindowKey()
-      ),
-    [hidePoppedOut, windowOwnership]
-  )
+  const { isShownHere } = useShownHere()
   const homes = useMemo<ProjectHomes>(
     () => ({
       worktreesByRepo,
-      isRowHidden: (home) => {
-        const hostId = getWorktreeExecutionHostId(home, undefined, defaultHostId)
-        return (
-          isRowHidden(home) ||
-          visibleHostIds?.has(hostId) === false ||
-          poppedOut.isWorktreeForeignOwned(home, hostId)
-        )
-      },
+      isRowHidden: (home) => isRowHidden(home) || !isShownHere(home),
       sectionRepoIds: new Map(
         enabled ? sections.map((section) => [section.key, section.group.repoIds]) : []
       )
     }),
-    [enabled, worktreesByRepo, isRowHidden, visibleHostIds, poppedOut, defaultHostId, sections]
+    [enabled, worktreesByRepo, isRowHidden, isShownHere, sections]
   )
   // Off, Tree reads nothing: no header's main checkouts are looked up or subscribed to.
   const mains = useMemo(

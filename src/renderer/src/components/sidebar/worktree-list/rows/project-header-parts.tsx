@@ -21,9 +21,9 @@ import {
   headerHostId,
   isProjectHome,
   mainCheckoutOf,
-  useChatCounts,
-  useVisibleHostIds
+  useChatCounts
 } from '../listing/project-chat-rows'
+import { useShownHere } from '../listing/use-shown-here'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
@@ -63,15 +63,14 @@ export const ProjectSummary = React.memo(function ProjectSummary({
   hostId: ExecutionHostId | undefined
 }): React.JSX.Element {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
-  const visibleHostIds = useVisibleHostIds()
+  const { hostOf, isShownHere } = useShownHere()
   const worktrees = useMemo(() => {
     const repoIds = new Set([repo.id, ...[...(hostRepos?.values() ?? [])].map(({ id }) => id)])
     const copies = [...repoIds].flatMap((id) => worktreesByRepo[id] ?? [])
-    return copies.filter((worktree) => {
-      const worktreeHostId = getWorktreeExecutionHostId(worktree, repo)
-      return hostId ? worktreeHostId === hostId : visibleHostIds?.has(worktreeHostId) !== false
-    })
-  }, [worktreesByRepo, repo, hostRepos, hostId, visibleHostIds])
+    return copies.filter(
+      (worktree) => (!hostId || hostOf(worktree) === hostId) && isShownHere(worktree)
+    )
+  }, [worktreesByRepo, repo, hostRepos, hostId, hostOf, isShownHere])
   const mains = useMemo(() => worktrees.filter(isProjectHome), [worktrees])
   const refs = useMemo(
     () => worktrees.map((row) => ({ id: row.id, hostId: getWorktreeExecutionHostId(row, repo) })),
