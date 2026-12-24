@@ -9,9 +9,9 @@ import type { BotItemActor } from '../../../../../shared/bots/bot-items'
 import { botFallback, botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
-import { BotAvatar, BotAvatarTile } from '../BotAvatar'
-import { useBotAvatarLook } from '../bot-avatar-image'
-import { useBotPictureGenerating } from '../avatar-generation-requests'
+import { BotAvatar, BotAvatarTile } from '../avatars/BotAvatar'
+import { useBotAvatarLook } from '../avatars/bot-avatar-image'
+import { useBotPictureGenerating } from '../avatars/avatar-generation-requests'
 import { BOT_ITEM_RAIL_CARD } from './bot-item-activity-rail'
 
 const GROWN_IN = 'duration-300 animate-in fade-in-0 motion-reduce:animate-none'
@@ -174,7 +174,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                     GROWN_IN
                   )}
                 >
-                  <div className="min-h-0 overflow-clip [overflow-clip-margin:6px]">
+                  <div className="min-h-0 min-w-0 overflow-clip [overflow-clip-margin:6px]">
                     <div className="pt-1">{children}</div>
                   </div>
                 </div>

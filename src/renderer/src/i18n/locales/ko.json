@@ -1108,6 +1108,7 @@
         "chatFrom": "{{chat}} · 출처: {{source}}",
         "kept": "Orca · {{chat}}에서 덮어씀",
         "owner": "나(설정에서)",
+        "cli": "Orca CLI에서",
         "bot": "{{chat}}에서 잊음",
         "undo": "실행 취소",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
@@ -1369,6 +1370,10 @@
         "link": "프로젝트 연결",
         "search": "프로젝트 검색",
         "noMatch": "검색과 일치하는 프로젝트가 없습니다.",
+        "noProjects": "이 봇의 호스트에 아직 프로젝트가 없습니다.",
+        "loadingProjects": "프로젝트 불러오는 중…",
+        "projectsFailed": "이 호스트의 프로젝트를 불러오지 못했습니다.",
+        "otherHost": "이 프로젝트는 다른 호스트에 있습니다. {{bot}}은(는) 자신과 같은 호스트에 있는 프로젝트에서만 스킬을 불러올 수 있습니다.",
         "title": "스킬",
         "listedTitle": "{{agent}}은(는) 이 스킬을 직접 불러올 수 없습니다.",
         "listedBody": "{{bot}}은(는) 지침에서 스킬 목록을 받아, 알맞을 때 하나를 읽습니다. / 메뉴에는 표시되지 않습니다.",
@@ -1789,6 +1794,7 @@
         "restartIdle_other": "유휴 세션 {{count}}개 다시 시작"
       },
       "fileAgent": {
+        "terminalsWait": "{{agent}} 터미널에서는 아직 사용할 수 없습니다. Orca가 에이전트의 MCP 파일을 편집하도록 허용하세요",
         "title": "Orca가 {{agent}}의 MCP 파일을 편집하도록 허용하시겠습니까?",
         "line": "Orca가 {{agent}}의 설정({{file}})에서 자체 서버를 관리하며 직접 추가한 항목은 유지합니다.",
         "allow": "허용"
@@ -2701,6 +2707,8 @@
             "gitStatusUnavailableOlderPeer": "Orca가 이 Git 상태 확인 실패를 호스트와 연결할 수 없습니다. 연결된 구버전 피어를 업데이트하거나 호스트별 사이드바 또는 프로젝트 목록에서 워크스페이스를 삭제하세요.",
             "forceNeedsApproval": "강제로 삭제하기 전에 이 워크스페이스를 검토하고 확인하세요.",
             "agentStartedSinceConfirmation": "이 워크스페이스에서 에이전트가 실행 중입니다. 에이전트 중지 여부를 확인하려면 다시 삭제하세요.",
+            "hostCollisionUpdateNamedServer": "여러 호스트의 같은 경로에 이 워크스페이스가 있습니다. 안전하게 제거하려면 {{server}}에서 Orca를 업데이트하세요.",
+            "hostCollisionUpdateServer": "여러 호스트의 같은 경로에 이 워크스페이스가 있습니다. 안전하게 제거하려면 페어링된 서버에서 Orca를 업데이트하세요.",
             "hostCollision": "오류: 이 워크스페이스는 동일한 경로의 여러 호스트에 존재합니다.",
             "hostUnresolved": "Orca는 어느 호스트가 이 워크스페이스를 소유하고 있는지 알 수 없습니다. 프로젝트를 새로고침하고 다시 검토하세요."
           }
@@ -3672,6 +3680,7 @@
           "museApiKeySignIn": "Muse 사용량을 확인할 수 없습니다. Muse가 구독이 아닌 API 키로 로그인되어 있습니다.",
           "museNoAllowance": "Muse 사용량을 확인할 수 없습니다. 이 계정에는 Muse 구독 할당량이 없습니다.",
           "museAllowanceNotReported": "Muse 사용량을 확인할 수 없습니다. Muse가 구독 할당량을 보고하지 않았습니다.",
+          "museUsageNotReported": "Muse가 이 기간의 사용량을 아직 보고하지 않았습니다. 다음에 Muse를 사용하면 표시됩니다.",
           "opencodeGoFailedStatus": "OpenCode Go 사용량 요청 실패 ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go 사용량 요청 실패 (네트워크 오류)",
           "opencodeGoFailedErrorName": "OpenCode Go 사용량 요청 실패 ({{errorName}})",
@@ -3696,6 +3705,7 @@
           "antigravityNoQuotaReported": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다.",
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
           "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 확인하려면 `agy`로 로그인하세요.",
+          "antigravityAccountUnconfirmed": "Antigravity 사용량을 확인할 수 없습니다. Orca가 어느 계정의 사용량인지 확인하지 못했습니다. 사용량을 새로고침하여 다시 시도하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
           "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
           "antigravityCliVersionUnreadable": "agy CLI 버전을 읽을 수 없어 Antigravity 사용량을 확인할 수 없습니다. agy를 {{minVersion}} 이상으로 업데이트하세요.",
@@ -6716,6 +6726,11 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "이 기간에는 아직 사용량 없음"
+              }
+            },
             "remoteOwnerNotConfigured": "구성되지 않음",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
@@ -6779,6 +6794,7 @@
             "detailed": "상세",
             "compact": "간략",
             "notChecked": "아직 사용량 데이터 없음",
+            "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
             "resetsNow": "지금 초기화",
@@ -14011,7 +14027,7 @@
           "description": "웹 링크를 Orca에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 시스템 브라우저를 사용합니다.",
           "descriptionBase": "웹 링크를 Orca에서 엽니다. 로그인 페이지는 계속 시스템 브라우저를 사용합니다.",
           "shortcutMac": "⇧⌘+클릭",
-          "shortcutOther": "Shift+Ctrl+클릭"
+          "shortcutOther": "⇧+Ctrl+클릭"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift를 누른 채 클릭하면 웹 브라우저에서 열기",
@@ -22424,7 +22440,7 @@
         "permissionAgentSettingsUsedHint": "{{agent}} 권한 설정을 사용합니다.",
         "permissionAgentSettingsUnnamedHint": "{{agent}} 권한 설정을 사용합니다. Orca에서 이 모드를 표시할 수 없습니다.",
         "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서",
-        "permissionFullAccessDescription": "편집이나 명령 전에 묻지 않습니다",
+        "permissionFullAccessDescription": "묻지 않습니다. 채팅에서는 ask 규칙이나 훅이 요청해도 묻지 않습니다",
         "permissionFullAccessCodexDescription": "묻지 않습니다. 모든 파일을 편집하고 네트워크를 사용할 수 있습니다",
         "permissionFullAccessSharedDescription": "편집이나 명령 전에 묻지 않습니다",
         "pasteFailed": "붙여넣기 실패.",
@@ -22847,6 +22863,8 @@
       "notices": {
         "contextCleared": "컨텍스트 지워짐",
         "compaction": "컨텍스트가 압축됨",
+        "configurationWarning": "{{agent}} 설정 경고. 세부 정보 보기.",
+        "deprecationNotice": "{{agent}}에서 보낸 사용 중단 권고 알림. 세부 정보 보기.",
         "details": "세부 정보",
         "plan": "계획",
         "historyRepaired": "이 채팅 기록의 일부를 불러올 수 없습니다.",
@@ -23117,15 +23135,15 @@
         "expand": "전체 목표 표시",
         "pause": "목표 일시 중지",
         "resume": "목표 재개",
-        "pursuing": "목표 추구 중",
-        "paused": "일시 중지된 목표",
+        "pursuing": "목표",
+        "paused": "목표 일시 중지됨",
         "blocked": "목표 차단됨",
         "limited": "목표 제한됨",
         "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
         "last-check": "마지막 목표 확인",
-        "set": "목표 설정됨"
+        "set": "목표"
       },
       "fileLinks": {
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",
@@ -27064,6 +27082,7 @@
       "moveToWindow": "창으로 이동",
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
+      "andMore_other": "외 {{count}}개",
       "moveBackToMainWindow": "기본 창으로 이동",
       "moveAllBackToMainWindow": "{{count}}개 모두 기본 창으로 이동",
       "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 이동",
@@ -29839,7 +29858,8 @@
       "unreadable": "Orca가 이 작업 공간 폴더를 읽지 못했습니다: {{paths}}. 드라이브를 사용할 수 있는지 확인한 뒤 다시 시도하세요.",
       "otherRepo": "이 작업 공간 폴더는 이제 다른 저장소에 속합니다: {{paths}}. WSL 터미널의 git으로 수정하거나 제거한 뒤 다시 시도하세요."
     },
-    "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다."
+    "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다.",
+    "reviewSiblings": "이 프로젝트의 다른 저장소도 각각의 Windows 경로에서 다시 열립니다: {{paths}}."
   },
   "localBuild": {
     "chooseTitle": "로컬 Orca 빌드 선택",
@@ -30228,6 +30248,7 @@
       "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
       "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows를 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
       "blockedWslGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 WSL에서 프로젝트 디렉터리로 이동해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "partial": "일부 워크트리 링크는 복구했지만 다음은 복구하지 못했습니다: {{paths}}. ‘복구’를 다시 선택하세요.",
       "done": "워크트리 링크를 복구했습니다.",
       "failed": "Orca가 이 워크트리를 복구하지 못했습니다. 삭제된 항목은 없습니다. git worktree list로 확인한 후 다시 시도하세요."
     },
@@ -30314,6 +30335,16 @@
       "exportIncompletePreview": "이 프로젝트의 일부 저장된 상태를 아직 이동할 수 없습니다:",
       "tooLarge": "이 프로젝트에 저장된 상태가 너무 많아 한 번에 이동할 수 없습니다. 한 번에 더 적은 프로젝트를 이동하세요.",
       "pauseFailed": "Orca가 이 프로젝트의 터미널을 일시 중지하지 못해 아무것도 이동하지 않았습니다. 일시 중지된 터미널은 열면 다시 시작됩니다. 다시 시도하세요.",
+      "terminalsStillOpen": "다음 터미널이 프로젝트 폴더에 아직 열려 있어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
+      "unknownTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
+      "unknownTerminals": "열려 있는 일부 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. 플로팅, 설정 및 로그인 터미널을 닫은 다음 다시 시도하세요.",
+      "outsideTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 직접 닫거나 Orca를 다시 시작하여 닫은 다음 다시 시도하세요.",
+      "outsideTerminals": "열려 있는 일부 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. Orca를 다시 시작하여 닫은 다음 다시 시도하세요.",
+      "terminalServiceSilent": "Orca의 터미널 서비스가 응답하지 않아 아무것도 이동하지 않았습니다. 1분 후에 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하세요.",
+      "newerTerminalService": "최신 버전 Orca의 터미널이 아직 실행 중이어서 아무것도 이동하지 않았습니다. 최신 버전에서 열렸다고 표시된 터미널에서 다시 열거나 Orca를 업데이트한 다음 다시 시도하세요.",
+      "newerTerminalServiceChats": "최신 버전의 Orca가 아직 터미널과 채팅을 실행 중이어서 아무것도 이동하지 않았습니다. Orca를 업데이트하거나 해당 채팅을 종료한 다음 다시 시도하세요.",
+      "olderTerminalService": "이전 버전 Orca의 터미널이 아직 실행 중이어서 아무것도 이동하지 않았습니다. Orca를 다시 시작하여 다시 연결한 다음 다시 시도하세요.",
+      "unknownTerminalService": "다른 버전의 터미널 서비스가 아직 실행 중인지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. 1분 후에 다시 시도하세요. 문제가 계속되면 컴퓨터를 다시 시작하세요.",
       "scopeChanged": "이동을 준비하는 동안 프로젝트가 변경되어 아무것도 이동하지 않았습니다. 프로젝트를 확인한 후 다시 시도하세요.",
       "cancelled": "이동이 취소되었습니다. 이동된 항목이 없습니다.",
       "finishedEarlierMove": "Orca가 먼저 {{distro}}(으)로의 이전 이동을 완료했습니다. 창을 다시 로드한 후 이 이동을 다시 시작하세요.",
@@ -33156,6 +33187,12 @@
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
         "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      },
+      "admin": {
+        "ask": "관리자에게 요청",
+        "asked": "Slack 관리자에게 알렸습니다.",
+        "check": "다시 확인",
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
       }
     },
     "whoCanAsk": {
@@ -35033,6 +35070,7 @@
       "notFound": "봇을 더 이상 사용할 수 없습니다.",
       "failed": "새 창에서 봇을 열 수 없습니다.",
       "moveBackFailed": "봇을 기본 창으로 되돌릴 수 없습니다.",
+      "openItemsInNewWindow": "{{count}}개를 새 창에서 열기",
       "openCountInNewWindow_one": "봇 {{count}}개를 새 창에서 열기",
       "openCountInNewWindow_other": "봇 {{count}}개를 새 창에서 열기"
     },
@@ -35543,7 +35581,6 @@
     "showInstructions": "안내 보기",
     "updateAllCount_one": "모두 업데이트 ({{count}})",
     "updateAllCount_other": "모두 업데이트 ({{count}})",
-    "updateFailedFallback": "업데이트에 실패했습니다.",
     "machinesCount": "컴퓨터 {{count}}대",
     "retryFailedCount": "실패 항목 다시 시도 ({{count}})",
     "updateAllCount": "모두 업데이트 ({{count}})",
@@ -35800,6 +35837,7 @@
           "nestedWorkspaceFailed": "중첩된 워크스페이스를 제거할 수 없음",
           "workspaceMissing": "워크스페이스가 더 이상 존재하지 않음",
           "forceNeedsApproval": "강제 삭제 전 확인 필요",
+          "pairedServerUpdateRequired": "페어링된 서버 업데이트 필요",
           "hostOwnerUnclear": "호스트 소유자가 불명확함",
           "removalFailed": "제거 실패"
         }
@@ -35853,6 +35891,8 @@
       "selected_one": "{{total}}개 중 {{count}}개",
       "selected_other": "{{total}}개 중 {{count}}개"
     },
+    "looseFilesAcrossDrives": "드라이브가 달라 Orca가 Git에서 관리하지 않는 일부 파일을 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 열거나 프로젝트와 같은 드라이브에 워크스페이스를 만드세요.",
+    "looseFilesUnavailable": "Orca가 Git에서 관리하지 않는 일부 파일을 이 워크스페이스에 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 여세요.",
     "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요."
   },
   "orchestration": {

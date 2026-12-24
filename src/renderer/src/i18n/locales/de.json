@@ -355,6 +355,8 @@
       "moveToWindow": "In Fenster verschieben",
       "showWindow": "Fenster anzeigen",
       "mainWindow": "Hauptfenster",
+      "andMore_one": "und {{count}} mehr",
+      "andMore_other": "und {{count}} weitere",
       "moveBackToMainWindow": "Ins Hauptfenster verschieben",
       "moveAllBackToMainWindow": "Alle {{count}} ins Hauptfenster verschieben",
       "moveCountBackToMainWindow": "{{count}} ins Hauptfenster verschieben",
@@ -2399,6 +2401,7 @@
         "chatFrom": "{{chat}} · von {{source}}",
         "kept": "Orca · {{chat}} hat es überschrieben",
         "owner": "Du, in den Einstellungen",
+        "cli": "Über die Orca-CLI",
         "bot": "{{chat}} · Vergessen",
         "undo": "Rückgängig gemacht",
         "tidyUp": "Aufräumen · „Rückgängig“ stellt den vorherigen Zustand von MEMORY.md wieder her",
@@ -2662,6 +2665,10 @@
         "link": "Projekt verknüpfen",
         "search": "Projekte suchen",
         "noMatch": "Keine Projekte entsprechen der Suche.",
+        "noProjects": "Auf dem Host dieses Bots gibt es noch keine Projekte.",
+        "loadingProjects": "Projekte werden geladen…",
+        "projectsFailed": "Die Projekte dieses Hosts konnten nicht geladen werden.",
+        "otherHost": "Das Projekt liegt auf einem anderen Host. {{bot}} kann Skills nur aus Projekten auf dem eigenen Host laden.",
         "title": "Skills",
         "listedTitle": "{{agent}} kann diese Skills nicht direkt laden.",
         "listedBody": "{{bot}} erhält in seinen Anweisungen eine Liste davon und liest einen Skill, wenn er passt. Sie erscheinen nicht in seinem /-Menü.",
@@ -2879,6 +2886,7 @@
         "restartIdle_other": "{{count}} inaktive Sitzungen neu starten"
       },
       "fileAgent": {
+        "terminalsWait": "In {{agent}}-Terminals erst verfügbar, wenn Orca die MCP-Datei bearbeiten darf",
         "title": "Orca die MCP-Datei von {{agent}} bearbeiten lassen?",
         "line": "Orca verwaltet seine Server in den Einstellungen von {{agent}} ({{file}}) und lässt deine Einträge unverändert.",
         "allow": "Zulassen"
@@ -3787,6 +3795,8 @@
           "cleanup": {
             "9d6e531da6": "Der Arbeitsbereich existiert nicht mehr.",
             "changedSinceConfirmation": "Der Arbeitsbereich wurde nach der Bestätigung geändert. Vor dem Entfernen aktualisieren und erneut prüfen.",
+            "hostCollisionUpdateNamedServer": "Dieser Arbeitsbereich ist auf mehreren Hosts unter demselben Pfad vorhanden. Aktualisiere Orca auf {{server}}, um den Arbeitsbereich sicher zu entfernen.",
+            "hostCollisionUpdateServer": "Dieser Arbeitsbereich ist auf mehreren Hosts unter demselben Pfad vorhanden. Aktualisiere Orca auf dem gekoppelten Server, um den Arbeitsbereich sicher zu entfernen.",
             "hostCollision": "Fehler: Dieser Arbeitsbereich existiert auf mehreren Hosts unter demselben Pfad",
             "hostUnresolved": "Orca kann nicht ermitteln, zu welchem Host dieser Arbeitsbereich gehört. Die Projekte aktualisieren und erneut prüfen.",
             "gitStatusUnavailable": "Orca konnte den Git-Status dieses Arbeitsbereichs nicht prüfen. Erneut versuchen oder den Arbeitsbereich über die Seitenleiste oder Projektliste des jeweiligen Hosts löschen.",
@@ -4734,6 +4744,7 @@
           "museApiKeySignIn": "Muse-Nutzung ist nicht verfügbar. Muse ist mit einem API-Schlüssel angemeldet, nicht mit einem Abonnement.",
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto hat kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
+          "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
           "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
           "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
@@ -4758,6 +4769,7 @@
           "antigravityNoQuotaReported": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet.",
           "antigravityNoQuotaReportedExit": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet (Exit {{code}}).",
           "antigravitySignedOut": "Antigravity-Nutzung ist nicht verfügbar. Melde dich mit `agy` an, um das Kontingent dieses Kontos anzuzeigen.",
+          "antigravityAccountUnconfirmed": "Antigravity-Nutzung ist nicht verfügbar. Orca konnte nicht bestätigen, zu welchem Konto sie gehört. Nutzung aktualisieren, um es erneut zu versuchen.",
           "antigravityRefreshCancelled": "Aktualisierung der Antigravity-Nutzung wurde abgebrochen.",
           "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
           "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",
@@ -7823,6 +7835,11 @@
                 "message": "Die Codex-Nutzung wird beim nächsten Start von Codex aktualisiert."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Noch keine Nutzung in diesem Zeitfenster"
+              }
+            },
             "justNow": "gerade eben",
             "minutesAgo": "vor {{minutes}} Min.",
             "hoursAgo": "vor {{hours}} Std.",
@@ -7881,6 +7898,7 @@
             "detailed": "Detailliert",
             "compact": "Kompakt",
             "notChecked": "Noch keine Nutzungsdaten",
+            "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
             "resetsNow": "Zurücksetzung jetzt",
@@ -15098,7 +15116,7 @@
           "description": "Weblinks in Orca öffnen. Anmeldeseiten und {{shortcut}} verwenden deinen Systembrowser.",
           "descriptionBase": "Weblinks in Orca öffnen. Anmeldeseiten verwenden weiterhin deinen Systembrowser.",
           "shortcutMac": "⇧⌘-Klick",
-          "shortcutOther": "Shift+Ctrl+Klick"
+          "shortcutOther": "⇧+Ctrl+Klick"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift gedrückt halten, um im Webbrowser zu öffnen",
@@ -23442,6 +23460,8 @@
       "notices": {
         "contextCleared": "Kontext geleert",
         "compaction": "Kontext komprimiert",
+        "configurationWarning": "{{agent}}: Konfigurationswarnung. Details anzeigen.",
+        "deprecationNotice": "{{agent}}: Hinweis zu veralteten Elementen. Details anzeigen.",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Ein Teil des Chatverlaufs konnte nicht geladen werden.",
@@ -23626,7 +23646,7 @@
         "permissionAgentSettingsUsedHint": "Verwendet deine Berechtigungseinstellungen für {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Verwendet deine Berechtigungseinstellungen für {{agent}}. Orca kann diesen Modus nicht anzeigen.",
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
-        "permissionFullAccessDescription": "Fragt nie vor Änderungen oder Befehlen",
+        "permissionFullAccessDescription": "Fragt nie nach; in Chats auch nicht bei deinen Ask-Regeln und Hooks",
         "permissionFullAccessCodexDescription": "Fragt nie nach; kann jede Datei bearbeiten und das Netzwerk nutzen",
         "permissionFullAccessSharedDescription": "Fragt nie vor Änderungen oder Befehlen",
         "pasteFailed": "Das Einfügen ist fehlgeschlagen.",
@@ -24249,9 +24269,9 @@
         "expand": "Vollständiges Ziel anzeigen",
         "pause": "Ziel pausieren",
         "resume": "Ziel fortsetzen",
-        "pursuing": "Ziel wird verfolgt",
-        "set": "Ziel festgelegt",
-        "paused": "Pausiertes Ziel",
+        "pursuing": "Ziel",
+        "set": "Ziel",
+        "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel eingeschränkt",
         "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
@@ -29391,6 +29411,7 @@
       "blockedOtherRepo": "{{path}} (im Ordner liegt jetzt ein Worktree eines anderen Repositorys)",
       "blockedWindowsGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt mit Git for Windows git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
       "blockedWslGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt aus WSL heraus git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
+      "partial": "Einige Worktree-Links wurden repariert, diese aber nicht: {{paths}}. Wähle erneut „Reparieren“.",
       "done": "Worktree-Links repariert.",
       "failed": "Orca konnte diese Worktrees nicht reparieren. Es wurde nichts gelöscht. Prüfe sie mit git worktree list und versuche es erneut."
     },
@@ -29475,6 +29496,16 @@
       "exportIncompletePreview": "Einige gespeicherte Zustandsdaten dieser Projekte können noch nicht übertragen werden:",
       "tooLarge": "Diese Projekte haben zu viele gespeicherte Zustandsdaten für einen einzelnen Verschiebevorgang. Weniger Projekte auf einmal verschieben.",
       "pauseFailed": "Orca konnte die Terminals in diesen Projekten nicht pausieren, daher wurde nichts verschoben. Pausierte Terminals starten beim Öffnen wieder. Erneut versuchen.",
+      "terminalsStillOpen": "Es wurde nichts verschoben, weil diese Terminals noch in den Ordnern der Projekte geöffnet sind: {{names}}. Schließen Sie sie und versuchen Sie es erneut.",
+      "unknownTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließen Sie sie und versuchen Sie es erneut.",
+      "unknownTerminals": "Es wurde nichts verschoben, weil Orca bei einigen geöffneten Terminals nicht feststellen kann, in welchem Ordner sie sich befinden. Schließen Sie alle schwebenden Terminals sowie Einrichtungs- und Anmeldeterminals und versuchen Sie es erneut.",
+      "outsideTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließen Sie sie oder starten Sie Orca neu, um sie zu schließen, und versuchen Sie es erneut.",
+      "outsideTerminals": "Es wurde nichts verschoben, weil Orca bei einigen geöffneten Terminals nicht feststellen kann, in welchem Ordner sie sich befinden. Starten Sie Orca neu, um sie zu schließen, und versuchen Sie es erneut.",
+      "terminalServiceSilent": "Es wurde nichts verschoben, weil der Terminaldienst von Orca nicht geantwortet hat. Versuchen Sie es in einer Minute erneut. Wenn das weiterhin passiert, starten Sie Orca neu.",
+      "newerTerminalService": "Es wurde nichts verschoben, weil noch Terminals aus einer neueren Orca-Version laufen. Öffnen Sie sie über ein Terminal, das als in einer neueren Version geöffnet gekennzeichnet ist, erneut oder aktualisieren Sie Orca. Versuchen Sie es dann erneut.",
+      "newerTerminalServiceChats": "Es wurde nichts verschoben, weil eine neuere Orca-Version noch Terminals und Chats ausführt. Aktualisieren Sie Orca oder beenden Sie diese Chats und versuchen Sie es erneut.",
+      "olderTerminalService": "Es wurde nichts verschoben, weil noch Terminals aus einer älteren Orca-Version laufen. Starten Sie Orca neu, um die Verbindung zu ihnen wiederherzustellen, und versuchen Sie es erneut.",
+      "unknownTerminalService": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, ob noch eine andere Version seines Terminaldienstes läuft. Versuchen Sie es in einer Minute erneut. Wenn das weiterhin passiert, starten Sie Ihren Computer neu.",
       "scopeChanged": "Ein Projekt wurde während der Vorbereitung des Verschiebevorgangs geändert, daher wurde nichts verschoben. Die Projekte prüfen und erneut versuchen.",
       "cancelled": "Verschieben abgebrochen. Es wurde nichts verschoben.",
       "finishedEarlierMove": "Orca hat zunächst einen früheren Verschiebevorgang nach {{distro}} abgeschlossen. Das Fenster neu laden und dann diesen Verschiebevorgang erneut starten.",
@@ -30239,7 +30270,8 @@
       "unreadable": "Orca konnte diese Workspace-Ordner nicht lesen: {{paths}}. Prüfe, ob ihr Laufwerk verfügbar ist, und versuche es dann erneut.",
       "otherRepo": "Diese Workspace-Ordner gehören jetzt zu einem anderen Repository: {{paths}}. Korrigiere oder entferne sie mit git in einem WSL-Terminal und versuche es dann erneut."
     },
-    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen."
+    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen.",
+    "reviewSiblings": "Auch die anderen Repositorys des Projekts werden unter ihren Windows-Pfaden wieder geöffnet: {{paths}}."
   },
   "native": {
     "about": {
@@ -32914,6 +32946,12 @@
         "continue": "In Slack fortfahren",
         "adding": "{{name}} wird zu Slack hinzugefügt…",
         "ownApproval": "Slack verlangt für {{name}} eine eigene Genehmigung."
+      },
+      "admin": {
+        "ask": "Admin fragen",
+        "asked": "Dein Slack-Admin wurde benachrichtigt.",
+        "check": "Erneut prüfen",
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
       }
     },
     "whoCanAsk": {
@@ -34907,6 +34945,7 @@
       "notFound": "Bot ist nicht mehr verfügbar.",
       "failed": "Bot konnte nicht in einem neuen Fenster geöffnet werden.",
       "moveBackFailed": "Bot konnte nicht zurück ins Hauptfenster verschoben werden.",
+      "openItemsInNewWindow": "{{count}} in neuem Fenster öffnen",
       "openCountInNewWindow_one": "{{count}} Bot in neuem Fenster öffnen",
       "openCountInNewWindow_other": "{{count}} Bots in neuem Fenster öffnen"
     },
@@ -35551,7 +35590,6 @@
     "updateAllCount": "Alle aktualisieren ({{count}})",
     "updateAllCount_one": "Alle aktualisieren ({{count}})",
     "updateAllCount_other": "Alle aktualisieren ({{count}})",
-    "updateFailedFallback": "Aktualisierung fehlgeschlagen.",
     "updateAvailable": "Aktualisierung verfügbar"
   },
   "backgroundWorkerPaused": {
@@ -35805,6 +35843,7 @@
           "nestedWorkspaceFailed": "Verschachtelter Arbeitsbereich konnte nicht entfernt werden",
           "workspaceMissing": "Arbeitsbereich existiert nicht mehr",
           "forceNeedsApproval": "Bestätigung vor erzwungenem Löschen erforderlich",
+          "pairedServerUpdateRequired": "Gekoppelter Server benötigt ein Update",
           "hostOwnerUnclear": "Host-Zugehörigkeit unklar",
           "removalFailed": "Entfernen fehlgeschlagen"
         }
@@ -35858,6 +35897,8 @@
       "selected_one": "{{count}} von {{total}}",
       "selected_other": "{{count}} von {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca konnte einige Dateien außerhalb von Git nicht laufwerksübergreifend verknüpfen. Öffne sie im Projektordner oder erstelle einen Arbeitsbereich auf demselben Laufwerk wie das Projekt.",
+    "looseFilesUnavailable": "Orca konnte einige Dateien außerhalb von Git nicht mit diesem Arbeitsbereich verknüpfen. Öffne sie im Projektordner.",
     "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Workspaces liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Workspace-Ordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut."
   },
   "orchestration": {
