@@ -2,6 +2,7 @@
 // Lightweight CLI entry. Inert Antigravity MCP bridges are answered here so they never load the
 // full CLI; every other invocation loads it from the sibling `cli-entry.js`.
 import './runtime/app-launch/packaged-cli-interpreter'
+import type * as CliEntryModule from './cli-entry.js'
 import {
   isInertAntigravityMcpConnectInvocation,
   serveInertAntigravityMcpConnect
@@ -13,6 +14,15 @@ function resolveInvocationCwd(): string {
   return typeof override === 'string' && override.length > 0 ? override : process.cwd()
 }
 
+// `require` avoids Node's ESM loader on the built CommonJS entry; test runs load the TypeScript source.
+async function loadCliEntry(): Promise<typeof CliEntryModule> {
+  if (typeof require === 'function' && __filename.endsWith('.js')) {
+    const entry: typeof CliEntryModule = require('./cli-entry.js')
+    return entry
+  }
+  return import('./cli-entry.js')
+}
+
 export async function main(
   argv = process.argv.slice(2),
   cwd = resolveInvocationCwd(),
@@ -22,7 +32,7 @@ export async function main(
     await serveInertAntigravityMcpConnect()
     return
   }
-  const { main: runCliEntry } = await import('./cli-entry.js')
+  const { main: runCliEntry } = await loadCliEntry()
   await runCliEntry(argv, cwd, configureExecutable)
 }
 
@@ -32,6 +42,6 @@ if (require.main === module) {
   if (isInertAntigravityMcpConnectInvocation(argv, process.env)) {
     void serveInertAntigravityMcpConnect()
   } else {
-    void import('./cli-entry.js').then(({ runExecutable }) => runExecutable(argv, cwd))
+    void loadCliEntry().then(({ runExecutable }) => runExecutable(argv, cwd))
   }
 }
