@@ -5,8 +5,7 @@ import type { WebContents } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 import { CdpTargetDiscovery } from './cdp-target-discovery'
-import { CdpRequestHeaderCapture } from '../debugger/cdp-request-header-capture'
-import { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
+import { CdpDebuggerChannel, type DevicePresetResult } from '../debugger/cdp-debugger-channel'
 import { CdpPageNavigationCommands } from '../commands/cdp-page-navigation-commands'
 import { CdpDomFocusReplay } from '../input/cdp-dom-focus-replay'
 import { CdpElementCapture } from '../commands/cdp-element-capture'
@@ -33,14 +32,13 @@ export class CdpWsProxy {
   private readonly responder = new CdpClientResponseWriter(() => this.client)
   private readonly sessions = new CdpSyntheticSessionRegistry()
   private readonly discovery: CdpTargetDiscovery
-  private readonly debuggerChannel: CdpDebuggerChannel
+  readonly debuggerChannel: CdpDebuggerChannel
   private readonly navigation: CdpPageNavigationCommands
   private readonly domFocusReplay: CdpDomFocusReplay
   private readonly pageCapture: CdpPageCaptureCommands
   private readonly input: CdpPageInputCommands
   private pointAtNextResolvedNode = false
   readonly elementCapture = new CdpElementCapture()
-  readonly requestHeaders = new CdpRequestHeaderCapture()
 
   constructor(
     private readonly webContents: WebContents,
@@ -57,8 +55,7 @@ export class CdpWsProxy {
       this.sessions,
       () => this.client,
       () => this.stop(),
-      holdPaint,
-      (method, params) => this.requestHeaders.observe(method, params)
+      holdPaint
     )
     this.navigation = new CdpPageNavigationCommands(
       webContents,
@@ -82,6 +79,10 @@ export class CdpWsProxy {
   /** Shows the agent cursor on the next node the helper resolves: its fill/check/select target. */
   pointAtNextNode(enabled: boolean): void {
     this.pointAtNextResolvedNode = enabled
+  }
+
+  withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
+    return this.debuggerChannel.withDevicePreset(run)
   }
 
   async start(): Promise<string> {

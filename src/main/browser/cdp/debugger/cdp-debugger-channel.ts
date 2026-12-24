@@ -3,9 +3,11 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
-import { sendGuestCdpCommand } from './guest-cdp-command'
+import { readSettingsEpoch } from './guest-cdp-metrics'
+import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
+import { CdpRequestHeaderCapture } from './cdp-request-header-capture'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
 import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
@@ -14,14 +16,19 @@ import {
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
 
+type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
+export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics; identity: number }
+
 export class CdpDebuggerChannel {
   private nativeDebugger: WebContents['debugger'] | null = null
   private debuggerMessageHandler: ((...args: unknown[]) => void) | null = null
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
+  private preset?: { client: WebSocket | null; metrics?: DeviceMetrics; identity?: number }
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
+  readonly requestHeaders = new CdpRequestHeaderCapture()
 
   constructor(
     private readonly webContents: WebContents,
@@ -29,8 +36,7 @@ export class CdpDebuggerChannel {
     private readonly sessions: CdpSyntheticSessionRegistry,
     private readonly getClient: () => WebSocket | null,
     private readonly onDetached: () => void,
-    private readonly holdPaint: CapturePaintHold,
-    private readonly observeEvent: (method: string, params: Record<string, unknown>) => void
+    private readonly holdPaint: CapturePaintHold
   ) {
     // A detached session cannot stop or consume its screencast, so stop painting for it.
     sessions.onScreencastSessionDetached(() => this.releaseScreencastPaint())
@@ -57,7 +63,7 @@ export class CdpDebuggerChannel {
         Record<string, unknown>,
         string | undefined
       ]
-      this.observeEvent(method, params)
+      this.requestHeaders.observe(method, params)
       // Hide Orca-owned frame sessions that the client did not request.
       if (isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined)) {
         return
@@ -124,14 +130,41 @@ export class CdpDebuggerChannel {
     }
   }
 
+  async withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
+    const start = readSettingsEpoch()
+    this.preset = { client: this.getClient() }
+    try {
+      const result = await run()
+      return { result, metrics: this.preset.metrics, identity: this.preset.identity ?? start }
+    } finally {
+      this.preset = undefined
+    }
+  }
+
   sendDebuggerCommand(
     method: string,
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
-    return sessionId
-      ? sendGuestCdpCommand(this.webContents, method, params, sessionId)
-      : sendGuestCdpCommand(this.webContents, method, params)
+    const active = sessionId === undefined ? this.preset : undefined
+    const own = active?.client && this.getClient() === active.client
+    const captured = own && active.metrics
+    const preset = own && !captured && method === 'Emulation.setDeviceMetricsOverride'
+    if (preset && viewerOwnsViewport(this.webContents)) {
+      const { width, height, deviceScaleFactor, mobile } = params
+      active.metrics = { width, height, deviceScaleFactor, mobile }
+      return Promise.resolve({})
+    }
+    if (captured && !captured.touch && method === 'Emulation.setTouchEmulationEnabled') {
+      captured.touch = true
+      return Promise.resolve({})
+    }
+    const options = { fromDebugger: true }
+    const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
+    if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
+      active.identity ??= readSettingsEpoch()
+    }
+    return sent
   }
 
   forwardCommand(

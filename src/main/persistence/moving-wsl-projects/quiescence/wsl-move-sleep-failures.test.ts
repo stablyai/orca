@@ -342,7 +342,12 @@ function quiesce(
     prepared,
     { workspaceIds: [id(path)], workspaceKeys: new Set([id(path)]), panes: [] },
     {
-      gateInputs: async () => ({ panes: [], runningAutomationRunIds: [], activeDispatchIds: [] }),
+      gateInputs: async () => ({
+        panes: [],
+        chats: [],
+        runningAutomationRunIds: [],
+        activeDispatchIds: []
+      }),
       sleepWorkspaces,
       livePtyIds: () => [],
       captureRestoreHints: () => Promise.resolve(NO_HINTS),
