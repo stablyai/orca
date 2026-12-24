@@ -8483,8 +8483,6 @@
       },
       "chat": {
         "card": {
-          "byYou": "автор: вы",
-          "byAnotherAgent": "автор: другой агент",
           "inChat": "в чате «{{chat}}»",
           "newStatus": "Новый · {{status}}",
           "forOwner": "владелец: {{name}}",
