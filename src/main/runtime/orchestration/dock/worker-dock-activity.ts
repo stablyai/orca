@@ -87,19 +87,15 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
-function finiteTimestamp(value: number | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
-}
+const finiteTimestamp = (value: number | undefined): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 
-/** The episode start the status contract already dates: a live new turn advances `turnStartedAt`
- *  even while `stateStartedAt` keeps a working stretch. Monitoring exposes no single visible
- *  transition (the lead's stop may predate it), so only structured rows date that mode change. */
-function statusEpisodeStart(
-  status: AgentStatusIpcPayload,
-  backgroundWait: ReturnType<typeof agentBackgroundWait>
-): number | null {
+type BackgroundWait = ReturnType<typeof agentBackgroundWait>
+
+/** Dates the episode from its evidence start; only structured rows date a monitoring mode change. */
+function statusEpisodeStart(status: AgentStatusIpcPayload, wait: BackgroundWait): number | null {
   if (status.state === 'working') {
-    if (!backgroundWait) {
+    if (!wait) {
       return finiteTimestamp(status.turnStartedAt) ?? finiteTimestamp(status.stateStartedAt)
     }
     return status.structuredHost ? finiteTimestamp(status.stateStartedAt) : null
@@ -109,11 +105,17 @@ function statusEpisodeStart(
 
 /** Another host's relay clock cannot date this one's age or order; keep the read time then. */
 function statusEpisodeChangedAt(
-  status: AgentStatusIpcPayload,
+  status: AgentStatusIpcPayload | undefined,
   start: number | null,
-  now: number
+  now: number,
+  previous: WorkerDockActivity | undefined
 ): number {
-  return start !== null && isLocalHookConnectionId(status.connectionId) ? Math.min(start, now) : now
+  if (!status || start === null || !isLocalHookConnectionId(status.connectionId)) {
+    return now
+  }
+  const resolved = Math.min(start, now)
+  // An unchanged raw start on a visible transition cannot date the new episode before the row it replaces.
+  return previous && resolved < previous.changedAt ? now : resolved
 }
 
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
@@ -282,9 +284,7 @@ export function deriveActivity(
         changedAt:
           kept?.episode === episode
             ? kept.changedAt
-            : fresh && status
-              ? statusEpisodeChangedAt(status, episodeStart, now)
-              : now,
+            : statusEpisodeChangedAt(status, episodeStart, now, kept),
         ...(paneKey ? { paneKey } : {}),
         ...(evictedIdle ? { exited: true } : {})
       })
