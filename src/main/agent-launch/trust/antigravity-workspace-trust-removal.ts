@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { isAbsentTrustPath } from './agent-trust-path-absence'
+import { isAbsentTrustPath, isDirectTrustPath } from './agent-trust-path-absence'
 import { resolve } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
@@ -31,7 +31,7 @@ export function removeOrcaCreatedAntigravityTrust(
     return
   }
   for (let attempt = 1; ; attempt++) {
-    if (stillRemoved && !stillRemoved()) {
+    if (stillRemoved && (!stillRemoved() || !isDirectTrustPath(settingsPath))) {
       return
     }
     let content: string
@@ -65,14 +65,17 @@ export function removeOrcaCreatedAntigravityTrust(
           throw new ConcurrentFileEditError(settingsPath)
         }
       })
-      break
+      ownership.forget(settingsPath, workspacePath)
+      return
     } catch (error) {
       if (!(error instanceof ConcurrentFileEditError) || attempt >= 3) {
         throw error
       }
     }
   }
-  ownership.forget(settingsPath, workspacePath)
+  if (!stillRemoved || stillRemoved()) {
+    ownership.forget(settingsPath, workspacePath)
+  }
 }
 
 function removeEntry(entry: string, content: string): string | undefined {

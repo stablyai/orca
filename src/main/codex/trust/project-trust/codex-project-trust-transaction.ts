@@ -1,4 +1,7 @@
-import { isAbsentTrustPath } from '../../../agent-launch/trust/agent-trust-path-absence'
+import {
+  isAbsentTrustPath,
+  isDirectTrustPath
+} from '../../../agent-launch/trust/agent-trust-path-absence'
 import {
   readRawTomlConfig as readRawConfig,
   writeTomlConfigAtomically
@@ -196,12 +199,12 @@ export function removeOrcaCreatedProjectTrust(
 ): void {
   const ledger = openLedger(ledgerPath)
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
-    if (attempt > 0 && stillRemoved && !stillRemoved()) {
+    if (stillRemoved && (!stillRemoved() || !isDirectTrustPath(configPath))) {
       return
     }
     const raw = readRawConfig(configPath)
     if (raw === null) {
-      if (isAbsentTrustPath(configPath)) {
+      if (isAbsentTrustPath(configPath) && (!stillRemoved || stillRemoved())) {
         ledger.forget(configPath, projectPath)
       }
       return
@@ -216,7 +219,9 @@ export function removeOrcaCreatedProjectTrust(
     ) {
       // Why: the bytes at the path are no longer what Orca wrote, so the record no longer vouches
       // for the table — dropping it keeps a later pass from deleting someone else's replacement.
-      ledger.forget(configPath, projectPath)
+      if (!stillRemoved || stillRemoved()) {
+        ledger.forget(configPath, projectPath)
+      }
       return
     }
     const updated = removeProjectTrustContent(content, projectPath)

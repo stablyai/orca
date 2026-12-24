@@ -1,5 +1,5 @@
 import { lstatSync, statSync } from 'node:fs'
-import { win32 } from 'node:path'
+import { join, parse, resolve, sep, win32 } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
 
@@ -11,6 +11,29 @@ export function isAbsentTrustPath(path: string): boolean {
   try {
     lstatSync(path)
     return false
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+    return true
+  }
+}
+
+// A deferred Windows cleanup checked the recorded path, not a guest behind a junction or link.
+export function isDirectTrustPath(path: string): boolean {
+  if (process.platform !== 'win32') {
+    return true
+  }
+  const absolute = resolve(path)
+  let current = parse(absolute).root
+  try {
+    for (const part of absolute.slice(current.length).split(sep)) {
+      current = join(current, part)
+      if (lstatSync(current).isSymbolicLink()) {
+        return false
+      }
+    }
+    return true
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       throw error
