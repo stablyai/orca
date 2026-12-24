@@ -78,17 +78,12 @@ const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
   (o?.allowFailedArchiveHook && 'archive_override') ||
   (p?.allowUnverifiedPtyStop && 'always_force') ||
   'confirmed'
-const PATH_QUOTE_RE =
-  /(\b(?:open|read|stat|lstat|scandir|access|watch|unlink)[ \t]+)(?:'(?:[^'\r\n]|'(?=[\w\\/]))*(?:'|(?=\r|\n|$))|"[^"\r\n]*(?:"|(?=\r|\n|$)))|(?<!\w)(?:'(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)(?:[^'\r\n]|'(?=[\w\\/]))*(?:'|(?=\r|\n|$))|"(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)[^"\r\n]*(?:"|(?=\r|\n|$))|'(?!http\/\d)[^\s'"\r\n\\/]+[\\/](?:[^\s'\r\n]|(?<=\w)'(?=[\w\\/]))*(?:'|(?=\r|\n|$))|"(?!http\/\d)[^\s'"\r\n\\/]+[\\/][^\s"\r\n]*(?:"|(?=\r|\n|$)))/gi
+const DQ_PATH_RE =
+  /(^|[\s,(:=])"(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)[^"\r\n]*(?:"|(?=\r|\n|$))/gi
+const SQ_PATH_RE =
+  /(^|[\s,(:=])'(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)(?:[^'\r\n]|'(?![:;,)\r\n]|$))*(?:'|(?=\r|\n|$))/gi
 export const stripQuotedErrorPaths = (s: string) =>
-  s.replace(PATH_QUOTE_RE, (m, op?: string) =>
-    op &&
-    (/[\\/]/.test(m)
-      ? /['"]http\/\d/i.test(m)
-      : !/^['"]\S+\.[a-z\d]+['"]?$/i.test(m.slice(op.length)))
-      ? m
-      : `${op ?? ''} `
-  )
+  s.replace(DQ_PATH_RE, '$1').replace(SQ_PATH_RE, '$1')
 export function classifyTransportError(err: unknown, raw: string, code = '') {
   const rep = rpcErr.toRemoteRuntimeClientErrorLike(err)
   const [c, msg] = [(code || rep.code || '').toLowerCase(), stripQuotedErrorPaths(raw)]

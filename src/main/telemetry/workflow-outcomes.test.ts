@@ -441,6 +441,8 @@ describe('raw classification and workflow outcome owners', () => {
       ["EACCES: permission denied, open 'C:\\repo\\timeout.txt'", 'permission'],
       ["EIO: i/o error, read '/repo/econnreset.ts'", 'read_failed'],
       ["EIO: read '/repo/O'Brien/timeout.txt'", 'read_failed'],
+      ["EIO: open '/repo/James' files/timeout.txt'", 'read_failed'],
+      ["EIO: read '/repo/L'été/timeout.txt'", 'read_failed'],
       ["EIO: open '/repo/timeout.txt", 'read_failed'],
       ['ETIMEDOUT: request timed out', 'timeout'],
       ['read ECONNRESET', 'offline'],
