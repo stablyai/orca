@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, CircleAlert, Loader2 } from 'lucide-react'
+import { Check, CircleAlert, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -11,7 +11,11 @@ import type {
   AgentCliManualUpdate,
   AgentCliUpdateAgent
 } from '../../../../shared/agent-launch/installation/agent-cli-update'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { agentCliReleaseNotesUrl } from '../../../../shared/agent-launch/installation/agent-cli-release-notes'
+import {
+  openAppHttpLink,
+  openAppHttpLinkFromAnchor
+} from '@/lib/browser/navigation/app-http-link-open'
 
 const COPIED_MS = 1200
 
@@ -143,17 +147,38 @@ function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element 
 
 function Row({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element {
   const t = useTranslate()
+  const product = agentCliProductName(item.agent, t, 'short')
+  const target = item.hostLabel
+    ? t('agentCliUpdate.cliOnHost', '{{cli}} on {{host}}', { cli: product, host: item.hostLabel })
+    : product
+  const versions = t('agentCliUpdate.versions', '{{installed}} → {{latest}}', {
+    installed: item.from,
+    latest: item.to
+  })
+  const releaseNotesUrl = agentCliReleaseNotesUrl(item.agent)
+  const releaseNotesLabel = t('agentCliUpdate.releaseNotes', 'Release notes')
+  const releaseNotesTitle = t('agentCliUpdate.releaseNotesTitle', 'Release notes ({{versions}})', {
+    versions
+  })
   return (
     <div className="flex h-8 items-center gap-2.5 px-2">
-      <span className="min-w-0 flex-1 truncate text-[13px]">
-        {agentCliProductName(item.agent, t, 'short')}
-      </span>
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-        {t('agentCliUpdate.versions', '{{installed}} → {{latest}}', {
-          installed: item.from,
-          latest: item.to
+      <span className="min-w-0 flex-1 truncate text-[13px]">{product}</span>
+      <a
+        href={releaseNotesUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        dir="ltr"
+        aria-label={t('statusBar.attention.actionFor', '{{action}}, {{name}}', {
+          action: releaseNotesLabel,
+          name: target
         })}
-      </span>
+        title={releaseNotesTitle}
+        onClick={openAppHttpLinkFromAnchor}
+        className="inline-flex shrink-0 items-center gap-0.5 rounded text-xs whitespace-nowrap text-muted-foreground tabular-nums transition-colors hover:text-foreground hover:underline focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <span>{versions}</span>
+        <ExternalLink className="size-2.5 shrink-0 opacity-70" aria-hidden="true" />
+      </a>
       {/* One fixed trailing column in every state, so versions end on the same edge. */}
       <span className="flex w-14 shrink-0 justify-end">
         <Status item={item} />

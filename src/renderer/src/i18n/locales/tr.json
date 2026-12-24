@@ -35611,7 +35611,9 @@
     "updateAllCount_one": "Tümünü güncelle ({{count}})",
     "updateAllCount_other": "Tümünü güncelle ({{count}})",
     "updateFailedFallback": "Güncelleme başarısız oldu.",
-    "updateAvailable": "Güncelleme mevcut"
+    "updateAvailable": "Güncelleme mevcut",
+    "releaseNotes": "Sürüm notları",
+    "releaseNotesTitle": "Sürüm notları ({{versions}})"
   },
   "wslDriveProject": {
     "label": "Git",

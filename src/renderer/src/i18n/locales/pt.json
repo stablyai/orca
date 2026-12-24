@@ -36228,7 +36228,9 @@
     "updateAllCount_many": "Atualizar tudo ({{count}})",
     "updateAllCount_other": "Atualizar tudo ({{count}})",
     "updateFailedFallback": "Falha na atualização.",
-    "updateAvailable": "Atualização disponível"
+    "updateAvailable": "Atualização disponível",
+    "releaseNotes": "Notas da versão",
+    "releaseNotesTitle": "Notas da versão ({{versions}})"
   },
   "backgroundWorkerPaused": {
     "title": "Alguns trabalhos em segundo plano foram pausados após falhas repetidas",

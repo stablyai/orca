@@ -36847,7 +36847,9 @@
     "updateAllCount_many": "Обновить все ({{count}})",
     "updateAllCount_other": "Обновить все ({{count}})",
     "updateFailedFallback": "Не удалось обновить.",
-    "updateAvailable": "Доступно обновление"
+    "updateAvailable": "Доступно обновление",
+    "releaseNotes": "Примечания к выпуску",
+    "releaseNotesTitle": "Примечания к выпуску ({{versions}})"
   },
   "backgroundWorkerPaused": {
     "title": "Часть фоновой работы приостановлена после повторяющихся сбоев",

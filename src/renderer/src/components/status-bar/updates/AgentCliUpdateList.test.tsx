@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as httpLinkRouting from '@/lib/browser/navigation/http-link-routing'
+import { agentCliReleaseNotesUrl } from '../../../../../shared/agent-launch/installation/agent-cli-release-notes'
 import {
   AgentCliUpdateList,
   type AgentCliUpdateGroup,
@@ -199,5 +201,130 @@ describe('AgentCliUpdateList', () => {
     expect(screen.getByText('All CLIs up to date')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(onDismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it('links available update versions to release notes without triggering update or marking focus recovery, and omits links during active/failed runs', () => {
+    const openLink = vi
+      .spyOn(httpLinkRouting, 'openOwnedHttpLink')
+      .mockReturnValue('system-browser')
+    const onUpdate = vi.fn()
+
+    render(
+      <AgentCliUpdateList
+        groups={[
+          {
+            hostKey: '',
+            label: null,
+            rows: [
+              makeRow('claude', {
+                update: {
+                  agent: 'claude',
+                  installedVersion: '1.0.0',
+                  latestVersion: '1.2.3',
+                  command: 'claude update',
+                  runnable: true
+                }
+              }),
+              makeRow('kimi', {
+                update: {
+                  agent: 'kimi',
+                  installedVersion: '0.18.0',
+                  latestVersion: '2.10.0',
+                  command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
+                  runnable: false
+                }
+              }),
+              makeRow('cursor', {
+                update: {
+                  agent: 'cursor',
+                  installedVersion: '0.45.0',
+                  latestVersion: '0.46.0',
+                  command: 'https://cursor.com/downloads',
+                  runnable: false
+                }
+              }),
+              makeRow('codex', { run: { phase: 'running' } }),
+              makeRow('goose', { run: { phase: 'queued' } }),
+              makeRow('omp', {
+                run: { phase: 'failed', output: 'boom', finishedAt: 1000 }
+              })
+            ]
+          },
+          {
+            hostKey: 'build-box',
+            label: 'build-box',
+            rows: [
+              makeRow('devin', {
+                hostKey: 'build-box',
+                update: {
+                  agent: 'devin',
+                  installedVersion: '0.1.0',
+                  latestVersion: '0.2.0',
+                  command: 'devin update',
+                  runnable: true
+                }
+              })
+            ]
+          }
+        ]}
+        onUpdate={onUpdate}
+        onUpdateAll={vi.fn()}
+      />
+    )
+
+    const expectedLinks: readonly {
+      agent: AgentCliUpdateRow['agent']
+      name: string
+      title: string
+      text: string
+    }[] = [
+      {
+        agent: 'claude',
+        name: 'Release notes, Claude Code',
+        title: 'Release notes (1.0.0 → 1.2.3)',
+        text: '→ 1.2.3'
+      },
+      {
+        agent: 'kimi',
+        name: 'Release notes, Kimi Code',
+        title: 'Release notes (0.18.0 → 2.10.0)',
+        text: '→ 2.10.0'
+      },
+      {
+        agent: 'cursor',
+        name: 'Release notes, Cursor CLI',
+        title: 'Release notes (0.45.0 → 0.46.0)',
+        text: '→ 0.46.0'
+      },
+      {
+        agent: 'devin',
+        name: 'Release notes, Devin CLI on build-box',
+        title: 'Release notes (0.1.0 → 0.2.0)',
+        text: '→ 0.2.0'
+      }
+    ]
+
+    for (const item of expectedLinks) {
+      const link = screen.getByRole('link', { name: item.name })
+      expect(link.getAttribute('href')).toBe(agentCliReleaseNotesUrl(item.agent))
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+      expect(link.getAttribute('title')).toBe(item.title)
+      expect(link.textContent).toBe(item.text)
+      expect(link.hasAttribute('data-attention-row-action')).toBe(false)
+    }
+
+    // Active and failed rows do not show pre-update release notes links.
+    expect(screen.queryByRole('link', { name: /Codex CLI/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Goose CLI/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /OMP/i })).toBeNull()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Release notes, Claude Code' }))
+    expect(openLink).toHaveBeenCalledTimes(1)
+    expect(openLink).toHaveBeenCalledWith(
+      agentCliReleaseNotesUrl('claude'),
+      expect.objectContaining({ allowRemoteInApp: true })
+    )
+    expect(onUpdate).not.toHaveBeenCalled()
   })
 })
