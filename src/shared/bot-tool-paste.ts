@@ -138,13 +138,10 @@ function pastedConfigServers(text: string, onLeftOut: OnLeftOut): AgentMcpConfig
     return readAll(block)
   }
   const single = agentMcpConfigEntry('', root, 'pasted-json')
-  if (single) {
-    if (single.disabled) {
-      onLeftOut(single.server.name)
-    }
-    return [single]
+  if (single?.disabled) {
+    onLeftOut(single.server.name)
   }
-  return readAll(root)
+  return single ? [single] : readAll(root)
 }
 
 /** A `$NAME` the shell would fill in: anywhere outside single quotes, respecting double quotes and escapes. */
@@ -158,11 +155,14 @@ function expandsVariable(line: string, backslashEscapes: boolean): boolean {
       }
       continue
     }
-    if (backslashEscapes && char === '\\' && index + 1 < line.length) {
-      if (quote === null || '$`"\\'.includes(line[index + 1]!)) {
-        index += 1
-        continue
-      }
+    if (
+      backslashEscapes &&
+      char === '\\' &&
+      index + 1 < line.length &&
+      (quote === null || '$`"\\'.includes(line[index + 1]!))
+    ) {
+      index += 1
+      continue
     }
     if (quote === '"') {
       if (char === '"') {

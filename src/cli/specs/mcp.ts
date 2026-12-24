@@ -9,6 +9,7 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['mcp', 'list'],
     summary: 'List the MCP servers configured in Orca on the selected host',
+    rootHelp: { section: 'MCP servers' },
     usage: 'orca mcp list [--json]',
     allowedFlags: [...CLI_GLOBAL_FLAGS],
     notes: [
@@ -19,6 +20,10 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['mcp', 'add'],
     summary: 'Add an MCP server that later agent sessions on the selected host start or contact',
+    rootHelp: {
+      section: 'MCP servers',
+      summary: 'Add an MCP server for every agent; asks for approval first'
+    },
     usage:
       'orca mcp add (<url|command> | --file <path|->) [--name <name>] [--projects <a,b>] [--agents-off <a,b>] [--approve <code>] [--json]',
     allowedFlags: [
@@ -50,6 +55,10 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     aliases: [['mcp', 'rm']],
     destructive: true,
     summary: 'Remove an MCP server from the selected host, with its saved keys and sign-in',
+    rootHelp: {
+      section: 'MCP servers',
+      summary: 'Remove an MCP server; asks for approval first'
+    },
     usage: 'orca mcp remove <name|id> [--approve <code>] [--json]',
     allowedFlags: [...CLI_GLOBAL_FLAGS, 'name', 'approve'],
     positionalArgs: ['name'],

@@ -1,5 +1,5 @@
-import { Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { useState } from 'react'
+import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import {
   CONNECTOR_OFFER_NAMES,
   connectorOfferWorkspace,
@@ -12,23 +12,20 @@ import { useBotPanelOpener } from '../../../bots/bot-item-open'
 import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
 import type { PhoneBot } from '../../../bots/host-bots-operations'
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
+import { CHAT_CARD_ICON } from './kit/mobile-native-chat-card-layout'
+import { MobileNativeChatCard, mobileNativeChatSavedForLater } from './kit/MobileNativeChatCard'
 import {
-  MobileBotCardActions,
-  MobileBotCardFrame,
-  MobileBotCardMeta
-} from './bot-cards/MobileBotCardFrame'
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from './kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatSettledLine } from './kit/MobileNativeChatSettledLine'
 import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer'
-import { MobileNativeChatNoticePill } from './notices/MobileNativeChatNoticePill'
 import { MobileConnectorLogo } from '../../../bots/MobileConnectorSourceIcon'
-import { MobileGhSignedOutLine } from '../../../bots/connectors/MobileGhSignedOutLine'
+import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGhSignedOutLine'
 import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
 import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { scaledType } from './messages/mobile-native-chat-message-styles'
 
 type ConnectorCardOffer = ConnectorOffer & { source: ConnectorOfferSource }
 
@@ -58,29 +55,25 @@ export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCa
   )
 }
 
-// As the desktop's card, AddConnectorDialog's line for the source.
-function connectorDescription(t: Translate, source: ConnectorOfferSource): string {
+/** What connecting it gets you. */
+function connectorGives(t: Translate, source: ConnectorOfferSource, bot: string): string {
   switch (source) {
     case 'slack':
-      return t(
-        'bots.connectorOffer.slack',
-        'Chat with the bot from Slack channels and direct messages.'
-      )
+      return t('bots.connectorOffer.slackWhy', 'Message {{bot}} from Slack.', { bot })
     case 'google':
       return t(
-        'bots.connectorOffer.google',
-        'Let the bot work in your Gmail, Calendar and Drive, and start automations on new mail.'
+        'bots.connectorOffer.googleWhy',
+        'So {{bot}} can use your mail, calendar and files.',
+        {
+          bot
+        }
       )
     case 'linear':
-      return t(
-        'bots.connectorOffer.linear',
-        'Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.'
-      )
+      return t('bots.connectorOffer.linearWhy', 'Give {{bot}} issues from Linear.', { bot })
     case 'github':
-      return t(
-        'bots.connectorOffer.github',
-        'Hand the bot work by @mentioning it, and start automations on GitHub events.'
-      )
+      return t('bots.connectorOffer.githubWhy', 'Mention {{bot}} on issues and pull requests.', {
+        bot
+      })
   }
 }
 
@@ -113,11 +106,11 @@ export function MobileNativeChatConnectorOfferRow({
   cardId: string
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId)
+  const clipboard = useClipboardWriter()
+  const [copied, setCopied] = useState(false)
   const name = CONNECTOR_OFFER_NAMES[offer.source]
   const connected = connectorOfferConnected(bot, offer)
   // The offer is in the bot's own chat, so the chat's host runs it. Google events don't go through Orca Cloud.
@@ -132,111 +125,137 @@ export function MobileNativeChatConnectorOfferRow({
     0
   )
   const ghOut =
-    offer.source === 'github' && github.view.status === 'ready' && ghSignedOut(github.view.value)
+    connected &&
+    offer.source === 'github' &&
+    github.view.status === 'ready' &&
+    ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
   const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
   const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
   // As the desktop: a GitHub offer naming an org for a bot already on GitHub adds that org.
   const addsWorkspace =
     workspace !== undefined && connectorOfferConnected(bot, { ...offer, workspace: undefined })
-  const connectLabel = addsWorkspace
-    ? offer.source === 'github'
-      ? t('bots.connectors.addOrg', 'Add org')
-      : t('bots.connectors.addWorkspace', 'Add workspace')
-    : t('bots.connectorOffer.connect', 'Connect {{service}}', { service: name })
-  const meta = (text: string) => (
-    <MobileBotCardMeta fontScale={fontScale} lines={3}>
-      {text}
-    </MobileBotCardMeta>
-  )
-  return (
-    <MobileBotCardFrame
-      avatar={<MobileConnectorLogo source={offer.source} />}
-      heading={t('bots.connectorOffer.heading', 'Connect a service')}
-      title={workspace ? `${name} · ${workspace}` : name}
-      meta={connected ? null : meta(connectorDescription(t, offer.source))}
-      fontScale={fontScale}
-    >
-      {paused ? (
-        meta(
-          t('bots.connectorOffer.paused', 'Paused until {{host}} signs in to Orca.', {
-            host: host?.hostLabel
-          })
-        )
-      ) : connected ? (
-        <>
-          <View style={styles.connected}>
-            <Check size={12} color={colors.textMuted} />
-            <Text style={[styles.detail, scaledType(typography.metaSize, fontScale)]}>
-              {t('bots.connectorOffer.connected', 'Connected')}
-            </Text>
-          </View>
-          {ghOut && host ? (
-            <MobileGhSignedOutLine host={host.hostLabel} card={{ fontScale }} />
-          ) : null}
-          {/* As the desktop card's add action. */}
-          {offer.addAccess && offer.source !== 'google' ? (
-            openSetup ? (
-              <MobileBotCardActions>
-                <MobileNativeChatNoticePill
-                  label={
-                    offer.source === 'github'
-                      ? t('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
-                      : t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
-                  }
-                  onPress={openSetup}
-                />
-              </MobileBotCardActions>
-            ) : (
-              meta(
-                offer.source === 'github'
-                  ? t(
-                      'bots.connectorOffer.addGitHubAccess',
-                      'Add repositories or organizations in Orca on your computer, from the card in this chat.'
-                    )
-                  : t(
-                      'bots.connectorOffer.addWorkspace',
-                      'Add another workspace in Orca on your computer, from the card in this chat.'
-                    )
+  const addsAccess = offer.addAccess === true && offer.source !== 'google'
+  const named = workspace ? `${name} · ${workspace}` : name
+  const mark = <MobileConnectorLogo source={offer.source} size={NOTIFICATION_MARK} />
+  const icon = <MobileConnectorLogo source={offer.source} size={CHAT_CARD_ICON} />
+  if (paused) {
+    // Its fix is on the computer, so it is a line.
+    return (
+      <MobileNativeChatNotificationRow
+        leading={mark}
+        title={named}
+        warning={t('bots.connectorOffer.paused', 'Paused until {{host}} signs in to Orca.', {
+          host: host?.hostLabel
+        })}
+        wraps
+        fontScale={fontScale}
+      />
+    )
+  }
+  if (ghOut && host) {
+    const title = t('bots.connectorOffer.ghSignedOut', 'GitHub is signed out on {{host}}', {
+      host: host.hostLabel
+    })
+    return (
+      <MobileNativeChatCard
+        step="signed-out"
+        icon={icon}
+        title={title}
+        text={t('bots.connectorOffer.ghRunLogin', 'Run gh auth login there.')}
+        later={{ label: title, icon: mark }}
+        actions={[
+          {
+            label: copied
+              ? t('chat.botCards.webhook.copied', 'Copied')
+              : t('bots.connectorOffer.copyCommand', 'Copy command'),
+            onPress: () =>
+              void clipboard.writeText(GH_AUTH_LOGIN).then(
+                () => setCopied(true),
+                () => {}
               )
-            )
-          ) : null}
-        </>
-      ) : (
-        <>
-          {openSetup
-            ? null
-            : meta(
-                t(
-                  'bots.connectorOffer.onComputer',
-                  'Connect it in Orca on your computer, from the card in this chat.'
-                )
-              )}
-          {answer.error ? (
-            <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
-              {answer.error}
-            </Text>
-          ) : null}
-          {answer.dismissed ? null : (
-            <MobileBotCardActions>
-              <MobileNativeChatNoticePill
-                label={t('chat.botCards.offer.notNow', 'Not now')}
-                disabled={!answer.ready}
-                onPress={answer.dismiss}
-              />
-              {openSetup ? (
-                <MobileNativeChatNoticePill label={connectLabel} primary onPress={openSetup} />
-              ) : null}
-            </MobileBotCardActions>
-          )}
-        </>
-      )}
-    </MobileBotCardFrame>
+          },
+          addsAccess &&
+            openSetup && {
+              label: t('bots.connectorOffer.addAccess', 'Add access'),
+              accessibilityLabel: t(
+                'bots.connectors.addGitHubAccess',
+                'Add repositories or organizations'
+              ),
+              onPress: openSetup
+            }
+        ]}
+        fontScale={fontScale}
+      />
+    )
+  }
+  // Orca on the computer connects it where this phone has no page for it.
+  const elsewhere = openSetup
+    ? null
+    : t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
+  if (connected && addsAccess) {
+    return (
+      <MobileNativeChatCard
+        step="add"
+        icon={icon}
+        title={t('bots.connectorOffer.addMore', 'Give {{bot}} more of {{service}}', {
+          bot: bot?.name ?? '',
+          service: name
+        })}
+        text={
+          elsewhere ??
+          (offer.source === 'github'
+            ? t('bots.connectorOffer.moreGitHub', 'More repositories or organizations')
+            : t('bots.connectorOffer.moreWorkspaces', 'Another workspace'))
+        }
+        later={{ label: mobileNativeChatSavedForLater(t, name), icon: mark }}
+        actions={[openSetup && { label: t('bots.tools.addButton', 'Add'), onPress: openSetup }]}
+        fontScale={fontScale}
+      />
+    )
+  }
+  return (
+    <MobileNativeChatCard
+      icon={icon}
+      title={
+        workspace
+          ? `${t('bots.connectorOffer.connect', 'Connect {{service}}', { service: name })} · ${workspace}`
+          : t('bots.connectorOffer.connect', 'Connect {{service}}', { service: name })
+      }
+      text={elsewhere ?? connectorGives(t, offer.source, bot?.name ?? '')}
+      problem={answer.error ? { tone: 'red', text: answer.error } : null}
+      later={{
+        label: mobileNativeChatSavedForLater(t, named),
+        icon: mark,
+        closed: answer.dismissed,
+        disabled: !answer.ready,
+        onClose: answer.dismissed ? undefined : answer.dismiss
+      }}
+      actions={[
+        openSetup && {
+          label: addsWorkspace
+            ? t('bots.tools.addButton', 'Add')
+            : t('tasks.tasksCreateDrawers.connect', 'Connect'),
+          accessibilityLabel: addsWorkspace
+            ? offer.source === 'github'
+              ? t('bots.connectors.addOrg', 'Add org')
+              : t('bots.connectors.addWorkspace', 'Add workspace')
+            : undefined,
+          onPress: openSetup
+        }
+      ]}
+      settled={
+        connected ? (
+          <MobileNativeChatSettledLine
+            icon={mark}
+            label={t('bots.connectorOffer.connectedCapsule', '{{service}} connected', {
+              service: named
+            })}
+            fontScale={fontScale}
+          />
+        ) : null
+      }
+      fontScale={fontScale}
+    />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  connected: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  detail: { color: colors.textMuted },
-  error: { color: colors.statusRed }
-}))
