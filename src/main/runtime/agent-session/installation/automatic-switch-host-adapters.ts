@@ -28,7 +28,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
-import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-move-types'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {

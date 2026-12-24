@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   resolveConflict,
@@ -19,7 +18,7 @@ import {
   getLocalGitOptionsForRegisteredWorktree,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getInteractiveSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { parseGitStageWorktreeScope } from '../../../../shared/git/paths/git-stage-worktree-scope'
@@ -32,7 +31,7 @@ import {
 
 export function registerFilesystemGitIndexHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
   ipc.handle(
@@ -184,7 +183,7 @@ export function registerFilesystemGitIndexHandlers(
         await stageWorktreeChanges(worktreePath, scope, {
           ...gitOptions,
           admissionTier: 'interactive',
-          sharedLinkPaths: repo ? await getWorktreeSharedLinkPathsAsync(repo) : []
+          sharedLinkPaths: scope === 'all' && repo ? await getInteractiveSharedLinkPaths(repo) : []
         })
         return
       }

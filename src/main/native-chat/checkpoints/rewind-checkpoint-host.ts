@@ -87,7 +87,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       return null
     }
     const inFolder = (folder: string) => {
-      const cwd = deps.checkpointFolder ? deps.checkpointFolder(record.location, folder) : folder
+      const cwd = deps.checkpointFolder(record.location, folder)
       return cwd ? { cwd, wslDistro: record.location.wslDistro ?? null } : null
     }
     if (record.launchDirectory) {
@@ -118,7 +118,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
   const checkpointFolderHolds = (sessionId: string, cwd: string): boolean => {
     const { deps } = readHost()
     const record = deps.store.getRecord(sessionId)
-    return !record || !deps.checkpointFolder || deps.checkpointFolder(record.location, cwd) === cwd
+    return !record || deps.checkpointFolder(record.location, cwd) === cwd
   }
 
   const isWorkspaceBusy = async (

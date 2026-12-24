@@ -66,3 +66,27 @@ export function withoutReleasedWslMovedProjectKeys(
     return !keys.has(`${key.slice(0, split).toLowerCase()}${key.slice(split)}`)
   })
 }
+
+export function sameWslMovedProjects(
+  left: readonly WslMovedProject[],
+  right: readonly WslMovedProject[]
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((project, index) => {
+      const other = right[index]
+      return (
+        project.kind === other.kind &&
+        project.id === other.id &&
+        project.displayName === other.displayName &&
+        project.path === other.path &&
+        project.distro === other.distro &&
+        sameChatIds(project.localChatIds, other.localChatIds)
+      )
+    })
+  )
+}
+
+function sameChatIds(left: readonly string[] = [], right: readonly string[] = []): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}

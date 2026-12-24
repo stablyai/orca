@@ -96,8 +96,27 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
     )
   ).resolves.toBe('not-utf8')
 
-  // A NUL-bearing buffer may also be valid UTF-8 bytes. An explicit setting must not re-decode it.
-  await writeFile(join(repo, 'utf16.c'), Buffer.from('// Ā test\n', 'utf16le'))
+  // ASCII-only UTF-16 is also valid UTF-8, so only its NULs stop a save from converting it unasked.
+  const asciiText = '// ascii\n'
+  await writeFile(join(repo, 'utf16.c'), Buffer.from(asciiText, 'utf16le'))
+  const ascii = await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })
+  expect(ascii).toMatchObject({ kind: 'text', modifiedContent: asciiText })
+  if (ascii.kind !== 'text' || ascii.modifiedUtf8DiskSignature === undefined) {
+    throw new Error('Expected a working-tree baseline')
+  }
+  await expect(
+    checkLocalDiskWritePrecondition(
+      join(repo, 'utf16.c'),
+      {
+        expectedSignature: ascii.modifiedUtf8DiskSignature,
+        allowMissing: false,
+        requireLosslessUtf8: true
+      },
+      '// edited\n'
+    )
+  ).resolves.toBe('not-utf8')
+
+  await writeFile(join(repo, 'utf16.c'), '// ASCII with a NUL\0\n')
   expect(await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })).toMatchObject({
     originalContent: utf16Text,
     modifiedIsBinary: true

@@ -88,7 +88,7 @@ export class WindowOwnershipService {
     new WorkspaceTransferLocks((locked) => this.ports.windows.sendTransfersChanged?.(locked))
   )
   private readonly reconciler: WindowMembershipReconciler
-  /** Tab windows: pop-out, moves between a workspace's windows, Move back, S6/S7 routing (stage 2). */
+  /** Tab windows: pop-out, moves between a workspace's windows, Move back, routing across owners. */
   readonly groups: WindowGroupOwnership
   readonly runtimeRehydration: RuntimeRehydrationBarrier
 
