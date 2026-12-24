@@ -14874,7 +14874,7 @@
           "description": "Ouvrez les liens web dans Orca. Les pages de connexion et {{shortcut}} utilisent votre navigateur système.",
           "descriptionBase": "Ouvrez les liens web dans Orca. Les pages de connexion utilisent toujours votre navigateur système.",
           "shortcutMac": "⇧⌘-clic",
-          "shortcutOther": "Maj+Ctrl+clic"
+          "shortcutOther": "⇧+Ctrl+clic"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Maintenez Shift pour ouvrir dans votre navigateur web",
