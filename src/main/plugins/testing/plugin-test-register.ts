@@ -10,7 +10,8 @@ function asSyncImportHook<Context extends { conditions: string[] }, Result>(
   hook: (target: string, context: Context, next: NextHook<Context, Result>) => Result
 ): typeof hook {
   const importHook: typeof hook = (target, context, next) => {
-    if (context.conditions.includes('require')) {
+    // Why `[0]`: `--conditions` appends, so an import can also list `require`, and vice versa.
+    if (context.conditions[0] === 'require') {
       return next(target, context)
     }
     try {
