@@ -87,6 +87,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['peek', 'format'],
     identityFlagRoles: { terminal: 'caller' },
     notes: [
+      'Valid --types values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat.',
       'On Windows PowerShell, quote comma-separated type filters, e.g. --types "worker_done,escalation".',
       '--types is the wake condition for --wait; a returned Delivery is always the whole FIFO batch, so it is never filtered by type. Without --wait it has no effect on consuming checks. Only --peek and --all filter their rows.',
       '--format renders the returned rows as local text only; it never writes to another terminal.',
