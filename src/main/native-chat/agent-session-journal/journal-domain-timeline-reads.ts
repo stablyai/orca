@@ -80,7 +80,14 @@ export function journalDomainTimelineReads(
   }
   return {
     item,
-    itemBody: (key, output) => item(key, output)?.body ?? null,
+    itemBody: (key) => item(key)?.body ?? null,
+    settlementValue: (key) => {
+      const row = db
+        .prepare(`SELECT settlement_id FROM journal_settlements
+          WHERE session_id=? AND epoch=? AND settlement_id>=? AND settlement_id<? LIMIT 1`)
+        .get(...prefix, `${key}:`, `${key};`)
+      return row ? String(row.settlement_id).slice(key.length + 1) : undefined
+    },
     hasVisibleProviderItemKey: (key) => {
       if (itemFence === undefined) {
         throw new Error('journal warning selection omitted its writer fence')

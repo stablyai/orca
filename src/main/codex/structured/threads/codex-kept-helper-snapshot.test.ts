@@ -4,7 +4,7 @@ import { createCodexJournalTranslator } from '../journal/codex-structured-journa
 import { chat, SESSION, THREAD } from './codex-thread-catch-up-contract-test-fixture'
 import { settleKeptCodexHelperTurns } from './codex-kept-turn-ordinals'
 
-it('preserves a queued helper result until another turn reuses the call ID', async () => {
+it('preserves an untagged helper result until another turn reuses the call ID', async () => {
   const c = await chat({ now: 1_700_000_000_000 })
   const translator = createCodexJournalTranslator({
     sessionId: SESSION,
@@ -34,7 +34,7 @@ it('preserves a queued helper result until another turn reuses the call ID', asy
     sessionId: SESSION,
     threadId: 'child',
     method: 'item/completed',
-    params: { turnId: 'first', item: { ...item, aggregatedOutput: 'new' } }
+    params: { item: { ...item, aggregatedOutput: 'new' } }
   })
   snapshot('first', 'stale')
   expect(await saved()).toEqual([['new', 1]])

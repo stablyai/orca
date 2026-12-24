@@ -16,9 +16,11 @@ import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session
 
 /** Named selections a timeline resolution reads at its write position; never the whole chat. */
 export type JournalTimelineView = {
-  item(itemId: string): AgentJournalRenderItem | null
   /** Preview reads tool and diff digests without loading output blobs or text tails. */
-  itemBody(itemId: string, output?: 'preview'): AgentJournalItemBody | null
+  item(itemId: string, output?: 'preview'): AgentJournalRenderItem | null
+  itemBody(itemId: string): AgentJournalItemBody | null
+  /** The suffix recorded under an immutable, single-value settlement key. */
+  settlementValue?(key: string): string | undefined
   hasVisibleProviderItemKey(key: string): boolean
   /** The most recently written turn row. */
   newestTurn(): AgentJournalRenderItem | null

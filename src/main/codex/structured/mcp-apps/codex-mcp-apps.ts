@@ -29,7 +29,7 @@ const listings = new Map<string, { at: number; tools: Promise<Record<string, unk
 // Captures already made or under way, by item: a resumed thread replays items it sent before.
 const captures = new Map<string, Promise<AgentJournalMcpApp | null>>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
-const rowWriters = new Map<string, object>()
+const rowWriters = new Map<string, { live?: object }>()
 
 function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
   map.delete(key)
@@ -98,10 +98,10 @@ export class CodexMcpAppCapture {
       return undefined
     }
     const key = JSON.stringify([threadId, item.id])
-    const previous = rowWriters.get(key)
+    const previous = rowWriters.get(key)?.live
     return (result: JournalStepOutcome) => {
       if (
-        rowWriters.get(key) === previous &&
+        rowWriters.get(key)?.live === previous &&
         (result.kind === 'committed' || result.reason === 'item-settled')
       ) {
         capture()
@@ -115,10 +115,12 @@ export class CodexMcpAppCapture {
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
-    attach: (mcpApp: AgentJournalMcpApp) => void
+    attach: (mcpApp: AgentJournalMcpApp) => void,
+    snapshot = false
   ): void {
     const row = JSON.stringify([threadId, item.id])
-    const writer = {}
+    // A sibling snapshot can still claim this row until a newer live write arrives.
+    const writer = { live: snapshot ? rowWriters.get(row)?.live : {} }
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
     const resourceUri = appResourceUri(item)

@@ -213,17 +213,23 @@ export function appendCodexTranslatedItem(
   const { threadId, method } = event
   const capture = () => {
     if (live && identity.provider === 'orca') {
-      live.mcpApps?.observe(threadId, turnId, item, (mcpApp) => {
-        if (body.kind === 'tool-call') {
-          writeMcpAppRow(
-            sink,
-            identity,
-            { ...body, mcpApp },
-            live.attributionFor(threadId, turnId),
-            attribution.agentId ? 'codex-kept-tool' : 'literal-if-present'
-          )
-        }
-      })
+      live.mcpApps?.observe(
+        threadId,
+        turnId,
+        item,
+        (mcpApp) => {
+          if (body.kind === 'tool-call') {
+            writeMcpAppRow(
+              sink,
+              identity,
+              { ...body, mcpApp },
+              live.attributionFor(threadId, turnId),
+              attribution.agentId ? 'codex-kept-tool' : 'literal-if-present'
+            )
+          }
+        },
+        event.helperSnapshot
+      )
     }
   }
   if (method === 'item/completed' && body.kind === 'tool-call' && turnId && attribution.agentId) {

@@ -11,6 +11,7 @@ import type {
   JournalTimelineItemResult
 } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { digestPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { withSavedCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 
 // Old rows omit the turn ID. A sparse snapshot can also omit command classification and output.
@@ -34,22 +35,26 @@ function matchesOldCall(saved: AgentJournalToolCallItem, incoming: AgentJournalT
 
 // The latest snapshot can be older than a completion already queued by the reconnect.
 export function resolveCodexHelperTool(
-  view: Pick<JournalTimelineView, 'itemBody'>,
+  view: Pick<JournalTimelineView, 'item' | 'settlementValue'>,
   item: JournalResolvedItem
 ): JournalTimelineItemResult {
   const incoming = item.body
-  const saved = view.itemBody(agentJournalItemKey(item.identity), 'preview')
+  const row = view.item(agentJournalItemKey(item.identity), 'preview')
+  const saved = row?.body
   const write = { kind: 'resolved', item } as const
   const skip = { kind: 'dropped' } as const
   if (incoming.kind !== 'tool-call') {
     return skip
   }
-  if (saved?.kind !== 'tool-call') {
+  if (!row || saved?.kind !== 'tool-call') {
     return incoming.mcpApp ? skip : write
   }
-  const sameCall = saved.codexHelperTurnId
-    ? saved.codexHelperTurnId === incoming.codexHelperTurnId
-    : matchesOldCall(saved, incoming)
+  // Bind an untagged result once, without rewriting its blob. A new revision invalidates the binding.
+  const key = saved.codexHelperTurnId
+    ? undefined
+    : `codex-kept-tool:${digestPayload(JSON.stringify([row.itemId, row.revision]))}`
+  const owner = key ? view.settlementValue?.(key) : saved.codexHelperTurnId
+  const sameCall = owner ? owner === incoming.codexHelperTurnId : matchesOldCall(saved, incoming)
   const sameResult =
     sameCall &&
     saved.output?.digest === incoming.output?.digest &&
@@ -68,7 +73,11 @@ export function resolveCodexHelperTool(
     return write
   }
   // Let a matching snapshot retry an app capture lost when the helper detached.
-  return sameResult && !saved.mcpApp ? { kind: 'dropped', reason: 'item-settled' } : skip
+  const result =
+    sameResult && !saved.mcpApp ? ({ kind: 'dropped', reason: 'item-settled' } as const) : skip
+  return key && !owner && incoming.codexHelperTurnId
+    ? { ...result, settlementId: `${key}:${incoming.codexHelperTurnId}` }
+    : result
 }
 
 // Different turns can reuse a row. Never revise it just to change the turn marker.
