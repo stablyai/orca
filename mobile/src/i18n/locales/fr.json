@@ -1254,64 +1254,29 @@
         "openMemory": "Ouvrir la mémoire"
       },
       "google": {
-        "ended": "Cette configuration Google est terminée.",
         "receipt": {
-          "change": "Modifier",
-          "dismissed": "✓ Ignoré",
-          "imported": "✓ Vous avez ajouté le fichier de votre équipe",
-          "chose": "✓ Choix : {{what}}",
-          "signedInAs": "✓ Connecté en tant que {{email}}",
-          "signedIn": "✓ Connecté",
-          "done": "✓ Terminé",
-          "takeOver": "✓ {{bot}} prend le relais",
-          "stopped": "Configuration arrêtée"
+          "change": "Modifier"
         },
-        "heading": "Connecter Google",
         "path": {
           "title": "Comment effectuer la configuration ?",
-          "why": "Vous créez votre propre app Google : votre connexion reste donc sur votre ordinateur.",
           "doIt": "Le faire pour moi",
           "guideHere": "Me guider ici",
           "guideBrowser": "Me guider dans mon navigateur",
-          "doItNote": "{{bot}} fait les clics à votre place",
-          "guideHereNote": "Vous cliquez, dans Orca",
-          "guideBrowserNote": "Vous cliquez, dans votre navigateur"
+          "doItNote": "{{bot}} fait les clics à votre place"
         },
-        "notNow": "Pas maintenant",
         "progress": {
           "heading": "Configuration de Google",
-          "done": "Terminé",
-          "waiting": "En attente de votre action",
-          "working": "En cours",
-          "stopped": "Arrêtée",
-          "doneCount": "Étapes terminées : {{count}}",
-          "more": "+ {{count}} étapes de plus"
-        },
-        "account": {
-          "title": "Quel compte Google dois-je utiliser ?",
-          "personal": "Compte personnel",
-          "work": "Compte professionnel",
-          "note": "Chaque page Google Cloud s’ouvre avec le compte que vous choisissez."
-        },
-        "services": {
-          "title": "Quels services Google dois-je utiliser ?",
-          "note": "Avec n’importe lequel, je peux trouver des personnes par leur nom. Vous pourrez en ajouter d’autres plus tard."
+          "waiting": "En attente de votre action"
         },
         "continue": "Continuer",
         "connect": {
-          "titleAccount": "Se connecter pour relier {{email}}",
-          "title": "Se connecter pour relier le compte",
-          "onComputer": "Connectez-vous à Google dans Orca sur votre ordinateur.",
           "signIn": "Se connecter à Google"
         },
-        "movedDown": "La suite est plus bas.",
         "connected": {
-          "heading": "Google connecté",
-          "canUse": "{{bot}} peut utiliser {{services}}."
+          "heading": "Google connecté"
         },
         "copied": "Copié. Envoyez-le à votre administrateur Google.",
         "action": {
-          "onComputer": "Pour « {{action}} », utilisez Orca sur votre ordinateur.",
           "makeNewKey": "Créer une nouvelle clé",
           "importKey": "Importer un fichier de clé",
           "allow": "Autoriser {{services}}",
@@ -1328,9 +1293,6 @@
         "otherAccount": "Changer de compte",
         "letMe": "Je m’occupe de cette étape",
         "step": {
-          "headingCount": "À vous · {{n}} sur {{total}}",
-          "watching": "Surveillance de la page",
-          "onComputer": "Faites-le dans Google Cloud sur votre ordinateur.",
           "account": "Se connecter à Google",
           "project": "Créer un projet",
           "apis": "Activer {{services}}",
@@ -1341,14 +1303,10 @@
           "connect": "Connecter et vérifier"
         },
         "done": "Terminé",
-        "takeOver": "Confier la suite",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Agenda",
-          "files": "Drive, Docs et Sheets",
-          "gmailDescription": "Rechercher et lire des e-mails, rédiger des brouillons, envoyer quand vous le demandez",
-          "calendarDescription": "Voir, créer et déplacer des événements",
-          "filesDescription": "Trouver, lire et modifier des fichiers"
+          "files": "Drive, Docs et Sheets"
         },
         "notes": {
           "project": {
@@ -1358,15 +1316,6 @@
           "apis": {
             "project": "Vérifiez que le projet en haut est bien celui que vous venez de créer.",
             "enable": "Cliquez sur <b>Suivant</b>, puis sur <b>Activer</b>."
-          },
-          "branding": {
-            "start": "Cliquez sur <b>Commencer</b>.",
-            "name": "Nom de l’application : <b>Orca</b>, et votre adresse e-mail comme adresse d’assistance.",
-            "external": "Audience : <b>Externe</b>.",
-            "internal": "Audience : <b>Interne</b>.",
-            "either": "Audience : <b>Externe</b> pour un compte Gmail, <b>Interne</b> pour un compte professionnel.",
-            "contact": "Votre adresse e-mail comme adresse de contact.",
-            "agree": "Cochez <b>J’accepte le Règlement sur les données utilisateur dans les services d’API Google</b>, puis cliquez sur <b>Créer</b>."
           },
           "links": {
             "domain": "Sous <b>Domaine de l’application</b>, collez les liens de la page d’accueil et des règles de confidentialité.",
@@ -1386,7 +1335,6 @@
         "blocker": {
           "stoppedWhy": "Configuration arrêtée : {{reason}}",
           "stopped": "Configuration arrêtée.",
-          "paused": "La configuration s’est mise en pause à l’étape « {{step}} ». Tout ce qui a été fait est enregistré.",
           "yourTurn": "À vous : {{step}}.",
           "noKey": "Orca a d’abord besoin de la clé de l’app.",
           "keyGone": "La clé de cette app ne fonctionne plus : elle a été supprimée dans Google Cloud.",
@@ -1398,7 +1346,6 @@
           "adminBlocked": "L’administrateur Google de votre entreprise a bloqué {{services}}.",
           "checkFailed": "Orca n’a pas pu vérifier {{services}}."
         },
-        "ownerStep": "Étape {{step}} sur 3",
         "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}"
       },
       "importDone": {
@@ -2449,6 +2396,10 @@
         "via": "{{name}} via {{bot}}"
       },
       "slackMirror": {
+        "copyText": "Copier le texte",
+        "reasonEmpty": "Il n’y avait rien à publier.",
+        "reasonTooLong": "Le message est trop long pour Slack.",
+        "reasonFile": "Un fichier est trop volumineux pour Slack.",
         "switch": "Publier ce chat dans Slack",
         "delete": "Supprimer de Slack",
         "channel": "Publie aussi dans le fil de {{channel}}",
