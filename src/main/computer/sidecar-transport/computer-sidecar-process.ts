@@ -140,6 +140,7 @@ export class ComputerSidecarProcess {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         this.retireUnprovenBunRuntime('startup_timeout')
+        this.health?.recordExit(null, 'SIGTERM')
         this.shutdown()
         reject(new RuntimeClientError('action_timeout', `computer sidecar ${method} timed out`))
       }, REQUEST_TIMEOUT_MS)
@@ -289,6 +290,7 @@ export class ComputerSidecarProcess {
     this.cleanupActiveChildListeners()
     this.child = null
     this.retireUnprovenBunRuntime(child.pid === undefined ? 'spawn_error' : 'ipc_error')
+    this.health?.recordExit(child.exitCode, child.signalCode ?? 'SIGTERM')
     this.queueGeneration++
     child.kill('SIGTERM')
     for (const [id, pending] of this.pending) {

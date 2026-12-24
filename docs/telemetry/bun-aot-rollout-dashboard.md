@@ -55,48 +55,55 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 **Failed starts**
 
 ```sql
-SELECT
-  properties.app_version AS version,
-  properties.platform AS platform,
-  properties.child_role AS helper,
-  properties.daemon_kind AS daemon_kind,
-  uniqIf(distinct_id, properties.runtime_mode = 'bun_aot' AND properties.ready_ms IS NOT NULL) AS bun_started,
-  uniqIf(distinct_id, properties.fallback_reason IS NOT NULL
-    AND (properties.runtime_mode = 'bun_aot' OR properties.enrollment IS NOT NULL)) AS bun_failed,
-  round(100 * bun_failed / nullIf(bun_started + bun_failed, 0), 2) AS failed_pct,
-  topKIf(3)(properties.fallback_reason, properties.fallback_reason IS NOT NULL) AS reasons
-FROM events
-WHERE event = 'bun_aot_runtime_health'
-  AND timestamp >= now() - INTERVAL 3 DAY
+SELECT version, platform, helper, daemon_kind,
+  countIf(ok) AS bun_started,
+  countIf(failed) AS bun_failed,
+  round(100 * bun_failed / count(), 2) AS failed_pct,
+  topKIf(3)(why, failed) AS reasons
+FROM (
+  SELECT distinct_id, properties.app_version AS version, properties.platform AS platform,
+    properties.child_role AS helper, properties.daemon_kind AS daemon_kind,
+    countIf(properties.runtime_mode = 'bun_aot' AND properties.ready_ms IS NOT NULL) > 0 AS ok,
+    countIf(properties.fallback_reason IS NOT NULL AND (properties.runtime_mode = 'bun_aot' OR properties.enrollment IS NOT NULL)) > 0 AS failed,
+    anyIf(toString(properties.fallback_reason), properties.fallback_reason IS NOT NULL) AS why
+  FROM events
+  WHERE event = 'bun_aot_runtime_health' AND timestamp >= now() - INTERVAL 3 DAY
+  GROUP BY distinct_id, version, platform, helper, daemon_kind
+  HAVING ok OR failed
+)
 GROUP BY version, platform, helper, daemon_kind
-HAVING bun_started + bun_failed > 0
 ORDER BY version DESC, platform, helper
 ```
 
 **Exits after a good start.** Versions up to 1.4.321 never send `exited`, so they always show 100.
 
 ```sql
-SELECT
-  properties.app_version AS version,
-  properties.platform AS platform,
-  properties.child_role AS helper,
-  properties.runtime_mode AS runtime,
-  uniqIf(properties.session_id, properties.ready_ms IS NOT NULL)
-    + round(sumIf(1 / ifNull(toFloat(properties.sample_rate), 1), properties.phase = 'adopted')) AS sessions,
-  uniqIf(properties.session_id, properties.phase = 'exited') AS sessions_with_exit,
-  round(100 * (1 - sessions_with_exit / nullIf(sessions, 0)), 3) AS exit_free_pct,
-  countIf(properties.phase = 'exited' AND properties.exit_signal = 'SIGTERM') AS sigterm_exits,
-  topKIf(5)(concat(ifNull(toString(properties.exit_signal), ''), ' ', ifNull(toString(properties.exit_code), '')),
-    properties.phase = 'exited') AS how
-FROM events
-WHERE event = 'bun_aot_runtime_health'
-  AND ifNull(properties.daemon_kind, '') != 'provider_relay'
-  AND timestamp >= now() - INTERVAL 3 DAY
+SELECT version, platform, helper, runtime,
+  round(sum(weight)) AS sessions,
+  round(sumIf(weight, exits > 0)) AS sessions_with_exit,
+  round(100 * (1 - sumIf(weight, exits > 0) / sum(weight)), 3) AS exit_free_pct,
+  sum(sigterms) AS sigterm_exits,
+  topKIf(5)(first_exit, exits > 0) AS how
+FROM (
+  SELECT properties.session_id AS session, properties.app_version AS version, properties.platform AS platform,
+    properties.child_role AS helper, properties.runtime_mode AS runtime,
+    countIf(properties.ready_ms IS NOT NULL) AS starts,
+    countIf(properties.phase = 'adopted') AS adoptions,
+    if(starts > 0, 1, 1 / ifNull(max(toFloat(properties.sample_rate)), 1)) AS weight,
+    countIf(properties.phase = 'exited') AS exits,
+    countIf(properties.phase = 'exited' AND properties.exit_signal = 'SIGTERM') AS sigterms,
+    anyIf(concat(ifNull(toString(properties.exit_signal), ''), ' ', ifNull(toString(properties.exit_code), '')), properties.phase = 'exited') AS first_exit
+  FROM events
+  WHERE event = 'bun_aot_runtime_health' AND timestamp >= now() - INTERVAL 3 DAY
+    AND ifNull(properties.daemon_kind, '') != 'provider_relay'
+  GROUP BY session, version, platform, helper, runtime
+  HAVING starts > 0 OR adoptions > 0
+)
 GROUP BY version, platform, helper, runtime
 ORDER BY version DESC, platform, helper, runtime
 ```
 
-**What runs the terminal daemon.** On versions after 1.4.321, `bun_aot` should have no `installs_started`, and `installs_kept` should fall to zero.
+**What runs the terminal daemon.** On versions after 1.4.321, `bun_aot` should have no `installs_started`, and `installs_kept` should fall to zero. For `electron_node` both `installs_kept` columns count only the 10% sample.
 
 ```sql
 SELECT
@@ -123,7 +130,7 @@ ORDER BY day DESC, version DESC, platform, runtime
 SELECT
   properties.app_version AS version,
   properties.platform AS platform,
-  properties.child_role AS helper,
+  properties.child_role AS helper, properties.daemon_kind AS daemon_kind,
   properties.runtime_mode AS runtime,
   properties.memory_metric AS metric,
   count() AS readings,
@@ -133,7 +140,7 @@ FROM events
 WHERE event = 'bun_aot_runtime_health'
   AND properties.phase = 'memory'
   AND timestamp >= now() - INTERVAL 3 DAY
-GROUP BY version, platform, helper, runtime, metric
+GROUP BY version, platform, helper, daemon_kind, runtime, metric
 ORDER BY version DESC, platform, helper, runtime
 ```
 
@@ -265,7 +272,7 @@ GROUP BY enrollment, reason
 ORDER BY macs DESC
 ```
 
-**Daemons that died while running, up to 1.4.321.** That event does not name the runtime, so this uses the one the Mac last started. Later versions send `phase = 'exited'` instead.
+**Daemons that died while running, up to 1.4.321.** That event does not name the runtime, so this uses the one the Mac last started. For later versions use the exits query above, which does.
 
 ```sql
 SELECT

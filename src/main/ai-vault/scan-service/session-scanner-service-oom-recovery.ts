@@ -42,7 +42,7 @@ export class AiVaultServiceOutOfMemoryRecovery {
     const verdict = retire ? null : Promise.withResolvers<void>()
     this.exitVerdict = verdict ?? this.exitVerdict
     recordAiVaultServiceExit(child, error, (outOfMemory) => {
-      if (!retire) {
+      if (!retire && (child.exitCode !== null || child.signalCode !== null)) {
         markBunAotHelperExited(child)
       }
       this.ranOutOfMemory ||= outOfMemory
