@@ -25819,6 +25819,7 @@
           "line_one": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}",
           "line_other": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}"
         },
+        "archiveHookOnlyInCheckout": "Arşiv betiği çalıştırılmayacak: checkout'un orca.yaml dosyasında var, ancak proje kökünde orca.yaml yok. Çalıştırmak için önce aynı komutu Proje Ayarları › Kancalar bölümüne kaydedin.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ yalnızca yerel dosya",
           "count_one": "{{count}} yalnızca yerel dosya",
@@ -28844,6 +28845,8 @@
       "failedHowToRun": "Silme işlemine yine de devam edildi. Arşiv betiğini repository'den elle çalıştırın veya Proje Ayarları › Kancalar bölümünü kontrol edin.",
       "failedToStart": "Arşiv betiği çalıştırılmadı: silme işleminden önce başlatılamadı veya tamamlanamadı.",
       "manualHowToRun": "Arşiv betiğini repository'den elle çalıştırın veya Proje Ayarları › Kancalar bölümünü kontrol edin.",
+      "checkoutOnly": "Arşiv betiği çalıştırılmadı: yalnızca silinen checkout'un orca.yaml dosyasındaydı.",
+      "checkoutOnlyHowToRun": "Bir sonraki silmeden önce çalışması için aynı komutu Proje Ayarları › Kancalar bölümüne kaydedin.",
       "checkoutMissing": "Arşiv betiği çalıştırılmadı: worktree checkout'u zaten mevcut değildi.",
       "checkoutMissingHowToRun": "Temizleme hâlâ gerekiyorsa arşiv betiğini repository'den elle çalıştırın.",
       "hostUnsupported": "Arşiv betiği çalıştırılmadı: çalışma alanı ana makinesinin arşiv betiklerini çalıştırabilmesi için güncellenmesi gerekiyor.",

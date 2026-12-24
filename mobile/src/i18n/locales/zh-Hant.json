@@ -3427,6 +3427,7 @@
       "unchecked": "無法檢查變更",
       "ignoredNamesMore": "{{names}} 等檔案",
       "ignoredNamesCount": "{{names}} 及另外 {{value0}} 個",
+      "archiveHookOnlyInCheckout": "封存指令碼不會執行：它位於檢出的 orca.yaml 中，但專案根目錄沒有 orca.yaml。",
       "ignoredUnchecked": "無法完整檢查 Git 忽略的檔案",
       "removeTitle": "移除工作區",
       "removeFolderMessage": "要從 Orca 移除「{{name}}」嗎？磁碟上的資料夾會保留。"

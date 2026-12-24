@@ -25038,6 +25038,7 @@
           "line_other": "Se descartarán las ediciones sin guardar de {{count}} archivos: {{files}}",
           "line_many": "Se descartarán las ediciones sin guardar de {{count}} archivos: {{files}}"
         },
+        "archiveHookOnlyInCheckout": "El script de archivado no se ejecutará: está en el orca.yaml del checkout, pero la raíz del proyecto no tiene orca.yaml. Para ejecutarlo, guarda primero el mismo comando en Configuración del proyecto › Hooks.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ archivos solo locales",
           "count_one": "{{count}} archivo solo local",
@@ -29480,6 +29481,8 @@
       "failedHowToRun": "La eliminación continuó igualmente. Ejecuta el script de archivado manualmente desde el repositorio o revisa Configuración del proyecto › Hooks.",
       "failedToStart": "El script de archivado no se ejecutó: falló al iniciarse o al finalizar antes de la eliminación.",
       "manualHowToRun": "Ejecuta el script de archivado manualmente desde el repositorio o revisa Configuración del proyecto › Hooks.",
+      "checkoutOnly": "El script de archivado no se ejecutó: solo estaba en el orca.yaml del checkout eliminado.",
+      "checkoutOnlyHowToRun": "Guarda el mismo comando en Configuración del proyecto › Hooks para que se ejecute antes de la próxima eliminación.",
       "checkoutMissing": "El script de archivado no se ejecutó: ya faltaba el checkout del worktree.",
       "checkoutMissingHowToRun": "Ejecuta el script de archivado manualmente desde el repositorio si aún se necesita limpieza.",
       "hostUnsupported": "El script de archivado no se ejecutó: el host del espacio de trabajo necesita una actualización para ejecutar scripts de archivado.",

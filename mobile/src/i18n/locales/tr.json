@@ -3457,6 +3457,7 @@
       "unchecked": "Değişiklikler kontrol edilemedi",
       "ignoredNamesMore": "{{names}} ve diğerleri",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "Arşiv betiği çalıştırılmayacak: checkout'un orca.yaml dosyasında var, ancak proje kökünde orca.yaml yok.",
       "ignoredUnchecked": "Yok sayılan dosyalar tam olarak kontrol edilemedi",
       "removeTitle": "Çalışma alanını kaldır",
       "removeFolderMessage": "“{{name}}” Orca’dan kaldırılsın mı? Diskteki klasör korunur."

@@ -3430,6 +3430,7 @@
       "unchecked": "Não foi possível verificar as alterações",
       "ignoredNamesMore": "{{names}} e outros",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "O script de arquivamento não será executado: ele está no orca.yaml do checkout, mas a raiz do projeto não tem orca.yaml.",
       "ignoredUnchecked": "Não foi possível verificar completamente os arquivos ignorados",
       "removeTitle": "Remover Espaço de Trabalho",
       "removeFolderMessage": "Remover \"{{name}}\" do Orca? A pasta no disco será mantida."

@@ -3343,6 +3343,7 @@
       "unchecked": "変更を確認できませんでした",
       "ignoredNamesMore": "{{names}} など",
       "ignoredNamesCount": "{{names}} 他 {{value0}} 件",
+      "archiveHookOnlyInCheckout": "アーカイブスクリプトは実行されません：チェックアウトの orca.yaml にはありますが、プロジェクトルートに orca.yaml がありません。",
       "ignoredUnchecked": "無視されたファイルを完全には確認できませんでした",
       "removeTitle": "ワークスペースを削除",
       "removeFolderMessage": "「{{name}}」を Orca から削除しますか？ディスク上のフォルダーは残ります。"

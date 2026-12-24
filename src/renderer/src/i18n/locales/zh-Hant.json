@@ -25877,6 +25877,7 @@
           "line_one": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}",
           "line_other": "{{count}} 個檔案中未儲存的編輯內容將被捨棄：{{files}}"
         },
+        "archiveHookOnlyInCheckout": "封存指令碼不會執行：它位於檢出的 orca.yaml 中，但專案根目錄沒有 orca.yaml。若要執行，請先在「專案設定 › 鉤子」中儲存相同的命令。",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ 個僅本機檔案",
           "count_one": "{{count}} 個僅本機檔案",
@@ -28918,6 +28919,8 @@
       "failedHowToRun": "刪除作業仍已繼續。請從存放庫手動執行封存指令碼，或檢查「專案設定 › 鉤子」。",
       "failedToStart": "封存指令碼未執行：刪除前無法啟動或未完成執行。",
       "manualHowToRun": "請從存放庫手動執行封存指令碼，或檢查「專案設定 › 鉤子」。",
+      "checkoutOnly": "封存指令碼未執行：只有已刪除檢出的 orca.yaml 中有它。",
+      "checkoutOnlyHowToRun": "在「專案設定 › 鉤子」中儲存相同的命令，下次刪除前就會執行。",
       "checkoutMissing": "封存指令碼未執行：工作樹檢出已不存在。",
       "checkoutMissingHowToRun": "若仍需清理，請從存放庫手動執行封存指令碼。",
       "hostUnsupported": "封存指令碼未執行：工作區主機需要更新才能執行封存指令碼。",
