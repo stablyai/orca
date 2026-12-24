@@ -8,19 +8,19 @@ import { Callout } from '@/components/docs/prose'
 Orca works with **any CLI agent** — the agent combobox just launches a process in a terminal. The following ship preconfigured in the built-in agent picker with one-click launch/setup; deeper hooks, status, usage tracking, structured chat, and account switching are noted where supported.
 
 <Callout title="Permission safety">
-  A worktree is an isolated checkout, not a security sandbox: the agent can still access files and
-  network resources available to its process. In **Settings → Agents → Permissions**, prefer **Ask
-  for approval** where supported. Otherwise, use **Each agent's own settings** and check the agent's
-  approval settings before launching it.
+  New profiles default to **Full access**. A worktree is an isolated checkout, not a security
+  sandbox: the agent can still access files and network resources available to its process. In
+  **Settings → Agents → Permissions**, prefer **Ask for approval** where supported. Otherwise, use
+  **Each agent's own settings** and check the agent's approval settings before launching it.
 </Callout>
 
 ## Permissions default
 
-For terminal launches using **Full access**, Orca adds each supported CLI's permission-bypass flag — `--dangerously-skip-permissions` for Claude, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--yolo` for Gemini / Cursor / Crush / Kimi / Muse / Rovo Dev / Hermes / GitHub Copilot / Command Code, `--mode yolo` for ZCode, plus the equivalent flag for every other agent that exposes one. These flags allow an agent to act without confirming every shell command; review the trust boundary before using them.
+For terminal launches using **Full access**, Orca adds each supported CLI's permission-bypass flag when custom launch arguments do not already specify permissions — `--dangerously-skip-permissions` for Claude, `--dangerously-bypass-approvals-and-sandbox` for Codex, `--yolo` for Gemini / Cursor / Crush / Kimi / Muse / Rovo Dev / Hermes / GitHub Copilot / Command Code, `--mode yolo` for ZCode, plus the equivalent flag for every other agent that exposes one. These flags allow an agent to act without confirming every shell command; review the trust boundary before using them.
 
 Use **Settings → Agents → Permissions** to set the default for new terminal and structured-chat sessions. **Ask for approval** adds an explicit approval mode for supported agents, including Codex and Claude. **Each agent's own settings** adds no permission flag for terminal launches; check the agent's own configuration. On older hosts the control is named **Agent permissions** and does not offer **Ask for approval**; **Each agent's own settings** corresponds to the former **Manual** mode. An existing chat keeps its own mode.
 
-For an individual agent, select its permission override when available. Check any custom permission arguments or environment settings as well; on older hosts custom launch arguments can opt that agent out of permission-mode changes.
+For an individual agent, select its permission override when available. Custom terminal permission arguments can take precedence over the selected mode even on current hosts: for example, selecting **Ask for approval** does not remove Claude's custom `--dangerously-skip-permissions` flag. Remove conflicting custom permission arguments before launching. Check custom environment settings as well; on older hosts custom launch arguments can opt that agent out of permission-mode changes.
 
 If an agent's CLI is installed outside `PATH`, expand its row in **Settings → Agents** and enter the executable's full path in **Command**. Orca lists the agent as installed once that path exists on the host that runs the workspace.
 
