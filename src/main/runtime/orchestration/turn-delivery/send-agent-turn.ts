@@ -83,7 +83,7 @@ export type TerminalTurn = {
 /** The writer's opt-in options a terminal turn may carry. */
 type TerminalTurnWriteOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'signal' | 'onPermission' | 'expectedBinding' | 'withholdSubmitOnDialog'
+  'signal' | 'onPermission' | 'expectedBinding' | 'withholdSubmitOnDialog' | 'refuseComposerDraft'
 >
 
 /** Method syntax on purpose: the runtime's own signature takes the wider write options. */
@@ -130,7 +130,8 @@ export function sendAgentTurn<TReceipt>(
         ...(send.signal ? { signal: send.signal } : {}),
         ...(send.onPermission ? { onPermission: send.onPermission } : {}),
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
-        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {})
+        ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
+        ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {})
       })
   }
 }

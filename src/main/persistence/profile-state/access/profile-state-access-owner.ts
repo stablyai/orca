@@ -17,7 +17,6 @@ import {
   bestEffortFsyncDirectorySync,
   fsyncFileSync
 } from '../../../../shared/secure-storage/secure-file'
-import '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {

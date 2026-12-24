@@ -107,16 +107,15 @@ export async function killStaleDaemon(
     )
   }
   const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
-    pidIdentity.inspectDaemonProcessIdentity(
-      owner.pid,
+    pidIdentity.inspectDaemonProcessIdentity(owner.pid, {
       socketPath,
       tokenPath,
-      owner,
-      owner.launchSocketPath,
-      owner.launchTokenPath,
-      options?.requiredLaunchNonce,
-      owner.launchNonce ?? undefined
-    )
+      recorded: owner,
+      launchSocketPath: owner.launchSocketPath,
+      launchTokenPath: owner.launchTokenPath,
+      requiredLaunchNonce: options?.requiredLaunchNonce,
+      expectedLaunchNonce: owner.launchNonce ?? undefined
+    })
   let killedDaemon = false
   let confirmedAbsent = false
   let liveOwnerSurvived = false

@@ -136,7 +136,7 @@ export function useWorktreeDragSession(args: {
     },
     [getUnits]
   )
-  const { groupKeyByRowKey, groupIndexByRowKey } = geometry.indexes
+  const { groupKeyByRowKey } = geometry
   const refreshWorktreeDragSession = useCallback((): boolean => {
     const session = worktreeDragSessionRef.current
     const container = scrollRef.current
@@ -286,7 +286,6 @@ export function useWorktreeDragSession(args: {
       getWorktreeDragUnitGroups,
       hasSidebarDropTarget,
       groupKeyByRowKey,
-      groupIndexByRowKey,
       getReorderDraggedIds,
       getReorderDraggedCopies,
       getReorderUnitDraggedKeys,
@@ -301,7 +300,6 @@ export function useWorktreeDragSession(args: {
       getReorderDraggedCopies,
       getReorderDraggedIds,
       getReorderUnitDraggedKeys,
-      groupIndexByRowKey,
       groupKeyByRowKey,
       hasSidebarDropTarget,
       refreshWorktreeDragSession,

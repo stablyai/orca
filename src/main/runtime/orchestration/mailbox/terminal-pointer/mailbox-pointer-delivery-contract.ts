@@ -61,6 +61,8 @@ export type OrchestrationPointerPty = {
   canResumeDeferredEnter?: (ptyId: string) => boolean
   /** Monotonic typed-input count so Enter defers even if typing finished during a long Windows delay. */
   readTypedInputRevision?: (ptyId: string) => number
+  /** Remembers the notice about to be typed, which a delivery that ends with no Enter leaves behind. */
+  noteTypedNotice?: (ptyId: string, notice: string) => void
   /** Re-arms delivery recheck when Enter is deferred so title-silent panes cannot strand a flight. */
   armDeliveryRecheck?: (ptyId: string) => void
 } & OrchestrationPointerSubmitCheck
