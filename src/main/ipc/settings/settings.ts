@@ -17,7 +17,6 @@ import {
   readSettingsFileStatus
 } from '../../settings-file/settings-file-ipc'
 import { settingsFileFor } from '../../settings-file/settings-file-startup'
-import { trackAgentHookEdit } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
@@ -115,21 +114,17 @@ export function registerSettingsHandlers(
       }
     )
     if (hookResult) {
-      const [{ noteAgentHookSettingsEdit }, { putBackFailedSwitchOff }] = await Promise.all([
-        import('../../agent-hooks/installation/first-cli-launch-hook-notice'),
-        import('../../agent-hooks/installation/agent-hook-enable-result')
-      ])
+      const { noteAgentHookSettingsEdit } =
+        await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
       const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
       const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
-      const settled = hookResult.then((statuses) =>
-        finish(statuses, async (next) => {
-          const current = await putBackFailedSwitchOff(store, result, next)
-          if (current && !event.sender.isDestroyed()) {
+      void hookResult.then((statuses) =>
+        finish(statuses, (next) => {
+          if (!event.sender.isDestroyed()) {
             event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
           }
         })
       )
-      trackAgentHookEdit(settled)
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')

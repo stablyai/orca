@@ -7,7 +7,6 @@ import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { killAllPty } from '../ipc/pty/provider/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
-import { settledAgentHookEdit } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
@@ -31,8 +30,6 @@ import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-sh
 const GROK_HOOK_CLEANUP_DEADLINE_MS = 2_000
 // Allow pack-refs time to terminate and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
-// An agent's settings folder can be a stalled network mount.
-const HOOK_EDIT_QUIT_DEADLINE_MS = 2_000
 
 /** Native steps that sit between core steps today; each runs synchronously at its point. */
 export type DesktopCoreShutdownNative = {
@@ -231,7 +228,6 @@ export function beginDesktopCoreShutdown(
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
     profileCheckpoint.catch(() => {}),
-    settleWithinMs(settledAgentHookEdit(), HOOK_EDIT_QUIT_DEADLINE_MS),
     finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)

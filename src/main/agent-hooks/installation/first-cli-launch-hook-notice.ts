@@ -157,7 +157,7 @@ export function noteAgentHookSettingsEdit(
     if (edited.length) {
       const wanted = { enabled: on || !master, origin: master ? 'master' : 'surface' } as const
       const agents = edited.map(({ agent }) => agent)
-      await send({
+      send({
         kind: 'settled',
         agents,
         failed: failedAgentHooks(current, edited, wanted),

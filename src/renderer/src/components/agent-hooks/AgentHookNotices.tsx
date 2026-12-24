@@ -360,8 +360,7 @@ export function AgentHookNotices(): null {
       }
       const [shown, now] = [shownFailure, saved]
       if (shown?.retry === 'unsaved') {
-        // A switch-off that was put back outlives a save that repeats the same choice.
-        if (shown.enabled ? chosen : switched || choice !== before) {
+        if (chosen) {
           dismissFailure()
         }
       } else if (shown && now && (chosen || ROUTE_KEYS.some((key) => now[key] !== was?.[key]))) {
@@ -404,12 +403,7 @@ export function AgentHookNotices(): null {
         const { agents, enabled, origin } = notice
         const newer = [...pendingEdits]
         const failed = notice.failed.filter(({ agent }) => !newer.some((edit) => edit.has(agent)))
-        // Main put a failed switch-off back on, so Try again repeats the whole switch-off.
-        const putBack =
-          origin === 'master' &&
-          !enabled &&
-          useAppStore.getState().settings?.agentStatusHooksEnabled !== false
-        settleEdit(agents, { failed, enabled, origin, retry: putBack ? 'unsaved' : 'saved' })
+        settleEdit(agents, { failed, enabled, origin, retry: 'saved' })
       }),
     []
   )
