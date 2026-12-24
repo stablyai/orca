@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { buildAgentStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-startup'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredProviderSessionOwnership } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
-import { parseResumeInvocations, resumesOwnedSession } from './history-row-ownership-lookup'
+import { resumesOwnedSession } from './history-row-ownership-lookup'
+import { parseResumeInvocations } from './resume-invocations'
 
 const targets = (command: string) =>
   parseResumeInvocations(command).map(({ provider, target }) => ({ provider, target }))
@@ -344,6 +345,62 @@ describe('parseResumeInvocations through sandbox wrappers', () => {
   })
 })
 
+describe('parseResumeInvocations through shell grouping, negation, and sudo flags', () => {
+  it.each([
+    ['(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['(cd /repo && claude --resume sess-1)', 'claude', 'sess-1'],
+    ['(cd /repo) && claude --resume sess-1', 'claude', 'sess-1'],
+    ['echo $(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['echo $(cd /repo && claude --resume sess-1)', 'claude', 'sess-1'],
+    ['echo $(claude --resume sess-1', 'claude', 'sess-1'],
+    ['echo \\\\$(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['claude --append-system-prompt \\(test\\) --resume sess-1', 'claude', 'sess-1'],
+    ['claude --append-system-prompt $(pwd) --resume sess-1', 'claude', 'sess-1'],
+    ['claude --append-system-prompt (Get-Content p.md) --resume sess-1', 'claude', 'sess-1'],
+    ['claude -p :) --resume sess-1', 'claude', 'sess-1'],
+    ['claude -p :( --resume sess-1', 'claude', 'sess-1'],
+    ['claude -p #123 --resume sess-1', 'claude', 'sess-1'],
+    ['echo ok # (note)\n(claude --resume sess-1)', 'claude', 'sess-1'],
+    ['FOO=$(pwd) claude --resume sess-1', 'claude', 'sess-1'],
+    ['{ claude --resume sess-1; }', 'claude', 'sess-1'],
+    ['! claude --resume sess-1', 'claude', 'sess-1'],
+    ['time ! claude --resume sess-1', 'claude', 'sess-1'],
+    ['time -p ! claude --resume sess-1', 'claude', 'sess-1'],
+    ['time { claude --resume sess-1; }', 'claude', 'sess-1'],
+    ['sudo -D /repo claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo --chdir /repo -h host -T 30 -R /srv -C 3 claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo -p "pw: " -r role -t type -U dev claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo -E claude --resume sess-1', 'claude', 'sess-1'],
+    ['sudo --preserve-env claude --resume sess-1', 'claude', 'sess-1'],
+    ['claude --resume "sess-(1)"', 'claude', 'sess-(1)'],
+    ["claude --resume 'sess-(1)'", 'claude', 'sess-(1)']
+  ] as const)('matches %s to provider %s', (command, provider, target) => {
+    expect(targets(command)).toEqual([{ provider, target }])
+  })
+
+  it('keeps quoted parentheses inside arguments and does not skip past wrapped programs', () => {
+    expect(targets('echo "use (claude --resume sess-1)"')).toEqual([])
+    expect(targets('echo $(pwd) claude --resume sess-1')).toEqual([])
+    expect(targets('echo $(printf %s $(pwd)) claude --resume sess-1')).toEqual([])
+    expect(targets('echo $((1 + (2 * 3))) claude --resume sess-1')).toEqual([])
+    expect(targets('echo \\$\\(claude --resume sess-1\\)')).toEqual([])
+    expect(targets('(echo claude --resume sess-1)')).toEqual([])
+    expect(targets('{ echo claude --resume sess-1; }')).toEqual([])
+    expect(targets('! echo claude --resume sess-1')).toEqual([])
+    expect(targets('sudo -D /repo echo claude --resume sess-1')).toEqual([])
+    expect(targets('sudo ! claude --resume sess-1')).toEqual([])
+    expect(targets('"!" claude --resume sess-1')).toEqual([])
+    expect(targets('echo ok # (claude --resume sess-1)')).toEqual([])
+    expect(targets('echo ok # $(claude --resume sess-1)')).toEqual([])
+  })
+
+  it('keeps the command index of an outer command that contains a nested one', () => {
+    expect(parseResumeInvocations('claude --append-system-prompt $(cat p.md) --continue')).toEqual([
+      expect.objectContaining({ commandIndex: 0 })
+    ])
+  })
+})
+
 describe('parseResumeInvocations CLI command aliases', () => {
   it.each([
     ['dsh-tui --backend=dsh --resume sess-1', 'dsh', 'sess-1'],
@@ -437,5 +494,34 @@ describe('parseResumeInvocations for Goose', () => {
     ['goose session --resume --fork --session-id 20261213_12', false]
   ])('guards `%s` against owned session 20261213_12: %s', (command, expected) => {
     expect(resumesOwned(command, ownedSession('goose', '20261213_12'))).toBe(expected)
+  })
+})
+
+describe('parseResumeInvocations for Muse', () => {
+  const uuid = '0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f'
+
+  it.each([
+    [`muse resume ${uuid}`, [{ provider: 'muse', target: uuid }]],
+    ['muse resume api-review-482731', [{ provider: 'muse', target: null }]],
+    ['muse resume --last', [{ provider: 'muse', target: null }]],
+    ['muse resume', [{ provider: 'muse', target: null }]],
+    [`muse exec --session-id ${uuid} "Continue"`, [{ provider: 'muse', target: uuid }]],
+    [`muse exec --session-id=${uuid} "Continue"`, [{ provider: 'muse', target: uuid }]],
+    ['muse exec --session-id', [{ provider: 'muse', target: null }]],
+    ['muse exec "resume the task"', []],
+    ['muse "exec --session-id 0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f"', []],
+    ['muse acp', []]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+
+  it.each([
+    [`muse exec --session-id ${uuid} "Continue"`, true],
+    [`muse exec --session-id=${uuid} "Continue"`, true],
+    ['muse resume api-review-482731', true],
+    ['muse exec --session-id 11111111-2222-4333-8444-555555555555 "Continue"', false],
+    ['muse exec "Continue"', false]
+  ])('guards `%s` against an owned session: %s', (command, expected) => {
+    expect(resumesOwned(command, ownedSession('muse', uuid))).toBe(expected)
   })
 })

@@ -51,12 +51,10 @@ const COPY: Record<
     translate('automations.runFailures.wslMoveInProgress', EN.wslMoveInProgress),
   wslMoveOwnedByHost: () =>
     translate('automations.runFailures.wslMoveOwnedByHost', EN.wslMoveOwnedByHost),
-  managedHostServer: (params) => {
-    const host = params?.host
-    return typeof host === 'string'
-      ? translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
-      : null
-  },
+  managedHostServer: (params) =>
+    withParam(params, 'host', (host) =>
+      translate('automations.runFailures.managedHostServer', EN.managedHostServer, { host })
+    ),
   missedGraceWindow: () =>
     translate('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
   targetMissing: () => translate('automations.runFailures.targetMissing', EN.targetMissing),
@@ -95,6 +93,10 @@ const COPY: Record<
     translate('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: () =>
     translate('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentStoppedOnError: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentStoppedOnError', EN.agentStoppedOnError, { agent })
+    ),
   agentDidNotReceiveQueuedPrompt: (params) =>
     withParam(params, 'agent', (agent) =>
       translate(
@@ -196,12 +198,10 @@ const COPY: Record<
   botFolderMissing: () =>
     translate('automations.runFailures.botFolderMissing', EN.botFolderMissing),
   runCancelled: () => translate('automations.runFailures.runCancelled', EN.runCancelled),
-  botPaused: (params) => {
-    const bot = params?.bot
-    return typeof bot === 'string'
-      ? translate('automations.runFailures.botPaused', EN.botPaused, { bot })
-      : null
-  },
+  botPaused: (params) =>
+    withParam(params, 'bot', (bot) =>
+      translate('automations.runFailures.botPaused', EN.botPaused, { bot })
+    ),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
@@ -236,7 +236,7 @@ function withSeconds(
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: AutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine' | 'distro',
+  name: 'agent' | 'missingCommandLine' | 'distro' | 'host' | 'bot',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]

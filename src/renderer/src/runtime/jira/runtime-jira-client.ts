@@ -32,7 +32,7 @@ import type { RowLessSource as RuntimeJiraSettings } from '../hosts/selection/de
 import { parseJiraConnectionStatus } from './runtime-jira-connection-status'
 import {
   captureJiraTargetRevision,
-  invalidateInFlightJiraStatus,
+  invalidateInFlightJiraReads,
   isSameJiraTargetRevision,
   jiraListProjectsForTarget,
   jiraStatusForTarget
@@ -72,7 +72,7 @@ export async function jiraConnectForTarget(
         })
       : await window.api.jira.connect(args)
   if (result.ok && isSameJiraTargetRevision(target, revision)) {
-    invalidateInFlightJiraStatus(target)
+    invalidateInFlightJiraReads(target)
   }
   return result
 }
@@ -95,7 +95,7 @@ export async function jiraDisconnectForTarget(
     ? callRuntimeRpc<{ ok: true }>(target, 'jira.disconnect', params, { timeoutMs: 15_000, ...pin })
     : window.api.jira.disconnect(params))
   if (isSameJiraTargetRevision(target, revision)) {
-    invalidateInFlightJiraStatus(target)
+    invalidateInFlightJiraReads(target)
     clearJiraImageCache(target.kind === 'environment' ? target.environmentId : 'local')
   }
 }
@@ -118,7 +118,7 @@ export async function jiraSelectSite(
       ? await callRuntimeRpc<unknown>(target, 'jira.selectSite', { siteId }, { timeoutMs: 15_000 })
       : await window.api.jira.selectSite({ siteId })
   if (isSameJiraTargetRevision(target, revision)) {
-    invalidateInFlightJiraStatus(target)
+    invalidateInFlightJiraReads(target)
   }
   return parseJiraConnectionStatus(raw)
 }
