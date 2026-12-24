@@ -128,6 +128,8 @@ export function* fencedLines(
   let block: FencedBlock | null = null
   // Whether the line above is paragraph text, which only some list items may interrupt.
   let paragraph = false
+  // Whether the line above has paragraph text an indented line continues instead of opening code.
+  let textInParagraph = false
   for (let start = from, index = 0; start <= text.length; index++) {
     const line = lineAt(text, start)
     start = line.end + 1
@@ -141,6 +143,7 @@ export function* fencedLines(
       yield { line, index, block, closes }
       block = closes ? null : block
       paragraph = false
+      textInParagraph = false
       continue
     }
     // Editing accepts deeply indented fences. Readers can instead treat them as literal code
@@ -148,18 +151,21 @@ export function* fencedLines(
     const margin = items.at(-1)?.contentColumn ?? 0
     if (options?.respectIndentedCode && !blank && indent >= margin + 4) {
       // The caller already handles top-level indented code, including trimmed drafts.
-      const indentedCode = margin > 0 && !paragraph
+      const indentedCode = margin > 0 && !textInParagraph
       yield { line, index, block: null, closes: false, indentedCode }
+      textInParagraph = !indentedCode
       continue
     }
     const listed = blank ? null : parseListItem(line.text)
     // A new list may break into a paragraph only with a non-empty item, numbered 1 when ordered.
+    const startsAtOne =
+      listed?.ordered?.number === 1 &&
+      (!options?.respectIndentedCode || listed.ordered.digits === 1)
     const item: ListItem | null =
       listed &&
       paragraph &&
       !items.some((open) => open.width === listed.width) &&
-      ((listed.ordered && listed.ordered.number !== 1) ||
-        line.text.slice(listed.contentStart).trim() === '')
+      ((listed.ordered && !startsAtOne) || line.text.slice(listed.contentStart).trim() === '')
         ? null
         : listed
     while (!blank && items.length > 0 && items.at(-1)!.contentColumn > (item?.width ?? indent)) {
@@ -170,7 +176,7 @@ export function* fencedLines(
     }
     const container = items.at(-1)?.contentColumn ?? 0
     // A Python traceback can underline a call with ~~~~^^ in indented code.
-    let fence = openingFence(line.text)
+    let fence = options?.respectIndentedCode && listed && !item ? null : openingFence(line.text)
     if (
       fence?.marker[0] === '~' &&
       indent >= container + 4 &&
@@ -179,12 +185,18 @@ export function* fencedLines(
       fence = null
     }
     block = fence && { fence, open: line, container }
-    paragraph =
+    const blockLine =
       !blank &&
-      !item &&
       !fence &&
       !THEMATIC_BREAK.test(line.text) &&
       !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text)
+    paragraph = blockLine && !item
+    const itemRest = item ? line.text.slice(item.contentStart) : ''
+    const itemText =
+      item !== null &&
+      !/^ {0,3}#{1,6}(?:[ \t]|$)/.test(itemRest) &&
+      (itemRest.trim() !== '' || item.task)
+    textInParagraph = blockLine && (item ? itemText : true)
     yield { line, index, block, closes: false }
   }
 }

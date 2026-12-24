@@ -30,7 +30,9 @@ export const HEADING_OR_BREAK_LINE = new RegExp(`^ {0,3}(?:${HEADING_OR_BREAK})`
 const SINGLE_LINE_BLOCK = new RegExp(`^ {0,3}(?:${HEADING_OR_BREAK}|(?:=+|-+)[ \\t]*$)`)
 
 // Match marked’s paragraph interruptions so backticks cannot pair across leaf blocks.
-// Later ordinals open list items even though only 1 interrupts paragraphs; extra splitting only costs a check.
+const LIST_ITEM_START = /^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/
+const LIST_ITEM_CONTENT = /^ {0,3}(?:[*+-]|\d{1,9}[.)])[ \t]+\S/
+const ORDERED_LIST_START = /^ {0,3}(\d{1,9})[.)](?:[ \t]|$)/
 const LEAF_BLOCK_START = new RegExp(
   `^ {0,3}(?:(?:[*+-]|\\d{1,9}[.)])(?:[ \\t]|$)|${HTML_BLOCK_START})`,
   'i'
@@ -122,6 +124,7 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
   // Inside a list item, any list marker opens the next item and so ends the table.
   let tableInListItem = false
   let leafBlockSinceBlank = false
+  let inList = false
 
   forEachMarkdownLine(content, (lineStart, lineEnd, nextLineStart) => {
     const line = content.slice(lineStart, lineEnd)
@@ -137,6 +140,15 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
       quote !== null && !isDelimiterRow ? findTableDelimiterAhead(content, nextLineStart) : null
     const isTableHeader = delimiter !== null
     const opensLeafBlock = quote !== null && LEAF_BLOCK_START.test(quote.rest)
+    const opensListItem = quote !== null && LIST_ITEM_START.test(quote.rest)
+    const ordered = quote !== null ? ORDERED_LIST_START.exec(quote.rest) : null
+    const listItemHasText = quote !== null && LIST_ITEM_CONTENT.test(quote.rest)
+    const interrupts =
+      opensLeafBlock &&
+      (inList ||
+        previousWasBoundary ||
+        !opensListItem ||
+        (listItemHasText && (!ordered || ordered[1] === '1')))
     if (
       insideTableCells &&
       (quote === null ||
@@ -163,18 +175,19 @@ export function createMarkdownCodeSpanScanner(content: string): MarkdownCodeSpan
       insideTableCells = true
       tableInListItem = leafBlockSinceBlank || /^[ \t]/.test(quote.rest)
     }
-    leafBlockSinceBlank = !isBoundary && (leafBlockSinceBlank || opensLeafBlock)
+    leafBlockSinceBlank = !isBoundary && (leafBlockSinceBlank || interrupts)
     insideTable = insideTable || isDelimiterRow
     // marked parses every cell on its own, so each row and each cell is its own inline context.
     const endsWithLine =
       quote !== null && (SINGLE_LINE_BLOCK.test(quote.rest) || isTableHeader || insideTable)
     // A deeper quote opens a block; a shallower one can be a lazy continuation.
     const startsLeafBlock =
-      quote !== null && (endsWithLine || quote.depth > previousQuoteDepth || opensLeafBlock)
+      quote !== null && (endsWithLine || quote.depth > previousQuoteDepth || interrupts)
     if (isBoundary || previousWasBoundary || startsLeafBlock) {
       blockId += 1
     }
     previousWasBoundary = isBoundary || endsWithLine
+    inList = !isBoundary && !endsWithLine && (inList || (opensListItem && interrupts))
     previousQuoteDepth = quoteDepth
     if (isBoundary) {
       return

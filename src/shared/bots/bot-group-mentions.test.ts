@@ -192,6 +192,10 @@ it.each([
   '@Alice\r````\r@everyone\r`x`\r`````',
   '- item\n    ````\n    ```\n    @everyone\n    ````\n@Alice check',
   'See ```one\n@everyone\nend``` and @Alice check',
+  'See ```one\n2. @everyone\nend``` and @Alice check',
+  'See ```one\n* \n@everyone\nend``` and @Alice check',
+  'See ```one\n01. @everyone\nend``` and @Alice check',
+  '@Alice\n2. ```one\n@everyone\nend``` and check',
   '- item\n\n      ````\n  @Alice check',
   '- item\n\n      ````\n  @Alice check\n\n    ````\n    @everyone\n    ````',
   'See ````one ``` @everyone ``` two```` and ```@everyone``` then @Alice check'
@@ -200,6 +204,25 @@ it.each([
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
 })
+
+it.each(['See ```one\n2. ```\n@Alice check'])(
+  'keeps mentions after an inline span closed on a later numbered line: %j',
+  (text) => {
+    const room = { ...group, replyMode: { kind: 'all' as const } }
+    expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
+    expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
+  }
+)
+
+it.each(['- item\n      @Bob check\n\n```x``` @Alice check'])(
+  'preserves mentions in indented list paragraph continuations: %j',
+  (text) => {
+    const ids = ['bot-bob', 'bot-alice']
+    const room = { ...group, replyMode: { kind: 'all' as const } }
+    expect(botGroupAudience(text, room, bots)).toEqual(ids)
+    expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids, addressed: true })
+  }
+)
 
 it.each(['@Alice\n\n    ````\n    ```\n\n@Bob check', '@Alice\n- ````\n  ```\n@Bob check'])(
   'keeps mentions after indented code and outdented list fences: %j',
