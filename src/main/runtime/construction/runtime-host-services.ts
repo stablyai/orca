@@ -17,7 +17,6 @@ import {
 } from '../terminal/lifecycle/run-terminal-client-use'
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../shared/execution-host/execution-host'
 import { RuntimePreservedBranchCleanup } from '../repositories/runtime-preserved-branch-cleanup'
-import type { AgentSessionCreateOperation } from '../session-construction/agent-session/agent-session-create-operation'
 import type * as CompatibilityAuthority from '../orchestration/terminal-authority/orchestration-compatibility-authority'
 
 import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
@@ -152,8 +151,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     | null
 
   protected readonly agentSessionClaimSigner!: HostBindings['agentSessionClaimSigner']
-
-  protected readonly agentSessionCreateOperations = new Map<string, AgentSessionCreateOperation>()
 
   protected readonly agentPromptLifecycleByPtyId = new Map<
     string,
