@@ -47,8 +47,16 @@ describe('composer Markdown syntax', () => {
 
   it('finds headings inside quotes and lists, and survives a bare carriage return', () => {
     expect(styled('> # Title\n- ## Sub').lines).toEqual(['0:quote', '0:h1', '1:h2'])
-    expect(styled('#\ntext').lines).toEqual(['0:h1'])
     expect(styled('progress\r# done').marks).toEqual([])
+  })
+
+  it('styles a heading only once a space follows its hashes', () => {
+    for (const text of ['#', '##', '- #', '#\ntext', '#한글', '#abc', '#123']) {
+      expect(styled(text).lines).toEqual([])
+    }
+    expect(styled('> #').lines).toEqual(['0:quote'])
+    expect(styled('# ').lines).toEqual(['0:h1'])
+    expect(styled('# 제목').lines).toEqual(['0:h1'])
   })
 
   it('ignores setext underlines so a dash below text stays plain or becomes a rule', () => {

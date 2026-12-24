@@ -42,3 +42,35 @@ it('holds Markdown styling still across back-to-back IME compositions, then redr
   editor.destroy()
   element.remove()
 })
+
+it('leaves the text node an IME types into alone after a bare #', async () => {
+  vi.useFakeTimers()
+  const element = document.createElement('div')
+  document.body.appendChild(element)
+  const editor = new Editor({ element, extensions: nativeChatPromptExtensions() })
+  configureComposerMarkdown(editor, { enabled: true, colorScheme: 'light', onPickLanguage: null })
+  await vi.runAllTimersAsync()
+  const { view } = editor
+  editor.commands.focus()
+  view.dispatch(view.state.tr.insertText('#'))
+  await vi.advanceTimersByTimeAsync(0)
+  const line = view.dom.querySelector('p')!
+  const typed = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()!
+  // Browsers put a preedit straight into the DOM; ProseMirror reads it back.
+  for (const text of ['#ㅎ', '#한', '#한ㄱ', '#한글']) {
+    if (text === '#ㅎ' || text === '#한ㄱ') {
+      view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    }
+    typed.nodeValue = text
+    document.getSelection()!.collapse(typed, text.length)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(view.state.doc.textContent).toBe(text)
+    expect(line.className).toBe('')
+    expect([...line.childNodes]).toEqual([typed])
+    if (text === '#한' || text === '#한글') {
+      view.dom.dispatchEvent(new CompositionEvent('compositionend', { data: text.slice(-1) }))
+    }
+  }
+  editor.destroy()
+  element.remove()
+})
