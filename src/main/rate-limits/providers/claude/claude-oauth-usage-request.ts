@@ -114,17 +114,15 @@ export type ClaudeUsageAccount = {
   /** The account's Claude folder, whose settings.json proxy Claude uses over the one Orca launches it with. */
   configDir: string
   networkProxySettings?: NetworkProxySettings
-  /** The account proxy the usage request went through. An optional request that no longer resolves to it is skipped, never sent another way. */
-  usageProxy?: NetworkProxySettings
+  /** The route the usage request took: its account proxy, or null for none. An optional request that no longer resolves to it is skipped, never sent another way. */
+  usageProxy?: NetworkProxySettings | null
 }
 
 // Kept by reading: a cached or shared reading keeps the route of the request that fetched it.
 const accountProxyByUsage = new WeakMap<ProviderRateLimits, NetworkProxySettings>()
 
-export function claudeUsageAccountProxy(
-  usage: ProviderRateLimits
-): NetworkProxySettings | undefined {
-  return accountProxyByUsage.get(usage)
+export function claudeUsageAccountProxy(usage: ProviderRateLimits): NetworkProxySettings | null {
+  return accountProxyByUsage.get(usage) ?? null
 }
 
 const FAILED_PROXY_BACKOFF_MS = 60_000
@@ -175,9 +173,9 @@ export async function requestClaudeOAuthEndpoint(
     : null
   const usageProxy = account?.usageProxy
   if (
-    usageProxy &&
-    (accountProxy?.httpProxyUrl !== usageProxy.httpProxyUrl ||
-      accountProxy?.httpProxyBypassRules !== usageProxy.httpProxyBypassRules)
+    usageProxy !== undefined &&
+    (accountProxy?.httpProxyUrl !== usageProxy?.httpProxyUrl ||
+      accountProxy?.httpProxyBypassRules !== usageProxy?.httpProxyBypassRules)
   ) {
     throw proxyNotSettled('The proxy the usage request went through is unavailable')
   }

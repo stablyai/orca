@@ -171,9 +171,9 @@ it("skips the grant and profile requests when they no longer resolve to the usag
       authPreparation: { configDir: state.dir, envPatch: {}, provenance: 'profile:acct-1' },
       explicit: true
     })
-  const sendsOf = async (read: typeof readInactive) => {
+  const sendsOf = async (read: typeof readInactive, atUsage = settings) => {
     sends.length = 0
-    writeFileSync(settingsFile, settings)
+    writeFileSync(settingsFile, atUsage)
     clearClaudeUsageAdmissionForTests()
     expect((await read()).status).toBe('ok')
     await claudeProfilePlanLookupsForTest()
@@ -189,6 +189,9 @@ it("skips the grant and profile requests when they no longer resolve to the usag
     settingsAfterUsage = env ? JSON.stringify({ env }) : '{'
     expect(await sendsOf(readActive)).toEqual([`usage ${HTTPS_PROXY}`])
   }
+  // A proxy added after a usage request that had none is another route too.
+  settingsAfterUsage = settings
+  expect(await sendsOf(readActive, '{}')).toEqual(['usage app-wide'])
   // A skip, not a failure: the next refresh asks again, through the account's proxy.
   settingsAfterUsage = settings
   expect(await sendsOf(readActive)).toEqual([
