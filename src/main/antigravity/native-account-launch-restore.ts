@@ -242,7 +242,7 @@ async function prepareLogin(
       }
       throw new Error('Antigravity sign-in is in progress. Finish it, then launch agy again.')
     }
-    if (resolved.status === 'none' && !isRemovedLogin(vault, current)) {
+    if (resolved.status === 'none' && (quiet || !isRemovedLogin(vault, current))) {
       const saved = quiet ? null : await saveUnsavedNativeLogin(deps, current, selected.id)
       if (!saved || saved.status !== 'saved') {
         warn(saved ? `blocked-${saved.status}` : 'blocked-quiet')

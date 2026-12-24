@@ -44,7 +44,7 @@ export type AntigravityUsageLoginToken = (
       accountId: string | null
       email: string | null
     }
-) & { oauthGrant?: string; verified?: boolean }
+) & { oauthGrant?: string }
 
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
@@ -97,7 +97,6 @@ export async function resolvePromptFreeLogin(
     }
     const resolved = deps.resolveLogin(vault.accounts, credential)
     const matched = resolved.status === 'match' ? resolved.account : undefined
-    const verified = resolved.status !== 'ambiguous'
     return {
       login: {
         kind: 'credential',
@@ -105,12 +104,11 @@ export async function resolvePromptFreeLogin(
         oauthGrant: deps.accountSwitchingEnabled() ? antigravityOAuthGrant(credential) : undefined,
         key: antigravityCredentialLoginKey(matched, credential),
         accountId: matched?.id ?? null,
-        email: resolveAntigravityLoginEmail(credential, matched),
-        verified
+        email: resolveAntigravityLoginEmail(credential, matched)
       },
       activeAccountId: matched?.id ?? null,
       subjectKnown: credential.identity !== null,
-      verified
+      verified: resolved.status !== 'ambiguous'
     }
   }
   // Never call backend.read() when readWithoutPrompt exists (macOS Keychain would prompt).
@@ -135,7 +133,6 @@ export async function resolvePromptFreeLogin(
     const matched = activeAccountId
       ? vault.accounts.find((account) => account.id === activeAccountId)
       : undefined
-    const verified = known !== null
     return {
       login: {
         kind: 'keychain',
@@ -149,12 +146,11 @@ export async function resolvePromptFreeLogin(
             ? matched.email
             : matched
               ? resolveStoredAntigravityEmail(matched)
-              : null),
-        verified
+              : null)
       },
       activeAccountId,
       subjectKnown: Boolean(known?.subject),
-      verified
+      verified: known !== null
     }
   }
   const readCredential = deps.backend.readForUsage ?? deps.backend.read
@@ -217,36 +213,40 @@ export async function recordAntigravityUsageReading(
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
   }
-  if (!after.login) {
+  if (!after.login || (vault.accounts.length > 0 && !after.verified && limits.status === 'ok')) {
     return {
       switched: true,
+      ...(vault.accounts.length > 0 ? { unconfirmed: true } : {}),
       account: null,
-      accounts: buildAntigravityAccountUsageList(vault, target, null)
+      accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
     }
   }
-  const sameLogin =
-    before.kind === 'credential'
-      ? after.login.kind === 'credential' &&
-        isSameAntigravityLogin(before.credential, after.login.credential)
-      : after.login.kind === 'keychain' &&
-        after.login.rewrites === before.rewrites &&
-        after.login.fingerprint === before.fingerprint
-  if (!sameLogin) {
+  let account: { id: string | null; email: string | null } | null = null
+  if (before.kind === 'credential') {
+    if (
+      after.login.kind !== 'credential' ||
+      !isSameAntigravityLogin(before.credential, after.login.credential)
+    ) {
+      return {
+        switched: true,
+        account: null,
+        accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
+      }
+    }
+    account = resolveRecordedAntigravityAccount(vault, before, { ...after, login: after.login })
+  } else if (
+    after.login.kind === 'keychain' &&
+    after.login.rewrites === before.rewrites &&
+    after.login.fingerprint === before.fingerprint
+  ) {
+    account = resolveRecordedAntigravityAccount(vault, before, { ...after, login: after.login })
+  } else {
     return {
       switched: true,
       account: null,
       accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
     }
   }
-  if (vault.accounts.length > 0 && !after.verified && limits.status === 'ok') {
-    return {
-      switched: true,
-      ...(before.verified === false ? { unconfirmed: true } : {}),
-      account: null,
-      accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
-    }
-  }
-  const account = resolveRecordedAntigravityAccount(vault, before, { ...after, login: after.login })
 
   let finalVault = vault
   const signedOut = limits.status !== 'ok' && readingNeedsSignIn(limits)

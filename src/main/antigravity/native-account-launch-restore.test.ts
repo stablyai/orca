@@ -316,7 +316,17 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(h.getVault().accounts.map((entry) => entry.id)).toEqual([b])
 
     // Lingering agy process writes removed account A (even refreshed without id_token) back to native storage.
-    h.setNative(refreshedWithoutIdToken(3, 'refresh-1', 'a@example.invalid'))
+    const removedA = refreshedWithoutIdToken(3, 'refresh-1', 'a@example.invalid')
+    h.setNative(removedA)
+    vi.mocked(h.backend.write).mockClear()
+    // Quiet background exit must keep main's quiet guard and never write the native login.
+    await expect(h.service.prepareForLaunch({ mayPrompt: false, quiet: true })).rejects.toThrow(
+      'native Antigravity account changed'
+    )
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect(h.getNative()).toBe(removedA)
+
+    // Only a real launch restores the selected account B instead of re-saving A.
     expect(await h.service.prepareForLaunch()).toBe(b)
     expect(h.getNative()).toBe(credB)
     expect(h.getVault().selectedAccountId).toBe(b)

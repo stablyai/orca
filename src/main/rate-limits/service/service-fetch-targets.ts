@@ -165,7 +165,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     codexHomePath: string | null,
     stateBeforeReset: RateLimitState,
     outcome: CodexRateLimitResetOutcome,
-    codexGeneration = this.codexFetchGeneration
+    codexGeneration: number
   ): Promise<RateLimitState> {
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',

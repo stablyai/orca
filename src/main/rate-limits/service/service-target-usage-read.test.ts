@@ -467,7 +467,7 @@ it('reads WSL Copilot as System default across selection moves, keeps errors att
   expect(await pending).toEqual({ copilot: { accountId: null, reading: null } })
 })
 
-it('drops unverified host Antigravity target reads when saved accounts exist and guards Codex reset-credit switches', async () => {
+it('settles unconfirmed before running host Antigravity target reads on missing login or snapshot failure', async () => {
   antigravityFetch.mockReset().mockResolvedValue(ok('antigravity', 91))
   const service = new RateLimitService()
   const hostTarget = { runtime: 'host', wslDistro: null } as const
@@ -485,13 +485,30 @@ it('drops unverified host Antigravity target reads when saved accounts exist and
     finish: vi.fn().mockResolvedValue(null),
     seedCachedUsage: vi.fn().mockResolvedValue([])
   })
-  expect(await service.readAntigravityUsageForTarget(hostTarget)).toEqual({
-    reading: null,
-    accounts: [],
-    switched: true
-  })
+  const missingLogin = await service.readAntigravityUsageForTarget(hostTarget)
+  expect(missingLogin.switched).toBeUndefined()
+  expect(missingLogin.reading?.status).toBe('error')
+  expect(missingLogin.reading?.session).toBeNull()
+  expect(missingLogin.accounts).toEqual(saved)
+  expect(antigravityFetch).not.toHaveBeenCalled()
 
-  // Shared Codex home: an account switch during reset-credit redemption must not overwrite the new account's live state.
+  // Snapshot failure (even with a warm cache) must also settle unconfirmed without running usage.
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockRejectedValue(new Error('vault unreadable')),
+    finish: vi.fn().mockResolvedValue(null),
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  const failedSnapshot = await service.readAntigravityUsageForTarget(hostTarget, true)
+  expect(failedSnapshot.switched).toBeUndefined()
+  expect(failedSnapshot.reading?.status).toBe('error')
+  expect(failedSnapshot.reading?.session).toBeNull()
+  expect(failedSnapshot.accounts).toEqual([])
+  expect(antigravityFetch).not.toHaveBeenCalled()
+})
+
+it('guards shared-home Codex reset-credit switches from overwriting the newly selected account', async () => {
+  const service = new RateLimitService()
+  const hostTarget = { runtime: 'host', wslDistro: null } as const
   const redeem = Promise.withResolvers<'reset'>()
   codexConsumeResetCredit.mockReset().mockReturnValueOnce(redeem.promise)
   codexFetch.mockReset().mockResolvedValue(ok('codex', 0))

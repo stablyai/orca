@@ -213,7 +213,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       this.ownsTarget(generation, targetKey)
     this.antigravityFetchStartedAt = Date.now()
     const read = await this.beginAntigravityAccountRead(target, antigravitySignal, isStillValid)
-    if (!isStillValid()) {
+    if (!isStillValid() || read === 'unconfirmed') {
       return
     }
     this.updateState({
@@ -257,7 +257,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     target: RateLimitRuntimeTarget,
     signal: AbortSignal,
     isStillValid: () => boolean
-  ): Promise<readingFetch.AntigravityAccountRead | null> {
+  ): Promise<readingFetch.AntigravityAccountRead | 'unconfirmed' | null> {
     const recorder = this.antigravityAccountUsageRecorder
     if (!recorder) {
       return null
@@ -265,16 +265,21 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const targetKey = localAccountRuntimeTargetKey(target)
     const nameGeneration = this.displayNames.capture()
     const snapshotGen = this.antigravitySnapshotGeneration
-    try {
-      const snap = await recorder.readSnapshot(target, signal)
-      if (!isStillValid()) {
-        return null
-      }
-      this.publishReconciledAccounts(snap.accounts, targetKey, nameGeneration, snapshotGen)
-      return { ...snap, target, targetKey, signal, isStillValid, recorder, snapshotGen }
-    } catch {
+    const res = await readingFetch.readAntigravitySnapshotDecision(target, targetKey, () =>
+      recorder.readSnapshot(target, signal)
+    )
+    if (!isStillValid()) {
       return null
     }
+    if (res.snapshot) {
+      this.publishReconciledAccounts(res.snapshot.accounts, targetKey, nameGeneration, snapshotGen)
+    }
+    if (res.unconfirmed) {
+      this.trackActiveFailureStreak('antigravity', res.unconfirmed)
+      this.updateState({ ...this.state, antigravity: res.unconfirmed })
+      return 'unconfirmed'
+    }
+    return { ...res.snapshot!, target, targetKey, signal, isStillValid, recorder, snapshotGen }
   }
 
   protected async attributeAntigravityReading(
@@ -282,28 +287,24 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     limits: ProviderRateLimits,
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
-    const nameGen = this.displayNames.capture()
-    const outcome = await readingFetch.resolveAntigravityReadingAttribution(
-      read,
-      limits,
-      this.antigravityAccounts.length
-    )
-    if (outcome.kind === 'drop') {
-      return null
+    if (!read) {
+      return limits
     }
-    if (read && outcome.accounts) {
-      this.publishReconciledAccounts(outcome.accounts, read.targetKey, nameGen, read.snapshotGen)
+    const { signal, isStillValid, targetKey, snapshotGen } = read
+    const nameGeneration = this.displayNames.capture()
+    const saved = this.antigravityAccounts.length
+    const finish = await readingFetch.finishAccountRead(read, read.target, limits, signal, saved)
+    if (!isStillValid() || !finish) {
+      return isStillValid() ? limits : null
     }
-    if (outcome.kind === 'retry') {
+    this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
+    if (finish.switched) {
       const enabled = this.isProviderUsageEnabled('antigravity')
-      if (enabled && (options?.switchRetry || outcome.unconfirmed)) {
+      if (enabled && (options?.switchRetry || finish.unconfirmed)) {
         // No retry follows, so settle: a pending row would load forever with refresh disabled.
-        const settled = antigravityAccountUnconfirmedUsage(limits.usageMetadata?.authProvenance)
-        this.trackActiveFailureStreak('antigravity', settled)
-        this.updateState({ ...this.state, antigravity: settled })
-        return null
+        return antigravityAccountUnconfirmedUsage(limits.usageMetadata?.authProvenance)
       }
-      // Login changed or could not be verified; drop the stale reading and queue one fresh read.
+      // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
       this.antigravityFetchGeneration += 1
       this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot(enabled) })
       if (enabled) {
@@ -314,6 +315,6 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       }
       return null
     }
-    return outcome.reading
+    return readingFetch.stampAttributedAntigravityReading(limits, read.target, finish.account)
   }
 }
