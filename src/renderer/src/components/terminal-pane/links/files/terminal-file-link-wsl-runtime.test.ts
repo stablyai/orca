@@ -198,8 +198,34 @@ it('shows a folder-unavailable toast with Reveal when opening an outside WSL dir
     }
     expect(action).toMatchObject({ label: 'Reveal in File Explorer' })
     expect(outcomes).toEqual([])
+    const pending = Promise.withResolvers<unknown>()
+    vi.mocked(callRuntimeRpc).mockReturnValueOnce(pending.promise)
+    const pendingReveal = reveal(relative)
     Reflect.apply(action.onClick, undefined, [])
+    pending.resolve({
+      worktree: workspace.worktreeId,
+      absolutePath: '/home/me/proj/sub/README.md',
+      relativePath: 'sub/README.md',
+      exists: true,
+      isDirectory: false
+    })
+    await pendingReveal
     await vi.waitFor(() => expect(outcomes).toEqual([{ reveal: path, host: owner }]))
+    useAppStore.setState({
+      wslHostStatuses: {
+        'wsl:ubuntu': {
+          environmentId: 'wsl:ubuntu',
+          distro: 'Ubuntu',
+          state: 'distro-stopped',
+          detail: null
+        }
+      }
+    })
+    toastError.mockClear()
+    Reflect.apply(action.onClick, undefined, [])
+    expect(toastError).toHaveBeenCalledTimes(1)
+    expect(toastError.mock.calls[0][1]).toMatchObject({ description: 'Ubuntu is stopped' })
+    expect(outcomes).toEqual([{ reveal: path, host: owner }])
   } finally {
     toastError.mockRestore()
   }
