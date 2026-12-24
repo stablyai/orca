@@ -228,6 +228,10 @@ export function createNativeMediaVerbServer(
     if (source === 'camera' && !(await deps.requestCameraPermission())) {
       throw new BridgeNativeVerbRefusedError('native_media_permission_denied', 'camera denied')
     }
+    // The page may have been replaced while the prompt was up; never open the camera for it.
+    if (source === 'camera' && !isCurrent()) {
+      return { staged: [], skipped: NO_SKIPPED }
+    }
     const assets = readAssets(
       await (source === 'library'
         ? deps.launchLibrary({ multiple, limit: room })
