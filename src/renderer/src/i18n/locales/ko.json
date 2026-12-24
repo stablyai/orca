@@ -30870,7 +30870,9 @@
       "avdBootTimeout": "AVD \"{{avdName}}\"의 부팅이 제한 시간 내에 완료되지 않았습니다.",
       "avdExitedBeforeBoot": "AVD \"{{avdName}}\"이(가) 부팅을 마치기 전에 중지되었습니다: {{detail}}",
       "scrcpyDownloadFailed": "scrcpy 서버를 다운로드하지 못했습니다: {{detail}}",
-      "scrcpyServerInvalid": "다운로드한 scrcpy 서버가 유효하지 않거나 불완전했습니다."
+      "scrcpyServerInvalid": "다운로드한 scrcpy 서버가 유효하지 않거나 불완전했습니다.",
+      "simulatorNotResponding": "시뮬레이터가 응답하지 않습니다(simctl {{command}} 시간 초과). 시뮬레이터를 다시 시작한 후 다시 시도하세요.",
+      "noAppForUrl": "이 기기에 이 링크를 열 수 있는 앱이 없습니다."
     },
     "pane": {
       "listDevicesFailed": "에뮬레이터 기기 목록을 가져오지 못했습니다.",
@@ -30918,6 +30920,26 @@
       "keywordClipboard": "클립보드",
       "keywordCopy": "복사",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "이 기능을 사용하려면 {{host}}의 Orca를 업데이트하세요.",
+      "updateOrca": "이 기능을 사용하려면 Orca를 다시 시작하세요."
+    },
+    "actions": {
+      "more": "추가 작업",
+      "shake": "흔들기",
+      "screenshot": "스크린샷 찍기",
+      "openUrl": "URL 열기…",
+      "shakeFailed": "기기를 흔들지 못했습니다.",
+      "screenshotFailed": "스크린샷을 찍지 못했습니다.",
+      "openUrlFailed": "링크를 열지 못했습니다."
+    },
+    "openUrl": {
+      "label": "웹 링크 또는 딥 링크",
+      "submit": "열기",
+      "recent": "최근 링크",
+      "clearRecent": "지우기",
+      "invalid": "https://example.com 또는 myapp://path처럼 공백 없는 전체 링크를 입력하세요."
     }
   },
   "ephemeralVm": {

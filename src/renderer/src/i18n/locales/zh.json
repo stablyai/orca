@@ -30834,7 +30834,9 @@
       "avdBootTimeout": "AVD “{{avdName}}”未能及时完成启动",
       "avdExitedBeforeBoot": "AVD “{{avdName}}”在完成启动前已停止：{{detail}}",
       "scrcpyDownloadFailed": "无法下载 scrcpy 服务器：{{detail}}",
-      "scrcpyServerInvalid": "下载的 scrcpy 服务器无效或不完整"
+      "scrcpyServerInvalid": "下载的 scrcpy 服务器无效或不完整",
+      "simulatorNotResponding": "模拟器已停止响应（simctl {{command}} 超时）。请重新启动模拟器，然后重试",
+      "noAppForUrl": "此设备上没有可以打开该链接的应用"
     },
     "pane": {
       "listDevicesFailed": "无法列出模拟器设备",
@@ -30882,6 +30884,26 @@
       "keywordClipboard": "剪贴板",
       "keywordCopy": "复制",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "请更新 {{host}} 上的 Orca 以使用此功能",
+      "updateOrca": "请重启 Orca 以使用此功能"
+    },
+    "actions": {
+      "more": "更多操作",
+      "shake": "摇动",
+      "screenshot": "截图",
+      "openUrl": "打开 URL…",
+      "shakeFailed": "无法摇动设备",
+      "screenshotFailed": "无法截图",
+      "openUrlFailed": "无法打开链接"
+    },
+    "openUrl": {
+      "label": "网页链接或深层链接",
+      "submit": "打开",
+      "recent": "最近的链接",
+      "clearRecent": "清除",
+      "invalid": "请输入不含空格的完整链接，例如 https://example.com 或 myapp://path"
     }
   },
   "ephemeralVm": {

@@ -31390,7 +31390,9 @@
       "avdBootTimeout": "O AVD \"{{avdName}}\" não terminou de inicializar a tempo.",
       "avdExitedBeforeBoot": "O AVD \"{{avdName}}\" parou antes de terminar de inicializar: {{detail}}",
       "scrcpyDownloadFailed": "Não foi possível baixar o servidor scrcpy: {{detail}}",
-      "scrcpyServerInvalid": "O servidor scrcpy baixado era inválido ou estava incompleto."
+      "scrcpyServerInvalid": "O servidor scrcpy baixado era inválido ou estava incompleto.",
+      "simulatorNotResponding": "O simulador parou de responder (o simctl {{command}} atingiu o tempo limite). Reinicie o simulador e tente novamente.",
+      "noAppForUrl": "Nenhum aplicativo neste dispositivo pode abrir esse link."
     },
     "pane": {
       "listDevicesFailed": "Não foi possível listar os dispositivos de emulador.",
@@ -31438,6 +31440,26 @@
       "keywordClipboard": "área de transferência",
       "keywordCopy": "copiar",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Atualize o Orca em {{host}} para usar isto.",
+      "updateOrca": "Reinicie o Orca para usar isto."
+    },
+    "actions": {
+      "more": "Mais ações",
+      "shake": "Agitar",
+      "screenshot": "Fazer captura de tela",
+      "openUrl": "Abrir URL…",
+      "shakeFailed": "Não foi possível agitar o dispositivo.",
+      "screenshotFailed": "Não foi possível fazer a captura de tela.",
+      "openUrlFailed": "Não foi possível abrir o link."
+    },
+    "openUrl": {
+      "label": "Link da web ou deep link",
+      "submit": "Abrir",
+      "recent": "Links recentes",
+      "clearRecent": "Limpar",
+      "invalid": "Digite um link completo sem espaços, como https://example.com ou myapp://path."
     }
   },
   "ephemeralVm": {

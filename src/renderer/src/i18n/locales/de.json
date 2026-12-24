@@ -30836,7 +30836,9 @@
       "avdBootTimeout": "AVD „{{avdName}}“ wurde nicht rechtzeitig vollständig gestartet.",
       "avdExitedBeforeBoot": "AVD „{{avdName}}“ wurde beendet, bevor der Start abgeschlossen war: {{detail}}",
       "scrcpyDownloadFailed": "scrcpy-Server konnte nicht heruntergeladen werden: {{detail}}",
-      "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig."
+      "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig.",
+      "simulatorNotResponding": "Der Simulator reagiert nicht mehr (Zeitüberschreitung bei simctl {{command}}). Starten Sie den Simulator neu und versuchen Sie es dann erneut.",
+      "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen."
     },
     "pane": {
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
@@ -30884,6 +30886,26 @@
       "keywordClipboard": "Zwischenablage",
       "keywordCopy": "Kopieren",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Aktualisiere Orca auf {{host}}, um dies zu verwenden.",
+      "updateOrca": "Starte Orca neu, um dies zu verwenden."
+    },
+    "actions": {
+      "more": "Weitere Aktionen",
+      "shake": "Schütteln",
+      "screenshot": "Screenshot aufnehmen",
+      "openUrl": "URL öffnen…",
+      "shakeFailed": "Das Gerät konnte nicht geschüttelt werden.",
+      "screenshotFailed": "Der Screenshot konnte nicht aufgenommen werden.",
+      "openUrlFailed": "Der Link konnte nicht geöffnet werden."
+    },
+    "openUrl": {
+      "label": "Weblink oder Deep Link",
+      "submit": "Öffnen",
+      "recent": "Letzte Links",
+      "clearRecent": "Löschen",
+      "invalid": "Gib einen vollständigen Link ohne Leerzeichen ein, z. B. https://example.com oder myapp://path."
     }
   },
   "ephemeralVm": {
