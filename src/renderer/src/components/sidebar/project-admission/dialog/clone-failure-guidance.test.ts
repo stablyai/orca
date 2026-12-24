@@ -48,6 +48,15 @@ describe('localizeCloneFailureGuidance', () => {
     )
   })
 
+  it('localizes the sign-in hint as an older remote host still sends it', () => {
+    const message =
+      "Clone failed: fatal: could not read Username for 'https://github.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+
+    expect(localizeCloneFailureGuidance(message, keyed)).toBe(
+      "Clone failed: fatal: could not read Username for 'https://github.com': terminal prompts disabled [repoClone.guidance.httpsSignIn]"
+    )
+  })
+
   it('passes an unrecognised error through untouched', () => {
     const message = "Clone failed: fatal: repository 'https://example.com/o/r.git/' not found"
 

@@ -8,8 +8,17 @@ import {
 
 type Translate = (key: string, fallback: string) => string
 
+// Why: an older remote host (mixed versions are supported) still appends the sign-in hint as #75123 shipped it.
+const PREVIOUS_CLONE_HTTPS_SIGN_IN_HINT =
+  "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+
 // Why: the shared layer appends these sentences in English; swap each for the UI language and leave Git's line untouched.
 export function localizeCloneFailureGuidance(message: string, t: Translate = translate): string {
+  const httpsSignIn = (): string =>
+    t(
+      'repoClone.guidance.httpsSignIn',
+      "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+    )
   const guidance: [english: string, localize: () => string][] = [
     [
       CLONE_HOST_NOTE,
@@ -35,14 +44,8 @@ export function localizeCloneFailureGuidance(message: string, t: Translate = tra
           'It has not trusted this host key yet — connect once from a shell on that machine to record it in its known_hosts.'
         )
     ],
-    [
-      CLONE_HTTPS_SIGN_IN_HINT,
-      () =>
-        t(
-          'repoClone.guidance.httpsSignIn',
-          "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
-        )
-    ]
+    [CLONE_HTTPS_SIGN_IN_HINT, httpsSignIn],
+    [PREVIOUS_CLONE_HTTPS_SIGN_IN_HINT, httpsSignIn]
   ]
   let localized = message
   for (const [english, localize] of guidance) {
