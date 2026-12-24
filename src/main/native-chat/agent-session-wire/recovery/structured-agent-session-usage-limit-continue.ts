@@ -204,7 +204,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         read,
         this.deps.now(),
         this.deps.host.store,
-        this.switchingOn()
+        this.switchingOn
       )
     }
   }

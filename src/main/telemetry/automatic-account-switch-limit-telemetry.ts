@@ -48,13 +48,19 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
   }
 }
 
-type Limit = Parameters<typeof trackAutomaticAccountSwitchLimitReached>[0] & {
+type Limit = {
+  provider: string | undefined
+  runtime: AutomaticAccountSwitchRuntime
+  reported?: boolean
   resetAt?: number
   external?: boolean
   last?: AutomaticAccountSwitchAttemptProps['previous']
   outcome?: AutomaticAccountSwitchAttemptProps['outcome']
   movedHop?: number
-}
+} & (
+  | { surface: 'chat'; switchingOn: () => boolean }
+  | { surface: 'terminal'; automaticSwitchingEnabled: boolean }
+)
 const DEFAULT_MAX_DEDUPED_LIMIT_KEYS = 512
 
 /** Bounded FIFO deduper so each (run, limit event) emits at most once without unbounded growth. */
@@ -64,7 +70,11 @@ export class AutomaticSwitchLimitReachedDeduper {
   constructor(private readonly maxEntries = DEFAULT_MAX_DEDUPED_LIMIT_KEYS) {}
 
   emitOnce(key: string, args: Limit): void {
-    if (this.seen.has(key)) {
+    const prior = this.seen.get(key)
+    if (prior) {
+      if (!prior.reported) {
+        this.reportLimit(prior)
+      }
       return
     }
     if (this.seen.size >= this.maxEntries) {
@@ -74,9 +84,20 @@ export class AutomaticSwitchLimitReachedDeduper {
       }
     }
     this.seen.set(key, args)
-    if (args.surface === 'terminal' || args.automaticSwitchingEnabled) {
-      trackAutomaticAccountSwitchLimitReached(args)
+    this.reportLimit(args)
+  }
+
+  private reportLimit(limit: Limit): boolean {
+    if (limit.surface === 'chat' && !limit.switchingOn()) {
+      return false
     }
+    if (!limit.reported) {
+      limit.reported = true
+      trackAutomaticAccountSwitchLimitReached(
+        limit.surface === 'terminal' ? limit : { ...limit, automaticSwitchingEnabled: true }
+      )
+    }
+    return true
   }
 
   attempt(
@@ -94,12 +115,8 @@ export class AutomaticSwitchLimitReachedDeduper {
       return
     }
     const previous = limit.last
-    if (decision === 'not_eligible' && (previous || !limit.automaticSwitchingEnabled)) {
+    if (!this.reportLimit(limit) || (decision === 'not_eligible' && previous)) {
       return
-    }
-    if (!limit.automaticSwitchingEnabled) {
-      limit.automaticSwitchingEnabled = true
-      trackAutomaticAccountSwitchLimitReached(limit)
     }
     const reason =
       limit.external && !skip && decision !== 'moved' && !threw ? 'external_login' : decision
@@ -203,7 +220,7 @@ export function noteChatUsageLimitReached(
     hostId: string
     getRecord(id: string): AgentSessionRecord | null
   },
-  automaticSwitchingEnabled: boolean
+  switchingOn: () => boolean
 ): void {
   const record = store.getRecord(id)
   if (!record || record.location.executionHostId !== store.hostId) {
@@ -224,7 +241,7 @@ export function noteChatUsageLimitReached(
     provider: record.provider,
     surface: 'chat',
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',
-    automaticSwitchingEnabled
+    switchingOn
   })
 }
 

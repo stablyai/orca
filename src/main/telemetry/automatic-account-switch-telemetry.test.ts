@@ -546,7 +546,7 @@ describe('automatic account switch telemetry end-to-end client behavior', () => 
       provider: 'codex',
       surface: 'chat',
       runtime: 'local',
-      automaticSwitchingEnabled: true
+      switchingOn: () => true
     })
     limits.attempt('a', { turnItemId: 'b', chain: 0 }, 1000, 'timeout')
     helper.trackAutomaticAccountSwitchAttemptResult({

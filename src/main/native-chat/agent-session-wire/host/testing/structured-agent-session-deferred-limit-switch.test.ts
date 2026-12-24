@@ -423,16 +423,30 @@ it('records per-chat reasons in a batch and ignores deferred cuts', async () => 
   expect(reasons.sort()).toEqual(['all-cooling-down', 'all-paused', 'external_login'])
 })
 
-it('records one ineligible decision when the chat cannot enter a batch', async () => {
-  const tracked = spyTrack()
-  const rig = await createCodexSwitchRig({
-    wslDistro: 'Ubuntu',
-    switchFn: async () => {
-      throw new Error('unexpected switch')
-    }
-  })
-  await rig.limitChat(600_000)
-  await rig.host.usageLimitContinue.tick()
-  await rig.host.usageLimitContinue.tick()
-  expect(attempts(tracked).map((c) => c.reason)).toEqual(['not_eligible'])
-})
+it.each([true, false])(
+  'uses the live setting for an ineligible chat first seen with switching %s',
+  async (initial) => {
+    const tracked = spyTrack()
+    let enabled = initial
+    const rig = await createCodexSwitchRig({
+      wslDistro: 'Ubuntu',
+      switchingOn: () => enabled,
+      switchFn: async () => {
+        throw new Error('unexpected switch')
+      }
+    })
+    await rig.limitChat(600_000)
+    await rig.host.readUsageLimitContinue(SESSION)
+    const limits = () => tracked.filter((c) => c.event === 'automatic_account_switch_limit_reached')
+    expect(limits()).toHaveLength(initial ? 1 : 0)
+    expect(attempts(tracked)).toEqual([])
+    enabled = !initial
+    await rig.host.usageLimitContinue.tick()
+    expect(attempts(tracked).map((c) => c.reason)).toEqual(enabled ? ['not_eligible'] : [])
+    enabled = true
+    await rig.host.usageLimitContinue.tick()
+    await rig.host.usageLimitContinue.tick()
+    expect(limits()).toMatchObject([{ props: { automatic_switching_enabled: true } }])
+    expect(attempts(tracked).map((c) => c.reason)).toEqual(['not_eligible'])
+  }
+)
