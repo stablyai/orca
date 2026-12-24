@@ -11,8 +11,10 @@ import {
 } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { clientSpawnsTerminals } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  clientRunsWorkspace,
+  runtimeEnvironmentIdUnlessTwin
+} from '@/lib/workspace/ownership/resolve-owner'
 import {
   createLocalRuntimeProjectLookup,
   getLocalProjectExecutionRuntimeContext,
@@ -156,7 +158,7 @@ export function resolveAgentAccountRestartResumeStartup(
       agent,
       providerSession,
       // Why null: this client's proxy and CA paths are wrong on a paired server.
-      clientSpawnsTerminals(state, args.worktreeId) ? state.settings : null
+      clientRunsWorkspace(state, args.worktreeId) ? state.settings : null
     ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
