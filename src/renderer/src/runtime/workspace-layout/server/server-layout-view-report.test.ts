@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { createServerViewReport } from './server-layout-view-report'
 
@@ -78,5 +79,44 @@ describe('paired desktop view report', () => {
     }
     report.update({ ...focused, tabsByWorktree: { ...tabs, other: [{ id: 'other-tab' }] } }, drawn)
     expect(calls).toHaveLength(2)
+  })
+
+  it('splits a report that exceeds the paired params budget and keeps refresh identity on every batch', () => {
+    calls.length = 0
+    const report = createServerViewReport('env-1', {
+      serverTabId: () => null,
+      viewId: 'main',
+      liveViewIds: () => ['main']
+    })
+    const pad = 'w'.repeat(2_000)
+    const keys = Array.from({ length: 500 }, (_, index) => `ws-${index}`)
+    const state = {
+      activeGroupIdByWorktree: Object.fromEntries(keys.map((key) => [key, 'group-1'])),
+      groupsByWorktree: Object.fromEntries(
+        keys.map((key) => [key, [{ id: 'group-1', activeTabId: `${pad}-${key}` }]])
+      ),
+      tabsByWorktree: Object.fromEntries(keys.map((key) => [key, [{ id: `${pad}-${key}` }]])),
+      terminalLayoutsByTabId: {}
+    }
+    report.update(state, new Set(keys))
+    const viewCalls = calls.filter((call) => call.method === 'layout.reportView')
+    expect(viewCalls.length).toBeGreaterThan(1)
+    const reported = new Set<string>()
+    for (const call of viewCalls) {
+      const params = call.params as {
+        activeGroupByWorkspace: Record<string, string>
+        refresh?: boolean
+        viewId?: string
+        liveViewIds?: string[]
+      }
+      expect(new TextEncoder().encode(JSON.stringify(call.params)).byteLength).toBeLessThanOrEqual(
+        PAIRED_REQUEST_PARAMS_MAX_BYTES
+      )
+      expect(params).toMatchObject({ refresh: true, viewId: 'main', liveViewIds: ['main'] })
+      for (const key of Object.keys(params.activeGroupByWorkspace)) {
+        reported.add(key)
+      }
+    }
+    expect(reported).toEqual(new Set(keys))
   })
 })

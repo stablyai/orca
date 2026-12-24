@@ -1,6 +1,7 @@
 // Report each frame-drawn workspace’s shown group to server main so CLI/phone opens land in view; group IDs stay server-native. Fire-and-forget.
 
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../../../../shared/remote-runtime/paired-request-budget'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { changedActiveGroups } from '../../sync-runtime-graph/active-group-publication'
@@ -43,6 +44,93 @@ type CachedView = {
   inputs: unknown[]
   view: ReportedWorkspaceView
   json: string
+}
+
+type LayoutReportParams = {
+  activeGroupByWorkspace: Record<string, string | null>
+  viewByWorkspace?: Record<string, ReportedWorkspaceView>
+  refresh?: true
+  viewId?: string
+  liveViewIds?: readonly string[]
+}
+
+const paramsByteLength = (params: LayoutReportParams): number =>
+  new TextEncoder().encode(JSON.stringify(params)).byteLength
+
+function layoutReportParams(
+  activeGroupByWorkspace: Record<string, string | null>,
+  viewByWorkspace: Record<string, ReportedWorkspaceView>,
+  refresh: boolean,
+  viewId: string | undefined,
+  liveViewIds: readonly string[] | undefined
+): LayoutReportParams {
+  return {
+    activeGroupByWorkspace,
+    ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
+    ...(refresh ? { refresh: true } : {}),
+    ...(viewId ? { viewId } : {}),
+    ...(liveViewIds && liveViewIds.length > 0 ? { liveViewIds } : {})
+  }
+}
+
+/** Split a report so each call stays under the host inbound JSON cap. Merge is by named workspace. */
+function splitLayoutReport(
+  activeGroupByWorkspace: Record<string, string | null>,
+  viewByWorkspace: Record<string, ReportedWorkspaceView>,
+  refresh: boolean,
+  viewId: string | undefined,
+  liveViewIds: readonly string[] | undefined
+): LayoutReportParams[] {
+  const full = layoutReportParams(
+    activeGroupByWorkspace,
+    viewByWorkspace,
+    refresh,
+    viewId,
+    liveViewIds
+  )
+  if (paramsByteLength(full) <= PAIRED_REQUEST_PARAMS_MAX_BYTES) {
+    return [full]
+  }
+  const keys = [
+    ...new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace)])
+  ]
+  const batches: LayoutReportParams[] = []
+  let currentActive: Record<string, string | null> = {}
+  let currentViews: Record<string, ReportedWorkspaceView> = {}
+  const flush = (): void => {
+    if (Object.keys(currentActive).length === 0 && Object.keys(currentViews).length === 0) {
+      return
+    }
+    batches.push(layoutReportParams(currentActive, currentViews, refresh, viewId, liveViewIds))
+    currentActive = {}
+    currentViews = {}
+  }
+  for (const key of keys) {
+    const nextActive = { ...currentActive }
+    const nextViews = { ...currentViews }
+    if (Object.hasOwn(activeGroupByWorkspace, key)) {
+      nextActive[key] = activeGroupByWorkspace[key]
+    }
+    if (Object.hasOwn(viewByWorkspace, key)) {
+      nextViews[key] = viewByWorkspace[key]
+    }
+    const candidate = layoutReportParams(nextActive, nextViews, refresh, viewId, liveViewIds)
+    if (
+      (Object.keys(currentActive).length > 0 || Object.keys(currentViews).length > 0) &&
+      paramsByteLength(candidate) > PAIRED_REQUEST_PARAMS_MAX_BYTES
+    ) {
+      flush()
+      currentActive = Object.hasOwn(activeGroupByWorkspace, key)
+        ? { [key]: activeGroupByWorkspace[key] }
+        : {}
+      currentViews = Object.hasOwn(viewByWorkspace, key) ? { [key]: viewByWorkspace[key] } : {}
+    } else {
+      currentActive = nextActive
+      currentViews = nextViews
+    }
+  }
+  flush()
+  return batches
 }
 
 const sameInputs = (a: readonly unknown[], b: readonly unknown[]): boolean =>
@@ -129,28 +217,30 @@ export function createServerViewReport(
     }
     everReported = true
     const currentLiveViewIds = refresh && viewId && liveViewIds ? liveViewIds() : undefined
-    callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', {
+    for (const params of splitLayoutReport(
       activeGroupByWorkspace,
-      ...(Object.keys(viewByWorkspace).length > 0 ? { viewByWorkspace } : {}),
-      ...(refresh ? { refresh: true } : {}),
-      ...(viewId ? { viewId } : {}),
-      ...(currentLiveViewIds && currentLiveViewIds.length > 0
-        ? { liveViewIds: currentLiveViewIds }
-        : {})
-    }).catch((error: unknown) => {
-      if (unsupported) {
-        return
-      }
-      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-        unsupported = true
-        console.warn(
-          '[layout-owner] this server takes no view reports; files open in its saved view'
-        )
-        return
-      }
-      // Not resent: the next change or stream reports again, and the server keeps its saved view.
-      console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
-    })
+      viewByWorkspace,
+      refresh,
+      viewId,
+      currentLiveViewIds
+    )) {
+      callRuntimeRpc({ kind: 'environment', environmentId }, 'layout.reportView', params).catch(
+        (error: unknown) => {
+          if (unsupported) {
+            return
+          }
+          if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+            unsupported = true
+            console.warn(
+              '[layout-owner] this server takes no view reports; files open in its saved view'
+            )
+            return
+          }
+          // Not resent: the next change or stream reports again, and the server keeps its saved view.
+          console.warn('[layout-owner] a server did not take the view report:', errorMessage(error))
+        }
+      )
+    }
   }
   return {
     update: (state, drawn, fromFrames = false) => {
