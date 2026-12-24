@@ -36,6 +36,7 @@ export type TabBarItemSurfaceRuntime = Pick<
 
 export function renderTabBarItems({
   items,
+  closeRange,
   props,
   runtime,
   actions,
@@ -46,6 +47,7 @@ export function renderTabBarItems({
   itemOffset = 0
 }: {
   items: TabBarItem[]
+  closeRange: { first: number; last: number }
   /** Mounted runs of `items` from `itemOffset` on; gaps render as fixed-width spacers. */
   segments: readonly TabStripSegment[]
   /** Items before the strip, such as a pinned Home: segment indices start after them. */
@@ -101,11 +103,7 @@ export function renderTabBarItems({
     return (activeTabType === 'editor' || activeTabType === 'simulator') && activeFileId === item.id
   }
 
-  const unpinnedCount = items.filter((item) => !item.isPinned).length
-
   function renderRow(item: TabBarItem, index: number): React.ReactNode {
-    // "Close others" enables at tabCount > 1: count what it closes, pinned never.
-    const closableOthers = unpinnedCount - (item.isPinned ? 0 : 1)
     let canToggleViewMode = false
     let isChatView = false
     let viewModeTabId: string | undefined
@@ -139,9 +137,8 @@ export function renderTabBarItems({
         worktreeId={worktreeId}
         groupId={resolvedGroupId}
         generatedTabTitlesEnabled={generatedTabTitlesEnabled}
-        tabCount={closableOthers + 1}
-        hasTabsToLeft={index > 0}
-        hasTabsToRight={index < items.length - 1}
+        hasTabsToLeft={closeRange.first !== -1 && index > closeRange.first}
+        hasTabsToRight={index < closeRange.last}
         isActive={isActiveItem(item)}
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         liveAgent={item.type === 'agent-session' ? tabAgentTypesByTabId[item.id] : undefined}

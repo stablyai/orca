@@ -23,7 +23,6 @@ function makeMenuFixture(color: string | null) {
             unifiedTabId="tab-1"
             groupId="group-1"
             isActive
-            tabCount={3}
             hasTabsToRight
             hasTabsToLeft={false}
             isPinned={false}
