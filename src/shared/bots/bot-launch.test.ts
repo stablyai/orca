@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { botLaunchWithPicks } from './bot-launch'
+import { botLaunchWithPicks, seatOptionsAfterLaunchEdit } from './bot-launch'
 
 const modelPick = (value: string) => ({ modelId: value, optionId: 'model', value })
 
@@ -30,5 +30,18 @@ describe('botLaunchWithPicks', () => {
     expect(
       botLaunchWithPicks('dsh', { model: 'a', options: { effort: 'high' } }, [modelPick('b')])
     ).toEqual({ model: 'b' })
+  })
+})
+
+describe('seatOptionsAfterLaunchEdit', () => {
+  it('clears an effort the seat model does not offer and keeps one it does', () => {
+    const seat = { model: 'gpt-5.6-sol', effort: 'ultra' }
+    const moved = (effort: string) =>
+      seatOptionsAfterLaunchEdit('codex', { ...seat, effort }, { model: 'gpt-5.5' }, ['model'])
+    expect(moved('ultra')).toEqual({ model: 'gpt-5.5' })
+    expect(moved('high')).toEqual({ model: 'gpt-5.5', effort: 'high' })
+    expect(
+      seatOptionsAfterLaunchEdit('codex', { model: 'gpt-5.5', effort: 'low' }, seat, ['effort'])
+    ).toEqual({ model: 'gpt-5.5' })
   })
 })

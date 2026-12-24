@@ -11,7 +11,6 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
@@ -64,37 +63,32 @@ function excludedNonHomeRoots(
   return excluded
 }
 
-type BotSetup = Pick<Bot, 'agent' | 'launch'>
-
-/** Room and thread seats take the keys this save changed, except a value picked in their room. */
+/** Room and thread seats take each key the save edited, a value picked in the room included. */
 async function syncGroupSeats(
   runtime: OrcaRuntimeService,
   host: StructuredAgentSessionHost,
   botId: string,
-  committed: BotSetup,
-  previous: BotSetup | undefined,
-  changedBy?: AgentSessionChangeOrigin
+  committed: Pick<Bot, 'agent' | 'launch'>,
+  previousSetup: Pick<Bot, 'agent' | 'launch'> | undefined,
+  changedBy: AgentSessionChangeOrigin | undefined
 ): Promise<void> {
-  if (previous?.agent !== committed.agent) {
+  const next = botLaunchSeedOptions(committed.launch)
+  const previous = botLaunchSeedOptions(previousSetup?.launch)
+  // A seat of this agent missed the saves made while the bot was on another one.
+  const editedKeys = STRUCTURED_LAUNCH_SEED_OPTION_IDS.filter(
+    (key) => previousSetup?.agent !== committed.agent || previous?.[key] !== next?.[key]
+  )
+  if (editedKeys.length === 0) {
     return
   }
-  const own = ({ agent, launch }: BotSetup) =>
-    supportedStructuredSeedOptions(agent, botLaunchSeedOptions(launch))
-  const [saved, next] = [own(previous), own(committed)]
-  const changed = STRUCTURED_LAUNCH_SEED_OPTION_IDS.filter((key) => saved[key] !== next[key])
-  if (!changed.length) {
-    return
-  }
-  // Any edit also moves a seat still on an older saved model.
-  const seatKeys = next.model === undefined ? changed : ['model', ...changed]
   const seatIds = readBotGroupPermissionSessions(runtime).byBotId.get(botId) ?? []
   const options = botEffectiveLaunchOptions(runtime.requireStore().getSettings(), committed)
-  // Batched so writing very many seats never holds the main process for a frame.
+  // Batched so writing thousands of seats never holds the main process for a frame.
   for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
     await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
       provider: committed.agent,
       options,
-      seatKeys,
+      editedKeys,
       ...(changedBy ? { changedBy } : {})
     })
   }
@@ -103,8 +97,8 @@ async function syncGroupSeats(
 export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,
-  committed: BotSetup,
-  previousSetup?: BotSetup,
+  committed: Pick<Bot, 'agent' | 'launch'>,
+  previousSetup?: Pick<Bot, 'agent' | 'launch'>,
   changedBy?: AgentSessionChangeOrigin
 ): Promise<void> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {

@@ -11,11 +11,11 @@ import { resolveSwitchModelDisplayLabel } from '../operations/structured-agent-s
 import * as stageOp from '../operations/structured-agent-session-target-selection'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
 import {
   computeNextLaunchOptions,
   type LaunchOptionsEdit
 } from './structured-agent-session-next-launch-options'
-import { confirmIdleStructuredAgentSessionOption } from './structured-agent-session-idle-option'
 import {
   beginChildResetUpdate,
   childResetKeys,
@@ -65,12 +65,12 @@ async function applySingleLaunchOptions(
     const older = pendingSync.get(sessionId)?.input
     if (older) {
       const { previousOptions: mine, ...rest } = input
-      input = {
-        ...rest,
-        ...(older.previousOptions && mine
-          ? { previousOptions: { ...older.previousOptions, ...mine } }
-          : {}),
-        ...(rest.seatKeys ? { seatKeys: [...(older.seatKeys ?? []), ...rest.seatKeys] } : {})
+      input =
+        older.previousOptions && mine
+          ? { ...rest, previousOptions: { ...older.previousOptions, ...mine } }
+          : rest
+      if (older.editedKeys && rest.editedKeys) {
+        input = { ...input, editedKeys: [...older.editedKeys, ...rest.editedKeys] }
       }
     }
     pendingSync.set(sessionId, { syncId, input })
@@ -106,7 +106,8 @@ async function applySingleLaunchOptions(
       const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
       const def = record ? agents.definition(record.provider) : undefined
       const previous = record?.options ?? {}
-      const computed = record && def ? computeNextLaunchOptions(record, def, input) : null
+      const computed =
+        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
       if (!record || !computed) {
         return false
       }
@@ -229,7 +230,7 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       continue
     }
     const previous = record.options ?? {}
-    const computed = computeNextLaunchOptions(record, def, input)
+    const computed = computeNextLaunchOptions(previous, record.provider, def, input)
     if (computed) {
       atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, meta))
       if (computed.clearedKeys.length > 0) {

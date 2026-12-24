@@ -110,6 +110,33 @@ export function optionsModelOffers(
   )
 }
 
+/** A group seat's options after a save edited `keys` of its bot's launch. An option the seat's model
+ *  does not offer is cleared; the bot's own options were chosen for the bot's model. */
+export function seatOptionsAfterLaunchEdit(
+  agent: AgentType,
+  seat: Readonly<Record<string, string>>,
+  bot: Readonly<Record<string, string>>,
+  keys: readonly string[]
+): Record<string, string> {
+  const kept: Record<string, string> = { ...seat }
+  delete kept.model
+  const edited: Record<string, string> = {}
+  for (const key of keys) {
+    delete kept[key]
+    if (key !== 'model' && bot[key] !== undefined) {
+      edited[key] = bot[key]
+    }
+  }
+  const model = keys.includes('model') ? bot.model : seat.model
+  const offered = (options: Record<string, string>) =>
+    model === undefined ? options : optionsModelOffers(agent, model, options)
+  return {
+    ...(model === seat.model ? kept : offered(kept)),
+    ...(bot.model === undefined || model === bot.model ? edited : offered(edited)),
+    ...(model === undefined ? {} : { model })
+  }
+}
+
 /** A model or option picked in one of the bot's own conversations, kept on the bot as the owner's
  *  chat picks are kept for chats: a pick for another model keeps only the options that model offers,
  *  and a guessed CLI default (`adoptModelAsLaunchDefault: false`) never becomes the bot's model. */

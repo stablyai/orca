@@ -233,27 +233,16 @@ describe('bot launch settings apply on the next turn', () => {
     }
   })
 
-  it('moves every group seat the room did not pick for, field by field, and keeps room picks', async () => {
-    const [sonnet, opus, haiku] = ['claude-sonnet-4-6', 'claude-opus-4-6', 'haiku']
-    const older = 'claude-opus-4-5'
-    const { claude } = TEST_CATALOGS
-    const noEffort = { id: 'haiku', label: 'Haiku', isDefault: false, efforts: [] }
-    const catalog = { ...claude, models: [...claude.models, noEffort] }
-    const start = { model: sonnet, effort: 'low' }
+  it('moves every group seat for each key a save edits, picked values included', async () => {
+    const [sonnet, opus] = ['claude-sonnet-4-6', 'claude-opus-4-6']
+    const start = { model: sonnet, effort: 'medium' }
     let saved = makeTestBot({
       id: 'bot-seats',
       agent: 'claude',
       folderWorkspaceId: 'home-bot-seats',
-      launch: { model: sonnet, options: { effort: 'low' } }
+      launch: { model: sonnet, options: { effort: 'medium' } }
     })
-    const [room, thread, stale, ownModel, ownEffort, former] = [
-      'room',
-      'thread',
-      'stale',
-      'own-model',
-      'own-effort',
-      'former'
-    ].map((name) => `bot-group-member-${name}`)
+    const [room, thread] = ['bot-group-member-room', 'bot-group-member-thread']
     const location = {
       ...HOST_TEST_LOCATION,
       workspaceId: folderWorkspaceKey(saved.folderWorkspaceId),
@@ -269,25 +258,26 @@ describe('bot launch settings apply on the next turn', () => {
     const db = new OrchestrationDb(':memory:')
     try {
       setStructuredAgentSessionHost(cur.host)
-      const seed = async (sessionId: string, options?: Record<string, string>) => {
-        const params = hostTestAttachParams(null, {
-          agent: 'claude',
-          provider: 'claude',
-          accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/f/claude' },
-          location,
-          options
-        })
-        delete params.providerHandle
-        Object.assign(params.envelope, { sessionId, clientOperationId: hostTestOperationId() })
-        expect(await cur.host.create(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
-        await cur.host.close(sessionId, 'evict')
-      }
-      for (const id of [thread, ownModel, ownEffort, former]) {
-        await seed(id, start)
-      }
-      // Left behind by an earlier build, which never carried the bot's edits into its seats.
-      await seed(stale, { model: older, effort: 'medium' })
-      const member = (sessionId: string) => ({ botId: saved.id, sessionId })
+      vi.spyOn(botAgentChoicesModule, 'hostBotAgentChoices').mockResolvedValue({
+        agents: ['claude', 'codex'],
+        defaultAgent: 'claude',
+        newChatAgents: [{ agent: 'claude' }, { agent: 'codex' }],
+        unavailable: {}
+      })
+      const params = hostTestAttachParams(null, {
+        agent: 'claude',
+        provider: 'claude',
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/f/claude' },
+        location,
+        options: start
+      })
+      delete params.providerHandle
+      Object.assign(params.envelope, {
+        sessionId: thread,
+        clientOperationId: hostTestOperationId()
+      })
+      expect(await cur.host.create(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
+      await cur.host.close(thread, 'evict')
       new BotGroupStore(db).put({
         id: 'group',
         name: 'Review',
@@ -297,13 +287,14 @@ describe('bot launch settings apply on the next turn', () => {
         folderWorkspaceId: 'home-group',
         createdAt: 1,
         replyMode: { kind: 'all' },
-        members: [member(room)],
-        formerSessionIds: [former],
-        threads: [thread, stale, ownModel, ownEffort].map((id) => ({
-          id: `bot-group-thread-${id}`,
-          createdAt: 2,
-          members: [member(id)]
-        }))
+        members: [{ botId: saved.id, sessionId: room }],
+        threads: [
+          {
+            id: 'bot-group-thread-1',
+            createdAt: 2,
+            members: [{ botId: saved.id, sessionId: thread }]
+          }
+        ]
       })
       const runtime = {
         bots: {
@@ -318,7 +309,9 @@ describe('bot launch settings apply on the next turn', () => {
           }
         },
         ensureStructuredAgentSessionHost: async () => undefined,
-        structuredAgentModelCatalog: async () => ({ read: async () => catalog }),
+        structuredAgentModelCatalog: async () => ({
+          read: async ({ agent }: { agent: 'claude' | 'codex' }) => TEST_CATALOGS[agent]
+        }),
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db,
         listAutomationsForScope: () => ({ automations: [] }),
@@ -327,64 +320,60 @@ describe('bot launch settings apply on the next turn', () => {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot and keepSessionPicksOnBot.
       const ctx = { runtime } as unknown as RpcContext
-      const save = (launch: Bot['launch'] | null) =>
-        updateBot({ botId: saved.id, updates: { launch } }, ctx)
+      const save = (updates: Parameters<typeof updateBot>[0]['updates']) =>
+        updateBot({ botId: saved.id, updates }, ctx)
+      const seats = () => [room, thread].map((id) => cur.store.getRecord(id)?.options)
       // As the composer does: the chat's own option first, then the remembered pick.
-      const pick = async (sessionId: string, key: 'model' | 'effort', value: string) => {
-        const operationId = hostTestOperationId()
+      const pickInRoom = async (key: 'model' | 'effort', value: string, modelId: string) => {
         const envelope = {
-          ...cur.envelope({ key, value }, 'agentSession.setOption', operationId, sessionId),
-          expectedRuntimeFence: cur.store.getConversation(sessionId)!.currentFence
+          ...cur.envelope({ key, value }, 'agentSession.setOption', hostTestOperationId(), room),
+          expectedRuntimeFence: cur.store.getConversation(room)!.currentFence
         }
-        const args = { envelope, key, value }
-        expect(await cur.host.mutations.setOption(QUEUED_RIG_CALLER, args)).toMatchObject({
-          ok: true
+        const picked = await cur.host.mutations.setOption(QUEUED_RIG_CALLER, {
+          envelope,
+          key,
+          value
         })
-        const modelId = cur.store.getRecord(sessionId)?.options?.model ?? value
-        const picks = [{ modelId, optionId: key, value }]
+        expect(picked).toMatchObject({ ok: true })
         await keepSessionPicksOnBot(ctx.runtime.bots, {
           type: 'apply-picks',
           agent: 'claude',
-          sessionId,
-          picks
+          sessionId: room,
+          picks: [{ modelId, optionId: key, value }]
         })
       }
-      const options = (id: string) => cur.store.getRecord(id)?.options
-      const all = () => [room, thread, ownModel, ownEffort].map(options)
 
-      await save({ model: sonnet, options: { effort: 'high' } })
-      const high = { model: sonnet, effort: 'high' }
-      expect([...all(), options(stale)]).toEqual([high, high, high, high, high])
+      await pickInRoom('model', opus, opus)
+      expect(saved.launch?.model).toBe(opus)
+      await save({ launch: { model: opus, options: { effort: 'high' } } })
+      expect(seats()).toEqual([
+        { model: opus, effort: 'high' },
+        { model: sonnet, effort: 'high' }
+      ])
 
-      await pick(ownModel, 'model', older)
-      expect(saved.launch?.model).toBe(older)
-      await pick(ownEffort, 'effort', 'medium')
-      const keptModel = { model: older, effort: 'high' }
-      expect(all()).toEqual([high, high, keptModel, { model: sonnet, effort: 'medium' }])
+      await save({ launch: { model: sonnet, options: { effort: 'high' } } })
+      expect(seats()).toEqual([
+        { model: sonnet, effort: 'high' },
+        { model: sonnet, effort: 'high' }
+      ])
 
+      await pickInRoom('effort', 'medium', sonnet)
       const running = await cur.workingSend()
-      const next = { model: opus, effort: 'high' }
-      await save({ model: opus, options: { effort: 'high' } })
-      expect(all()).toEqual([next, next, keptModel, { model: opus, effort: 'medium' }])
-      expect(options(former)).toEqual(start)
+      await save({ launch: { model: opus, options: { effort: 'medium' } } })
+      const kept = [
+        { model: opus, effort: 'medium' },
+        { model: opus, effort: 'high' }
+      ]
+      expect(seats()).toEqual(kept)
       expect(cur.host.agentRunning(room)).toBe(true)
       await cur.settleAccepted(running, 't-1')
 
-      await cur.crashRestartHostFromDisk()
-      setStructuredAgentSessionHost(cur.host)
-      const nextPost = await cur.workingSend()
-      expect(cur.dispatch.mock.calls.at(-1)![0].executionOptions).toMatchObject(next)
-      await cur.settleAccepted(nextPost, 't-2')
-
-      // Haiku has no effort, which ended that pick; the bot giving the same value back is not one.
-      await save({ model: haiku })
-      expect(options(ownEffort)).toEqual({ model: haiku })
-      await save({ model: opus, options: { effort: 'medium' } })
-      await save({ model: opus, options: { effort: 'high' } })
-      expect(options(ownEffort)).toEqual(next)
-
-      await save(null)
-      expect([options(thread), options(ownModel)?.model]).toEqual([{}, older])
+      await save({ agent: 'codex', launch: { model: 'gpt-5.4' } })
+      expect(seats()).toEqual(kept)
+      await save({ agent: 'claude', launch: { model: sonnet } })
+      expect(seats()).toEqual([{ model: sonnet }, { model: sonnet }])
+      await cur.workingSend()
+      expect(cur.dispatch.mock.calls.at(-1)![0].executionOptions).toMatchObject({ model: sonnet })
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

@@ -12,11 +12,7 @@ import {
 } from '../provider-handles/agent-session-provider-handle'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
-import {
-  isAgentSessionOptions,
-  type AgentSessionBotContextKeys,
-  type AgentSessionRecord
-} from '../agent-session-record'
+import type { AgentSessionBotContextKeys, AgentSessionRecord } from '../agent-session-record'
 
 // Older builds accept only exit-observed, pid-absent and identity-mismatch and set aside any other
 // row, so a delivered kill is stored as the absent pid their restart probe would itself record.
@@ -85,7 +81,6 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     reopenedAt,
     lastTurn,
     instructionsKey,
-    pickedOptions,
     botContextKeys: rawContextKeys,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
@@ -95,7 +90,6 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const validReopen =
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey = isKey(instructionsKey)
-  const validPicks = isAgentSessionOptions(pickedOptions)
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {
@@ -104,7 +98,6 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
-      ...(validPicks ? { pickedOptions } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
@@ -116,7 +109,6 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
       (instructionsKey !== undefined && !validKey) ||
-      (pickedOptions !== undefined && !validPicks) ||
       (rawContextKeys !== undefined && botContextKeys === undefined) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }
