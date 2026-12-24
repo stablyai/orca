@@ -4,9 +4,9 @@ import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-v
 import {
   isWorkspaceOwnedByThisWindow,
   currentWindowWorkspaceRef,
-  isSetWindow,
+  isProjectWindow,
+  isSecondarySidebarWindow,
   isTabWindow,
-  isWorkspaceWindow,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -118,8 +118,8 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         }
         return
       }
-      if (isSetWindow() || isWorkspaceWindow()) {
-        // Project, bot, and lineage-rooted workspace windows reconcile selection through set-window-selection-sync.
+      if (isProjectWindow() || isSecondarySidebarWindow()) {
+        // Project, bot, workspace, and mixed sidebar windows reconcile selection through set-window-selection-sync.
         return
       }
       const activeId = state.activeWorktreeId

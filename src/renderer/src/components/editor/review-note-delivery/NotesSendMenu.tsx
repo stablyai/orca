@@ -23,6 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SendNotesButton, type SendNotesButtonSize } from './SendNotesButton'
+import { useNotesPlacement } from './notes-placement-workspace'
 
 const ReviewNotesSendMenuContent = lazy(() =>
   import('./ReviewNotesSendMenuContent').then((module) => ({
@@ -230,6 +231,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   )
 
   const effectiveSendMenuOpen = sendMenuOpen && ownsTargetMode
+  const placement = useNotesPlacement(worktreeId, sendMenuMounted, sendMenuOpen)
   const includeExcerpts = useAppStoreKeyWhen(
     effectiveSendMenuOpen,
     'settings',
@@ -243,6 +245,14 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         : null,
     [effectiveSendMenuOpen, includeExcerpts, sendableScopes]
   )
+  const placementFor = (scope: SendableNotesScope<TNote> | null) =>
+    placement && {
+      workspaceId: placement.workspaceId,
+      prompt:
+        effectiveSendMenuOpen && scope?.notes.length
+          ? scope.formatPrompt(scope.notes.map(placement.toAgentNote), includeExcerpts)
+          : ''
+    }
   if (sendMenuOpen && !ownsTargetMode) {
     // Clear stale local open state before painting another target’s menu.
     setSendMenuOpen(false)
@@ -366,6 +376,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         worktreeId={worktreeId}
                         groupId={groupId}
                         prompt={openPrompts?.get(scope.id) ?? ''}
+                        placement={placementFor(scope)}
                         promptDelivery="submit-after-ready"
                         launchSource="notes_send"
                         canSendPrompt={canSendNotes(scope.notes)}
@@ -383,6 +394,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 worktreeId={worktreeId}
                 groupId={groupId}
                 prompt={(defaultScope && openPrompts?.get(defaultScope.id)) ?? ''}
+                placement={placementFor(defaultScope)}
                 promptDelivery="submit-after-ready"
                 launchSource="notes_send"
                 canSendPrompt={canSendNotes(defaultScope?.notes ?? [])}
