@@ -7,8 +7,18 @@ import { exposeMessageTimestamps } from '../utc-timestamp'
 const PAGE_MAX_ROWS = 500
 const PAGE_MAX_CHARS = 1024 * 1024
 
+const WORKTREE_PARTIES = `WITH dispatches AS (
+  SELECT dispatch_id, agent_terminal_handle FROM worker_dispatches WHERE worktree_id = ?
+), parties(address) AS (
+  SELECT 'dispatch:' || dispatch_id FROM dispatches
+  UNION SELECT agent_terminal_handle FROM dispatches WHERE agent_terminal_handle IS NOT NULL
+  UNION SELECT terminal_handle FROM worker_terminal_resources WHERE worktree_id = ?
+  UNION SELECT value FROM json_each(?)
+)`
+
 export type InboxReplyArgs = {
   mailbox?: string
+  worktree?: { id: string; terminalHandles: readonly string[] }
   runId?: string
   /** SQLite's LIMIT: a negative one is no limit. */
   limit: number
@@ -23,11 +33,17 @@ export type InboxReplyPage = { messages: InboxReplyMessage[]; more: boolean }
 /** Newest mail first, read or not, without marking it read. A page is never empty while mail remains. */
 export function readInboxReply(
   connection: OrchestrationDbConnection,
-  { mailbox, runId, limit, beforeSequence }: InboxReplyArgs
+  { mailbox, runId, worktree, limit, beforeSequence }: InboxReplyArgs
 ): InboxReplyPage {
   // Why: an `(? IS NULL OR run_id = ?)` predicate hides the sequence indexes and scans the table.
   const filters: string[] = []
   const filterArgs: (string | number)[] = []
+  if (worktree) {
+    filters.push(
+      '(from_handle IN (SELECT address FROM parties) OR to_handle IN (SELECT address FROM parties))'
+    )
+    filterArgs.push(worktree.id, worktree.id, JSON.stringify(worktree.terminalHandles))
+  }
   if (runId !== undefined) {
     filters.push('run_id = ?')
     filterArgs.push(runId)
@@ -43,7 +59,9 @@ export function readInboxReply(
   const where = filters.length ? `WHERE ${filters.join(' AND ')}` : ''
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every column of MessageRow.
   const rows = connection.db
-    .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages ${where} ORDER BY sequence DESC LIMIT ?`)
+    .prepare(
+      `${worktree ? WORKTREE_PARTIES : ''} SELECT ${MESSAGE_COLUMN_LIST} FROM messages ${where} ORDER BY sequence DESC LIMIT ?`
+    )
     .iterate(...filterArgs, limit) as Iterable<MessageRow>
   const messages: InboxReplyMessage[] = []
   let chars = 0

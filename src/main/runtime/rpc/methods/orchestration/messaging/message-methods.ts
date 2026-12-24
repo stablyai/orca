@@ -38,6 +38,17 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
       const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const selected = params.worktree ? await runtime.showManagedWorktree(params.worktree) : null
+      const worktree = selected
+        ? {
+            id: selected.id,
+            terminalHandles: (
+              await runtime.listTerminals(`id:${selected.id}`, Number.MAX_SAFE_INTEGER)
+            ).terminals
+              .filter((entry) => entry.worktreeId === selected.id)
+              .map((entry) => entry.handle)
+          }
+        : undefined
       const messages: InboxReplyMessage[] = []
       let limit = params.limit ?? (mailbox === undefined ? 20 : 100)
       let page: InboxReplyPage
@@ -45,13 +56,19 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         page = await orchestrationReader().read(
           db,
           'inboxReply',
-          { mailbox, runId: params.run, limit, beforeSequence: messages.at(-1)?.sequence },
+          {
+            mailbox,
+            runId: params.run,
+            worktree,
+            limit,
+            beforeSequence: messages.at(-1)?.sequence
+          },
           signal
         )
         messages.push(...page.messages)
         limit -= page.messages.length
       } while (page.more)
-      return { messages, count: messages.length }
+      return { messages, count: messages.length, ...(worktree ? { worktreeId: worktree.id } : {}) }
     }
   }),
 
