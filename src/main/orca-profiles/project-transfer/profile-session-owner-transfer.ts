@@ -97,13 +97,11 @@ export function extractSessionOwnersForTransfer(
   for (const field of SESSION_FIELDS_COPIED_BY_OWNER_KEY) {
     const record = source[field] as Record<string, unknown> | undefined
     ;(transferred as Record<string, unknown>)[field] = mapOwnerRecord(record, (value) =>
-      structuredClone(value)
+      field === 'activeFileIdByWorktree' && typeof value === 'string'
+        ? mapPreviewOwner(value, projection)
+        : structuredClone(value)
     )
   }
-  transferred.activeFileIdByWorktree = mapOwnerRecord(
-    source.activeFileIdByWorktree,
-    (fileId) => fileId && mapPreviewOwner(fileId, projection)
-  )
   transferred.unifiedTabs = mapOwnerRecord(source.unifiedTabs, (tabs) =>
     tabs.map((tab) => mapUnifiedTab(tab, projection))
   )
