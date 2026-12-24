@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
 
-const guest = vi.hoisted(() => ({ commands: [] as string[], onRestart: () => {} }))
+const guest = vi.hoisted(() => {
+  const commands: string[] = []
+  return { commands, onRestart: () => {} }
+})
 
 vi.mock('@orca/process-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ProcessHost>()),
