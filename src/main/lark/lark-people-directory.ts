@@ -130,10 +130,22 @@ export async function listLarkDirectory(
       (p) =>
         !needle || p.name.toLowerCase().includes(needle) || p.openId.toLowerCase().includes(needle)
     )
-  const groups = (dir?.groups ?? []).filter(
-    (g) =>
-      !needle || g.name.toLowerCase().includes(needle) || g.chatId.toLowerCase().includes(needle)
-  )
+  // From every listed group, so a query that finds one of two namesakes still says so.
+  const names = new Set<string>()
+  const sharedNames = new Set<string>()
+  for (const { name } of dir?.groups ?? []) {
+    const key = name.trim()
+    if (names.has(key)) {
+      sharedNames.add(key)
+    }
+    names.add(key)
+  }
+  const groups = (dir?.groups ?? [])
+    .filter(
+      (g) =>
+        !needle || g.name.toLowerCase().includes(needle) || g.chatId.toLowerCase().includes(needle)
+    )
+    .map((g) => (sharedNames.has(g.name.trim()) ? { ...g, nameShared: true as const } : g))
   return {
     people,
     groups,
