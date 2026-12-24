@@ -44,6 +44,11 @@ function widestLabel(labels: readonly string[]): string {
   return labels[widths.indexOf(Math.max(...widths))]
 }
 
+/** Measured again only when a label changes, not on a clock tick. */
+function useWidestLabel(lines: string): string {
+  return useMemo(() => widestLabel(lines.split('\n')), [lines])
+}
+
 /** Every limit of one account as "5h ▬▬ 1h 12m", aligned with the other accounts in the list. */
 export function UsageLimitLines({
   limits,
@@ -71,8 +76,7 @@ export function UsageLimitLines({
     return window === limits.weekly ? week : formatCursorUsageBucketLabel(label, t)
   }
   const labels = shown.map(shortLabel)
-  const labelText = labels.join('\n')
-  const widest = useMemo(() => widestLabel(labelText.split('\n')), [labelText])
+  const widest = useWidestLabel(labels.join('\n'))
   if (!display || shown.length === 0) {
     return null
   }
