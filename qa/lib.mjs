@@ -112,3 +112,7 @@ export const removeProject = (name) => js(`const r=g().repos.find(r=>r.path.repl
 export const setBridge = (on) => js(`await g().updateSettings({experimentalWslHosts:A.on});await zz(2500);return g().settings.experimentalWslHosts`, { on })
 export async function stopDistro(d) { const r = wsl('--terminate', d); for (let i = 0; i < 20; i++) { await sleep(1000) } return `${r} | 20 s later running=[${running()}]` }
 export const unmap = (l) => cmd(`subst ${l}: /d & net use ${l}: /delete /y`)
+export const buildOpencode = () => sh(join(root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(here, 'stand-in-opencode.cjs'), '--outfile', join(bin, 'opencode.exe')], 120000).slice(-120) + ' version: ' + sh(join(bin, 'opencode.exe'), ['--version'])
+export const opencodeLog = () => existsSync(join(bin, 'opencode.log')) ? readFileSync(join(bin, 'opencode.log'), 'utf8').trim() : '(never called)'
+export const winSnap = () => ps("Get-ChildItem C:\\decoy\\home\\u\\w4 -Directory | % { \"win $($_.Name): $((Get-ChildItem $_ -Name) -join ' ') | a.txt=$((Get-Content \"$_\\a.txt\") -join ',')\" }")
+export const allSnap = () => 'files\n' + snap('qarun', 'qastop') + '\n' + winSnap()
