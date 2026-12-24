@@ -30,6 +30,7 @@ import {
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
+  ORCAD_CLI_FULL_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
   ORCAD_EMOJI_SHORTCODE_DATASET,
@@ -341,7 +342,8 @@ await Promise.all([
       logLevel: 'error'
     })
   ),
-  buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
+  buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME)),
+  buildOrcadCli(join(outDir, ORCAD_CLI_FULL_ENTRY_FILENAME), 'src/cli/cli-entry.ts')
 ])
 const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliPackagePath = join(outDir, ORCAD_CLI_PACKAGE_FILENAME)

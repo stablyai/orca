@@ -10,6 +10,7 @@ export function isOrcadNativeBinaryArtifact(filename: string): boolean {
 
 const STANDALONE_COMMON_FILES: readonly string[] = [
   'out/cli/index.js',
+  'out/cli/cli-entry.js',
   'out/package.json',
   'parcel-watcher-process-entry.js',
   'daemon-entry.js',

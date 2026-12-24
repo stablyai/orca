@@ -1,5 +1,11 @@
 #!/usr/bin/env node
+// Lightweight CLI entry. Inert Antigravity MCP bridges are answered here so they never load the
+// full CLI; every other invocation loads it from the sibling `cli-entry.js`.
 import './runtime/app-launch/packaged-cli-interpreter'
+import {
+  isInertAntigravityMcpConnectInvocation,
+  serveInertAntigravityMcpConnect
+} from './runtime/inert-antigravity-mcp-connect'
 
 // The SSH bridge runs here, but ORCA_CLI_CWD carries the remote caller's directory.
 function resolveInvocationCwd(): string {
@@ -12,21 +18,20 @@ export async function main(
   cwd = resolveInvocationCwd(),
   configureExecutable?: (commandPath: readonly string[]) => void
 ): Promise<void> {
-  if (argv[0] === 'mcp' && argv[1] === 'stdio-bridge') {
-    const { runMcpStdioBridge } = await import('./mcp/mcp-stdio-bridge.js')
-    await runMcpStdioBridge(argv.slice(2), cwd)
+  if (isInertAntigravityMcpConnectInvocation(argv, process.env)) {
+    await serveInertAntigravityMcpConnect()
     return
   }
-  const { runCliMain } = await import('./cli-main.js')
-  await runCliMain(argv, cwd, configureExecutable)
+  const { main: runCliEntry } = await import('./cli-entry.js')
+  await runCliEntry(argv, cwd, configureExecutable)
 }
 
 if (require.main === module) {
   const argv = process.argv.slice(2)
   const cwd = resolveInvocationCwd()
-  if (argv[0] === 'mcp' && argv[1] === 'stdio-bridge') {
-    void main(argv, cwd)
+  if (isInertAntigravityMcpConnectInvocation(argv, process.env)) {
+    void serveInertAntigravityMcpConnect()
   } else {
-    void import('./cli-main.js').then(({ runCliExecutable }) => runCliExecutable(argv, cwd))
+    void import('./cli-entry.js').then(({ runExecutable }) => runExecutable(argv, cwd))
   }
 }

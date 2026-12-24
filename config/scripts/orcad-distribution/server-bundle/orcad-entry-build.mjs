@@ -161,12 +161,25 @@ const undiciDisableNodeSqliteProbe = {
   }
 }
 
+// The CLI dispatcher loads the full CLI as a sibling bundle; inlining it would restore the memory cost.
+const cliEntrySiblingExternal = {
+  name: 'cli-entry-sibling-external',
+  setup(pluginBuild) {
+    pluginBuild.onResolve({ filter: /^\.\/cli-entry\.js$/ }, (args) =>
+      args.importer === join(root, 'src', 'cli', 'index.ts')
+        ? { path: args.path, external: true }
+        : undefined
+    )
+  }
+}
+
 // Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
 export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
   claudeSdkAsciiDeviceNames,
-  undiciDisableNodeSqliteProbe
+  undiciDisableNodeSqliteProbe,
+  cliEntrySiblingExternal
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.
@@ -265,9 +278,9 @@ function buildOrcadEntryBundle(outfile, minify) {
   })
 }
 
-export function buildOrcadCli(outfile) {
+export function buildOrcadCli(outfile, entryPoint = 'src/cli/index.ts') {
   return build({
-    entryPoints: [join(root, 'src/cli/index.ts')],
+    entryPoints: [join(root, entryPoint)],
     bundle: true,
     platform: 'node',
     target: ORCAD_COMPAT_BUILD_TARGET,
