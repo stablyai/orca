@@ -498,4 +498,51 @@ describe('a bound server pane whose terminal is replaced while it reconnects', (
       expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
     }
   )
+
+  it.each([
+    { when: 'before new keys', typedInReplacement: '' },
+    { when: 'as new keys arrive', typedInReplacement: 'echo new\r' }
+  ])(
+    'reports held keys once, $when, when the host replaces an expired SSH terminal',
+    async ({ typedInReplacement }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      const answer = runtimeCall.getMockImplementation()!
+      runtimeCall.mockImplementation(async (request: { method: string }) =>
+        request.method === 'terminal.recoverPane'
+          ? { ok: true, result: { terminal: { handle: 'terminal-2' } } }
+          : answer(request)
+      )
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+      subscriptionCallbacks?.onClose?.()
+      transport.sendInput('echo typed\r', 'driving')
+      await vi.waitFor(() => expect(subscribeFrameCount()).toBe(2))
+      subscriptionCallbacks?.onResponse({
+        ok: true,
+        result: {
+          type: 'error',
+          streamId: latestSubscribePayload().streamId,
+          message: 'SSH_SESSION_EXPIRED: pty-1'
+        }
+      })
+      await vi.waitFor(() => expect(latestSubscribePayload().terminal).toBe('terminal-2'))
+      if (typedInReplacement) {
+        transport.sendInput(typedInReplacement, 'driving')
+      }
+      await completeSubscribe(3)
+      await vi.waitFor(() => expect(transport.hasUndeliveredInput?.()).toBe(false))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe(`${typedInReplacement}echo after\r`))
+      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(1)
+    }
+  )
 })
