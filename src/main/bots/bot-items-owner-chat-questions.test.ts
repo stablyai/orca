@@ -13,6 +13,12 @@ const CHAT: BotItemBotActor = { kind: 'bot', botId: 'agent', chatId: 'chat' }
 const SIBLING: BotItemBotActor = { kind: 'bot', botId: 'agent', chatId: 'sibling' }
 const OWNER: BotItemOwnerActor = { kind: 'owner' }
 const ASK = { questions: [{ prompt: 'Signed in yet?', options: [] }] }
+const TWO = {
+  questions: [
+    { prompt: 'Merge it?', options: [] },
+    { prompt: 'Tell the team?', options: [] }
+  ]
+}
 
 const stores: BotItemsStore[] = []
 afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
@@ -35,12 +41,12 @@ function item() {
     CHAT,
     NOW
   )
-  const ask = (actor: BotItemBotActor, itemId?: string) =>
+  const ask = (actor: BotItemBotActor, itemId?: string, asked = ASK) =>
     store.set(
       uid,
       {
         status: 'needs_you',
-        ask: ASK,
+        ask: asked,
         ...(itemId ? { chatQuestion: { sessionId: actor.chatId, itemId } } : {})
       },
       actor,
@@ -93,4 +99,19 @@ it('names nothing for a plain comment or an ask that carried no question', () =>
   const bare = item()
   bare.ask(CHAT)
   expect(bare.comment('Yes')).toBeUndefined()
+})
+
+it('names a set of questions only with the answer that leaves none open', () => {
+  const { ask, comment } = item()
+  ask(CHAT, 'row-1', TWO)
+  expect(comment('Merge it? → Yes')).toBeUndefined()
+  expect(comment('Tell the team? → No')).toEqual([{ sessionId: 'chat', itemId: 'row-1' }])
+})
+
+it('names a partly answered set once a later ask replaced it and is answered', () => {
+  const { ask, comment } = item()
+  ask(CHAT, 'row-1', TWO)
+  comment('Merge it? → Yes')
+  ask(SIBLING)
+  expect(comment('Done')).toEqual([{ sessionId: 'chat', itemId: 'row-1' }])
 })
