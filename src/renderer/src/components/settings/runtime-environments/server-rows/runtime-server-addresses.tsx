@@ -79,8 +79,17 @@ export function RuntimeServerAddresses({
   const field = useFieldError(failure && failureText(failure, t))
   const { addresses, pinnedId, activeId, environmentId } = server
 
-  const apply = (change: RuntimeEnvironmentAddressChange): void =>
-    void requestChange(environmentId, change)
+  const apply = async (change: RuntimeEnvironmentAddressChange): Promise<void> => {
+    const { refusal } = await requestChange(environmentId, change)
+    if (refusal) {
+      toast.error(
+        t(
+          'auto.components.settings.serverAddresses.gone',
+          'That address is no longer in this server’s list.'
+        )
+      )
+    }
+  }
   const add = async (address: string): Promise<void> => {
     setAdding(true)
     setFailure(null)

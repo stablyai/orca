@@ -1,3 +1,7 @@
+import {
+  serverAddressHost,
+  type RuntimeEnvironmentAddresses
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { SavedServerAddresses } from './server-address-store'
 
@@ -33,4 +37,18 @@ export function setRoute(server: RoutedServer, addressId: string): boolean {
 
 export function clearRoute(connection: PairedRuntimeConnection): void {
   routes.delete(routeKey(connection))
+}
+
+/** What windows see: hosts only, as an address can carry a proxy's secret path. */
+export function listedAddresses({
+  connection,
+  saved
+}: RoutedServer): Pick<RuntimeEnvironmentAddresses, 'addresses' | 'pinnedId'> {
+  return {
+    addresses: saved.addresses.map(({ id, endpoint }) => ({
+      id,
+      host: serverAddressHost(endpoint ?? connection.endpoint)
+    })),
+    pinnedId: saved.pinnedId
+  }
 }

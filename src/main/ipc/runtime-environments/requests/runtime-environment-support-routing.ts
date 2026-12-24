@@ -181,9 +181,9 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
         args.background ? { idlePassive: true } : undefined
       )
     },
-    unsupported: (route) => {
+    unsupported: async (route) => {
       supportOutcome = route.outcome
-      return subscribeRemoteRuntimeTransport(
+      const subscription = await subscribeRemoteRuntimeTransport(
         route.connection,
         args.method,
         args.params,
@@ -195,6 +195,7 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
           ...(args.background ? { idlePassive: true } : {})
         }
       )
+      return { ...subscription, ownSocket: true }
     }
   })
   return routed.subscription

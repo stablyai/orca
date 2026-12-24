@@ -251,6 +251,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
         requestId: subscription.requestId,
         environmentId: environment.id,
         method: args.method,
+        ownSocket: subscription.ownSocket,
         ownerWebContentsId,
         disposeRendererLifetime,
         notifyClosed,

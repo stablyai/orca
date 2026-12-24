@@ -15,20 +15,19 @@ import {
 import {
   PAIRED_ADDRESS_ID,
   RUNTIME_ENVIRONMENT_ADDRESSES_CHANGED_CHANNEL,
-  serverAddressHost,
   type RuntimeEnvironmentAddressChange,
   type RuntimeEnvironmentAddressChangeResult,
   type RuntimeEnvironmentAddresses
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
+import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { setDialEndpointResolver } from '../../../../shared/remote-runtime/pairing/remote-runtime-dial-endpoint'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
 import {
-  addressesAfterPairing,
   changedServerAddresses,
-  newAddressFailure,
-  withoutPairedTwin
+  currentAddresses,
+  newAddressFailure
 } from './server-address-changes'
 import { ServerAddressPolicy } from './server-address-policy'
 import { probeSavedServer, type ServerStatusAnswer } from './server-address-probe'
@@ -44,6 +43,7 @@ import { serverLink } from './server-link'
 import {
   clearRoute,
   endpointOf,
+  listedAddresses,
   routedEndpoint,
   routeKey,
   setRoute,
@@ -99,15 +99,22 @@ export function reloadServerAddresses(): Promise<void> {
     const root = requireUserDataPath()
     const saved = await readServerAddresses(root)
     const environments = new Map((await listEnvironments(root)).map((entry) => [entry.id, entry]))
+    let outdated = [...saved.keys()].some((environmentId) => !environments.has(environmentId))
     for (const environmentId of new Set([...servers.keys(), ...saved.keys()])) {
       const environment = environments.get(environmentId)
-      if (environment) {
-        applyServer(environment, saved.get(environmentId) ?? onlyPairedAddress(environment))
-      } else {
+      if (!environment || !canHaveMoreAddresses(environment)) {
         dropServer(environmentId)
+        continue
       }
+      const entry = saved.get(environmentId)
+      const next = currentAddresses(environment, entry)
+      if (entry && next !== entry) {
+        saved.set(environmentId, next)
+        outdated = true
+      }
+      applyServer(environment, next)
     }
-    if ([...saved.keys()].some((environmentId) => !environments.has(environmentId))) {
+    if (outdated) {
       await writeServerAddresses(root, saved)
     }
   }).catch((error: unknown) => {
@@ -137,15 +144,13 @@ export async function changeServerAddresses(
   change: RuntimeEnvironmentAddressChange
 ): Promise<RuntimeEnvironmentAddressChangeResult> {
   const root = requireUserDataPath()
+  let answered: PairedRuntimeConnection | null = null
   if (change.kind === 'add') {
     // Before its turn: this can take seconds, which pairing and reloads would have to wait out.
     const environment = await resolveEnvironment(root, selector)
+    answered = getPreferredPairedRuntimeConnection(environment)
     const failure = canHaveMoreAddresses(environment)
-      ? await newAddressFailure(
-          getPreferredPairedRuntimeConnection(environment),
-          manage(environment).saved,
-          change.address
-        )
+      ? await newAddressFailure(answered, manage(environment).saved, change.address)
       : 'invalid'
     if (failure) {
       return { ok: false, reason: failure }
@@ -156,11 +161,11 @@ export async function changeServerAddresses(
     if (!canHaveMoreAddresses(environment)) {
       return { ok: false, reason: 'invalid' }
     }
-    const next = changedServerAddresses(
-      getPreferredPairedRuntimeConnection(environment),
-      manage(environment).saved,
-      change
-    )
+    const connection = getPreferredPairedRuntimeConnection(environment)
+    if (answered && !sameHostKeyB64(answered.hostPublicKeyB64, connection.hostPublicKeyB64)) {
+      return { ok: false, reason: 'different-server' }
+    }
+    const next = changedServerAddresses(connection, manage(environment).saved, change)
     if (typeof next === 'string') {
       return { ok: false, reason: next }
     }
@@ -177,29 +182,31 @@ export function pairKeepingAddresses<T extends { environment: KnownRuntimeEnviro
 ): Promise<T> {
   return inOrder(async () => {
     const before = findEnvironmentWithHostKey(await listEnvironments(root), hostPublicKeyB64)
+    let had: SavedServerAddresses | null = null
+    if (before && canHaveMoreAddresses(before)) {
+      had = currentAddresses(before, (await readServerAddresses(root)).get(before.id))
+      // First, so a reload can finish the list if Orca stops before it is saved below.
+      await saveServerAddresses(root, before.id, had).catch(warnNotKept)
+    }
     const outcome = await pair()
     const { environment } = outcome
-    if (before && canHaveMoreAddresses(before) && canHaveMoreAddresses(environment)) {
+    if (had && canHaveMoreAddresses(environment)) {
       try {
-        const { endpoint, hostPublicKeyB64: key } = getPreferredPairedRuntimeConnection(environment)
-        const saved = (await readServerAddresses(root)).get(environment.id)
-        const next = addressesAfterPairing(
-          saved && sameHostKeyB64(saved.hostPublicKeyB64, key)
-            ? saved
-            : onlyPairedAddress(environment),
-          getPreferredPairedRuntimeConnection(before).endpoint,
-          endpoint
-        )
+        const next = currentAddresses(environment, had)
         await saveServerAddresses(root, environment.id, next)
         // Starts over from the best address: this pairing replaces every connection anyway.
         dropServer(environment.id)
         applyServer(environment, next)
       } catch (error) {
-        console.warn('[runtime-environments] keeping the server’s other addresses failed:', error)
+        warnNotKept(error)
       }
     }
     return outcome
   })
+}
+
+function warnNotKept(error: unknown): void {
+  console.warn('[runtime-environments] keeping the server’s other addresses failed:', error)
 }
 
 function manage(environment: KnownRuntimeEnvironment): ManagedServer {
@@ -208,11 +215,10 @@ function manage(environment: KnownRuntimeEnvironment): ManagedServer {
 
 function applyServer(
   environment: KnownRuntimeEnvironment,
-  entry: SavedServerAddresses
+  saved: SavedServerAddresses
 ): ManagedServer {
   const environmentId = environment.id
   const connection = getPreferredPairedRuntimeConnection(environment)
-  const saved = withoutPairedTwin(entry, connection.endpoint)
   const previous = servers.get(environmentId)
   if (
     !canHaveMoreAddresses(environment) ||
@@ -297,7 +303,7 @@ function moveServer(
   }
   const working = !lost && hasWorkingLink(environmentId)
   const moved = setRoute(server, addressId)
-  redialServer(environmentId, { answer, moved, working })
+  redialServer(environmentId, { answer, moved, working, lost })
   if (moved) {
     // On a working address the others can finish, and some miss events while they reopen.
     reopenStreams(environmentId, working ? 'terminals' : 'all')
@@ -307,15 +313,8 @@ function moveServer(
 }
 
 function describe(environmentId: string, server: ManagedServer): RuntimeEnvironmentAddresses {
-  return {
-    environmentId,
-    addresses: server.saved.addresses.map(({ id, endpoint }) => ({
-      id,
-      host: serverAddressHost(endpoint ?? server.connection.endpoint)
-    })),
-    pinnedId: server.saved.pinnedId,
-    activeId: server.policy?.activeId ?? PAIRED_ADDRESS_ID
-  }
+  const activeId = server.policy?.activeId ?? PAIRED_ADDRESS_ID
+  return { environmentId, ...listedAddresses(server), activeId }
 }
 
 function publish(environmentId: string, server: ManagedServer): void {

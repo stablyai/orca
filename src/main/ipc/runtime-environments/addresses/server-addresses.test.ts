@@ -89,6 +89,7 @@ function saveAddresses(servers: Record<string, unknown>): void {
 
 const pinnedToLan = (hostPublicKeyB64: string) => ({
   hostPublicKeyB64,
+  pairedEndpoint: PAIRED,
   addresses: [{ id: 'paired' }, { id: 'lan', endpoint: LAN }],
   pinnedId: 'lan'
 })
@@ -303,6 +304,44 @@ it('keeps the address in use when a window opens on a running headless server', 
   expect(resolveDialEndpoint(connection)).toBe(PAIRED)
 })
 
+it('keeps the pin and the other addresses when Orca stops while pairing a server again', async () => {
+  const publicKeyB64 = key('a')
+  const { id } = await pair('build-box', publicKeyB64)
+  await start()
+  const stopWhilePairing = async (endpoint: string) => {
+    const pairing = pairKeepingAddresses(userDataPath, publicKeyB64, async () => {
+      await updateEnvironmentFromPairingCode(userDataPath, id, {
+        pairingCode: encodePairingOffer({ v: 2, endpoint, deviceToken: 'newer', publicKeyB64 })
+      })
+      throw new Error('stopped')
+    })
+    await expect(pairing).rejects.toThrow('stopped')
+    await reloadServerAddresses()
+    const { addresses, pinnedId } = (await getServerAddresses(id))!
+    return addresses.map((address) => (address.id === pinnedId ? '* ' : '') + address.host)
+  }
+
+  expect(await stopWhilePairing(LAN)).toEqual(['192.168.1.20:6768', 'orca.example.com'])
+  await changeServerAddresses(id, { kind: 'pin', id: 'paired' })
+  expect(await stopWhilePairing('ws://100.64.0.7:6768')).toEqual([
+    '* 192.168.1.20:6768',
+    '100.64.0.7:6768',
+    'orca.example.com'
+  ])
+})
+
+it('refuses an address checked for a server that another one has since replaced', async () => {
+  const { id } = await pair('build-box', key('a'))
+  await start()
+  vi.mocked(sendRemoteRuntimeRequestOnOwnSocket).mockImplementation(async () => {
+    await removeEnvironment(userDataPath, id)
+    await pair('build-box', key('b'))
+    return ANSWER
+  })
+  const result = await changeServerAddresses('build-box', { kind: 'add', address: '192.168.1.20' })
+  expect(result).toEqual({ ok: false, reason: 'different-server' })
+})
+
 it('follows the command line pairing a server again or removing it', async () => {
   const publicKeyB64 = key('a')
   const { id } = await pair('build-box', publicKeyB64)
@@ -318,7 +357,7 @@ it('follows the command line pairing a server again or removing it', async () =>
 
   await changeServerAddresses(id, { kind: 'add', address: `${PAIRED}-secret` })
   await pairAt(`${PAIRED}-secret`)
-  expect(await hosts()).toEqual(['orca.example.com'])
+  expect(await hosts()).toEqual(['other.example.com', 'orca.example.com'])
 
   await changeServerAddresses(id, { kind: 'add', address: 'wss://third.example.com/c/secret' })
   await removeEnvironment(userDataPath, id)

@@ -7,11 +7,16 @@ import {
   type RuntimeEnvironmentAddressChange,
   type RuntimeEnvironmentAddressFailure
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
+import { sameHostKeyB64 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
+import {
+  getPreferredPairedRuntimeConnection,
+  type KnownRuntimeEnvironment
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { classifyRemotePairingHostname } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { probeServerAddress } from './server-address-probe'
-import type { SavedServerAddresses } from './server-address-store'
+import { onlyPairedAddress, type SavedServerAddresses } from './server-address-store'
 
 type AddressKind = 'local' | 'tailnet' | 'public'
 
@@ -47,11 +52,14 @@ function indexForKind(endpoints: readonly string[], endpoint: string): number {
  * The list once a saved server is paired again at `endpoint`: that address joins the ones it had,
  * in place of one of the same kind, such as a LAN address that changed.
  */
-export function addressesAfterPairing(
+function addressesAfterPairing(
   saved: SavedServerAddresses,
-  previousEndpoint: string,
   endpoint: string
 ): SavedServerAddresses {
+  const { pairedEndpoint: previousEndpoint } = saved
+  if (previousEndpoint === endpoint) {
+    return saved
+  }
   const previousId = randomUUID()
   const known = saved.addresses.map((address) =>
     address.endpoint === undefined
@@ -70,6 +78,7 @@ export function addressesAfterPairing(
   if (replaced) {
     return {
       ...saved,
+      pairedEndpoint: endpoint,
       addresses: known.map((address) => (address === replaced ? paired : address)),
       pinnedId: pinnedId === replaced.id ? PAIRED_ADDRESS_ID : pinnedId
     }
@@ -79,25 +88,18 @@ export function addressesAfterPairing(
     endpoint
   )
   const addresses = [...known.slice(0, index), paired, ...known.slice(index)]
-  return { ...saved, addresses, pinnedId }
+  return { ...saved, pairedEndpoint: endpoint, addresses, pinnedId }
 }
 
-/** Drops an address the server has since been paired at, as the command line does. */
-export function withoutPairedTwin(
-  saved: SavedServerAddresses,
-  pairedEndpoint: string
+/** The saved list, brought up to the server's present pairing. */
+export function currentAddresses(
+  environment: KnownRuntimeEnvironment,
+  entry: SavedServerAddresses | undefined
 ): SavedServerAddresses {
-  const paired = serverAddressHost(pairedEndpoint)
-  const twin = saved.addresses.find(
-    ({ endpoint }) => endpoint !== undefined && serverAddressHost(endpoint) === paired
-  )
-  return twin
-    ? {
-        ...saved,
-        addresses: saved.addresses.filter((address) => address !== twin),
-        pinnedId: saved.pinnedId === twin.id ? PAIRED_ADDRESS_ID : saved.pinnedId
-      }
-    : saved
+  const { endpoint, hostPublicKeyB64 } = getPreferredPairedRuntimeConnection(environment)
+  return entry && sameHostKeyB64(entry.hostPublicKeyB64, hostPublicKeyB64)
+    ? addressesAfterPairing(entry, endpoint)
+    : onlyPairedAddress(environment)
 }
 
 /** Why a new address can't be used; null once this very server has answered there. */

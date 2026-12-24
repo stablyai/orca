@@ -66,6 +66,7 @@ export type PendingRuntimeSubscription = {
   ownerWebContentsId: number
   environmentId: string
   method: string
+  ownSocket?: true
   close: () => void
   notifyClosed: () => void
 }

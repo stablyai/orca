@@ -1,3 +1,5 @@
+import type { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { environmentsReaching } from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
 import { probeAllRemoteRuntimeSocketsNow } from '../../../../shared/remote-runtime/remote-runtime-socket-liveness'
 import {
   requestConnections,
@@ -12,18 +14,21 @@ export function hasWorkingLink(environmentId: string): boolean {
   return sharedControlConnections.get(environmentId)?.connection.isReady() ?? false
 }
 
-/** Requests are waiting on a working connection, which redialing would fail. */
+/** Requests are waiting on a working server, which redialing would fail. */
 export function serverIsBusy(environmentId: string): boolean {
-  const control = sharedControlConnections.get(environmentId)?.connection
-  if (control && !control.isReady()) {
-    return false
-  }
-  const waiting = [control, openRelayedWslHostConnection(environmentId)].some(
-    (link) => link?.isReady() && link.getDiagnostics().pendingRequestCount > 0
-  )
   return (
-    waiting || (requestConnections.get(environmentId)?.connection.hasPendingRequests() ?? false)
+    hasWorkingLink(environmentId) &&
+    [...environmentsReaching(environmentId)].some(
+      (id) =>
+        isWaiting(sharedControlConnections.get(id)?.connection) ||
+        isWaiting(openRelayedWslHostConnection(id)) ||
+        requestConnections.get(id)?.connection.hasPendingRequests()
+    )
   )
+}
+
+function isWaiting(link: RemoteRuntimeSharedControlConnection | undefined): boolean {
+  return link !== undefined && link.isReady() && link.getDiagnostics().pendingRequestCount > 0
 }
 
 /** Asks on the control connection itself; anything heard back counts, not only the reply. */
@@ -48,8 +53,9 @@ export function redialServer(
   {
     answer,
     moved,
-    working
-  }: { answer: ServerStatusAnswer | null; moved: boolean; working: boolean }
+    working,
+    lost
+  }: { answer: ServerStatusAnswer | null; moved: boolean; working: boolean; lost: boolean }
 ): void {
   const control = sharedControlConnections.get(environmentId)?.connection
   const dialed = control?.socketGeneration.peek()
@@ -57,14 +63,25 @@ export function redialServer(
     // Replaces a check still waiting on the old address, and connects a first control socket.
     getOwnedRuntimeEnvironmentStatusOwner(environmentId)?.acceptVerified(answer)
   }
-  const redial = moved ? { replaceReady: true as const } : {}
+  // A request already sent may still finish where it is; sent again, it could run twice.
+  const redial = (link: RemoteRuntimeSharedControlConnection | undefined): void =>
+    link?.reconnectNow(moved && (lost || !isWaiting(link)) ? { replaceReady: true } : {})
   if (control?.socketGeneration.peek() === dialed) {
-    control?.reconnectNow(redial)
+    redial(control)
   }
-  openRelayedWslHostConnection(environmentId)?.reconnectNow(redial)
-  if (moved) {
-    // It has no keepalive, so typing would wait out a request timeout on a dead one.
-    requestConnections.get(environmentId)?.connection.close()
+  for (const id of environmentsReaching(environmentId)) {
+    if (id !== environmentId) {
+      redial(sharedControlConnections.get(id)?.connection)
+    }
+    redial(openRelayedWslHostConnection(id))
+    const requests = moved ? requestConnections.get(id)?.connection : undefined
+    if (requests && !lost && requests.hasPendingRequests()) {
+      // Forgotten rather than closed: it closes itself once idle.
+      requestConnections.delete(id)
+    } else {
+      // It has no keepalive, so typing would wait out a request timeout on a dead one.
+      requests?.close()
+    }
   }
   if (!working) {
     probeAllRemoteRuntimeSocketsNow()

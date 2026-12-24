@@ -17081,6 +17081,7 @@
           "tooMany": "Remove an address before adding another.",
           "differentServer": "A different Orca server answers there, so it wasn’t added.",
           "unreachable": "Orca couldn’t reach this server there, so it wasn’t added.",
+          "gone": "That address is no longer in this server’s list.",
           "connectOver": "Connect over",
           "automatic": "Automatic",
           "current": "Current",

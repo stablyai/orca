@@ -55,9 +55,11 @@ import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
-import { closeSubscriptions } from './subscriptions/runtime-environment-subscription-close'
+import {
+  closeStreamsLeftBehind,
+  closeSubscriptions
+} from './subscriptions/runtime-environment-subscription-close'
 import { reloadServerAddresses, startServerAddresses } from './addresses/server-addresses'
-import { shouldRouteSubscriptionBySupport } from './requests/runtime-environment-support-routing'
 import { registerServerAddressHandlers } from './addresses/server-address-handlers'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
@@ -245,14 +247,12 @@ export async function startSavedRuntimeEnvironments(
   // Before any dial, so a server pinned to another address never tries the paired one.
   await startServerAddresses({
     userDataPath: getUserDataPath(),
-    // The control connection carries the rest over itself.
-    reopenStreams: (environmentId, which) => {
-      const left = (method: string): boolean =>
-        method === 'terminal.multiplex' ||
-        (which === 'all' && !shouldRouteSubscriptionBySupport(method))
-      closeSubscriptions(pendingSubscriptions, environmentId, left)
-      closeSubscriptions(remoteRuntimeSubscriptions, environmentId, left)
-    }
+    reopenStreams: (environmentId, which) =>
+      closeStreamsLeftBehind(
+        [pendingSubscriptions, remoteRuntimeSubscriptions],
+        environmentId,
+        which
+      )
   })
   if (!isCurrent()) {
     return

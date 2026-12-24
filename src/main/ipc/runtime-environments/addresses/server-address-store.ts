@@ -22,6 +22,8 @@ const SavedServerAddressesSchema = lazyZodSchema(() =>
     .object({
       /** The server these belong to; one paired again as another server starts over. */
       hostPublicKeyB64: z.string().min(1),
+      /** The paired address when this was written; the server may have been paired again since. */
+      pairedEndpoint: z.string().min(1),
       /** Best first. The paired address stays in the server record, so its entry has no endpoint. */
       addresses: z
         .array(z.object({ id: z.string().min(1), endpoint: z.string().min(1).optional() }))
@@ -51,8 +53,10 @@ export type SavedServerAddresses = z.infer<typeof SavedServerAddressesSchema>
 
 /** A server nobody has given another address. */
 export function onlyPairedAddress(environment: KnownRuntimeEnvironment): SavedServerAddresses {
+  const { hostPublicKeyB64, endpoint } = getPreferredPairedRuntimeConnection(environment)
   return {
-    hostPublicKeyB64: getPreferredPairedRuntimeConnection(environment).hostPublicKeyB64,
+    hostPublicKeyB64,
+    pairedEndpoint: endpoint,
     addresses: [{ id: PAIRED_ADDRESS_ID }],
     pinnedId: null
   }
