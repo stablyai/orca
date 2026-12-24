@@ -4,8 +4,11 @@ import type { WorkspaceIdentity } from '../../shared/window-ownership/window-cla
 import {
   setFullWindowBroadcaster,
   setFullWindowLiveChecker,
+  setFullWindowVisibilityChecker,
   type BroadcastableWindow
 } from '../host/full-window-broadcast-port'
+import { isWindowlessLaunch } from './activation/foreground-activation-policy'
+import { isMainWindowVisible } from './visibility/main-window-visibility'
 import {
   hasNonMainWorkspaceOwners,
   ownerOfWorkspace,
@@ -157,3 +160,12 @@ export function sendToAllFullWindowsOrFallback(
 
 setFullWindowBroadcaster(sendToAllFullWindowsOrFallback)
 setFullWindowLiveChecker(hasLiveRegisteredFullWindowOrFallback)
+setFullWindowVisibilityChecker(() => {
+  try {
+    const windows = BrowserWindow.getAllWindows()
+    // A windowless launch never shows, so it has no show signal to wait for.
+    return windows.length === 0 || windows.some(isMainWindowVisible) || isWindowlessLaunch()
+  } catch {
+    return true
+  }
+})

@@ -128,9 +128,7 @@ export class WriteFlushBarrierOperations {
         suspendGithubCachePersistence(runtime)
         // Quit is final: nothing may write after it, and no cache save may outlive it.
         await freezeAndDrainGithubCacheWrites(runtime)
-        if (runtime.profileStateAuthority?.asynchronous) {
-          await runtime.profileStateAuthority.close()
-        }
+        await runtime.profileStateAuthority?.close?.()
       })
     return runtime.quitFlushPromise
   }

@@ -18,6 +18,8 @@ import {
 } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
+import { assertTaskFolderInitialCommits } from './task-folder-initial-commits'
+import { assertTaskFolderGitMembersShareRootFilesystem } from './task-folder-wsl-member-placement'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
@@ -91,7 +93,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   fallbackId: string
 }): Promise<{
   taskFolderId: string
-  staleBaseWarning?: string
+  warning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 } | null> {
@@ -102,6 +104,10 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   if (!plan) {
     return null
   }
+  assertTaskFolderGitMembersShareRootFilesystem(plan, () =>
+    computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
+  )
+  await assertTaskFolderInitialCommits(plan, args)
   const { taskRootPath, branchName } = await resolvePlainFolderTaskRootPath({
     repo: args.repo,
     settings: args.settings,

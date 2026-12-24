@@ -108,6 +108,18 @@ export function agentSessionRunPlacement(record: {
     : null
 }
 
+/** The first fence of the live run at `fence`: a reattached relayed run keeps the fence it launched
+ *  at, so what its agent did before the reattach is still its own. Otherwise `fence` itself. */
+export function agentSessionRunLaunchFence(
+  record: { lastRunPlacement?: unknown } | null | undefined,
+  fence: number
+): number {
+  const run = record ? agentSessionRunPlacement(record) : null
+  return run?.kind === 'relayed' && run.fence === fence && !run.rootExited && !run.outcomeLost
+    ? (run.launchFence ?? fence)
+    : fence
+}
+
 /** Whether persisted death evidence independently proves the agent root at `fence` is absent (pre-upgrade `exit-observed` could come from a lost relay). */
 export function deathEvidenceProvesRelayedRootExit(
   deathEvidence: Pick<AgentSessionDeathEvidence, 'kind' | 'ownerFence'> | null | undefined,

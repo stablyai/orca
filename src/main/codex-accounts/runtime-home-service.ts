@@ -1,3 +1,8 @@
+import {
+  prepareNamedCodexLaunchHome,
+  type NamedLaunchOptions
+} from './runtime-home/routing/named-codex-launch-home'
+import type { TargetAccount } from '../runtime/agent-session/launch/structured-agent-account-route'
 import type { Store } from '../persistence/loading-store/store'
 import { CodexRuntimeHomeAuthSync } from './runtime-home/credentials/runtime-home-service-auth-sync'
 
@@ -10,5 +15,20 @@ export class CodexRuntimeHomeService extends CodexRuntimeHomeAuthSync {
     this.safeMigrateLegacyActiveHomePointer()
     this.initializeLastSyncedState()
     this.safeSyncForCurrentSelection()
+  }
+
+  prepareNamedCodexLaunch(
+    target: TargetAccount,
+    launchEnv: NodeJS.ProcessEnv | undefined,
+    options: NamedLaunchOptions
+  ): Promise<string | null> {
+    return prepareNamedCodexLaunchHome(target, launchEnv, options, {
+      settings: () => this.store.getSettings(),
+      resolve: (account) => this.resolveSelfContainedManagedHomeAsync(account),
+      managedAccountsRoot: this.getManagedAccountsRoot(),
+      prepared: (home, shared) => this.accountHistoryPasses.isPreparedForLaunch(home, shared),
+      prepareHistory: (home, shared, beforePass) =>
+        this.accountHistoryPasses.run(home, shared, { forLaunch: true, beforePass })
+    })
   }
 }

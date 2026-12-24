@@ -71,6 +71,7 @@ export {
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   type ConnectorCloudFeature
 } from '../connector-cloud-features'
 
@@ -184,6 +185,8 @@ export type ConnectorEvent =
       mirror?: true
       /** Whom the turn acts for when no delivery started it; an older cloud ignores it. */
       turnFor?: ConnectorTurnFor
+      /** The delivery a follow-up report turn finishes; an older cloud ignores it. */
+      answerDeliveryId?: string
       /** The thread's turn state only; its answer goes through the reply outbox. */
       stateOnly?: true
       /** With a usage-limit reset this machine resumes at; only to a cloud listing `replies.paused`. */

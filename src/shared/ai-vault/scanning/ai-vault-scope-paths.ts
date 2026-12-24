@@ -3,9 +3,9 @@ import {
   normalizeRuntimePathForComparison
 } from '../../file-access/cross-platform-path'
 import type { ProjectHostSetup } from '../../project/project-types'
-import type { AiVaultScope } from '../contracts/ai-vault-types'
+import { AI_VAULT_SCOPE_PATHS_MAX_COUNT, type AiVaultScope } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
-import { splitWorktreeIdForFilesystem } from '../../worktree/id'
+import { aiVaultPriorWorktreePaths } from './ai-vault-prior-worktree-paths'
 import { toAiVaultProjectKey } from './ai-vault-project-key'
 import { aiVaultWorkspaceScopeRoot } from './ai-vault-workspace-scope-root'
 
@@ -23,33 +23,40 @@ export function deriveAiVaultWorkspaceScopePaths(
     return []
   }
 
-  return collectWorkspaceScopePaths(activeWorktree, liveWorktrees).paths
+  return collectWorkspaceScopePaths(activeWorktree, liveWorktrees).accumulator.paths
 }
 
 function collectWorkspaceScopePaths(
   activeWorktree: Pick<Worktree, 'id' | 'path' | 'priorWorktreeIds' | 'repoId' | 'taskFolderRoot'>,
   liveWorktrees: readonly Pick<Worktree, 'id' | 'path' | 'repoId'>[]
-): ScopePathAccumulator {
+): { accumulator: ScopePathAccumulator; isClaimed: (pathValue: string) => boolean } {
   const accumulator = createScopePathAccumulator()
   addAiVaultWorkspaceScopePath(accumulator, aiVaultWorkspaceScopeRoot(activeWorktree))
-
-  const priorWorktreeIds = activeWorktree.priorWorktreeIds ?? []
-  // Built once instead of rescanning every live worktree per prior id.
-  const claimedComparisonPaths =
-    priorWorktreeIds.length > 0 ? buildClaimedComparisonPaths(liveWorktrees, activeWorktree) : null
-
-  for (const priorWorktreeId of priorWorktreeIds) {
-    const parsed = splitWorktreeIdForFilesystem(priorWorktreeId)
-    if (!parsed || parsed.repoId !== activeWorktree.repoId) {
-      continue
-    }
-    if (isAiVaultWorkspaceScopePathClaimed(parsed.worktreePath, claimedComparisonPaths)) {
-      continue
-    }
-    addAiVaultWorkspaceScopePath(accumulator, parsed.worktreePath)
+  // Built once on first use instead of rescanning every live worktree per prior id.
+  let claimedComparisonPaths: Set<string> | null = null
+  const isClaimed = (pathValue: string): boolean => {
+    claimedComparisonPaths ??= buildClaimedComparisonPaths(liveWorktrees, activeWorktree)
+    // AI Vault sessions are keyed by cwd only, so any live worktree now owning this path wins.
+    return claimedComparisonPaths.has(normalizeRuntimePathForComparison(pathValue.trim()))
   }
+  addPriorWorktreeScopePaths(accumulator, activeWorktree, isClaimed)
+  return { accumulator, isClaimed }
+}
 
-  return accumulator
+function addPriorWorktreeScopePaths(
+  accumulator: ScopePathAccumulator,
+  worktree: Pick<Worktree, 'priorWorktreeIds' | 'repoId'>,
+  isClaimed: (pathValue: string) => boolean,
+  maxPaths = Infinity
+): void {
+  for (const priorPath of aiVaultPriorWorktreePaths(worktree)) {
+    if (accumulator.paths.length >= maxPaths) {
+      return
+    }
+    if (!isClaimed(priorPath)) {
+      addAiVaultWorkspaceScopePath(accumulator, priorPath)
+    }
+  }
 }
 
 /** Include workspace/project paths so scoped scans can find sessions older than the global recency cap. */
@@ -60,7 +67,7 @@ export function deriveAiVaultScopeSessionPaths(
   > | null,
   liveWorktrees: readonly Pick<
     Worktree,
-    'id' | 'path' | 'projectId' | 'repoId' | 'taskFolderRoot'
+    'id' | 'path' | 'priorWorktreeIds' | 'projectId' | 'repoId' | 'taskFolderRoot'
   >[] = [],
   options: {
     scope?: AiVaultScope
@@ -75,8 +82,9 @@ export function deriveAiVaultScopeSessionPaths(
     return deriveAiVaultWorkspaceScopePaths(activeWorktree, liveWorktrees)
   }
   // Carry workspace dedupe keys into the project pass instead of rescanning accepted paths.
-  const accumulator = collectWorkspaceScopePaths(activeWorktree, liveWorktrees)
+  const { accumulator, isClaimed } = collectWorkspaceScopePaths(activeWorktree, liveWorktrees)
   const setupsByRepoId = buildProjectSetupsByRepoId(options.projectHostSetupProjection)
+  const projectWorktrees: (typeof liveWorktrees)[number][] = []
   for (const worktree of liveWorktrees) {
     if (
       worktree.repoId === activeWorktree.repoId ||
@@ -86,12 +94,17 @@ export function deriveAiVaultScopeSessionPaths(
       )
     ) {
       addAiVaultWorkspaceScopePath(accumulator, aiVaultWorkspaceScopeRoot(worktree))
+      projectWorktrees.push(worktree)
     }
   }
   for (const setup of options.projectHostSetupProjection?.setups ?? []) {
     if (worktreeProjectKey(setup, setup) === options.activeProjectKey) {
       addAiVaultWorkspaceScopePath(accumulator, setup.path)
     }
+  }
+  // Prior checkouts only fill spare slots so they never displace live paths or push a host past its cap.
+  for (const worktree of projectWorktrees) {
+    addPriorWorktreeScopePaths(accumulator, worktree, isClaimed, AI_VAULT_SCOPE_PATHS_MAX_COUNT)
   }
   return accumulator.paths
 }
@@ -155,16 +168,4 @@ function buildClaimedComparisonPaths(
     claimedPaths.add(normalizeRuntimePathForComparison(trimmedPath))
   }
   return claimedPaths
-}
-
-function isAiVaultWorkspaceScopePathClaimed(
-  pathValue: string,
-  claimedComparisonPaths: Set<string> | null
-): boolean {
-  const trimmedPath = pathValue.trim()
-  if (!trimmedPath || !isRuntimePathAbsolute(trimmedPath) || !claimedComparisonPaths) {
-    return false
-  }
-  // AI Vault sessions are keyed by cwd only, so any live worktree now owning this path wins.
-  return claimedComparisonPaths.has(normalizeRuntimePathForComparison(trimmedPath))
 }

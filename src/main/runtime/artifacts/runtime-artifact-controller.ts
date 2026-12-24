@@ -56,7 +56,7 @@ export class RuntimeArtifactController {
 
   private requireService(): ArtifactCloudService {
     if (!this.service) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('artifacts')
     }
     return this.service
   }

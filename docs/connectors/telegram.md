@@ -14,6 +14,7 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 
 - **Direct messages**: Message `@<bot_username>` directly to start or continue a conversation.
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
+- **Albums**: Several pictures or files sent at once are one request. The bot waits about a second for the last one, then attaches the first 4 files and lists the others for the bot to download when needed.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.
 
 ## Group Privacy Mode
@@ -26,10 +27,29 @@ Telegram enables **Group Privacy** on every new bot by default, which hides plai
 
 ## Who Can Ask
 
-By default, only the Telegram account that created the bot can ask it questions or approve actions. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Tool approvals remain owner-only.
+By default, only the Telegram account that created the bot can ask it questions, approve actions, or stop a turn. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Invited people can also answer prompts, approve actions, and stop turns.
+
+When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups). They can't start or steer its work. When someone who can ask replies to a message, the agent is shown that message, or the part they quoted, as context too, labeled when its author isn't on **Who can ask**.
+
+## Posting from the CLI
+
+From a bot's chat or one of its automation runs, the bot can list reachable people and groups and post directly as its Telegram bot:
+
+```bash
+orca telegram find
+# telegram:7001:4242  Maya (@maya, owner)
+# telegram:7001:5151  Sam (@sam)
+orca telegram post @sam 'The build is green.'
+# Posted: telegram:7001:5151:118  Sam (@sam)
+orca telegram post telegram:7001:5151:118 'Deployed too.'
+```
+
+- Only the claimed owner and seen people or groups on **Who can ask** are reachable; anyone else is refused. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
+- Posting to a printed message ref replies under that message. To answer the conversation that woke the bot, use `orca bot reply`.
 
 ## Troubleshooting
 
+- **No answer in a group**: Use the bot's `@<bot_username>`, or reply to one of its messages. Typing only its display name does not start a conversation, even with Group Privacy off.
 - **Polling conflict (`409 Conflict`)**: Another app or computer is polling the same bot token. Stop the other poller and click **Retry** on the connector card.
 - **Token rejected (`401 Unauthorized`)**: The bot token was revoked or deleted in `@BotFather`. Click **Reconnect** to pair again.
 - **Files over 20 MB**: Telegram's Bot API caps inbound bot file downloads at 20 MB; oversized attachments are skipped with a clear notice in chat.
