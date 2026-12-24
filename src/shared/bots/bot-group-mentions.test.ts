@@ -175,6 +175,17 @@ describe('botGroupQuotedReplyDraft', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots)).toBe('@Alice why?')
   })
 
+  it('keeps a draft that opens with a heading, fence or quote reaching only the quoted member', () => {
+    for (const [draft, reply] of [
+      ['# Title\n    @Bob x', '@Alice\n\n# Title\n    @Bob x'],
+      ['```\nx\n```\n\n    @everyone', '@Alice\n\n```\nx\n```\n\n    @everyone'],
+      ['> ask @Bob', '@Alice\n\n> ask @Bob']
+    ]) {
+      expect(botGroupQuotedReplyDraft('bot-alice', draft, group, bots)).toBe(reply)
+      expect(botGroupPostReach(reply, 0, group, bots).audience).toEqual(['bot-alice'])
+    }
+  })
+
   it('leaves the draft to the room default once the member has left', () => {
     const departed = { ...group, members: group.members.slice(1) }
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', departed, bots)).toBe('why?')
