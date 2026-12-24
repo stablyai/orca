@@ -123,7 +123,12 @@ export function useBotOfferCard({
   const t = useTranslate()
   const explicit = offer.proposal.destination
   // The owner's own choice, among the bots on the computer that would make it.
-  const share = useNewBotShare(true, proposer.hostId, useHostBots(proposer.hostId))
+  const share = useNewBotShare({
+    open: true,
+    hostId: proposer.hostId,
+    bots: useHostBots(proposer.hostId),
+    disabled: creating
+  })
   const marker = proposer.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
   // A deleted marker may be a remote receipt; a named computer's card always reads its receipt.
   const readReceipt = teammate

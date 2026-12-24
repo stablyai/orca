@@ -102,7 +102,7 @@ export function NewBotDialogBody({
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
   const offer = useBotOfferHostChoice(open, hosts, offerHostId, offerAcceptance, proposal)
-  const { hostChoice, create, sharePicker, shareDirty, hostBots } = offer
+  const { hostChoice, create, sharePicker, shareDirty, hostBots, creating, setCreating } = offer
   const { hostId, blocked, label } = hostChoice.host
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
   const menu = useNewBotAgentMenu(hostId, open)
@@ -112,7 +112,6 @@ export function NewBotDialogBody({
       ? botAgentChoices(menu.model, undefined, true)
       : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
-  const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   const trimmedName = name.trim()

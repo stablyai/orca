@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -117,6 +118,21 @@ describe('sharing a bot home into a new one', () => {
     )
     expect(await readFile(join(to, 'SOUL.md'), 'utf8')).toBe(SEED_SOUL)
   })
+
+  // Windows has no FIFOs.
+  it.skipIf(process.platform === 'win32')(
+    'refuses a SOUL.md that is not a regular file',
+    async () => {
+      const to = await seedNewHome()
+      await rm(join(from, 'SOUL.md'))
+      execFileSync('mkfifo', [join(from, 'SOUL.md')])
+
+      await expect(shareBotSoulAndMemory({ from, soul: true, memory: false }, to)).rejects.toThrow(
+        'to share it'
+      )
+      expect(await readFile(join(to, 'SOUL.md'), 'utf8')).toBe(SEED_SOUL)
+    }
+  )
 
   it('refuses a folder under memory that is a link', async () => {
     const to = await seedNewHome()

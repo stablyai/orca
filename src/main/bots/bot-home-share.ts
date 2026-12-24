@@ -1,10 +1,11 @@
 // The owner's choice at creation: a new bot starts with its own copies of another bot's SOUL.md and
 // memory. Copies, never the same files: each bot's MEMORY.md is tracked on its own, and two bots
 // writing one file would put back what the other removed.
-import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
+import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
 import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
 import { type Home, ownPath } from './sharing/bot-share-own-path'
 
@@ -47,12 +48,29 @@ function unreadable(home: Home, segments: readonly string[]): InvalidArgumentErr
   return new InvalidArgumentError(`Could not read ${join(home.path, ...segments)} to share it.`)
 }
 
+/** One of the other bot's own files, and only a regular one: opened without blocking, so a FIFO
+ *  named like SOUL.md cannot hold the bots queue in `open` until a writer comes, and so a file
+ *  swapped for one after the check is refused rather than waited on. */
+async function readOwnFile(path: string): Promise<Buffer | null> {
+  const opened = await openLocalRegularFile(path).catch(() => null)
+  if (opened === null) {
+    return null
+  }
+  try {
+    return await opened.handle.readFile()
+  } catch {
+    return null
+  } finally {
+    await opened.handle.close().catch(() => {})
+  }
+}
+
 async function copyText(home: Home, name: string, to: string): Promise<void> {
-  const text = await readFile(await ownOrRefuse(home, [name]), 'utf8').catch(() => null)
-  if (text === null) {
+  const bytes = await readOwnFile(await ownOrRefuse(home, [name]))
+  if (bytes === null) {
     throw unreadable(home, [name])
   }
-  await writeFile(join(to, name), text)
+  await writeFile(join(to, name), bytes)
 }
 
 async function copyTree(home: Home, segments: readonly string[], to: string): Promise<void> {
@@ -71,7 +89,7 @@ async function copyTree(home: Home, segments: readonly string[], to: string): Pr
       await copyTree(home, next, join(to, entry.name))
       continue
     }
-    const bytes = entry.isFile() ? await readFile(own).catch(() => null) : null
+    const bytes = await readOwnFile(own)
     if (bytes === null) {
       throw unreadable(home, next)
     }

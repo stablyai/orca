@@ -34,9 +34,18 @@ export function useBotOfferHostChoice(
   const initial = offer?.initial
   const raw = useBotCreateHost(open, hosts, initial?.hostId ?? offerHostId, initial)
   const hostBots = useHostBots(raw.host.hostId)
+  // The dialog's own "creating", kept here so the share picker is disabled with the other fields.
+  const [creating, setCreating] = useState(false)
   // The offer's source reserves the create too, so it must take the choice as well as the computer
   // making the bot.
-  const share = useNewBotShare(open, raw.host.hostId, hostBots, offer?.share, offer?.sourceHostId)
+  const share = useNewBotShare({
+    open,
+    hostId: raw.host.hostId,
+    bots: hostBots,
+    initial: offer?.share,
+    sourceHostId: offer?.sourceHostId,
+    disabled: creating
+  })
   const withShare = (params: BotCreateParams): BotCreateParams =>
     share.shareFrom ? { ...params, shareFrom: share.shareFrom } : params
   const [pinned, setPinned] = useState(initial?.installationId)
@@ -62,6 +71,8 @@ export function useBotOfferHostChoice(
     omitted,
     worktrees: omitted ? undefined : worktrees,
     hostBots,
+    creating,
+    setCreating,
     sharePicker: share.picker,
     shareDirty: share.dirty,
     create: (hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot | null> =>
