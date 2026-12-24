@@ -2176,6 +2176,20 @@ index df3628e10ed43f77a8e7725191140f7412bb3f3b..710c7f1fa9ad7dcac5db15aa92f74473
      }
    }
  }
+diff --git a/src/browser/services/MouseService.ts b/src/browser/services/MouseService.ts
+index 58a26ff24d79150dfd8ac3ee0acc8eeb4c21bd79..161e19841998cbab0a3c2abb55fa9bf5cdf1cc14 100644
+--- a/src/browser/services/MouseService.ts
++++ b/src/browser/services/MouseService.ts
+@@ -241,6 +241,9 @@ export class MouseService implements IMouseService {
+     // Use the element's current document in case it moved to another window after open.
+     const { element, document: targetDocument } = ctx.target;
+     const listenerDocument = element.ownerDocument ?? targetDocument;
++    // Why: on a repeated mousedown, re-adding the same callback is a no-op and the setter then removes it.
++    ctx.mouseupListener.clear();
++    ctx.mousedragListener.clear();
+     if (ctx.requestedEvents.mouseup) {
+       ctx.mouseupListener.value = addDisposableListener(listenerDocument, 'mouseup', ctx.requestedEvents.mouseup);
+     }
 diff --git a/src/browser/services/SelectionService.ts b/src/browser/services/SelectionService.ts
 index 39d8dd76b638f655f6eddf48391481c7dc835894..47e6ede6a373d7dd37668ddcec4baf054b06c08d 100644
 --- a/src/browser/services/SelectionService.ts

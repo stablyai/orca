@@ -114,6 +114,7 @@ export function createBotHostRead<T>(
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
+    const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
     entry.parts = null
     entry.more = []
@@ -142,6 +143,7 @@ export function createBotHostRead<T>(
     // Waiters asked before this read began; decided before any listener runs, so one unsubscribing
     // can't turn a success into a disposal. A result at or past a waiter's deadline is uncertain.
     const settle = (settled: BotReadSettled<T>): void => {
+      reportWholeRead?.(settled.ok)
       if (entry.settled.size === 0) {
         return
       }
