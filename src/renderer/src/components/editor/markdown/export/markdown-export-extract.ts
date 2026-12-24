@@ -4,6 +4,8 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { expandMarkdownImageCarouselsForExport } from '../../document-images/markdown-image-carousel-export'
 import { buildMarkdownExportHtml } from './markdown-export-html'
 import { pinMermaidColors } from '../../../../../../shared/document-preview/mermaid-diagram'
+import { MARKDOWN_PREVIEW_HTML_ID_PREFIX } from '../../markdown-preview/render-tree/markdown-preview-plugins'
+import { decodeMarkdownPreviewAnchor } from '../../markdown-preview/viewport/markdown-preview-anchor-navigation'
 
 export type MarkdownExportPayload = {
   title: string
@@ -74,6 +76,7 @@ export async function getActiveMarkdownExportPayload({
     match.classList.remove('rich-markdown-search-match')
     match.removeAttribute('data-active')
   }
+  resolveExportFragmentLinks(clone)
   // Inline renderer-owned blob images because the hidden PDF window cannot resolve their URLs.
   await inlineBlobImageSources(clone)
 
@@ -85,6 +88,24 @@ export async function getActiveMarkdownExportPayload({
   const title = basenameWithoutExt(activeFile.relativePath || activeFile.filePath)
   const html = buildMarkdownExportHtml({ title, renderedHtml })
   return { title, html }
+}
+
+// The preview's click handler allows for the sanitizer's id prefix; the export has no handler.
+function resolveExportFragmentLinks(root: Element): void {
+  const targets = new Set([
+    ...Array.from(root.querySelectorAll('[id]'), (node) => node.id),
+    ...Array.from(root.querySelectorAll<HTMLAnchorElement>('a[name]'), (anchor) => anchor.name)
+  ])
+  for (const link of root.querySelectorAll('a[href^="#"]:not([href="#"])')) {
+    const fragment = link.getAttribute('href')!.slice(1)
+    const names = [fragment, decodeMarkdownPreviewAnchor(fragment)]
+    if (
+      !names.some((name) => targets.has(name)) &&
+      names.some((name) => targets.has(`${MARKDOWN_PREVIEW_HTML_ID_PREFIX}${name}`))
+    ) {
+      link.setAttribute('href', `#${MARKDOWN_PREVIEW_HTML_ID_PREFIX}${fragment}`)
+    }
+  }
 }
 
 async function inlineBlobImageSources(root: Element): Promise<void> {
