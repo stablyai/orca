@@ -1,4 +1,9 @@
 import { stat } from 'node:fs/promises'
+import {
+  guardWslUncPathAccess,
+  wslDistroForPath,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -21,13 +26,28 @@ type SharedDirectoryRead = {
 
 const configuredByRepo = new Map<string, SharedDirectoryRead>()
 
+function readSharedDirectoryConfig(repoPath: string) {
+  if (!wslDistroForPath(repoPath)) {
+    return readHooksFileAsync(repoPath)
+  }
+  return guardWslUncPathAccess(repoPath, async () => {
+    const check = wslStopTripwireForPath(repoPath)
+    const result = await readHooksFileAsync(repoPath, check)
+    check()
+    return result
+  })
+}
+
 async function configuredDirectories(repoPath: string, purpose: 'read' | 'stage' | 'remove') {
   const now = Date.now()
   const entry = configuredByRepo.get(repoPath)
   const cached = entry && entry.expiresAt > now ? entry : undefined
   if (purpose !== 'read') {
     // Mutations must neither wait for nor replace an unfinished Status read.
-    const current = (await loadHooksAsync(repoPath))?.worktree?.sharedDirectories ?? []
+    const config = await (purpose === 'remove'
+      ? readHooksFileAsync(repoPath)
+      : readSharedDirectoryConfig(repoPath))
+    const current = config.hooks?.worktree?.sharedDirectories ?? []
     // Stage excludes both lists. Removal verifies the actual link against the current settings.
     return purpose === 'stage' && cached?.loaded ? [...cached.loaded, ...current] : current
   }
@@ -39,7 +59,7 @@ async function configuredDirectories(repoPath: string, purpose: 'read' | 'stage'
   }
   const read: SharedDirectoryRead = {
     expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
-    directories: readHooksFileAsync(repoPath).then(
+    directories: readSharedDirectoryConfig(repoPath).then(
       ({ hooks, unreadable }) => {
         if (unreadable) {
           read.expiresAt = Date.now() + CONFIG_READ_FAILURE_TTL_MS
@@ -71,6 +91,14 @@ export async function getWorktreeSharedLinkPathsAsync(
   purpose: 'read' | 'stage' | 'remove' = 'read'
 ): Promise<string[]> {
   return combineLinkPaths(repo, await configuredDirectories(repo.path, purpose))
+}
+
+/** Desktop Stage All and Create PR are explicit actions. Polling must never wake a distro. */
+export function getInteractiveSharedLinkPaths(repo: Pick<Repo, 'path' | 'symlinkPaths'>) {
+  const read = () => getWorktreeSharedLinkPathsAsync(repo, 'stage')
+  return wslDistroForPath(repo.path)
+    ? guardWslUncPathAccess(repo.path, read, { wake: true })
+    : read()
 }
 
 function combineLinkPaths(repo: Pick<Repo, 'symlinkPaths'>, configured: readonly string[]) {

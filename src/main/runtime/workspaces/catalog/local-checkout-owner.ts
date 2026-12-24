@@ -140,9 +140,11 @@ function oneReadPerDirectory<T, Args extends unknown[]>(
 
 async function readCheckoutPointer(file: string): Promise<string | null> {
   return guardWslUncPathAccess(file, async () => {
+    const check = wslStopTripwireForPath(file)
     if (!(await lstat(file)).isFile()) {
       return null
     }
+    check()
     const { handle, stats } = await openLocalRegularFile(file)
     try {
       return (await readLocalFileBounded(handle, 128 * 1024, stats.size)).toString('utf8')
@@ -170,7 +172,16 @@ export const readLinkedCheckoutProject = oneReadPerDirectory(
     const pointsTo = async (name: string, expected: string) => {
       const pointer = await readCheckoutPointer(path.join(admin, name))
       const resolved = pointer && resolveGitMetadataPath(admin, pointer, options)
-      return resolved && areWorktreePathsEqual(resolved, expected)
+      if (!resolved || areWorktreePathsEqual(resolved, expected)) {
+        return Boolean(resolved)
+      }
+      // Git records the physical checkout. Never follow a mismatched pointer to verify it.
+      return (
+        name === 'gitdir' &&
+        guardWslUncPathAccess(expected, async () =>
+          areWorktreePathsEqual(resolved, await realpath(expected))
+        )
+      )
     }
     return (await pointsTo('commondir', common)) && (await pointsTo('gitdir', dotGit))
       ? path.dirname(common)

@@ -1,3 +1,4 @@
+import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { readLinkedCheckoutProject } from '../../workspaces/catalog/local-checkout-owner'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { FolderDiffCatalog } from '../../../source-control/original-folder-diff'
@@ -112,10 +113,14 @@ export function requireRuntimeGitProvider(
       // Resolve the selected host's project without letting a linked checkout set its own exclusions.
       const checkout = resolveWorktreeHostPath(target.worktree.path, local)
       const { symlinkPaths } = repo
-      if (checkout && target.worktree.git?.isMainWorktree) {
-        return getWorktreeSharedLinkPathsAsync({ path: checkout, symlinkPaths }, purpose)
+      if (!checkout) {
+        return symlinkPaths ?? []
       }
-      const project = checkout && (await readLinkedCheckoutProject(checkout, local))
+      const check = wslStopTripwireForPath(checkout)
+      const project = target.worktree.git?.isMainWorktree
+        ? checkout
+        : await readLinkedCheckoutProject(checkout, local)
+      check()
       return project
         ? getWorktreeSharedLinkPathsAsync({ path: project, symlinkPaths }, purpose)
         : (symlinkPaths ?? [])

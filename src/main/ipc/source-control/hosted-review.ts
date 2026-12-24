@@ -22,7 +22,7 @@ import {
   getLocalProjectGhExecOptions,
   getLocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getInteractiveSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -126,7 +126,7 @@ export function registerHostedReviewHandlers(
     // Exclude Orca-owned symlinks from local dirty checks; remote paths must never read or cache unrelated local orca.yaml files (#10451).
     const sharedLinkPaths = getRepoSshConnectionId(repo)
       ? []
-      : await getWorktreeSharedLinkPathsAsync(repo)
+      : await getInteractiveSharedLinkPaths(repo)
     const executionOptions =
       Object.keys(localGitOptions).length > 0 || sharedLinkPaths.length > 0
         ? {
@@ -174,7 +174,7 @@ export function registerHostedReviewHandlers(
     }
     const sharedLinkPaths = getRepoSshConnectionId(repo)
       ? []
-      : await getWorktreeSharedLinkPathsAsync(repo)
+      : await getInteractiveSharedLinkPaths(repo)
     const executionOptions = {
       ...(Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}),
       ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
