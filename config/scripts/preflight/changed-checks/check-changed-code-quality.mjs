@@ -475,20 +475,25 @@ export function main(
     )
   }
 
-  const otherFindings = {
-    'ast-grep': runAstGrepScan(root, files).filter((diagnostic) =>
-      diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
-    ),
-    'function length': scanFunctionGrowth({
-      root,
-      // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
-      files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
-      baseSources,
-      runOxlintScan
-    }),
-    'casting SAFETY: rationale': findCastingDirectivesMissingSafety(root, rangesByFile)
+  // Lazy, so one scan that throws cannot hide what an earlier one found.
+  const otherScans = {
+    'ast-grep': () =>
+      runAstGrepScan(root, files).filter((diagnostic) =>
+        diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
+      ),
+    'function length': () =>
+      scanFunctionGrowth({
+        root,
+        comparisonBase,
+        // Not `files`: pure renames and deletion-only edits add no lines, but still move or cut functions.
+        files: changes.flatMap(({ file }) => (file && isRootCodeQualityPath(file) ? file : [])),
+        baseSources,
+        runOxlintScan
+      }),
+    'casting SAFETY: rationale': () => findCastingDirectivesMissingSafety(root, rangesByFile)
   }
-  for (const [label, diagnostics] of Object.entries(otherFindings)) {
+  for (const [label, scan] of Object.entries(otherScans)) {
+    const diagnostics = scan()
     for (const diagnostic of diagnostics) {
       printDiagnostic(diagnostic, root)
     }

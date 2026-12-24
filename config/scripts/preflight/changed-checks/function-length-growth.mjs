@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -10,8 +11,19 @@ const ALLOWANCE = 25
 const FILES_PER_SCAN = 500
 const TEST_OR_GENERATED =
   /(?:^|\/)(?:tests|__tests__|__fixtures__|test-support)\/|\.(?:test|spec|generated)\.|[.-](?:fixtures?|test-support|test-harness)\./
-// `const Name: Type = memo(` or `name: ` right before a function; oxlint leaves those unnamed.
-const ASSIGNED_NAME = /([\w$]+)\s*(?::[^;{}=]*=|[=:])\s*(?:[\w$.]+(?:<[^()]*>)?\(\s*)*$/
+const WAY_OUT = '// oxlint-disable-next-line max-lines-per-function -- <reason>'
+
+/** Name of a function oxlint left unnamed: `const Name: Type = memo(`, `name = ` or `name: ` before it. */
+function assignedName(precedingSource) {
+  let preceding = precedingSource.trimEnd()
+  const wrapperCall = /[\w$.]+(?:<[^()]*>)?\($/
+  while (wrapperCall.test(preceding)) {
+    preceding = preceding.replace(wrapperCall, '').trimEnd()
+  }
+  const match =
+    /.*\b(?:const|let|var)\s+([\w$]+)[^=]*=$/s.exec(preceding) ?? /([\w$]+)\s*[=:]$/.exec(preceding)
+  return match?.[1] ?? null
+}
 
 function readFunctions(directory, files, scan) {
   const functions = []
@@ -23,7 +35,7 @@ function readFunctions(directory, files, scan) {
     )) {
       const lines = Number(/too many lines \((\d+)\)/.exec(message)?.[1])
       if (!lines) {
-        throw new Error(`Unexpected function-length diagnostic in ${filename}: ${message}`)
+        continue // A parse error, which the other scans report.
       }
       if (!sources.has(filename)) {
         sources.set(filename, readFileSync(path.resolve(directory, filename)))
@@ -34,59 +46,81 @@ function readFunctions(directory, files, scan) {
       functions.push({
         filename,
         line,
-        name: /`([^`]+)`/.exec(message)?.[1] ?? ASSIGNED_NAME.exec(preceding)?.[1] ?? null,
+        name: /`([^`]+)`/.exec(message)?.[1] ?? assignedName(preceding),
         lines,
-        text: source.toString('utf8', offset, offset + length)
+        text: source.toString('utf8', offset, offset + length).replaceAll('\r\n', '\n')
       })
     }
   }
   return functions
 }
 
-/**
- * Functions the change made too long. Names match across all changed files, so file renames and
- * moves keep their history. Same-named (or unnamed) ones pair longest first, so shrinking never fails.
- */
-export function findGrownFunctions(before, now) {
+/** Functions with the same text on both sides are untouched, whichever file holds them now. */
+function dropUntouched(before, now) {
+  const earlier = [...before]
+  const edited = now.filter(({ text }) => {
+    const index = earlier.findIndex((fn) => fn.text === text)
+    if (index !== -1) {
+      earlier.splice(index, 1)
+    }
+    return index === -1
+  })
+  return { earlier, edited }
+}
+
+/** Gives each function its earlier length, by name; same-named (or unnamed) ones pair longest first. */
+function pairByName(earlier, edited) {
+  const longestFirst = (a, b) => b.lines - a.lines
   // A short unnamed function cannot be told apart, so it is no evidence of an earlier length.
-  const earlier = Map.groupBy(
-    before.filter(({ name, lines }) => name || lines > CAP - ALLOWANCE),
+  const unpaired = Map.groupBy(
+    earlier.filter(({ name, lines }) => name || lines > CAP - ALLOWANCE).sort(longestFirst),
     ({ name }) => name
   )
-  const edited = now.filter(({ name, text }) => {
-    const untouched = earlier.get(name)?.findIndex((fn) => fn.text === text) ?? -1
-    if (untouched !== -1) {
-      earlier.get(name).splice(untouched, 1)
-    }
-    return untouched === -1
-  })
-  const longestFirst = (a, b) => b.lines - a.lines
-  earlier.forEach((functions) => functions.sort(longestFirst))
-  const paired = edited
+  const paired = [...edited]
     .sort(longestFirst)
-    .map((fn) => ({ ...fn, was: earlier.get(fn.name)?.shift()?.lines ?? 0 }))
+    .map((fn) => ({ ...fn, was: unpaired.get(fn.name)?.shift()?.lines ?? 0 }))
+  return { paired, gone: [...unpaired.values()].flat() }
+}
 
-  // Lines cut from long functions may land in new ones: a split or a function rename is not growth.
-  let cut = [...earlier.values()]
-    .flat()
-    .reduce((sum, fn) => sum + (fn.lines > CAP ? fn.lines : 0), 0)
-  for (const { was, lines } of paired) {
-    cut += was > CAP ? Math.max(0, was - lines) : 0
-  }
+/** Lines that left long functions: moving them elsewhere is a split, rename or merge, not growth. */
+function countLinesFreed(paired, gone) {
+  return [...paired, ...gone.map(({ lines }) => ({ was: lines, lines: 0 }))]
+    .filter(({ was, lines }) => was > CAP - ALLOWANCE && lines < was)
+    .reduce((sum, { was, lines }) => sum + was - lines, 0)
+}
+
+/** Functions over the cap that grew by more than the allowance and by more than long functions lost. */
+export function findGrownFunctions(before, now) {
+  const { earlier, edited } = dropUntouched(before, now)
+  const { paired, gone } = pairByName(earlier, edited)
+  let freed = countLinesFreed(paired, gone)
   return paired.filter(({ was, lines }) => {
-    if (lines <= CAP || lines - was <= ALLOWANCE) {
+    const growth = lines - was
+    if (lines <= CAP || growth <= ALLOWANCE) {
       return false
     }
-    if (was || lines > cut + ALLOWANCE) {
+    if (growth > freed + ALLOWANCE) {
       return true
     }
-    cut -= lines
+    freed -= growth
     return false
   })
 }
 
+/** Whether this file held exactly this function before, as after a revert. */
+function isRestored(root, comparisonBase, { filename, text }) {
+  const args = ['log', '-1', '--format=%h', `-S${text}`, comparisonBase, '--', filename]
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true })
+  // A shallow clone, or a function too long for the command line, finds nothing.
+  return result.status === 0 && result.stdout.trim() !== ''
+}
+
+function isRegularFile(file) {
+  return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false
+}
+
 /** Lengths at the change's base come from linting a scratch copy of its base sources. */
-export function scanFunctionGrowth({ root, files, baseSources, runOxlintScan }) {
+export function scanFunctionGrowth({ root, comparisonBase, files, baseSources, runOxlintScan }) {
   const scan = (paths, directory) =>
     runOxlintScan(
       root,
@@ -99,7 +133,7 @@ export function scanFunctionGrowth({ root, files, baseSources, runOxlintScan }) 
     )
   const now = readFunctions(
     root,
-    files.filter((file) => !TEST_OR_GENERATED.test(file) && existsSync(path.join(root, file))),
+    files.filter((file) => !TEST_OR_GENERATED.test(file) && isRegularFile(path.join(root, file))),
     scan
   )
   if (!now.some(({ lines }) => lines > CAP)) {
@@ -107,22 +141,23 @@ export function scanFunctionGrowth({ root, files, baseSources, runOxlintScan }) 
   }
   const baseRoot = mkdtempSync(path.join(tmpdir(), 'orca-function-length-'))
   try {
-    const baseFiles = baseSources.filter(({ file }) => !TEST_OR_GENERATED.test(file))
-    for (const { file, source } of baseFiles) {
+    for (const { file, source } of baseSources) {
       mkdirSync(path.dirname(path.join(baseRoot, file)), { recursive: true })
       writeFileSync(path.join(baseRoot, file), source)
     }
     const before = readFunctions(
       baseRoot,
-      baseFiles.map(({ file }) => file),
+      baseSources.map(({ file }) => file),
       scan
     )
-    return findGrownFunctions(before, now).map(({ filename, line, name, lines, was }) => ({
-      filename,
-      code: 'function-length',
-      message: `${name ? `\`${name}\`` : 'This unnamed function'} is ${lines} code lines, ${was ? `was ${was}` : 'new in this change'}. The cap is ${CAP}; one already near or over it may grow by up to ${ALLOWANCE}. Extract a hook, section component or helper.`,
-      labels: [{ span: { line } }]
-    }))
+    return findGrownFunctions(before, now)
+      .filter((fn) => !isRestored(root, comparisonBase, fn))
+      .map(({ filename, line, name, lines, was }) => ({
+        filename,
+        code: 'function-length',
+        message: `${name ? `\`${name}\`` : 'This unnamed function'} is ${lines} code lines, ${was ? `was ${was}` : 'new in this change'}. A function may grow to ${CAP}, or by ${ALLOWANCE} if already near or over that. Extract a hook, section component or helper. If it must stay whole, put \`${WAY_OUT}\` on the line above it.`,
+        labels: [{ span: { line } }]
+      }))
   } finally {
     rmSync(baseRoot, { recursive: true, force: true })
   }
