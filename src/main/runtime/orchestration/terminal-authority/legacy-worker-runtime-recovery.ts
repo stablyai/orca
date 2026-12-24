@@ -18,8 +18,7 @@ import {
 import { reconsiderRestAfterWait } from '../workers/turn-stops/worker-presence-report'
 import type { TerminalWorkerTurnStops } from '../workers/turn-stops/terminal-worker-turn-stops'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
+import { workerRestartChats } from '../workers/turn-stops/interrupted-chat-worker'
 import { settleRestartCutStart } from '../workers/turn-stops/awaiting-worker-start-report'
 import {
   observeUnconfirmedWorkerStart,
@@ -178,18 +177,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
         armUsageLimitStall: this.workerTurnStopReportDeps.usageLimitStall?.arm,
         armUsageLimitStallsLater: this.workerTurnStopReportDeps.usageLimitStall?.rescanLater,
         resuming: (dispatchId) => this.terminalWorkerRestartResume.isResumingThisStart(dispatchId),
-        chats: host
-          ? {
-              // With the setting off a cut waits for its person; only a dismissal tells a coordinator.
-              cutByLastRun: automatic ? cutByLastRun : new Set(),
-              lineageRoot: (sessionId) =>
-                isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId,
-              open: (sessionId) => host.revealSession(sessionId).catch(() => null),
-              lastOutput: (sessionId) => host.readStatusSummary(sessionId)?.lastAssistantMessage,
-              offeredCuts: () => host.restartResume.offeredCuts(),
-              cutOf: (sessionId, offered) => host.restartResume.cutOf(sessionId, offered)
-            }
-          : null
+        chats: host ? workerRestartChats(host, automatic, cutByLastRun) : null
       })
     } catch (error: unknown) {
       console.warn('[orchestration] reporting workers stopped across a restart failed', error)
