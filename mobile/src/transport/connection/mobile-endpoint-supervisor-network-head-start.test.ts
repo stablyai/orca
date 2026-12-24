@@ -146,7 +146,7 @@ describe('direct-grace head start across network changes', () => {
     }
   })
 
-  it('resumes the pending Relay retry after the direct head start on home Wi-Fi', async () => {
+  it('keeps the Relay retry paused if the last screen leaves during the home Wi-Fi head start', async () => {
     vi.useFakeTimers()
     let relayAvailable = false
     const h = createHarness({
@@ -170,7 +170,11 @@ describe('direct-grace head start across network changes', () => {
       await vi.advanceTimersByTimeAsync(2_499)
       expect(h.logical.getState()).toBe('connecting')
 
+      h.supervisor.setHeld(false)
       await vi.advanceTimersByTimeAsync(1)
+      expect(h.logical.getState()).toBe('connecting')
+      h.supervisor.setHeld(true)
+      await vi.advanceTimersByTimeAsync(0)
       expect(h.logical.getActivePath()).toBe('relay')
       expect(h.logical.getState()).toBe('connected')
 

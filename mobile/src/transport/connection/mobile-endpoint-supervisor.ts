@@ -65,8 +65,8 @@ export class MobileEndpointSupervisor {
     this.logRelay = createRelayRecoveryLog(dependencies.now, dependencies.onLog)
     this.relayReconnect = new RelayReconnectController(
       dependencies,
-      (reason) =>
-        reason === 'cooldown' && this.operationOwner === 'none' && this.directGrace.retryRace()
+      (retry) =>
+        retry && this.operationOwner === 'none' && this.directGrace.retryRace(retry)
           ? this.recoverRelay(true, true)
           : this.recoverRelay(),
       () =>
