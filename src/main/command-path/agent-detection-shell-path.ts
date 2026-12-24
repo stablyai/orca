@@ -6,7 +6,7 @@ import { mergePersistedWindowsPathAsync } from '../pty/environment/windows-envir
 import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+} from '../preflight/preflight-runtime-target'
 
 export async function hydrateShellPathForAgentDetection(
   context?: PreflightRuntimeContext,
