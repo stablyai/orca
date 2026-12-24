@@ -28911,6 +28911,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "因存放庫範圍限制而隱藏 {{count}} 個項目",
+    "empty": {
+      "unmatchedRepos_other": "已隱藏 {{count}} 個項目，因為對應的存放庫尚未加入 Orca，或無法與 GitHub 遠端存放庫配對。",
+      "unselectedRepos_other": "已隱藏 {{count}} 個項目，因為未在 Orca 中選取對應的存放庫。"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路線圖",

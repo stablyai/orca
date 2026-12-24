@@ -29406,6 +29406,15 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Ocultos pelo escopo dos repositórios: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "{{count}} item está oculto porque o repositório não foi adicionado ao Orca ou não foi possível associá-lo a um remoto do GitHub.",
+      "unmatchedRepos_many": "{{count}} itens estão ocultos porque os repositórios não foram adicionados ao Orca ou não foi possível associá-los a um remoto do GitHub.",
+      "unmatchedRepos_other": "{{count}} itens estão ocultos porque os repositórios não foram adicionados ao Orca ou não foi possível associá-los a um remoto do GitHub.",
+      "unselectedRepos_one": "{{count}} item está oculto porque o repositório não está selecionado no Orca.",
+      "unselectedRepos_many": "{{count}} itens estão ocultos porque os repositórios não estão selecionados no Orca.",
+      "unselectedRepos_other": "{{count}} itens estão ocultos porque os repositórios não estão selecionados no Orca."
+    },
     "layout": {
       "board": "Quadro",
       "roadmap": "Roteiro",

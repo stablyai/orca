@@ -28800,6 +28800,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "リポジトリの範囲により {{count}} 件を非表示",
+    "empty": {
+      "unmatchedRepos_other": "リポジトリが Orca に追加されていないか、GitHub のリモートと照合できなかったため、{{count}} 件の項目が非表示になっています。",
+      "unselectedRepos_other": "リポジトリが Orca で選択されていないため、{{count}} 件の項目が非表示になっています。"
+    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
