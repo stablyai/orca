@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   getDefaultPersistedState,
@@ -8,8 +8,9 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { collectOrcadMigrationSourceWorkspaceSession } from './orcad-source-workspace-session'
 
+const NOW = 1_800_000_000_000
 const WORKTREE = 'remote-repo::/srv/repo'
-const CLOSED_BY_USER = { worktreeId: WORKTREE, reason: 'user', closedAt: Date.now() } as const
+const CLOSED_BY_USER = { worktreeId: WORKTREE, reason: 'user', closedAt: NOW - 1_000 } as const
 const FENCED_RESUME: SleepingAgentSessionRecord & { automaticResumeBlockedBy: string } = {
   paneKey: 'open:leaf',
   tabId: 'open',
@@ -24,6 +25,10 @@ const FENCED_RESUME: SleepingAgentSessionRecord & { automaticResumeBlockedBy: st
   origin: 'quit',
   automaticResumeBlockedBy: 'worker-owner'
 }
+
+// Close records expire, so pin the clock they are read against.
+beforeEach(() => vi.useFakeTimers({ now: NOW }))
+afterEach(() => vi.useRealTimers())
 
 function terminal(title: string): TerminalTab {
   return {
