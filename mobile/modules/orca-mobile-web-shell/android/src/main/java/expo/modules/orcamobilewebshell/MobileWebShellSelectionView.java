@@ -19,7 +19,6 @@ final class MobileWebShellSelectionView extends WebView {
 
   MobileWebShellSelectionView(Context context) {
     super(context);
-    MobileWebShellKeyboardImages.listen(this);
   }
 
   @Override
