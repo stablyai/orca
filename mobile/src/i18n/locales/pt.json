@@ -1257,8 +1257,6 @@
         "template": "Modelo",
         "dismiss": "Dispensar",
         "notSent": "Não foi possível enviar isso ao bot. Tente novamente.",
-        "notNow": "Agora não",
-        "heading": "Novo bot",
         "runsOn": "Executado com {{agent}}",
         "runsOnLike": "Executado com {{agent}}, como {{bot}}",
         "asksFor": "Pede {{agent}}",
@@ -1288,7 +1286,6 @@
         "noCalls": "Ainda não há chamadas",
         "lastCall": "Última chamada {{ago}}",
         "copied": "Copiado",
-        "copyUrl": "Copiar URL",
         "copyFailed": "Tentar copiar novamente"
       },
       "memory": {
@@ -1299,9 +1296,6 @@
         "openMemory": "Abrir memória"
       },
       "google": {
-        "receipt": {
-          "change": "Alterar"
-        },
         "path": {
           "title": "Como devemos configurar?",
           "doIt": "Faça por mim",
@@ -1394,26 +1388,9 @@
         "adminRequest": "Marque este app do Google como Confiável no Admin Console (Segurança › Controles de API › Gerenciar acesso de apps de terceiros): {{clientId}}"
       },
       "importDone": {
-        "heading": "Importação concluída",
         "title": "{{name}} foi importado de {{app}}",
-        "open": "Abrir",
-        "stayed": "Permaneceu em {{app}}: {{things}}. Nada em {{app}} foi alterado.",
         "unchanged": "Nada em {{app}} foi alterado.",
-        "paused": "As automações estão pausadas para que nada seja executado duas vezes. Ative-as depois que o bot antigo for desligado em {{app}}.",
         "soulOnComputer": "Abra a alma e a memória no Orca do seu computador."
-      },
-      "importPlan": {
-        "comes": "Será importado",
-        "changed": "Será importado com alterações",
-        "already": "Já está aqui",
-        "stays": "Permanece em {{app}}",
-        "fromAgain": "De {{app}}, novamente",
-        "from": "De {{app}}",
-        "selected": "{{chosen}} de {{total}} selecionados · chaves e logins nunca são copiados",
-        "importOne": "Importar 1 item",
-        "importMany": "Importar {{count}} itens",
-        "askedOne": "Pedido para importar 1 item",
-        "askedMany": "Pedido para importar {{count}} itens"
       },
       "composio": {
         "setUpTitle": "{{app}} precisa de uma configuração única no Composio",
@@ -1445,19 +1422,11 @@
         "browse": "Ver mais apps"
       },
       "webhookSetup": {
-        "heading": "Configurar um webhook",
-        "on": "Ativado",
-        "hint": "Aponte seu serviço para esta URL",
-        "gettingUrl": "Obtendo a URL…",
-        "keyAndSecret": "Chave e segredo de assinatura",
         "headerKey": "Chave do cabeçalho",
         "copy": "Copiar",
         "signingSecret": "Segredo de assinatura",
-        "noSecret": "Nenhum",
         "sampleCall": "Chamada de exemplo",
-        "sampleNote": "Inicia uma execução real",
-        "send": "Enviar",
-        "copiedReceipt": "✓ URL copiada"
+        "send": "Enviar"
       }
     },
     "eventRow": {
@@ -7676,16 +7645,7 @@
       "footer": "Somente leitura. Cada verificação usa o plano do seu agente."
     },
     "connectorOffer": {
-      "connected": "Conectado",
       "paused": "Pausado até {{host}} fazer login no Orca.",
-      "onComputer": "Conecte-o no Orca do seu computador, pelo cartão neste chat.",
-      "addGitHubAccess": "Adicione repositórios ou organizações no Orca do seu computador, pelo cartão neste chat.",
-      "addWorkspace": "Adicione outro workspace no Orca do seu computador, pelo cartão neste chat.",
-      "slack": "Converse com o bot em canais e mensagens diretas do Slack.",
-      "google": "Deixe o bot trabalhar no seu Gmail, Agenda e Drive e inicie automações em novos e-mails.",
-      "linear": "Passe issues ao bot mencionando-o com @ ou atribuindo a ele, e inicie automações em eventos do Linear.",
-      "github": "Passe trabalho ao bot mencionando-o com @ e inicie automações em eventos do GitHub.",
-      "heading": "Conectar um serviço",
       "connect": "Conectar {{service}}"
     },
     "groups": {
