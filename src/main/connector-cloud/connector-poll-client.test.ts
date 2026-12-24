@@ -1,3 +1,4 @@
+import { DeliverAgainError } from './connector-deliver-again'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   CONNECTOR_CLIENT_LIMITS,
@@ -155,6 +156,41 @@ describe('ConnectorPollClient', () => {
         step: 'done',
         result: { outcome: 'refused', reason: 'automation_not_listening' }
       }
+    ])
+    client.stop()
+  })
+
+  it("doesn't answer an accept it can't check yet, and takes it when handed out again", async () => {
+    vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+    const { client, machine } = startClient()
+    const accept = vi.fn<NonNullable<typeof machine.shareAccept>>()
+    accept.mockRejectedValueOnce(new DeliverAgainError()).mockResolvedValueOnce(true)
+    machine.shareAccept = accept
+    await settle()
+    const key = Buffer.alloc(32, 1).toString('base64')
+    const delivery = {
+      ...base,
+      kind: 'share_accept',
+      deliveryId: 'sa1',
+      conversation: { source: 'orca', externalId: 'share-1' },
+      shareId: 'share-1',
+      botId: 'bot-1',
+      accountId: 'sam',
+      devicePublicKey: key,
+      sealKey: key,
+      phone: true,
+      phonePass: 'pass'
+    }
+    poll([delivery])
+    await settle()
+    expect(accept).toHaveBeenCalledTimes(1)
+    expect(h.fake.acks).toEqual([])
+    poll([{ ...delivery, phonePass: 'newer' }])
+    await settle()
+    vi.unstubAllEnvs()
+    expect(accept).toHaveBeenLastCalledWith(expect.objectContaining({ phonePass: 'newer' }))
+    expect(h.fake.acks).toEqual([
+      { deliveryId: 'sa1', step: 'done', result: { outcome: 'accepted' } }
     ])
     client.stop()
   })
@@ -519,6 +555,23 @@ describe('ConnectorPollClient', () => {
     expect(h.fake.hellos).toHaveLength(2)
     expect(h.fake.requestsTo(CONNECTOR_PATHS.poll).at(-1)?.body).toMatchObject({ helloRev: 2 })
     client.stop()
+  })
+
+  it('stops on a final poll refusal without waiting for a hello in flight', async () => {
+    const { client, machine } = startClient()
+    await settle()
+    h.fake.holdAfter.add(CONNECTOR_PATHS.hello)
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle()
+    h.fake.answerPoll({ status: 426, body: { error: 'client_too_old' } })
+    await settle()
+    expect(client.hasActiveHello()).toBe(false)
+    // The late hello answer must not bring the stopped client back.
+    h.fake.release(CONNECTOR_PATHS.hello)
+    await settle(60_000)
+    expect(client.hasActiveHello()).toBe(false)
+    expect(h.fake.requestsTo(CONNECTOR_PATHS.poll)).toHaveLength(1)
   })
 
   it('says a change made during its first hello once that hello lands, not a held poll later', async () => {

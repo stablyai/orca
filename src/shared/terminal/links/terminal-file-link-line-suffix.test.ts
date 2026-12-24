@@ -21,6 +21,12 @@ describe('terminal file-link line suffix', () => {
     expect(readingsAt(lineText, hoverColumn)).toEqual([{ pathText, line, column: null }])
   })
 
+  it('reads the line irb prints after `From: path @ line N :`', () => {
+    expect(readingsAt('From: potato.rb @ line 4 :', 8)).toEqual([
+      { pathText: 'potato.rb', line: 4, column: null }
+    ])
+  })
+
   it.each([
     ['  File "C:\\work\\src\\leak.py", lineno 7', 12, 'C:\\work\\src\\leak.py', 7],
     ['  File "/home/u/my app/leak.py", lineno 12', 20, '/home/u/my app/leak.py', 12]
