@@ -1,3 +1,4 @@
+import { notPendingMessage } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -44,6 +45,24 @@ import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
+
+function removalSelector(
+  worktree: string | { selector: string; runtimeId: string },
+  runtime: { getRuntimeId(): string },
+  branchName?: string
+): string {
+  if (typeof worktree === 'string') {
+    return worktree
+  }
+  if (worktree.runtimeId !== runtime.getRuntimeId()) {
+    throw new Error(
+      branchName
+        ? notPendingMessage(branchName)
+        : 'The workspace host changed before removal. Refresh and try again.'
+    )
+  }
+  return worktree.selector
+}
 
 export const WORKTREE_METHODS = [
   ...WORKTREE_CATALOG_METHODS,
@@ -202,10 +221,7 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemoveRequest,
     handler: async ({ worktree, ...request }, context) => {
       const { runtime } = context
-      if (typeof worktree !== 'string' && worktree.runtimeId !== runtime.getRuntimeId()) {
-        throw new Error('The workspace host changed before removal. Refresh and try again.')
-      }
-      const selector = typeof worktree === 'string' ? worktree : worktree.selector
+      const selector = removalSelector(worktree, runtime)
       const params = { ...request, worktree: selector }
       assertCanAnswerCallerFirst(params)
       if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
@@ -258,24 +274,16 @@ export const WORKTREE_METHODS = [
     name: 'worktree.forceDeleteBranch',
     ...notShared('workspace'),
     params: WorktreeForceDeleteBranch,
-    handler: async (params, { runtime }) => {
-      const hostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
-        params.worktree,
-        params.hostId
+    handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
+      const selector = removalSelector(worktree, runtime, branchName)
+      const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)
+      return runtime.forceDeletePreservedBranch(
+        selector,
+        branchName,
+        expectedHead,
+        owner,
+        typeof worktree === 'string' ? undefined : worktree.cleanupId
       )
-      return hostId
-        ? runtime.forceDeletePreservedBranch(
-            params.worktree,
-            params.branchName,
-            params.expectedHead,
-            hostId
-          )
-        : runtime.forceDeletePreservedBranch(
-            params.worktree,
-            params.branchName,
-            params.expectedHead
-          )
     }
   })
 ]
