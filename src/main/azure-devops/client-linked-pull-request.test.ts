@@ -16,7 +16,10 @@ vi.mock('./repository-ref', async (importOriginal) => ({
 
 import { getAzureDevOpsPullRequestForBranchOrThrow } from './client'
 
-function serve(statuses: { list: number; linked: number }): void {
+function serve(
+  statuses: { list: number; linked: number },
+  branchPullRequests: object[] = []
+): void {
   setMainHttpClient({
     fetch: vi.fn(async (target: string | URL) => {
       const url = new URL(target)
@@ -26,11 +29,17 @@ function serve(statuses: { list: number; linked: number }): void {
         return json(200, { id: 'repo-id' })
       }
       if (url.pathname.endsWith('/pullRequests')) {
-        return json(statuses.list, { value: [] })
+        return json(statuses.list, { value: branchPullRequests })
       }
-      return json(statuses.linked, {
-        message: 'TF401180: The requested pull request was not found.'
-      })
+      if (url.pathname.endsWith('/pullRequests/42/commits')) {
+        return json(200, { value: [{ commitId: 'a'.repeat(40) }] })
+      }
+      return json(
+        statuses.linked,
+        statuses.linked === 200
+          ? { pullRequestId: 7, status: 'active', title: 'Linked PR' }
+          : { message: 'TF401180: The requested pull request was not found.' }
+      )
     }),
     proxySession: () => null
   })
@@ -54,45 +63,22 @@ describe('getAzureDevOpsPullRequestForBranchOrThrow with a stored linked PR', ()
     await expect(lookup()).rejects.toThrow('HTTP 404')
   })
 
-  it('still checks staleness for an unrelated completed PR when a different linked PR is missing', async () => {
-    setMainHttpClient({
-      fetch: vi.fn(async (target: string | URL) => {
-        const url = new URL(target)
-        const json = (status: number, body: unknown): Response =>
-          new Response(JSON.stringify(body), { status })
-        if (url.pathname.endsWith('/repositories/repo')) {
-          return json(200, { id: 'repo-id' })
-        }
-        if (url.pathname.endsWith('/pullRequests')) {
-          return json(200, {
-            value: [
-              {
-                pullRequestId: 42,
-                status: 'completed',
-                title: 'Old merged PR on reused branch',
-                sourceRefName: 'refs/heads/feature/x',
-                targetRefName: 'refs/heads/main',
-                lastMergeSourceCommit: { commitId: 'aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111' }
-              }
-            ]
-          })
-        }
-        if (url.pathname.endsWith('/pullRequests/42/commits')) {
-          return json(200, {
-            value: [{ commitId: 'aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111' }]
-          })
-        }
-        return json(404, {
-          message: 'TF401180: The requested pull request was not found.'
-        })
-      }),
-      proxySession: () => null
-    })
-
-    await expect(
+  it('skips an unrelated completed PR of a reused branch, whether or not the linked PR exists', async () => {
+    const lookup = () =>
       getAzureDevOpsPullRequestForBranchOrThrow('/repo', 'feature/x', 7, null, {
-        currentHeadOid: 'bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222'
+        currentHeadOid: 'b'.repeat(40)
       })
-    ).resolves.toBeNull()
+    const completed = {
+      pullRequestId: 42,
+      status: 'completed',
+      title: 'Old merged PR on reused branch',
+      sourceRefName: 'refs/heads/feature/x',
+      targetRefName: 'refs/heads/main',
+      lastMergeSourceCommit: { commitId: 'a'.repeat(40) }
+    }
+    serve({ list: 200, linked: 404 }, [completed])
+    await expect(lookup()).resolves.toBeNull()
+    serve({ list: 200, linked: 200 }, [completed])
+    await expect(lookup()).resolves.toMatchObject({ number: 7, state: 'open' })
   })
 })
