@@ -32,7 +32,8 @@ export class AcpRelayTurns {
 
   /** A fresh floor for each attach, holding a prompt that runs across it. */
   readonly ackFloor = (): AcpRelayAckFloor => {
-    this.current = new AcpRelayAckFloor(this.activeCount > 0, this.readUpdate)
+    this.current = new AcpRelayAckFloor(this.activeCount > 0)
+    this.current.readUpdate = this.readUpdate
     if (this.activeCount > 0 && this.promptIds.size > 0) {
       this.current.promptIds = this.promptIds
     }
