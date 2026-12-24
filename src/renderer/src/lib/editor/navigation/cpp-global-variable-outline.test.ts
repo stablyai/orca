@@ -40,6 +40,58 @@ describe('C++ file-scope variables in Go to Symbol', () => {
     expect(await findDefinitionsInText('cpp', HEADER, 'counter')).toEqual([])
   })
 
+  it('lists guarded, conditional, linkage, template and nested-declarator variables', async () => {
+    const source = [
+      '#ifndef CONFIG_H',
+      '#define CONFIG_H',
+      'int guarded;',
+      'namespace app {',
+      '#if FAST',
+      '  int fast = 1;',
+      '#elif SLOW',
+      '  int slow = 1;',
+      '#else',
+      '  int fallback;',
+      '#endif',
+      '}',
+      'extern "C" int direct;',
+      'template <class T> constexpr T pi = T(3);',
+      'int **pp;',
+      'int **qq = nullptr;',
+      'int m[2][3];',
+      'int grid[2][3] = {};',
+      'const char **argvs[4];',
+      'int *make(int *param, int (&ref)[2]);',
+      'void run(int *arg, int arr[], int &out) {',
+      '#ifdef DEBUG',
+      '  int traced = 1;',
+      '  int **deep;',
+      '#endif',
+      '  for (auto &item : items) { if (int *hit = find(item)) {} }',
+      '}',
+      '#endif',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', source)
+    expect(symbols.map((s) => `${s.name}:${s.kind}:${s.outlineOnly}`)).toEqual([
+      'CONFIG_H:constant:false',
+      'guarded:variable:true',
+      'app:module:false',
+      'fast:variable:true',
+      'slow:variable:true',
+      'fallback:variable:true',
+      'direct:variable:true',
+      'pi:variable:true',
+      'pp:variable:true',
+      'qq:variable:true',
+      'm:variable:true',
+      'grid:variable:true',
+      'argvs:variable:true',
+      'make:function:false',
+      'run:function:false'
+    ])
+  })
+
   it('never lets file-scope variables displace functions from the outline', async () => {
     const declarations = Array.from({ length: 600 }, (_, index) => `int g_${index} = ${index};`)
     const source = [...declarations, 'void run() {}', ''].join('\n')
