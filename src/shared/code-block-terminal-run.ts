@@ -1,8 +1,10 @@
 /** Runs a chat code block in a background terminal and reads its output back for the chat to show under it. */
 import type { RuntimeTerminalRead } from './terminal/runtime/runtime-terminal-contracts'
 import type { CodeBlockScript } from './code-block-terminal-script'
+import type { RpcMethodName } from './rpc-contract/rpc-params-catalog.generated'
+import { errorMessage } from './errors/error-message'
 
-export type CodeBlockRunCall = <T>(method: string, params: unknown) => Promise<T>
+export type CodeBlockRunCall = <T>(method: RpcMethodName, params: unknown) => Promise<T>
 
 export type CodeBlockRunState =
   | {
@@ -249,7 +251,7 @@ export async function runCodeBlockScript(args: {
       status: 'failed',
       output,
       reason: 'error',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     })
   } finally {
     if (handle) {

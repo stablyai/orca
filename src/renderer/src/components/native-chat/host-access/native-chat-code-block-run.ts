@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/code-block-terminal-run'
 import type { CodeBlockScript } from '../../../../../shared/code-block-terminal-script'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 
 // Outside React, so a run and its output survive the transcript unmounting its block.
 const runs = new Map<string, CodeBlockRunState>()
@@ -56,6 +57,7 @@ export function startNativeChatCodeBlockRun(
     worktreeId,
     block,
     onUpdate: (state) => setRun(key, state),
-    call: (method, params) => callRuntimeRpc(target, method, params)
+    call: async <T>(method: RpcMethodName, params: unknown): Promise<T> =>
+      await callRuntimeRpc<T>(target, method, params)
   })
 }
