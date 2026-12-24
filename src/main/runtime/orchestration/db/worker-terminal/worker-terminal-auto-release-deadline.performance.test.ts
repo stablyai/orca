@@ -28,8 +28,5 @@ it('reads the next release deadline through its index at 100 and 1000 unrelated 
   expect(small).toContain(
     'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_auto_release (auto_release_at>?)'
   )
-  expect(small).toContain(
-    'SEARCH worker_terminal_resources USING INDEX idx_worker_terminal_resources_auto_release_suspended'
-  )
   expect(plan(1_000)).toEqual(small)
 })

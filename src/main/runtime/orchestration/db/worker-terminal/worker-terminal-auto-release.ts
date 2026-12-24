@@ -5,7 +5,6 @@ import {
   WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
-import { STRUCTURED_WORKER_HANDLE_PREFIX } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../orchestration-db'
 import { paneIdentityKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
@@ -31,10 +30,6 @@ export const OWNER_RELEASABLE_SQL = `(
 // Armed for its owner and not yet kept, retained or released.
 const ARMED_SQL = `auto_release_dispatch_id = owner_dispatch_id AND ownership_state = 'owned'
   AND release_state = 'not_requested'`
-
-const SUSPENDED_CHAT_SQL = `${ARMED_SQL} AND auto_release_at IS NULL
-  AND auto_release_dispatch_id IS NOT NULL
-  AND terminal_handle GLOB '${STRUCTURED_WORKER_HANDLE_PREFIX}*'`
 
 /** Arm once per owning Dispatch inside its settlement transaction; a repeat report never extends it. */
 export function armWorkerTerminalAutoReleaseStatement(
@@ -133,32 +128,6 @@ export function restartWorkerTerminalAutoRelease(
   )
 }
 
-/** A closed chat reports no rest, so a suspended chat's agent is asked again every grace period. */
-function recheckSuspendedChats(
-  db: OrchestrationDb,
-  nowMs: number,
-  inTurn: (resource: WorkerTerminalResourceRow) => boolean
-): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
-  const suspended = db.db
-    .prepare(
-      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
-        WHERE ${SUSPENDED_CHAT_SQL} AND updated_at <= ?`
-    )
-    .all(toSqliteUtcTimestamp(nowMs - WORKER_AUTO_CLOSE_GRACE_MS)) as WorkerTerminalResourceRow[]
-  const update = db.db.prepare(
-    `UPDATE worker_terminal_resources
-        SET auto_release_at = CASE WHEN ${OWNER_RELEASABLE_SQL} THEN ? END, updated_at = ?
-      WHERE id = ? AND ${SUSPENDED_CHAT_SQL}`
-  )
-  for (const resource of suspended) {
-    const deadline = inTurn(resource)
-      ? null
-      : toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS)
-    update.run(deadline, toSqliteUtcTimestamp(nowMs), resource.id)
-  }
-}
-
 /** The automatic counterpart of a release request: it never overrides retention, keep or transfer.
  *  An agent in a turn when its deadline comes is suspended instead of claimed.
  *  The kept deadline marks the request automatic until an explicit request clears it. */
@@ -170,7 +139,6 @@ export function claimDueWorkerTerminalAutoReleases(
   if (this.workerAutoReleaseEnabled?.() === false) {
     return 0
   }
-  recheckSuspendedChats(this, nowMs, inTurn)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   const due = this.db
     .prepare(
@@ -226,7 +194,6 @@ export function deferWorkerTerminalAutoRelease(this: OrchestrationDb, resourceId
     this.db.exec('ROLLBACK')
     throw error
   }
-  this.workerTerminalAutoReleaseListener?.()
 }
 
 /** The automatic chat close's last word, run in the session lane right before Stop: clearing the
@@ -268,14 +235,10 @@ export function admitWorkerChatReleaseClose(
   return changes > 0
 }
 
-/** Reads only armed terminals, through their partial indexes, not every unreleased terminal. */
+/** Reads only terminals with a deadline, through their deadline index, not every unreleased terminal. */
 export const NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL = `SELECT MIN(at) AS at FROM (
   SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources INDEXED BY idx_worker_terminal_resources_auto_release
    WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
-  UNION ALL
-  SELECT datetime(MIN(updated_at), '+${WORKER_AUTO_CLOSE_GRACE_MS / 1000} seconds')
-    FROM worker_terminal_resources INDEXED BY idx_worker_terminal_resources_auto_release_suspended
-   WHERE ${SUSPENDED_CHAT_SQL}
   UNION ALL
   SELECT MIN(home_auto_release_at) FROM federated_dispatches
    WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
