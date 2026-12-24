@@ -213,6 +213,7 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
   } catch {
     return false
   }
+  let inPlace = false
   try {
     const { size } = await handle.stat()
     const overlap = Math.min(size, bytes.length)
@@ -231,6 +232,7 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
       while (replaced < overlap) {
         replaced += await writeSomeAt(handle, bytes, replaced, overlap)
       }
+      inPlace = true
       return true
     } catch (error) {
       // A copy-on-write disk can fill up midway; only a plain write can still save the text then.
@@ -243,7 +245,9 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
       throw error
     }
   } finally {
-    await handle.close()
+    const closed = handle.close()
+    // A mount that refused the write can refuse the close too; the plain write must still run.
+    await (inPlace ? closed : closed.catch(() => {}))
   }
 }
 
