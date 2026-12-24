@@ -16,7 +16,13 @@ import { planRootProjectDrop, type RootProjectDrop } from './root-project-order-
 
 type Catalog = Pick<RepoSlice, 'repos' | 'projectGroups'>
 type Drop =
-  | { kind: 'repo'; project: Repo; groupId: string | null; order: number }
+  | {
+      kind: 'repo'
+      project: Repo
+      groupId: string | null
+      order: number
+      rebalance?: RootProjectDrop
+    }
   | {
       kind: 'group'
       ranks: ReadonlyMap<string, { tabOrder: number; ownerHostId?: ExecutionHostId | null }>
@@ -29,7 +35,7 @@ export const ProjectOrderPreview = createContext<Preview>((_drop, save) => void 
 function previewOrder(catalog: Catalog, move: Drop): Catalog {
   const { repos, projectGroups } = catalog
   if (move.kind === 'repo') {
-    return {
+    const moved = {
       projectGroups,
       repos: repos.map((repo) =>
         isSameRepoRow(repo, move.project) && repo.projectGroupId === move.project.projectGroupId
@@ -37,6 +43,7 @@ function previewOrder(catalog: Catalog, move: Drop): Catalog {
           : repo
       )
     }
+    return move.rebalance ? previewOrder(moved, { kind: 'root', drop: move.rebalance }) : moved
   }
   if (move.kind === 'group') {
     return {
@@ -85,7 +92,7 @@ export function useSidebarProjectOrder() {
       startTransition(async () => {
         show(drop)
         const saved = await save().catch(() => false)
-        if (!saved && drop.kind !== 'repo') {
+        if (!saved && (drop.kind !== 'repo' || drop.rebalance)) {
           toast.error(
             translate(
               'auto.components.sidebar.projectOrderSaveFailed',

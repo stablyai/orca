@@ -3908,6 +3908,7 @@
           "wslMappedDriveBoundaryTitle": "{{name}} sind die eigenen Dateien von {{distro}}, geöffnet über einen Laufwerksbuchstaben",
           "wslMappedDriveBoundaryDescription": "{{drive}} ist über eine Netzwerkfreigabe mit {{distro}} verbunden. Git für dieses Projekt läuft in {{gitDistro}} über /mnt/{{letter}}, was langsam ist und fehlschlägt, wenn dieses Laufwerk dort nicht eingehängt ist.",
           "wslMappedDriveBoundaryNoHost": "Füge es stattdessen über \\\\wsl.localhost\\{{distro}} hinzu, damit Git auf seinem eigenen Pfad läuft.",
+          "placementRetained": "Das Projekt wurde verschoben, aber die Seitenleiste zeigt weiterhin eine gespeicherte Position an.",
           "moveProjectFailed": "Projekt konnte nicht verschoben werden",
           "pendingRemovalRefused": "Der Server hat ein Projekt beibehalten, das entfernt wurde, während er offline war",
           "removeProjectHostUnreachable": "Der Server ist nicht erreichbar. Das Projekt jetzt von diesem Desktop entfernen; Orca entfernt es vom Server, sobald die Verbindung wiederhergestellt ist.",

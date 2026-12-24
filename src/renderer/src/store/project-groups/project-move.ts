@@ -65,7 +65,7 @@ export function createProjectMove(
       const previous = get().projectGroupMembershipOverrides.find((entry) =>
         matchesMembership(entry, repo)
       )
-      if (previous) {
+      if (previous && !options?.nativeOnly) {
         await writeMemberships(replaceMembership(repo, previous, previous))
       }
       let moved: Repo | null
@@ -131,8 +131,22 @@ export function createProjectMove(
           folderWorkspacePathStatuses: {}
         }
       })
-      if (previous) {
-        await writeMemberships(replaceMembership(repo, previous))
+      if (previous && !options?.nativeOnly) {
+        // The owner already committed. Retry only the conditional cleanup, never the move.
+        const clear = replaceMembership(repo, previous)
+        try {
+          await writeMemberships(clear).catch(() => writeMemberships(clear))
+        } catch (error) {
+          console.warn('Native project move confirmed, sidebar placement retained', error)
+          if (options?.errorFeedback !== 'silent') {
+            toast.warning(
+              translate(
+                'auto.store.slices.repos.placementRetained',
+                'Project moved, but the sidebar still shows a saved placement.'
+              )
+            )
+          }
+        }
       }
       return true
     } catch (err) {

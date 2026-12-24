@@ -2820,6 +2820,7 @@
           "removeProjectHostUnreachable": "无法连接其服务器。现在从此桌面移除，Orca 会在服务器重新连接后将其从服务器移除",
           "removeProjectLocallyNow": "现在从此桌面移除",
           "removeProjectHostDisconnected": "其服务器已断开连接。现在从此桌面移除，重新连接后 Orca 会将其从服务器移除",
+          "placementRetained": "项目已移动，但侧边栏仍显示已保存的位置。",
           "moveProjectFailed": "无法移动项目"
         },
         "settings": {

@@ -4997,6 +4997,7 @@
           "wslMappedDriveBoundaryTitle": "{{name}} são arquivos próprios de {{distro}}, abertos por meio de uma letra de unidade",
           "wslMappedDriveBoundaryDescription": "{{drive}} é mapeado para {{distro}} por meio de um compartilhamento de rede. O Git deste projeto é executado em {{gitDistro}} por /mnt/{{letter}}, o que é lento e falha se essa unidade não estiver montada lá.",
           "wslMappedDriveBoundaryNoHost": "Adicione-o a partir de \\\\wsl.localhost\\{{distro}} para executar o Git em seu próprio caminho.",
+          "placementRetained": "O projeto foi movido, mas a barra lateral ainda mostra uma posição salva.",
           "moveProjectFailed": "Não foi possível mover o projeto",
           "pendingRemovalRefused": "O servidor manteve um projeto que você removeu enquanto ele estava offline",
           "removeProjectHostUnreachable": "O servidor dele está inacessível. Remova-o deste desktop agora, e o Orca o removerá do servidor quando ele se reconectar.",

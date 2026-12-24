@@ -3908,6 +3908,7 @@
           "wslMappedDriveBoundaryTitle": "{{name}}, bir sürücü harfi üzerinden açılan {{distro}} dosyalarıdır",
           "wslMappedDriveBoundaryDescription": "{{drive}}, bir ağ paylaşımı üzerinden {{distro}} dağıtımına eşlenir. Bu proje için Git, {{gitDistro}} içinde /mnt/{{letter}} üzerinden çalışır; bu yavaştır ve söz konusu sürücü oraya bağlı değilse başarısız olur.",
           "wslMappedDriveBoundaryNoHost": "Git’i kendi yolunda çalıştırmak için bunun yerine \\\\wsl.localhost\\{{distro}} konumundan ekleyin.",
+          "placementRetained": "Proje taşındı ancak kenar çubuğunda hâlâ kayıtlı bir konum gösteriliyor.",
           "moveProjectFailed": "Proje taşınamadı",
           "pendingRemovalRefused": "Sunucu, çevrimdışı olduğu sırada kaldırdığınız bir projeyi tutmaya devam etti",
           "removeProjectHostUnreachable": "Projenin sunucusuna ulaşılamıyor. Şimdi bu masaüstünden kaldırın; Orca yeniden bağlandığında sunucudan da kaldırır.",

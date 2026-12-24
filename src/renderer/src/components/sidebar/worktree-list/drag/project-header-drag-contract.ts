@@ -1,6 +1,7 @@
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { DragPointerSession } from './drag-pointer-match'
 import type { DragPoint } from './project-group-header-drag-contract'
+import type { RootProjectDrop } from './root-project-order-commit'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
@@ -30,7 +31,12 @@ export type UseRepoHeaderDragArgs = RootProjectHeaderDrag & {
   getLiveRepos: () => readonly Repo[]
   usesProjectGroupOrdering: boolean
   onCommitRepoOrder: (orderedIds: string[]) => void
-  onCommitProjectGroupOrder: (project: Repo, projectGroupId: string | null, order: number) => void
+  onCommitProjectGroupOrder: (
+    project: Repo,
+    projectGroupId: string | null,
+    order: number,
+    rebalance?: RootProjectDrop
+  ) => void
   getScrollContainer: () => HTMLElement | null
 }
 

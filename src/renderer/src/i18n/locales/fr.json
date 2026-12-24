@@ -3529,6 +3529,7 @@
           "wslMappedDriveBoundaryTitle": "{{name}} correspond aux propres fichiers de {{distro}}, ouverts via une lettre de lecteur",
           "wslMappedDriveBoundaryDescription": "{{drive}} pointe vers {{distro}} via un partage réseau. Git pour ce projet s’exécute dans {{gitDistro}} via /mnt/{{letter}}, ce qui est lent et échoue si ce lecteur n’y est pas monté.",
           "wslMappedDriveBoundaryNoHost": "Ajoutez-le plutôt depuis \\\\wsl.localhost\\{{distro}} pour exécuter Git sur son propre chemin.",
+          "placementRetained": "Projet déplacé, mais la barre latérale affiche toujours une position enregistrée.",
           "moveProjectFailed": "Impossible de déplacer le projet",
           "pendingRemovalRefused": "Le serveur a conservé un projet que vous avez supprimé pendant qu'il était hors ligne",
           "removeProjectHostUnreachable": "Son serveur est injoignable. Supprimez-le maintenant de ce bureau, et Orca le supprimera du serveur à la reconnexion.",

@@ -162,11 +162,15 @@ function orderedRootEntries(rows: readonly Repo[], projectGroups: readonly Proje
   return entries.sort((left, right) => compareRootProjectEntries(left, right, repoOrder))
 }
 
-export function rootInsertionRank(
+export function planRootInsertion(
   rows: readonly Repo[],
   groups: readonly ProjectGroup[],
-  anchor: { repoId: string; after: boolean }
-): number | null {
+  anchor: { repoId: string; after: boolean },
+  draggedId: string
+): {
+  rank: number
+  rebalance?: { visibleKeys: string[]; draggedKey: string; dropIndex: number }
+} | null {
   const entries = orderedRootEntries(rows, groups)
   const index = entries.findIndex(
     (entry) => entry.kind === 'repo' && entry.repo.id === anchor.repoId
@@ -183,13 +187,24 @@ export function rootInsertionRank(
     : !Number.isFinite(upper)
       ? lower + 1
       : lower / 2 + upper / 2
-  // Independent catalogs may tie. Keep the requested side of the anchor even
-  // when no representable rank exists between it and its neighbour.
   if (Number.isFinite(rank) && rank > lower && rank < upper) {
-    return rank
+    return { rank }
   }
-  const fallback = anchor.after ? lower + 1 : upper - 1
-  return Number.isFinite(fallback) ? fallback : null
+  // No rank fits. Once ungrouped, use the regular root reorder to spread
+  // the tied run. Keep the anchor as the only neighbour so it is resolved live.
+  const draggedKey = `repo:${draggedId}`
+  const anchorKey = `repo:${anchor.repoId}`
+  if (draggedKey === anchorKey || !Number.isFinite(lower)) {
+    return null
+  }
+  return {
+    rank: lower,
+    rebalance: {
+      draggedKey,
+      visibleKeys: anchor.after ? [draggedKey, anchorKey] : [anchorKey, draggedKey],
+      dropIndex: anchor.after ? 2 : 0
+    }
+  }
 }
 
 export function getRootProjectOrderForSidebarDrop(args: {

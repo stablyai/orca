@@ -1,5 +1,8 @@
 import { sidebarRepos } from '../../../../../../shared/project/groups/project-group-membership-overrides'
-import { enqueueRootProjectOrderForSidebarDrop } from './root-project-order-commit'
+import {
+  enqueueRootProjectOrderForSidebarDrop,
+  type RootProjectDrop
+} from './root-project-order-commit'
 import { ProjectOrderPreview } from './sidebar-project-order'
 import { useCallback, useContext, useEffect, useMemo } from 'react'
 import type React from 'react'
@@ -37,6 +40,14 @@ import {
 } from './root-project-header-drop'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+function saveRootOrder(drop: RootProjectDrop, onCommit: () => void) {
+  return enqueueRootProjectOrderForSidebarDrop({
+    getState: useAppStore.getState,
+    ...drop,
+    onCommit
+  })
+}
+
 const readLiveGroups = () => getAppStoreState().projectGroups
 const readLiveRepos = (): readonly Repo[] => sidebarRepos(getAppStoreState())
 
@@ -188,12 +199,16 @@ export function useWorktreeSidebarHeaderDrag(args: {
     [sidebarProjectGroupHeaderIdsByBucket]
   )
   const commitProjectGroupOrder = useCallback(
-    (project: Repo, projectGroupId: string | null, order: number) => {
-      preview({ kind: 'repo', project, groupId: projectGroupId, order }, () =>
-        appStoreActions.moveProjectToGroup(project, projectGroupId, order)
-      )
+    (project: Repo, projectGroupId: string | null, order: number, rebalance?: RootProjectDrop) => {
+      preview({ kind: 'repo', project, groupId: projectGroupId, order, rebalance }, async () => {
+        const moved = await appStoreActions.moveProjectToGroup(project, projectGroupId, order)
+        if (!moved || !rebalance) {
+          return moved
+        }
+        return saveRootOrder(rebalance, onScrollIntent)
+      })
     },
-    [preview]
+    [preview, onScrollIntent]
   )
   const commitProjectGroupHeaderOrder = useCallback(
     (orderedIds: readonly string[], draggedId: string) => {
@@ -220,13 +235,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const commitRootProjectOrder = useCallback(
     (visibleKeys: readonly string[], draggedKey: string, dropIndex: number) => {
       const drop = { visibleKeys, draggedKey, dropIndex }
-      preview({ kind: 'root', drop }, () =>
-        enqueueRootProjectOrderForSidebarDrop({
-          getState: useAppStore.getState,
-          ...drop,
-          onCommit: onScrollIntent
-        })
-      )
+      preview({ kind: 'root', drop }, () => saveRootOrder(drop, onScrollIntent))
     },
     [onScrollIntent, preview]
   )
