@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { PI_CWD_BUCKET_LAYOUT } from '../ai-vault/scope/session-cwd-bucket-layouts'
 import { SESSION_FILE_ID_LAYOUTS } from '../native-chat/transcript-discovery/session-file-id-layouts'
 import { openDirectory } from '../../shared/open-directory'
@@ -11,7 +11,7 @@ async function canonicalPath(path: string): Promise<string> {
 
 function relativeBucket(root: string, cwd: string, prefix: string): string | null {
   const path = relative(root, cwd)
-  if (path.startsWith('..') || isAbsolute(path)) {
+  if (path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) {
     return null
   }
   const encoded = path.replace(/[/\\:]/g, '-')
