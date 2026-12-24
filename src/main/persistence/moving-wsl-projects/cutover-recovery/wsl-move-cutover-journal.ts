@@ -60,6 +60,11 @@ export function scanWslMoveCutovers(userDataPath: string): readonly Readonly<Wsl
   return journals.list(userDataPath)
 }
 
+/** The moves that still read while another can't; only to keep protecting them, never to decide. */
+export function readableWslMoveCutovers(userDataPath: string): readonly Readonly<WslMoveCutover>[] {
+  return journals.listReadable(userDataPath)
+}
+
 /** Recompute the manifest digest to reject scope edits. */
 function parseVerifiedWslMoveCutover(value: unknown): WslMoveCutover {
   const cutover = parseWslMoveCutover(value)

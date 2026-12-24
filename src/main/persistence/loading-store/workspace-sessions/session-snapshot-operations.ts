@@ -29,7 +29,10 @@ import {
 import { storePartitionSession } from './teammate-tab-list-stamp'
 import { withRequiredWorkspaceSessionMaps } from './workspace-session-required-maps'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
-import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
+import {
+  keepWslMoveFrozenSessionsForStore,
+  keepWslMoveFrozenSessionsForWindowSave
+} from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import {
   membershipRewritesFor,
@@ -133,7 +136,7 @@ export class SessionSnapshotOperations {
     }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       const { state } = this[sessionSnapshotOperationsContext].runtime
-      next = keepWslMoveFrozenSessionsForStore(next, state.workspaceSession)
+      next = keepWslMoveFrozenSessionsForWindowSave(next, state.workspaceSession, state.repos)
     }
     const topologyChanged =
       Object.hasOwn(patch, 'tabsByWorktree') ||

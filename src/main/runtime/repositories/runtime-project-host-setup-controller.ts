@@ -30,11 +30,11 @@ import {
   countRepoWorkspacesWithMetadata,
   describeProjectRemovalRefusal
 } from '../workspaces/removal/project-removal-impact'
+import { assertWslMoveReposWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   assertWslMoveHostSetupIdWritable,
-  assertWslMoveHostSetupWritable,
-  assertWslMoveReposWritable
-} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+  assertWslMoveHostSetupWritable
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-host-setup-guard'
 import { runtimeVisibleProjectHostSetups } from '../workspaces/catalog/runtime-visible-catalog'
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'

@@ -2,19 +2,27 @@
 import { resolve } from 'node:path'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  isPassiveWorkspaceUpdate,
+  type WslMoveProjectUpdate
+} from './wsl-move-passive-workspace-update'
 import { mayBeInWsl } from './wsl-move-unread-journal-folders'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import { onWslMoveJournalChange } from '../cutover-recovery/wsl-move-cutover-journal'
-import { onWslDriveUncConversionJournalChange } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
-import { resolveWslMoveFence, type WslMoveFenceState } from './wsl-move-fence'
-import { comparableWslPath, isAtOrUnder } from '../manifest-scope/wsl-move-comparable-path'
 import {
-  findProjectHostSetup,
-  type ProjectHostSetupTarget
-} from '../../../../shared/project/host-setup/project-host-setup-target'
+  onWslMoveJournalChange,
+  readableWslMoveCutovers
+} from '../cutover-recovery/wsl-move-cutover-journal'
+import { knownWslMovedProject } from '../desktop-state/wsl-moved-chat-record-memory'
+import { onWslDriveUncConversionJournalChange } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
+import {
+  resolveWslMoveFence,
+  wslMoveFenceFromCutovers,
+  type WslMoveFenceState
+} from './wsl-move-fence'
+import { comparableWslPath, isAtOrUnder } from '../manifest-scope/wsl-move-comparable-path'
 
 export type WslMoveProjectRef = { repoId: string } | { folderWorkspaceId: string }
 
@@ -32,7 +40,7 @@ export class WslMoveProjectFencedError extends Error {
 }
 
 /** Project paths are needed only when journal state is unreadable. */
-type ProjectStore = {
+export type WslMoveProjectStore = {
   getRepo: (repoId: string) => { path: string } | undefined
   // RuntimeStore exposes only the list.
   getFolderWorkspace?: (folderWorkspaceId: string) => { folderPath: string } | undefined
@@ -40,7 +48,10 @@ type ProjectStore = {
 }
 
 /** Fail closed on unreadable journals: fence WSL projects without hiding source rows. */
-type FenceView = { readable: true; state: WslMoveFenceState } | { readable: false }
+type FenceView =
+  | { readable: true; state: WslMoveFenceState }
+  /** `partial`: only the moves that still read. It proves nothing about any other project. */
+  | { readable: false; partial: WslMoveFenceState }
 
 let loaded: { userDataKey: string; view: FenceView } | null = null
 let fenceVersion = 0
@@ -87,10 +98,13 @@ function readFence(userDataPath: string): FenceView {
     return { readable: true, state: resolveWslMoveFence(userDataPath) }
   } catch (error) {
     console.warn(
-      '[wsl-move] Journal unreadable; keeping WSL projects read-only, sessions unfrozen:',
+      '[wsl-move] Journal unreadable; keeping WSL projects read-only and moved sessions frozen:',
       error
     )
-    return { readable: false }
+    return {
+      readable: false,
+      partial: wslMoveFenceFromCutovers(readableWslMoveCutovers(userDataPath))
+    }
   }
 }
 
@@ -110,7 +124,7 @@ function inScope(scope: WslMoveFenceState['fenced'], ref: WslMoveProjectRef): bo
     : scope.folderWorkspaceIds.has(ref.folderWorkspaceId)
 }
 
-function projectPath(store: ProjectStore, ref: WslMoveProjectRef): string | undefined {
+function projectPath(store: WslMoveProjectStore, ref: WslMoveProjectRef): string | undefined {
   if ('repoId' in ref) {
     return store.getRepo(ref.repoId)?.path
   }
@@ -123,7 +137,7 @@ function projectPath(store: ProjectStore, ref: WslMoveProjectRef): string | unde
 
 /** Block moving/moved projects; unreadable journals require path evidence or conservatively block. */
 export function isWslMoveProjectBlocked(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   ref: WslMoveProjectRef | null
 ): boolean {
   return matchesFence(store, ref, true)
@@ -131,14 +145,14 @@ export function isWslMoveProjectBlocked(
 
 /** Already-owned projects are hidden rather than mid-move fenced. */
 export function isWslMoveProjectFenced(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   ref: WslMoveProjectRef | null
 ): boolean {
   return matchesFence(store, ref, false)
 }
 
 function matchesFence(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   ref: WslMoveProjectRef | null,
   includeHidden: boolean
 ): boolean {
@@ -153,29 +167,12 @@ function matchesFence(
 }
 
 export function assertWslMoveProjectWritable(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   ref: WslMoveProjectRef | null
 ): void {
   if (isWslMoveProjectBlocked(store, ref)) {
     throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
-}
-
-// Background bookkeeping can defer quietly; user edits must refuse.
-const PASSIVE_WORKSPACE_UPDATE_KEYS: ReadonlySet<string> = new Set(['isUnread', 'lastActivityAt'])
-
-export type WslMoveProjectUpdate = Readonly<Record<string, unknown>> & {
-  readonly isUnread?: boolean
-  readonly lastActivityAt?: number
-}
-
-// Activity stamps and read clears are passive; an unread raise must refuse, never vanish.
-export function isPassiveWorkspaceUpdate(updates: WslMoveProjectUpdate): boolean {
-  const keys = Object.keys(updates)
-  if (keys.length === 0 || !keys.every((key) => PASSIVE_WORKSPACE_UPDATE_KEYS.has(key))) {
-    return false
-  }
-  return updates.isUnread !== true && ('lastActivityAt' in updates || updates.isUnread === false)
 }
 
 /** Only local projects move; same-ID remote projects are independent. */
@@ -184,7 +181,7 @@ export function isWslMoveSourceHost(hostId: string | null | undefined): boolean 
 }
 
 export function assertWslMoveRepoWritable(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   repo: { id: string; connectionId?: string | null; executionHostId?: string | null }
 ): void {
   if (isWslMoveSourceHost(getRepoExecutionHostId(repo))) {
@@ -194,7 +191,7 @@ export function assertWslMoveRepoWritable(
 
 /** Freeze shared projects only mid-move; already-owned repos must not freeze project settings forever. */
 export function assertWslMoveReposWritable(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   repoIds: readonly string[]
 ): void {
   if (repoIds.some((repoId) => isWslMoveProjectFenced(store, { repoId }))) {
@@ -202,46 +199,9 @@ export function assertWslMoveReposWritable(
   }
 }
 
-type HostSetupStore = ProjectStore & {
-  getProjects?: () => readonly { id: string; sourceRepoIds: readonly string[] }[]
-  getProjectHostSetups?: () => readonly {
-    id: string
-    projectId: string
-    hostId: string
-    repoId: string
-  }[]
-}
-
-/** Local host setups wait for moves of their project checkouts. */
-export function assertWslMoveHostSetupWritable(
-  store: HostSetupStore | undefined,
-  setup: { projectId: string; hostId: string; repoId?: string }
-): void {
-  if (!isWslMoveSourceHost(setup.hostId)) {
-    return
-  }
-  // A setup's own repo stays blocked after migration; shared project repos block only mid-move.
-  if (setup.repoId) {
-    assertWslMoveProjectWritable(store, { repoId: setup.repoId })
-  }
-  const project = store?.getProjects?.().find((entry) => entry.id === setup.projectId)
-  assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
-}
-
-/** Unknown setups defer to the store's not-found handling. */
-export function assertWslMoveHostSetupIdWritable(
-  store: HostSetupStore | undefined,
-  target: ProjectHostSetupTarget
-): void {
-  const setup = findProjectHostSetup(store?.getProjectHostSetups?.() ?? [], target)
-  if (setup) {
-    assertWslMoveHostSetupWritable(store, setup)
-  }
-}
-
 /** Drop passive updates quietly; refuse user edits to blocked projects. */
 export function shouldDropWslMoveProjectUpdate(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   ref: WslMoveProjectRef | null,
   updates: WslMoveProjectUpdate
 ): boolean {
@@ -255,7 +215,7 @@ export function shouldDropWslMoveProjectUpdate(
 }
 
 export function isWslMoveWorkspaceBlocked(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   workspaceId: string | null | undefined
 ): boolean {
   return !!workspaceId && isWslMoveProjectBlocked(store, wslMoveProjectRefForWorkspace(workspaceId))
@@ -282,25 +242,42 @@ export function isWslMoveCwdFenced(cwd: string): boolean {
 
 export function isWslMoveProjectSessionFrozen(ref: WslMoveProjectRef | null): boolean {
   const fence = loaded?.view
-  return !!ref && !!fence?.readable && inScope(fence.state.sessionFrozen, ref)
+  if (!ref || !fence) {
+    return false
+  }
+  return fence.readable
+    ? inScope(fence.state.sessionFrozen, ref)
+    : inScope(fence.partial.sessionFrozen, ref) || knownWslMovedProject(ref) !== undefined
+}
+
+/** With the journal unreadable: a project a move that still reads, or the record, says a host owns. */
+export function isWslMoveWorkspaceStillKnownMoved(workspaceId: string): boolean {
+  const fence = loaded?.view
+  const ref = wslMoveProjectRefForWorkspace(workspaceId)
+  return (
+    !!ref &&
+    !!fence &&
+    !fence.readable &&
+    (inScope(fence.partial.hidden, ref) || knownWslMovedProject(ref) !== undefined)
+  )
 }
 
 export function isWslMoveWorkspaceSessionFrozen(workspaceId: string): boolean {
   return isWslMoveProjectSessionFrozen(wslMoveProjectRefForWorkspace(workspaceId))
 }
 
-/** Unreadable journals must not silently discard session writes; their visible edit fence already blocks moves. */
+/** True while the journal is unreadable: a write may then keep rows it did not name. */
 export function hasWslMoveFrozenSessions(): boolean {
   const fence = loaded?.view
   if (!fence?.readable) {
-    return false
+    return fence !== undefined
   }
   const { sessionFrozen } = fence.state
   return sessionFrozen.repoIds.size > 0 || sessionFrozen.folderWorkspaceIds.size > 0
 }
 
 export function assertWslMoveWorkspaceWritable(
-  store: ProjectStore | undefined,
+  store: WslMoveProjectStore | undefined,
   workspaceId: string | null | undefined
 ): void {
   const ref = workspaceId ? wslMoveProjectRefForWorkspace(workspaceId) : null

@@ -14,7 +14,7 @@ import {
 } from '../../../pty/scrollback/terminal-scrollback-snapshot-async-migration'
 import { preserveRuntimeAuthoredWorkspaceSessionFields } from '../../runtime-authored-workspace-session-fields'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
-import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
+import { keepWslMoveFrozenSessionsForWindowSave } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import { registerPersistedPaneKeyAlias } from '../../restoring-sessions/pane-alias-normalization'
 import {
   normalizeWorkspaceSessionPaneIdentities,
@@ -58,7 +58,7 @@ export function setLocalWorkspaceSession(
     pruned ||= kept !== next
     return kept
   }
-  session = keepWslMoveFrozenSessionsForStore(session, prior)
+  session = keepWslMoveFrozenSessionsForWindowSave(session, prior, context.runtime.state.repos)
   // Quit staging bypasses caller guards; preserve runtime fields at the shared write boundary.
   session = dropClosedTerminalTabs(
     preserveRuntimeAuthoredWorkspaceSessionFields(session, prior),
