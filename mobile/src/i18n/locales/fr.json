@@ -4082,7 +4082,9 @@
       "moreKeys": "Plus de touches et d’actions",
       "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Afficher le clavier",
-      "pasteFromClipboard": "Coller depuis le presse-papiers"
+      "pasteFromClipboard": "Coller depuis le presse-papiers",
+      "keysMode": "Touches",
+      "messageMode": "Message"
     },
     "activeContent": {
       "creatingTab": "Création…",
@@ -4205,8 +4207,12 @@
     },
     "commandDock": {
       "liveInputHint": "Le texte saisi est envoyé directement au terminal actif.",
-      "typeIntoTerminal": "Saisir dans le terminal",
-      "liveInputLabel": "Saisie en direct dans le terminal"
+      "liveInputLabel": "Saisie en direct dans le terminal",
+      "sendCommand": "Envoyer la commande",
+      "messageAgentPlaceholder": "Message à {{agent}}",
+      "theAgent": "l'agent",
+      "writeCommandPlaceholder": "Écrivez une commande, puis envoyez-la",
+      "typeIntoTerminal": "Saisir dans le terminal"
     },
     "contentRow": {
       "dismissCreationWarning": "Ignorer l'avertissement de création de l'espace de travail",

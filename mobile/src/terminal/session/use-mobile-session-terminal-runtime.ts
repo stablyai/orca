@@ -122,6 +122,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     []
   )
   const {
+    blockLiveInputForMessageSend,
     clearPendingLiveInputCommit,
     flushPendingLiveInputBeforeExternalSend,
     getLiveInputInteractionGeneration,
@@ -154,7 +155,8 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const { focusLiveInput, handleTerminalTap, resetLiveInputFocus } = useTerminalLiveInputFocus({
     activeHandleRef,
     canSend,
-    inputRef: liveInputRef,
+    // A terminal tap opens the keyboard on the field its mode types into.
+    inputRef: scope.terminalMessageMode ? scope.messageInputRef : liveInputRef,
     lifecycleIdentity: client,
     lifecycleKey: JSON.stringify([hostId, worktreeId, connState]),
     reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
@@ -222,6 +224,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     terminalFrameRef,
     activeSessionTab,
     clearPendingLiveInputCommit,
+    blockLiveInputForMessageSend,
     flushPendingLiveInputBeforeExternalSend,
     handleLiveInputAccessoryBytes,
     handleLiveInputChange,

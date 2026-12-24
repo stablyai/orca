@@ -44,6 +44,7 @@ type TerminalLiveInputCommitOptions<TTabType extends string> = {
 }
 
 type TerminalLiveInputCommitHandlers = {
+  readonly blockLiveInputForMessageSend: (handle: string) => () => void
   readonly clearPendingLiveInputCommit: () => void
   readonly flushPendingLiveInputBeforeExternalSend: (handle: string) => Promise<boolean>
   readonly getLiveInputInteractionGeneration: () => number
@@ -95,6 +96,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   }, [])
   const {
     applyLiveInputMirror,
+    blockLiveInputForMessageSend,
     clearPendingLiveInputCommit,
     endLiveInputSessionThenSend,
     flushPendingLiveInputText,
@@ -310,6 +312,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   }, [activeHandle, endFieldSessionThenSend])
 
   return {
+    blockLiveInputForMessageSend,
     clearPendingLiveInputCommit,
     flushPendingLiveInputBeforeExternalSend,
     getLiveInputInteractionGeneration,

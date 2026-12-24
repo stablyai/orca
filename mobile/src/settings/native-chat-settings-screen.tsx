@@ -2,6 +2,9 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { ComposerUsageDisplayPicker } from '../composer-usage/ComposerUsageDisplayPicker'
+import { ComposerUsagePositionPicker } from '../composer-usage/ComposerUsagePositionPicker'
+import { ComposerUsageWindowPicker } from '../composer-usage/ComposerUsageWindowPicker'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
@@ -112,6 +115,18 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('settings.nativeChatSettingsScreen.composerUsageHeading', 'COMPOSER USAGE')}
+          footer={t(
+            'settings.nativeChatSettingsScreen.composerUsageDescription',
+            'Chat and agent terminal composers show your agent plan as used or left. Tap the meter for every window, reset times and pace.'
+          )}
+        >
+          <ComposerUsageWindowPicker inSettings />
+          <ComposerUsageDisplayPicker inSettings />
+          <ComposerUsagePositionPicker inSettings />
         </SettingsSection>
 
         {stored ? (

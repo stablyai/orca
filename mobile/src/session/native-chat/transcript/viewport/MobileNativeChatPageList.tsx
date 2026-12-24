@@ -1,4 +1,5 @@
-import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
+import type { MobileNativeChatPageListProps } from './mobile-native-chat-page-list-props'
+import { isScroller, type Scroller } from './use-mobile-native-chat-scroll-touch'
 import { useMobileNativeChatPageItemJump } from './use-mobile-native-chat-page-item-jump'
 import {
   Fragment,
@@ -8,28 +9,21 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactElement,
-  type Ref
+  type ReactElement
 } from 'react'
-import type {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  StyleProp,
-  ViewStyle,
-  ScrollViewInstance
-} from 'react-native'
+import type { NativeScrollEvent, NativeSyntheticEvent, ScrollViewInstance } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
-import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
+import {
+  MobileNativeChatPageBottomSpacer,
+  MobileNativeChatPageScroll
+} from './MobileNativeChatPageScroll'
 import {
   mobileNativeChatRowBoxProps,
   type MobileNativeChatScrollNode
 } from './mobile-native-chat-reading-place'
 import * as chatWindow from './mobile-native-chat-windowing'
-import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
-import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
+import { useMobileNativeChatPreviousAlign } from '../use-mobile-native-chat-previous-align'
 import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
-import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import {
   savedMobileNativeChatDrawn,
   useMobileNativeChatPlaceKeeper,
@@ -48,42 +42,12 @@ import { useMobileNativeChatSendPin } from './use-mobile-native-chat-send-pin'
 import { useMobileNativeChatPageListHandle } from './use-mobile-native-chat-page-list-handle'
 
 type Row = { item: NativeChatMessage; index: number }
-type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
-// RN 0.88 types these handles as native tags; on web they are the DOM nodes this list observes.
-const isScroller = (node: unknown): node is Scroller =>
-  typeof node === 'object' && node !== null && 'addEventListener' in node
 // Freeze renderItem too: grouping/turn context changes a row even if its message is unchanged.
 type Held = MobileNativeChatHeldSnap<
   (row: Row) => ReactElement,
   chatWindow.ResolveRowDisclosure,
   ReactElement | null
 >
-
-type Props = {
-  itemJump?: MobileNativeChatItemJump
-  roots?: MobileNativeChatScrollRoots
-  ref: Ref<MobileNativeChatListHandle>
-  isFollowing: () => boolean
-  onEndDistance: (fromEnd: number, byReader: boolean) => void
-  /** The reader is back where they left `scope`, away from its tail. */
-  onPlaceRestored: (scope: string) => void
-  rows: readonly NativeChatMessage[]
-  rowKeys: Pick<MobileNativeChatRowKeys, 'scope' | 'keyOf' | 'current' | 'placement'>
-  renderItem: (row: Row) => ReactElement
-  runs?: ReadonlyMap<number, readonly NativeChatMessage[]>
-  resolveRow?: chatWindow.ResolveRowDisclosure
-  // Regrouping changes layout, so preserve the reading place through the update.
-  layoutKey: string
-  contentContainerStyle: StyleProp<ViewStyle>
-  header: ReactElement | null
-  footer: ReactElement | null
-  emptyStateView: ReactElement | null
-  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
-  onNearTop?: () => void
-  /** The turn a send pinned is still running. */
-  pinnedTurn?: () => boolean
-  onSendPinned?: () => void
-}
 
 // End anchoring preserves position when history prepends; restore after below-reader changes only at rest or on regroup.
 export function MobileNativeChatPageList({
@@ -107,7 +71,7 @@ export function MobileNativeChatPageList({
   onNearTop,
   pinnedTurn,
   onSendPinned
-}: Props): ReactElement {
+}: MobileNativeChatPageListProps): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
   const scroller = useCallback((): Scroller | null => {
@@ -235,6 +199,19 @@ export function MobileNativeChatPageList({
     [isFollowing, redraw, resting, rowBox, stepGate]
   )
 
+  const align = useMobileNativeChatPreviousAlign({
+    scroller,
+    write,
+    notePlace,
+    keepPlace,
+    latest,
+    revealUndrawn: (index) => {
+      const { keys: rows, last: curLast, rowKeys: scoped } = latest.current
+      setDrawn(chatWindow.drawnStateFor(scoped.scope, rows, index, Math.max(curLast, index + 1)))
+    }
+  })
+
+  const { cancelAlign, hasPreviousMessage, revealPreviousMessage } = align
   useLayoutEffect(() => {
     onSettledRef.current = (s: Scroller) => {
       if (sendPin.dropRoom(s)) {
@@ -251,6 +228,9 @@ export function MobileNativeChatPageList({
     scroller,
     write,
     sendPin,
+    cancelAlign,
+    hasPreviousMessage,
+    revealPreviousMessage,
     scope,
     setDrawn,
     touching,
@@ -261,10 +241,10 @@ export function MobileNativeChatPageList({
   useMobileNativeChatPageItemJump({
     itemJump,
     scroller,
-    forgetPlace,
+    forgetPlace: () => (cancelAlign(), forgetPlace()),
     first,
-    keepDrawn: (at) => setDrawn(chatWindow.drawnStateFor(rowKeys.scope, keys, at, last)),
-    write
+    write,
+    keepDrawn: (at) => setDrawn(chatWindow.drawnStateFor(rowKeys.scope, keys, at, last))
   })
 
   const heldRenderItem = held?.renderItem
@@ -307,7 +287,7 @@ export function MobileNativeChatPageList({
       return
     }
     // Chromium keeps a touch scroll's offset from the top, so rows drawn or cut above would carry the reader with them; a write hands the scroll the end-anchored offset.
-    if (keys[first] !== drawnBounds.current.h) {
+    if (!align.aligning.current && keys[first] !== drawnBounds.current.h) {
       drawnBounds.current.h = keys[first]
       if (!resting() && !scrollWritesStopMomentum()) {
         const top = s.scrollTop
@@ -319,8 +299,12 @@ export function MobileNativeChatPageList({
     const tailMounted = bottomSpacerHeight < drawnBounds.current.s
     drawnBounds.current.s = bottomSpacerHeight
     // A send pin easing its row owns the scroll until it lands.
-    const freshTail = !sendPin.layout(s) && keepPlace(s, tailMounted && !scrollWritesStopMomentum())
+    const freshTail =
+      !align.aligning.current &&
+      !sendPin.layout(s) &&
+      keepPlace(s, tailMounted && !scrollWritesStopMomentum())
     drawAndFetch(s, freshTail, true)
+    align.finishPendingAlign(s)
   })
 
   // Content and viewport resizes (e.g. the composer growing) bypass commits; restore nested scroll boxes first.
@@ -334,7 +318,10 @@ export function MobileNativeChatPageList({
       scroll.current?.getInnerViewNode(),
       roots,
       (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
-      () => drawAndFetch(s, !sendPin.layout(s) && keepPlace(s))
+      () => {
+        drawAndFetch(s, !align.aligning.current && !sendPin.layout(s) && keepPlace(s))
+        align.finishPendingAlign(s)
+      }
     )
   }, [scroller, roots, keepPlace, drawAndFetch, redraw, sendPin])
 
@@ -345,8 +332,10 @@ export function MobileNativeChatPageList({
       if (!s) {
         return
       }
-      const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
       // RN Web repeats the last scroll event 100 ms after scrolling stops; keep our write so that repeat is ours too.
+      const byReader =
+        !align.aligning.current &&
+        (own.current === null || Math.abs(s.scrollTop - own.current) >= 1)
       if (byReader) {
         own.current = null
         readerScrolledAt.current = Date.now()
@@ -397,13 +386,9 @@ export function MobileNativeChatPageList({
 
   return (
     <MobileNativeChatPageScroll
-      ref={scroll}
-      contentContainerStyle={contentContainerStyle}
-      // Let link/file taps land while the composer keyboard is up
-      // instead of being swallowed by the dismiss gesture.
+      {...{ ref: scroll, contentContainerStyle, onScroll: scrolled, scrollEventThrottle: 16 }}
+      // Let link/file taps land while the composer keyboard is up instead of being swallowed by dismiss.
       keyboardShouldPersistTaps="handled"
-      onScroll={scrolled}
-      scrollEventThrottle={16}
     >
       <MobileNativeChatGrowthHoldContext.Provider value={growth}>
         {header}
@@ -416,11 +401,7 @@ export function MobileNativeChatPageList({
           </div>
         )}
         {rows.length > 0 && bottomSpacerHeight > 0 && (
-          <div
-            aria-hidden="true"
-            data-chat-bottom-spacer=""
-            style={{ height: bottomSpacerHeight }}
-          />
+          <MobileNativeChatPageBottomSpacer height={bottomSpacerHeight} />
         )}
         {activeFooter}
       </MobileNativeChatGrowthHoldContext.Provider>

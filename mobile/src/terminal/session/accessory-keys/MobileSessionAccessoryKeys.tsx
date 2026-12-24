@@ -29,6 +29,7 @@ import type { AgentSmartKey } from '../../../../../src/shared/terminal/input/age
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { resolveMobileTerminalTabSmartKeys } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
+import { TerminalInputModeButton } from './TerminalInputModeButton'
 import { MobileSessionLatchKeys } from './MobileSessionLatchKeys'
 import {
   isAccessibilityClick,
@@ -244,6 +245,7 @@ export function MobileSessionAccessoryKeys({
       style={[styles.keyRow, variant === 'sheet' && styles.sheetKeyRow]}
       {...touch.rowTouchHandlers}
     >
+      <TerminalInputModeButton controller={controller} />
       {/* Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106). */}
       <ScrollView
         ref={scrollRef}

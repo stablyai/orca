@@ -1,4 +1,4 @@
-import { TERMINAL_SETTINGS_STORAGE_KEYS } from '../../page-storage/page-storage-keys'
+import { LIVE_PAGE_STORAGE_KEYS } from '../../page-storage/page-storage-keys'
 import type {
   BridgeColorScheme,
   BridgeGrants,
@@ -83,9 +83,9 @@ export function refreshShellSettings(
 ): Pick<BridgeShellSession, 'storage' | 'storageOversize'> {
   const storage = { ...held.storage }
   const storageOversize = held.storageOversize.filter(
-    (key) => !TERMINAL_SETTINGS_STORAGE_KEYS.some((item) => item === key)
+    (key) => !LIVE_PAGE_STORAGE_KEYS.some((item) => item === key)
   )
-  for (const key of TERMINAL_SETTINGS_STORAGE_KEYS) {
+  for (const key of LIVE_PAGE_STORAGE_KEYS) {
     // The write and refresh travel on opposite queues. Older shells send no write ID.
     const write = pending.get(key)
     const keep = write && message.storageWriteId !== undefined && write.id > message.storageWriteId

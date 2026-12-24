@@ -4055,7 +4055,9 @@
       "latchLocked": "已鎖定",
       "latchWithState": "{{key}}，{{state}}",
       "showKeyboard": "顯示鍵盤",
-      "pasteFromClipboard": "從剪貼簿貼上"
+      "pasteFromClipboard": "從剪貼簿貼上",
+      "keysMode": "按鍵",
+      "messageMode": "訊息"
     },
     "activeContent": {
       "creatingTab": "建立中…",
@@ -4160,8 +4162,12 @@
     },
     "commandDock": {
       "liveInputHint": "輸入的文字會直接傳送至目前使用中的終端機",
-      "typeIntoTerminal": "在終端機中輸入",
-      "liveInputLabel": "終端機即時輸入"
+      "liveInputLabel": "終端機即時輸入",
+      "sendCommand": "傳送命令",
+      "messageAgentPlaceholder": "傳送訊息給 {{agent}}",
+      "theAgent": "代理程式",
+      "writeCommandPlaceholder": "輸入指令後傳送",
+      "typeIntoTerminal": "在終端機中輸入"
     },
     "contentRow": {
       "dismissCreationWarning": "關閉工作區建立警告",

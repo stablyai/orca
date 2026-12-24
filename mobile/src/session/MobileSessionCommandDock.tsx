@@ -14,6 +14,8 @@ import Animated, {
   withTiming
 } from 'react-native-reanimated'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { TerminalMessageField } from '../terminal/session/input-controls/TerminalMessageField'
+import { TerminalInputModeButton } from '../terminal/session/accessory-keys/TerminalInputModeButton'
 import { TextField } from '../components/composer-input/TextField'
 import { MobileTerminalLiveInputStatus } from '../terminal/session/input-controls/MobileTerminalLiveInputStatus'
 import {
@@ -41,7 +43,7 @@ import { usePhoneDockExpansion } from '../terminal/session/accessory-keys/use-ph
 // Native iOS reports the lift as the keyboard starts its 250 ms move; Android and the page (even on an iPhone) report it once it has landed.
 const IOS_KEYBOARD_MOTION_MS = 250
 
-// The key row above one live field in the chat composer's pill: every letter typed goes straight to the terminal, shell or agent.
+// The key row above the input: Keys types straight into the terminal, Message writes a line and sends it.
 export function MobileSessionCommandDock({
   controller,
   terminalHeight,
@@ -69,6 +71,7 @@ export function MobileSessionCommandDock({
   const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value }] }), [lift])
   // The field's ✕, which the held mic may be released over.
   const dictationCancelRef = useRef<HostInstance>(null)
+  const messageDictationCancelRef = useRef<HostInstance>(null)
   // The mic and attach buttons keep the field focused, like the key row: a closing keyboard ends a held mic.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // The installed app on a phone-class window gets the fixed bar (its sessions run as the page in
@@ -81,11 +84,11 @@ export function MobileSessionCommandDock({
   const dockShown = sessionCommandDockShown(controller)
   const phoneDock = phoneBar && !rail.keysInRail
   useLayoutEffect(() => {
-    liveInputHiddenRef.current = dockShown && phoneDock
+    liveInputHiddenRef.current = dockShown && phoneDock && !controller.terminalMessageMode
     return () => {
       liveInputHiddenRef.current = false
     }
-  }, [dockShown, liveInputHiddenRef, phoneDock])
+  }, [controller.terminalMessageMode, dockShown, liveInputHiddenRef, phoneDock])
   const expansion = usePhoneDockExpansion({
     controller,
     enabled: phoneDock,
@@ -109,8 +112,20 @@ export function MobileSessionCommandDock({
     handleDictationPressOut,
     isAttaching,
     isAttachmentBusy,
-    attachImage
+    attachImage,
+    terminalMessageMode,
+    liveInputRef,
+    messageInputRef,
+    messageDictationText
   } = controller
+  useLayoutEffect(() => {
+    // Switching to a terminal in the other mode moves the keyboard to the field that is shown.
+    const hidden = terminalMessageMode ? liveInputRef : messageInputRef
+    if (hidden?.current?.isFocused()) {
+      const visible = terminalMessageMode ? messageInputRef : liveInputRef
+      visible?.current?.focus()
+    }
+  }, [liveInputRef, messageInputRef, terminalMessageMode])
   if (!dockShown) {
     return null
   }
@@ -128,14 +143,14 @@ export function MobileSessionCommandDock({
       isAttaching={isAttaching}
     />
   )
-  const mic = (buttonStyle: StyleProp<ViewStyle>) => (
+  const mic = (buttonStyle: StyleProp<ViewStyle>, cancelRef = dictationCancelRef) => (
     <MobileTerminalInputActions
       canSend={canSend}
       dictation={dictation}
       dictationMode={dictationMode}
       dictationEnabled={dictationEnabled}
       buttonStyle={buttonStyle}
-      dictationCancelRef={dictationCancelRef}
+      dictationCancelRef={cancelRef}
       disabledButtonStyle={inputStyles.disabled}
       onDictationToggle={handleDictationToggle}
       onDictationPressIn={handleDictationPressIn}
@@ -143,11 +158,37 @@ export function MobileSessionCommandDock({
       onDictationCancel={cancelDictation}
     />
   )
+  const leading = (
+    <>
+      <MobileTerminalLeadingButton
+        canSend={canSend && !isAttachmentBusy}
+        isAttaching={isAttaching}
+        keyboardUp={keyboardLift > 0}
+        dictating={dictating}
+        buttonStyle={inputStyles.controlButton}
+        disabledButtonStyle={inputStyles.disabled}
+        onAttachImage={() => void attachImage('library')}
+        onAttachFile={() => void attachImage('files')}
+        onDismissKeyboard={controller.dismissSoftwareKeyboard}
+      />
+      {phoneBar && !rail.keysInRail ? (
+        <TerminalInputModeButton controller={controller} iconOnly />
+      ) : null}
+    </>
+  )
+  const shown = (visible: boolean) => ({
+    style: visible ? undefined : dockStyles.hiddenField,
+    pointerEvents: visible ? ('auto' as const) : ('none' as const),
+    'aria-hidden': !visible,
+    accessibilityElementsHidden: !visible,
+    importantForAccessibility: visible ? ('auto' as const) : ('no-hide-descendants' as const)
+  })
   const liveField = (
     <LiveInputField
       controller={controller}
+      hidden={Boolean(terminalMessageMode)}
       onFocus={expansion.cancelAwait}
-      trailing={phoneDock ? null : liveStatus}
+      trailing={phoneDock || terminalMessageMode ? null : liveStatus}
     />
   )
   return (
@@ -183,6 +224,7 @@ export function MobileSessionCommandDock({
               ? {
                   trailing: (
                     <View ref={keepsKeyboard} style={dockStyles.toolbarTrailing}>
+                      <TerminalInputModeButton controller={controller} iconOnly />
                       {mic(inputStyles.ghostButton)}
                       <MobileTerminalKeyboardToggle
                         canSend={canSend}
@@ -203,28 +245,47 @@ export function MobileSessionCommandDock({
           }
         />
       )}
-      {phoneDock ? (
-        // The field still takes every keystroke and IME composition; the toolbar replaces its face.
-        <View style={dockStyles.hiddenLiveField} pointerEvents="none">
-          {liveField}
-        </View>
-      ) : (
-        <View ref={keepsKeyboard} style={dockStyles.inputBar}>
-          <MobileTerminalLeadingButton
-            canSend={canSend && !isAttachmentBusy}
-            isAttaching={isAttaching}
-            keyboardUp={keyboardLift > 0}
-            dictating={dictating}
-            buttonStyle={inputStyles.controlButton}
-            disabledButtonStyle={inputStyles.disabled}
-            onAttachImage={() => void attachImage('library')}
-            onAttachFile={() => void attachImage('files')}
-            onDismissKeyboard={controller.dismissSoftwareKeyboard}
+      <View ref={keepsKeyboard}>
+        {phoneDock ? (
+          // The field still takes every keystroke and IME composition; the toolbar replaces its face.
+          <View
+            style={dockStyles.hiddenLiveField}
+            pointerEvents="none"
+            accessibilityElementsHidden={Boolean(terminalMessageMode)}
+            importantForAccessibility={terminalMessageMode ? 'no-hide-descendants' : 'auto'}
+          >
+            {liveField}
+          </View>
+        ) : (
+          <View {...shown(!terminalMessageMode)}>
+            <View style={dockStyles.inputBar}>
+              {terminalMessageMode ? null : leading}
+              {liveField}
+              {terminalMessageMode ? null : mic(inputStyles.controlButton)}
+            </View>
+          </View>
+        )}
+        <View {...shown(Boolean(terminalMessageMode))}>
+          <TerminalMessageField
+            controller={controller}
+            actions={
+              terminalMessageMode ? mic(inputStyles.controlButton, messageDictationCancelRef) : null
+            }
+            leading={terminalMessageMode ? leading : null}
+            status={
+              terminalMessageMode ? (
+                <MobileTerminalLiveInputStatus
+                  dictation={dictation}
+                  cancelRef={messageDictationCancelRef}
+                  dictationMode={dictationMode}
+                  heard={messageDictationText}
+                  isAttaching={isAttaching}
+                />
+              ) : null
+            }
           />
-          {liveField}
-          {mic(inputStyles.controlButton)}
         </View>
-      )}
+      </View>
     </Animated.View>
   )
 }
@@ -232,10 +293,12 @@ export function MobileSessionCommandDock({
 // Only this field reads the typed text, so a keystroke re-renders it and not the dock or session.
 function LiveInputField({
   controller,
+  hidden,
   onFocus,
   trailing
 }: {
   controller: MobileSessionController
+  hidden: boolean
   onFocus: () => void
   trailing: ReactNode
 }) {
@@ -287,6 +350,7 @@ function LiveInputField({
       returnKeyType="default"
       blurOnSubmit={false}
       editable={canSend}
+      tabIndex={hidden ? -1 : 0}
       importantForAutofill="no"
     />
   )

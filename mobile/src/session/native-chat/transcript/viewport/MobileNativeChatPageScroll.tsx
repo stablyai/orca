@@ -43,3 +43,7 @@ const pageScrollSheet = themedStyleSheet((colors) => {
     content: { flexGrow: 1, flexShrink: 0 }
   }
 })
+
+export function MobileNativeChatPageBottomSpacer({ height }: { height: number }) {
+  return <div aria-hidden="true" data-chat-bottom-spacer="" style={{ height }} />
+}

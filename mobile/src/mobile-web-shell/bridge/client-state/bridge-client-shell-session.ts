@@ -1,4 +1,4 @@
-import { TERMINAL_SETTINGS_STORAGE_KEYS } from '../../page-storage/page-storage-keys'
+import { LIVE_PAGE_STORAGE_KEYS } from '../../page-storage/page-storage-keys'
 import type { BridgeClientNotifications } from './bridge-client-notifications'
 import {
   readShellSession,
@@ -85,8 +85,9 @@ export type BridgeShellSessionListeners = Pick<
 /** Picked rather than spread: the session's `accept` and `close` are the client's alone. */
 export function shellSessionListeners(
   session: BridgeClientShellSession
-): BridgeShellSessionListeners {
+): BridgeShellSessionListeners & { getShellSession: BridgeClientShellSession['current'] } {
   return {
+    getShellSession: session.current,
     onReady: session.onReady,
     onRouteUpdate: session.onRouteUpdate,
     onStorageUpdate: session.onStorageUpdate,
@@ -121,7 +122,7 @@ export function createBridgeClientShellSession(args: {
   return {
     current: () => session,
     writeStorage: (key, value, post) => {
-      if (!TERMINAL_SETTINGS_STORAGE_KEYS.some((setting) => setting === key)) {
+      if (!LIVE_PAGE_STORAGE_KEYS.some((setting) => setting === key)) {
         return post(key, value)
       }
       const id = ++writeId

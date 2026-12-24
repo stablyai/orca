@@ -246,7 +246,7 @@ function PickersBody(
   const sheetVisible = homeView || contextView || v.agentView || activeDescriptor !== undefined
 
   return (
-    <View style={styles.pillSlot}>
+    <View style={[styles.pillSlot, !permissionIcon && styles.labelledPillSlot]}>
       <ModelPill
         primary={primary}
         warning={permissionColor !== undefined}

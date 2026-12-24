@@ -53,6 +53,33 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     marginHorizontal: spacing.md,
     marginBottom: spacing.sm
   },
+  composer: {
+    marginHorizontal: spacing.md,
+    marginVertical: spacing.sm
+  },
+  composerStatus: {
+    flex: 1,
+    alignSelf: 'stretch'
+  },
+  // Kept mounted under the shown field so a mode switch can hand the keyboard over.
+  hiddenField: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    opacity: 0
+  },
+  modeKey: {
+    ...key,
+    paddingHorizontal: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.composerBorder,
+    backgroundColor: colors.composerSurface
+  },
+  modeKeyText: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600'
+  },
   // The phone toolbar's mic and keyboard, pinned at the pill's end.
   toolbarTrailing: {
     flexDirection: 'row',

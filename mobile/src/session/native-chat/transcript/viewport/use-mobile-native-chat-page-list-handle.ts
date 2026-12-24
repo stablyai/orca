@@ -23,6 +23,9 @@ export function useMobileNativeChatPageListHandle<
     scroller: () => S | null
     write: (s: S, to: number) => void
     sendPin: MobileNativeChatSendPin<S>
+    cancelAlign: () => void
+    hasPreviousMessage: NonNullable<MobileNativeChatListHandle['hasPreviousMessage']>
+    revealPreviousMessage: NonNullable<MobileNativeChatListHandle['revealPreviousMessage']>
     scope: () => string
     setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
     touching: RefObject<boolean>
@@ -30,9 +33,22 @@ export function useMobileNativeChatPageListHandle<
     unhold: () => void
   }
 ): void {
-  const { scroller, write, sendPin, scope, setDrawn, touching, isFollowing, unhold } = args
+  const {
+    scroller,
+    write,
+    sendPin,
+    cancelAlign,
+    hasPreviousMessage,
+    revealPreviousMessage,
+    scope,
+    setDrawn,
+    touching,
+    isFollowing,
+    unhold
+  } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
+      cancelAlign()
       sendPin.interrupt()
       setDrawn((was) => resetDrawnToTail(was, scope()))
       const s = scroller()
@@ -48,14 +64,35 @@ export function useMobileNativeChatPageListHandle<
     return {
       scrollToEnd: () => toEnd(false),
       easeToEnd: () => toEnd(true),
-      expectSentRow: () => sendPin.expect(),
+      expectSentRow: () => {
+        cancelAlign()
+        sendPin.expect()
+      },
       forgetSentRow: () => sendPin.forget(),
+      hasPreviousMessage,
+      revealPreviousMessage: (keys, animated) => {
+        sendPin.interrupt()
+        revealPreviousMessage(keys, animated)
+      },
       scrollToOffset: ({ offset }) => {
+        cancelAlign()
         const s = scroller()
         if (s) {
           write(s, offset - (s.scrollHeight - s.clientHeight))
         }
       }
     }
-  }, [isFollowing, scope, scroller, sendPin, setDrawn, touching, unhold, write])
+  }, [
+    cancelAlign,
+    hasPreviousMessage,
+    isFollowing,
+    revealPreviousMessage,
+    scope,
+    scroller,
+    sendPin,
+    setDrawn,
+    touching,
+    unhold,
+    write
+  ])
 }

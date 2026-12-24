@@ -332,12 +332,12 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       notifications.notifyPageLocation(href)
     },
     claimBack: back.claim,
+    pressBack: () => back.dispatch() || notifications.notifyNavigateBack(),
     claimConnectorReturns: connectorReturnClaims.set,
     publishChatDismissZone: dismissZone.set,
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,
-    getShellSession: shellSession.current,
     nativeRequestRoom: () => bridgePendingRequestCap(true) - requests.size,
     clearRouteParam: (param, value) => posted(routeParamClearFrame(param, value))
   }

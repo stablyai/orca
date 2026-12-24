@@ -4247,6 +4247,8 @@
       "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Показать клавиатуру",
       "pasteFromClipboard": "Вставить из буфера обмена",
+      "keysMode": "Клавиши",
+      "messageMode": "Сообщение",
       "control": "Control",
       "alt": "Alt",
       "shift": "Shift",
@@ -4392,8 +4394,12 @@
     },
     "commandDock": {
       "liveInputHint": "Вводимый текст отправляется прямо в активный терминал",
-      "typeIntoTerminal": "Ввод в терминал",
-      "liveInputLabel": "Прямой ввод в терминал"
+      "liveInputLabel": "Прямой ввод в терминал",
+      "sendCommand": "Отправить команду",
+      "messageAgentPlaceholder": "Сообщение для {{agent}}",
+      "theAgent": "агента",
+      "writeCommandPlaceholder": "Напишите команду и отправьте её",
+      "typeIntoTerminal": "Ввод в терминал"
     },
     "contentRow": {
       "dismissCreationWarning": "Закрыть предупреждение о создании рабочего пространства",

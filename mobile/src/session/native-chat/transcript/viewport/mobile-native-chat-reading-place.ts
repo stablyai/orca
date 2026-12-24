@@ -155,6 +155,39 @@ export function mobileNativeChatRowAbove(
   return nearestRow(rows, below - 1, -1)?.id
 }
 
+// Tops of the requested rows relative to the viewport. Missing keys are not drawn.
+export function mobileNativeChatRowViewportTops(
+  scroller: MobileNativeChatScrollNode,
+  keys: readonly string[]
+): Map<string, number> {
+  const wanted = new Set(keys),
+    found = new Map<string, number>(),
+    box = wanted.size > 0 ? scroller.querySelector(`[${ROWS}]`) : null
+  if (!box) {
+    return found
+  }
+  const viewTop = scroller.getBoundingClientRect().top
+  const take = (node: Tagged): void => {
+    const id = rowIdOf(node)
+    if (id !== undefined && wanted.has(id) && !found.has(id)) {
+      found.set(id, node.getBoundingClientRect().top - viewTop)
+    }
+  }
+  drawnRows(scroller).forEach(take)
+  if (found.size < wanted.size) {
+    const scanNested = (node: Tagged): void => {
+      if (rowIdOf(node) === undefined && typeof node.querySelectorAll === 'function') {
+        Array.from(node.querySelectorAll('[data-testid]')).forEach(take)
+      }
+    }
+    Array.from(box.children).forEach(scanNested)
+    for (let n = box.nextElementSibling; n; n = n.nextElementSibling) {
+      scanNested(n)
+    }
+  }
+  return found
+}
+
 export function mobileNativeChatRowBelow(
   scroller: MobileNativeChatScrollNode,
   distance: number,
