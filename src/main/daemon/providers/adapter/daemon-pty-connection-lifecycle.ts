@@ -31,6 +31,8 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
   private colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
   // Empty until told otherwise: a daemon that outlived its app must not keep pins for clients this app never saw.
   private launcherColorQueryThemes: PtyOwnerLauncherThemes = {}
+  // A push made while disconnected is dropped, and an ordinary reconnect keeps event routing, so replay per connection.
+  private colorStateConnectionGeneration: number | null = null
 
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
     this.colorQueryReplyColors = colors
@@ -60,6 +62,10 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     this.flushOwedProducerResumes()
     if (isFreshConnection) {
       this.resyncBackgroundedSessions()
+    }
+    const generation = this.client.getAuthenticatedConnectionGeneration()
+    if (generation !== this.colorStateConnectionGeneration) {
+      this.colorStateConnectionGeneration = generation
       // Replacement daemons lack colors; pushes sent while disconnected were dropped.
       this.syncColorQueryReplyColors()
       this.syncLauncherColorQueryThemes()
