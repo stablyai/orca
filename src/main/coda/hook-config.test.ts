@@ -1,14 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeOs from 'node:os'
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
+import * as fsPromises from 'node:fs/promises'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyCodaManagedHooks, parseCodaHooksTable, removeCodaManagedHooks } from './hook-config'
@@ -205,20 +198,19 @@ describe('codaHookService.install (local)', () => {
     expect(readFileSync(configPath, 'utf-8')).toBe('')
   })
 
-  it(
-    'propagates a non-ENOENT read failure instead of treating it as an absent file',
-    { skip: process.platform === 'win32' },
-    async () => {
-      const configPath = join(home, '.coda', 'settings.json')
-      writeFileSync(configPath, '{}', { mode: 0o600 })
-      chmodSync(configPath, 0o000)
-      try {
-        await expect(codaHookService.install()).rejects.toThrow()
-      } finally {
-        chmodSync(configPath, 0o600)
-      }
+  it('propagates a non-ENOENT read failure instead of treating it as an absent file', async () => {
+    const configPath = join(home, '.coda', 'settings.json')
+    writeFileSync(configPath, '{}', { mode: 0o600 })
+    const readError = Object.assign(new Error('denied'), { code: 'EACCES' })
+    const readFileSpy = vi.spyOn(fsPromises, 'readFile').mockRejectedValueOnce(readError)
+    try {
+      const status = await codaHookService.install()
+      expect(status.state).toBe('error')
+      expect(readFileSync(configPath, 'utf-8')).toBe('{}')
+    } finally {
+      readFileSpy.mockRestore()
     }
-  )
+  })
 })
 
 function handlerCommand(handler: unknown): string {

@@ -149,12 +149,19 @@ export function subscribeCodaNativeChatTranscript(
       const freshAreSuffix =
         firstFreshIndex === -1 ||
         tail.messages.slice(firstFreshIndex).every((message) => appendedIds.has(message.id))
-      if (missing.length > 0 && !(droppedAreOldest && freshAreSuffix)) {
-        // Mid-window deletion or reshuffle: republish the whole window.
+      // A slide drops the oldest rows only when fresh rows push them out; a drop with no
+      // fresh rows is a deletion (or a shrink) and must republish.
+      const isSlide = droppedAreOldest && freshAreSuffix && appended.length > 0
+      if (missing.length > 0 && !isSlide) {
+        // Mid-window deletion, shrink, or reshuffle: republish the whole window.
         emitSafely(
           () => args.onReplace?.(tail.messages, tail.hasMore, tail.beforeOffset),
           'replace'
         )
+        // The replaced window is the new baseline: stale ids must not turn the next
+        // append into another replace.
+        publishedFingerprints.clear()
+        publishedIdOrder.length = 0
       } else if (appended.length > 0) {
         // New rows (including a slid window): in-place rewrites ride along as updates.
         if (rewritten.length > 0) {
@@ -168,6 +175,8 @@ export function subscribeCodaNativeChatTranscript(
           () => args.onReplace?.(tail.messages, tail.hasMore, tail.beforeOffset),
           'replace'
         )
+        publishedFingerprints.clear()
+        publishedIdOrder.length = 0
       }
       rememberPublished(tail.messages)
       lastFingerprint = fingerprint
