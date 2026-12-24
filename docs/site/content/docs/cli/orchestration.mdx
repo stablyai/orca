@@ -12,7 +12,7 @@ Use it when you need ownership, completion tracking, or a DAG. To send another a
 <Callout title="Experimental">
   Enable orchestration under Settings → Experimental before using these commands. The experimental
   Orchestration panel and its switch are temporarily unavailable. The CLI talks to the running Orca
-  runtime, so `orca status --json` should succeed first.
+  runtime, so `orca status --json` should succeed first. Local `orchestration eval` can run offline.
 </Callout>
 
 <Callout title="Legacy commands retired">
@@ -175,6 +175,64 @@ orca orchestration ask \
 ```
 
 `ask` records the question and returns at once with `pending: true`. Add `--wait` (or `--resume <message_id>`) to block until the answer instead; with `--json`, read it with `jq -r .result.answer`.
+
+## Replay a local evaluation
+
+`orca orchestration eval` compares captured outputs with a case suite. It reads local files, runs no
+candidate code and writes only to stdout and stderr. It never settles a Task or releases dependencies.
+Run it on the machine holding the files. Remote selectors and shells that forward a working directory
+through `ORCA_CLI_CWD` are refused.
+The separate `orca browser eval` command (alias `orca eval`) runs JavaScript in a browser page.
+
+Save the checks in `cases.json`. Use a new `suiteId` when the checks change.
+
+```json
+{
+  "version": 1,
+  "suiteId": "rollout-v1",
+  "cases": [
+    { "id": "edge", "input": { "bucket": 1, "percent": 1 }, "expected": false, "heldOut": true }
+  ]
+}
+```
+
+Save one Dispatch's measurements in `before.json`. The IDs and `workerOutcome` are supplied by the
+caller. Use `succeeded` or `failed` from `worker_done`, or `null` if there was no report.
+
+```json
+{
+  "version": 1,
+  "suiteId": "rollout-v1",
+  "runId": "run_demo",
+  "taskId": "task_demo",
+  "dispatchId": "ctx_before",
+  "workerOutcome": "succeeded",
+  "observations": [{ "id": "edge", "input": { "bucket": 1, "percent": 1 }, "actual": true }]
+}
+```
+
+The example fails despite the worker finishing. To compare, save a second capture as `after.json`
+with `dispatchId` set to `ctx_after` and `actual` set to `false`.
+
+```bash
+orca orchestration eval --suite cases.json --observations before.json --full
+orca orchestration eval --suite cases.json --observations after.json --baseline before.json --full --json
+```
+
+To replay one attempt from a JSON array of captures, specify **all three** IDs. Each capture needs a
+distinct Dispatch ID. Orca checks each identity and scores only the matching capture. The same flags
+also check a single capture. IDs and measurements come from your files, so verify their provenance
+before drawing conclusions. The report can contain sensitive values and errors even without `--full`.
+
+```bash
+orca orchestration eval --suite cases.json --observations attempts.json --run run_demo --task-id task_demo --dispatch-id ctx_after
+```
+
+- The baseline must be a single capture from a different Dispatch. Use `--allow-cross-task` to explicitly compare across Tasks or Runs. If the array includes the baseline Dispatch, its identity, worker outcome and scored observations must agree with the baseline file.
+- Both captures are scored against the same suite by case ID and matching input. Duplicate IDs, unknown cases and changed inputs are rejected. `gained` and `lost` count cases moving into and out of passing.
+- Use a flat object with up to 64 fields for `input`. IDs and field names can contain letters, digits and `_.:-` up to 128 characters. The input key `__proto__` is reserved. Input values, `expected` and `actual` support booleans, safe integer literals and strings up to 4,096 characters. Equality includes the type. Supply `error` instead of `actual` for a measurement failure. Omitted observations and `actual: null` count as missing.
+- All cases count toward the total. Optional `heldOut: true` also contributes to a separate subtotal. Keep these cases out of the worker's prompt yourself. Use unique JSON property names and escape any literal replacement character as `\uFFFD`. Files are limited to 1 MiB and arrays to 1,000 entries.
+- Exit 0 means every case passed. Exit 2 means at least one mismatch (`failed`) or only gaps and errors remain (`incomplete`). Exit 1 indicates an input or invocation error. Use `--full` for inputs and `--json` for a structured report. Keep the source files to replay it.
 
 ## Decision gates
 

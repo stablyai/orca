@@ -1,4 +1,5 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
 import {
@@ -54,6 +55,35 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Show one lightweight orchestration Run',
     usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
+  },
+  {
+    path: ['orchestration', 'eval'],
+    summary: 'Replay recorded Dispatch observations against a local case suite',
+    usage:
+      'orca orchestration eval --suite <file> --observations <file> [--run <id> --task-id <id> --dispatch-id <id>] [--baseline <file> [--allow-cross-task]] [--json]',
+    allowedFlags: [
+      ...LOCAL_COMMAND_FLAGS,
+      'suite',
+      'observations',
+      'baseline',
+      'run',
+      'task-id',
+      'dispatch-id',
+      'allow-cross-task'
+    ],
+    booleanFlags: ['allow-cross-task'],
+    notes: [
+      'Read local JSON files only. No commands run and no Tasks, Dispatches or dependencies change.',
+      'Each case compares actual to expected by exact value and type. Missing observations and errors stay in the denominator.',
+      'Pass all three IDs to select one capture from an array or check a single capture. A baseline is one other Dispatch of the same Task by default.',
+      'Use --full for case inputs. Exit 0 means every case passed, 2 means failed or incomplete, 1 means invalid input.',
+      'Use the same suiteId and inputs for both captures. workerOutcome records worker_done independently of acceptance.',
+      'Suite example {"version":1,"suiteId":"demo","cases":[{"id":"a","input":{"x":0},"expected":false}]}',
+      'Observations example {"version":1,"suiteId":"demo","runId":"run_demo","taskId":"task_demo","dispatchId":"ctx_demo","workerOutcome":"succeeded","observations":[{"id":"a","input":{"x":0},"actual":true}]}'
+    ],
+    examples: [
+      'orca orchestration eval --suite cases.json --observations after.json --baseline before.json --full'
+    ]
   },
   ORCHESTRATION_SEND_COMMAND_SPEC,
   {

@@ -189,6 +189,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   "  orchestration run-current Show this coordinator's bound Run",
   '  orchestration run-list    List lightweight orchestration Runs',
   '  orchestration run-show    Show one lightweight orchestration Run',
+  '  orchestration eval        Replay and compare local Dispatch observations',
   '  orchestration send        Ask, hand off or escalate to another agent (wakes it)',
   '  orchestration check       Check the bound Run mailbox',
   '  orchestration ask         Ask the coordinator a question',
