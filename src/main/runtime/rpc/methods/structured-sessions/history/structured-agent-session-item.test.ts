@@ -160,9 +160,15 @@ it("names the account the chat is pinned to now, only to this computer's window"
   const pinned = 'result.pinnedAccountId'
   expect(await read(line, DESKTOP_RPC_CALLER)).not.toHaveProperty(pinned)
   // The bot moved to another account after this turn failed.
-  installClaudeAccountPins((workspaceId) => (workspaceId === 'bot-home' ? 'acct-b' : null))
+  installClaudeAccountPins({ bot: (workspaceId) => (workspaceId === 'bot-home' ? 'acct-b' : null) })
   expect(await read(line, DESKTOP_RPC_CALLER)).toMatchObject({
     result: { launchedAccountId: 'acct-a', pinnedAccountId: 'acct-b' }
   })
   expect(JSON.stringify(await read(line, LOCAL_CLI_RPC_CALLER))).not.toContain('acct-b')
+  // A chat started with `--account`, as a pinned bot's worker is bound.
+  installClaudeAccountPins({
+    bot: () => null,
+    launch: (sessionId) => (sessionId === SESSION ? 'acct-a' : null)
+  })
+  expect(await read(line, DESKTOP_RPC_CALLER)).toHaveProperty(pinned, 'acct-a')
 })
