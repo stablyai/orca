@@ -88,7 +88,7 @@ export async function inspectRebaseStop(
   statusHead: string | null,
   emptyObservation: string | null,
   emptyStop: RebaseStopReading | null,
-  refreshStatus: () => Promise<void>,
+  refreshStatus: (isCurrent: () => boolean) => Promise<void>,
   isCurrent: () => boolean
 ) {
   try {
@@ -134,7 +134,7 @@ export async function inspectRebaseStop(
         result.stop.head !== statusHead
       ) {
         // Publishing the mismatched stop would immediately trigger another inspection.
-        await refreshStatus()
+        await refreshStatus(isCurrent)
         if (
           isCurrent() &&
           useAppStore.getState().gitStatusHeadByWorktree[context.worktreeId] === statusHead

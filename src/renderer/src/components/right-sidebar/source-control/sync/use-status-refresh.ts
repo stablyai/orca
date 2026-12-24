@@ -25,7 +25,7 @@ import { refreshGitStatusForWorktree } from './git-status-refresh'
 
 export type SourceControlStatusRefresh = {
   refreshActiveGitStatus: (signal?: AbortSignal) => Promise<void>
-  refreshActiveGitStatusAfterMutation: () => Promise<void>
+  refreshActiveGitStatusAfterMutation: (isCurrent?: () => boolean) => Promise<void>
   refreshGitStatusAfterPullRequestGeneration: (
     context: PullRequestGenerationContext
   ) => Promise<void>
@@ -63,13 +63,22 @@ export function useSourceControlStatusRefresh({
     })
   )
   const refreshActiveGitStatus = useCallback(
-    async (signal?: AbortSignal): Promise<void> => {
+    async (signal?: AbortSignal, isCurrent?: () => boolean): Promise<void> => {
       if (!activeWorktreeId || !worktreePath || isFolder || !activeRepoTarget) {
         return
       }
       // Why the captured host: a mutation callback can outlive a switch to a same-path twin.
       const copy = resolveWorktreeGitCopyNow(activeWorktreeId, activeCopyHostId)
       if (!copy) {
+        return
+      }
+      // An inspection can outlive the selection of this host's copy of a shared worktree id.
+      const shouldApply = isCurrent
+        ? () =>
+            isCurrent() &&
+            worktreeGitCopyHostId(useAppStore.getState(), activeWorktreeId) === activeCopyHostId
+        : undefined
+      if (shouldApply && !shouldApply()) {
         return
       }
       await refreshGitStatusForWorktree({
@@ -80,18 +89,25 @@ export function useSourceControlStatusRefresh({
         connectionId: copy.connectionId,
         pushTarget: activePushTarget,
         deps: useAppStore.getState(),
-        request: { admissionTier: 'interactive', ...(signal ? { signal } : {}) }
+        request: {
+          admissionTier: 'interactive',
+          ...(signal ? { signal } : {}),
+          ...(shouldApply ? { shouldApply } : {})
+        }
       })
     },
     [activeCopyHostId, activeRepoTarget, activeWorktreeId, activePushTarget, isFolder, worktreePath]
   )
-  const refreshActiveGitStatusAfterMutation = useCallback(async (): Promise<void> => {
-    try {
-      await refreshActiveGitStatus()
-    } catch (error) {
-      console.warn('[SourceControl] post-mutation git status refresh failed', error)
-    }
-  }, [refreshActiveGitStatus])
+  const refreshActiveGitStatusAfterMutation = useCallback(
+    async (isCurrent?: () => boolean): Promise<void> => {
+      try {
+        await refreshActiveGitStatus(undefined, isCurrent)
+      } catch (error) {
+        console.warn('[SourceControl] post-mutation git status refresh failed', error)
+      }
+    },
+    [refreshActiveGitStatus]
+  )
 
   // Offer huge-folder ignores once per desktop worktree; the probe/write is local and managed repos can lack connectionId.
   useEffect(() => {

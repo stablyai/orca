@@ -231,7 +231,8 @@ it('bounds a mismatched inspection until Retry even if the refresh callback chan
   git.continueRebase.mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
   const refresh = vi.fn(async () => {})
   const { result, rerender } = renderInspection(id, refresh)
-  const replacement = vi.fn(async () => {})
+  const pendingRefresh = deferred<void>()
+  const replacement = vi.fn(() => pendingRefresh.promise)
   rerender({ worktreeId: id, statusHead: 'S1', refresh: replacement })
   await act(async () => first.resolve(inspected('S2')))
   expect(refresh).toHaveBeenCalledTimes(1)
@@ -241,10 +242,15 @@ it('bounds a mismatched inspection until Retry even if the refresh callback chan
 
   act(() => result.current.handleRetryRebaseInspect())
   expect(git.continueRebase).toHaveBeenCalledTimes(2)
+  await act(async () => retry.resolve(inspected('S2')))
+  expect(replacement).toHaveBeenCalledTimes(1)
+  expect(result.current.state).toBe('unknown')
+
+  const original = result.current.operationStore
   git.continueRebase.mockResolvedValueOnce(inspected('S1'))
   rerender({ worktreeId: 'wt-other', statusHead: 'S1', refresh: replacement })
-  await act(async () => retry.resolve(inspected('S2')))
-  expect(replacement).not.toHaveBeenCalled()
+  await act(async () => pendingRefresh.resolve())
+  expect(original.getState().rebaseStopInspectFailure).toBeNull()
   expect(result.current.state).toBe('ready')
 })
 
