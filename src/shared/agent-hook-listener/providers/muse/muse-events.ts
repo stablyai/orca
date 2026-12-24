@@ -12,6 +12,7 @@ import {
   foldAgentLeadStatus
 } from '../../../agent-status/lifecycle/agent-lead-status-fold'
 import { createMuseSessionLogState, readMusePendingUserInput } from './muse-session-log'
+import { readMuseStartingEffort, settleMuseEffortChange } from './muse-live-effort'
 import type { HookListenerState } from '../../listener-state'
 import type { MusePaneState } from './muse-pane-state'
 import {
@@ -115,6 +116,10 @@ export function normalizeMuseEvent(
   if (sessionId && pane.log?.sessionId !== sessionId) {
     pane.log = createMuseSessionLogState(sessionId)
   }
+  if (eventName === 'SessionStart' && pane.log) {
+    pane.log.effort = {}
+    void readMuseStartingEffort(pane.log.effort, readString(hookPayload, 'model'))
+  }
 
   const toolName = readString(hookPayload, 'tool_name')
   let toolEventName = eventName
@@ -130,11 +135,6 @@ export function normalizeMuseEvent(
     case 'PreToolUse':
       // Keep pendingApproval: the transcript poll replays this body while the approval is visible.
       stateName = isAskUserQuestionTool(toolName) ? 'waiting' : 'working'
-      break
-    case 'PreLLMCall':
-      // Observation-only: publishes the effort carried in provider options without changing the turn.
-      stateName = 'working'
-      pane.pendingApproval = undefined
       break
     case 'PermissionRequest':
       pane.pendingApproval = { toolName, toolInput: hookPayload.tool_input }
@@ -163,6 +163,7 @@ export function normalizeMuseEvent(
   if (stateName === 'working' && pane.log) {
     // Muse emits no request_user_input hook; only the session log proves its wait.
     const pendingInput = readMusePendingUserInput(pane.log, readString(hookPayload, 'turn_id'))
+    void settleMuseEffortChange(pane.log.effort, readString(hookPayload, 'model'))
     if (pendingInput) {
       stateName = 'waiting'
       toolEventName = 'PreToolUse'

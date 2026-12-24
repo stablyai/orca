@@ -4,6 +4,7 @@ import type {
   ClientHostedBrowserRow,
   ClientHostedBrowserRowsEvent
 } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** Host UI placeholders for pages rendered on paired clients own no page. Keep derived module state outside persisted tab/browser stores or restart/runtime projection would resurrect them as host-local tabs. */
 
@@ -20,15 +21,8 @@ const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const rowsByWorktreeId = new Map<string, readonly ClientHostedBrowserRow[]>()
 let selection: ClientHostedBrowserRowSelection | null = null
 
-const snapshotListeners = new Set<() => void>()
+const snapshotListeners = createListenerSet()
 let version = 0
-
-function subscribe(listener: () => void): () => void {
-  snapshotListeners.add(listener)
-  return () => {
-    snapshotListeners.delete(listener)
-  }
-}
 
 function getSnapshot(): number {
   return version
@@ -44,9 +38,7 @@ function getNoActiveRowServerSnapshot(): string | null {
 
 function notifyChange(): void {
   version += 1
-  for (const listener of snapshotListeners) {
-    listener()
-  }
+  snapshotListeners.notify()
 }
 
 function dropSelectionForMissingRow(): void {
@@ -87,7 +79,11 @@ export function getClientHostedBrowserRows(worktreeId: string): readonly ClientH
 }
 
 export function useClientHostedBrowserRows(worktreeId: string): readonly ClientHostedBrowserRow[] {
-  const storeVersion = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  const storeVersion = useSyncExternalStore(
+    snapshotListeners.subscribe,
+    getSnapshot,
+    getServerSnapshot
+  )
   return recomputeOn([storeVersion], () => getClientHostedBrowserRows(worktreeId))
 }
 
@@ -110,7 +106,11 @@ export function getClientHostedBrowserRowSelection(): ClientHostedBrowserRowSele
 }
 
 export function useClientHostedBrowserRowSelection(): ClientHostedBrowserRowSelection | null {
-  const storeVersion = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  const storeVersion = useSyncExternalStore(
+    snapshotListeners.subscribe,
+    getSnapshot,
+    getServerSnapshot
+  )
   return recomputeOn([storeVersion], () => selection)
 }
 
@@ -159,5 +159,9 @@ export function useActiveClientHostedBrowserRowId(
       resolveActiveClientHostedBrowserRowId(selection, { worktreeId, groupId, groupActiveTabId }),
     [groupActiveTabId, groupId, worktreeId]
   )
-  return useSyncExternalStore(subscribe, getActiveRowId, getNoActiveRowServerSnapshot)
+  return useSyncExternalStore(
+    snapshotListeners.subscribe,
+    getActiveRowId,
+    getNoActiveRowServerSnapshot
+  )
 }
