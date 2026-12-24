@@ -27,7 +27,10 @@ export type QuiboSessionTab = {
   label: string
   subtitle: string
   active: boolean
+  /** A terminal is open in it. */
   live: boolean
+  /** An agent runs in one of its terminals, not only a shell. */
+  agent: boolean
   /** Its ticket's agent waits for a person, so it is not counted as running. */
   waiting: boolean
   /** Engine ticket slug (`ticket-<n>-<id>`) of the session's workspace, when it runs one. */

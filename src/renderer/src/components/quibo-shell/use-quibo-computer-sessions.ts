@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
@@ -12,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { agentWorkspaceIds } from './quibo-agent-workspaces'
 import type { QuiboAgentWork } from './quibo-agent-owner'
 import type { QuiboSessionTab } from './QuiboAgentsView'
 import {
@@ -82,6 +84,17 @@ export function useQuiboComputerSessions(
   )
   const liveWorkspaceIds = useAppStoreFields(['tabsByWorktree', 'ptyIdsByTabId'], (s) =>
     getWorktreeIdsWithLivePty(s.tabsByWorktree, s.ptyIdsByTabId)
+  )
+  const agentIds = useAppStoreFields(
+    [
+      'tabsByWorktree',
+      'ptyIdsByTabId',
+      'terminalLayoutsByTabId',
+      'agentStatusByPaneKey',
+      'sleepingAgentSessionsByPaneKey',
+      'paneForegroundAgentByPaneKey'
+    ],
+    useShallow(agentWorkspaceIds)
   )
 
   const inScope = useMemo(
@@ -190,6 +203,7 @@ export function useQuiboComputerSessions(
           subtitle: isHomeFolderRepo(project) ? t('quibo.shell.nav.home', 'Home') : project,
           active: id === activeWorktreeId,
           live,
+          agent: live && agentIds.has(id),
           waiting: ticketSlug !== null && waitingSlugs.has(ticketSlug),
           ticketSlug,
           ownFolder,
@@ -205,7 +219,7 @@ export function useQuiboComputerSessions(
           }
         })
       ),
-    [sessions, computers, hostLabel, activeWorktreeId, waitingSlugs, t]
+    [sessions, computers, hostLabel, activeWorktreeId, agentIds, waitingSlugs, t]
   )
 
   const retry = useCallback(() => {

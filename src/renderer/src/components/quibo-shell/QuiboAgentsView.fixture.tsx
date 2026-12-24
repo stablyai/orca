@@ -191,6 +191,7 @@ const tab = (
   subtitle: 'shop',
   active: false,
   live: true,
+  agent: true,
   waiting: false,
   ticketSlug: null,
   ownFolder: false,

@@ -10,7 +10,7 @@ export type QuiboComputerAgents =
   | { state: 'not-listed' }
   | { state: 'unknown' }
 
-type AgentTab = { computerId: string; live: boolean; waiting: boolean }
+type AgentTab = { computerId: string; agent: boolean; waiting: boolean }
 
 /** The organisation's agents on each computer: the engine's by computer name, or its open sessions. */
 export function agentsByComputer(
@@ -36,7 +36,7 @@ export function agentsByComputer(
         if (!org || computer.connection !== 'connected') {
           return { state: 'unknown' }
         }
-        const own = tabs.filter(({ computerId, live }) => computerId === computer.id && live)
+        const own = tabs.filter(({ computerId, agent }) => computerId === computer.id && agent)
         const openWaiting = own.filter(({ waiting }) => waiting).length
         const open = own.length - openWaiting
         const machine = rows.find(({ key }) => key === computer.id)?.machine

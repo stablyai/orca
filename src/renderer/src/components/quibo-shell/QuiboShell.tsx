@@ -164,7 +164,7 @@ export function QuiboShell({
     handleSelectSession
   )
   const openApp = useQuiboOpenApp(state, drawer.list.close)
-  const runningSessionsCount = ownTabs.filter((tab) => tab.live && !tab.waiting).length
+  const runningSessionsCount = ownTabs.filter((tab) => tab.agent && !tab.waiting).length
 
   const runningSessionsForHome = useQuiboHomeSessions(
     state,

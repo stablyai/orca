@@ -72,6 +72,7 @@ const session = (id: string, label: string, ticketSlug: string | null): QuiboSes
   subtitle: 'shop',
   active: false,
   live: true,
+  agent: true,
   waiting: false,
   ticketSlug,
   computerId: 'a',

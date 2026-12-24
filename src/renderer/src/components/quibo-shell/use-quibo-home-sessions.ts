@@ -36,7 +36,7 @@ export function useQuiboHomeSessions(
       return [...claimItems.filter((item) => !item.waiting), ...waitingItems]
     }
     const sessionItems = sessionTabs
-      .filter((tab) => (tab.waiting ? waitingItems.length === 0 : tab.live))
+      .filter((tab) => (tab.waiting ? waitingItems.length === 0 : tab.agent))
       .map((tab) => {
         // One row for each session, because the rows are the live count.
         const agents = standing.filter(({ session }) => session.id === tab.id)

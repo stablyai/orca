@@ -8,6 +8,7 @@ const session = (overrides: Partial<QuiboSessionTab> = {}): QuiboSessionTab => (
   subtitle: 'robots',
   active: false,
   live: true,
+  agent: true,
   waiting: false,
   ticketSlug: null,
   ownFolder: true,

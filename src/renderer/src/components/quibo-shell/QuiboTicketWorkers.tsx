@@ -168,7 +168,7 @@ function WorkerList({
 
 /** An open workspace where nothing runs stays reachable but is no agent at work. */
 const isAtWork = ({ claim, cloud, session, waiting }: QuiboTicketWorker): boolean =>
-  waiting || claim !== null || cloud !== null || session?.live === true
+  waiting || claim !== null || cloud !== null || session?.agent === true
 
 function TicketRow({
   group,
