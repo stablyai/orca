@@ -21,7 +21,10 @@ export type JiraCollectionReadOptions = JiraReadOptions & {
   force?: boolean
   filters?: JiraIssueListFilters
 }
-export type JiraSearchOptions = JiraCollectionReadOptions & { signal?: AbortSignal }
+export type JiraSearchOptions = JiraCollectionReadOptions & {
+  signal?: AbortSignal
+  rejectCredentialError?: boolean
+}
 export type JiraPatchOptions = {
   sourceContext?: TaskSourceContext | null
   siteId?: string | null

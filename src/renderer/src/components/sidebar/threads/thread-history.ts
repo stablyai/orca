@@ -42,7 +42,7 @@ export function useThreadHistory(
   const recent = history.profile === profile ? (history.live ?? empty) : empty
   const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
   const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
-  const settledStops = useSettledChatStops(snapshots, migrated.rows, recent, store.structuredTabs)
+  const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const updates = new Map(migrated.updates)

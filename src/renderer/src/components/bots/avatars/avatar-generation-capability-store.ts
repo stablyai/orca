@@ -12,13 +12,14 @@ import type {
   AvatarImageAgent,
   AvatarImageAgentStatus
 } from '../../../../../shared/avatar-generation/avatar-generation-contract'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** null until the first check answers. */
 let agents: readonly AvatarImageAgentStatus[] | null = null
 let checking: Promise<void> | null = null
 /** Runs ended per agent: a check that began before one is older than its outcome. */
 let runsEnded: Partial<Record<AvatarImageAgent, number>> = {}
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function avatarGenerationApi(): AvatarGenerationApi | null {
   // Desktop only: a paired web or phone client has no local agents to run.
@@ -42,9 +43,7 @@ function publish(next: readonly AvatarImageAgentStatus[]): void {
     return
   }
   agents = next
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 /** Asks main again (its probe is cached briefly); the answer reaches every reader. */
@@ -93,13 +92,8 @@ export function readAvatarCapability(): readonly AvatarImageAgentStatus[] | null
   return agents
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useAvatarCapability(): readonly AvatarImageAgentStatus[] | null {
-  return useSyncExternalStore(subscribe, readAvatarCapability)
+  return useSyncExternalStore(listeners.subscribe, readAvatarCapability)
 }
 
 /** For an open picker: asks whether Antigravity is signed in, on each open. No answer in time shows it
