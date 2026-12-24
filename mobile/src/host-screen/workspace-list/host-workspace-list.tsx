@@ -33,6 +33,9 @@ import { useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
 import type { HostScreenController } from '../use-host-screen-controller'
+import { sidebarSessionAction } from '../sidebar-session-action'
+import { useSelectableSidebarSessions } from '../selectable-sidebar-sessions'
+import { useSharedNow } from '../../hooks/use-now'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { swipeable, unsavedRename } from './host-workspace-row-edits'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -61,6 +64,8 @@ export function HostWorkspaceList({
   const rowStyles = useThemedStyles(rowStylesSheet)
   const colors = useMobileColors()
   const colorScheme = useMobileColorScheme()
+  const selectableSessions = useSelectableSidebarSessions()
+  const now = useSharedNow(30_000)
   const {
     actions,
     catalog,
@@ -138,10 +143,15 @@ export function HostWorkspaceList({
       ? { onTouchMove: cancelScrollRetry, onWheel: cancelScrollRetry }
       : { onScrollBeginDrag: cancelScrollRetry }
   const simplePhase = useCombinedFoldPhase(lineagePhaseOf, inactive.phaseOf)
-  const { setActionTarget } = state
+  const { setActionTarget, setSessionAction, pinnedIds } = state
+  const openSessionMenu = useCallback(
+    (item: Worktree, paneKey: string) => {
+      setSessionAction(sidebarSessionAction(item, paneKey, now))
+    },
+    [now, setSessionAction]
+  )
   const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
   const canCreate = connState === 'connected' && !isReadOnly
-  const { pinnedIds } = state
   // The writes change identity with every catalog read; rows keep one callback so a poll that
   // leaves a row alone doesn't re-render it.
   const rowWrites = useRef({ setWorktreeUnread, togglePin })
@@ -209,7 +219,7 @@ export function HostWorkspaceList({
       <FoldRow phase={folds.phaseOf(section, index)} reduced={reduced}>
         <View style={offline && rowStyles.worktreeRowDimmed}>
           {bots.groupRow(item, view, isReadOnly) ??
-            (!view.botFacts && !view.botChatLine && !view.botWorkspace ? (
+            (!selectableSessions && !view.botFacts && !view.botChatLine && !view.botWorkspace ? (
               <FoldRow phase={simplePhase(section, index)} reduced={reduced}>
                 <SimpleWorkspaceRow
                   item={item}
@@ -250,6 +260,8 @@ export function HostWorkspaceList({
                 agentActivityDisplayMode={agentActivityDisplayMode}
                 onPress={openRow}
                 onAgentPress={openRow}
+                selectableSessions={selectableSessions}
+                onSessionLongPress={openSessionMenu}
                 statusLive={statusLive && !view.hostContextHealthLabel}
                 // A bot's home goes through the bot's own delete, not the workspace menu.
                 onLongPress={item.botHome === true || view.botFacts ? undefined : setActionTarget}
@@ -293,8 +305,10 @@ export function HostWorkspaceList({
       groupBy,
       agentActivityDisplayMode,
       openRow,
+      selectableSessions,
       statusLive,
       setActionTarget,
+      openSessionMenu,
       isSearching,
       toggleWorktreeLineage,
       offline,

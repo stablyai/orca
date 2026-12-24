@@ -5,6 +5,7 @@ import type { useRouter } from 'expo-router'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { floatingWorkspaceSessionPath } from '../../session/floating-workspace'
 import { holdSessionLeave } from '../../session/session-leave-guard'
+import { setSelectedSidebarSession } from '../selected-sidebar-session'
 import { savePinnedIds } from '../../storage/preferences'
 import type { useForgetHostClient } from '../../transport/connection/host-client-hooks'
 import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
@@ -224,10 +225,9 @@ export function useHostWorktreeActions(args: {
       await removeHostAndCloseClient(hostId, forgetHostClient, queryClient)
       leaveHostRoute(router)
     } catch (error) {
+      // Page removal is unsupported; do not offer a confirm or retry that cannot work.
       if (isPageHostRemovalUnavailable(error)) {
-        // Page removal is unsupported; do not offer a confirm or retry that cannot work.
-        setActionError(removeHostErrorMessage(true))
-        return
+        return setActionError(removeHostErrorMessage(true))
       }
       // Reopen the confirm after removal failure; ConfirmModal closes on confirm.
       setConfirmRemoveHost(true)
@@ -257,8 +257,7 @@ export function useHostWorktreeActions(args: {
         return
       }
       if (pathname === `/h/${hostId}`) {
-        router.push(target)
-        return
+        return router.push(target)
       }
       router.replace(target)
     },
@@ -282,6 +281,8 @@ export function useHostWorktreeActions(args: {
       const executionHost = routeHost ? `&executionHost=${encodeURIComponent(routeHost)}` : ''
       const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${executionHost}${paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       navigateFromHostList(target, Boolean(paneKey), () => {
+        // A refused leave returns before this callback, so the highlight stays on the open session.
+        setSelectedSidebarSession(paneKey ? { worktreeId: item.worktreeId, paneKey } : null)
         onArrive?.()
         // Record this phone’s visit before navigation; a session opened in another page cannot publish its stored write back here.
         if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {

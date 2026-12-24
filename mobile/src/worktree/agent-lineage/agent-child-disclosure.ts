@@ -53,6 +53,10 @@ export function isDisclosureOpen(key: string): boolean {
   return getDisclosureChoice(key) === true
 }
 
+export function clearDisclosuresForTests(): void {
+  disclosureChoices.clear()
+}
+
 export function toggleDisclosure(key: string): void {
   if (isDisclosureOpen(key)) {
     disclosureChoices.delete(key)

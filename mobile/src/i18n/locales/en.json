@@ -1198,7 +1198,12 @@
       "status": "Status",
       "handOff": "Hand off",
       "handOffToAgent": "To an agent",
-      "handOffToBot": "To a bot"
+      "handOffToBot": "To a bot",
+      "sessions": "Sessions",
+      "openSession": "Open {{name}}",
+      "closeSessionConfirm": "Close \"{{name}}\"?",
+      "closeSessionMissing": "This session is no longer open.",
+      "closeSessionFailed": "This session could not be closed."
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -1286,6 +1291,9 @@
       "showNoBranch": "No branch",
       "saving": "Saving…",
       "stillSaving": "Still saving…",
+      "onThisPhone": "On this phone",
+      "selectSessions": "Select sessions",
+      "selectSessionsDetail": "Taller rows you can tap to open that session.",
       "clearProjectFilter": "Clear project filter"
     },
     "hostBottomBar": {
@@ -2272,6 +2280,9 @@
     },
     "diffReviewScreen": {
       "backToDiff": "Back to diff"
+    },
+    "worktreeAgentRow": {
+      "sessionActions": "Actions for {{name}}"
     },
     "terminalToolbarSettings": {
       "toolbar": "Toolbar",
