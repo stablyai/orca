@@ -28,9 +28,9 @@ const hostReading = (obs: UsageObs, p: MP, k: string, h = hostKey(p, k)) =>
     wslDistro: null
   })
 const isModelB = (b?: string) => b === 'c.fableWeekly' || b === 'c.ordinaryWeekly'
+// Usage readings carry no Opus or Sonnet weekly meter, so nothing here shows room for 'c.ordinaryWeekly'.
 const winFor = (r: ProviderRateLimits, b: string) =>
-  ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b] ??
-  (b === 'c.ordinaryWeekly' ? r.weekly : null)
+  ({ 'c.fableWeekly': r.fableWeekly, 'c.5h': r.session, 'c.7d': r.weekly })[b]
 const bucketRoom = (r: ProviderRateLimits, b?: string) => {
   const ws = [r.session, r.weekly, r.monthly]
   const w = b ? (winFor(r, b) ?? ws.find((x) => `x.w.${x?.windowMinutes}` === b)) : null

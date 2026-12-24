@@ -39,7 +39,7 @@ export const OPENCODE_FIXTURE_EPOCH_MS = 1_740_000_000_000
 /** Strings represent text parts; tool parts mirror OpenCode’s top-level identity and nested run state. */
 export type OpenCodeSqliteFixturePart =
   | string
-  | { type: 'text' | 'reasoning'; text: string }
+  | { type: 'text' | 'reasoning'; text: string; synthetic?: true }
   | {
       type: 'tool'
       tool: string
@@ -167,7 +167,7 @@ function partData(
     return { type: 'text', text: part }
   }
   if (part.type !== 'tool') {
-    return { type: part.type, text: part.text }
+    return part
   }
   const failed = typeof part.error === 'string'
   return {

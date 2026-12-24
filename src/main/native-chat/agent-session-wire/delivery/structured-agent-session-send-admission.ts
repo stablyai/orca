@@ -36,6 +36,8 @@ import {
   resolveAdmittedTargetSelection
 } from '../operations/structured-agent-session-target-selection'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import { callerReadsAgentRefusal } from './structured-agent-session-queued-send-pick'
 import {
   compactionAdmissionBlocked,
   type ConversationCommandAdmissionContext
@@ -61,7 +63,7 @@ export type StructuredSendAdmissionParams = {
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
-}
+} & Pick<StructuredAgentSessionCaller, 'readsAgent'>
 
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
@@ -117,6 +119,10 @@ export async function admitStructuredAgentSessionSend(
       agent: targetSelection.agent
     })
     targetSelection = undefined
+  }
+  const deviceRefusal = callerReadsAgentRefusal(params, { targetSelection })
+  if (deviceRefusal) {
+    return { ok: false as const, refusal: deviceRefusal }
   }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch

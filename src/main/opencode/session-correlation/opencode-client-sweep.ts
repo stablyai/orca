@@ -119,10 +119,6 @@ function argvZeroBase(argv: readonly string[]): string {
   return executableBaseName(argv[0] ?? '')
 }
 
-export function isOpenCodeClientArgv(argv: readonly string[]): boolean {
-  return isOpenCodeClientProcess({ executable: '', argv })
-}
-
 /** Prefer kernel executable names: reconstructed argv[0] may truncate paths containing spaces. */
 export function isOpenCodeClientProcess(row: {
   executable: string
