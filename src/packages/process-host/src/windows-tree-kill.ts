@@ -25,7 +25,7 @@ type Killer = Pick<ChildProcess, 'pid' | 'kill'> &
   }
 type TaskkillLauncher = (rootPid: number, root: ChildProcess) => Killer
 
-const launchSystemTaskkill: TaskkillLauncher = (rootPid) =>
+export const launchSystemTaskkill: TaskkillLauncher = (rootPid) =>
   nodeSpawn(windowsSystem32Binary('taskkill.exe'), ['/pid', String(rootPid), '/t', '/f'], {
     stdio: 'ignore',
     windowsHide: true,

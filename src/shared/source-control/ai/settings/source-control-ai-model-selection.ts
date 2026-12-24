@@ -112,11 +112,15 @@ export function getDiscoveredModels(
   )
 }
 
-/** Discovered models as settings keep them: an alias row's resolved model is read live, never saved. */
+/** Discovered models as settings keep them per host: an alias row's resolved model is read live, and
+ *  `hidden` describes one workspace. */
 export function savedDiscoveredModels(
-  models: readonly (CommitMessageAiModelCapability & { resolvedModel?: string })[]
+  models: readonly (CommitMessageAiModelCapability & {
+    resolvedModel?: string
+    hidden?: boolean
+  })[]
 ): CommitMessageAiModelCapability[] {
-  return models.map(({ resolvedModel: _resolvedModel, ...model }) => model)
+  return models.map(({ resolvedModel: _resolvedModel, hidden: _hidden, ...model }) => model)
 }
 
 /** Save a host's discovered models where generation, and older builds, read them. */

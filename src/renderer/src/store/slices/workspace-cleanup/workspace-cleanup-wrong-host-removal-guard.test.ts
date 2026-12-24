@@ -281,6 +281,31 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(mockApi.workspaceCleanup.dismiss).not.toHaveBeenCalled()
   })
 
+  it('asks again when another repo of a multi-repo workspace gains uncommitted work after approval', async () => {
+    const dirty = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, true)
+    const withDirtyRepo = (repo: 'web' | 'api'): WorkspaceCleanupCandidate => ({
+      ...dirty,
+      git: { ...dirty.git, blockersByRepo: { web: [], api: [], [repo]: ['dirty-files'] } }
+    })
+    const store = createTestStore()
+    const removeWorktree = vi.fn().mockResolvedValue({ ok: true })
+    store.setState({ removeWorktree })
+    const removeApproved = async (current: WorkspaceCleanupCandidate) => {
+      mockApi.workspaceCleanup.scan.mockResolvedValueOnce({
+        scannedAt: NOW,
+        candidates: [current],
+        errors: []
+      })
+      const { failures } = await store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID], {
+        approvedCandidates: [withDirtyRepo('web')]
+      })
+      return failures.map(({ reasonCode }) => reasonCode)
+    }
+    expect(await removeApproved(withDirtyRepo('api'))).toEqual(['changed-since-confirmation'])
+    expect(removeWorktree).not.toHaveBeenCalled()
+    expect(await removeApproved(withDirtyRepo('web'))).toEqual([])
+  })
+
   it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {
     const base = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false)
     const missingCandidate: WorkspaceCleanupCandidate = {
