@@ -64,10 +64,23 @@ export function registerAgentHookHandlers(
     },
     ipc
   )
-  ipc.handle('agentStatus:getSnapshot', (event): AgentStatusIpcPayload[] => {
+  ipc.handle('agentStatus:getSnapshot', (event, rawOptions?: unknown): AgentStatusIpcPayload[] => {
+    let tabIds: string[] | undefined
+    if (typeof rawOptions === 'object' && rawOptions !== null && 'tabIds' in rawOptions) {
+      const { tabIds: rawTabIds } = rawOptions
+      if (rawTabIds !== undefined) {
+        if (!Array.isArray(rawTabIds)) {
+          return []
+        }
+        tabIds = rawTabIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      }
+    }
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
     const entries = agentHookServer
-      .getStatusSnapshot({ excludeEndedProviderSessions: true })
+      .getStatusSnapshot({
+        excludeEndedProviderSessions: true,
+        ...(tabIds !== undefined ? { tabIds } : {})
+      })
       // Same rule as the live push: the renderer's feed bridge owns structured rows for now.
       // The snapshot the owner's window pulls on load follows the rule its live pushes do.
       .filter(

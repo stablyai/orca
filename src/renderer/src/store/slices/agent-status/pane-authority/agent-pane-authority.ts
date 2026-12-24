@@ -32,6 +32,20 @@ export function resolveAgentPaneAuthorityKey(paneKey: string): string {
   return aliasesByPhysicalPaneKey.get(paneKey)?.ownerPaneKey ?? paneKey
 }
 
+export function sourceTabIdsForAgentPaneAuthorityOwnerTabs(
+  ownerTabIds: ReadonlySet<string>
+): string[] {
+  const sourceTabIds: string[] = []
+  for (const [physicalPaneKey, alias] of aliasesByPhysicalPaneKey) {
+    const ownerTabId = parsePaneKey(alias.ownerPaneKey)?.tabId
+    const physicalTabId = parsePaneKey(physicalPaneKey)?.tabId
+    if (ownerTabId && physicalTabId && ownerTabIds.has(ownerTabId)) {
+      sourceTabIds.push(physicalTabId)
+    }
+  }
+  return sourceTabIds
+}
+
 export function transferAgentPaneAuthorityAlias(args: {
   fromPaneKey: string
   toPaneKey: string

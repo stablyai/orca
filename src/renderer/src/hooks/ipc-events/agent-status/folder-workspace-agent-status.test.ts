@@ -10,7 +10,7 @@ import {
   createAgentStatusPaneRoutingIndex,
   resolvePaneKeyFromRoutingIndex
 } from './agent-status-pane-routing-index'
-import { shouldRetryPendingAgentStatusesAfterStoreUpdate } from './agent-status-pending-retry-gate'
+import { collectDueUnloadedTabsForStoreUpdate } from './agent-status-unloaded-panes'
 import { resolveFallbackAgentStatusOwnership } from './agent-status-routing'
 
 const initial = useAppStore.getInitialState()
@@ -101,12 +101,15 @@ it('attributes runtime-backed status for an unplaced pane as its folder and grou
   ])
 })
 
-it('retries pending status on either folder or project-group catalog hydration', () => {
+it('marks unloaded runtime-backed tabs due on either folder or project-group catalog hydration', () => {
+  const unloaded = new Map([
+    ['tab-1', new Map([[paneKey, { announce: false, runtimeWorktreeId: worktreeId }]])]
+  ])
+  const withGroup = { ...initial, projectGroups: [group] }
+  const withFolder = { ...initial, folderWorkspaces: [folder] }
+  const hydrated = { ...withGroup, folderWorkspaces: [folder] }
   expect([
-    shouldRetryPendingAgentStatusesAfterStoreUpdate(
-      { ...initial, folderWorkspaces: [folder] },
-      initial
-    ),
-    shouldRetryPendingAgentStatusesAfterStoreUpdate({ ...initial, projectGroups: [group] }, initial)
-  ]).toEqual([true, true])
+    [...collectDueUnloadedTabsForStoreUpdate(unloaded, hydrated, withGroup)],
+    [...collectDueUnloadedTabsForStoreUpdate(unloaded, hydrated, withFolder)]
+  ]).toEqual([['tab-1'], ['tab-1']])
 })

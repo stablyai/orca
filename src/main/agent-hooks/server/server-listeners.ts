@@ -77,8 +77,9 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
   /** `withAgentIds` false: an internal notification that outputs no ID does no ID work. */
   private combinedStatusEntries(
     paneKey?: string,
-    withAgentIds = true
-  ): EnrichedAgentHookEventPayload[] {
+    withAgentIds = true,
+    options?: { excludeEndedProviderSessions?: boolean; tabIds?: readonly string[] }
+  ) {
     return combinedAgentStatusEntries(
       {
         state: this.state,
@@ -88,9 +89,11 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
           : {}),
         canonicalStatusStore: this.canonicalStatusStore,
         canonicalSubjectsByPane: this.canonicalSubjectsByPane,
-        canonicalListingOrder: this.canonicalListingOrder
+        canonicalListingOrder: this.canonicalListingOrder,
+        legacyPaneKeyAliases: this.legacyPaneKeyAliases
       },
-      paneKey
+      paneKey,
+      options
     )
   }
   /** Report repeated hook-body truncation once per process; fail-open handling otherwise hides it (#11217). */
@@ -215,13 +218,11 @@ export abstract class AgentHookServerListeners extends AgentHookServerAgentIdent
     }
   }
 
-  getStatusSnapshot(options?: { excludeEndedProviderSessions?: boolean }): AgentStatusIpcPayload[] {
-    const entries = options?.excludeEndedProviderSessions
-      ? this.combinedStatusEntries().filter(
-          (entry) => !(entry.providerSessionOnly && entry.agentPresence?.ended)
-        )
-      : this.combinedStatusEntries()
-    return entries.map(toAgentStatusIpcPayload)
+  getStatusSnapshot(options?: {
+    excludeEndedProviderSessions?: boolean
+    tabIds?: readonly string[]
+  }): AgentStatusIpcPayload[] {
+    return this.combinedStatusEntries(undefined, true, options).map(toAgentStatusIpcPayload)
   }
 
   /** Include metadata-only provider identities. */

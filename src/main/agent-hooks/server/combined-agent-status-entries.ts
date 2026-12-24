@@ -12,6 +12,7 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
 import type { ProgramStatusFacetStore } from './program-status/facet-store'
 import type { RowAgentIdentity } from '../identity/pane-agent-identities'
+import { paneCacheKeyTabId } from './server-status-identity'
 
 const UNORDERED_STATUS_ROW = Number.MAX_SAFE_INTEGER
 
@@ -25,9 +26,40 @@ export function combinedAgentStatusEntries(
     canonicalStatusStore: Pick<AgentStatusStore, 'getParents' | 'getParent'>
     canonicalSubjectsByPane: ReadonlyMap<string, ReadonlyMap<string, AgentStatusSubject>>
     canonicalListingOrder: ReadonlyMap<string, number>
+    legacyPaneKeyAliases?: ReadonlyMap<string, { stablePaneKey: string }>
   },
-  paneKey?: string
+  paneKey?: string,
+  options?: { excludeEndedProviderSessions?: boolean; tabIds?: readonly string[] }
 ): EnrichedAgentHookEventPayload[] {
+  const filterEnded = (rows: EnrichedAgentHookEventPayload[]): EnrichedAgentHookEventPayload[] =>
+    options?.excludeEndedProviderSessions
+      ? rows.filter((entry) => !(entry.providerSessionOnly && entry.agentPresence?.ended))
+      : rows
+  if (paneKey === undefined && options?.tabIds !== undefined) {
+    if (options.tabIds.length === 0) {
+      return []
+    }
+    const asked = new Set(options.tabIds)
+    const paneKeys = new Set<string>()
+    for (const keys of [
+      source.state.lastStatusByPaneKey.keys(),
+      source.canonicalSubjectsByPane.keys()
+    ]) {
+      for (const key of keys) {
+        const tabId = paneCacheKeyTabId(key)
+        if (tabId && asked.has(tabId)) {
+          paneKeys.add(key)
+        }
+      }
+    }
+    for (const [legacyKey, alias] of source.legacyPaneKeyAliases ?? []) {
+      const tabId = paneCacheKeyTabId(legacyKey)
+      if (tabId && asked.has(tabId)) {
+        paneKeys.add(alias.stablePaneKey)
+      }
+    }
+    return filterEnded([...paneKeys].flatMap((key) => combinedAgentStatusEntries(source, key)))
+  }
   if (
     paneKey !== undefined &&
     !source.state.lastStatusByPaneKey.has(paneKey) &&
@@ -70,5 +102,6 @@ export function combinedAgentStatusEntries(
       order: source.canonicalListingOrder.get(subjectKey) ?? UNORDERED_STATUS_ROW
     })
   }
-  return rows.sort((a, b) => a.order - b.order).map(({ entry }) => entry)
+  const sorted = rows.sort((a, b) => a.order - b.order).map(({ entry }) => entry)
+  return filterEnded(sorted)
 }

@@ -15,7 +15,6 @@ import type {
   AgentStatusIpcPayload,
   RefusedPaneResume
 } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { PendingAgentStatusEvent } from './agent-status-bridge-types'
 import { noteTerminalWorkerRestartOffers } from '../../../components/native-chat-recovery/offers/native-chat-resume-on-restart-store'
 import { clearAgentHookCompletionCoordinator } from '../../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 
@@ -23,10 +22,7 @@ import { clearAgentHookCompletionCoordinator } from '../../../components/termina
 function dropEventsRestoringRefused(
   paneKey: string,
   refused: RefusedPaneResume,
-  queues: {
-    pendingAgentStatusEvents: PendingAgentStatusEvent[]
-    liveAgentStatusBurstQueue: AgentStatusIpcPayload[]
-  }
+  burst: AgentStatusIpcPayload[]
 ): void {
   const restores = (event: AgentStatusIpcPayload): boolean =>
     !!refused.expectedStatus &&
@@ -34,13 +30,6 @@ function dropEventsRestoringRefused(
     event.stateStartedAt === refused.expectedStatus.stateStartedAt &&
     resolveAgentPaneAuthorityKey(event.paneKey) === paneKey &&
     namesConversation(refused, { ...event, agent: event.agentType })
-  const pending = queues.pendingAgentStatusEvents
-  for (let index = pending.length - 1; index >= 0; index -= 1) {
-    if (restores(pending[index].data)) {
-      pending.splice(index, 1)
-    }
-  }
-  const burst = queues.liveAgentStatusBurstQueue
   for (let index = burst.length - 1; index >= 0; index -= 1) {
     if (restores(burst[index])) {
       burst.splice(index, 1)
@@ -52,7 +41,8 @@ export function registerAgentStatusListeners(args: {
   unsubs: (() => void)[]
   enqueueLiveAgentStatus: (data: AgentStatusIpcPayload) => void
   drainQueuedLiveAgentStatusesForPane: (paneKey: string) => void
-  pendingAgentStatusEvents: PendingAgentStatusEvent[]
+  onClearChanged: (paneKey: string) => void
+  forgetUnloadedPane: (paneKey: string) => void
   transientClearWatermarkByConnectionId: Map<string, number>
   liveAgentStatusBurstQueue: AgentStatusIpcPayload[]
 }): void {
@@ -60,7 +50,8 @@ export function registerAgentStatusListeners(args: {
     unsubs,
     enqueueLiveAgentStatus,
     drainQueuedLiveAgentStatusesForPane,
-    pendingAgentStatusEvents,
+    onClearChanged,
+    forgetUnloadedPane,
     transientClearWatermarkByConnectionId,
     liveAgentStatusBurstQueue
   } = args
@@ -89,16 +80,6 @@ export function registerAgentStatusListeners(args: {
         const previousWatermark = transientClearWatermarkByConnectionId.get(data.connectionId) ?? -1
         const effectiveWatermark = Math.max(previousWatermark, data.clearedAt)
         transientClearWatermarkByConnectionId.set(data.connectionId, effectiveWatermark)
-        for (let index = pendingAgentStatusEvents.length - 1; index >= 0; index -= 1) {
-          const pending = pendingAgentStatusEvents[index].data
-          if (
-            !pending.paneSleep &&
-            pending.connectionId === data.connectionId &&
-            pending.receivedAt <= effectiveWatermark
-          ) {
-            pendingAgentStatusEvents.splice(index, 1)
-          }
-        }
         for (let index = liveAgentStatusBurstQueue.length - 1; index >= 0; index -= 1) {
           const queued = liveAgentStatusBurstQueue[index]
           if (
@@ -115,11 +96,9 @@ export function registerAgentStatusListeners(args: {
       if (!('paneKey' in data) || typeof data.paneKey !== 'string') {
         return
       }
+      onClearChanged(data.paneKey)
       if (data.refusedResume) {
-        dropEventsRestoringRefused(data.paneKey, data.refusedResume, {
-          pendingAgentStatusEvents,
-          liveAgentStatusBurstQueue
-        })
+        dropEventsRestoringRefused(data.paneKey, data.refusedResume, liveAgentStatusBurstQueue)
         forgetRefusedPaneResume(useAppStore.getState(), data.paneKey, data.refusedResume)
         return
       }
@@ -127,11 +106,7 @@ export function registerAgentStatusListeners(args: {
       if (liveAgentStatusBurstQueue.some((queued) => queued.paneKey === data.paneKey)) {
         drainQueuedLiveAgentStatusesForPane(data.paneKey)
       }
-      for (let index = pendingAgentStatusEvents.length - 1; index >= 0; index -= 1) {
-        if (pendingAgentStatusEvents[index].data.paneKey === data.paneKey) {
-          pendingAgentStatusEvents.splice(index, 1)
-        }
-      }
+      forgetUnloadedPane(data.paneKey)
       const store = useAppStore.getState()
       if (
         data.statusUnavailable !== true &&
