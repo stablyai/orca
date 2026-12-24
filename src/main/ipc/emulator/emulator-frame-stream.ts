@@ -48,11 +48,13 @@ export function registerEmulatorFrameStreamHandlers(
       }
 
       const streamId = randomUUID()
+      // Only a full-trust window's pane may sync; a reconnect reuses this ticket.
+      const ticket = isTrustedClipboardSender(event) ? simulatorClipboardSyncTicket() : null
       // The pane falls back to MJPEG when H.264 fails; a paired server's URL resolves to no local simulator.
       const udid =
-        typeof args.streamUrl === 'string' ? resolveIosDeviceForStreamUrl(args.streamUrl) : null
-      // Only a full-trust window's pane may sync; a reconnect reuses this ticket.
-      const ticket = udid && isTrustedClipboardSender(event) ? simulatorClipboardSyncTicket() : null
+        ticket !== null && typeof args.streamUrl === 'string'
+          ? resolveIosDeviceForStreamUrl(args.streamUrl)
+          : null
       // Synced only while frames arrive: a stream that ended or errored is not showing the simulator.
       let unwatchClipboard: (() => void) | null = null
       const releaseClipboard = (): void => {

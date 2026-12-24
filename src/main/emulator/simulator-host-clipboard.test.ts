@@ -133,6 +133,17 @@ describe('watchSimulatorClipboard', () => {
     device.countReadsLeft = Number.POSITIVE_INFINITY
   })
 
+  it('starts no watcher and reads no clipboard while sync is off', async () => {
+    enabled = false
+    const watchersBefore = device.children.length
+    showSimulator()()
+    await runSimulatorPasteCommand('UDID', async () => {})
+
+    expect(device.children.length).toBe(watchersBefore)
+    expect(device.hostReads).toBe(0)
+    expect(device.simulatorReads).toBe(0)
+  })
+
   it('writes nothing when the host clipboard cannot be read right before the write', async () => {
     const release = showSimulator()
     // The snapshot's count read succeeds; the one in the queue fails.

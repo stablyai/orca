@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
+import { isSimulatorClipboardSyncOn } from './simulator-host-clipboard'
 import {
   buildServeSimKeyboardFramesForCode,
   encodeServeSimKeyboardFrame,
@@ -124,6 +125,9 @@ function confirmStaged(udid: string, text: string): void {
 
 /** Runs a command that pastes its own text, such as `serve-sim paste`, without a watcher taking that for a copy. */
 export function runSimulatorPasteCommand<T>(udid: string, run: () => Promise<T>): Promise<T> {
+  if (!isSimulatorClipboardSyncOn()) {
+    return run()
+  }
   return runKeyedSerializedOperation(pendingInputByDevice, udid, async () => {
     startStaging(udid)
     // Its text can come from arguments, stdin or a file, so nothing syncs until the guest is read.

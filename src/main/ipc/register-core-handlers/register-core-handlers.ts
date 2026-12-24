@@ -208,10 +208,13 @@ export async function registerCoreHandlers(
       (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
       (url) => runtime.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
       () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false,
-      () => store.getSettings().mobileEmulatorIosClipboardSync !== false,
+      () => store.getSettings().mobileEmulatorIosClipboardSync === true,
       (stop) =>
         store.onSettingsChanged((updates) => {
-          if (updates.mobileEmulatorIosClipboardSync === false) {
+          if (
+            'mobileEmulatorIosClipboardSync' in updates &&
+            updates.mobileEmulatorIosClipboardSync !== true
+          ) {
             stop()
           }
         })

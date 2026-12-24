@@ -33,9 +33,14 @@ const watches = new Map<string, Watch>()
 // Bumped when sync is turned off, so a stream opened before that cannot start syncing again.
 let syncGeneration = 0
 
+/** False until the person opts in; code that exists only for sync must not run then. */
+export function isSimulatorClipboardSyncOn(): boolean {
+  return hostClipboard?.enabled() === true
+}
+
 /** Take when a pane's stream starts; null when sync is off then, so the stream never syncs. */
 export function simulatorClipboardSyncTicket(): number | null {
-  return hostClipboard?.enabled() ? syncGeneration : null
+  return isSimulatorClipboardSyncOn() ? syncGeneration : null
 }
 
 /** Copies text from `udid`'s pasteboard to the host while any caller holds the returned release. */

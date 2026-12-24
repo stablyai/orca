@@ -265,7 +265,7 @@ export function MobileEmulatorSettingsPane({
                   'emulator.iosClipboard.description',
                   'Sync copied simulator text to this computer for newly opened simulators.'
                 )}
-                checked={settings.mobileEmulatorIosClipboardSync !== false}
+                checked={settings.mobileEmulatorIosClipboardSync === true}
                 disabled={!enabled}
                 onChange={(checked) =>
                   void updateSettings({ mobileEmulatorIosClipboardSync: checked })
