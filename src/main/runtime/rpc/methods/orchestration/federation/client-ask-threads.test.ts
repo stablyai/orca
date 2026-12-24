@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type { RpcContext } from '../../../core'
+import { settlePairedServerAsksOnRemoval } from '../../../../orchestration/federation/paired-server-asks/paired-server-ask-removal'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { readClientAskOutcome } from '../messaging/client-ask-card'
 import { DOCS_HOME, sessionCaller, usePairedServerRig } from './paired-server-rig.test-fixture'
@@ -83,5 +84,35 @@ describe('asks to a paired computer that share a thread', () => {
       threadId: 'local'
     })
     expect(card('local')).toMatchObject({ outcome: null, answer: null, mailIds: [] })
+  })
+
+  it('shows a declined or unpaired follow-up on its own card, and not on the first', async () => {
+    await rig.allowed()
+    const first = await rig.ask({ type: 'handoff', subject: 'Write the guide' })
+    await answer(first.message.id, 'On it.')
+    const followUp = (params: Record<string, unknown>) =>
+      rig.ask({ threadId: first.message.id, subject: 'Next', ...params })
+    const settled = (id: string, outcome: string, reason: string) =>
+      vi.waitFor(() =>
+        expect(card(id)).toMatchObject({ outcome, answer: reason, mailIds: [expect.any(String)] })
+      )
+
+    for (const type of ['handoff', 'question']) {
+      const gone = await followUp({ type, to: 'bot:gone' })
+      await settled(gone.message.id, 'dropped', "No active bot named gone on Alice's Mac.")
+    }
+
+    await rig.setAccess(false)
+    const denied = await followUp({ type: 'handoff' })
+    await vi.waitFor(async () => expect(await rig.cards()).toHaveLength(1))
+    await rig.call('pairedServerAsks.decide', { messageId: denied.message.id, decision: 'deny' })
+    await settled(denied.message.id, 'dropped', "Declined on Alice's Mac.")
+
+    const held = await followUp({ type: 'handoff' })
+    await vi.waitFor(async () => expect(await rig.cards()).toHaveLength(1))
+    await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
+    await settled(held.message.id, 'unanswered', "Alice's Mac was unpaired from this computer.")
+
+    expect(card(first.message.id)).toMatchObject({ answer: 'On it.', mailIds: { length: 1 } })
   })
 })

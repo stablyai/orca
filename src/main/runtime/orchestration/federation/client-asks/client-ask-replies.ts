@@ -1,5 +1,6 @@
 // The mail that came back for one ask to a paired computer's agent. An ask sent into a thread is
 // answered in that thread, so several asks can share one, and each reply goes to the ask it names.
+// A decline or unpair notice comes back in the thread named after the ask instead, so both are read.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { isClientEnvironment } from './client-ask-environment'
 
@@ -61,17 +62,16 @@ export function clientAskReplies(
   // A reset forgets handoffs but keeps their replies, so one without a record still reads its thread.
   const ask = sentClientAsk(db, messageId)
   const question = ask?.question ?? null
-  const threadId = ask?.threadId ?? messageId
   const replies = db.db
     .prepare(
-      `SELECT m.id, m.body, m.payload, m.reply_to, c.environment_id
+      `SELECT m.id, m.body, m.payload, m.reply_to, m.thread_id, c.environment_id
        FROM messages m
        LEFT JOIN peer_mail_messages p ON p.message_id = m.id
        LEFT JOIN peer_mail_conversations c
          ON c.conversation_id = p.conversation_id AND c.role = 'home'
-       WHERE m.thread_id = ? ORDER BY m.rowid`
+       WHERE m.thread_id IN (?, ?) ORDER BY m.rowid`
     )
-    .all(threadId)
+    .all(messageId, ask?.threadId ?? messageId)
     .filter((row) => {
       // Orca's own notice that a question's pairing ended came over no conversation.
       if (!question && !isClientEnvironment(text(row.environment_id))) {
@@ -81,7 +81,7 @@ export function clientAskReplies(
       if (named === messageId) {
         return true
       }
-      return threadId === messageId && (named === null || sentClientAsk(db, named) === null)
+      return row.thread_id === messageId && (named === null || sentClientAsk(db, named) === null)
     })
   return {
     question,
