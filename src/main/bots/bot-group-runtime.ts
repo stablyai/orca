@@ -309,7 +309,8 @@ export class BotGroupRuntime {
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
   captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
-  answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
+  answerTurn = (sessionId: string, text: string, requestRootId: string) =>
+    groupAnswerTurn(this, sessionId, text, requestRootId)
   noteMailed = (operationId: string | undefined, botId: string) =>
     noteGroupTurnMailed(this, operationId, botId)
   saveAnswer = (operationId: string, text: string) => saveGroupPeerAnswer(this, operationId, text)

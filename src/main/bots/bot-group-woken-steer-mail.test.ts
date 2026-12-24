@@ -121,3 +121,14 @@ it('stops mail sent before a steer into a woken turn once the request before was
   stopThrough('original')
   await expect(scope()).rejects.toThrow('The original group request is stopped')
 })
+
+it.each([
+  ['the request before the woken turn', 'original', 'original'],
+  ['the post steered into it', 'steer-1', 'steer-1']
+])(
+  'shows an answer to a peer’s request under %s on that request',
+  async (_, requestRoot, shownOn) => {
+    const { groups } = sendingCase('woken', 'person', 'after')
+    expect(await groups.answerTurn(STEER_SESSION, 'Done.', requestRoot)).toBe(shownOn)
+  }
+)
