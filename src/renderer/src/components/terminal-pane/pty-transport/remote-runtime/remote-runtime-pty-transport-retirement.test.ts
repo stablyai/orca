@@ -63,7 +63,11 @@ it('retires the handle and all one-shot writes when a WSL parent reuses its revi
   expect(transport.getPtyId()).toBeNull()
 })
 
-it('ends a pane whose terminal exited on a shared channel, though the host still lists it', async () => {
+it.each([
+  ['', 0],
+  [' after a failed exit check', 1]
+])('ends a pane whose terminal exited on a shared channel%s', async (_when, failures) => {
+  let failuresLeft = failures
   const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
   onTestFinished(() => transport.destroy?.())
   const answer = bridge.runtimeCall.getMockImplementation()!
@@ -71,6 +75,9 @@ it('ends a pane whose terminal exited on a shared channel, though the host still
   bridge.runtimeCall.mockImplementation(async (request) => {
     if (request.method === 'session.tabs.list') {
       return readyHostSessionInventoryResponse('terminal-1')
+    }
+    if (request.method === 'terminal.show' && failuresLeft-- > 0) {
+      return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
     }
     return request.method === 'terminal.show'
       ? { ok: true, result: { terminal: exited } }
