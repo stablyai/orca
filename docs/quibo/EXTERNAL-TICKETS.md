@@ -55,13 +55,14 @@ Keep this file outside the repository. The Notion token stays in the environment
 
 ## Who has the ticket
 
-| Found                                              | In the engine                                     |
-| -------------------------------------------------- | ------------------------------------------------- |
-| herdr has code or a pull request, or it is held    | `herdr`, with herdr's phase                       |
-| herdr has only a spec, or the card is not started  | Quibo's own ticket, waiting for Launch            |
-| No herdr folder, and the card is already under way | `outside`, with the phase the card's status means |
-| Deployed, or finished in herdr                     | `finished`, done                                  |
-| Anything that cannot be read or is contradictory   | The holder it has, with the phase `unknown`       |
+| Found                                               | In the engine                                     |
+| --------------------------------------------------- | ------------------------------------------------- |
+| herdr has code or a pull request, or it is held     | `herdr`, with herdr's phase                       |
+| The same, all merged, and the card waits for deploy | `herdr`, with the phase `deploy`                  |
+| herdr has only a spec, or the card is not started   | Quibo's own ticket, waiting for Launch            |
+| No herdr folder, and the card is already under way  | `outside`, with the phase the card's status means |
+| Deployed, or finished in herdr                      | `finished`, done                                  |
+| Anything that cannot be read or is contradictory    | The holder it has, with the phase `unknown`       |
 
 A ticket with a holder is read-only. The engine refuses to launch, claim, approve, link or change
 it, and so does the database itself, also when Run agents and Auto-start are on. Only the next sync

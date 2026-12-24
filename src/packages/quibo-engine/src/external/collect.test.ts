@@ -70,6 +70,10 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
       prs: [],
       links: { ticket: `https://n.example/x-${page(5)}` }
     })
+    await task('AB-16', { phase: 'verification', prs: ['web#61 (merged)', 'web#62 (merged)'] })
+    await task('AB-17', { phase: 'verification', prs: ['web#63 (merged)', 'api#20 (open)'] })
+    await task('AB-18', { phase: 'verification', prs: ['web#64 (merged)'] })
+    await task('AB-19', { phase: 'verification', prs: [] })
     await task('_done/AB-6', { phase: 'done', prs: ['web#60 (merged)'] })
     await task('_done/AB-7', { phase: 'done' })
     await task('_done/AB-8', { phase: 'done' })
@@ -91,7 +95,11 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
       notionPage(5, 'Not started'),
       notionPage(7, 'To be deployed'),
       notionPage(8, 'In progress'),
-      notionPage(15, 'Blocked')
+      notionPage(15, 'Blocked'),
+      notionPage(16, 'Test in production'),
+      notionPage(17, 'To be deployed'),
+      notionPage(18, 'To test'),
+      notionPage(19, 'To be deployed')
     ]
     const sent: { method: string; path: string; body: string }[] = []
     let refusals = 1
@@ -156,7 +164,11 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
       'AB-12 outside verification',
       'AB-13 outside unknown',
       'AB-14 outside unknown',
-      'AB-15 quibo queued'
+      'AB-15 quibo queued',
+      'AB-16 herdr deploy',
+      'AB-17 herdr verification',
+      'AB-18 herdr verification',
+      'AB-19 herdr verification'
     ])
     const [spec, inFlight] = tickets
     expect(spec).toMatchObject({

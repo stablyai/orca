@@ -52,6 +52,12 @@ export function standingOf(
     return { heldBy: 'herdr', phase: goesOn ? said : 'unknown' }
   }
   if (task) {
+    // herdr stops recording once everything is merged, so its own phase stays behind.
+    const merged =
+      task.pullRequests.length > 0 && task.pullRequests.every(({ state }) => state === 'merged')
+    if (merged && said === 'deploy') {
+      return { heldBy: 'herdr', phase: 'deploy' }
+    }
     const phase = herdrPhase(task)
     const early = phase === 'spec' || phase === 'queued'
     return early && task.pullRequests.length === 0 && !kept
