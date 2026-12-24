@@ -7,6 +7,8 @@ Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCo
 
 Antigravity usage is read via `agy -p /usage` (requires `agy` 1.1.11 or newer) and appears by default whenever `agy` is installed. To stop background usage checks, hide Antigravity from the status bar menu (**Settings → Appearance → Status bar**) or disable the agent. The choice applies to the host running Antigravity.
 
+In a Claude or Antigravity structured chat, type `/usage` to see the account and its remaining quota in the conversation.
+
 ## What's shown
 
 - Current usage against the active account's plan.
@@ -19,7 +21,7 @@ Antigravity usage is read via `agy -p /usage` (requires `agy` 1.1.11 or newer) a
 
 The source depends on the provider. For most providers, Orca fetches your usage over the network using the login that agent already has, or a key or session cookie you add in Orca Settings. Where a provider exposes local state — such as Muse Code's local session logs — Orca reads that locally; Muse usage is local token accounting and does not include a price estimate.
 
-- **OpenCode Go**: usage comes from its console API and needs your full `opencode.ai` Cookie header, including `__Host-console_session`, under **Settings → Accounts**. An `auth` cookie alone can find workspaces but cannot fetch Go usage.
+- **OpenCode Go**: usage comes from its console API and needs your full `opencode.ai` Cookie header, including `__Host-console_session`, under **Settings → Accounts**. An `auth` cookie alone is insufficient.
 - **Cursor**: Orca reads the existing Cursor sign-in on your computer and shows the plan's monthly usage in the status bar, Usage popover, and **Settings → Accounts → Cursor**. It does not sign you in; if the saved session expires, run `cursor-agent login`. A refused usage request reads as a usage failure, not an expired login.
 - **DeepSeek prepaid balance**: add an API key under **Settings → Accounts → DeepSeek API**. Orca also uses `DEEPSEEK_API_KEY` when no key is saved in Orca. The balance appears in the Usage popover and on the paired mobile Accounts screen.
 - **GitHub Copilot CLI**: AI credits appear in the status bar and Accounts.
@@ -47,7 +49,7 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.
 
-When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex terminal or worker to the next saved account on that host. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. Manual account changes still follow the provider's normal restart rules.
+When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to the next saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit; other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
 
 ## Usage roster
 

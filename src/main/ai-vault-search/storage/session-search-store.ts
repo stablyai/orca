@@ -1,5 +1,6 @@
 import { ensureSessionSearchQuerySchema } from './session-search-query-schema'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileRow,
   SessionSearchFileState,
   SessionSearchResumableCursor,
@@ -51,6 +52,7 @@ export class SessionSearchStore {
       ),
     private readonly onMessagesChanged: (delta: number) => void = () => undefined,
     writerOptions?: {
+      trackImport?: boolean
       commitChars?: number
       scheduleDeferredCommit?: (
         candidate: SessionFileCandidate,
@@ -73,7 +75,8 @@ export class SessionSearchStore {
       writerOptions?.commitChars ?? SESSION_SEARCH_COMMIT_CHARS,
       (sessionRowId) => this.orphanCleanup.request(sessionRowId),
       onMessagesChanged,
-      writerOptions?.scheduleDeferredCommit
+      writerOptions?.scheduleDeferredCommit,
+      writerOptions?.trackImport
     )
     this.orphanCleanup.request()
     this.scheduleIdleShrink()
@@ -252,23 +255,23 @@ export class SessionSearchStore {
     }
   }
 
-  applySessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
-    if (this.closed || updates.length === 0) {
+  applyAntigravityUpdate(update: AntigravityColumnUpdate): string[] {
+    if (this.closed || update.values.length === 0) {
       return []
     }
-    const updated = this.records.updateSessionCwds(updates)
+    const updated = this.records.updateAntigravitySessions(update)
     if (updated.length > 0) {
       this.scheduleIdleShrink()
     }
     return updated
   }
 
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean> {
+  updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean> {
     if (this.closed) {
       return Promise.resolve(false)
     }
     try {
-      this.applySessionCwds(updates)
+      this.applyAntigravityUpdate(update)
       return Promise.resolve(true)
     } catch (error) {
       this.onError(error)

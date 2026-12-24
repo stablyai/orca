@@ -22,7 +22,7 @@ import {
   nextCappedLocalListing,
   type CappedLocalListing
 } from '@/components/file-actions/quick-open/quick-open-capped-local-listing'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -66,7 +66,8 @@ export function useRuntimeFileListForWorktree({
   worktreeId,
   query,
   hostFilterWhenCapped = false,
-  recentPaths
+  recentPaths,
+  refreshNonce = 0
 }: {
   enabled: boolean
   worktreeId: string | null
@@ -74,6 +75,8 @@ export function useRuntimeFileListForWorktree({
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host. */
   hostFilterWhenCapped?: boolean
+  /** Bump to force a fresh directory listing even when query and scope stay unchanged. */
+  refreshNonce?: number
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
@@ -86,6 +89,7 @@ export function useRuntimeFileListForWorktree({
   const [listedOperationOwner, setListedOperationOwner] = useState<FileExplorerOperationOwner>({
     kind: 'unresolved'
   })
+  const consumedRefreshNonceRef = useRef(refreshNonce)
 
   const target = useMemo(
     () => getRuntimeFileListTarget(worktreeId, worktreePath, repoWorktrees),
@@ -102,8 +106,8 @@ export function useRuntimeFileListForWorktree({
   const connectionId = operationRoute?.connectionId
   const runtimeEnvironmentId =
     operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
-  const activeTargetStatus = useAppStore((state) =>
-    connectionId ? state.sshConnectionStates.get(connectionId)?.status : undefined
+  const activeTargetStatus = useAppStoreKey('sshConnectionStates', (sshConnectionStates) =>
+    connectionId ? sshConnectionStates.get(connectionId)?.status : undefined
   )
   const connectionPending =
     activeTargetStatus === 'connecting' ||
@@ -113,10 +117,16 @@ export function useRuntimeFileListForWorktree({
     (runtimeEnvironmentId !== null || connectionId !== undefined) && query !== undefined
   const remoteQuery = usesRuntimePathSearch ? query.trim() : ''
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
-  const includeIgnored = useAppStore((state) => state.settings?.showGitIgnoredFiles ?? true)
-  const followSymlinks = useAppStore((state) => state.settings?.followSymlinkedDirectories ?? false)
+  const includeIgnored = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showGitIgnoredFiles ?? true
+  )
+  const followSymlinks = useAppStoreKey(
+    'settings',
+    (settings) => settings?.followSymlinkedDirectories ?? false
+  )
   const recentKey = JSON.stringify(recentPaths ?? [])
-  const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}`
+  const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}\n${refreshNonce}`
   // Why: a capped listing can omit matches, so only then pay for a host scan per query.
   const hostNameFilter =
     hostFilterWhenCapped &&
@@ -196,8 +206,11 @@ export function useRuntimeFileListForWorktree({
       }))
     const request =
       usesRuntimePathSearch && remoteQuery.length > 0
-        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
-            searchRuntimeFilePaths(requestContext, {
+        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () => {
+            // Why: only the first search that runs after a Refresh click bypasses the legacy cache.
+            const refresh = refreshNonce !== consumedRefreshNonceRef.current
+            consumedRefreshNonceRef.current = refreshNonce
+            return searchRuntimeFilePaths(requestContext, {
               includeIgnored,
               ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
               followSymlinks,
@@ -205,9 +218,10 @@ export function useRuntimeFileListForWorktree({
               limit: 32,
               excludePaths,
               ...(connectionId ? { requestToken } : {}),
+              refresh,
               signal: requestAbortController.signal
             })
-          )
+          })
         : hostNameFilter
           ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
               listFiles(hostNameFilter)
@@ -296,7 +310,8 @@ export function useRuntimeFileListForWorktree({
     worktreePath,
     remoteQuery,
     remoteQueryTooLarge,
-    usesRuntimePathSearch
+    usesRuntimePathSearch,
+    refreshNonce
   ])
 
   return {

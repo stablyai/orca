@@ -95,12 +95,26 @@ export class CodexSharedServerKeep
 
   /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
    *  sharing off opens it on its own server. An unobserved exit of the server proves no part's end. */
+  recordPartial?: (
+    sessionId: string,
+    workload: string,
+    roots: readonly string[],
+    authorized: boolean
+  ) => void
+  recordEnd?: (sessionId: string, workload: string) => boolean | 'stale'
+
   partEnded(sessionId: string, workload: string): void {
     if (this.exitUnproven === true) {
       return
     }
+    const recorded = this.recordEnd?.(sessionId, workload)
+    if (recorded === 'stale') {
+      return
+    }
     this.endedChats.add(sessionId)
-    void endProviderRelayPooledRunPart(sessionId, workload)
+    if (!recorded) {
+      void endProviderRelayPooledRunPart(sessionId, workload)
+    }
   }
 
   limited(

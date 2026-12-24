@@ -1,3 +1,4 @@
+import { refreshPtyCellSize, trackPtyCellSize } from './pty-cell-size'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
@@ -29,7 +30,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     return false
   }
 
-  session.forwardPtyResize = (cols: number, rows: number): void => {
+  session.forwardPtyResize = (cols: number, rows: number, { claim } = { claim: true }): void => {
     if (!session.isRendererPtyResizeAuthoritative()) {
       return
     }
@@ -37,10 +38,10 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (session.shouldSuppressDesktopPtyResize()) {
       return
     }
-    if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows)) {
+    if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows, claim)) {
       return
     }
-    session.transport.resize(cols, rows, { claim: true })
+    session.transport.resize(cols, rows, { claim })
   }
 
   session.onHeldPtyResizeFlush = (event: Event): void => {
@@ -49,14 +50,14 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (!detail) {
       return
     }
-    session.forwardPtyResize(detail.cols, detail.rows)
+    session.forwardPtyResize(detail.cols, detail.rows, { claim: detail.claim })
   }
   session.pane.container.addEventListener(
     PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
     session.onHeldPtyResizeFlush
   )
 
-  session.onResizeDisposable = session.pane.terminal.onResize(({ cols, rows }) => {
+  const gridResize = session.pane.terminal.onResize(({ cols, rows }) => {
     session.foregroundGridDriftProbeSettled = false
     session.predictiveEcho?.onResize()
     if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
@@ -64,6 +65,19 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     }
     session.forwardPtyResize(cols, rows)
   })
+
+  const stopTracking =
+    !session.runtimeEnvironmentId &&
+    !session.transportOptions?.connectionId &&
+    !(typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows'))
+      ? trackPtyCellSize(session)
+      : undefined
+  session.onResizeDisposable = {
+    dispose() {
+      stopTracking?.()
+      gridResize.dispose()
+    }
+  }
 
   // Resize is fire-and-forget; fit, then verify applied PTY size and repair drift so Codex cannot keep composing at stale columns.
   session.ptySizeReassertion = createPtySizeReassertion({
@@ -114,7 +128,9 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
           paintedSnapshotDimensions !== null &&
           paintedSnapshotDimensions.cols === reattachCols &&
           paintedSnapshotDimensions.rows === reattachRows
-        if (!snapshotMatchesReattachGrid) {
+        if (snapshotMatchesReattachGrid) {
+          refreshPtyCellSize(session.pane.terminal)
+        } else {
           if (reattachCols > 0 && reattachRows > 0) {
             session.transport.resize(reattachCols, reattachRows)
           }

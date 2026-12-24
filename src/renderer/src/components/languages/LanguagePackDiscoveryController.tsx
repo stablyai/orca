@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { toast, useSonner } from 'sonner'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginLanguagePacks } from '@/store/plugins/localization/plugin-language-packs'
 import {
   isNotificationCardStackOccupied,
@@ -32,10 +33,10 @@ export function LanguagePackDiscoveryController({
   onboardingVisible: boolean
   suppressedForOnboarding: boolean
 }): null {
-  const settings = useAppStore((state) => state.settings)
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
-  const activeModal = useAppStore((state) => state.activeModal)
-  const activeView = useAppStore((state) => state.activeView)
+  const settings = useAppStoreKey('settings')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const activeModal = useAppStoreKey('activeModal')
+  const activeView = useAppStoreKey('activeView')
   const detection = useLanguageReadiness((state) => state.detection)
   const cardsVisible = useNotificationCardStackOccupied()
   const surfaceBlocked = useLanguageSuggestionSurfaceBlocked()

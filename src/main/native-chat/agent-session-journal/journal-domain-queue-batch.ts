@@ -1,21 +1,14 @@
+import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
 import type Database from '../../sqlite/sync-database'
-import { typedOnAnotherDevice } from '../../bots/bot-typed-in-orca'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import {
-  personTypistOf,
-  typistOtherThanViewer
-} from '../../../shared/agent-session/journal/agent-journal-typed-by'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  AgentSessionRefusalError,
-  refuseUnclassified
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageShowsAsCard as showsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import { SendBody } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { combinedQueueBody, refuseBatch } from './journal-domain-queue-batch-body'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
+import type { JournalAutomaticSelection } from './journal-automatic-submission'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import {
   readJournalDomainLiveQueueRows,
@@ -24,6 +17,7 @@ import {
 import { JournalSqlScope } from './journal-sql-scope'
 import {
   insertJournalDomainQueueRow,
+  journalDomainAdmittedPersonal as isPersonalCard,
   replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
@@ -31,27 +25,16 @@ import type { JournalDomainSubmissionTarget } from './journal-domain-submission-
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
-import {
-  queueBatchRevision,
-  visibleResumableQueuePause
-} from './queued-messages/queued-message-pause'
+import { queuePauseHolding } from './queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
+import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
-import {
-  QUEUE_BATCH_BLOCK_COPY,
-  type AgentSessionQueueBatchBlock
-} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
-
-function refuseBatch(block: AgentSessionQueueBatchBlock): never {
-  throw new AgentSessionRefusalError(
-    refuseUnclassified('agent_session_operation_invalid', QUEUE_BATCH_BLOCK_COPY[block])
-  )
-}
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -73,62 +56,8 @@ export function retainQueueBatchFallback(
   })
 }
 
-function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMessageItem {
-  const blocks: AgentJournalMessageItem['blocks'] = []
-  const skills: NonNullable<AgentJournalMessageItem['skills']> = []
-  let text: string[] = []
-  const flushText = () => {
-    if (text.length) {
-      blocks.push({ type: 'text', text: text.join('') })
-      text = []
-    }
-  }
-  for (const [index, { body }] of cards.entries()) {
-    const typist = typistOtherThanViewer(personTypistOf(body.typedBy), undefined)?.name.replace(
-      /[\r\n]+/g,
-      ' '
-    )
-    text.push(
-      `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
-    )
-    let adjacentText = false
-    for (const block of body.blocks) {
-      if (block.type === 'text') {
-        if (block.text.length > 0) {
-          if (adjacentText) {
-            text.push('\n')
-          }
-          text.push(block.text)
-          adjacentText = true
-        }
-      } else {
-        flushText()
-        blocks.push(block)
-        adjacentText = false
-      }
-    }
-    if (body.skills) {
-      skills.push(...body.skills)
-    }
-  }
-  flushText()
-  const parsed = SendBody.safeParse({
-    kind: 'message',
-    role: 'user',
-    blocks,
-    ...(skills.length ? { skills } : {})
-  })
-  if (!parsed.success) {
-    refuseBatch('limits')
-  }
-  const typedBy =
-    cards.find(typedOnAnotherDevice)?.body.typedBy ??
-    cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
-  const normalizedTypedBy =
-    typedBy?.by === 'device'
-      ? { by: 'device' as const, deviceId: typedBy.deviceId, own: typedBy.own }
-      : typedBy
-  return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
+export type JournalBatchAuthority = JournalAutomaticSelection['authority'] & {
+  live?: Pick<JournalAutomaticSelection, 'child' | 'steering'>
 }
 
 /** The displayed batch and current-work check share the submission transaction. */
@@ -136,37 +65,71 @@ export function admitJournalQueueBatch(
   db: Database.Database,
   target: JournalWriterTarget,
   operation: Extract<JournalWriterOperation, { kind: 'queue-batch' }>,
-  facts: JournalWriterHostFacts,
+  facts: JournalWriterHostFacts & { send?: JournalBatchAuthority },
   savedAt: number
 ) {
-  const { batch } = operation
+  const { batch, clientMessageId, fence } = operation
   if (facts.send?.handle !== target.ownerToken) {
     refuseBatch('changed')
   }
   if (isBotGroupMemberSession(target.sessionId)) {
     refuseBatch('separate')
   }
+  const authority = facts.send
+  const readWork = () => {
+    const state = journalDomainInputEligibility(
+      new JournalSqlScope(db, target.sessionId, target.epoch),
+      authority
+    )
+    if (state.blocked || !state.record) {
+      refuseBatch('unavailable')
+    }
+    if (state.prompts.length) {
+      refuseBatch('prompt')
+    }
+    return { ...state, record: state.record }
+  }
+  const liveWork = batch.liveTurnId === undefined ? undefined : readWork()
+  const liveSelection = liveWork && authority.live
+  if (liveWork) {
+    if (!liveWork.activeTurnId || liveWork.activeTurnId !== batch.liveTurnId) {
+      refuseBatch('changed')
+    }
+    const child = liveSelection?.child
+    if (
+      liveWork.pending ||
+      liveWork.handover.length ||
+      isStructuredAgentSessionCommandTurnId(liveWork.activeTurnId) ||
+      !child?.ready ||
+      child.closing ||
+      child.stopping ||
+      child.fence !== operation.fence ||
+      authority.child?.fence !== child.fence
+    ) {
+      refuseBatch('unavailable')
+    }
+  }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
-  const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
+  const pauses = readJournalDomainQueuePauses(
+    db,
+    target,
+    facts.reopenFloor ?? null,
+    live,
+    facts.releasedMailTurn
+  )
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
     refuseBatch('changed')
   }
-  const work = journalDomainInputEligibility(
-    new JournalSqlScope(db, target.sessionId, target.epoch),
-    facts.send
-  )
-  if (work.blocked || !work.record) {
-    refuseBatch('unavailable')
-  }
-  if (work.prompts.length) {
-    refuseBatch('prompt')
-  }
-  if (work.work.working() || work.activeTurnId || work.pending || work.handover.length) {
+  const work = liveWork ?? readWork()
+  if (
+    !liveWork &&
+    (work.work.working() || work.activeTurnId || work.pending || work.handover.length)
+  ) {
     refuseBatch('working')
   }
 
-  // Matches the publication, which shows waiting notices as cards while any pause is visible.
+  // Match the cards covered by the published pause.
   const paused = visibleResumableQueuePause(pauses, liveCards) !== null
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
@@ -180,14 +143,20 @@ export function admitJournalQueueBatch(
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      queuedMessageShowsAsCard(message, paused) &&
+      showsCard(message, paused && (isPersonalCard(card) || !!queuePauseHolding(pauses, card))) &&
       (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
     )
   })
   if (
     rows.length < 2 ||
     rows.length !== batch.messageIds.length ||
-    rows.some(({ card }, index) => card.messageId !== batch.messageIds[index])
+    rows.some(
+      ({ card }, index) =>
+        card.messageId !== batch.messageIds[index] ||
+        (batch.liveTurnId !== undefined &&
+          card.steerIntoTurnItemId !== undefined &&
+          card.steerIntoTurnItemId !== work.activeTurnItemId)
+    )
   ) {
     refuseBatch('changed')
   }
@@ -214,7 +183,14 @@ export function admitJournalQueueBatch(
   if (!firstRun) {
     throw new Error('queue batch produced no submissions')
   }
-  const { clientMessageId, fence } = operation
+  if (
+    liveSelection &&
+    (runs.length !== 1 ||
+      (firstRun.targetSelection && firstRun.targetSelection.agent !== work.record.provider) ||
+      structuredMessageSteeringOptionsDiffer(liveSelection.steering, firstRun.options ?? undefined))
+  ) {
+    refuseBatch('settings')
+  }
   if (runs.length > 1) {
     const later = runs.slice(1).map((run) => ({
       run,
