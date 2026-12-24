@@ -4,6 +4,7 @@ import {
 } from '../../../source-control/ai/generation/commit-message-agent-spec'
 import { GROK_MODEL_LIST_ARGS, parseGrokModelList } from './grok-model-list-probe'
 import { OMP_MODEL_LIST_ARGS, parseOmpModelList } from './omp-model-list-probe'
+import { TRAE_MODEL_LIST_ARGS, parseTraeModelList } from './trae-model-list-probe'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 
 /** Exclude generation inputs so discovery-only agents stay outside the commit-message registry. */
@@ -39,6 +40,19 @@ const MODEL_DISCOVERY_ONLY_SPECS: Partial<Record<TuiAgent, AgentModelProbeSpec>>
       parse: parseOmpModelList
     },
     // No OMP model is universal; use discovered first row when a default is required.
+    models: [],
+    defaultModelId: ''
+  },
+  trae: {
+    id: 'trae',
+    label: 'Trae',
+    binary: 'traecli',
+    modelSource: 'dynamic',
+    modelDiscovery: {
+      binary: 'traecli',
+      args: TRAE_MODEL_LIST_ARGS,
+      parse: parseTraeModelList
+    },
     models: [],
     defaultModelId: ''
   }
