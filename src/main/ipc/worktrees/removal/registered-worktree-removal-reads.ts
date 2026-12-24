@@ -185,8 +185,6 @@ export function readIgnoredWorktreeLinks(
   return findExistingWorktreeSymlinkPaths(path, paths, {
     ...options,
     removalRepo: repo,
-    // Git for Windows can miss junctions. Elsewhere Git decides whether an unmatched link is dirty.
-    deferMismatchesToGit: !usesNativeWindowsRemoval(path, options),
     excludeTracked: (links) => untrackedWorktreeLinks(path, links, options)
   })
 }

@@ -41,7 +41,6 @@ export type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
   removalRepo?: Pick<Repo, 'path' | 'symlinkPaths'>
-  deferMismatchesToGit?: boolean
   excludeTracked?: (links: string[]) => Promise<string[]>
 }
 
@@ -143,9 +142,6 @@ export async function findExistingWorktreeSymlinkPaths(
     const source = primary && resolve(primary, rel)
     const pointer = await readlink(target).catch(() => null)
     if (!source || !pointer || !(await matchesSharedDirectory(target, pointer, source))) {
-      if (options.deferMismatchesToGit) {
-        return false
-      }
       throw new Error(
         `Worktree has uncommitted or untracked changes. The link "${rel}" no longer matches its configured shared directory.`
       )

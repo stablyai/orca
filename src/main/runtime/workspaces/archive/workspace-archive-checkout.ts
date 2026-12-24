@@ -88,6 +88,10 @@ export async function markWorktreeCheckoutArchived(
     isArchived: true,
     archivedCheckout: { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
   })
+  await flushArchiveChange(store)
+}
+
+async function flushArchiveChange(store: RuntimeStore): Promise<void> {
   await (store.flushPendingOrThrowAsync
     ? store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
     : store.flushOrThrow?.())
@@ -123,27 +127,24 @@ export async function unmarkArchiveIfCheckoutRemains(
   if (!mark) {
     return
   }
-  if (options?.checkoutKnownPresent) {
-    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
-      isArchived: mark.wasArchived === true,
-      archivedCheckout: undefined
-    })
-    return
+  if (!options?.checkoutKnownPresent) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+    if (owner.kind !== 'resolved') {
+      return
+    }
+    const registered = await listWorktreesStrict(
+      owner.repo.path,
+      getLocalProjectWorktreeGitOptions(store, owner.repo)
+    ).catch(() => null)
+    if (!registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
+      return
+    }
   }
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
-  if (owner.kind !== 'resolved') {
-    return
-  }
-  const registered = await listWorktreesStrict(
-    owner.repo.path,
-    getLocalProjectWorktreeGitOptions(store, owner.repo)
-  ).catch(() => null)
-  if (registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
-    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
-      isArchived: mark.wasArchived === true,
-      archivedCheckout: undefined
-    })
-  }
+  store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
+    isArchived: mark.wasArchived === true,
+    archivedCheckout: undefined
+  })
+  await flushArchiveChange(store)
 }
 
 /** Recreate the checkout, or finish one a crash left registered on its branch; content paths are idempotent. */
