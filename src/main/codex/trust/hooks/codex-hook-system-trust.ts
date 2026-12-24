@@ -31,7 +31,7 @@ export function getTrustedSystemUserHookSignatures(
   const signatures = new Map<string, TrustedSystemHookSignatureState>()
   let trustEntries: Map<string, CodexHookTrustState>
   try {
-    trustEntries = readHookTrustEntries(getSystemCodexConfigTomlPath())
+    trustEntries = readHookTrustEntries(getSystemCodexConfigTomlPath(), 'shareable')
   } catch (error) {
     // Invalid system config disables user-trust mirroring without blocking managed hooks.
     console.warn('[codex-hook-service] failed to read system hook trust entries', error)

@@ -1,5 +1,39 @@
 import { expect, it } from 'vitest'
+import {
+  prepareSystemConfigForFreshRuntimeMirror,
+  prepareSystemConfigForRuntimeMirror
+} from './codex-config-mirror-source'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
+
+it('does not mirror an account-only UI grant into a new or existing account', () => {
+  const home = { path: '/system/.codex', realPath: '/system/.codex' }
+  const plugin = 'example@demo:hooks/hooks.json:post_tool_use:0:0'
+  const project = '/repos/example/.codex/hooks.json:session_start:0:0'
+  const terminal = '/repos/example/.codex/hooks.json:session_start:0:1'
+  const trust = (key: string, hash: string) => `[hooks.state."${key}"]\ntrusted_hash = "${hash}"\n`
+  const existing = trust(plugin, 'other-account')
+  const system = `${trust(plugin, 'approved-plugin')}orca_account_only = true\n${trust(project, 'approved-project')}orca_account_only = true\n${trust(terminal, 'shared-terminal')}`
+  const fresh = prepareSystemConfigForFreshRuntimeMirror(system, home)
+  const mirrored = mergeSystemCodexConfigIntoRuntime(
+    existing,
+    prepareSystemConfigForRuntimeMirror(system, home),
+    {
+      system: home,
+      runtime: { path: '/orca/home', realPath: '/orca/home' }
+    }
+  )
+  expect(fresh).toContain('shared-terminal')
+  expect(mirrored).toContain('shared-terminal')
+  expect(mirrored).toContain('other-account')
+  for (const result of [fresh, mirrored]) {
+    expect(result).not.toMatch(/approved-(plugin|project)/)
+    expect(result).not.toContain('orca_account_only')
+  }
+  const inline = `[hooks.state]\n"${plugin}" = { trusted_hash = "approved-plugin", orca_account_only = true }\n"${terminal}" = { trusted_hash = "shared-terminal" }\n`
+  const inlineMirrored = prepareSystemConfigForFreshRuntimeMirror(inline, home)
+  expect(inlineMirrored).toContain('shared-terminal')
+  expect(inlineMirrored).not.toContain('approved-plugin')
+})
 
 const block = (home: string, opening = '# example block begins\n') => `[projects."/example"]
 trust_level = "trusted"

@@ -1,3 +1,4 @@
+import type { CodexHookReview } from '../../../../shared/agent-session/requests/approvals/codex-hook-review'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
@@ -182,6 +183,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<McpOpt.AgentSessionMcpResult>
   /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
   mcpApps?: StructuredAgentSessionMcpApps
+  reviewHooks?: CodexHookReview
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {

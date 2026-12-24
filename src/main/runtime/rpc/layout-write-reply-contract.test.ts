@@ -438,6 +438,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.handoffStatus',
   'agentSession.history',
   'agentSession.hold',
+  'agentSession.hookReview',
   'agentSession.item',
   'agentSession.liveTextShown',
   'agentSession.mcp',

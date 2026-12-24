@@ -24,6 +24,8 @@ export function isTomlContentLine(state: TomlLineScanState, line: string): boole
   return !isTomlStructuralLine(state) || (trimmed !== '' && !trimmed.startsWith('#'))
 }
 
+export const ORCA_ACCOUNT_ONLY_HOOK_TRUST = 'orca_account_only'
+
 // Accept Codex hook keys with any event label, including labels unknown to this client.
 export const CODEX_HOOK_TRUST_KEY = /^(.+):[a-z_]+:(?:0|[1-9]\d*):(?:0|[1-9]\d*)$/
 
