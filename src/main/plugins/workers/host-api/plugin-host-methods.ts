@@ -188,6 +188,8 @@ function summarizeParams(method: string, params: unknown): string {
       return `project=${String(record.projectId)} host=${String(record.hostId ?? 'any')} hidden=${record.hidden === true}`
     case 'agent.resume':
       return `workspace=${String(record.workspaceId)} agent=${String(record.agent)} session=${String(record.sessionId)}`
+    case 'agent.focus':
+      return `session=${String(record.sessionId)}${record.messageId ? ` message=${String(record.messageId)}` : ''}`
     case 'automation.create':
       return `${record.workspaceId ? `workspace=${String(record.workspaceId)}` : `project=${String(record.projectId)}`} agent=${String(record.agent)} promptChars=${textLength(record.prompt)}`
     case 'automation.update':

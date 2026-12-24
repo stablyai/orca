@@ -4,6 +4,7 @@ import type {
   RuntimeTerminalReveal,
   TerminalPaneRevealTarget
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type { AgentChatFocusTarget } from '../../../../shared/agent-conversations/agent-chat-focus-target'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
@@ -185,6 +186,23 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
       throw new Error('renderer_unavailable')
     }
     return { ...target, navigated: await notifier.revealTerminalPane(target) }
+  }
+
+  async focusAgentChat(
+    target: AgentChatFocusTarget
+  ): Promise<{ focused: boolean; scrolledToMessage: boolean }> {
+    const notifier = this.notifier
+    if (!notifier?.focusAgentChat) {
+      return { focused: false, scrolledToMessage: false }
+    }
+    const result = await notifier.focusAgentChat(target)
+    if (this.notifier !== notifier) {
+      return { focused: false, scrolledToMessage: false }
+    }
+    return {
+      focused: result.focused === true,
+      scrolledToMessage: result.focused === true && result.scrolledToMessage === true
+    }
   }
 
   protected getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[] {

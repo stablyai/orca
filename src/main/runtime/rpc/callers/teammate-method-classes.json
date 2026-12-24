@@ -706,6 +706,7 @@
     "accounts.zcodePlanClearApiKey",
     "accounts.zcodePlanCredentialsStatus",
     "accounts.zcodePlanSaveApiKey",
+    "agent.focus",
     "agent.read",
     "agent.send",
     "agent.show",

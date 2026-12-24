@@ -79,6 +79,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   setPaneTitle: act((_tabId, _leafId, _title, worktreeId) => ({ worktreeId })),
   focusTerminal: act((_tabId, worktreeId) => ({ worktreeId })),
   revealTerminalPane: act((target) => ({ worktreeId: target.worktreeId }), true),
+  focusAgentChat: act((target) => ({ worktreeId: target.worktreeId }), true),
   focusEditorTab: act((_tabId, worktreeId) => ({ worktreeId })),
   closeSessionTab: act((_tabId, worktreeId) => ({ worktreeId }), true),
   moveSessionTab: act((worktreeId) => ({ worktreeId })),

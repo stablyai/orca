@@ -1,5 +1,9 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -15,6 +19,7 @@ import {
 import {
   AGENT_READ_MAX_LIMIT,
   type AgentConversationRow,
+  type AgentFocusResult,
   type AgentListResult,
   type AgentReadEntry,
   type AgentReadResult,
@@ -74,6 +79,15 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       ...(limit !== undefined ? { limit } : {})
     })
     printResult(result, json, formatAgentRead)
+  },
+  'agent focus': async ({ flags, client, json }) => {
+    const messageId = getPresentStringFlag(flags, 'message')
+    const result = await callAgentMethod<AgentFocusResult>(client, 'agent.focus', {
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
+      ...(messageId !== undefined ? { messageId } : {}),
+      navigation: 'host'
+    })
+    printResult(result, json, (value) => formatAgentFocus(value, messageId))
   }
 }
 
@@ -148,6 +162,19 @@ function formatAgentShow(result: AgentShowResult): string {
     return `Agent ${id} (${result.kind}) isn't open in any workspace right now.`
   }
   return result.places.map(formatAgentRow).join('\n\n')
+}
+
+function formatAgentFocus(result: AgentFocusResult, requestedMessageId?: string): string {
+  const id = `${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}`
+  if (!result.focused) {
+    return `Focus request for chat ${id} was not confirmed.`
+  }
+  if (requestedMessageId !== undefined) {
+    return result.scrolledToMessage
+      ? `Focused chat ${id} and scrolled to message ${requestedMessageId}.`
+      : `Focused chat ${id} (message ${requestedMessageId} was not found in the transcript).`
+  }
+  return `Focused chat ${id}.`
 }
 
 function formatTool(tool: AgentReadTool): string {

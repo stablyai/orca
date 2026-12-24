@@ -16,6 +16,17 @@ export type NativeChatRailJump = {
 const MAX_LANDING_FRAMES = 12
 const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
 
+/** Briefly outlines a landed message (or its user bubble) with the theme accent ring. */
+export function highlightNativeChatMessageElement(row: HTMLElement): Animation | undefined {
+  const target = row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ?? row
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const ring = { outline: '2px solid var(--color-theme-accent)', outlineOffset: '-2px' }
+  return target.animate?.(
+    [ring, { ...ring, offset: 0.4 }, { ...ring, outlineColor: 'transparent' }],
+    { duration: 1500, easing: reduced ? 'step-end' : 'linear' }
+  )
+}
+
 // Releasing the virtualizer pin can remount a distant row before the first paint.
 function highlightRailMessage(root: HTMLElement, selector: string): () => void {
   let animation: Animation | undefined
@@ -29,13 +40,7 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
       }
       return
     }
-    const target = row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ?? row
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const ring = { outline: '2px solid var(--color-theme-accent)', outlineOffset: '-2px' }
-    animation = target.animate?.(
-      [ring, { ...ring, offset: 0.4 }, { ...ring, outlineColor: 'transparent' }],
-      { duration: 1500, easing: reduced ? 'step-end' : 'linear' }
-    )
+    animation = highlightNativeChatMessageElement(row)
     if (animation) {
       animation.onfinish = () => {
         animation = undefined

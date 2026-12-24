@@ -35,6 +35,19 @@ const RUNTIME_FAILURES: ReadonlyMap<string, Failure> = new Map([
   ['terminal_exited', NO_LIVE_TERMINAL],
   ['terminal_gone', NO_LIVE_TERMINAL],
   ['tab_not_found', NO_LIVE_TERMINAL],
+  ['agent_unknown', ['action_failed', 'no agent chat has this session id']],
+  ['agent_invalid_id', ['action_failed', 'invalid agent session id']],
+  ['agent_provider_id', ['action_failed', 'use the Orca session id, not the provider session id']],
+  ['agent_terminal_handle', ['action_failed', 'use terminal.focus for terminal handles']],
+  [
+    'agent_terminal_unsupported',
+    [
+      'action_failed',
+      'agent.focus only focuses native chat sessions; use terminal.focus for terminal agents'
+    ]
+  ],
+  ['agent_unavailable', ['unavailable', 'this agent chat is unavailable on this host']],
+  ['agent_chat_focus_timeout', ['timeout', 'Orca timed out while focusing the chat']],
   ['terminal_tab_pinned', ['conflict', "the terminal's tab is pinned; unpin it in Orca first"]],
   ['renderer_unavailable', NO_WINDOW],
   ['client_disconnected', ['unavailable', 'the host that owns this is not connected']],

@@ -75,5 +75,22 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'Exits 0 only for done; 2 for timed_out; 1 otherwise. Read the reply with `orca agent read <id>`.'
     ],
     examples: ['orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --json']
+  },
+  {
+    path: ['agent', 'focus'],
+    summary: 'Focus a chat agent in Orca, optionally scrolling to and highlighting a message',
+    usage: 'orca agent focus <id> [--message <messageId>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'message'],
+    positionalArgs: ['id'],
+    notes: [
+      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
+      'Focuses the chat tab in its workspace in the Orca desktop window. Terminal agents are refused; focus them with `orca terminal switch`.',
+      'With --message <messageId>, scrolls the chat transcript to that message and briefly highlights it. If the message cannot be found, the chat still focuses and `--json` reports `scrolledToMessage: false`.',
+      'With --json, `focused: false` means no Orca desktop window confirmed navigation.'
+    ],
+    examples: [
+      'orca agent focus orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595',
+      'orca agent focus orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --message msg-123 --json'
+    ]
   }
 ]

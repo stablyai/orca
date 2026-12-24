@@ -11,7 +11,14 @@ export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
-  | { kind: 'item'; id: string; offset?: number; sequence?: number; budget?: { pages: number } }
+  | {
+      kind: 'item'
+      id: string
+      offset?: number
+      sequence?: number
+      budget?: { pages: number }
+      highlight?: true
+    }
   | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
