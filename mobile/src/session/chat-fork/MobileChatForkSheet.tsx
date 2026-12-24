@@ -132,6 +132,12 @@ export function MobileChatForkSheet(props: {
             }
           )
       : null
+  const subagentNote = selection.subagentDropped
+    ? t(
+        'chat.fork.sheet.subagentDropped',
+        'A background subagent needs an exact copy on this host, so this fork opens as a regular chat.'
+      )
+    : null
   // iOS can't present a picker's Modal while the sheet's is closing; both share one host instead.
   return (
     <BottomDrawerModalHost>
@@ -217,6 +223,7 @@ export function MobileChatForkSheet(props: {
         {usageLimitNote || recapNote ? (
           <Text style={styles.notice}>{usageLimitNote ?? recapNote}</Text>
         ) : null}
+        {subagentNote ? <Text style={styles.notice}>{subagentNote}</Text> : null}
         {selection.subagentOffered ? (
           <>
             <SectionHeader title={t('chat.fork.sheet.runAs', 'Run as')} />

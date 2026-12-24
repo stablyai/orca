@@ -74,6 +74,8 @@ export type ChatForkSelection = {
   agentChoices: readonly { agent: TuiAgent; enabled: boolean }[]
   newWorktreeOffered: boolean
   subagentOffered: boolean
+  // A subagent was asked for, but this agent, host or path opens a regular fork instead.
+  subagentDropped: boolean
   ready: boolean
 }
 
@@ -137,10 +139,9 @@ export function resolveChatForkSelection(input: {
     relays
   })
   const subagentOffered = path === 'same' && sameHost && source.canSubagent && source.canNewWorktree
-  const runAs: ChatForkRunAs =
-    subagentOffered && (picks.runAs ?? (preset === 'subagent' ? 'subagent' : 'open')) === 'subagent'
-      ? 'subagent'
-      : 'open'
+  const wantsSubagent =
+    (picks.runAs ?? (preset === 'subagent' ? 'subagent' : 'open')) === 'subagent'
+  const runAs: ChatForkRunAs = subagentOffered && wantsSubagent ? 'subagent' : 'open'
   const newWorktreeOffered = sameHost && source.canNewWorktree
   const workspace = resolveWorkspace({ picks, preset, hostId, sameHost, newWorktreeOffered, runAs })
   return {
@@ -157,6 +158,7 @@ export function resolveChatForkSelection(input: {
     agentChoices,
     newWorktreeOffered,
     subagentOffered,
+    subagentDropped: wantsSubagent && !subagentOffered,
     // At a usage limit the agent waits for the list, or Fork would start the limited one.
     ready:
       hostReady &&
