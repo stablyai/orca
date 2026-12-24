@@ -248,8 +248,10 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             discovery.answer.then(answer, fail)
             const outcome = await discovery.completion
             const close = outcome.result
-            const treeBad = close?.tree ? close.tree !== 'exited' : close?.killDelivered === true
-            if ('error' in outcome || close?.root !== 'exited' || treeBad) {
+            const treeUnproven = close?.tree
+              ? close.tree !== 'exited'
+              : close?.killDelivered === true
+            if ('error' in outcome || close?.root !== 'exited' || treeUnproven) {
               deps.logger?.warn('ACP command discovery close evidence', {
                 scope: 'acp-command-discovery',
                 result: close,
