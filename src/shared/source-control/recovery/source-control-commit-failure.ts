@@ -3,6 +3,8 @@ import {
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import type { GitStatusEntry } from '../../git/status/git-status-types'
+import { getNonEmptyTrimmedLines, truncatePromptText } from './source-control-failure-text'
+import { foldWhitespace } from '../../text/whitespace-folding'
 
 const FALLBACK_COMMIT_FAILURE_SUMMARY = 'Commit failed.'
 const LINT_COMMIT_FAILURE_SUMMARY = 'Lint failed during commit.'
@@ -26,7 +28,7 @@ function normalizeCommitFailure(raw: string): string {
 }
 
 function getMeaningfulLines(raw: string): string[] {
-  const lines = getCommitFailureNormalizedLines(normalizeCommitFailure(raw))
+  const lines = getNonEmptyTrimmedLines(normalizeCommitFailure(raw))
   const hasSignalLine = lines.some((line) => HOOK_PATTERN.test(line) || LINT_PATTERN.test(line))
 
   if (!hasSignalLine) {
@@ -35,22 +37,6 @@ function getMeaningfulLines(raw: string): string[] {
 
   const filtered = lines.filter((line) => !LOW_SIGNAL_LINE_PATTERN.test(line))
   return filtered.length > 0 ? filtered : lines
-}
-
-function getCommitFailureNormalizedLines(normalized: string): string[] {
-  const lines: string[] = []
-  let lineStart = 0
-  for (let index = 0; index <= normalized.length; index += 1) {
-    if (index < normalized.length && normalized.charCodeAt(index) !== 10) {
-      continue
-    }
-    const line = normalized.slice(lineStart, index).trim()
-    if (line.length > 0) {
-      lines.push(line)
-    }
-    lineStart = index + 1
-  }
-  return lines
 }
 
 export function summarizeCommitFailure(raw: string): string {
@@ -83,59 +69,7 @@ export function hasExpandedCommitFailureDetails(raw: string, summary: string): b
     return true
   }
 
-  return (
-    foldCommitFailureComparisonWhitespace(normalizedRaw) !==
-    foldCommitFailureComparisonWhitespace(normalizedSummary)
-  )
-}
-
-function foldCommitFailureComparisonWhitespace(value: string): string {
-  let result = ''
-  let pendingSpace = false
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (isCommitFailureComparisonWhitespace(code)) {
-      pendingSpace = result.length > 0
-      continue
-    }
-    if (pendingSpace) {
-      result += ' '
-      pendingSpace = false
-    }
-    result += value[index]
-  }
-  return result
-}
-
-function isCommitFailureComparisonWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
-}
-
-function truncatePromptText(value: string, limit: number): string {
-  if (value.length <= limit) {
-    return value
-  }
-
-  const omitted = value.length - limit
-  const headLength = Math.floor(limit * 0.35)
-  const tailLength = limit - headLength
-  return [
-    value.slice(0, headLength),
-    `\n[...${omitted} characters omitted...]\n`,
-    value.slice(value.length - tailLength)
-  ].join('')
+  return foldWhitespace(normalizedRaw) !== foldWhitespace(normalizedSummary)
 }
 
 function buildCommitFailurePromptFileLines(

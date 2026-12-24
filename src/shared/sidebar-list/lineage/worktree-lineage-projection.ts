@@ -9,7 +9,6 @@ import type { FolderLineageRecordOf } from '../../worktree/lineage/folder-lineag
 import type { CrossStoreLineageView } from '../../worktree/lineage/cross-store-lineage-resolution'
 import {
   getProjectedWorktreeLineage,
-  getSameStoreLineageParent,
   resolveWorkspaceLineageParents,
   type WorktreeWithInlineLineage
 } from '../../worktree/lineage/workspace-lineage-graph'
@@ -248,26 +247,4 @@ export function getSidebarLineageParentsByIdentity(
   projection.sidebarParentByIdentityByResolution ??= new WeakMap()
   projection.sidebarParentByIdentityByResolution.set(parentIdentities, result)
   return result
-}
-
-/** The rows a worktree nests under in the sidebar, nearest first; a lineage cycle nests nothing. */
-export function getSidebarLineageAncestors(
-  worktree: Worktree,
-  lineageById: Readonly<Record<string, WorktreeLineage>>,
-  rowsByHostIdentity: ReadonlyMap<string, Worktree>,
-  cyclicLineageIds: ReadonlySet<string>
-): Worktree[] {
-  const ancestors: Worktree[] = []
-  const seen = new Set([getWorktreeHostIdentity(worktree)])
-  let current = worktree
-  while (!cyclicLineageIds.has(current.id)) {
-    const parent = getSameStoreLineageParent(current, lineageById, rowsByHostIdentity)
-    if (!parent || seen.has(getWorktreeHostIdentity(parent))) {
-      break
-    }
-    seen.add(getWorktreeHostIdentity(parent))
-    ancestors.push(parent)
-    current = parent
-  }
-  return ancestors
 }
