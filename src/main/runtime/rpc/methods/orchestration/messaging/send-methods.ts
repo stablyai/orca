@@ -220,14 +220,13 @@ export const ORCHESTRATION_SEND_METHODS = [
             runtime,
             db,
             resolved.dispatchId,
+            sender,
             params.run
           )
           addressedDispatchId = resolved.dispatchId
           to = deliverable.to
           messageRunId = deliverable.runId ?? messageRunId
-          if (deliverable.warning) {
-            sendWarnings.push(deliverable.warning)
-          }
+          sendWarnings.push(...deliverable.warnings)
         }
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
