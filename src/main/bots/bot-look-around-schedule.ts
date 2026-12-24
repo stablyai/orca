@@ -3,8 +3,8 @@ import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from '../../shared/automations/scheduling/automation-schedule-occurrences'
+import { automationScheduleCalendar } from '../../shared/automations/scheduling/automation-schedule-calendar'
 import { idFraction } from '../../shared/automations/scheduling/automation-schedule-spread'
-import { startOfLocalDay } from '../../shared/automations/scheduling/automation-cron-occurrence'
 import type { Bot } from '../../shared/bot-types'
 import {
   botLookAround,
@@ -37,7 +37,7 @@ function firstAllowedAt(setting: BotLookAround, armedAt: number): number {
  *  A slot the host slept through is caught up on its first awake tick until the next slot, the
  *  same day; a look the host's sleep cut short leaves its slot to be tried again. */
 export function lookAroundDueAt(
-  bot: Pick<Bot, 'id' | 'lookAround'>,
+  bot: Pick<Bot, 'id' | 'lookAround' | 'timezone'>,
   state: BotLookState,
   now: number,
   /** False reads a slot waiting out its retry after a look sleep cut short as due, for Up next. */
@@ -53,12 +53,13 @@ export function lookAroundDueAt(
   const slot = latestAutomationOccurrenceAtOrBefore(
     lookAroundSchedule(setting),
     state.armedAt,
-    now - spread
+    now - spread,
+    setting.timezone
   )
   if (
     slot === null ||
     slot < firstAllowedAt(setting, state.armedAt) ||
-    slot < startOfLocalDay(now) ||
+    slot < automationScheduleCalendar(setting.timezone).startOfDay(now) ||
     slot + spread < (setting.since ?? 0) ||
     now < usageLimitedUntil(state.runs, selectedAccount) ||
     slot - lastRunStartedAt(state.runs) < LOOK_RECENT_MS ||
@@ -71,7 +72,7 @@ export function lookAroundDueAt(
 
 /** When the next look starts, for Up next's "Next look"; undefined before the first conversation. */
 export function lookAroundNextAt(
-  bot: Pick<Bot, 'id' | 'lookAround'>,
+  bot: Pick<Bot, 'id' | 'lookAround' | 'timezone'>,
   state: BotLookState,
   now: number,
   selectedAccount?: string
@@ -91,7 +92,12 @@ export function lookAroundNextAt(
     lastRunStartedAt(state.runs) + LOOK_RECENT_MS - 1
   )
   const next =
-    nextAutomationOccurrenceAfter(lookAroundSchedule(setting), state.armedAt, after) + spread
+    nextAutomationOccurrenceAfter(
+      lookAroundSchedule(setting),
+      state.armedAt,
+      after,
+      setting.timezone
+    ) + spread
   if (until === 0) {
     return next
   }

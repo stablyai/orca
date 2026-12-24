@@ -24,6 +24,7 @@ import {
   type LookAroundPage
 } from './MobileBotLookAround'
 import { MobileTidyUpPage, MobileTidyUpSection, type TidyUpPage } from './MobileBotTidyUp'
+import { MobileBotTimeZoneSection } from './MobileBotTimeZone'
 import { useMobileBotTidyUp } from './use-mobile-bot-tidy-up'
 import type { RouteBot } from './use-route-bot'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
@@ -73,6 +74,7 @@ export function useBotScheduleSettings(
   }
   const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
+  const saveTimezone = (timezone: string | null) => void save({ timezone })
   const rows: SettingsFeature['rows'] = [
     ...(lookAround
       ? [
@@ -141,6 +143,18 @@ export function useBotScheduleSettings(
                 onOpen={setTidyPage}
                 onTidyNow={tidyUp.tidyNow}
               />
+              {botTidyUp(bot).on ? (
+                <MobileBotTimeZoneSection
+                  timezone={bot.timezone}
+                  footer={
+                    lookAround
+                      ? t('bots.timeZone.lookAroundToo', 'Also applies to Look around.')
+                      : undefined
+                  }
+                  disabled={locked}
+                  save={saveTimezone}
+                />
+              ) : null}
             </>
           )}
         </PushLevels>
@@ -176,6 +190,14 @@ export function useBotScheduleSettings(
                 onOpen={setLookPage}
                 onLookNow={lookAround.lookNow}
               />
+              {botLookAround(bot).on ? (
+                <MobileBotTimeZoneSection
+                  timezone={bot.timezone}
+                  footer={t('bots.timeZone.memoryUpkeepToo', 'Also applies to Memory upkeep.')}
+                  disabled={locked}
+                  save={saveTimezone}
+                />
+              ) : null}
             </>
           )}
         </PushLevels>

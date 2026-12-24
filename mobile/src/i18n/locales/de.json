@@ -8069,6 +8069,11 @@
       "repeat": "Wiederholen",
       "runAfter": "Ausführen nach"
     },
+    "timeZone": {
+      "computerClock": "Uhr des Computers",
+      "memoryUpkeepToo": "Gilt auch für die Gedächtnispflege.",
+      "lookAroundToo": "Gilt auch für das Umsehen."
+    },
     "items": {
       "chat": {
         "card": {

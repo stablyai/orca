@@ -1,5 +1,6 @@
 // The editor's Advanced page: time zone, catch-up, the workspace's setup and the precheck.
 import { View } from 'react-native'
+import { timeZoneChoices } from '../../../src/shared/automations/scheduling/time-zone-choices'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
@@ -196,18 +197,12 @@ function withSaved(presets: number[], saved: number): number[] {
     : presets
 }
 
-/** Every zone the WebView knows, by city under its region, plus a saved one it doesn't. */
-function timeZoneOptions(current: string): PickerOption[] {
-  const zones =
-    typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
-  return (zones.includes(current) ? zones : [current, ...zones]).map((zone) => {
-    const parts = zone.split('/')
-    return {
-      value: zone,
-      label: (parts.at(-1) ?? zone).replaceAll('_', ' '),
-      ...(parts.length > 1 ? { section: parts[0] } : {})
-    }
-  })
+export function timeZoneOptions(current: string | undefined): PickerOption[] {
+  return timeZoneChoices(current).map(({ zone, city, region }) => ({
+    value: zone,
+    label: city,
+    section: region
+  }))
 }
 
 const stylesSheet = themedStyleSheet(() => ({

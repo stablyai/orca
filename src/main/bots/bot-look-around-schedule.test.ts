@@ -119,3 +119,57 @@ describe('scheduled looks', () => {
     expect(ticks(morning.state, movedAt, at(16)).starts).toEqual([at(12, 13)])
   })
 })
+
+describe('looks in the bot’s time zone', () => {
+  function nextLooks(
+    bot: { timezone?: string; lookAround?: BotLookAround },
+    from: string,
+    count: number
+  ): string[] {
+    const looks: string[] = []
+    let after = Date.parse(from)
+    while (looks.length < count) {
+      after = lookAroundNextAt({ ...BOT, ...bot }, armed, after) ?? Number.NaN
+      looks.push(new Date(after).toISOString())
+    }
+    return looks
+  }
+
+  it('keeps that zone’s 8 AM to 8 PM and its weekdays, whatever day it is in UTC', () => {
+    // Friday's last two looks in Los Angeles (UTC-8) fall on Saturday in UTC.
+    expect(nextLooks({ timezone: 'America/Los_Angeles' }, '2026-12-04T15:00:00Z', 5)).toEqual([
+      '2026-12-04T16:13:00.000Z',
+      '2026-12-04T20:13:00.000Z',
+      '2026-12-05T00:13:00.000Z',
+      '2026-12-05T04:13:00.000Z',
+      '2026-12-07T16:13:00.000Z'
+    ])
+    // Monday's first look in Auckland (UTC+13) falls on Sunday in UTC.
+    expect(nextLooks({ timezone: 'Pacific/Auckland' }, '2026-12-04T08:00:00Z', 1)).toEqual([
+      '2026-12-06T19:13:00.000Z'
+    ])
+  })
+
+  it('stays at 8 AM across that zone’s daylight saving change', () => {
+    const lookAround = { ...LOOK_AROUND_DEFAULTS, every: 'mornings' as const, weekdaysOnly: false }
+    expect(
+      nextLooks({ timezone: 'America/New_York', lookAround }, '2027-03-12T20:00:00Z', 3)
+    ).toEqual(['2027-03-13T13:13:00.000Z', '2027-03-14T12:13:00.000Z', '2027-03-15T12:13:00.000Z'])
+  })
+
+  it('catches up a missed look until midnight there', () => {
+    const bot = { ...BOT, timezone: 'Asia/Hong_Kong' }
+    const eightPm = Date.parse('2026-12-02T12:00:00Z')
+    expect(lookAroundDueAt(bot, armed, Date.parse('2026-12-02T15:59:00Z'))).toBe(eightPm)
+    expect(lookAroundDueAt(bot, armed, Date.parse('2026-12-02T16:00:00Z'))).toBeNull()
+  })
+
+  // Windows Node uses the OS time zone and ignores runtime TZ changes.
+  it.skipIf(process.platform === 'win32')('follows the host’s clock with no zone', () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    expect(nextLooks({}, '2026-12-01T12:00:00Z', 2)).toEqual([
+      '2026-12-01T23:13:00.000Z',
+      '2026-12-02T03:13:00.000Z'
+    ])
+  })
+})

@@ -1,7 +1,8 @@
 // The line under a bot's Look around and Memory upkeep settings, for the desktop and the phone.
-import { lookedDay, type BotLookAround } from './bot-look-around'
+import { lookedDay, type LookAroundSetting } from './bot-look-around'
 import { lookAroundEveryLabel } from './bot-look-around-every-label'
 import type { BotTidyUp } from './bot-tidy-up'
+import { scheduleInZone } from './bot-timezone'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
@@ -36,7 +37,7 @@ function tidiedWhen(at: number, now: number, { t, format }: BotSettingsLineWords
 
 /** "Every 4 hours, 8 AM to 8 PM · last looked 12:04 PM". */
 export function botLookAroundLine(
-  setting: BotLookAround,
+  setting: LookAroundSetting,
   lastLookedAt: number | undefined,
   words: BotSettingsLineWords,
   now = Date.now()
@@ -45,7 +46,7 @@ export function botLookAroundLine(
   if (!setting.on) {
     return t('bots.settingsPage.off', 'Off')
   }
-  const every = lookAroundEveryLabel(setting.every, t)
+  const every = scheduleInZone(lookAroundEveryLabel(setting.every, t), setting.timezone)
   return lastLookedAt
     ? `${every} · ${t('bots.settingsPage.lastLooked', 'last looked {{when}}', {
         when: lookedWhen(lastLookedAt, now, words)
@@ -64,7 +65,7 @@ export function botTidyUpLine(
   if (!setting.on) {
     return t('bots.settingsPage.off', 'Off')
   }
-  const every = words.tidyEvery(setting)
+  const every = scheduleInZone(words.tidyEvery(setting), setting.timezone)
   return lastTidiedAt
     ? `${every} · ${t('bots.settingsPage.lastTidied', 'last tidied {{when}}', {
         when: tidiedWhen(lastTidiedAt, now, words)

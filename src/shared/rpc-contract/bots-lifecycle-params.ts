@@ -27,6 +27,7 @@ import { BotStoredOutfitSchema } from '../bots/bot-avatar-outfit'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
+import { BotTimezoneEditSchema } from '../bots/bot-timezone'
 import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
@@ -223,6 +224,7 @@ export const BotUpdate = lazyZodSchema(() =>
             at: TidyUpTimeSchema.optional()
           })
           .optional(),
+        timezone: BotTimezoneEditSchema.optional(),
         /** One card's answer, merged on the host into what the bot has, so answers on other cards are kept.
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),

@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { automationScheduleCalendar } from '../../shared/automations/scheduling/automation-schedule-calendar'
 import { BOT_MEMORY_INDEX_LINE_CAP } from '../../shared/bot-memory-lines'
 import {
   TIDY_UP_DEFAULT_AT,
@@ -12,6 +13,7 @@ import {
   type TidyNowRefusal,
   type BotTidyUpSummary,
   type TidyUpEvery,
+  type TidyUpStart,
   tidyUpChangeCount
 } from '../../shared/bots/bot-tidy-up'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
@@ -102,8 +104,6 @@ export function tidyUpState(state: { tidyUp?: BotTidyUpState }): BotTidyUpState 
   return state.tidyUp ?? EMPTY
 }
 
-export { tidyUpSlot }
-
 /** Due from the night's start until the next one, unless this night already ran or found nothing
  *  new; once a week, also unless one applied in the six nights before. A host asleep through the
  *  night's hours catches up on its first awake tick, for a night Tidy-up was on for; a run its
@@ -116,9 +116,9 @@ export function tidyUpDue(
   onSince = 0,
   /** Past the night's start, when this bot's run begins (`tidyUpStartOffset`). */
   offsetMs = 0,
-  at: string = TIDY_UP_DEFAULT_AT
+  start: TidyUpStart = { at: TIDY_UP_DEFAULT_AT }
 ): boolean {
-  const from = tidyUpSlot(now, at)
+  const from = tidyUpSlot(now, start)
   const inWindow = now < from + TIDY_UP_WINDOW_MS
   if (
     (inWindow && now < from + offsetMs) ||
@@ -138,16 +138,16 @@ export function tidyUpStartOffset(botId: string): number {
 
 /** The bot's scheduled tidy-up is due: on, and owed a night it was on for. */
 export function tidyUpOwed(
-  bot: Pick<Bot, 'id' | 'tidyUp' | 'createdAt'>,
+  bot: Pick<Bot, 'id' | 'tidyUp' | 'timezone' | 'createdAt'>,
   state: BotTidyUpState,
   now: number
 ): boolean {
-  const { on, at, since, every, atSince = 0 } = botTidyUp(bot)
-  const from = tidyUpSlot(now, at)
+  const { on, since, every, atSince = 0, ...start } = botTidyUp(bot)
+  const from = tidyUpSlot(now, start)
   if (!on || (state.offeredAt ?? 0) > from) {
     return false
   }
-  const dayStart = new Date(from).setHours(0, 0, 0, 0)
+  const dayStart = automationScheduleCalendar(start.timezone).startOfDay(from)
   const ranToday =
     atSince >= from
       ? slotTaken(state.runs, dayStart, now) || (state.checkedAt ?? 0) >= dayStart
@@ -156,7 +156,7 @@ export function tidyUpOwed(
     return false
   }
   const onSince = Math.max(since ?? bot.createdAt, state.offeredAt ?? 0)
-  return tidyUpDue(state, now, every, onSince, tidyUpStartOffset(bot.id), at)
+  return tidyUpDue(state, now, every, onSince, tidyUpStartOffset(bot.id), start)
 }
 
 /** Until every agent could tidy, only Look around's agents could; a bot on another agent that never
@@ -217,9 +217,9 @@ export function beginTidyUp(
   state: BotTidyUpState,
   sessionId: string,
   now: number,
-  scheduled: Pick<Bot, 'tidyUp'> | null
+  scheduled: Pick<Bot, 'tidyUp' | 'timezone'> | null
 ): BotTidyUpState {
-  const slot = scheduled ? { scheduledAt: tidyUpSlot(now, botTidyUp(scheduled).at) } : {}
+  const slot = scheduled ? { scheduledAt: tidyUpSlot(now, botTidyUp(scheduled)) } : {}
   return withBackgroundRun(state, sessionId, now, MAX_RUNS, slot)
 }
 
