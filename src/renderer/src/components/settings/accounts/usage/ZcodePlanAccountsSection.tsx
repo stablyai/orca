@@ -18,7 +18,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { collectZcodeUsageWindows, ZcodeUsageWindows } from './zcode-plan-usage-windows'
+import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usage-windows'
 import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
 import { ZcodeCliSetupSection } from '../../agents/launch/ZcodeCliSetupSection'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
@@ -32,7 +32,6 @@ import {
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { AccountProvider } from '../account-provider'
-import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
 import { appStoreActions } from '@/store/actions'
 
 function siteLabel(site: ZcodePlanSite, t: Translate): string {
@@ -59,8 +58,8 @@ export function ZcodePlanAccountsSection({
   const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.
-  const usage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null) ?? null)
-  const credentials = useZcodePlanCredentials(usage?.updatedAt, host.owner)
+  const zcodeUsage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null))
+  const credentials = useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
   const { status, access, apiKeyDraft, credentialBusy } = credentials
   const apiKeyField = useRequiredField(apiKeyDraft)
   const [refreshing, setRefreshing] = useState(false)
@@ -101,7 +100,7 @@ export function ZcodePlanAccountsSection({
     }
   }
 
-  const currentUsage = useCurrentUsage(usage)
+  const usage = zcodeUsage ?? null
   const usageWindows = collectZcodeUsageWindows(usage)
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
 
@@ -111,7 +110,6 @@ export function ZcodePlanAccountsSection({
       usageOnly
       name="GLM Coding Plan ZCode"
       limits={usage}
-      currentUsage={currentUsage}
       configured={apiKeyConfigured}
       title={
         <span className="flex items-center gap-2">
@@ -394,7 +392,9 @@ export function ZcodePlanAccountsSection({
           className="py-3"
         >
           <div className="space-y-1">
-            <ZcodeUsageWindows rows={usageWindows} usage={currentUsage} now={now} />
+            {usageWindows.map((row) => (
+              <ZcodeUsageWindowView key={row.kind} row={row} now={now} />
+            ))}
             {usage?.planType ? (
               <p className="text-xs text-muted-foreground">
                 {t(

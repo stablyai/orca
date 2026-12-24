@@ -12,8 +12,6 @@ import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/r
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
-import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
-import { LastResetUsage } from '../usage/account-usage-limits'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 
@@ -49,7 +47,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
-  const currentUsage = useCurrentUsage(cursorUsage)
+  const statusRevision = useAppStoreKey('rateLimits', (state) => state.cursorStatusRevision ?? 0)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -60,7 +58,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const loadStatus = useCallback(async (): Promise<void> => {
     const generation = latestLoad.current + 1
     latestLoad.current = generation
-    const apply = (next: CursorAccountStatus): void => {
+    const apply = (next: CursorAccountStatus | null): void => {
       if (latestLoad.current !== generation) {
         return
       }
@@ -83,12 +81,12 @@ export function CursorAccountsSection(): React.JSX.Element {
     }
   }, [])
 
-  // Background usage updates can change sign-in state; reload status on arrival.
+  // Another window can refresh sign-in while the usage timestamp stays unchanged.
+  const usageUpdatedAt = cursorUsage?.updatedAt ?? 0
   useEffect(() => {
     void loadStatus()
-  }, [loadStatus, cursorUsage?.updatedAt])
+  }, [loadStatus, usageUpdatedAt, statusRevision])
 
-  // Let the snapshot effect reload status once; each extra read touches an externally owned keychain item.
   const handleRefreshUsage = async (): Promise<void> => {
     setRefreshing(true)
     try {
@@ -101,9 +99,8 @@ export function CursorAccountsSection(): React.JSX.Element {
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
   const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
-  const pools = currentUsage.limits?.buckets ?? []
-  const monthly = currentUsage.limits?.monthly ?? null
-  const lastReset = pools.length === 0 && !monthly ? currentUsage.lastReset : null
+  const pools = cursorUsage?.buckets ?? []
+  const monthly = cursorUsage?.monthly ?? null
   // Explain unknown/failed usage rather than hiding the signed-in account or implying healthy allowance.
   const unavailableReason =
     signedIn && pools.length === 0 && !monthly
@@ -123,7 +120,6 @@ export function CursorAccountsSection(): React.JSX.Element {
       usageOnly
       name="Cursor"
       limits={cursorUsage}
-      currentUsage={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">
@@ -160,6 +156,10 @@ export function CursorAccountsSection(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.CursorAccountsSection.loading', 'Loading…')}
             </p>
+          ) : status === null ? (
+            <p className="text-xs text-muted-foreground">
+              {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
+            </p>
           ) : signedIn ? (
             <>
               <p className="truncate text-xs font-medium">
@@ -185,7 +185,7 @@ export function CursorAccountsSection(): React.JSX.Element {
                     )}
               </p>
             </>
-          ) : (
+          ) : status.error ? null : (
             <>
               <p className="text-xs font-medium">
                 {t(
@@ -219,7 +219,7 @@ export function CursorAccountsSection(): React.JSX.Element {
         </Button>
       </div>
 
-      {pools.length > 0 || monthly || lastReset ? (
+      {pools.length > 0 || monthly ? (
         <SearchableSetting
           title={t('auto.components.settings.CursorAccountsSection.usageTitle', 'Plan usage')}
           description={t(
@@ -230,17 +230,6 @@ export function CursorAccountsSection(): React.JSX.Element {
           className="py-3"
         >
           <div className="space-y-1">
-            {lastReset ? (
-              <LastResetUsage
-                label={
-                  lastReset.window === cursorUsage?.monthly
-                    ? t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')
-                    : lastReset.label
-                }
-                window={lastReset.window}
-                now={currentUsage.now}
-              />
-            ) : null}
             {pools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">

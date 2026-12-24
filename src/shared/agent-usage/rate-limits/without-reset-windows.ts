@@ -1,6 +1,4 @@
-import { isAntigravityPrimaryBucket } from './antigravity-usage-buckets'
 import { validResetAt } from './rate-limit-reset-format'
-import type { RateLimitBucket } from './rate-limit-types'
 
 type ResettableUsageWindow = {
   resetsAt: number | null
@@ -12,11 +10,6 @@ type ResettableUsageLimits = {
   fableWeekly?: ResettableUsageWindow | null
   monthly?: ResettableUsageWindow | null
   buckets?: readonly ResettableUsageWindow[]
-}
-
-type SummaryUsageLimits = ResettableUsageLimits & {
-  provider: string
-  buckets?: readonly (ResettableUsageWindow & Pick<RateLimitBucket, 'id' | 'group'>)[]
 }
 
 function isCurrentWindow(window: ResettableUsageWindow, now: number): boolean {
@@ -61,20 +54,6 @@ export function withoutResetWindows<T extends ResettableUsageLimits>(limits: T, 
     ...(nextMonthly !== limits.monthly ? { monthly: nextMonthly } : {}),
     ...(nextBuckets !== limits.buckets ? { buckets: nextBuckets } : {})
   }
-}
-
-/** For one-number summaries: once every Gemini window resets, the Claude/GPT pool must not take its place. */
-export function usageSummaryWithoutResetWindows<T extends SummaryUsageLimits>(
-  limits: T,
-  now: number
-): T {
-  const current = withoutResetWindows(limits, now)
-  const lostPrimaryPool =
-    limits.provider === 'antigravity' &&
-    current.buckets !== limits.buckets &&
-    limits.buckets?.some(isAntigravityPrimaryBucket) &&
-    !current.buckets?.some(isAntigravityPrimaryBucket)
-  return lostPrimaryPool ? { ...current, session: null, weekly: null, buckets: [] } : current
 }
 
 /** Every reset withoutResetWindows acts on, so a clock can wake when one passes. */

@@ -24,15 +24,10 @@ import {
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
 import { spentLimitWindowsUntil } from '../../../../../../src/shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import {
-  usageResetTimes,
-  withoutResetWindows
-} from '../../../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
-import { resolveUsageWindowRows } from '../../../../accounts/usage/usage-window-rows'
-import { usageBarFill, useResetAtText } from '../../../../accounts/usage/UsageBar'
+import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
-import { mobileUsageLimitClock } from '../../../../bots/mobile-usage-limit-copy'
+import { mobileUsageLimitClock } from '../../../../bots/core/mobile-usage-limit-copy'
 import { useHostConnectionInputs } from '../../../../transport/connection/client-context-connection-metrics'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -153,6 +148,7 @@ function MobileChatProviderAccountSheet({
   const accounts = useMobileAccountsSnapshot({ hostId, client, connState, lastConnectedAt })
   const { snapshot, error } = accounts
   const saved = accounts.orderedAccounts[provider]
+  const now = useNow(60_000, true)
   // A stored empty list may predate accounts the desktop has since added: wait for the live one.
   const noChoice = error !== null || (accounts.live && saved.length === 0)
   useEffect(() => {
@@ -196,11 +192,6 @@ function MobileChatProviderAccountSheet({
       }
     })
   ]
-  const now = useNow(
-    60_000,
-    true,
-    items.flatMap(({ usage }) => (usage ? usageResetTimes(usage) : []))
-  )
   const select = (item: (typeof items)[number]): void => {
     const accountId = item.id
     // Signing an account in again lives on the Accounts page.
@@ -242,7 +233,7 @@ function MobileChatProviderAccountSheet({
 /** The account's fullest account-wide window as a small meter, then "Out until 3:40 PM" while
  *  it blocks every turn, else "38% used". Model-only windows and usable extra usage never read as out. */
 function AccountUsageLine({
-  limits: observed,
+  limits,
   now
 }: {
   limits: ProviderRateLimits | null
@@ -253,8 +244,6 @@ function AccountUsageLine({
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const display = useUsagePercentageDisplay()
-  const formatResetAt = useResetAtText(now)
-  const limits = observed && withoutResetWindows(observed, now)
   const used = limits
     ? Math.max(
         ...[limits.session, limits.weekly, limits.monthly].map(
@@ -263,18 +252,7 @@ function AccountUsageLine({
       )
     : -1
   if (!limits || used < 0) {
-    // Model-only windows stay out of this line, reset or not.
-    const lastReset =
-      observed &&
-      resolveUsageWindowRows({ ...observed, fableWeekly: null }, now, t).find(
-        (row) => row.resetAt !== null
-      )
-    return lastReset ? (
-      <View style={styles.line}>
-        <Text style={styles.words}>{lastReset.label}</Text>
-        <Text style={styles.words}>{formatResetAt(lastReset.resetAt)}</Text>
-      </View>
-    ) : null
+    return null
   }
   const { shown, color } = usageBarFill(used, false, display, colors)
   // The phone does not read extra usage's balance, so any enabled overage keeps "Out until" off.

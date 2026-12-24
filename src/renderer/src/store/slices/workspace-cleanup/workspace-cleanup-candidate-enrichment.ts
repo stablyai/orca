@@ -207,9 +207,8 @@ async function enrichWorkspaceCleanupCandidate(
   )
   const cleanEditorTabCount = openFiles.length - dirtyEditorBuffers.length
   const browserTabCount = localContext.browserTabs.length
-  const finishedAgentCount =
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
-      ?.finishedAgentCount ?? null
+  const evidence = projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
+  const finishedAgentCount = evidence?.finishedAgentCount ?? null
   const blockers: WorkspaceCleanupBlocker[] = candidate.blockers.filter(
     (blocker) => !LOCAL_ENRICHMENT_BLOCKERS.has(blocker)
   )
@@ -221,16 +220,15 @@ async function enrichWorkspaceCleanupCandidate(
   if (dirtyEditorBuffers.length > 0) {
     blockers.push('dirty-editor-buffer')
   }
-  if (
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))?.status === 'live'
-  ) {
+  if (evidence?.status === 'live') {
     blockers.push('live-agent')
   }
 
   const terminalProbe = await probeTerminalLiveness(state, tabs, localContext.hostId)
   if (terminalProbe === 'running') {
     blockers.push('running-terminal')
-  } else if (terminalProbe === 'unknown') {
+  }
+  if (terminalProbe === 'unknown' || evidence?.unresolvedDispatch) {
     blockers.push('terminal-liveness-unknown')
   }
 

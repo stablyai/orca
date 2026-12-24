@@ -10,9 +10,9 @@ import {
   readLinearAccountStatus,
   removeLinearAccountWorkspaces
 } from './linear-slice-status-actions'
-import type { LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
 import { isFresh, linearReadAccountRejections } from './linear-cache'
 import type { CacheEntry } from '../../github/cache/cache-model'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
   scope: LinearReadScope
@@ -23,8 +23,8 @@ export function openStoreLinearIssueRead<T extends LinearIssueData>(args: {
   cached: CacheEntry<T> | undefined
   seed?: T
   force?: boolean
-  set: LinearSliceSet
-  get: LinearSliceGet
+  set: AppStoreSet
+  get: AppStoreGet
   dispatch: (force: boolean) => Promise<T>
   publish: (data: T) => void
 }): LinearIssueRequest<T> {

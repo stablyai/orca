@@ -145,11 +145,7 @@ describe('resolveAntigravityAccountView', () => {
     const homeCards = selectHomeUsageSections(snap)[0]?.cards ?? []
     expect(homeCards.map((card) => card.provider)).toEqual(['antigravity'])
     expect(
-      resolveUsageWindowRows(
-        homeCards[0]?.limits ?? null,
-        1_799_000_000_000,
-        identityTranslate
-      ).map((r) => ({
+      resolveUsageWindowRows(homeCards[0]?.limits ?? null, identityTranslate).map((r) => ({
         label: r.label,
         usedPercent: r.window?.usedPercent
       }))

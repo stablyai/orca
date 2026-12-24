@@ -8,8 +8,10 @@ import {
 } from './bun-aot-runtime-lifecycle'
 import { initializeInstalledBunAotRuntime, BunAotRuntimeManager } from './bun-aot-runtime-manager'
 import {
+  recordBunAotChildPreReadyFault,
   recordBunAotFallback,
   recordBunAotStartupFailure,
+  registerBunAotStartupChild,
   resetBunAotRuntimeHealthForTests,
   setBunAotRuntimeHealthSink,
   startBunAotHelperHealthProbe,
@@ -179,8 +181,10 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     const downloadedPath = bunAotRuntimeInstallPath(userDataPath, appVersion)
     await mkdir(dirname(downloadedPath), { recursive: true })
     await writeFile(downloadedPath, 'downloaded-binary', { mode: 0o755 })
+    await writeFile(`${downloadedPath}.libsqlite3.dylib`, '')
     await mkdir(join(resourcesPath, 'runtime', 'bun-aot'), { recursive: true })
     await writeFile(bundledPath, 'bundled-binary')
+    await writeFile(`${bundledPath}.libsqlite3.dylib`, '')
     if (process.platform !== 'win32') {
       // Non-executable bundled files must fall back to a usable downloaded copy.
       await chmod(bundledPath, 0o644)
@@ -293,7 +297,8 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // Prestaging for an update writes .cli-enabled; a live kill switch must revoke it.
     const nextBin = bunAotRuntimeInstallPath(userDataPath, nextVersion)
     await mkdir(join(userDataPath, 'runtime', 'bun-aot', nextVersion), { recursive: true })
-    await writeFile(nextBin, 'next-binary')
+    await writeFile(nextBin, 'next-binary', { mode: 0o755 })
+    await writeFile(`${nextBin}.libsqlite3.dylib`, '')
     let enabled = true
     const activeLifecycle = createBunAotRuntimeLifecycleController({
       userDataPath,
@@ -344,6 +349,30 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     startBunAotHelperHealthProbe('backend', true).markReady()
     recordBunAotStartupFailure('backend', 'exit_before_ready', { exitCode: 1 })
     expect(trips).toEqual([])
+
+    // Electron scanner pre-ready faults emit baseline diagnostics without tripping the Bun AOT breaker.
+    const electronEventsStart = events.length
+    const electronChild1 = {}
+    const electronChild2 = {}
+    registerBunAotStartupChild(electronChild1, 'scanner', 'electron_node')
+    registerBunAotStartupChild(electronChild2, 'scanner', 'electron_node')
+    recordBunAotChildPreReadyFault(electronChild1, 'ready_timeout', { elapsedMs: 15_004 })
+    recordBunAotChildPreReadyFault(electronChild2, 'ready_timeout', { elapsedMs: 15_009 })
+    expect(trips).toEqual([])
+    expect(events.slice(electronEventsStart)).toEqual([
+      {
+        runtime_mode: 'electron_node',
+        child_role: 'scanner',
+        fallback_reason: 'ready_timeout',
+        failure_ms: 15_004
+      },
+      {
+        runtime_mode: 'electron_node',
+        child_role: 'scanner',
+        fallback_reason: 'ready_timeout',
+        failure_ms: 15_009
+      }
+    ])
 
     // Pending host quit ignores startup failures so teardown cannot trip the breaker.
     markHostQuitPending()

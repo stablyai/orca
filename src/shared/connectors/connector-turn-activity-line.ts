@@ -20,16 +20,37 @@ const TOOL_VERBS: Record<string, string> = {
   applypatch: 'Editing',
   strreplace: 'Editing',
   notebookedit: 'Editing',
-  grep: 'Searching for',
-  glob: 'Looking for',
-  search: 'Searching for',
   ls: 'Listing',
   list: 'Listing',
-  webfetch: 'Reading',
-  websearch: 'Searching the web for',
-  task: 'Handing off:',
-  agent: 'Handing off:'
+  webfetch: 'Reading'
 }
+
+// Steps whose input is somebody's words (a search, a helper's task): said without it. Same keys.
+const FIXED_LINES = new Map([
+  ...[
+    'grep',
+    'glob',
+    'search',
+    'grepsearch',
+    'findbyname',
+    'searchfiles',
+    'searchfilecontent',
+    'websearch',
+    'searchweb',
+    'googlewebsearch'
+  ].map((key) => [key, 'Searching'] as const),
+  ...[
+    'task',
+    'agent',
+    'subagent',
+    'spawnagent',
+    'spawnsubagent',
+    'invokesubagent',
+    'delegatetask',
+    'sendinput',
+    'followuptask'
+  ].map((key) => [key, 'Asking a helper'] as const)
+])
 
 const PLAN_TOOLS = new Set(['todowrite', 'updateplan', 'updatesteps'])
 
@@ -101,12 +122,16 @@ export function connectorTurnActivityLine(
   if (!name) {
     return undefined
   }
+  const key = toolKey(name)
+  const fixed = FIXED_LINES.get(key)
+  if (fixed) {
+    return fixed
+  }
   if (command || isCommandToolName(name)) {
     return clipActivityText(commandWords(command?.description ?? '')) || 'Running a command'
   }
   const input = (toolInput ?? '').trim().split(/\r?\n/, 1)[0]!.trim()
   const detail = shareableText(input)
-  const key = toolKey(name)
   let line: string
   if (PLAN_TOOLS.has(key)) {
     line = 'Updating the plan'

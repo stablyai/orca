@@ -3,8 +3,6 @@ import { AppState, type AppStateStatus } from 'react-native'
 import { currentAppStateStatus } from '../platform/app-state-status'
 import { useRouteShown } from '../navigation/route-shown'
 
-const MAX_TIMEOUT_MS = 2_147_483_647
-
 const appStateListeners = new Set<() => void>()
 // Read on first subscribe, so importing this module never touches AppState.
 let currentAppState: AppStateStatus | null = null
@@ -39,12 +37,7 @@ export function useAppActive(): boolean {
 }
 
 // A list-level caller's single tick drives every visible relative-time label.
-// `wakeAt` adds one extra tick as the soonest of those times passes.
-export function useNow(
-  intervalMs = 30_000,
-  enabled = true,
-  wakeAt: readonly (number | null | undefined)[] = []
-): number {
+export function useNow(intervalMs = 30_000, enabled = true): number {
   const appActive = useAppActive()
   // A screen covered by another stops its clock and catches up when it shows again.
   const shown = useRouteShown()
@@ -64,35 +57,6 @@ export function useNow(
     const id = setInterval(() => setNow(Date.now()), intervalMs)
     return () => clearInterval(id)
   }, [intervalMs, running])
-
-  const nextWake = wakeAt.reduce<number>(
-    (soonest, at) => (at != null && at > now && at < soonest ? at : soonest),
-    Infinity
-  )
-  // oxlint-disable-next-line react/purity -- data can arrive with a time that passed since the last tick; catch up before it paints.
-  const renderedAt = Date.now()
-  if (nextWake <= renderedAt) {
-    setNow(renderedAt)
-  }
-  // A later wake waits for a tick to bring it within a timeout's range.
-  const armed = running && nextWake - now <= MAX_TIMEOUT_MS
-  useEffect(() => {
-    if (!armed) {
-      return
-    }
-    let id: ReturnType<typeof setTimeout>
-    // Why again: a timeout can fire early, or the phone's clock can move back while it waits.
-    const wake = (): void => {
-      const left = nextWake - Date.now()
-      if (left > 0) {
-        id = setTimeout(wake, Math.min(left, MAX_TIMEOUT_MS))
-      } else {
-        setNow(Date.now())
-      }
-    }
-    id = setTimeout(wake, nextWake - Date.now())
-    return () => clearTimeout(id)
-  }, [armed, nextWake])
 
   return now
 }
@@ -121,6 +85,11 @@ function sharedClock(intervalMs: number): SharedClock {
   return clock
 }
 
+/** Read the same timestamp as subscribers in response to an external event. */
+export function readSharedNow(intervalMs: number): number {
+  return sharedClock(intervalMs).now
+}
+
 function tick(clock: SharedClock): void {
   clock.now = Date.now()
   clock.listeners.forEach((notify) => notify())
@@ -137,8 +106,8 @@ function stopTimer(clock: SharedClock): void {
  * The same clock as useNow, shared by every caller of one interval, so a list ticks only the rows that read it
  * (one timer, one timestamp). It runs only in the foreground and catches up on return.
  */
-export function useSharedNow(intervalMs = 30_000): number {
-  return useSharedNowSnapshot(intervalMs, readNow)
+export function useSharedNow(intervalMs = 30_000, enabled = true): number {
+  return useSharedNowSnapshot(intervalMs, readNow, enabled)
 }
 
 const readNow = (now: number): number => now

@@ -5,7 +5,6 @@ import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
 import { projectSessionTabUnreadForClient } from './session-tab-unread-projection'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 
 export const SESSION_TAB_LIST_METHOD = defineMethod({
   name: 'session.tabs.list',

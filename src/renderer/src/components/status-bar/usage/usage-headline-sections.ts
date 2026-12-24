@@ -15,12 +15,6 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getLastResetWindow } from '../../../../../shared/agent-usage/display/last-reset-window'
-import {
-  usageSummaryWithoutResetWindows,
-  withoutResetWindows
-} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   isGroupedUsagePool,
@@ -78,23 +72,11 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
   return p.usageMetadata?.ownerNotSetUp ? -3 : -2
 }
 
-/** Compact shows one number per provider; Detailed lists every limit that has not reset. */
-export function currentUsageForMode(
-  p: ProviderRateLimits,
-  mode: StatusBarUsageMode,
-  now: number
-): ProviderRateLimits {
-  return mode === 'compact' ? usageSummaryWithoutResetWindows(p, now) : withoutResetWindows(p, now)
-}
-
 /** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
 export function sortUsageRosterProviders(
-  providers: readonly ProviderRateLimits[],
-  summarize: (provider: ProviderRateLimits) => ProviderRateLimits = (provider) => provider
+  providers: readonly ProviderRateLimits[]
 ): ProviderRateLimits[] {
-  const ranks = new Map(
-    providers.map((provider) => [provider, providerRosterSortRank(summarize(provider))])
-  )
+  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
@@ -133,17 +115,6 @@ export function shortUsageLabel(
     : formatWindowLabel(section.window.windowMinutes)
 }
 
-/** The limit to name once every one shown has reset, labeled for a chip or row. */
-export function getLastResetSection(
-  p: ProviderRateLimits,
-  now: number,
-  t?: Translate
-): UsageSection | null {
-  const window = getLastResetWindow(p, now)
-  const section = window && usedSections(p, t).find((candidate) => candidate.window === window)
-  return section ? { ...section, label: shortUsageLabel(p, section, false, t) } : null
-}
-
 /**
  * Which windows a headline may come from. 'primary' (roster, account rows) skips scoped pools
  * (Fable, ZCode MCP, Antigravity 3P) so they never stand in for a primary reading; 'all' (status
@@ -160,22 +131,31 @@ function headlineSections(
   return scope === 'all' ? usedSections(p, t) : primarySections(p, t)
 }
 
-/** Most-consumed window within the scope. */
+function hasReset(window: RateLimitWindow, now: number): boolean {
+  const resetAt = validResetAt(window.resetsAt)
+  return resetAt !== null && resetAt <= now
+}
+
+/** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */
 export function getTightestUsageSection(
   p: ProviderRateLimits,
   t?: Translate,
-  scope: UsageHeadlineScope = 'primary'
+  scope: UsageHeadlineScope = 'primary',
+  now: number = Date.now()
 ): UsageSection | null {
   const sections = headlineSections(p, t, scope)
   if (sections.length === 0) {
     return null
   }
   // Rank by consumption even when the displayed percentage means remaining allowance.
-  const tightest = sections.reduce((current, candidate) =>
-    clampUsedPercent(candidate.window.usedPercent) > clampUsedPercent(current.window.usedPercent)
+  const tightest = sections.reduce((current, candidate) => {
+    const more =
+      clampUsedPercent(candidate.window.usedPercent) - clampUsedPercent(current.window.usedPercent)
+    return more > 0 ||
+      (more === 0 && hasReset(current.window, now) && !hasReset(candidate.window, now))
       ? candidate
       : current
-  )
+  })
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
 }
 

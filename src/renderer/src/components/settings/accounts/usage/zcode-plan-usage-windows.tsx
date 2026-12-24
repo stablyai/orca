@@ -6,9 +6,7 @@ import type {
   RateLimitWindow
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCompactResetDuration } from '../../../status-bar/usage/rate-limit-window-localized-label'
-import type { CurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
 import { Badge } from '../../../ui/badge'
-import { LastResetUsage } from './account-usage-limits'
 
 export type ZcodeUsageWindowKind = 'session' | 'weekly' | 'monthly'
 
@@ -53,38 +51,6 @@ export function collectZcodeUsageWindows(usage: ProviderRateLimits | null): Zcod
     rows.push({ kind: 'monthly', window: usage.monthly })
   }
   return rows
-}
-
-/** The plan's windows that have not reset, else the last one that has. */
-export function ZcodeUsageWindows({
-  rows,
-  usage,
-  now
-}: {
-  /** Every window the plan was read with. */
-  rows: ZcodeUsageWindowRow[]
-  usage: CurrentUsage
-  now: number
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const current = collectZcodeUsageWindows(usage.limits)
-  if (current.length > 0) {
-    return (
-      <>
-        {current.map((row) => (
-          <ZcodeUsageWindowView key={row.kind} row={row} now={now} />
-        ))}
-      </>
-    )
-  }
-  const lastReset = rows.find((row) => row.window === usage.lastReset?.window)
-  return lastReset ? (
-    <LastResetUsage
-      label={windowLabel(lastReset.kind, t)}
-      window={lastReset.window}
-      now={usage.now}
-    />
-  ) : null
 }
 
 export function ZcodeUsageWindowView({

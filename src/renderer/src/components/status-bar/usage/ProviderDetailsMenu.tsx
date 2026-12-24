@@ -11,9 +11,6 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { useResetExpiryClock } from './useResetCountdownClock'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -21,6 +18,7 @@ import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { useUsageAfterReset } from './useResetCountdownClock'
 import { canRefreshProviderUsage } from './usage-row-actions'
 import { appStoreActions } from '@/store/actions'
 import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
@@ -31,18 +29,6 @@ export type UsageProviderRefresh = {
 }
 
 export const UsageProviderRefreshContext = createContext<UsageProviderRefresh | null>(null)
-
-/** A chip outside the status bar row, which has no shared clock to drop reset windows for it. */
-function StandaloneProviderSegment({
-  p,
-  display
-}: {
-  p: ProviderRateLimits
-  display: UsagePercentageDisplay
-}): React.JSX.Element {
-  const expiryNow = useResetExpiryClock(usageResetTimes(p))
-  return <ProviderSegment p={p} expiryNow={expiryNow} display={display} />
-}
 
 export function ProviderDetailsMenu({
   provider,
@@ -87,6 +73,7 @@ export function ProviderDetailsMenu({
   )
   const menuFocusHandoff = useStatusBarMenuFocusHandoff()
   const refreshContext = useContext(UsageProviderRefreshContext)
+  const { limits: chipLimits } = useUsageAfterReset(asSubmenu ? null : provider)
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
@@ -185,10 +172,10 @@ export function ProviderDetailsMenu({
             className="inline-flex items-center cursor-pointer rounded px-1 py-0.5 hover:bg-accent/70"
             aria-label={ariaLabel}
           >
-            {!provider ? null : iconOnly ? (
-              <ProviderLetterBadge p={provider} />
+            {!chipLimits ? null : iconOnly ? (
+              <ProviderLetterBadge p={chipLimits} />
             ) : (
-              <StandaloneProviderSegment p={provider} display={usagePercentageDisplay} />
+              <ProviderSegment p={chipLimits} display={usagePercentageDisplay} />
             )}
           </button>
         )}

@@ -11,8 +11,6 @@ import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
-import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
-import { LastResetUsage } from '../usage/account-usage-limits'
 import { MISTRAL_VIBE_ACCOUNTS_SECTION_ID } from './mistral-vibe-accounts-search'
 
 const VIBE_DOCS_URL = 'https://github.com/mistralai/mistral-vibe'
@@ -52,7 +50,6 @@ export function MistralVibeAccountsSection({
     (limits) => limits.mistralVibe,
     remote?.rateLimits?.mistralVibe ?? null
   )
-  const currentUsage = useCurrentUsage(usage)
   const [refreshing, setRefreshing] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -77,11 +74,10 @@ export function MistralVibeAccountsSection({
     }
   }
 
-  const monthly = currentUsage.limits?.monthly
-  const lastReset = monthly ? null : currentUsage.lastReset
+  const monthly = usage?.monthly
   const source = credentialSourceLabel(usage?.usageMetadata?.credentialSource, t)
   const missing = usage?.usageMetadata?.failureKind === 'missing-credentials'
-  const loading = usage == null || (usage.status === 'fetching' && !usage.monthly)
+  const loading = usage == null || (usage.status === 'fetching' && !monthly)
   const disabled = usage?.status === 'unavailable' && !usage.updatedAt
   const healthy = usage?.status === 'ok'
   return (
@@ -90,7 +86,6 @@ export function MistralVibeAccountsSection({
       usageOnly
       name="Mistral Vibe"
       limits={missing ? null : usage}
-      currentUsage={currentUsage}
       configured={!!source}
       title={
         <span className="flex items-center gap-2">
@@ -178,17 +173,13 @@ export function MistralVibeAccountsSection({
         </Button>
       </div>
 
-      {monthly || lastReset ? (
+      {monthly ? (
         <div className="flex flex-wrap items-center gap-2 py-3 text-xs">
           <span className="font-medium">
             {t('accounts.mistralVibe.monthlyTitle', 'Monthly budget used')}
           </span>
-          {monthly ? (
-            <Badge variant="secondary">{Math.round(monthly.usedPercent)}%</Badge>
-          ) : lastReset ? (
-            <LastResetUsage window={lastReset.window} now={currentUsage.now} />
-          ) : null}
-          {monthly?.resetDescription ? (
+          <Badge variant="secondary">{Math.round(monthly.usedPercent)}%</Badge>
+          {monthly.resetDescription ? (
             <span className="text-muted-foreground">
               {t('accounts.mistralVibe.resets', 'Resets {{when}}', {
                 when: monthly.resetDescription

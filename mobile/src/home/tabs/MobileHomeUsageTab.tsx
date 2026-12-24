@@ -4,8 +4,7 @@ import { Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
 import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
-import { getUsageResetTimes, hasRenderableUsage } from '../../accounts/usage/usage-selectors'
-import { useResetAtText } from '../../accounts/usage/UsageBar'
+import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
@@ -209,8 +208,7 @@ function HostUsage(props: {
   const reducedMotion = useReduceMotion()
   const desktop = useHostDisplay(props.host).title
   // Why: the reset countdowns and "Updated" note only flip on minute boundaries; pause while hidden.
-  const resetTimes = useMemo(() => getUsageResetTimes(props.snapshot), [props.snapshot])
-  const now = useNow(60_000, props.connected && props.active, resetTimes)
+  const now = useNow(60_000, props.connected && props.active)
   // The tab's first desktop appears in place; only a switch to another one fades in.
   const [initialHostId] = useState(props.host.id)
 
@@ -286,7 +284,6 @@ function UsageCard(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [pressed, setPressed] = useState(false)
-  const formatResetAt = useResetAtText(props.now)
   const { card } = props
   const title = !card.managedProvider
     ? getProviderDisplayName(card.provider)
@@ -302,7 +299,7 @@ function UsageCard(props: {
         ? card.subtitle
         : [card.email, card.subtitle].filter(Boolean).join(' · ')
   const windows = card.metered
-    ? resolveUsageWindowRows(card.limits, props.now, t, { showEmptyWindows: card.managedProvider })
+    ? resolveUsageWindowRows(card.limits, t, { showEmptyWindows: card.managedProvider })
     : []
   return (
     <Pressable
@@ -351,7 +348,6 @@ function UsageCard(props: {
             label={windowRow.label}
             limits={card.limits}
             usageWindow={windowRow.window}
-            resetAtText={formatResetAt(windowRow.resetAt)}
             fetching={card.fetching}
             wide={windowRow.wide}
             now={props.now}

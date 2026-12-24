@@ -396,9 +396,14 @@ describe('Google setup page-text withholding', () => {
     expect(missingRuns.isLoaded()).toBe(true)
 
     // Unreadable runs file (EISDIR): fail closed on Clients URL and no-URL replies; skip other URLs.
+    // Passive tryLoad() throttles retries during cooldown and recovers once the cooldown elapses.
     const blockedPath = join(root, 'blocked-runs.json')
     mkdirSync(blockedPath)
-    const blockedRuns = new GoogleSetupRuns(() => blockedPath)
+    let now = 10_000
+    const blockedRuns = new GoogleSetupRuns(
+      () => blockedPath,
+      () => now
+    )
     const blockedCheck = (page: { browserPageId: string; workspaceId?: string; url?: string }) =>
       googleSetupWithholdsPageText(
         (scope) =>
@@ -409,7 +414,7 @@ describe('Google setup page-text withholding', () => {
         {
           botWorkspace,
           isLoaded: () => blockedRuns.isLoaded(),
-          load: () => blockedRuns.load()
+          load: () => blockedRuns.tryLoad()
         }
       )
     expect(
@@ -420,6 +425,30 @@ describe('Google setup page-text withholding', () => {
     ).toBe(true)
     expect(await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(true)
     expect(blockedRuns.isLoaded()).toBe(false)
+
+    // Once the unreadable blocker clears, passive retries stay fail-closed until the cooldown elapses,
+    // then recover automatically without restarting Orca.
+    rmSync(blockedPath, { recursive: true, force: true })
+    now += 4_000
+    expect(await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(true)
+    expect(blockedRuns.isLoaded()).toBe(false)
+    now += 1_000
+    expect(await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(false)
+    expect(blockedRuns.isLoaded()).toBe(true)
+
+    // Explicit load() bypasses passive cooldown so user-initiated Google setup recovers immediately.
+    const immediatePath = join(root, 'immediate-runs.json')
+    mkdirSync(immediatePath)
+    let immediateNow = 10_000
+    const immediateRuns = new GoogleSetupRuns(
+      () => immediatePath,
+      () => immediateNow
+    )
+    expect(await immediateRuns.tryLoad()).toBe(false)
+    rmSync(immediatePath, { recursive: true, force: true })
+    immediateNow += 100
+    await immediateRuns.load()
+    expect(immediateRuns.isLoaded()).toBe(true)
 
     // Pending writes ('with-pending') withhold immediately before the async disk write lands,
     // and active-run withholding stays closed until a queued cancel settles on disk.

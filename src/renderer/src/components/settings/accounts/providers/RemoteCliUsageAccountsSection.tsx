@@ -15,15 +15,12 @@ import type {
   RateLimitState
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
-import { hasUsageData } from '../../../../../../shared/agent-usage/display/usage-provider-windows'
 import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
-import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
-import { LastResetUsage } from '../usage/account-usage-limits'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
 import {
   REMOTE_CLI_PROVIDER_META,
@@ -96,8 +93,6 @@ export function RemoteCliUsageAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const currentUsage = useCurrentUsage(usage)
-  const current = currentUsage.limits
   const [refreshing, setRefreshing] = useState(false)
   const mountedRef = useRef(true)
   const envRef = useRef(environmentId)
@@ -128,14 +123,10 @@ export function RemoteCliUsageAccountsSection({
   const meta = REMOTE_CLI_PROVIDER_META[provider]
   const keywords = remoteCliSearchKeywords(provider)
   const header = remoteCliHeaderCopy(provider, hostLabel, t)
-  const grokWindow = provider === 'grok' ? (current?.weekly ?? current?.monthly ?? null) : null
-  const grokIsWeekly = (grokWindow ?? currentUsage.lastReset?.window) === usage?.weekly
-  const grokTitle = grokIsWeekly
-    ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
-    : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
-  const cursorPools = provider === 'cursor' ? (current?.buckets ?? []) : []
-  const cursorMonthly = provider === 'cursor' ? (current?.monthly ?? null) : null
-  const copilotBuckets = provider === 'copilot' ? (current?.buckets ?? []) : []
+  const grokWindow = provider === 'grok' ? (usage?.weekly ?? usage?.monthly ?? null) : null
+  const cursorPools = provider === 'cursor' ? (usage?.buckets ?? []) : []
+  const cursorMonthly = provider === 'cursor' ? (usage?.monthly ?? null) : null
+  const copilotBuckets = provider === 'copilot' ? (usage?.buckets ?? []) : []
   const copilotAic =
     copilotBuckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const copilotSecondary = copilotBuckets.filter(
@@ -146,28 +137,14 @@ export function RemoteCliUsageAccountsSection({
     cursorPools.length > 0 ||
     cursorMonthly !== null ||
     copilotBuckets.length > 0
-  const lastReset = hasReadings ? null : currentUsage.lastReset
-  const lastResetLabel =
-    provider === 'grok'
-      ? grokTitle
-      : lastReset?.window === usage?.monthly
-        ? t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')
-        : lastReset?.label === COPILOT_AIC_BUCKET_NAME
-          ? t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')
-          : lastReset?.label
-  const lastResetRow = lastReset ? (
-    <LastResetUsage label={lastResetLabel} window={lastReset.window} now={currentUsage.now} />
-  ) : null
-  // A reading proves the sign-in even after its limits reset.
-  const hasBeenRead = hasReadings || (usage !== null && hasUsageData(usage))
   const signedIn =
     authConfigured ||
-    hasBeenRead ||
+    hasReadings ||
     usage?.status === 'ok' ||
     usage?.usageMetadata?.unsupportedUsage === true
   const awaitingReading =
     (!loaded && !usage) ||
-    (!hasBeenRead && (usage?.status === 'idle' || usage?.status === 'fetching'))
+    (!hasReadings && (usage?.status === 'idle' || usage?.status === 'fetching'))
   // A reasonless unavailable snapshot with updatedAt 0 means polling is disabled on the remote host.
   const disabledOnHost =
     usage !== null &&
@@ -191,7 +168,6 @@ export function RemoteCliUsageAccountsSection({
       usageOnly
       name={header.title}
       limits={usage}
-      currentUsage={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">
@@ -217,7 +193,7 @@ export function RemoteCliUsageAccountsSection({
         <ShieldCheck
           className={cn(
             'mt-0.5 size-4 shrink-0',
-            signedIn && hasBeenRead ? 'text-foreground' : 'text-muted-foreground'
+            signedIn && hasReadings ? 'text-foreground' : 'text-muted-foreground'
           )}
         />
         <div className="min-w-0 flex-1 space-y-1">
@@ -271,11 +247,15 @@ export function RemoteCliUsageAccountsSection({
         </Button>
       </div>
 
-      {provider === 'grok' && (grokWindow || lastReset) ? (
+      {provider === 'grok' && grokWindow ? (
         <SearchableSetting
-          title={grokTitle}
+          title={
+            usage?.weekly
+              ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
+              : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
+          }
           description={
-            grokIsWeekly
+            usage?.weekly
               ? t(
                   'auto.components.settings.GrokAccountsSection.b7e2d9f0a3',
                   'Same weekly credit % as the grok /usage screen in the terminal.'
@@ -290,14 +270,10 @@ export function RemoteCliUsageAccountsSection({
         >
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs">
-              {grokWindow ? (
-                <Badge variant="secondary">
-                  <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
-                </Badge>
-              ) : (
-                lastResetRow
-              )}
-              {grokWindow?.resetDescription ? (
+              <Badge variant="secondary">
+                <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
+              </Badge>
+              {grokWindow.resetDescription ? (
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
                     when: grokWindow.resetDescription
@@ -312,7 +288,7 @@ export function RemoteCliUsageAccountsSection({
         </SearchableSetting>
       ) : null}
 
-      {provider === 'cursor' && (cursorPools.length > 0 || cursorMonthly || lastReset) ? (
+      {provider === 'cursor' && (cursorPools.length > 0 || cursorMonthly) ? (
         <SearchableSetting
           title={t('auto.components.settings.CursorAccountsSection.usageTitle', 'Plan usage')}
           description={t(
@@ -323,7 +299,6 @@ export function RemoteCliUsageAccountsSection({
           className="py-3"
         >
           <div className="space-y-1">
-            {lastResetRow}
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
@@ -356,7 +331,7 @@ export function RemoteCliUsageAccountsSection({
         </SearchableSetting>
       ) : null}
 
-      {provider === 'copilot' && (copilotBuckets.length > 0 || lastReset) ? (
+      {provider === 'copilot' && copilotBuckets.length > 0 ? (
         <SearchableSetting
           title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
           description={t(
@@ -367,7 +342,6 @@ export function RemoteCliUsageAccountsSection({
           className="py-3"
         >
           <div className="space-y-1.5">
-            {lastResetRow}
             {copilotAic ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">

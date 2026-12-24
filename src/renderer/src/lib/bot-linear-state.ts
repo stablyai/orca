@@ -78,4 +78,3 @@ export const awaitLinearChange = linear.awaitChange
 export const useBotLinearRead = linear.useRead
 export const useBotLinear = linear.useView
 export const useLinearAwait = linear.useAwait
-export const readLinearAwait = linear.readAwait

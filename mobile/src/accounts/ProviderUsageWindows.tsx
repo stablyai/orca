@@ -1,6 +1,6 @@
 import { View } from 'react-native'
 import { ProviderBalanceRows } from './usage/ProviderBalanceRows'
-import { UsageBar, useResetAtText } from './usage/UsageBar'
+import { UsageBar } from './usage/UsageBar'
 import { getUsageBarState, getWindowResetLabel } from './usage/usage-selectors'
 import { resolveUsageWindowRows } from './usage/usage-window-rows'
 import type { ProviderRateLimits } from './accounts-snapshot'
@@ -23,8 +23,7 @@ export function ProviderUsageWindows({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const formatResetAt = useResetAtText(now)
-  const rows = resolveUsageWindowRows(limits, now, t, { showEmptyWindows })
+  const rows = resolveUsageWindowRows(limits, t, { showEmptyWindows })
   if (rows.length === 0 && limits?.prepaidBalance) {
     return <ProviderBalanceRows balance={limits.prepaidBalance} />
   }
@@ -40,7 +39,6 @@ export function ProviderUsageWindows({
             unavailable={bar.unavailable}
             loading={bar.loading}
             resetText={getWindowResetLabel(row.window, now)}
-            resetAtText={formatResetAt(row.resetAt)}
             wideLabel={row.wide}
             style={row.wide ? styles.wideWindow : styles.window}
           />

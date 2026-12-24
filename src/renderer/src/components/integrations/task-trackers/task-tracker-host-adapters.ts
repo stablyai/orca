@@ -5,7 +5,7 @@ import {
   jiraTestConnectionForTarget
 } from '@/runtime/jira/runtime-jira-client'
 import { jiraStatusForTarget } from '@/runtime/jira/runtime-jira-project-client'
-import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import {
   linearConnectForTarget,
   linearDisconnectForTarget,
