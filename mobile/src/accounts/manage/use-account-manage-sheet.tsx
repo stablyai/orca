@@ -12,6 +12,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import { useRuntimeCapability } from '../../transport/connection/use-runtime-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import {
   movedAccountIds,
   removeManagedAccount,
@@ -93,7 +94,7 @@ export function useAccountManageSheet(input: {
       }
     } catch (e) {
       triggerError()
-      input.onNotice({ title: failedTitle, message: e instanceof Error ? e.message : String(e) })
+      input.onNotice({ title: failedTitle, message: errorMessage(e) })
       // A failure can follow a saved change, so show what the host now has.
       await input.onChanged().catch(() => {})
     } finally {
