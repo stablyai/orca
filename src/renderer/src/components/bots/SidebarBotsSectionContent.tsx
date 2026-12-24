@@ -284,34 +284,64 @@ export function SidebarBotsSectionContent({
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={openNewBot} />
                   )}
-                  {rows.length > 0 ? (
-                    <BotSidebarVirtualRows
-                      getPendingEntry={
-                        recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
+                  {rows.length > 0 ? (() => {
+                    type ListEntry = (typeof rows)[number]
+                    type NonFolderEntry = Exclude<ListEntry, { kind: 'folder' }>
+                    type DisplayRow =
+                      | { id: string; kind: 'pinned'; first: NonFolderEntry; second?: NonFolderEntry }
+                      | { id: string; kind: 'list'; entry: ListEntry; index: number }
+                    const pinnedEntries: NonFolderEntry[] = []
+                    const regularRows: { entry: ListEntry; index: number }[] = []
+                    rows.forEach((entry, index) => {
+                      if (entry.kind !== 'folder' && entry.home.isPinned) {
+                        pinnedEntries.push(entry)
+                      } else {
+                        regularRows.push({ entry, index })
                       }
-                      entries={rows}
-                      draggingId={draggingId}
-                      drag={drag.listDrag}
-                      revealId={revealId}
-                      previewId={keyboardPreview?.botEntryKey}
-                      renderEntry={(entry, index, fallback, previewRef) => {
-                        const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
-                          drag.onHandlePointerDown(event, entry.id)
-                        if (entry.kind === 'folder') {
-                          return (
-                            <BotFolderRow
-                              row={entry}
-                              permissions={list.permissions}
-                              onReview={review}
-                              filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
-                              showFilterHint={arranged.length > 0}
-                              dragging={draggingId === entry.id}
-                              onPointerDown={canDragFolders ? onPointerDown : undefined}
-                            />
-                          )
-                        }
-                        const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
-                        const entryDrag: BotSidebarEntryDrag | undefined = canReorder
+                    })
+                    const displayRows: DisplayRow[] = []
+                    for (let i = 0; i < pinnedEntries.length; i += 2) {
+                      const first = pinnedEntries[i]!
+                      displayRows.push({
+                        id: first.id,
+                        kind: 'pinned',
+                        first,
+                        second: pinnedEntries[i + 1]
+                      })
+                    }
+                    for (const item of regularRows) {
+                      displayRows.push({
+                        id: item.entry.id,
+                        kind: 'list',
+                        entry: item.entry,
+                        index: item.index
+                      })
+                    }
+                    const renderSingleEntry = (
+                      entry: ListEntry,
+                      index: number,
+                      fallback: React.ReactNode,
+                      previewRef: React.RefCallback<HTMLDivElement> | undefined,
+                      pinnedColumn?: 1 | 2
+                    ) => {
+                      const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
+                        drag.onHandlePointerDown(event, entry.id)
+                      if (entry.kind === 'folder') {
+                        return (
+                          <BotFolderRow
+                            row={entry}
+                            permissions={list.permissions}
+                            onReview={review}
+                            filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
+                            showFilterHint={arranged.length > 0}
+                            dragging={draggingId === entry.id}
+                            onPointerDown={canDragFolders ? onPointerDown : undefined}
+                          />
+                        )
+                      }
+                      const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
+                      const entryDrag: BotSidebarEntryDrag | undefined =
+                        canReorder && pinnedColumn === undefined
                           ? {
                               index,
                               dragging: draggingId === entry.id && !drag.listDrag?.grabbedStays,
@@ -320,58 +350,99 @@ export function SidebarBotsSectionContent({
                               onPointerDown
                             }
                           : undefined
-                        const rename = renameProps(entry.id)
-                        const folder = grouped?.byKey.get(entry.id)
-                        const wrap = (child: React.ReactNode) =>
-                          folder ? (
-                            <div data-bot-parent-folder={folder.id} className="pl-3">
-                              {child}
-                            </div>
-                          ) : (
-                            child
-                          )
-                        if (entry.kind === 'group') {
-                          return wrap(
-                            <BotSidebarDragFrame id={entry.id} drag={entryDrag} rowRef={rowRef}>
-                              <BotGroupRow
-                                group={entry.group}
-                                home={entry.home}
-                                members={botGroupMemberBots(entry.group, allBots)}
-                                isActive={!keyboardPreview && activeGroupId === entry.group.id}
-                                onOpen={onOpenBot}
-                                onManageMembers={() => setEditingGroup(entry.group)}
-                                onDelete={() => void deleteGroup(entry.group)}
-                                dragHandle={canReorder}
-                                {...rename}
-                                selection={selectionForEntry(entry)}
-                              />
-                            </BotSidebarDragFrame>
-                          )
+                      const rename = renameProps(entry.id)
+                      const folder = pinnedColumn === undefined ? grouped?.byKey.get(entry.id) : undefined
+                      const wrap = (child: React.ReactNode) =>
+                        folder ? (
+                          <div data-bot-parent-folder={folder.id} className="pl-3">
+                            {child}
+                          </div>
+                        ) : (
+                          child
+                        )
+                      if (entry.kind === 'group') {
+                        return wrap(
+                          <BotSidebarDragFrame
+                            id={entry.id}
+                            drag={entryDrag}
+                            rowRef={rowRef}
+                            pinned={pinnedColumn !== undefined}
+                          >
+                            <BotGroupRow
+                              group={entry.group}
+                              home={entry.home}
+                              members={botGroupMemberBots(entry.group, allBots)}
+                              isActive={!keyboardPreview && activeGroupId === entry.group.id}
+                              onOpen={onOpenBot}
+                              onManageMembers={() => setEditingGroup(entry.group)}
+                              onDelete={() => void deleteGroup(entry.group)}
+                              dragHandle={canReorder && pinnedColumn === undefined}
+                              pinnedColumn={pinnedColumn}
+                              {...rename}
+                              selection={selectionForEntry(entry)}
+                            />
+                          </BotSidebarDragFrame>
+                        )
+                      }
+                      const props = {
+                        bot: entry.bot,
+                        home: entry.home,
+                        rowRef,
+                        isActive: isActiveHome(entry.bot, entry.home.id),
+                        onOpen: onOpenBot,
+                        drag: entryDrag,
+                        pinnedColumn,
+                        alwaysExpanded: tabScoped,
+                        ignoreSleepingWorkers: tabScoped,
+                        onShortcutWorkersChange,
+                        ...rename,
+                        selection: selectionForEntry(entry)
+                      }
+                      if (EagerEntry) {
+                        return wrap(<EagerEntry {...props} />)
+                      }
+                      if (!recoveryEnabled && !BotEntry.isLoaded()) {
+                        return fallback
+                      }
+                      const loading = { fallback, recoveryEnabled }
+                      return wrap(<BotEntry.WithFallback {...loading} {...props} />)
+                    }
+                    return (
+                      <BotSidebarVirtualRows
+                        getPendingEntry={
+                          recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                         }
-                        const props = {
-                          bot: entry.bot,
-                          home: entry.home,
-                          rowRef,
-                          isActive: isActiveHome(entry.bot, entry.home.id),
-                          onOpen: onOpenBot,
-                          drag: entryDrag,
-                          alwaysExpanded: tabScoped,
-                          ignoreSleepingWorkers: tabScoped,
-                          onShortcutWorkersChange,
-                          ...rename,
-                          selection: selectionForEntry(entry)
+                        entries={displayRows}
+                        draggingId={draggingId}
+                        drag={drag.listDrag}
+                        revealId={revealId}
+                        previewId={keyboardPreview?.botEntryKey}
+                        getEntryIds={(row) =>
+                          row.kind === 'pinned' && row.second ? [row.second.id] : []
                         }
-                        if (EagerEntry) {
-                          return wrap(<EagerEntry {...props} />)
-                        }
-                        if (!recoveryEnabled && !BotEntry.isLoaded()) {
-                          return fallback
-                        }
-                        const loading = { fallback, recoveryEnabled }
-                        return wrap(<BotEntry.WithFallback {...loading} {...props} />)
-                      }}
-                    />
-                  ) : null}
+                        renderEntry={(row, index, fallback, previewRef) => {
+                          if (row.kind === 'pinned') {
+                            return (
+                              <div className="px-1.5 pb-1.5">
+                                {index === 0 ? (
+                                  <h3 className="px-0.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
+                                    {t('bots.section.pinned', 'Pinned')}
+                                  </h3>
+                                ) : null}
+                                <div data-bot-pinned-row="" className="grid grid-cols-2 gap-1.5">
+                                  {renderSingleEntry(row.first, index, fallback, previewRef, 1)}
+                                  {row.second
+                                    ? renderSingleEntry(row.second, index, fallback, previewRef, 2)
+                                    : null}
+                                </div>
+                              </div>
+                            )
+                          }
+                          return renderSingleEntry(row.entry, row.index, fallback, previewRef)
+                        }}
+                      />
+                    )
+                  })() : null}
                   {unresolvedClaims.map(({ claim, bot }) => (
                     <BotWindowUnresolvedBotRow
                       key={`${claim.hostId}|${claim.botId}`}

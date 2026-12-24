@@ -13,10 +13,8 @@ import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import {
-  botGroupMemberBots,
-  type BotSidebarEntry as Entry
-} from '../../../../shared/bots/bot-sidebar-entries'
+import { type BotSidebarEntry as Entry } from '../../../../shared/bots/bot-sidebar-entries'
+import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotSidebarEntry } from './BotSidebarEntry'
 import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
@@ -87,8 +85,12 @@ export function BotSidebarRows({
     [regular]
   )
   const commitOrder = useCallback(
-    (id: string, sidebarOrder: number) => {
-      const entry = regular.find((candidate) => candidate.id === id)
+    (orderedIds: readonly string[], draggedId: string) => {
+      const sidebarOrder = orderedIds.indexOf(draggedId)
+      if (sidebarOrder === -1) {
+        return
+      }
+      const entry = regular.find((candidate) => candidate.id === draggedId)
       if (
         !entry ||
         readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
@@ -109,7 +111,7 @@ export function BotSidebarRows({
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: commitOrder,
+    onCommitHeaderOrder: commitOrder,
     getScrollContainer: () => listRef.current
   })
 

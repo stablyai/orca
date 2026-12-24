@@ -222,10 +222,12 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           : []),
         ...endLines
       ]
-  // Paused bots fold into one section after the rest; a search lists its matches in place.
+  // Paused bots fold into one section after the rest; pinned paused bots and search matches stay in place.
   const isPaused = ({ entry }: DrawnBotEntry) => entry.kind === 'bot' && entry.bot.paused
-  const paused = searching ? [] : arranged.filter(isPaused)
-  const active = paused.length > 0 ? arranged.filter((entry) => !isPaused(entry)) : arranged
+  const paused = searching
+    ? []
+    : arranged.filter((entry) => isPaused(entry) && entry.entry.isPinned !== true)
+  const active = paused.length > 0 ? arranged.filter((entry) => !paused.includes(entry)) : arranged
   const sectionFolded = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
   const entryRows = sectionFolded ? [] : withBotDividers(active)
   const pausedOpen = inputs.pausedOpen === true

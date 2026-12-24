@@ -125,16 +125,24 @@ export function useBotSidebarList(
     const rank = new Map(preview.ids.map((id, index) => [id, index]))
     return sorted.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
   }, [preview, sorted, sortBy])
+  const pinnedArranged = useMemo(
+    () => arranged.filter((entry) => entry.home.isPinned),
+    [arranged]
+  )
+  const regularArranged = useMemo(
+    () => arranged.filter((entry) => !entry.home.isPinned),
+    [arranged]
+  )
   const grouped = useMemo(
     () =>
       layout.folders.length || layout.loose.length
-        ? arrangeFolders(arranged, shownLayout, manual)
+        ? arrangeFolders(regularArranged, shownLayout, manual)
         : null,
-    [arranged, layout, shownLayout, manual]
+    [regularArranged, layout, shownLayout, manual]
   )
-  const all = grouped?.all ?? arranged
-  const entries = grouped?.visible ?? arranged
-  const rows = grouped?.rows ?? entries
+  const all = grouped ? [...pinnedArranged, ...grouped.all] : arranged
+  const entries = grouped ? [...pinnedArranged, ...grouped.visible] : arranged
+  const rows = grouped ? [...pinnedArranged, ...grouped.rows] : entries
   const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
   const savedIds = useMemo(
     () => (layout.folders.length ? new Set(savedEntries.map((e) => e.id)) : emptyIds),

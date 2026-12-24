@@ -35,7 +35,6 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -208,6 +207,7 @@ export function BotRowContextMenuBody({
       workspaceId={folderWorkspaceKey(home.id)}
       hostId={bot.hostId}
       isUnread={home.isUnread && !offline}
+      isPinned={home.isPinned}
       actionsDisabled={offline || shared}
       onRename={onRename}
       menuHeader={
@@ -242,8 +242,9 @@ export function BotGroupContextMenuBody({
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(group)}
       workspaceId={folderWorkspaceKey(home.id)}
-      hostId={LOCAL_EXECUTION_HOST_ID}
+      hostId={group.hostId}
       isUnread={home.isUnread}
+      isPinned={home.isPinned}
       onRename={onRename}
       menuHeader={
         <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={false} />

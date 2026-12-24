@@ -14,7 +14,6 @@ import { openBotGroup } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './BotAvatar'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
@@ -107,7 +106,7 @@ export function BotGroupRow({
       windowMarkerKey={windowMarkerKey}
       windowMarkerStatus={status === 'working' ? status : null}
       workspaceId={workspaceId}
-      hostId={LOCAL_EXECUTION_HOST_ID}
+      hostId={group.hostId}
       status={status}
       isUnread={home.isUnread}
       isPinned={home.isPinned}
