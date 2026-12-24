@@ -1,6 +1,8 @@
 import { formatNativeChatFileReference } from '../../../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { translate } from '../../../../i18n/mobile-i18n'
+import { RpcRefusedError } from '../../../../transport/rpc/rpc-refused-error'
+import { hostRpcErrorText } from '../../../../transport/rpc/rpc-refusal-message'
 import {
   MobileFileTooLargeError,
   type PickedMobileFile
@@ -37,6 +39,10 @@ function nativeChatFileAttachFailureMessage(error: unknown, fileName?: string): 
           fileName: named,
           max: Math.floor(error.maxBytes / (1024 * 1024))
         })
+  }
+  // The host's refusal says why, such as a WSL or remote terminal that cannot take files.
+  if (error instanceof RpcRefusedError && error.message) {
+    return hostRpcErrorText(error, translate)
   }
   return fileName
     ? translate('chat.fileAttachment.uploadFailed', "Couldn't upload {{name}}", {
