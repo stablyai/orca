@@ -293,6 +293,7 @@ describe('syncAntigravityUserHooks', () => {
           { type: 'command', command: 'python3 -W ignore ./hook.py ./data.txt' },
           { type: 'command', command: 'python3 -Xtracemalloc ./hook.py' },
           { type: 'command', command: "python3 -Pc 'a/b'" },
+          { type: 'command', command: 'python3 -dc \'print("a/b")\'' },
           { type: 'command', command: 'python3.11 ./hook.py ./data.txt' },
           { type: 'command', command: "python3.11 -c 'a/b'" },
           { type: 'command', command: 'python3.11', args: ['./hook.py', './data.txt'] },
@@ -302,13 +303,22 @@ describe('syncAntigravityUserHooks', () => {
           { type: 'command', command: 'ruby -EUTF-8 ./hook.rb ./data.txt' },
           { type: 'command', command: 'ruby', args: ['-EUTF-8', './hook.rb'] },
           { type: 'command', command: 'ruby -Eeuc-jp ./hook.rb' },
+          { type: 'command', command: 'ruby -We \'puts "a/b"\'' },
+          { type: 'command', command: 'ruby -F ./hook.rb' },
+          { type: 'command', command: 'ruby -F, ./hook.rb' },
           { type: 'command', command: "ruby -e 'puts 1/2' ./data.txt" },
           { type: 'command', command: 'perl -Mfeature ./hook.pl' },
+          { type: 'command', command: 'perl -de \'print "a/b"\'' },
           { type: 'command', command: 'bash -o pipefail ./hook.sh ./data.txt' },
+          { type: 'command', command: 'bash -O extglob ./hook.sh ./data.txt' },
+          { type: 'command', command: 'bash +O extglob ./hook.sh' },
           { type: 'command', command: 'bun run ./hook.ts ./data.txt' },
           { type: 'command', command: 'bun', args: ['run', './hook.ts', './data.txt'] },
           { type: 'command', command: 'bun run run ./data.txt' },
           { type: 'command', command: 'deno run --allow-read ./hook.ts ./data.txt' },
+          { type: 'command', command: 'deno --env-file ./hook.ts' },
+          { type: 'command', command: 'deno run --env-file ./hook.ts' },
+          { type: 'command', command: 'deno', args: ['--env-file', './hook.ts'] },
           {
             type: 'command',
             command: 'deno',
@@ -338,6 +348,7 @@ describe('syncAntigravityUserHooks', () => {
       { type: 'command', command: `python3 -W ignore ${pq('hook.py')} ./data.txt` },
       { type: 'command', command: `python3 -Xtracemalloc ${pq('hook.py')}` },
       { type: 'command', command: "python3 -Pc 'a/b'" },
+      { type: 'command', command: 'python3 -dc \'print("a/b")\'' },
       { type: 'command', command: `python3.11 ${pq('hook.py')} ./data.txt` },
       { type: 'command', command: "python3.11 -c 'a/b'" },
       {
@@ -351,9 +362,15 @@ describe('syncAntigravityUserHooks', () => {
       { type: 'command', command: `ruby -EUTF-8 ${pq('hook.rb')} ./data.txt` },
       { type: 'command', command: 'ruby', args: ['-EUTF-8', `${posixConfigWithSpaces}/hook.rb`] },
       { type: 'command', command: `ruby -Eeuc-jp ${pq('hook.rb')}` },
+      { type: 'command', command: 'ruby -We \'puts "a/b"\'' },
+      { type: 'command', command: `ruby -F ${pq('hook.rb')}` },
+      { type: 'command', command: `ruby -F, ${pq('hook.rb')}` },
       { type: 'command', command: "ruby -e 'puts 1/2' ./data.txt" },
       { type: 'command', command: `perl -Mfeature ${pq('hook.pl')}` },
+      { type: 'command', command: 'perl -de \'print "a/b"\'' },
       { type: 'command', command: `bash -o pipefail ${pq('hook.sh')} ./data.txt` },
+      { type: 'command', command: `bash -O extglob ${pq('hook.sh')} ./data.txt` },
+      { type: 'command', command: `bash +O extglob ${pq('hook.sh')}` },
       { type: 'command', command: `bun run ${pq('hook.ts')} ./data.txt` },
       {
         type: 'command',
@@ -362,6 +379,13 @@ describe('syncAntigravityUserHooks', () => {
       },
       { type: 'command', command: 'bun run run ./data.txt' },
       { type: 'command', command: `deno run --allow-read ${pq('hook.ts')} ./data.txt` },
+      { type: 'command', command: `deno --env-file ${pq('hook.ts')}` },
+      { type: 'command', command: `deno run --env-file ${pq('hook.ts')}` },
+      {
+        type: 'command',
+        command: 'deno',
+        args: ['--env-file', `${posixConfigWithSpaces}/hook.ts`]
+      },
       {
         type: 'command',
         command: 'deno',
@@ -374,6 +398,7 @@ describe('syncAntigravityUserHooks', () => {
       'win-interp-bundle': {
         Stop: [
           { type: 'command', powershell: 'pwsh -Command "& .\\hook.ps1 \'$env:HOOK_ARG\'"' },
+          { type: 'command', powershell: "pwsh -Command \"& './my` hook.ps1' '$env:HOOK_ARG'\"" },
           { type: 'command', powershell: 'cmd.exe /c ".\\hook.cmd $env:HOOK_ARG"' },
           { type: 'command', command: 'if exist .\\ready .\\hook.cmd' },
           { type: 'command', command: 'if not exist .\\ready node .\\hook.mjs --cfg=.\\a.json' },
@@ -399,6 +424,10 @@ describe('syncAntigravityUserHooks', () => {
       {
         type: 'command',
         powershell: `pwsh -Command "& '${wp('hook.ps1')}' '$env:HOOK_ARG'"`
+      },
+      {
+        type: 'command',
+        powershell: `pwsh -Command "& '${wp('my hook.ps1')}' '$env:HOOK_ARG'"`
       },
       {
         type: 'command',

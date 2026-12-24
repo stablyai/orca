@@ -14,27 +14,23 @@ const INTERPRETER_VALUE_FLAGS: Record<string, ReadonlySet<string>> = {
     )
   ),
   python: new Set('-W -X --check-hash-based-pycs'.split(' ')),
-  ruby: new Set('-I -r -C -E -F --encoding --external-encoding --internal-encoding'.split(' ')),
+  ruby: new Set('-I -r -C -E --encoding --external-encoding --internal-encoding'.split(' ')),
   perl: new Set(['-I']),
   bun: new Set(
     '-r --preload -c --config --cwd --env-file --conditions --define --loader --port --filter'.split(
       ' '
     )
   ),
-  deno: new Set(
-    '-c --config --import-map --lock --env-file --location --seed --v8-flags --cert --ext --node-modules-dir -P --permission-set'.split(
-      ' '
-    )
-  ),
-  bash: new Set(['--rcfile', '--init-file'])
+  deno: new Set('-c --config --import-map --lock --location --seed --cert --ext'.split(' ')),
+  bash: new Set(['--rcfile', '--init-file', '-O', '+O'])
 }
 
 const INLINE_CODE_FLAG_PATTERNS: Record<string, RegExp> = {
-  python: /^-[bBdEiIOPqRsSuv]*[cm]/,
+  python: /^-[bBdEiIOPqRsSuvx]*[cm]/,
   node: /^(?:--(?:eval|print)(?:=|$)|-[ep])/,
   bun: /^(?:--(?:eval|print)(?:=|$)|-[ep])/,
-  ruby: /^-[adlnpsvw]*e/,
-  perl: /^-[aAclnpsStTuUvwW]*[eE]/,
+  ruby: /^-(?:[acdlnpsSvw]|W[012]?)*e/,
+  perl: /^-[aAcdflnpsStTuUvwWX]*[eE]/,
   deno: /^eval$/,
   sh: /^-[A-Za-z]*s$/,
   bash: /^-[A-Za-z]*s$/,
