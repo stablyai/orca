@@ -28,7 +28,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca automations list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
-      "On desktop, find one-time waits (--once) under Automations in the bot's sidebar. The main Automations page leaves them out."
+      "The desktop Automations page omits one-time waits (--once). Find pending waits under Automations in the bot's sidebar. Fired waits stay in this list until the run finishes."
     ],
     examples: ['orca automations list', 'orca automations list --json']
   },
