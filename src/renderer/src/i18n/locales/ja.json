@@ -6761,7 +6761,6 @@
             "earlierReading": "{{time}} 時点の以前の値",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
-            "resetsNow": "今リセット",
             "refreshProvider": "{{provider}} の使用状況を更新",
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
@@ -6929,8 +6928,6 @@
             "accounts": "アカウント"
           },
           "InlineUsageBars": {
-            "now": "今",
-            "resetsNow": "今リセット",
             "resetsIn": "{{duration}}後にリセット"
           },
           "UsageDisplayToggle": {
@@ -30940,6 +30937,16 @@
       "keywordClipboard": "クリップボード",
       "keywordCopy": "コピー",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android のグラフィックス",
+      "androidGpuDescription": "Orca が起動する Android 仮想デバイスのレンダラーです。「AVD の設定」では、常に各デバイスのグラフィックモードに従います。「自動」も同様ですが、macOS では、モードが自動または未設定のデバイスにホスト GPU を使います。",
+      "gpuAuto": "自動",
+      "gpuHost": "ホスト GPU",
+      "gpuAvd": "AVD の設定",
+      "androidGpuSearch": "Android 仮想デバイスをホスト GPU でレンダリングするかどうかを選びます。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "レンダラー"
     },
     "iosClipboard": {
       "label": "iOS Simulator からこのコンピューターにコピー",

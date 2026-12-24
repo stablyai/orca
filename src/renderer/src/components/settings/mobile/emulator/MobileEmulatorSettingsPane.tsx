@@ -6,6 +6,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { AndroidGraphicsSetting } from './AndroidGraphicsSetting'
 import { EmulatorOpeningSettings } from './EmulatorOpeningSettings'
 import { MobileEmulatorAgentControlRow } from './MobileEmulatorAgentControlRow'
 import { MobileEmulatorAvailabilityDetails } from './MobileEmulatorAvailabilityDetails'
@@ -238,6 +239,12 @@ export function MobileEmulatorSettingsPane({
           <EmulatorOpeningSettings
             settings={settings}
             devices={devices}
+            enabled={enabled}
+            updateSettings={updateSettings}
+          />
+
+          <AndroidGraphicsSetting
+            settings={settings}
             enabled={enabled}
             updateSettings={updateSettings}
           />
