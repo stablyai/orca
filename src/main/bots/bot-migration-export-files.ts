@@ -1,4 +1,5 @@
 // File-tree export helpers for Orca-to-Orca bot migration (strictly read-only).
+import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
@@ -102,7 +103,9 @@ export async function readSingleHomeFile(
     return null
   }
   const maxFileBytes = budget.maxFileBytes ?? BOT_MIGRATION_MAX_FILE_BYTES
-  const handle = await open(resolved, 'r').catch(() => null)
+  const handle = await open(resolved, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)).catch(
+    () => null
+  )
   if (!handle) {
     return null
   }

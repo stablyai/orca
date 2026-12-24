@@ -121,8 +121,9 @@ export function formatHomeChatTranscript(input: {
           if (isWordlessProviderFrameBlock(block)) {
             continue
           }
-          if (block.text.trim()) {
-            textParts.push(block.text)
+          const text = body.role === 'user' ? stripOrcaSystemPreambles(block.text) : block.text
+          if (text.trim()) {
+            textParts.push(text)
           }
         } else if (block.type === 'tool-call') {
           const summary = formatOneLineToolSummary(block.name, block.input, pathOptions)
@@ -134,10 +135,7 @@ export function formatHomeChatTranscript(input: {
         }
       }
 
-      const rawCombined = textParts.join('\n\n')
-      const withoutPreamble =
-        body.role === 'user' ? stripOrcaSystemPreambles(rawCombined) : rawCombined
-      const pathClean = rewriteLocalPaths(withoutPreamble, pathOptions)
+      const pathClean = rewriteLocalPaths(textParts.join('\n\n'), pathOptions)
       rewrittenPathCount += pathClean.replacements
       const secretClean = redactMigrationText(pathClean.text)
       redactedSecretCount += secretClean.redactedCount

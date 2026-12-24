@@ -1,3 +1,4 @@
+import { migrationItemCommentChunks } from './bot-migration-item-comments'
 // Dry-run and delivery-target helpers for Orca-to-Orca bot import.
 import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
 import type { BotAgent } from '../../shared/bot-types'
@@ -131,7 +132,10 @@ export function buildMigrationDryRunReport(
       sourceNumber: item.sourceNumber,
       targetNumber: null,
       title: item.title,
-      comments: item.comments.length,
+      comments: item.comments.reduce(
+        (count, comment) => count + migrationItemCommentChunks(comment).length,
+        0
+      ),
       remappedAutomationLinks
     })
   }

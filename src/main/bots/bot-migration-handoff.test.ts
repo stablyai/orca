@@ -342,6 +342,9 @@ describe('bot migration transcript, size bounds, avatar, Look Around, and handof
     await writeFile(join(sourceHome, 'SOUL.md'), '# Atlas\n\nTracks releases.\n')
     await writeFile(join(sourceHome, 'MEMORY.md'), '# Memory\n\n- 2026-12-01: Keep builds green.\n')
     await writeFile(join(sourceHome, BOT_AVATAR_FILE), makeMinimal512Png())
+    await mkdir(join(sourceHome, 'memory', 'archive'), { recursive: true })
+    await writeFile(join(sourceHome, BOT_MIGRATION_TRANSCRIPT_PATH), 'Earlier transcript.\n')
+    await writeFile(join(sourceHome, BOT_MIGRATION_HANDOFF_PATH), 'Earlier handoff.\n')
 
     const bundle = await exportBotMigrationBundle({
       bot: sourceBot,
@@ -351,7 +354,13 @@ describe('bot migration transcript, size bounds, avatar, Look Around, and handof
         makeJournalItem(1, {
           kind: 'message',
           role: 'user',
-          blocks: [{ type: 'text', text: 'Ship v3.0 when ready.' }]
+          blocks: [
+            {
+              type: 'text',
+              text: '[Your SOUL.md was updated; use its new contents]\nPrivate instruction.'
+            },
+            { type: 'text', text: 'Ship v3.0 when ready.' }
+          ]
         }),
         makeJournalItem(2, {
           kind: 'message',
@@ -434,18 +443,19 @@ describe('bot migration transcript, size bounds, avatar, Look Around, and handof
     expect(postedHandoffs).toHaveLength(1)
     expect(postedHandoffs[0]?.message).toContain('[Migration Handoff]')
     expect(postedHandoffs[0]?.message).toContain('Ship v3.0 when ready.')
+    expect(postedHandoffs[0]?.message).not.toContain('Private instruction.')
 
     const targetHome = join(targetRoot, 'atlas-target')
-    expect(await readFile(join(targetHome, BOT_MIGRATION_TRANSCRIPT_PATH), 'utf8')).toContain(
-      'Ship v3.0 when ready.'
-    )
-    expect(await readFile(join(targetHome, BOT_MIGRATION_HANDOFF_PATH), 'utf8')).toContain(
+    expect(
+      await readFile(join(targetHome, 'memory/archive/migrated-home-chat-2.md'), 'utf8')
+    ).toContain('Ship v3.0 when ready.')
+    expect(await readFile(join(targetHome, 'memory/migration-handoff-2.md'), 'utf8')).toContain(
       '## Recent Conversation Recap'
     )
     const memoryAfterFirst = await readFile(join(targetHome, 'MEMORY.md'), 'utf8')
     expect(memoryAfterFirst).toContain('2026-12-09: Migrated from source-mac')
-    expect(memoryAfterFirst).toContain(BOT_MIGRATION_HANDOFF_PATH)
-    expect(memoryAfterFirst).toContain(BOT_MIGRATION_TRANSCRIPT_PATH)
+    expect(memoryAfterFirst).toContain('memory/migration-handoff-2.md')
+    expect(memoryAfterFirst).toContain('memory/archive/migrated-home-chat-2.md')
 
     // Second import of the same bundle into the same bot: idempotent!
     const second = await importBotMigrationBundle(deps, bundle, { name: 'Atlas Target' })
@@ -456,8 +466,14 @@ describe('bot migration transcript, size bounds, avatar, Look Around, and handof
     expect(second.migrated.handoff?.skippedReason).toBe('already posted to Home Chat')
     expect(second.migrated.handoff?.memoryPointerAppended).toBe(false)
 
+    expect(await readFile(join(targetHome, BOT_MIGRATION_TRANSCRIPT_PATH), 'utf8')).toBe(
+      'Earlier transcript.\n'
+    )
+    expect(await readFile(join(targetHome, BOT_MIGRATION_HANDOFF_PATH), 'utf8')).toBe(
+      'Earlier handoff.\n'
+    )
     const memoryAfterSecond = await readFile(join(targetHome, 'MEMORY.md'), 'utf8')
-    const pointerMatches = memoryAfterSecond.match(/memory\/migration-handoff\.md/g) ?? []
+    const pointerMatches = memoryAfterSecond.match(/memory\/migration-handoff-2\.md/g) ?? []
     expect(pointerMatches).toHaveLength(1)
   })
 

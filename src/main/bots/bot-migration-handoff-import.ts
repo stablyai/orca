@@ -21,6 +21,8 @@ export type BotMigrationStateMarker = {
   handoffDigest: string | null
   handoffPosted: boolean
   memoryPointerLine: string | null
+  summaryPath?: string
+  transcriptPath?: string
 }
 
 export async function readBotMigrationState(home: string): Promise<BotMigrationStateMarker | null> {
@@ -30,25 +32,58 @@ export async function readBotMigrationState(home: string): Promise<BotMigrationS
     return null
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<BotMigrationStateMarker>
+    const value: unknown = JSON.parse(raw)
+    if (!value || typeof value !== 'object') {
+      return null
+    }
+    const parsed: Record<string, unknown> = Object.fromEntries(Object.entries(value))
     if (
       typeof parsed.bundleExportedAt === 'string' &&
       typeof parsed.sourceBotName === 'string' &&
       typeof parsed.handoffPosted === 'boolean'
     ) {
+      const memoryPointerLine =
+        typeof parsed.memoryPointerLine === 'string' ? parsed.memoryPointerLine : null
       return {
         bundleExportedAt: parsed.bundleExportedAt,
         sourceBotName: parsed.sourceBotName,
         handoffDigest: typeof parsed.handoffDigest === 'string' ? parsed.handoffDigest : null,
         handoffPosted: parsed.handoffPosted,
-        memoryPointerLine:
-          typeof parsed.memoryPointerLine === 'string' ? parsed.memoryPointerLine : null
+        memoryPointerLine,
+        summaryPath: readArtifactPath(
+          parsed.summaryPath,
+          memoryPointerLine,
+          BOT_MIGRATION_HANDOFF_PATH
+        ),
+        transcriptPath: readArtifactPath(
+          parsed.transcriptPath,
+          memoryPointerLine,
+          BOT_MIGRATION_TRANSCRIPT_PATH
+        )
       }
     }
   } catch {
     return null
   }
   return null
+}
+
+function readArtifactPath(
+  savedPath: unknown,
+  pointer: string | null,
+  defaultPath: string
+): string | undefined {
+  const stem = defaultPath.slice(0, -3)
+  const valid = (path: string) =>
+    path === defaultPath ||
+    (path.startsWith(`${stem}-`) && /^\d+\.md$/.test(path.slice(stem.length + 1)))
+  if (typeof savedPath === 'string' && valid(savedPath)) {
+    return savedPath
+  }
+  return pointer
+    ?.split(' ')
+    .map((word) => word.replace(/\.$/, ''))
+    .find(valid)
 }
 
 export async function writeBotMigrationState(
@@ -60,14 +95,7 @@ export async function writeBotMigrationState(
   await writeFile(path, `${JSON.stringify(state, null, 2)}\n`, 'utf8')
 }
 
-async function chooseNonCollidingPath(
-  home: string,
-  defaultRelPath: string,
-  preserveExisting: boolean
-): Promise<string> {
-  if (!preserveExisting) {
-    return defaultRelPath
-  }
+async function chooseNonCollidingPath(home: string, defaultRelPath: string): Promise<string> {
   const exists = async (rel: string) =>
     access(join(home, ...rel.split('/')))
       .then(() => true)
@@ -202,16 +230,14 @@ export async function applyBotMigrationHandoff(
   const isSameBundleReimport =
     existingState?.bundleExportedAt === bundle.exportedAt &&
     existingState?.sourceBotName === bundle.bot.name
-  const preserveExisting = !isSameBundleReimport
+  const priorArtifacts = isSameBundleReimport ? existingState : null
 
   let transcriptArchived = false
   let chosenTranscriptRel: string = BOT_MIGRATION_TRANSCRIPT_PATH
   if (transcript) {
-    chosenTranscriptRel = await chooseNonCollidingPath(
-      home,
-      BOT_MIGRATION_TRANSCRIPT_PATH,
-      preserveExisting
-    )
+    chosenTranscriptRel =
+      priorArtifacts?.transcriptPath ??
+      (await chooseNonCollidingPath(home, BOT_MIGRATION_TRANSCRIPT_PATH))
     const transcriptPath = join(home, ...chosenTranscriptRel.split('/'))
     await mkdir(dirname(transcriptPath), { recursive: true })
     await writeFile(transcriptPath, `${transcript}\n`, 'utf8')
@@ -221,11 +247,9 @@ export async function applyBotMigrationHandoff(
   let summaryWritten = false
   let chosenSummaryRel: string = BOT_MIGRATION_HANDOFF_PATH
   if (summary) {
-    chosenSummaryRel = await chooseNonCollidingPath(
-      home,
-      BOT_MIGRATION_HANDOFF_PATH,
-      preserveExisting
-    )
+    chosenSummaryRel =
+      priorArtifacts?.summaryPath ??
+      (await chooseNonCollidingPath(home, BOT_MIGRATION_HANDOFF_PATH))
     const summaryPath = join(home, ...chosenSummaryRel.split('/'))
     await mkdir(dirname(summaryPath), { recursive: true })
     await writeFile(summaryPath, `${summary}\n`, 'utf8')
@@ -277,7 +301,9 @@ export async function applyBotMigrationHandoff(
     handoffPosted:
       postedToHomeChat ||
       (existingState?.handoffPosted === true && existingState.handoffDigest === digest),
-    memoryPointerLine: pointerLine
+    memoryPointerLine: pointerLine,
+    ...(transcriptArchived ? { transcriptPath: chosenTranscriptRel } : {}),
+    ...(summaryWritten ? { summaryPath: chosenSummaryRel } : {})
   })
 
   return {

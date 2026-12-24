@@ -1,6 +1,6 @@
 // Open-item replay helper for Orca-to-Orca bot import.
 import type { Bot, BotAgent } from '../../shared/bot-types'
-import { BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
+import { migrationItemCommentChunks } from './bot-migration-item-comments'
 import type {
   BotMigrationAutomation,
   BotMigrationImportReport,
@@ -131,23 +131,9 @@ export async function importMigrationOpenItems(input: {
     )
     let replayedComments = 0
     for (const comment of item.comments) {
-      const prefix =
-        comment.authorKind === 'owner'
-          ? '[owner] '
-          : comment.authorKind === 'system'
-            ? '[system] '
-            : ''
-      const maxBody = Math.max(1, BOT_ITEM_LIMITS.text - prefix.length)
-      const body = comment.text
-      if (!`${prefix}${body}`.trim()) {
-        continue
-      }
-      for (let offset = 0; offset < Math.max(1, body.length); offset += maxBody) {
-        const chunk = `${prefix}${body.slice(offset, offset + maxBody)}`
-        if (chunk.trim()) {
-          await itemsStore.comment(added.uid, chunk, actor, [], comment.createdAt)
-          replayedComments += 1
-        }
+      for (const chunk of migrationItemCommentChunks(comment)) {
+        await itemsStore.comment(added.uid, chunk, actor, [], comment.createdAt)
+        replayedComments += 1
       }
     }
     if (item.status === 'waiting') {
