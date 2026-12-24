@@ -1,6 +1,3 @@
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
-import { applyMarkdownChanges } from './markdown-document-changes'
-import { useOpenMarkdownDocument } from './use-open-markdown-document'
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
@@ -9,6 +6,8 @@ import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
@@ -27,17 +26,56 @@ import {
   getLatestMarkdownMembershipChangeAt,
   useMarkdownDocumentWatchRefresh
 } from './use-markdown-document-watch-refresh'
+import { appStoreActions } from '@/store/actions'
+
+// While a watch is down, main polls every 10 s to protect open files; link suggestions can wait longer for a full scan.
+const PAUSED_WATCH_RELIST_MS = 5 * 60_000
+
+type OpenMarkdownDocumentOptions = {
+  anchor?: string | null
+}
+
+export async function saveMarkdownAndRefreshDocuments(
+  content: string,
+  save: (content: string) => Promise<boolean>,
+  refresh: () => Promise<void>
+): Promise<boolean> {
+  const didSave = await save(content)
+  if (!didSave) {
+    return false
+  }
+  await refresh()
+  return true
+}
+
+type UseMarkdownDocumentsResult = {
+  markdownDocuments: MarkdownDocument[]
+  openMarkdownDocument: (
+    document: MarkdownDocument,
+    options?: OpenMarkdownDocumentOptions
+  ) => Promise<void>
+  onOpenDocLink: (target: string) => void
+  previewProps: {
+    markdownDocuments: MarkdownDocument[]
+    onOpenDocument: (
+      document: MarkdownDocument,
+      options?: OpenMarkdownDocumentOptions
+    ) => Promise<void>
+  }
+  mdSave: (content: string) => Promise<boolean>
+}
 
 export function useMarkdownDocuments(
   activeFile: OpenFile,
   isMarkdown: boolean,
   viewMode: MarkdownViewMode,
-  onSave: (content: string) => Promise<boolean>,
-  visible = true
-) {
+  onSave: (content: string) => Promise<boolean>
+): UseMarkdownDocumentsResult {
   const worktreeId = activeFile.worktreeId
   // PTY metadata churn must not wake every document-link controller unless the routing path changed.
   const worktreePath = useAppStore((s) => selectMarkdownDocumentWorktreePath(s, worktreeId))
+  const openFile = appStoreActions.openFile
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const connectionId = useAppStore((state) => getConnectionIdFromState(state, worktreeId))
   const scopeKey = JSON.stringify([
     activeFile.runtimeEnvironmentId,
@@ -49,14 +87,12 @@ export function useMarkdownDocuments(
     null
   )
   const requestRef = useRef(0)
-  const revision = useRef(0)
-  const visibleScope = useRef<string | null>(null)
-  const hiddenSaveAt = useRef<number | undefined>(undefined)
-  const lastAttempt = useRef<number | null>(null)
+  const lastListingAtRef = useRef<number | null>(null)
   // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
-  const settledListingRef = useRef<{ requestId: number; documents: MarkdownDocument[] } | null>(
-    null
-  )
+  const settledListingRef = useRef<{
+    requestId: number
+    documents: readonly MarkdownDocument[]
+  } | null>(null)
 
   const isListed = useCallback((relativePath: string): boolean => {
     const listing = settledListingRef.current
@@ -66,40 +102,10 @@ export function useMarkdownDocuments(
     )
   }, [])
 
-  const applyChanges = useCallback(
-    (events: readonly FsChangeEvent[]) => {
-      const listing = settledListingRef.current
-      if (
-        !worktreePath ||
-        !listing ||
-        listing.requestId !== requestRef.current ||
-        activeFile.runtimeEnvironmentId ||
-        connectionId
-      ) {
-        return false
-      }
-      const documents = applyMarkdownChanges(
-        listing.documents,
-        worktreePath,
-        events,
-        window.api?.fs?.markdownExcludedDirectories ?? []
-      )
-      if (!documents) {
-        return false
-      }
-      if (documents !== listing.documents) {
-        setSnapshot({ key: scopeKey, documents })
-      }
-      settledListingRef.current = { ...listing, documents }
-      return true
-    },
-    [worktreePath, scopeKey, activeFile.runtimeEnvironmentId, connectionId]
-  )
-
   const refreshMarkdownDocuments = useCallback(
     async (requireFresh = false, freshAfter?: number, backgroundArg?: boolean): Promise<void> => {
       const background = backgroundArg ?? freshAfter !== undefined
-      if (!worktreeId || !worktreePath || visibleScope.current !== scopeKey) {
+      if (!worktreeId || !worktreePath) {
         return
       }
       const state = useAppStore.getState()
@@ -129,8 +135,7 @@ export function useMarkdownDocuments(
 
       const requestId = requestRef.current + 1
       requestRef.current = requestId
-      const startedAtRevision = revision.current
-      lastAttempt.current = performance.now()
+      lastListingAtRef.current = performance.now()
       try {
         const documents = await requestSharedMarkdownDocumentList(
           {
@@ -145,10 +150,7 @@ export function useMarkdownDocuments(
         if (requestRef.current !== requestId) {
           return
         }
-        // Under sustained changes publish progress, but only reuse a clean index.
-        if (revision.current === startedAtRevision) {
-          settledListingRef.current = { requestId, documents }
-        }
+        settledListingRef.current = { requestId, documents }
         setSnapshot({ key: scopeKey, documents })
       } catch (err) {
         const errorDetail = readIpcErrorDetail(err)
@@ -186,67 +188,104 @@ export function useMarkdownDocuments(
     ]
   )
 
-  const openMarkdownDocument = useOpenMarkdownDocument(
-    activeFile,
-    worktreePath,
-    viewMode,
-    refreshMarkdownDocuments
+  const openMarkdownDocument = useCallback(
+    async (
+      document: MarkdownDocument,
+      options: OpenMarkdownDocumentOptions = {}
+    ): Promise<void> => {
+      if (!worktreeId || !worktreePath) {
+        return
+      }
+      let acquisition: ReturnType<typeof acquireEditorFileOperation>
+      try {
+        acquisition = acquireEditorFileOperation(useAppStore.getState, activeFile, {
+          filePath: document.filePath,
+          worktreePath
+        })
+        const stats = await statRuntimePath(acquisition.context, document.filePath)
+        acquisition.assertCurrent()
+        if (stats.isDirectory) {
+          await refreshMarkdownDocuments(true)
+          return
+        }
+      } catch {
+        await refreshMarkdownDocuments(true)
+        return
+      }
+
+      if (options.anchor || activeFile.mode === 'markdown-preview' || viewMode === 'preview') {
+        // Preserve the reading surface; fragments only choose a heading within it.
+        openMarkdownPreview(
+          {
+            filePath: document.filePath,
+            relativePath: document.relativePath,
+            worktreeId,
+            language: 'markdown',
+            runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
+            operationProvenance: acquisition.provenance
+          },
+          { anchor: options.anchor }
+        )
+        return
+      }
+
+      openFile({
+        filePath: document.filePath,
+        relativePath: document.relativePath,
+        worktreeId,
+        language: 'markdown',
+        runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
+        operationProvenance: acquisition.provenance,
+        mode: 'edit'
+      })
+    },
+    [
+      activeFile,
+      openFile,
+      openMarkdownPreview,
+      refreshMarkdownDocuments,
+      viewMode,
+      worktreeId,
+      worktreePath
+    ]
   )
 
   useEffect(() => {
-    return () => {
-      settledListingRef.current = null
-      lastAttempt.current = null
-      hiddenSaveAt.current = undefined
-    }
-  }, [scopeKey, isMarkdown])
-
-  useEffect(() => {
-    if (!isMarkdown || !visible || !worktreePath) {
+    if (!isMarkdown) {
       return
     }
-    visibleScope.current = scopeKey
-    const change = getLatestMarkdownMembershipChangeAt(
-      activeFile.runtimeEnvironmentId,
-      worktreePath
-    )
-    const saved = hiddenSaveAt.current
-    const latestChange = saved === undefined ? change : Math.max(change ?? 0, saved)
-    const cached = settledListingRef.current
-    if (!cached || cached.requestId !== requestRef.current) {
-      void refreshMarkdownDocuments(false, latestChange, false)
-    }
+    // Mount reads are foreground and never join a pre-change scan.
+    const latestChange = worktreePath
+      ? getLatestMarkdownMembershipChangeAt(activeFile.runtimeEnvironmentId, worktreePath)
+      : undefined
+    void refreshMarkdownDocuments(false, latestChange, false)
     return () => {
-      visibleScope.current = null
-      if (settledListingRef.current?.requestId !== requestRef.current) {
-        requestRef.current += 1
-      }
+      requestRef.current += 1
+      settledListingRef.current = null
     }
   }, [
+    activeFile.id,
     activeFile.runtimeEnvironmentId,
-    scopeKey,
-    visible,
     isMarkdown,
+    viewMode,
     worktreePath,
     refreshMarkdownDocuments
   ])
 
-  const invalidate = useCallback(() => {
-    settledListingRef.current = null
-    revision.current += 1
-  }, [])
+  const canSkipPausedWatchPoll = useCallback(
+    () =>
+      lastListingAtRef.current !== null &&
+      performance.now() - lastListingAtRef.current < PAUSED_WATCH_RELIST_MS,
+    []
+  )
 
   useMarkdownDocumentWatchRefresh({
-    invalidate,
     enabled: isMarkdown && !!worktreeId,
-    visible,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
-    connectionId,
     refresh: refreshMarkdownDocuments,
     isListed,
-    applyChanges,
-    lastAttempt
+    canSkipPausedWatchPoll
   })
 
   const markdownDocuments = useMemo(
@@ -260,42 +299,17 @@ export function useMarkdownDocuments(
   )
 
   const mdSave = useCallback(
-    async (content: string) => {
-      if (!(await onSave(content))) {
-        return false
-      }
-      const relativePath = worktreePath
-        ? relativePathInsideRoot(worktreePath, activeFile.filePath)
-        : null
-      // Saving a listed document cannot change membership; only a new one needs a listing.
-      if (relativePath && isListed(relativePath)) {
-        return true
-      }
-      if (visibleScope.current !== scopeKey) {
-        if (visibleScope.current !== null) {
-          return true
+    (content: string) =>
+      saveMarkdownAndRefreshDocuments(content, onSave, async () => {
+        const relativePath = worktreePath
+          ? relativePathInsideRoot(worktreePath, activeFile.filePath)
+          : null
+        // Saving a listed document cannot change membership; only a new one needs a listing.
+        if (relativePath === null || !isListed(relativePath)) {
+          await refreshMarkdownDocuments(true)
         }
-        invalidate()
-        hiddenSaveAt.current = performance.now()
-        return true
-      }
-      if (
-        !applyChanges([{ kind: 'create', absolutePath: activeFile.filePath, isDirectory: false }])
-      ) {
-        await refreshMarkdownDocuments(true)
-      }
-      return true
-    },
-    [
-      activeFile.filePath,
-      isListed,
-      onSave,
-      refreshMarkdownDocuments,
-      worktreePath,
-      scopeKey,
-      invalidate,
-      applyChanges
-    ]
+      }),
+    [activeFile.filePath, isListed, onSave, refreshMarkdownDocuments, worktreePath]
   )
 
   const onOpenDocLink = useCallback(
