@@ -2,7 +2,6 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from '../../ports/advertised-url-watcher'
 import type {
-  WorkspacePortAdvertisedUrlChangedEvent,
   WorkspacePortKillRequest,
   WorkspacePortKillResult,
   WorkspacePortPageProbeRequest,
@@ -19,6 +18,7 @@ import {
 import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scanner'
 import { probeWorkspacePortPage } from '../../ports/workspace-port-page-probe'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { broadcastWorkspacePortAdvertisedUrlChanged } from './workspace-port-advertised-url-broadcast'
 
 type WorkspacePortHandlersOptions = {
   advertisedUrlEvents?: Pick<AdvertisedUrlWatcher, 'onDidChange'>
@@ -113,22 +113,6 @@ export function registerWorkspacePortHandlers(
   ipcMain.removeHandler('workspacePorts:kill')
   ipcMain.removeHandler('workspacePorts:probePage')
   registerWorkspacePortIpcHandlers(store)
-}
-
-function broadcastWorkspacePortAdvertisedUrlChanged(
-  getWindows: () => BrowserWindow[],
-  event: WorkspacePortAdvertisedUrlChangedEvent
-): void {
-  for (const window of getWindows()) {
-    if (window.isDestroyed()) {
-      continue
-    }
-    const webContents = window.webContents
-    if (webContents.isDestroyed()) {
-      continue
-    }
-    webContents.send('workspacePorts:advertised-url-changed', event)
-  }
 }
 
 function parseScanRequest(value: unknown): WorkspacePortScanRequest | undefined {

@@ -12,8 +12,11 @@ import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
+import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/target-store-model'
+import type { ParentBranchPrefill } from '@/hooks/composer-state/workspace-start-point/parent-branch-start-point'
 import type { Translate } from '@/i18n/use-translate'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { reopenedBaseBranch } from './reopened-base-branch'
 
 export function getComposerDestination(t: Translate, card: ComposerCardProps) {
   const isFolderWorkspaceTarget =
@@ -48,6 +51,8 @@ export type ComposerModalData = {
   /** Fix the project (and host) in project windows so created workspaces always belong to this window. */
   lockProject?: boolean
   initialBaseBranch?: string
+  /** The base is only the checkout start point, never a branch picked to name the workspace. */
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   initialWorkspaceStatus?: WorkspaceStatus
   enableIssueAutomation?: boolean
@@ -59,6 +64,7 @@ export type ComposerModalData = {
 
 export function buildComposerRecoveryData(
   modalData: ComposerModalData,
+  parentBranchPrefill: ParentBranchPrefill | undefined,
   cardProps: ComposerCardProps,
   recovery: NonNullable<ComposerModalData['recovery']>
 ): ComposerModalData {
@@ -66,7 +72,7 @@ export function buildComposerRecoveryData(
     ...modalData,
     prefilledName: cardProps.name,
     initialRepoId: cardProps.repoId,
-    initialBaseBranch: cardProps.baseBranch,
+    ...reopenedBaseBranch(modalData, parentBranchPrefill, cardProps),
     initialWorkspaceTarget:
       cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
         ? {
