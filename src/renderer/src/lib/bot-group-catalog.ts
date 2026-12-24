@@ -272,7 +272,7 @@ async function openRoomWhileCurrent(
     return false
   }
   if (shownId === null) {
-    leaveHome?.()
+    navigateInActiveChatOpen(() => leaveHome?.())
     throw roomNotOpened()
   }
   const drawn = useAppStore.getState().getTab(shownId) !== null
