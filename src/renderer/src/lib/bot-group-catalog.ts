@@ -35,6 +35,7 @@ import {
 } from './workspace/ownership/route-bot-open'
 import type { AppState } from '../store/types'
 import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
+import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
 
 export { BotGroupRoomUnavailableError } from './bot-group-room-open-error'
 export { roomTab, roomTabIsElsewhere } from './bot-group-room-tab'
@@ -247,6 +248,7 @@ async function openRoomWhileCurrent(
   }
   // Otherwise the home waits for main: only it knows when another window shows the room.
   const tabId = createBrowserUuid()
+  const front = selectFrontTab(useAppStore.getState())
   const sent = openContentTabThroughLayoutOwner(state, {
     worktreeId: workspace,
     entityId: roomId,
@@ -268,7 +270,7 @@ async function openRoomWhileCurrent(
     new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve)),
     signal
   )
-  if (superseded()) {
+  if (superseded() || pickedAnotherTab(front, shownId)) {
     return false
   }
   if (shownId === null) {
@@ -284,6 +286,24 @@ async function openRoomWhileCurrent(
     throw roomNotOpened()
   }
   return true
+}
+
+/** Whether another tab came in front of `front` in its own split, other than the one opened. A closed
+ *  `front` is no pick, and a split change already retires the open. */
+function pickedAnotherTab(front: Tab | null, openedId: string | null): boolean {
+  if (!front) {
+    return false
+  }
+  const state = useAppStore.getState()
+  const split = state.groupsByWorktree[front.worktreeId]?.find(
+    (entry) => entry.id === front.groupId
+  )
+  return (
+    split !== undefined &&
+    split.activeTabId !== front.id &&
+    split.activeTabId !== openedId &&
+    state.getTab(front.id) !== null
+  )
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */
