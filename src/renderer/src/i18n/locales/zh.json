@@ -6786,7 +6786,6 @@
             "earlierReading": "较早的读数：{{time}}",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
-            "resetsNow": "现在重置",
             "refreshProvider": "刷新 {{provider}} 用量",
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6954,8 +6953,6 @@
             "accounts": "账户"
           },
           "InlineUsageBars": {
-            "now": "现在",
-            "resetsNow": "现在重置",
             "resetsIn": "{{duration}}后重置"
           },
           "UsageDisplayToggle": {

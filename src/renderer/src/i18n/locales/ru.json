@@ -8285,7 +8285,6 @@
             "earlierReading": "Более ранние данные: {{time}}",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
             "resetsIn": "Сброс через {{duration}}",
-            "resetsNow": "Сброс сейчас",
             "refreshProvider": "Обновить данные об использовании {{provider}}",
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
@@ -8485,8 +8484,6 @@
             "accounts": "Аккаунты"
           },
           "InlineUsageBars": {
-            "now": "сейчас",
-            "resetsNow": "сброс сейчас",
             "resetsIn": "сброс через {{duration}}"
           },
           "UsageDisplayToggle": {

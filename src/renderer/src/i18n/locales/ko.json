@@ -6761,7 +6761,6 @@
             "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
-            "resetsNow": "지금 초기화",
             "refreshProvider": "{{provider}} 사용량 새로고침",
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
@@ -6929,8 +6928,6 @@
             "accounts": "계정"
           },
           "InlineUsageBars": {
-            "now": "지금",
-            "resetsNow": "지금 초기화",
             "resetsIn": "{{duration}} 후 초기화"
           },
           "UsageDisplayToggle": {

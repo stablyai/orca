@@ -7966,7 +7966,6 @@
             "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
-            "resetsNow": "Resets now",
             "resetAt": "Reset at {{time}}",
             "refreshProvider": "Refresh {{provider}} usage",
             "refreshing": "Refreshing…",
@@ -8137,8 +8136,6 @@
             "accounts": "Accounts"
           },
           "InlineUsageBars": {
-            "now": "now",
-            "resetsNow": "resets now",
             "resetAt": "reset at {{time}}",
             "resetsIn": "resets in {{duration}}"
           },

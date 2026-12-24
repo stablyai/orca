@@ -6719,7 +6719,6 @@
             "earlierReading": "Leitura anterior de {{time}}",
             "modelWeeklyLimit": "Limite semanal do {{model}}: {{usage}}",
             "resetsIn": "Redefinição em {{duration}}",
-            "resetsNow": "Redefinição agora",
             "refreshProvider": "Atualizar uso de {{provider}}",
             "refreshing": "Atualizando…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -6914,8 +6913,6 @@
             "accounts": "Contas"
           },
           "InlineUsageBars": {
-            "now": "agora",
-            "resetsNow": "redefinição agora",
             "resetsIn": "redefinição em {{duration}}"
           },
           "UsageDisplayToggle": {
