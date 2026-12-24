@@ -131,9 +131,12 @@ export function MobileGoogleSetupRunCard({
         ]
       : [])
   ]
-  /** What gets a stuck setup going, from the `from`th button; some open a page. */
+  /** What gets a stuck setup going, from the `from`th button. */
   const repairs = (from: number): MobileSetupSheetChoice[] =>
-    (stuck?.actions.slice(from) ?? []).map((action) => ({ ...action, afterClose: true }))
+    (stuck?.actions.slice(from) ?? []).map((action) => ({
+      ...action,
+      afterClose: action.onPress === signIn
+    }))
   const ways = (modes: readonly (typeof GOOGLE_SETUP_MODES)[number][]): MobileSetupSheetChoice[] =>
     modes.map((mode) => ({
       label: googleSetupPathTitle(t, mode),
@@ -294,7 +297,13 @@ export function MobileGoogleSetupRunCard({
             </>
           ),
           problem: stuck?.refused ? stuck.problem : null,
-          sheet: { title: settingUp, steps, choices: [...repairs(0), ...changes] }
+          sheet: {
+            title: settingUp,
+            steps,
+            choices: [...repairs(0), ...changes],
+            // Why the repair is there: the card itself is about the step.
+            note: [stuck?.problem.text, stuck?.note].filter(Boolean).join(' ') || undefined
+          }
         }
       }
       case 'connect': {

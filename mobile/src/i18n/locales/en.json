@@ -5106,7 +5106,8 @@
         },
         "services": {
           "canUse": "What can {{bot}} use?",
-          "changesToo": "It can read and change what you pick."
+          "changesToo": "It can read and change what you pick.",
+          "findsNames": "It also looks up names in your contacts."
         },
         "keepChatting": "You can keep chatting.",
         "paused": "Google setup is paused",
