@@ -1,5 +1,7 @@
 import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
 import type {
   SessionOptionDescriptor,
@@ -28,7 +30,7 @@ export function optionEdit(
     : { kind: 'choice', patch: { options: { [option.id]: String(value) } } }
 }
 
-/** The picker's footer tray (effort, permission, open-as) with no horizontal borders. */
+/** The picker's footer tray (Done, permission, open-as) with no horizontal borders. */
 export function AgentLaunchSetupSelectFooter({
   entry,
   draft,
@@ -41,6 +43,7 @@ export function AgentLaunchSetupSelectFooter({
   density = 'model',
   effortSlot,
   onEdit,
+  onDone,
   children
 }: {
   entry: AgentPickerEntry
@@ -55,6 +58,8 @@ export function AgentLaunchSetupSelectFooter({
   /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
   effortSlot?: HTMLElement | null
   onEdit: (edit: AgentPickerEdit) => void
+  /** Combined model+effort picker: confirm the current pick and close. */
+  onDone?: () => void
   children?: ReactNode
 }): React.JSX.Element | null {
   if (density === 'switcher') {
@@ -70,6 +75,7 @@ export function AgentLaunchSetupSelectFooter({
   }
   const showOptions = installed && !searching
   const optionsDocked = Boolean(effortSlot)
+  const showDone = Boolean(onDone) && optionsDocked
   const column =
     effortSlot && installed
       ? createPortal(
@@ -86,13 +92,18 @@ export function AgentLaunchSetupSelectFooter({
         )
       : null
   const hasFooter =
-    showOptions &&
-    ((!optionsDocked && optionRows.length > 0) ||
-      Boolean(entry.keptSetup?.permissions) ||
-      Boolean(children))
+    showDone ||
+    (showOptions &&
+      ((!optionsDocked && optionRows.length > 0) ||
+        Boolean(entry.keptSetup?.permissions) ||
+        Boolean(children)))
   if (!hasFooter) {
     return column
   }
+  const permissionRow =
+    showOptions && entry.keptSetup?.permissions ? (
+      <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
+    ) : null
   return (
     <div
       className={
@@ -101,22 +112,49 @@ export function AgentLaunchSetupSelectFooter({
           : 'flex shrink-0 flex-col gap-2 bg-muted/45 px-2.5 py-2'
       }
     >
-      {showOptions ? (
-        <>
-          {optionsDocked ? null : (
-            <AgentLaunchSetupOptionBar
-              entry={entry}
-              optionRows={optionRows}
-              currentModel={currentModel}
-              onEdit={onEdit}
-            />
-          )}
-          <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
-        </>
+      {showOptions && !optionsDocked ? (
+        <AgentLaunchSetupOptionBar
+          entry={entry}
+          optionRows={optionRows}
+          currentModel={currentModel}
+          onEdit={onEdit}
+        />
       ) : null}
-      {showOptions ? children : null}
+      <div className="flex min-w-0 items-center gap-2">
+        {permissionRow ?? (showOptions ? children : null)}
+        {showDone && onDone ? (
+          <AgentLaunchSetupDoneButton disabled={disabled} onDone={onDone} />
+        ) : null}
+      </div>
+      {permissionRow && showOptions ? children : null}
       {column}
     </div>
+  )
+}
+
+function AgentLaunchSetupDoneButton({
+  disabled,
+  onDone
+}: {
+  disabled?: boolean
+  onDone: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button
+      type="button"
+      variant="default"
+      size="xs"
+      className="ml-auto"
+      disabled={disabled}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onDone()
+      }}
+    >
+      {t('agentPicker.done', 'Done')}
+    </Button>
   )
 }
 

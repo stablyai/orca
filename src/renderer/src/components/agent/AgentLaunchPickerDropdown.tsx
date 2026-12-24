@@ -221,15 +221,16 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       {...scrollReveal}
       // Why: search and two model rows stay whole in a short window; the menu scrolls instead.
       className="scrollbar-sleek flex min-h-0 flex-col overflow-x-hidden overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-root]]:min-h-28"
-      // Room for the rows around the rail: leading and trailing choices, effort, permission, Open as.
+      // Room for the rows around the rail: leading and trailing choices, effort, Done, Open as.
       style={
         isSwitcher
           ? undefined
           : {
               height: agentPickerBodyHeight(
-                // Effort sits in its own column; the footer holds permission and Open in.
+                // Effort sits in its own column; Done shares the permission or Open in row.
                 AGENT_PICKER_FOOTER_ROW_HEIGHT *
-                  ((hasPermissions ? 1 : 0) + (hasOpenAs ? 1 : 0) + (props.choices?.length ?? 0)) +
+                  (Math.max(1, (hasPermissions ? 1 : 0) + (hasOpenAs ? 1 : 0)) +
+                    (props.choices?.length ?? 0)) +
                   EFFORT_COLUMN_EXTRA_PX
               )
             }

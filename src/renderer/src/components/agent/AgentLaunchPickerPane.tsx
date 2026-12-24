@@ -179,6 +179,7 @@ export function AgentLaunchPickerPane(
         ],
         onMatches: props.onSearchMatches
       }}
+      onDone={() => commit(true)}
       onDraftChange={(draft, edit) => {
         // Same as chats clears the permission through a choice edit, so a changed one counts too.
         if (
