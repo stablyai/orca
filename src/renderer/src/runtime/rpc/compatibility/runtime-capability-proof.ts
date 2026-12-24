@@ -1,3 +1,4 @@
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   captureRuntimeEnvironmentRequestRevision,
@@ -60,7 +61,8 @@ export async function runtimeEnvironmentCapabilityProof(
   options?: { wake?: boolean }
 ): Promise<RuntimeCapabilityProof> {
   const trimmed = environmentId.trim()
-  const pairingRevision = captureRuntimeEnvironmentRequestRevision(trimmed)
+  const pairingId = pairingEnvironmentId(trimmed)
+  const pairingRevision = captureRuntimeEnvironmentRequestRevision(pairingId)
   const { supported, status } = await resolveRuntimeEnvironmentCapabilities(
     trimmed,
     [capability],
@@ -70,8 +72,8 @@ export async function runtimeEnvironmentCapabilityProof(
   )
   // A re-pair while the status was in flight voids its answer, negative included.
   if (
-    resolveContinuedRuntimeEnvironmentRevision(trimmed, pairingRevision) !==
-    getRuntimeEnvironmentRevision(trimmed)
+    resolveContinuedRuntimeEnvironmentRevision(pairingId, pairingRevision) !==
+    getRuntimeEnvironmentRevision(pairingId)
   ) {
     throw runtimeEnvironmentPairingChangedError()
   }

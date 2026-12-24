@@ -15,6 +15,7 @@ import type {
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
 import type { TurnLeave } from './external-conversation-thread-leaves'
@@ -67,14 +68,30 @@ export function endAdoptedTurn(
   })
 }
 
+export function turnWithoutShownQuestion(
+  turn: EndedChatTurn,
+  shownIds: ReadonlySet<string> | undefined
+): EndedChatTurn {
+  const stripped = shownIds?.size ? turn.withoutAsyncQuestions?.(shownIds) : null
+  return stripped ? { ...turn, ...stripped, promptShown: true } : turn
+}
+
+export function readTurnWithoutShown(
+  news: Extract<ChatNews, { kind: 'turn-ended' }>,
+  shownIds: ReadonlySet<string> | undefined
+): Promise<EndedChatTurn> {
+  return news.readTurn().then((turn) => turnWithoutShownQuestion(turn, shownIds))
+}
+
 /** Its reply posts after the owner's words: held while their post failed, until Retry or Dismiss,
  *  across a restart too. A quiet result still ends the turn, with no words. */
 export function endMirroredTurn(
   end: ChatTurnEnd,
   mirrored: SlackMirrorTurn,
-  link: ExternalConversationLink
+  link: ExternalConversationLink,
+  shownAsyncIds?: ReadonlySet<string>
 ): Promise<void> {
-  return end.news.readTurn().then(async (read) => {
+  return readTurnWithoutShown(end.news, shownAsyncIds).then(async (read) => {
     if (!end.current()) {
       return
     }
@@ -159,6 +176,8 @@ export async function endRepliedTurn(
   }
   let threw = false
   const stamps = turn.stamps ?? []
+  const rawProse = (link.bot ? turn.turnBotProse : turn.turnProse) ?? ''
+  const prose = turn.promptShown && link.bot && !rawProse.trim() ? BOT_QUIET_MARKER : rawProse
   const { covered, paused, resumesAt } = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
@@ -167,8 +186,9 @@ export async function endRepliedTurn(
     ...(turn.opener ? { openerItemId: turn.opener.itemId } : {}),
     outcome: end.news.outcome,
     ...(turn.steered ? { steered: true as const } : {}),
-    prose: (link.bot ? turn.turnBotProse : turn.turnProse) ?? '',
+    prose,
     ...(link.bot && turn.turnProse ? { earlierProse: turn.turnProse } : {}),
+    ...(turn.promptShown ? { promptShown: true as const } : {}),
     toolsRan: turn.turnToolsRan === true,
     postsUntil: end.ended.at,
     // A leave line owed at this end would post before a retry's answer: no retry then.

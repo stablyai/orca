@@ -18,6 +18,7 @@ export type WorktreeTitleInlineRenameEditorProps = {
   className?: string
   editingClassName?: string
   inputClassName?: string
+  maxLength?: number
   onRename: (displayName: string) => Promise<void> | void
   // restoreFocus: Enter and Escape unmount the focused field, so focus goes back to where editing began.
   onClose: (restoreFocus: boolean) => void
@@ -30,6 +31,7 @@ export function WorktreeTitleInlineRenameEditor({
   className,
   editingClassName,
   inputClassName,
+  maxLength,
   onRename,
   onClose
 }: WorktreeTitleInlineRenameEditorProps): React.JSX.Element {
@@ -43,6 +45,7 @@ export function WorktreeTitleInlineRenameEditor({
   const emojiInput = useWorkspaceEmojiShortcodeInput({
     disabled: saving,
     inputRef: inputElementRef,
+    maxLength,
     onValueChange: setValue,
     value
   })
@@ -164,6 +167,7 @@ export function WorktreeTitleInlineRenameEditor({
         <Input
           ref={handleInputRef}
           value={value}
+          maxLength={maxLength}
           style={{ font: 'inherit' }}
           disabled={saving}
           spellCheck={false}

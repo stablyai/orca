@@ -27,3 +27,19 @@ it.for([
     expect(getRows).toHaveBeenCalledTimes(0)
   }
 )
+
+// #70983 made an exact workspace search walk every earlier snapshot.
+it('resolves a named workspace without iterating workspace snapshots', async ({
+  onTestFinished
+}) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const { runtime, terminals, showInWindow } = await setupTerminals(2)
+  await showInWindow(terminals[1]!.tabId!)
+  const scans = vi.spyOn(runtime.mobileSessionTabsByWorktree, Symbol.iterator)
+
+  expect(await runtime.resolveActiveTerminal(`id:${WORKTREE_ID}`)).toBe(terminals[1]!.handle)
+  expect(scans).toHaveBeenCalledTimes(0)
+})
