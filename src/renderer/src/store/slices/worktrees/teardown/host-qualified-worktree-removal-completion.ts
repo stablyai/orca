@@ -14,10 +14,8 @@ import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-re
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  isRuntimeOwnedSshTargetId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
@@ -98,9 +96,10 @@ export async function capturePairedRemoval(
   get: AppStoreGet,
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   hostId: ExecutionHostId | null,
-  worktreeId: string,
+  checkout: ReturnType<typeof captureRemovalCheckout>,
   hasTwin: boolean
 ) {
+  const { worktreeId, instanceChanged } = checkout
   const id = runtimeEnvironmentPairingId(target.environmentId)
   const pairingRevision = id && getRuntimeEnvironmentRevision(id)
   if (!id || typeof pairingRevision !== 'number' || (hasTwin && !hostId)) {
@@ -132,6 +131,10 @@ export async function capturePairedRemoval(
     }
     throw error
   })
+  // Provisioning publishes the workspace before attaching its VM.
+  const pending =
+    !owners.some((row) => row.runtimeEnvironmentId === id) &&
+    get().runtimeEnvironments.some((row) => row.id === id && isEphemeralVmRuntimeEnvironment(row))
   return {
     revision,
     proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,
@@ -140,6 +143,7 @@ export async function capturePairedRemoval(
     canPruneScan: () => getRuntimeEnvironmentRevision(id) === undefined || samePairing(),
     vmCleanup: {
       owners,
+      pendingHost: () => (pending && samePairing() && !instanceChanged() ? id : null),
       workspaceId: worktreeId,
       pairingRevision: () => (samePairing() ? revision() : null)
     }
@@ -182,7 +186,7 @@ export function captureRemovalCheckout(
       branch !== `refs/heads/${saved.branchName}`
     )
   }
-  return { worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
+  return { worktreeId, worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
 }
 
 // The old VM still needs cleanup when a new pairing owns the same workspace ID.
@@ -227,9 +231,8 @@ export async function completeRemovalBranch(args: {
   suppressPreservedBranchToast: boolean
   canDelete: () => boolean
 }): Promise<RendererRemoveWorktreeResult['preservedBranch']> {
-  const { get, worktreeId, hostId, removalRoute, target, worktreeBeforeRemoval, removalResult } =
-    args
-  const saved = removalResult?.preservedBranch
+  const { get, worktreeId, hostId, removalRoute, target, worktreeBeforeRemoval } = args
+  const saved = args.removalResult?.preservedBranch
   if (!saved) {
     return undefined
   }
@@ -250,16 +253,16 @@ export async function completeRemovalBranch(args: {
     runtimeEnvironmentId: cleanup.runtimeEnvironmentId,
     confirmation: cleanup
   }
-  const autoDeleted = await completePreservedBranchCleanup({
+  const autoDeletedBranch = await completePreservedBranchCleanup({
     get,
     worktreeId,
-    removalResult: { ...removalResult, preservedBranch },
+    removalResult: { ...args.removalResult, preservedBranch },
     worktreeBeforeRemoval,
     branchCleanupOptions,
     suppressToast: args.suppressPreservedBranchToast,
     canDelete: args.canDelete
   })
-  if (autoDeleted) {
+  if (autoDeletedBranch) {
     return undefined
   }
   if (!preservedBranch.head || !args.canDelete()) {

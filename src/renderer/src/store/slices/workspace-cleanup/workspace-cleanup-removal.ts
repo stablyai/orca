@@ -181,17 +181,17 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
-    if (result.ok) {
-      if (result.preservedBranch) {
-        preservedBranches.push(result.preservedBranch.cleanup)
-      }
-      if (!result.replacementCheckoutAtPath) {
-        removedIds.push(candidate.worktreeId)
-        removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
-        continue
-      }
+    if (result.ok && result.preservedBranch) {
+      preservedBranches.push(result.preservedBranch.cleanup)
     }
-    if (result.ok && keptCheckoutCertainty(result) !== 'unconfirmed') {
+    if (result.ok && !result.replacementCheckoutAtPath) {
+      removedIds.push(candidate.worktreeId)
+      removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
+    } else if (
+      result.ok &&
+      result.replacementCheckoutAtPath &&
+      keptCheckoutCertainty(result) !== 'unconfirmed'
+    ) {
       // Keeping a folder reused by a replacement checkout is a safeguard, not a failure.
       keptReplacementFolders.push({
         worktreeId: candidate.worktreeId,

@@ -1,5 +1,8 @@
-import { draftShutdownBindings } from './terminal-shutdown-state'
-import { recordDraft } from '../../record-transitions/keyed-record-transitions'
+import {
+  recordDraft,
+  replaceTabBuckets,
+  replaceRecordEntries
+} from '../../record-transitions/keyed-record-transitions'
 import { getPendingActivationSpawnCount } from '../pty/terminal-pty-identities'
 import { carryTabOwner, trackTabOwners } from '../../record-transitions/keyed-tab-row-diff'
 import { terminalTabHasOwnerOutside } from '../ownership/terminal-tab-owner-index'
@@ -11,7 +14,10 @@ import { releaseTerminalLayoutPtyIds } from '../hydration/terminal-session-row-h
 import { discardPreHandlerPtyState } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import type { RetainedTerminalWorkspace } from '../terminal-actions'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalTab
+} from '../../../../../shared/workspace-layout/terminal-tab-types'
 import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
@@ -73,6 +79,7 @@ export function createTerminalShutdownGuardController({
   tabs: readonly TerminalTab[]
 }): TerminalShutdownGuardController {
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []
+  let snapshots: Map<string, PtyDataHandlerShutdownSnapshot> | undefined
   let partialRendererStopSettled = false
   const owns = preserveWorkspace ? trackTabOwners(tabs, sameBinding) : () => true
   const notices =
@@ -150,10 +157,7 @@ export function createTerminalShutdownGuardController({
     clearCommittedPtyShutdownSettlements(settledPtyIds)
   }
 
-  const stopRendererPtys = async (): Promise<{
-    stoppedPtyIds: string[]
-    failure?: PromiseRejectedResult
-  }> => {
+  const stopRendererPtys = async () => {
     const localPtyIds = rendererShutdownPtyIds.filter((ptyId) => !isRemoteRuntimePtyId(ptyId))
     const results = await Promise.allSettled(
       localPtyIds.map((ptyId) => window.api.pty.kill(ptyId, { keepHistory: keepIdentifiers }))
@@ -196,7 +200,8 @@ export function createTerminalShutdownGuardController({
   }
 
   const captured = (id: string, current = getTerminalNoticeLifetime(id)) =>
-    !current || current === notices?.get(id) || (!notices?.get(id) && current.reattached)
+    !snapshots?.get(id)?.reused &&
+    (!current || current === notices?.get(id) || (!notices?.get(id) && current.reattached))
   const lifetime = notices ? { captured } : undefined
 
   const releaseShared = (stopped: Set<string>) => {
@@ -221,7 +226,8 @@ export function createTerminalShutdownGuardController({
         }
       }
     }
-    const { ptys, layouts, finish } = draftShutdownBindings(state, worktreeId)
+    const ptys: [string, string[] | null][] = []
+    const layouts: [string, TerminalLayoutSnapshot][] = []
     const relays = recordDraft(state.lastKnownRelayPtyIdByTabId)
     const updates = new Map<TerminalTab, TerminalTab>()
     const rows = state.tabsByWorktree[worktreeId]
@@ -270,7 +276,18 @@ export function createTerminalShutdownGuardController({
       }
     }
     set({
-      ...finish(updates.size && rows ? rows.map((tab) => updates.get(tab) ?? tab) : undefined),
+      tabsByWorktree:
+        updates.size && rows
+          ? replaceTabBuckets(state.tabsByWorktree, [
+              [worktreeId, rows.map((tab) => updates.get(tab) ?? tab)]
+            ])
+          : state.tabsByWorktree,
+      ptyIdsByTabId: ptys.length
+        ? replaceRecordEntries(state.ptyIdsByTabId, ptys)
+        : state.ptyIdsByTabId,
+      terminalLayoutsByTabId: layouts.length
+        ? replaceRecordEntries(state.terminalLayoutsByTabId, layouts)
+        : state.terminalLayoutsByTabId,
       suppressedPtyExitIds: suppressed.finish(),
       lastKnownRelayPtyIdByTabId: relays.finish(),
       pendingPaneAccountRestarts: restarts.finish(),
@@ -291,6 +308,9 @@ export function createTerminalShutdownGuardController({
     stopRendererPtys,
     unregisterHandlers: () => {
       handlerSnapshots = unregisterPtyDataHandlers([...rendererShutdownPtyIds]) ?? []
+      if (notices) {
+        snapshots = new Map(handlerSnapshots.map((item) => [item.ptyId, item]))
+      }
     },
     wasPartialRendererStopSettled: () => partialRendererStopSettled
   }

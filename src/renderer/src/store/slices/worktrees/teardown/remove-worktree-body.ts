@@ -35,7 +35,10 @@ import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
-import * as drafts from './worktree-state-before-removal'
+import {
+  captureWorktreeStateBeforeRemoval,
+  retireWorktreeDraftOwners
+} from './worktree-state-before-removal'
 import type { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -95,7 +98,7 @@ export function createCompleteWorktreeRemoval(
     const completionHostId = requiredExecutionHostId ?? hostId ?? null
     const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
     const checkout = captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
-    let beforeRemoval = drafts.captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
+    let beforeRemoval = captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
     const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId ?? null)
     const paired = target.kind === 'environment' && !policy.forgetLocalOnly
@@ -104,7 +107,7 @@ export function createCompleteWorktreeRemoval(
       sameIdSurvivingHostId != null ||
       resolveSameIdSurvivingHostId(get(), worktreeId, completionHostId, skipScan) !== null
     const original = paired
-      ? await capturePairedRemoval(get, target, requiredExecutionHostId, worktreeId, hasTwin())
+      ? await capturePairedRemoval(get, target, requiredExecutionHostId, checkout, hasTwin())
       : undefined
     const { proof, samePairing = () => true } = original ?? {}
     const branch = branches.captureBranchOwner(target, proof?.runtimeId)
@@ -219,7 +222,7 @@ export function createCompleteWorktreeRemoval(
 
     if (samePairing()) {
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
-      beforeRemoval = drafts.retireWorktreeDraftOwners(beforeRemoval)
+      beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }
 
     // A replacement's scan can already own these IDs. Leave stale cached rows to its next scan.
@@ -239,8 +242,8 @@ export function createCompleteWorktreeRemoval(
       return finish()
     }
     let keptTwin = false
-    const preserveTwin = (): boolean => {
-      keptTwin ||= prepareHostScopedRemovalCompletion(
+    const preserveTwin = () =>
+      (keptTwin ||= prepareHostScopedRemovalCompletion(
         set,
         get,
         worktreeId,
@@ -248,9 +251,7 @@ export function createCompleteWorktreeRemoval(
         sameIdSurvivingHostId,
         ignoreScan,
         { key: deleteStateKey, mark: deleteMark, via: runtimeEnvironmentId }
-      )
-      return keptTwin
-    }
+      ))
     // A new pairing can own the same IDs by now. Finish the old deletion without touching its successor.
     if (completionHostId) {
       const detached = !samePairing()
