@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest'
 import { acceptBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { createBrowserClientPageRetainedElements } from '../../host-guest/client-pages/browser-client-page-retained-elements'
+import { reportedBrowserGuestFavicons } from '../../host-guest/metadata/browser-guest-reported-favicons'
 import { bindBrowserClientPageChromeListeners } from './browser-client-page-chrome-listeners'
 
 const PNG_16 =
@@ -10,13 +12,22 @@ const PNG_32 =
 const PAGE_URL = 'http://127.0.0.1:3773/app'
 let nextGuestId = 1
 
-function loopbackGuest() {
+function loopbackGuest({ committed = true } = {}) {
   const webContentsId = nextGuestId++
   const answers: ((answer: unknown) => void)[] = []
   const webview = Object.assign(document.createElement('webview'), {
     getWebContentsId: () => webContentsId,
     executeJavaScript: () => new Promise<unknown>((resolve) => answers.push(resolve))
   })
+  createBrowserClientPageRetainedElements({
+    createWebview: () => webview,
+    document,
+    identity: { browserPageId: 'page-1', partition: 'test' },
+    restoresHistory: false
+  })
+  const commit = (url: string): void => {
+    webview.dispatchEvent(Object.assign(new Event('did-navigate'), { url }))
+  }
   let revision = 0
   const setUrl = (url: string): void => {
     revision += 1
@@ -36,7 +47,10 @@ function loopbackGuest() {
       hasCertificateFailure: false
     })
   }
-  setUrl(PAGE_URL)
+  if (committed) {
+    setUrl(PAGE_URL)
+    commit(PAGE_URL)
+  }
   const bind = () => {
     const shown: unknown[] = []
     const published: unknown[] = []
@@ -49,18 +63,15 @@ function loopbackGuest() {
     })
     return { shown, published, unbind }
   }
-  const emitIcon = (): void => {
-    webview.dispatchEvent(
-      Object.assign(new Event('page-favicon-updated'), {
-        favicons: ['http://127.0.0.1:3773/favicon.ico']
-      })
-    )
+  const emitIcon = (favicons = ['http://127.0.0.1:3773/favicon.ico']): void => {
+    webview.dispatchEvent(Object.assign(new Event('page-favicon-updated'), { favicons }))
   }
   const navigate = (url: string): void => {
     webview.dispatchEvent(
       Object.assign(new Event('did-start-navigation'), { isMainFrame: true, isInPlace: false, url })
     )
     setUrl(url)
+    commit(url)
   }
   // Electron repeats no icon event here: the reloaded page has the same icon list.
   const commitReload = (): void => {
@@ -71,12 +82,12 @@ function loopbackGuest() {
         url: PAGE_URL
       })
     )
-    webview.dispatchEvent(Object.assign(new Event('did-navigate'), { url: PAGE_URL }))
+    commit(PAGE_URL)
   }
   const finishLoad = (): void => {
     webview.dispatchEvent(new Event('did-finish-load'))
   }
-  return { answers, bind, emitIcon, navigate, commitReload, finishLoad }
+  return { webview, answers, bind, emitIcon, navigate, commitReload, finishLoad }
 }
 
 it('never clears the icon while a guest read is pending or cached', async () => {
@@ -162,4 +173,72 @@ it('does not wait for a read whose document a reload replaced', async () => {
   guest.answers[1]?.(PNG_16)
   await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
   pane.unbind()
+})
+
+it('shows the icon of a page that loaded before any pane showed it', async () => {
+  const guest = loopbackGuest()
+  guest.emitIcon()
+  guest.finishLoad()
+  const pane = guest.bind()
+  guest.answers[0]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
+  expect(pane.published).toEqual([PNG_16])
+  pane.unbind()
+})
+
+it('shows the icon again when the page returns to its site without a new icon event', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  guest.answers[0]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
+  guest.navigate('about:blank')
+  guest.finishLoad()
+  expect(pane.shown).toEqual([PNG_16, null])
+  guest.navigate(PAGE_URL)
+  guest.finishLoad()
+  expect(guest.answers).toHaveLength(2)
+  guest.answers[1]?.(PNG_32)
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16, null, PNG_32]))
+  pane.unbind()
+})
+
+it.each([
+  ['another icon', ['https://cdn.example.com/new.png'], 'https://cdn.example.com/new.png'],
+  ['no icon', ['data:,'], null]
+])('shows %s that the page chose while its pane was closed', (_name, favicons, expected) => {
+  const guest = loopbackGuest()
+  const closed = guest.bind()
+  guest.emitIcon()
+  closed.unbind()
+  guest.emitIcon(favicons)
+  const reopened = guest.bind()
+  expect(reopened.shown).toEqual([expected])
+  reopened.unbind()
+})
+
+it('never shows a missed icon on another site', () => {
+  const guest = loopbackGuest()
+  guest.emitIcon(['https://cdn.example.com/icon.png'])
+  guest.navigate('https://example.com/')
+  const pane = guest.bind()
+  guest.finishLoad()
+  expect(pane.shown).toEqual([])
+  pane.unbind()
+})
+
+it('forgets an icon that came before the site was known', () => {
+  const guest = loopbackGuest({ committed: false })
+  guest.emitIcon(['https://cdn.example.com/icon.png'])
+  guest.navigate('https://example.com/')
+  const pane = guest.bind()
+  guest.finishLoad()
+  expect(pane.shown).toEqual([])
+  pane.unbind()
+})
+
+it('does not keep inline icons that are too long to read', () => {
+  const guest = loopbackGuest()
+  guest.emitIcon([`data:image/png;base64,${'A'.repeat(64 * 1024)}`, PNG_16])
+  expect(reportedBrowserGuestFavicons(guest.webview)?.favicons).toEqual([PNG_16])
 })

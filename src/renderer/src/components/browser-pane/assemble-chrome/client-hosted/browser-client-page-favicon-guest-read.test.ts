@@ -71,6 +71,15 @@ describe('BrowserGuestFaviconReader', () => {
     expect(execute).toHaveBeenCalledTimes(11)
   })
 
+  it('does not remember inline icons, whose address is the whole image', async () => {
+    const execute = vi.fn(async (_script: string) => PNG_16)
+    const reader = new BrowserGuestFaviconReader(execute)
+    const badge = `data:image/png;base64,${'A'.repeat(3000)}`
+    await expect(reader.read(badge)).resolves.toBe(PNG_16)
+    await expect(reader.read(badge)).resolves.toBe(PNG_16)
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps at most 32 icons', async () => {
     const execute = vi.fn(async (_script: string) => PNG_16)
     const reader = new BrowserGuestFaviconReader(execute)

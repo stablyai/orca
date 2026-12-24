@@ -66,7 +66,8 @@ export class BrowserGuestFaviconReader {
       if (this.unanswered.get(iconUrl) === answer) {
         this.unanswered.delete(iconUrl)
         // Only icons are kept, so a dev server that was briefly down is read again on the next finished load.
-        if (settled) {
+        // An inline icon is its own long address; remembering each badge or animation frame would add up.
+        if (settled && !iconUrl.startsWith('data:')) {
           this.icons.set(iconUrl, settled)
         }
       }

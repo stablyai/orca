@@ -59,13 +59,17 @@ export function remoteTabFaviconUrl(faviconUrl: string | null | undefined): stri
     : displayable
 }
 
+// A page may draw its icon as a large inline image, such as an unread badge; the guest shrinks it to the tab limit.
+export const MAX_GUEST_READ_INLINE_FAVICON_LENGTH = 64 * 1024
+
 export type ClientTabFavicon = { url: string } | { guestReadUrl: string }
 
-/** A directly loadable icon, or a dropped same-origin one only the guest itself can read. */
+/** A directly loadable icon, or a dropped same-origin or over-long inline one only the guest itself can read. */
 export function clientTabFavicon(
   favicons: readonly string[] | undefined,
   pageUrl: string | null | undefined
 ): ClientTabFavicon | null {
+  const pageOrigin = faviconOrigin(pageUrl)
   let guestReadUrl: string | null = null
   for (const candidate of favicons ?? []) {
     const displayable = displayableFaviconUrl(candidate)
@@ -77,13 +81,11 @@ export function clientTabFavicon(
       return { url: remote }
     }
     // The guest reads through the page's own route, so the client's loopback is never contacted.
-    const origin = faviconOrigin(displayable)
-    if (
-      !guestReadUrl &&
-      displayable.length <= MAX_REMOTE_TAB_FAVICON_URL_LENGTH &&
-      origin !== null &&
-      origin === faviconOrigin(pageUrl)
-    ) {
+    const guestCanRead = displayable.startsWith('data:')
+      ? displayable.length <= MAX_GUEST_READ_INLINE_FAVICON_LENGTH
+      : displayable.length <= MAX_REMOTE_TAB_FAVICON_URL_LENGTH &&
+        faviconOrigin(displayable) === pageOrigin
+    if (!guestReadUrl && pageOrigin !== null && guestCanRead) {
       guestReadUrl = displayable
     }
   }

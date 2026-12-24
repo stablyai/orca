@@ -8,12 +8,16 @@ import {
   isChromeExtensionPageUrl
 } from '../../host-guest/metadata/browser-extension-page-favicon'
 import { cachedBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import {
+  reportedBrowserGuestFavicons,
+  type ReportedGuestFavicons
+} from '../../host-guest/metadata/browser-guest-reported-favicons'
 import type { BrowserTabPageState } from '../../describe-page/browser-page-types'
 
 // The retained guest outlives its pane, so remember which document each guest's icon came from.
 const faviconSourceByGuest = new WeakMap<
   Electron.WebviewTag,
-  { documentUrl: string; guestReadUrl?: string }
+  { documentUrl: string; guestReadUrl?: string; reported?: ReportedGuestFavicons | null }
 >()
 
 /** The favicon, address-bar dismissal and viewport preset a local page binds, for a desktop-hosted guest. */
@@ -46,7 +50,8 @@ export function bindBrowserClientPageChromeListeners(
   // The shown icon stays until the read settles; clearing it first would flicker here and on other clients.
   const showGuestReadFavicon = (documentUrl: string, guestReadUrl: string): void => {
     const requestId = ++faviconRequestId
-    faviconSourceByGuest.set(webview, { documentUrl, guestReadUrl })
+    const reported = reportedBrowserGuestFavicons(webview)
+    faviconSourceByGuest.set(webview, { documentUrl, guestReadUrl, reported })
     void browserGuestFaviconReaderFor(webview)
       .read(guestReadUrl)
       .then((icon) => {
@@ -64,7 +69,10 @@ export function bindBrowserClientPageChromeListeners(
   const iconSource = faviconSourceByGuest.get(webview)
   if (iconSource && browserNavigationLeavesFaviconOrigin(iconSource.documentUrl, guestUrl())) {
     clearFavicon()
-  } else if (iconSource?.guestReadUrl) {
+  } else if (
+    iconSource?.guestReadUrl &&
+    iconSource.reported === reportedBrowserGuestFavicons(webview)
+  ) {
     // The last pane may have closed before this read settled.
     showGuestReadFavicon(iconSource.documentUrl, iconSource.guestReadUrl)
   }
@@ -98,11 +106,23 @@ export function bindBrowserClientPageChromeListeners(
     }
     faviconRequestId += 1
     if (documentUrl) {
-      faviconSourceByGuest.set(webview, { documentUrl })
+      const reported = reportedBrowserGuestFavicons(webview)
+      faviconSourceByGuest.set(webview, { documentUrl, reported })
     }
     const faviconUrl = favicon && 'url' in favicon ? favicon.url : null
     updatePageState(browserPageId, { faviconUrl })
     publishFavicon(isExtensionDocument ? null : faviconUrl)
+  }
+  // A page can report its icon while no pane listens, or return to a site whose list Electron does not repeat.
+  const showMissedFavicon = (): void => {
+    const reported = reportedBrowserGuestFavicons(webview)
+    if (
+      reported &&
+      faviconSourceByGuest.get(webview)?.reported !== reported &&
+      !browserNavigationLeavesFaviconOrigin(reported.documentUrl, guestUrl())
+    ) {
+      onFavicon(reported)
+    }
   }
   const onDidNavigate = (event: { url?: string }): void => {
     if (isChromeExtensionPageUrl(event.url)) {
@@ -118,6 +138,7 @@ export function bindBrowserClientPageChromeListeners(
     ) {
       showGuestReadFavicon(source.documentUrl, source.guestReadUrl)
     }
+    showMissedFavicon()
   }
   // Chromium sends no icon update for an icon-less page, so a cross-origin leave clears the old one.
   const onLeaveDocument = (
@@ -139,6 +160,7 @@ export function bindBrowserClientPageChromeListeners(
   if (isChromeExtensionPageUrl(guestUrl())) {
     showExtensionPageFavicon()
   }
+  showMissedFavicon()
   webview.addEventListener('dom-ready', onDomReady)
   webview.addEventListener('did-navigate', onDidNavigate)
   webview.addEventListener('did-finish-load', onDidFinishLoad)
