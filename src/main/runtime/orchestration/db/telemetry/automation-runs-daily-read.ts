@@ -8,12 +8,12 @@ import * as M from '../../../../persistence/profile-state/automation-runs/profil
 
 type AutoPayload = Omit<S.AutomationRunsDailyProps, 'sample_rate'>
 
-const AUTO_SCAN_LIMIT = 5_000
+const AUTO_SCAN_LIMIT = 10_000
 
 export const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 
-export function requireCompleteDay(source: string, boundary: Record<string, unknown> | undefined) {
-  if (boundary && boundary.older !== 1) {
+export function requireCompleteDay(source: string, overflow: unknown) {
+  if (overflow) {
     throw new Error(`${source} scan limit exceeded`)
   }
 }
@@ -35,15 +35,12 @@ export function readAutomationRunsDailyOutcomes(
     return { empty: true, payload: p }
   }
   const start = Date.parse(args.usageDay)
-  const boundary = db
-    .prepare(`
-    SELECT CASE WHEN json_valid(payload) THEN json_extract(payload, '$.createdAt') < ? END AS older
-    FROM ${M.PROFILE_STATE_AUTOMATION_RUNS_TABLE}
-    ORDER BY ordinal DESC
-    LIMIT 1 OFFSET ?
-  `)
-    .get(start, AUTO_SCAN_LIMIT - 1)
-  requireCompleteDay('automation runs', boundary)
+  const overflow = db
+    .prepare(
+      `SELECT 1 FROM ${M.PROFILE_STATE_AUTOMATION_RUNS_TABLE} ORDER BY ordinal DESC LIMIT 1 OFFSET ?`
+    )
+    .get(AUTO_SCAN_LIMIT)
+  requireCompleteDay('automation runs', overflow)
   const stmt = db.prepare(`
     SELECT
       json_extract(payload, '$.status') AS status,

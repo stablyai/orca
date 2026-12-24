@@ -106,6 +106,27 @@ function isOrchReadArgs(
   return typeof args === 'object' && args !== null && 'includeWin32Claude' in args
 }
 
+function isAutoReadArgs(
+  args: unknown
+): args is Parameters<typeof readAutomationRunsDailyOutcomes>[1] {
+  return typeof args === 'object' && args !== null && 'usageDay' in args
+}
+
+function installJuliandayCounter(db: OrchestrationDb) {
+  let evaluations = 0
+  db.db.function('julianday', (value: unknown) => {
+    evaluations++
+    const text = String(value)
+    const ms = Date.parse(text.includes('T') ? text : `${text.replace(' ', 'T')}Z`)
+    return Number.isNaN(ms) ? null : ms / 86_400_000 + 2440587.5
+  })
+  return (fn: () => void) => {
+    evaluations = 0
+    fn()
+    return evaluations
+  }
+}
+
 beforeEach(() => {
   clientMocks.enabled = true
   clientMocks.track.mockReset().mockReturnValue(true)
@@ -273,19 +294,21 @@ describe('outcome telemetry invariants', () => {
   })
 
   it('bounds mail SQLite evaluations above 20,000 rows, throws on incomplete days, and does not claim the report', async () => {
-    const seedNewerMail = (newerCount: number) => {
-      const dbPath = join(makeTempDir(), 'orchestration-large.db')
-      const db = new OrchestrationDb(dbPath)
-      dbs.push(db)
-      const raw = db.db
-      const ins = raw.prepare(
-        `INSERT INTO messages (id, run_id, delivery_contract, from_handle, to_handle, subject, body, type, read, created_at) VALUES (?, 'run_legacy_local', 'current_delivery', 'w', 'c', 's', '', 'status', 0, ?)`
-      )
+    const dbPath = join(makeTempDir(), 'orchestration-large.db')
+    const db = new OrchestrationDb(dbPath)
+    dbs.push(db)
+    const raw = db.db
+    const ins = raw.prepare(
+      `INSERT INTO messages (id, run_id, delivery_contract, from_handle, to_handle, subject, body, type, read, created_at) VALUES (?, 'run_legacy_local', 'current_delivery', 'w', 'c', 's', '', 'status', 0, ?)`
+    )
+    const appendNewer = (start: number, count: number) => {
       raw.exec('BEGIN')
       try {
-        ins.run('m_old', '2026-12-21 23:00:00')
-        ins.run('m_in', '2026-12-22 12:00:00')
-        for (let i = 0; i < newerCount; i++) {
+        if (start === 0) {
+          ins.run('m_old', '2026-12-21 23:00:00')
+          ins.run('m_in', '2026-12-22 12:00:00')
+        }
+        for (let i = start; i < start + count; i++) {
           ins.run(`m_new_${i}`, '2026-12-23 01:00:00')
         }
         raw.exec('COMMIT')
@@ -293,31 +316,20 @@ describe('outcome telemetry invariants', () => {
         raw.exec('ROLLBACK')
         throw error
       }
-      return { db, dbPath }
     }
-
-    const measureIncompleteMail = (newerCount: number) => {
-      const { db, dbPath } = seedNewerMail(newerCount)
-      let jdEvaluations = 0
-      db.db.function('julianday', (value: unknown) => {
-        jdEvaluations++
-        const text = String(value)
-        const ms = Date.parse(text.includes('T') ? text : `${text.replace(' ', 'T')}Z`)
-        return Number.isNaN(ms) ? null : ms / 86_400_000 + 2440587.5
+    const countJd = installJuliandayCounter(db)
+    const readMail = () =>
+      readOrchestrationDailyOutcomes(db, {
+        usageDay: '2026-12-22',
+        includeWin32Claude: false
       })
-      expect(() =>
-        readOrchestrationDailyOutcomes(db, {
-          usageDay: '2026-12-22',
-          includeWin32Claude: false
-        })
-      ).toThrow(/mail scan limit/)
-      return { db, dbPath, jdEvaluations }
-    }
 
-    const small = measureIncompleteMail(21_000)
-    const large = measureIncompleteMail(25_000)
-    expect(small.jdEvaluations).toBe(20_001)
-    expect(large.jdEvaluations).toBe(small.jdEvaluations)
+    appendNewer(0, 21_000)
+    const small = countJd(() => expect(readMail).toThrow(/mail scan limit/))
+    appendNewer(21_000, 4_000)
+    const large = countJd(() => expect(readMail).toThrow(/mail scan limit/))
+    expect(small).toBe(20_001)
+    expect(large).toBe(small)
 
     vi.spyOn(Date, 'now').mockReturnValue(NOW_DAY2)
     vi.spyOn(Math, 'random').mockReturnValue(0.01)
@@ -325,11 +337,11 @@ describe('outcome telemetry invariants', () => {
       if (!isOrchReadArgs(args)) {
         throw new Error('unexpected read args')
       }
-      return readOrchestrationDailyOutcomes(small.db, args)
+      return readOrchestrationDailyOutcomes(db, args)
     })
     const disk = makeDiskStore()
     await createOrchestrationDailyOutcomeReporter(disk.store)(
-      small.dbPath,
+      dbPath,
       null,
       new AbortController().signal
     )
@@ -339,7 +351,60 @@ describe('outcome telemetry invariants', () => {
     expect(clientMocks.track).not.toHaveBeenCalled()
   })
 
-  it('projects automation runs via ordinal index, counts runs before appended older rows, fails on missing meta, and bounds SQLite evaluations above 5,000 rows', () => {
+  it('bounds Windows worker reads at 4,999 complete, 5,000 throwing, and caps newer-suffix date evaluations', () => {
+    const db = new OrchestrationDb(join(makeTempDir(), 'orchestration-win32.db'))
+    dbs.push(db)
+    const countJd = installJuliandayCounter(db)
+    const raw = db.db
+    const insCtx = raw.prepare(
+      `INSERT INTO dispatch_contexts (id, run_id, task_id, status, created_at, assignee_handle) VALUES (?, 'run_legacy_local', ?, 'dispatched', ?, ?)`
+    )
+    const insWork = raw.prepare(
+      `INSERT INTO worker_dispatches (dispatch_id, state, stage, agent_terminal_handle, start_options) VALUES (?, 'ready', 'ready', ?, '{"agent":"claude"}')`
+    )
+    let seq = 0
+    const appendWorkers = (createdAts: readonly string[]) => {
+      raw.exec('BEGIN')
+      try {
+        for (const createdAt of createdAts) {
+          const id = `d_${seq}`
+          const handle = `t_${seq}`
+          insCtx.run(id, `task_${seq}`, createdAt, handle)
+          insWork.run(id, handle)
+          seq++
+        }
+        raw.exec('COMMIT')
+      } catch (error) {
+        raw.exec('ROLLBACK')
+        throw error
+      }
+    }
+    const readWin = () =>
+      readOrchestrationDailyOutcomes(db, {
+        usageDay: '2026-12-22',
+        includeWin32Claude: true
+      })
+
+    appendWorkers(Array.from({ length: 4_999 }, () => '2026-12-22T12:00:00.000Z'))
+    expect(readWin().payload.win32_claude_terminal_workers).toBe(4_999)
+
+    appendWorkers(['2026-12-22T12:00:00.000Z'])
+    expect(readWin).toThrow(/Windows workers scan limit/)
+
+    raw.exec('DELETE FROM worker_dispatches; DELETE FROM dispatch_contexts;')
+    appendWorkers([
+      '2026-12-21T23:00:00.000Z',
+      '2026-12-22T12:00:00.000Z',
+      ...Array.from({ length: 6_000 }, () => '2026-12-23T01:00:00.000Z')
+    ])
+    const winSmall = countJd(() => expect(readWin).toThrow(/Windows workers scan limit/))
+    appendWorkers(Array.from({ length: 2_000 }, () => '2026-12-23T01:00:00.000Z'))
+    const winLarge = countJd(() => expect(readWin).toThrow(/Windows workers scan limit/))
+    expect(winSmall).toBe(5_001)
+    expect(winLarge).toBe(winSmall)
+  })
+
+  it('projects automation runs via ordinal index, counts runs before appended older rows, fails on missing meta, and enforces the 10,000-row limit', async () => {
     const startMs = Date.parse(DAY1_START)
     const endMs = Date.parse(DAY2_START)
     const seedDb = (runs: unknown[], withMeta = true) => {
@@ -433,17 +498,7 @@ describe('outcome telemetry invariants', () => {
     expect(() => read(broken)).toThrow()
     broken.close()
 
-    const measureSqlEvaluations = (oldCount: number): number => {
-      const { db } = seedDb([
-        ...Array.from({ length: oldCount }, (_, i) => ({
-          status: 'completed',
-          chatSessionId: `o${i}`,
-          createdAt: startMs - 100_000 + i
-        })),
-        { status: 'completed', chatSessionId: 'w1', createdAt: startMs + 1000 },
-        { status: 'completed', chatSessionId: 'w2', createdAt: startMs + 2000 },
-        { status: 'completed', chatSessionId: 'n1', createdAt: endMs + 1000 }
-      ])
+    const instrumentJsonAndPlan = (db: ReturnType<typeof seedDb>['db']) => {
       let sqlEvaluations = 0
       db.function('json_valid', (raw: unknown) => {
         sqlEvaluations++
@@ -467,25 +522,72 @@ describe('outcome telemetry invariants', () => {
         }
         return stmt
       })
-      expect(read(db).payload.chat_completed).toBe(2)
-      db.close()
-      return sqlEvaluations
+      return () => sqlEvaluations
     }
-    const evals6k = measureSqlEvaluations(6_000)
-    const evals60k = measureSqlEvaluations(60_000)
-    expect(evals6k).toBe(5_001)
-    expect(evals60k).toBe(evals6k)
 
-    // Limit used up when even the oldest visited run is not older than the window -> throws.
-    const { db: incompleteAuto } = seedDb(
-      Array.from({ length: 5_000 }, (_, i) => ({
+    vi.spyOn(Date, 'now').mockReturnValue(NOW_DAY2)
+    vi.spyOn(Math, 'random').mockReturnValue(0.01)
+
+    const { db: overflowDb } = seedDb(
+      Array.from({ length: 10_001 }, (_, i) => ({
         status: 'completed',
-        chatSessionId: `n${i}`,
+        chatSessionId: `o${i}`,
+        createdAt: i === 1 ? startMs - 1 : startMs + 1000 + i
+      }))
+    )
+    const overflowEvals = instrumentJsonAndPlan(overflowDb)
+    expect(() => read(overflowDb)).toThrow(/scan limit/)
+    expect(overflowEvals()).toBe(0)
+    spyReadFile(async (_p, _read, args) => {
+      if (!isAutoReadArgs(args)) {
+        throw new Error('unexpected read args')
+      }
+      return readAutomationRunsDailyOutcomes(overflowDb, args)
+    })
+    const overflowDisk = makeDiskStore()
+    await createAutomationRunsDailyOutcomeReporter(overflowDisk.store)()
+    expect(overflowDisk.store.updateSettingsAndFlush).not.toHaveBeenCalled()
+    expect(overflowDisk.read().telemetry?.automationRunsOutcomesDay).toBeUndefined()
+    expect(clientMocks.track).not.toHaveBeenCalled()
+    overflowDb.close()
+
+    const { db: exactDb } = seedDb(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        status: 'completed',
+        chatSessionId: `c${i}`,
         createdAt: startMs + 1000 + i
       }))
     )
-    expect(() => read(incompleteAuto)).toThrow(/scan limit/)
-    incompleteAuto.close()
+    const exactEvals = instrumentJsonAndPlan(exactDb)
+    expect(read(exactDb).payload.chat_completed).toBe(10_000)
+    expect(exactEvals()).toBe(10_000)
+    spyReadFile(async (_p, _read, args) => {
+      if (!isAutoReadArgs(args)) {
+        throw new Error('unexpected read args')
+      }
+      return readAutomationRunsDailyOutcomes(exactDb, args)
+    })
+    const exactDisk = makeDiskStore()
+    await createAutomationRunsDailyOutcomeReporter(exactDisk.store)()
+    expect(exactDisk.read().telemetry?.automationRunsOutcomesDay).toBe(20809)
+    expect(clientMocks.track).toHaveBeenCalledWith(
+      'automation_runs_daily',
+      expect.objectContaining({ chat_completed: 10_000, sample_rate: 0.1 })
+    )
+    clientMocks.track.mockClear()
+    exactDb.close()
+
+    const { db: hugeDb } = seedDb(
+      Array.from({ length: 20_000 }, (_, i) => ({
+        status: 'completed',
+        chatSessionId: `h${i}`,
+        createdAt: startMs - 100_000 + i
+      }))
+    )
+    const hugeEvals = instrumentJsonAndPlan(hugeDb)
+    expect(() => read(hugeDb)).toThrow(/scan limit/)
+    expect(hugeEvals()).toBe(0)
+    hugeDb.close()
   })
 
   it('enforces claim-before-capture, consent changes during flush, off/sampled-out/restart, and read deadline/abort', async () => {
