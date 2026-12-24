@@ -62,13 +62,6 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     if (!title) {
       return
     }
-    const refreshList = async (joinStreams: boolean): Promise<void> => {
-      const sameHost = !clientRef || clientRef.current === client
-      invalidateTaskStreams?.({ provider: createSource, activeConnection: sameHost })
-      if (sameHost && client.getState() === 'connected') {
-        await loadTasks({ silent: true, joinStreams })
-      }
-    }
     const sendCreate = <Params extends object>(
       params: Params,
       send: (params: Params & ReplayableWriteFields) => Promise<RpcResponse>
@@ -178,7 +171,12 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       // Text typed while the create ran, here or in a reopened sheet, is not what it sent.
       setCreateTitle((current) => (current === createTitle ? '' : current))
       setCreateBody((current) => (current === createBody ? '' : current))
-      await refreshList(true)
+      // A create confirmed after a reconnect still belongs to this host's lists.
+      const sameHost = !clientRef || clientRef.current === client
+      invalidateTaskStreams?.({ provider: createSource, activeConnection: sameHost })
+      if (sameHost) {
+        await loadTasks({ silent: true, joinStreams: true })
+      }
     } catch (err) {
       triggerError()
       if (isWriteUnconfirmed(err)) {
@@ -189,8 +187,6 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           )
         )
         readGitHubListsFresh(client)
-        // The reconnect's own read may still be answered from the host's cache, so it is not joined.
-        void refreshList(false)
         return
       }
       const reason =

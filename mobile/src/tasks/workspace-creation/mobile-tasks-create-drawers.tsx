@@ -42,6 +42,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     createSources,
     creatingTask,
     githubRepoSources,
+    loadTasks,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
     selectedCreateRepo,
@@ -87,7 +88,11 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
-    setCreateNotice('')
+    // The issue may have been created since the list was read.
+    if (createNotice) {
+      setCreateNotice('')
+      void loadTasks({ silent: true })
+    }
   }
   // The picker only opens from the open sheet; a sheet that closed another way must not bring it back.
   if (!visible && (pickingFileIn || pickingSource)) {
