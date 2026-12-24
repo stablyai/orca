@@ -191,7 +191,7 @@ function buildResumeShellCommandForShell(args: {
 
 // Real-home resumes have no CODEX_HOME prefix: every spawning surface must delete inherited account/daemon homes instead of overlaying sparse env.
 export function realHomeCodexResumeEnvDeletion(
-  session: Pick<AiVaultSession, 'agent' | 'codexHome'>
+  session: Pick<AiVaultSession, 'agent'> & { codexHome: string | null | undefined }
 ): { envToDelete: string[] } | Record<string, never> {
   if (session.agent !== 'codex' || session.codexHome !== null) {
     return {}

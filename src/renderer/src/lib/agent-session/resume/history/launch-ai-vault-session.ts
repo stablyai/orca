@@ -21,6 +21,7 @@ import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 
@@ -41,6 +42,7 @@ type ResumeArgs = {
   targetGroupId?: string
   splitDirection?: TabSplitDirection
   aiVaultTitle?: Pick<AiVaultSessionTitle, 'title' | 'kind'>
+  launchSource?: LaunchSource
 }
 
 function initialAiVaultTitleForResume(args: ResumeArgs): AiVaultSessionTitle | null {
@@ -130,7 +132,7 @@ export function launchAiVaultSessionInNewTab(args: ResumeArgs): LaunchAiVaultSes
       ...(args.providerSession ? { resumeProviderSession: args.providerSession } : {}),
       telemetry: {
         agent_kind: tuiAgentToAgentKind(args.agent),
-        launch_source: 'sidebar',
+        launch_source: args.launchSource ?? 'sidebar',
         request_kind: 'resume'
       }
     }

@@ -14,6 +14,10 @@ import {
   dropDeletedRemoteResumeCwd,
   prepareAiVaultSessionForFork
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
+import {
+  aiVaultSessionForkable,
+  type SessionForkSource
+} from '@/lib/agent-session/resume/cli-fork/session-fork-picker-rows'
 import { isAiVaultOwnershipRefusal } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -24,14 +28,9 @@ import {
 import { matchesWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { useAppStore } from '@/store/index'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  getAgentForkArgv,
-  agentForksThroughChat
-} from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
-import { isResumableTuiAgent } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import '@/lib/agent-session/resume/history/ai-vault-resume-command'
-import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
 export function aiVaultSessionCliForkWorktreeId(
@@ -41,12 +40,7 @@ export function aiVaultSessionCliForkWorktreeId(
   if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
     return null
   }
-  const providerSession = getAiVaultAgentProviderSession(session)
-  return providerSession &&
-    isResumableTuiAgent(session.agent) &&
-    (agentForksThroughChat(session.agent) || getAgentForkArgv(session.agent, providerSession))
-    ? resume.worktreeId
-    : null
+  return aiVaultSessionForkable(session) ? resume.worktreeId : null
 }
 
 /** Older host guards reject forks as second writers; ask for an update on that refusal. */
@@ -55,17 +49,35 @@ export function describeAiVaultCliForkFailure(message: string): string {
   return isAiVaultOwnershipRefusal(message) ? aiVaultCliForkHostTooOldMessage() : (code ?? message)
 }
 
-/** Confirm queued prompts, fork a chat-owned history row, and hold the shared claim through launch. */
+async function prepareForkSource(source: SessionForkSource) {
+  if (source.kind === 'unlisted') {
+    return { session: source.session, copied: false as const }
+  }
+  const { session, copied } = await prepareAiVaultSessionForFork(source.session)
+  return { session: await dropDeletedRemoteResumeCwd(session), copied }
+}
+
+/** Confirm a chat's queued prompts, fork the source, and hold the chat's shared claim through launch. */
 export async function launchAiVaultCliFork(args: {
-  session: AiVaultSession
+  source: SessionForkSource
   worktreeId: string
   confirm: ConfirmationDialogContextValue | null
+  targetGroupId?: string
+  launchSource?: LaunchSource
 }): Promise<void> {
-  const { session, worktreeId, confirm } = args
+  const { source, worktreeId, confirm, targetGroupId, launchSource } = args
+  const { session } = source
   const owner = captureAiVaultCliForkOwner(session.executionHostId)
   const initialState = useAppStore.getState()
-  assertAiVaultCopiedSessionLaunchAllowed({ state: initialState, worktreeId, session })
-  const chatSessionId = session.structuredSession?.sessionId
+  if (source.kind === 'history-row') {
+    assertAiVaultCopiedSessionLaunchAllowed({
+      state: initialState,
+      worktreeId,
+      session: source.session
+    })
+  }
+  const chatSessionId =
+    source.kind === 'history-row' ? source.session.structuredSession?.sessionId : undefined
   const hostScope = session.executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const controller = new AbortController()
   const releaseClaim = chatSessionId
@@ -112,13 +124,11 @@ export async function launchAiVaultCliFork(args: {
         throw conversationHostUnavailableError()
       }
     }
-    const prepared = await prepareAiVaultSessionForFork(session)
-    const target = await dropDeletedRemoteResumeCwd(prepared.session)
+    const prepared = await prepareForkSource(source)
     const startup = buildAiVaultCliForkStartupForWorktree({
+      ...prepared,
       state: useAppStore.getState(),
       worktreeId,
-      session: target,
-      copied: prepared.copied,
       owner,
       settings
     })
@@ -131,7 +141,7 @@ export async function launchAiVaultCliFork(args: {
       )
     }
     await launchAiVaultSessionAndReveal(
-      { agent: session.agent, worktreeId, ...startup },
+      { agent: session.agent, worktreeId, targetGroupId, launchSource, ...startup },
       describeAiVaultCliForkFailure
     )
   } finally {

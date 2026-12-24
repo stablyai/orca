@@ -2,6 +2,7 @@ import React from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
 import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
+import { SessionForkMenuItem } from '../../agent/launch-menu/SessionForkMenuItem'
 import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
@@ -242,6 +243,14 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
               onSelectPickerAgent={selectPickerAgent}
               hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
               runLaunch={launchAgentRow}
+              extraItems={
+                <SessionForkMenuItem
+                  worktreeId={worktreeId}
+                  groupId={resolvedGroupId}
+                  agentMenu={agentMenu}
+                  onLaunch={queueNewActiveTerminalFocusAfterNewTabMenuClose}
+                />
+              }
             />
           )}
         </>

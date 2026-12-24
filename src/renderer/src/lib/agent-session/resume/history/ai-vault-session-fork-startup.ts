@@ -6,6 +6,8 @@ import {
   assertAiVaultCopiedSessionStoreAllowed,
   buildAiVaultForkStartup,
   buildAiVaultLocalResumeStartup,
+  type AiVaultForkCommandSession,
+  type AiVaultResumeCommandSession,
   type AiVaultResumeLaunchSettings,
   type AiVaultResumeStartup
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
@@ -54,25 +56,35 @@ export async function readAiVaultCliForkLaunchSettings(args: {
 }
 
 export function buildAiVaultCliForkStartupForWorktree(
-  args: CliForkWorktreeArgs & {
-    copied: boolean
+  args: Omit<CliForkWorktreeArgs, 'session'> & {
     owner: WebSessionIntentOwner | null
     settings: AiVaultResumeLaunchSettings | null | undefined
-  }
+  } & (
+      | { copied: true; session: AiVaultResumeCommandSession }
+      | { copied: false; session: AiVaultForkCommandSession }
+    )
 ): AiVaultResumeStartup | null {
-  const { owner, session, settings } = args
+  const { owner, settings } = args
   if (owner && !matchesWebSessionIntentOwner(owner)) {
     throw conversationHostUnavailableError()
   }
-  const startupArgs = { session, host: resolveAiVaultResumeHost(args), settings }
+  const host = resolveAiVaultResumeHost({
+    ...args,
+    session: { ...args.session, codexHome: args.session.codexHome ?? null }
+  })
   if (args.copied) {
     assertAiVaultCopiedSessionLaunchAllowed(args)
     return {
-      ...buildAiVaultLocalResumeStartup({ ...startupArgs, embedCwd: false }),
-      agent: session.agent
+      ...buildAiVaultLocalResumeStartup({
+        session: args.session,
+        host,
+        settings,
+        embedCwd: false
+      }),
+      agent: args.session.agent
     }
   }
-  return buildAiVaultForkStartup(startupArgs)
+  return buildAiVaultForkStartup({ session: args.session, host, settings })
 }
 
 /** Runtime hosts validate their own launch settings when making the copy. */
