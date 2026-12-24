@@ -1,7 +1,7 @@
 const { chmodSync, existsSync } = require('node:fs')
 const { join } = require('node:path')
 
-// Ship every relay platform: SSH uploads remote-host rg from local bundle; WSL uses Linux rg from Windows installs.
+// Ship every relay platform: SSH uploads remote-host rg from the local bundle.
 const BUNDLED_RIPGREP_PLATFORMS = [
   'linux-x64',
   'linux-arm64',
