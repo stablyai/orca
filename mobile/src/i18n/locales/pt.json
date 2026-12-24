@@ -401,6 +401,19 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} · atualizada",
+      "automationCreated": "{{name}} · criada",
+      "title": "O que mudou",
+      "remembered_one": "{{count}} informação memorizada",
+      "remembered_other": "{{count}} informações memorizadas",
+      "remembered_many": "{{count}} informações memorizadas"
+    },
+    "card": {
+      "savedForLater": "{{what}} · salvo para depois",
+      "moreOptions": "Mais opções",
+      "notNow": "Agora não"
+    },
     "botContext": {
       "soulUpdated": "Alma atualizada",
       "bothUpdated": "Alma e memória atualizadas",
@@ -584,6 +597,8 @@
       "unavailable": "Visualização indisponível"
     },
     "notice": {
+      "configurationWarning": "{{agent}}: aviso de configuração. Ver detalhes.",
+      "deprecationNotice": "{{agent}}: aviso de descontinuação. Ver detalhes.",
       "compaction": "Contexto compactado",
       "contextCleared": "Contexto limpo",
       "plan": "Plano",
@@ -1190,6 +1205,14 @@
       "hint": "Adiciona o texto selecionado à mensagem como citação"
     },
     "botCards": {
+      "step": {
+        "asks": "Aguardando você",
+        "done": "Concluído",
+        "current": "Em andamento",
+        "stopped": "Em pausa",
+        "failed": "Falhou",
+        "todo": "Ainda não começou"
+      },
       "request": {
         "notSentTo": "Não enviado para",
         "asked": "Pergunta para",
@@ -1276,64 +1299,29 @@
         "openMemory": "Abrir memória"
       },
       "google": {
-        "ended": "Esta configuração do Google terminou.",
         "receipt": {
-          "change": "Alterar",
-          "dismissed": "✓ Dispensado",
-          "imported": "✓ Você adicionou o arquivo da sua equipe",
-          "chose": "✓ Você escolheu {{what}}",
-          "signedInAs": "✓ Conectado como {{email}}",
-          "signedIn": "✓ Conectado",
-          "done": "✓ Concluído",
-          "takeOver": "✓ {{bot}} assume a partir daqui",
-          "stopped": "Configuração interrompida"
+          "change": "Alterar"
         },
-        "heading": "Conectar Google",
         "path": {
           "title": "Como devemos configurar?",
-          "why": "Você cria seu próprio app do Google, então seu login fica no seu computador.",
           "doIt": "Faça por mim",
           "guideHere": "Me guie aqui",
           "guideBrowser": "Me guie no meu navegador",
-          "doItNote": "{{bot}} clica por você",
-          "guideHereNote": "Você clica, no Orca",
-          "guideBrowserNote": "Você clica, no seu navegador"
+          "doItNote": "{{bot}} clica por você"
         },
-        "notNow": "Agora não",
         "progress": {
           "heading": "Configurando Google",
-          "done": "Concluído",
-          "waiting": "Aguardando você",
-          "working": "Trabalhando",
-          "stopped": "Parado",
-          "doneCount": "{{count}} passos concluídos",
-          "more": "+ {{count}} passos restantes"
-        },
-        "account": {
-          "title": "Qual conta Google devo usar?",
-          "personal": "Conta pessoal",
-          "work": "Conta de trabalho",
-          "note": "Todas as páginas do Google Cloud abrem com a conta que você escolher."
-        },
-        "services": {
-          "title": "Quais serviços Google devo usar?",
-          "note": "Com qualquer um destes, posso encontrar pessoas pelo nome. Você pode adicionar mais depois."
+          "waiting": "Aguardando você"
         },
         "continue": "Continuar",
         "connect": {
-          "titleAccount": "Entre para conectar {{email}}",
-          "title": "Entre para conectar",
-          "onComputer": "Entre no Google pelo Orca no seu computador.",
           "signIn": "Entrar no Google"
         },
-        "movedDown": "Continua mais abaixo.",
         "connected": {
-          "heading": "Google conectado",
-          "canUse": "{{bot}} pode usar {{services}}."
+          "heading": "Google conectado"
         },
         "copied": "Copiado. Envie para o administrador do Google.",
         "action": {
-          "onComputer": "Para “{{action}}”, use o Orca no seu computador.",
           "makeNewKey": "Criar nova chave",
           "importKey": "Importar arquivo de chave",
           "allow": "Permitir {{services}}",
@@ -1350,9 +1338,6 @@
         "otherAccount": "Trocar de conta",
         "letMe": "Eu faço este passo",
         "step": {
-          "headingCount": "Sua vez · {{n}} de {{total}}",
-          "watching": "Observando a página",
-          "onComputer": "Faça isso no Google Cloud no seu computador.",
           "account": "Entrar no Google",
           "project": "Criar um projeto",
           "apis": "Ativar {{services}}",
@@ -1363,14 +1348,10 @@
           "connect": "Conectar e verificar"
         },
         "done": "Concluído",
-        "takeOver": "Assumir a partir daqui",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Agenda",
-          "files": "Drive, Docs e Planilhas",
-          "gmailDescription": "Pesquisar e ler e-mails, escrever rascunhos e enviar quando você mandar",
-          "calendarDescription": "Ver, criar e mover eventos",
-          "filesDescription": "Encontrar, ler e editar arquivos"
+          "files": "Drive, Docs e Planilhas"
         },
         "notes": {
           "project": {
@@ -1380,15 +1361,6 @@
           "apis": {
             "project": "Verifique se o projeto no topo é o que você acabou de criar.",
             "enable": "Clique em <b>Next</b>, depois em <b>Enable</b>."
-          },
-          "branding": {
-            "start": "Clique em <b>Get started</b>.",
-            "name": "Nome do app <b>Orca</b> e seu e-mail como e-mail de suporte.",
-            "external": "Público: <b>External</b>.",
-            "internal": "Público: <b>Internal</b>.",
-            "either": "Público: <b>External</b> para uma conta do Gmail, <b>Internal</b> para uma conta de trabalho.",
-            "contact": "Seu e-mail como e-mail de contato.",
-            "agree": "Marque <b>I agree to the Google API Services: User Data Policy</b> e depois clique em <b>Create</b>."
           },
           "links": {
             "domain": "Em <b>App domain</b>, cole os links da página inicial e da política de privacidade.",
@@ -1408,7 +1380,6 @@
         "blocker": {
           "stoppedWhy": "Configuração interrompida: {{reason}}",
           "stopped": "Configuração interrompida.",
-          "paused": "A configuração foi pausada em {{step}}. Tudo até aqui está salvo.",
           "yourTurn": "Sua vez: {{step}}.",
           "noKey": "O Orca precisa da chave do app primeiro.",
           "keyGone": "A chave deste app não funciona mais: foi removida no Google Cloud.",
@@ -1420,7 +1391,6 @@
           "adminBlocked": "O administrador do Google da sua empresa bloqueou {{services}}.",
           "checkFailed": "O Orca não conseguiu verificar {{services}}."
         },
-        "ownerStep": "Passo {{step}} de 3",
         "adminRequest": "Marque este app do Google como Confiável no Admin Console (Segurança › Controles de API › Gerenciar acesso de apps de terceiros): {{clientId}}"
       },
       "importDone": {
@@ -1446,60 +1416,31 @@
         "askedMany": "Pedido para importar {{count}} itens"
       },
       "composio": {
-        "heading": "Composio",
-        "step": "Passo {{index}} de {{total}}",
         "setUpTitle": "{{app}} precisa de uma configuração única no Composio",
-        "setUpDeveloperApp": "Crie um app de desenvolvedor no site de desenvolvedores do {{app}}. A página do {{app}} no Composio mostra como.",
         "setUpAuthConfig": "No Composio, abra Auth Configs, adicione uma para o {{app}} e cole as chaves do seu app de desenvolvedor.",
-        "setUpCheckAgain": "Volte aqui e escolha Verificar novamente.",
-        "setUpNotYet": "O Composio ainda não tem uma Auth Config para o {{app}}.",
         "openAuthConfigs": "Abrir Auth Configs",
         "appGuide": "Página do {{app}}",
         "checkAgain": "Verificar novamente",
         "connectTitle": "Conectar {{app}}",
         "connecting": "Aguardando você concluir o login no navegador",
-        "connectKeyNote": "Abre o Composio para inserir sua chave de API do {{app}}. O Composio a guarda, não o Orca.",
-        "connectNote": "Abre o login do {{app}} pelo Composio no seu navegador. O Composio guarda este login, não o Orca.",
-        "signInOnComposio": "Entre no {{app}} na página do Composio.",
         "openAgain": "Abrir novamente",
-        "cancel": "Cancelar",
         "keyFirst": "Adicione sua chave do Composio primeiro.",
-        "connect": "Conectar {{app}}",
-        "byHandCopy": "Copie o endereço de {{bot}}.",
-        "byHandPaste": "No Composio, abra as configurações do seu projeto, depois Webhooks, e cole o endereço.",
         "byHandOpen": "Abrir Composio",
         "byHandDone": "Concluído",
-        "byHandDoneNote": "O Orca então ativa o {{trigger}} e salva o segredo de assinatura do Composio.",
-        "eventsTitle": "Fazer o Composio chamar {{bot}} em {{trigger}}",
-        "eventsReplaceNote": "Seu projeto no Composio já envia os eventos para outro endereço. Ao configurar isto, eles passam a ser enviados para cá, e aquele endereço deixa de recebê-los.",
-        "eventsOneAddressNote": "O Orca ativa o {{trigger}} para seu login. Os eventos do seu projeto no Composio chegam ao Orca em um endereço só, e cada um vai para o bot correspondente.",
-        "eventsDone": "✓ Configurado",
-        "eventsChosenByHand": "Fazendo no Composio",
         "eventsReplace": "Substituir e configurar",
-        "eventsSetUp": "Configurar",
-        "eventsByHand": "Configuração manual",
-        "keyAdded": "✓ Chave adicionada",
-        "declined": "Dispensado",
         "keyRejectedTitle": "Substitua sua chave do Composio",
         "keyTitle": "Adicione sua chave do Composio",
         "keyRejectedNote": "O Composio não aceita mais a chave salva. Crie uma nova no Composio em Settings, API Keys.",
         "keyLabel": "Chave da API do Composio",
         "keyPlaceholder": "Cole sua chave",
-        "keyPurposeOnHost": "Sua chave de projeto do Composio permite que os bots em {{host}} usem os apps que você conecta lá. Ela fica em {{host}}; os bots nunca a veem.",
-        "keyPurpose": "Sua chave de projeto do Composio permite que seus bots usem os apps que você conecta lá. Ela fica no seu computador; os bots nunca a veem.",
-        "checking": "Verificando…",
         "replaceKey": "Substituir chave",
         "addKey": "Adicionar chave",
         "getKey": "Obter uma chave",
-        "dismiss": "Dispensar",
-        "goneHeading": "Precisa de configuração",
-        "ready": "Pronto",
         "goneTitle": "{{bot}} não pode usar o {{app}} agora",
         "readyTitle": "{{bot}} agora pode usar o {{app}}",
         "goneDetail": "Configure novamente nas Ferramentas do bot.",
         "readyAs": "Como {{label}}. Seus logins nos apps ficam com o Composio.",
         "custody": "Seus logins nos apps ficam com o Composio.",
-        "browseOnComputer": "Veja mais apps nas Ferramentas do bot no Orca do seu computador.",
         "browse": "Ver mais apps"
       },
       "webhookSetup": {
@@ -1785,6 +1726,18 @@
       "waitingOnTasks_many": "Aguardando a conclusão de {{count}} tarefas em segundo plano"
     },
     "question": {
+      "fromChat": "Do chat “{{chat}}”",
+      "saved": "Pergunta salva em Itens",
+      "answer": "Responder",
+      "notSent": "Não foi possível enviar sua resposta. Tente novamente.",
+      "movedOn": "Esta pergunta já foi respondida.",
+      "typeAnswer": "Digite sua resposta",
+      "answering": "Respondendo a “{{question}}”",
+      "stopAnswering": "Parar de responder",
+      "ownWords": "Responda com suas palavras",
+      "readMore": "Toque para ler mais",
+      "wordsOnly": "Só é possível responder com texto. Feche esta barra para enviar arquivos no chat.",
+      "noLongerOpen": "Não é mais preciso responder. Feche esta barra para voltar ao chat.",
       "openInItems": "Abrir em Itens"
     }
   },
@@ -2315,7 +2268,23 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Hoje",
+        "yesterday": "Ontem",
+        "didNotFinish": "Não concluída",
+        "finished": "Concluída",
+        "runs": "Execuções",
+        "since": "{{count}} execuções desde {{time}}",
+        "all": "Todas",
+        "count_one": "{{count}} execução",
+        "count_many": "{{count}} execuções",
+        "count_other": "{{count}} execuções"
+      },
       "botFold": {
+        "ranTimes": "{{count}} execuções",
+        "didNotFinish": "Não concluídas: {{count}}",
+        "messages": "{{count}} mensagens",
+        "since": "desde {{time}}",
         "count": "{{count}} atualizações",
         "memoryUpdated": "Memória atualizada",
         "toolAdded": "Ferramenta adicionada",
@@ -2410,6 +2379,10 @@
         "via": "{{name}} via {{bot}}"
       },
       "slackMirror": {
+        "copyText": "Copiar texto",
+        "reasonEmpty": "Não havia nada para publicar.",
+        "reasonTooLong": "A mensagem é longa demais para o Slack.",
+        "reasonFile": "Um arquivo é grande demais para o Slack.",
         "switch": "Publicar este chat no Slack",
         "delete": "Excluir do Slack",
         "channel": "Também publica na thread de {{channel}}",
@@ -8286,6 +8259,26 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "por você",
+          "byAnotherAgent": "por outro agente",
+          "inChat": "em {{chat}}",
+          "newStatus": "Novo · {{status}}",
+          "forOwner": "para {{name}}",
+          "commented": "Comentário adicionado · {{status}}",
+          "linkedTo": "Vinculado a {{name}} · {{status}}",
+          "linked": "Vinculado · {{status}}",
+          "itemsAdded_one": "{{count}} item adicionado",
+          "itemsAdded_other": "{{count}} itens adicionados",
+          "itemsAdded_many": "{{count}} itens adicionados",
+          "itemsDone_one": "{{count}} item concluído",
+          "itemsDone_other": "{{count}} itens concluídos",
+          "itemsDone_many": "{{count}} itens concluídos",
+          "itemsUpdated_one": "{{count}} item atualizado",
+          "itemsUpdated_other": "{{count}} itens atualizados",
+          "itemsUpdated_many": "{{count}} itens atualizados",
+          "fromChat": "Do chat “{{chat}}”"
+        },
         "opensInItems": "Abre em Itens",
         "marked": "Marcou {{items}} como Concluído",
         "canceled": "Cancelou {{items}}",
@@ -8842,6 +8835,8 @@
       "generic": "Algo deu errado. Tente novamente."
     },
     "firstScreen": {
+      "settingUp": "Configurando {{name}}",
+      "fewMoments": "Isso leva alguns instantes.",
       "stepCreate": "Criar bot",
       "startAgent": "Iniciar {{agent}}",
       "stepReply": "Primeira mensagem",

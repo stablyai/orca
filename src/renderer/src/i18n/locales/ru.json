@@ -2911,6 +2911,7 @@
       "dockUnreadBadge": {
         "description": "Подсчитывать рабочие пространства с непрочитанными событиями. По умолчанию выключено.",
         "label": "Счётчик непрочитанного на значке в Dock",
+        "taskbarLabel": "Счётчик непрочитанного на значке панели задач",
         "search": {
           "badge": "значок",
           "unread": "непрочитанное",
@@ -3662,6 +3663,19 @@
           "cards": "карточки",
           "bots": "боты",
           "items": "элементы"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Сохранять доступ к локальной сети в терминалах",
+        "description": "Не даёт терминалам на этом Mac терять доступ к локальной сети после обновления или сбоя Orca.",
+        "copy": "Без этой настройки терминалы на этом Mac могут терять доступ к локальной сети («No route to host») после обновления Orca или сбоя службы терминалов. Включение и отключение вступают в силу после перезапуска службы терминалов. При этом запущенные сессии завершатся; просто выйти из Orca недостаточно.",
+        "restartBanner": "Перезапустите службу терминалов, чтобы применить изменение. Запущенные сессии завершатся.",
+        "restart": "Перезапустить терминалы",
+        "kw": {
+          "localNetwork": "локальная сеть",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "терминал"
         }
       }
     },
@@ -26971,6 +26985,13 @@
         "turnDiffsSearchEdits": "правки",
         "promptSuggestionsTitle": "Предлагаемые промпты",
         "promptSuggestionsCopy": "Нажмите Tab для принятия. Каждая подсказка считается дополнительным запросом Claude или Codex.",
+        "promptSuggestionsFallbackTitle": "Предлагать следующий промпт для других агентов",
+        "promptSuggestionsFallbackCopy": "Для прогноза следующего промпта в чатах Antigravity, OpenCode, Grok и других чатах ACP включённому агенту отправляется быстрый дополнительный запрос.",
+        "promptSuggestionsFallbackRemoteCopy": "Прогнозировать следующий промпт на {{host}} для Antigravity, OpenCode, Grok и других чатов ACP. На {{host}} нужно включить параметр «Предлагаемые промпты».",
+        "promptSuggestionsPredictorTitle": "Агент для подсказок",
+        "promptSuggestionsPredictorCopy": "Выберите, какой из включённых агентов при доступности будет создавать подсказки по дополнительному запросу. В чатах Claude и Codex всегда используются их собственные подсказки.",
+        "promptSuggestionsPredictorAuto": "Автоматически (самый быстрый из доступных)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (отключён)",
         "promptSuggestionsSearchNext": "следующий промпт",
         "promptSuggestionsSearchGhost": "призрачный текст",
         "composerDetailsSearchBranch": "ветка",
@@ -27222,6 +27243,7 @@
         "orcaYamlApprovalTitle": "Скрипты orca.yaml",
         "orcaYamlApprovalDescription": "Разрешить запуск общих скриптов репозитория без запроса подтверждения.",
         "orcaYamlApproved": "Одобрено",
+        "orcaYamlApprovalUnavailable": "Статус одобрения недоступен",
         "orcaYamlNeedsApproval": "Требуется одобрение",
         "approveOrcaYaml": "Одобрить",
         "approveOrcaYamlAria": "Одобрить скрипты orca.yaml",
@@ -29737,6 +29759,7 @@
   "fileSearch": {
     "failed": "Не удалось выполнить поиск. Попробуйте снова.",
     "filters": {
+      "textOnlyNote": "Фильтры и параметры совпадения действуют только в разделе «Текст», а не в разделе «Файлы».",
       "toggle": "Показать или скрыть параметры поиска",
       "active": "Активных: {{count}}",
       "includeSummary": "Включить: {{patterns}}",
@@ -29926,6 +29949,17 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Скрыто фильтром репозиториев: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "Скрыт {{count}} элемент: его репозиторий не добавлен в Orca или его не удалось сопоставить с удалённым репозиторием GitHub.",
+      "unmatchedRepos_few": "Скрыто {{count}} элемента: их репозитории не добавлены в Orca или их не удалось сопоставить с удалёнными репозиториями GitHub.",
+      "unmatchedRepos_many": "Скрыто {{count}} элементов: их репозитории не добавлены в Orca или их не удалось сопоставить с удалёнными репозиториями GitHub.",
+      "unmatchedRepos_other": "Скрыто {{count}} элемента: их репозитории не добавлены в Orca или их не удалось сопоставить с удалёнными репозиториями GitHub.",
+      "unselectedRepos_one": "Скрыт {{count}} элемент: его репозиторий не выбран в Orca.",
+      "unselectedRepos_few": "Скрыто {{count}} элемента: их репозитории не выбраны в Orca.",
+      "unselectedRepos_many": "Скрыто {{count}} элементов: их репозитории не выбраны в Orca.",
+      "unselectedRepos_other": "Скрыто {{count}} элемента: их репозитории не выбраны в Orca."
+    },
     "layout": {
       "board": "Доска",
       "roadmap": "Дорожная карта",
