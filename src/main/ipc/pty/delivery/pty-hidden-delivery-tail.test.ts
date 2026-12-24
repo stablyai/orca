@@ -10,7 +10,8 @@ import {
   clearHiddenRendererPtyDeliveryState,
   consumeHiddenRendererPtyDropMemory,
   markRuntimeOwnedHiddenRendererPty,
-  resetRendererScopedHiddenPtyDeliveryStateForPredicate
+  resetRendererScopedHiddenPtyDeliveryStateForPredicate,
+  setRendererPtyDeliveryInterest
 } from './pty-hidden-delivery-gate'
 import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
 import { ptySizes } from './visibility-state'
@@ -245,6 +246,14 @@ describe('hidden delivery tail', () => {
     pane.setHidden(true)
     pane.print('later text\r\n')
     expect(revealed(pane).droppedInlineImage).toBeUndefined()
+
+    // An image still queued when a raw-byte interest ends is dropped with the next chunk.
+    setRendererPtyDeliveryInterest(PTY, true)
+    pane.setHidden(true)
+    pane.print('\x1b_Ga=T,f=100;AAAA\x1b\\')
+    setRendererPtyDeliveryInterest(PTY, false)
+    pane.print('text\r\n')
+    expect(revealed(pane).droppedInlineImage).toBe(true)
   })
 
   it('retains no tail for parked watchers or when the kill switch is off', () => {

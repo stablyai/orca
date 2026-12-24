@@ -1,7 +1,6 @@
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { toDroppedOutputSentinel } from './pending'
-import { pendingPtyDataText } from './pending-pty-chunks'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import {
   isHiddenRendererPty,
@@ -15,7 +14,7 @@ import {
   unmarkHiddenRendererPty
 } from './pty-hidden-delivery-gate'
 import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
-import { hasInlineImageOutput } from './pty-inline-image-output'
+import { pendingDrewInlineImage } from './pty-inline-image-output'
 import { invalidatePendingPtyDrainPolicy } from './visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
@@ -113,7 +112,7 @@ export function dropHiddenPendingPtyData(
     chars,
     chars > 0 || pending.droppedOutput === true,
     undefined,
-    hasInlineImageOutput(pendingPtyDataText(pending), pending.startEscapeBoundary ?? null)
+    pendingDrewInlineImage(pending)
   )
   if (drop.shouldEmitActivityNotice) {
     sendPtyHiddenOutputActivity(session, id)

@@ -22,7 +22,7 @@ import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
 import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
-import { hasInlineImageOutput } from './pty-inline-image-output'
+import { hasInlineImageOutput, pendingDrewInlineImage } from './pty-inline-image-output'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -117,14 +117,18 @@ export function acceptPtyDataForRenderer(
   const settings = session.getSettings?.()
   if (shouldDropHiddenRendererPtyData(payload.id, settings)) {
     // Bytes still queued are dropped with this chunk, so a tail starting here would skip them.
+    const queued = session.pendingData.get(payload.id)
     const tailChunk =
       isHiddenPtyTailReplayEnabled(settings) &&
       preservesSeq &&
       startSeq !== undefined &&
       !isQueryCopy &&
-      !session.pendingData.get(payload.id)
+      !queued
         ? { data: payload.data, startSeq, startsAtGround: startEscapeBoundary === '' }
         : undefined
+    const drewInlineImage =
+      hasInlineImageOutput(payload.data, startEscapeBoundary) ||
+      (queued !== undefined && pendingDrewInlineImage(queued))
     discardPendingPtyDataAcrossGap(session, payload.id)
     const droppedChars = payload.data.length
     const drop = recordHiddenRendererPtyDataDrop(
@@ -132,7 +136,7 @@ export function acceptPtyDataForRenderer(
       droppedChars,
       undefined,
       tailChunk,
-      hasInlineImageOutput(payload.data, startEscapeBoundary)
+      drewInlineImage
     )
     warnIfDroppingHiddenBytesForVisiblePty(session, payload.id, droppedChars)
     if (drop.shouldEmitActivityNotice) {
