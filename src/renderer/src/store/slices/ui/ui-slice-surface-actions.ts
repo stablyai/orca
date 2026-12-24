@@ -1,15 +1,19 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
-import { DEFAULT_PET_ID } from '../../../components/pet/pet-models'
+import { DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import {
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
   PET_SIZE_MIN,
   type CustomPet
-} from '../../../../../shared/pet-types'
+} from '../../../../../shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
+import { readPersistedFloatingTerminalPanelViewState } from '../../../components/floating-terminal/state/floating-terminal-panel-view-state'
+import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
   return {
     workspacePortScan: null,
     workspacePortScansByKey: {},
@@ -79,8 +83,13 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
               : state.workspacePortScan
         }
       }),
+    // Preserve root identity so no-op writes do not notify every store subscriber.
     setWorkspacePortScanRefreshing: (refreshing) =>
-      set({ workspacePortScanRefreshing: refreshing }),
+      set((state) =>
+        state.workspacePortScanRefreshing === refreshing
+          ? state
+          : { workspacePortScanRefreshing: refreshing }
+      ),
 
     // Why: default true so enabling experimentalPet shows the pet immediately (persisted; "Hide pet" flips it false).
     petVisible: true,
@@ -104,6 +113,12 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
       })
       window.api.ui.set({ petSize: clamped }).catch(console.error)
       set({ petSize: clamped })
+    },
+
+    petOutsideWindow: false,
+    setPetOutsideWindow: (outside) => {
+      window.api.ui.set({ petOutsideWindow: outside }).catch(console.error)
+      set({ petOutsideWindow: outside })
     },
 
     customPets: [],
@@ -143,27 +158,70 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
 
     pendingRevealWorktree: null,
     pendingRevealSidebarRow: null,
+    // Activity view unmounts workspaces; incidental activation must not switch bodies or queue a surprise reveal.
     revealWorktreeInSidebar: (worktreeId, options) =>
-      set({
-        pendingRevealWorktree: {
-          worktreeId,
-          ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
-          behavior: options?.behavior ?? 'smooth',
-          ...(options?.highlight ? { highlight: true } : {}),
-          ...(options?.beginRename ? { beginRename: true } : {})
-        }
-      }),
+      set((state) =>
+        state.sidebarBody === 'agents'
+          ? state
+          : {
+              pendingRevealSidebarRow: null,
+              pendingRevealWorktree: {
+                worktreeId,
+                ...(options?.rowKey ? { rowKey: options.rowKey } : {}),
+                ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
+                behavior: options?.behavior ?? 'smooth',
+                ...(options?.highlight ? { highlight: true } : {}),
+                ...(options?.beginRename ? { beginRename: true } : {}),
+                ...(options?.keepFolds ? { keepFolds: true } : {})
+              }
+            }
+      ),
     revealSidebarRow: (rowKey, options) =>
-      set({
-        pendingRevealSidebarRow: {
-          rowKey,
-          behavior: options?.behavior ?? 'smooth',
-          ...(options?.highlight === false ? {} : { highlight: true })
-        }
-      }),
-    clearPendingRevealWorktreeId: () => set({ pendingRevealWorktree: null }),
-    clearPendingRevealSidebarRow: () => set({ pendingRevealSidebarRow: null }),
+      set((state) =>
+        state.sidebarBody === 'agents'
+          ? state
+          : {
+              pendingRevealWorktree: null,
+              pendingRevealSidebarRow: {
+                rowKey,
+                behavior: options?.behavior ?? 'smooth',
+                ...(options?.highlight === false ? {} : { highlight: true })
+              }
+            }
+      ),
+    clearPendingRevealWorktreeId: (expected) =>
+      set((state) =>
+        expected !== undefined && state.pendingRevealWorktree !== expected
+          ? state
+          : { pendingRevealWorktree: null }
+      ),
+    clearPendingRevealSidebarRow: (expected) =>
+      set((state) =>
+        expected !== undefined && state.pendingRevealSidebarRow !== expected
+          ? state
+          : { pendingRevealSidebarRow: null }
+      ),
     scrollToDiffCommentId: null,
-    setScrollToDiffCommentId: (id) => set({ scrollToDiffCommentId: id })
+    setScrollToDiffCommentId: (id) => set({ scrollToDiffCommentId: id }),
+    floatingWorkspacePath: null,
+    setFloatingWorkspacePath: (path) =>
+      set((state) =>
+        state.floatingWorkspacePath === (path || null)
+          ? state
+          : { floatingWorkspacePath: path || null }
+      ),
+    // Restore floating panel size/open state only in the main window so secondary windows never boot with a duplicate overlay (W11).
+    floatingWorkspacePanelOpen:
+      currentWindowKey() === MAIN_WINDOW_KEY &&
+      readPersistedFloatingTerminalPanelViewState()?.open === true,
+    setFloatingWorkspacePanelOpen: (open) =>
+      set((state) =>
+        state.floatingWorkspacePanelOpen === open ? state : { floatingWorkspacePanelOpen: open }
+      ),
+    floatingWorkspaceEnabledForWindow: false,
+    openFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true }),
+    hideFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false })
   }
 }

@@ -1,21 +1,45 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { formatAgentTypeLabel, agentKindForAgentType } from '../../../lib/agent-status'
+import type { UISlice } from './ui-slice-contract'
+import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { agentKindForAgentType } from '../../../lib/agent-status/aggregation/worktree-agent-status'
 import {
   deriveRunningAgentSendTargets,
-  resolveRunningAgentSendTarget
-} from '../../../lib/running-agent-targets'
+  resolveRunningAgentSendTarget,
+  runningAgentMessageTarget,
+  runningAgentSendTargetAgentType
+} from '../../../lib/agent-session/messaging/running-agent-targets'
 import { translate } from '@/i18n/i18n'
+import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
+import { createUiActivityActions } from './ui-slice-activity-actions'
+import { selectKnownWorktreeById } from '../../workspaces/selection/known-worktree-selection'
+import { combinedUncommittedDiffId } from '../editor/git/open-combined-diff'
+import { editorOpenOwner } from '../editor/git/editor-open-owner'
+import { editorViewTab } from '../editor/tabs/editor-view-placement'
 import {
-  collectAcknowledgedAgentNotificationId,
-  createAgentSendTargetModeInstanceId,
-  latestAgentTurnTimestamp,
-  resolvePaneKeyWorktreeIdFromTabs,
-  usableTimestamp
-} from './ui-slice-agent-helpers'
+  afterPendingEntityTabs,
+  hasPendingEntityTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { selectDiffCommentView } from '../diff-comments/diff-comment-owner'
+import {
+  diffCommentSendKey,
+  isNoteInFlight
+} from '@/components/notes/delivery/notes-send-in-flight'
+import {
+  isMarkdownReviewNotesEnabled,
+  withoutMarkdownReviewNotes
+} from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+
+let agentSendTargetModeInstanceCounter = 0
+
+function createAgentSendTargetModeInstanceId(): string {
+  agentSendTargetModeInstanceCounter += 1
+  return `${Date.now()}:${agentSendTargetModeInstanceCounter}`
+}
 
 export function createUiAgentActions(
-  set: UISliceSet,
-  get: UISliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   UISlice,
   | 'sidebarOpen'
@@ -33,9 +57,14 @@ export function createUiAgentActions(
   | 'acknowledgedAgentsByPaneKey'
   | 'acknowledgeAgents'
   | 'unacknowledgeAgents'
+  | 'activityClearedAtByPaneKey'
+  | 'applyActivityClearedAt'
+  | 'manuallyUnreadTurnsByPaneKey'
+  | 'clearManuallyUnreadTurns'
 > {
   return {
-    sidebarOpen: true,
+    ...createUiActivityActions(set, get),
+    sidebarOpen: !isTabWindow(),
     sidebarWidth: 280,
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -73,30 +102,78 @@ export function createUiAgentActions(
     },
     diffNotesSendMenuOpenRequest: null,
     openDiffNotesSendMenuForActiveWorktree: () => {
-      const worktreeId = get().activeWorktreeId
+      const state = get()
+      const worktreeId = state.activeWorktreeId
       if (!worktreeId) {
         return false
       }
-      // Why: no unsent notes means nothing to send, so don't hijack focus or reveal the panel.
+      const worktree = selectKnownWorktreeById(state, worktreeId)
+      if (!worktree) {
+        return false
+      }
+      const contentOwner = editorOpenOwner(state, worktreeId)
+      const changesId = combinedUncommittedDiffId(worktreeId, contentOwner)
+      const changesFile = state.openFiles.find((file) => file.id === changesId)
+      const { owner, comments } = selectDiffCommentView(
+        state,
+        worktreeId,
+        changesFile ?? contentOwner
+      )
+      const visible =
+        comments && !isMarkdownReviewNotesEnabled(state.settings)
+          ? withoutMarkdownReviewNotes(comments)
+          : comments
       if (
-        !get()
-          .getDiffComments(worktreeId)
-          .some((comment) => !comment.sentAt)
+        !owner ||
+        !visible?.some((note) => !note.sentAt && !isNoteInFlight(diffCommentSendKey(owner, note)))
       ) {
         return false
       }
-      get().setRightSidebarTab('source-control')
-      get().setRightSidebarOpen(true)
-      const nonce = (get().diffNotesSendMenuOpenRequest?.nonce ?? 0) + 1
-      set({ diffNotesSendMenuOpenRequest: { worktreeId, nonce, issuedAt: Date.now() } })
-      return true
+
+      // Reopening an existing Changes tab would replace its entry snapshots and comparison.
+      const changesTab = changesFile ? editorViewTab(state, changesId) : undefined
+      if (changesTab) {
+        get().activateTab(changesTab.id, { worktreeId })
+        get().setActiveFile(changesId, worktreeId)
+      } else {
+        get().openAllDiffs(worktreeId, worktree.path)
+      }
+      const requestSendMenu = (): boolean => {
+        const openedTab = editorViewTab(get(), changesId)
+        if (!openedTab) {
+          return false
+        }
+        const nonce = (get().diffNotesSendMenuOpenRequest?.nonce ?? 0) + 1
+        set({
+          diffNotesSendMenuOpenRequest: {
+            worktreeId,
+            fileId: changesId,
+            tabId: openedTab.id,
+            nonce,
+            issuedAt: Date.now()
+          }
+        })
+        return true
+      }
+      // Main's frame draws the opened tab after this returns.
+      if (hasPendingEntityTab(worktreeId, changesId)) {
+        afterPendingEntityTabs(worktreeId, changesId, requestSendMenu)
+        return true
+      }
+      return requestSendMenu()
     },
-    consumeDiffNotesSendMenuOpenRequest: (worktreeId) =>
-      set((s) =>
-        s.diffNotesSendMenuOpenRequest?.worktreeId === worktreeId
-          ? { diffNotesSendMenuOpenRequest: null }
-          : s
-      ),
+    consumeDiffNotesSendMenuOpenRequest: (request) => {
+      const state = get()
+      if (state.diffNotesSendMenuOpenRequest !== request) {
+        return false
+      }
+      set({ diffNotesSendMenuOpenRequest: null })
+      return (
+        state.activeWorktreeId === request.worktreeId &&
+        state.activeFileId === request.fileId &&
+        editorViewTab(state, request.fileId)?.id === request.tabId
+      )
+    },
     closeAgentSendPopoverTargetMode: (id, instanceId) =>
       set((s) => {
         if (!s.agentSendPopoverTargetMode) {
@@ -112,12 +189,21 @@ export function createUiAgentActions(
       }),
     sendPromptToSidebarAgentTarget: async (paneKey) => {
       const mode = get().agentSendPopoverTargetMode
-      if (!mode || mode.status === 'sending') {
+      // An empty prompt has nothing to send: every note may already be on its way.
+      if (!mode || mode.status === 'sending' || !mode.prompt.trim()) {
+        return false
+      }
+      if (mode.canSendPrompt && !mode.canSendPrompt()) {
+        get().closeAgentSendPopoverTargetMode(mode.id, mode.instanceId)
         return false
       }
 
       const target = resolveRunningAgentSendTarget(get(), mode.worktreeId, paneKey)
-      if (!target || target.status !== 'eligible' || !target.ptyId) {
+      if (
+        !target ||
+        target.status !== 'eligible' ||
+        (target.kind === 'terminal' && !target.ptyId)
+      ) {
         // Why: eligibility can drop after the menu opened; keep the picker open (row title explains) rather than adding toast noise.
         return false
       }
@@ -136,17 +222,35 @@ export function createUiAgentActions(
           : s
       )
 
-      const label = formatAgentTypeLabel(target.entry.agentType)
-      const { activeAgentNotesSendFailureMessage, sendNotesToActiveAgentSession } =
-        await import('@/lib/active-agent-note-send')
-      const result = await sendNotesToActiveAgentSession({
-        worktreeId: mode.worktreeId,
-        prompt: mode.prompt,
-        noteTarget: { tabId: target.tabId, leafId: target.leafId }
-      }).catch((error) => {
-        console.error('Failed to send notes to sidebar agent target:', error)
-        return { status: 'no-active-terminal' as const }
-      })
+      const agentType = runningAgentSendTargetAgentType(target)
+      const label = formatAgentTypeLabel(agentType)
+      // Reserve the captured notes before loading the delivery code.
+      const sending = Promise.resolve()
+        .then(async () => {
+          const [, { sendMessageToAgent }] = await Promise.all([
+            import('@/lib/agent-session/messaging/terminal/active-agent-note-send'),
+            import('@/lib/agent-session/messaging/agent-message-send')
+          ])
+          return sendMessageToAgent({
+            worktreeId: mode.worktreeId,
+            prompt: mode.prompt,
+            target: runningAgentMessageTarget(target)
+          })
+        })
+        .catch(() => {
+          console.error('Failed to send notes to sidebar agent target:', {
+            code: 'runtime-unverifiable'
+          })
+          return { status: 'status-unavailable' as const, code: 'runtime-unverifiable' as const }
+        })
+        .then((sendResult) => {
+          if (sendResult.status === 'sent') {
+            mode.onPromptDelivered?.()
+          }
+          return sendResult
+        })
+      mode.onPromptHandedOff?.(sending)
+      const result = await sending
 
       const stillCurrent = (): boolean => {
         const current = get().agentSendPopoverTargetMode
@@ -154,7 +258,10 @@ export function createUiAgentActions(
       }
 
       if (result.status !== 'sent') {
-        const message = activeAgentNotesSendFailureMessage(result.status, { explicitTarget: true })
+        const message = activeAgentNotesSendFailureMessage(result.status, {
+          explicitTarget: true,
+          code: result.code
+        })
         set((s) =>
           s.agentSendPopoverTargetMode?.id === mode.id &&
           s.agentSendPopoverTargetMode.instanceId === mode.instanceId
@@ -181,15 +288,13 @@ export function createUiAgentActions(
         return false
       }
 
-      // Delivery ack, telemetry, and toast belong to the completed send, not to the
-      // picker that launched it; only the close below is scoped to this instance.
-      mode.onPromptDelivered?.()
+      // Completed-send delivery/telemetry/toast outlive the picker; only closing it is scoped to this instance.
       const [{ toast }, { track }] = await Promise.all([
         import('sonner'),
-        import('@/lib/telemetry')
+        import('@/diagnostics/telemetry/telemetry')
       ])
       track('agent_prompt_sent', {
-        agent_kind: agentKindForAgentType(target.entry.agentType),
+        agent_kind: agentKindForAgentType(agentType),
         launch_source: mode.launchSource,
         request_kind: 'followup'
       })
@@ -198,82 +303,6 @@ export function createUiAgentActions(
       )
       get().closeAgentSendPopoverTargetMode(mode.id, mode.instanceId)
       return true
-    },
-
-    acknowledgedAgentsByPaneKey: {},
-    acknowledgeAgents: (paneKeys) => {
-      const notificationIdsToDismiss = new Set<string>()
-      set((s) => {
-        if (paneKeys.length === 0) {
-          return s
-        }
-        const now = Date.now()
-        const migrationUnsupported = Object.values(s.migrationUnsupportedByPtyId ?? {})
-        // Why: only reallocate if an ack advances; compare prev<stamp not !== — the stamp ticks every ms and !== would rewrite the map every call.
-        let next: Record<string, number> | null = null
-        for (const key of paneKeys) {
-          const prev = s.acknowledgedAgentsByPaneKey[key] ?? 0
-          // Why not plain Date.now(): a remote/SSH execution host can stamp a turn ahead of this clock,
-          // and every unread rule is `ackAt < turnTimestamp`. A behind-the-turn ack can never clear the
-          // row, so its auto-ack effect re-fires on each new millisecond forever (React #185).
-          let stamp = now
-          const liveEntry = s.agentStatusByPaneKey?.[key]
-          if (liveEntry) {
-            collectAcknowledgedAgentNotificationId({
-              ids: notificationIdsToDismiss,
-              worktreeId: resolvePaneKeyWorktreeIdFromTabs(s, key) ?? liveEntry.worktreeId,
-              paneKey: key,
-              stateStartedAt: liveEntry.stateStartedAt,
-              previousAckAt: prev
-            })
-            stamp = Math.max(stamp, latestAgentTurnTimestamp(liveEntry))
-          }
-          const retained = s.retainedAgentsByPaneKey?.[key]
-          if (retained) {
-            collectAcknowledgedAgentNotificationId({
-              ids: notificationIdsToDismiss,
-              worktreeId: retained.worktreeId,
-              paneKey: key,
-              stateStartedAt: retained.entry.stateStartedAt,
-              previousAckAt: prev
-            })
-            stamp = Math.max(stamp, latestAgentTurnTimestamp(retained.entry))
-          }
-          for (const unsupported of migrationUnsupported) {
-            // Why: Activity synthesizes a blocked row from this entry, stamped by the pane's host like any turn.
-            if (unsupported.paneKey === key) {
-              stamp = Math.max(stamp, usableTimestamp(unsupported.updatedAt))
-            }
-          }
-          if (prev < stamp) {
-            if (next === null) {
-              next = { ...s.acknowledgedAgentsByPaneKey }
-            }
-            next[key] = stamp
-          }
-        }
-        return next ? { acknowledgedAgentsByPaneKey: next } : s
-      })
-      const notificationIds = [...notificationIdsToDismiss]
-      if (notificationIds.length > 0 && typeof window !== 'undefined') {
-        void window.api?.notifications?.dismiss?.(notificationIds)
-      }
-    },
-    unacknowledgeAgents: (paneKeys) =>
-      set((s) => {
-        if (paneKeys.length === 0) {
-          return s
-        }
-        let next: Record<string, number> | null = null
-        for (const key of paneKeys) {
-          if (s.acknowledgedAgentsByPaneKey[key] !== undefined) {
-            if (next === null) {
-              next = { ...s.acknowledgedAgentsByPaneKey }
-            }
-            delete next[key]
-          }
-        }
-        return next ? { acknowledgedAgentsByPaneKey: next } : s
-      })
+    }
   }
 }

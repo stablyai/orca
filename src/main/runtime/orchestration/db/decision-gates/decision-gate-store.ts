@@ -1,10 +1,23 @@
-import type { DecisionGateRow, DispatchContextRow, GateStatus } from '../../types'
+import type { DecisionGateRow, DispatchContextRow, GateStatus } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
-import { LEGACY_RUN_ID } from '../contract-constants'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
+import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { DISPATCH_CONTEXT_COLUMN_LIST, everyColumnOf } from '../row-column-lists'
+import { remoteHoldOnTask } from '../remote-owned/remote-placements'
+import { unmetTaskDependencies } from '../../coordinator/dispatch/task-dispatch-refusal'
 
-// ── Decision Gates ──
+const DECISION_GATE_COLUMN_LIST = everyColumnOf<DecisionGateRow>()([
+  'id',
+  'run_id',
+  'task_id',
+  'question',
+  'options',
+  'status',
+  'resolution',
+  'created_at',
+  'resolved_at'
+])
 
 export function createGate(
   this: OrchestrationDb,
@@ -17,13 +30,25 @@ export function createGate(
 ): DecisionGateRow {
   this.db.exec('SAVEPOINT create_gate')
   try {
-    const active = this.db
+    const task = this.getTask(gate.taskId)
+    if (!task) {
+      throw new OrchestrationError(
+        'lifecycle_not_found',
+        `Task ${gate.taskId} was not found while creating a decision gate.`,
+        { taskId: gate.taskId }
+      )
+    }
+    const runId = task.run_id
+    this.requireRun(runId)
+    const rawActive = this.db
       .prepare(
-        `SELECT * FROM dispatch_contexts
+        `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
          WHERE task_id = ? AND status IN ('pending', 'dispatched')
          ORDER BY rowid DESC LIMIT 1`
       )
-      .get(gate.taskId) as DispatchContextRow | undefined
+      .get(gate.taskId)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned complete Dispatch projection returns one Dispatch row or undefined; the adapter exposes unknown.
+    const active = rawActive as DispatchContextRow | undefined
     if (
       gate.requester &&
       (!active ||
@@ -41,7 +66,7 @@ export function createGate(
         { taskId: gate.taskId, dispatchId: active?.id }
       )
     }
-    const activeWorker = this.db
+    const localWorker = this.db
       .prepare(
         `SELECT active.id
          FROM dispatch_contexts active
@@ -51,6 +76,11 @@ export function createGate(
          ORDER BY active.rowid DESC LIMIT 1`
       )
       .get(gate.taskId) as { id: string } | undefined
+    // A worker a paired server runs for the Task holds it exactly as a local one does.
+    const remote = remoteHoldOnTask(this, gate.taskId)
+    const activeWorker =
+      localWorker ??
+      (remote?.liveWorker ? { id: remote.dispatchId ?? '(a start on a paired server)' } : undefined)
     if (activeWorker) {
       throw new OrchestrationError(
         'task_not_startable',
@@ -64,19 +94,20 @@ export function createGate(
       .prepare(
         'INSERT INTO decision_gates (id, run_id, task_id, question, options) VALUES (?, ?, ?, ?, ?)'
       )
-      .run(
-        id,
-        this.getTask(gate.taskId)?.run_id ?? LEGACY_RUN_ID,
-        gate.taskId,
-        gate.question,
-        optionsJson
-      )
+      .run(id, runId, gate.taskId, gate.question, optionsJson)
     this.completeActiveDispatchesForTask(gate.taskId)
-    this.db.prepare("UPDATE tasks SET status = 'blocked' WHERE id = ?").run(gate.taskId)
-    const created = this.db.prepare('SELECT * FROM decision_gates WHERE id = ?').get(id) as
-      | DecisionGateRow
-      | undefined
+    transitionLifecycleWithDb(this.db, {
+      entity: 'task',
+      id: gate.taskId,
+      from: task.status,
+      to: 'blocked'
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
+    const created = this.db
+      .prepare(`SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates WHERE id = ?`)
+      .get(id) as DecisionGateRow | undefined
     this.db.exec('RELEASE create_gate')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row was just inserted in this savepoint.
     return created as DecisionGateRow
   } catch (error) {
     this.db.exec('ROLLBACK TO create_gate')
@@ -90,26 +121,35 @@ export function resolveGate(
   gateId: string,
   resolution: string
 ): DecisionGateRow | undefined {
-  const gate = this.db.prepare('SELECT * FROM decision_gates WHERE id = ?').get(gateId) as
-    | DecisionGateRow
-    | undefined
-  if (!gate) {
-    return undefined
-  }
-
   this.db.exec('SAVEPOINT resolve_gate')
   try {
-    this.db
+    // First answer wins: only a pending gate is claimed, and replaying the stored answer is a no-op.
+    const claimed = this.db
       .prepare(
-        "UPDATE decision_gates SET status = 'resolved', resolution = ?, resolved_at = datetime('now') WHERE id = ?"
+        "UPDATE decision_gates SET status = 'resolved', resolution = ?, resolved_at = datetime('now') WHERE id = ? AND status = 'pending'"
       )
       .run(resolution, gateId)
-    this.updateTaskStatus(gate.task_id, 'ready')
-    const resolved = this.db.prepare('SELECT * FROM decision_gates WHERE id = ?').get(gateId) as
-      | DecisionGateRow
-      | undefined
+    const gate = this.getGate(gateId)
+    if (gate && claimed.changes === 1) {
+      // The answer lifts only the gate's block, once no other gate holds the task; a task that
+      // moved on (dispatched, completed, failed) keeps its status. Unfinished deps wait in pending.
+      const task = this.getTask(gate.task_id)
+      if (
+        task?.status === 'blocked' &&
+        !this.listGates({ taskId: task.id }).some((taskGate) => taskGate.status === 'pending')
+      ) {
+        const hasUnmetDeps = unmetTaskDependencies(this, task).length > 0
+        this.updateTaskStatus(task.id, hasUnmetDeps ? 'pending' : 'ready')
+      }
+    } else if (gate && !(gate.status === 'resolved' && gate.resolution === resolution)) {
+      throw new OrchestrationError(
+        'answer_conflict',
+        `Gate ${gateId} is already ${gate.status}${gate.resolution ? ` with resolution: ${gate.resolution}` : ''}`,
+        { gateId, status: gate.status, resolution: gate.resolution }
+      )
+    }
     this.db.exec('RELEASE resolve_gate')
-    return resolved
+    return gate
   } catch (error) {
     this.db.exec('ROLLBACK TO resolve_gate')
     this.db.exec('RELEASE resolve_gate')
@@ -120,13 +160,14 @@ export function resolveGate(
 export function timeoutGate(this: OrchestrationDb, gateId: string): DecisionGateRow | undefined {
   this.db
     .prepare(
-      // Why: without the status guard a late timeout overwrites a gate the user already resolved.
+      // A late timeout must not overwrite an already resolved gate.
       "UPDATE decision_gates SET status = 'timeout', resolved_at = datetime('now') WHERE id = ? AND status = 'pending'"
     )
     .run(gateId)
-  return this.db.prepare('SELECT * FROM decision_gates WHERE id = ?').get(gateId) as
-    | DecisionGateRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
+  return this.db
+    .prepare(`SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates WHERE id = ?`)
+    .get(gateId) as DecisionGateRow | undefined
 }
 
 export function listGates(
@@ -134,29 +175,40 @@ export function listGates(
   filter?: { taskId?: string; status?: GateStatus }
 ): DecisionGateRow[] {
   if (filter?.taskId && filter?.status) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
     return this.db
-      .prepare('SELECT * FROM decision_gates WHERE task_id = ? AND status = ? ORDER BY created_at')
+      .prepare(
+        `SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates WHERE task_id = ? AND status = ? ORDER BY created_at`
+      )
       .all(filter.taskId, filter.status) as DecisionGateRow[]
   }
   if (filter?.taskId) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
     return this.db
-      .prepare('SELECT * FROM decision_gates WHERE task_id = ? ORDER BY created_at')
+      .prepare(
+        `SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates WHERE task_id = ? ORDER BY created_at`
+      )
       .all(filter.taskId) as DecisionGateRow[]
   }
   if (filter?.status) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
     return this.db
-      .prepare('SELECT * FROM decision_gates WHERE status = ? ORDER BY created_at')
+      .prepare(
+        `SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates WHERE status = ? ORDER BY created_at`
+      )
       .all(filter.status) as DecisionGateRow[]
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
   return this.db
-    .prepare('SELECT * FROM decision_gates ORDER BY created_at')
+    .prepare(`SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates ORDER BY created_at`)
     .all() as DecisionGateRow[]
 }
 
 export function getGate(this: OrchestrationDb, id: string): DecisionGateRow | undefined {
-  return this.db.prepare('SELECT * FROM decision_gates WHERE id = ?').get(id) as
-    | DecisionGateRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
+  return this.db
+    .prepare(`SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates WHERE id = ?`)
+    .get(id) as DecisionGateRow | undefined
 }
 
 export type DecisionGateStoreMethods = {

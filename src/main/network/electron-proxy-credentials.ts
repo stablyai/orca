@@ -1,4 +1,6 @@
-import { normalizeProxyUrl } from '../../shared/network-proxy'
+import { normalizeProxyUrl } from '../../shared/network/network-proxy'
+import type { ProxySession } from './electron-default-proxy-session'
+import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 
 export type ElectronProxyCredentials = {
   host: string
@@ -20,15 +22,7 @@ const DEFAULT_PROXY_PORTS: Record<string, number> = {
   'socks5:': 1080
 }
 
-let proxyCredentialsBySession = new WeakMap<object, ElectronProxyCredentials>()
-
-function decodeProxyCredential(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
+let proxyCredentialsBySession = new WeakMap<ProxySession, ElectronProxyCredentials>()
 
 function normalizeProxyHost(host: string): string {
   return host.replace(/^\[|\]$/g, '').toLowerCase()
@@ -41,8 +35,8 @@ export function separateElectronProxyCredentials(proxyUrl: string): ElectronProx
     ? {
         host: normalizeProxyHost(url.hostname),
         port: url.port ? Number(url.port) : (DEFAULT_PROXY_PORTS[url.protocol] ?? 0),
-        username: decodeProxyCredential(url.username),
-        password: decodeProxyCredential(url.password)
+        username: decodeURIComponentOrOriginal(url.username),
+        password: decodeURIComponentOrOriginal(url.password)
       }
     : null
   url.username = ''
@@ -64,7 +58,7 @@ export function haveSameElectronProxyCredentials(
 }
 
 export function setElectronProxyCredentialsForSession(
-  proxySession: object,
+  proxySession: ProxySession,
   credentials: ElectronProxyCredentials | null
 ): void {
   if (credentials) {
@@ -74,25 +68,35 @@ export function setElectronProxyCredentialsForSession(
   }
 }
 
-export function clearElectronProxyCredentialsForSession(proxySession: object): void {
+export function clearElectronProxyCredentialsForSession(proxySession: ProxySession): void {
   proxyCredentialsBySession.delete(proxySession)
 }
 
-export function resetElectronProxyCredentialsForTests(proxySession?: object): void {
-  if (proxySession) {
-    clearElectronProxyCredentialsForSession(proxySession)
-  } else {
-    proxyCredentialsBySession = new WeakMap()
-  }
+export function hasElectronProxyCredentialsForSession(proxySession: ProxySession): boolean {
+  return proxyCredentialsBySession.has(proxySession)
+}
+
+type ProxyAuthInfo = { isProxy: boolean; host: string; port: number }
+
+export function getElectronProxyCredentialsForChallenge(
+  proxySession: ProxySession,
+  authInfo: ProxyAuthInfo
+): ElectronProxyCredentials | null {
+  const credentials = proxyCredentialsBySession.get(proxySession)
+  return authInfo.isProxy &&
+    credentials?.host === normalizeProxyHost(authInfo.host) &&
+    credentials.port === authInfo.port
+    ? credentials
+    : null
 }
 
 export function handleElectronProxyLogin(
   event: { preventDefault(): void },
-  webContents: { session: object } | null,
+  webContents: { session: ProxySession } | null,
   _authenticationResponseDetails: unknown,
   authInfo: { isProxy: boolean; host: string; port: number; scheme?: string; realm?: string },
   callback: (username?: string, password?: string) => void,
-  defaultProxySession?: object
+  defaultProxySession?: ProxySession
 ): void {
   if (!authInfo.isProxy) {
     return
@@ -101,14 +105,37 @@ export function handleElectronProxyLogin(
   if (!proxySession) {
     return
   }
-  const credentials = proxyCredentialsBySession.get(proxySession)
-  if (
-    !credentials ||
-    credentials.host !== normalizeProxyHost(authInfo.host) ||
-    credentials.port !== authInfo.port
-  ) {
+  const credentials = getElectronProxyCredentialsForChallenge(proxySession, authInfo)
+  if (!credentials) {
     return
   }
   event.preventDefault()
   callback(credentials.username, credentials.password)
+}
+
+type ProxyLoginRequest = {
+  on(
+    event: 'login',
+    listener: (
+      authInfo: ProxyAuthInfo,
+      callback: (username?: string, password?: string) => void
+    ) => void
+  ): unknown
+}
+
+/** A bare Electron ClientRequest cancels proxy auth challenges it has no listener for. */
+export function answerProxyLoginOnce(request: ProxyLoginRequest, proxySession: ProxySession): void {
+  let challenged = false
+  request.on('login', (authInfo, callback) => {
+    // A repeat challenge means the proxy rejected the credentials; cancel rather than loop.
+    const credentials = challenged
+      ? null
+      : getElectronProxyCredentialsForChallenge(proxySession, authInfo)
+    challenged = true
+    if (credentials) {
+      callback(credentials.username, credentials.password)
+    } else {
+      callback()
+    }
+  })
 }

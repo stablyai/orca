@@ -1,4 +1,8 @@
-import { buildDailyOverview, countActiveDays } from './usage-overview-daily-series'
+import {
+  buildDailyOverview,
+  countActiveDays,
+  getLoadedUsageRanges
+} from './usage-overview-daily-series'
 import type {
   UsageOverviewDailyPoint,
   UsageOverviewInput,
@@ -7,14 +11,17 @@ import type {
 import {
   createClaudeProvider,
   createCodexProvider,
+  createMuseProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
+import type { Translate } from '@/i18n/use-translate'
 
-export function buildUsageOverview(input: UsageOverviewInput): UsageOverviewModel {
+export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): UsageOverviewModel {
   const providers = [
-    createClaudeProvider(input.claude),
-    createCodexProvider(input.codex),
-    createOpenCodeProvider(input.opencode)
+    createClaudeProvider(input.claude, t),
+    createCodexProvider(input.codex, t),
+    createOpenCodeProvider(input.opencode, t),
+    createMuseProvider(input.muse, t)
   ]
   const daily = buildDailyOverview(input)
   const bestDay =
@@ -33,9 +40,13 @@ export function buildUsageOverview(input: UsageOverviewInput): UsageOverviewMode
   const activityCount = providers.reduce((sum, provider) => sum + provider.activityCount, 0)
   const knownCost = providers.reduce((sum, provider) => sum + (provider.estimatedCostUsd ?? 0), 0)
   const hasKnownCost = providers.some((provider) => provider.estimatedCostUsd !== null)
-  const hasPartialCost = providers.some(
-    (provider) => provider.hasData && provider.estimatedCostUsd === null
-  )
+  // Why: with no priced provider the total already reads n/a; "some prices unavailable" would mislead.
+  const hasPartialCost =
+    hasKnownCost &&
+    providers.some(
+      (provider) =>
+        provider.hasPartialCost || (provider.hasData && provider.estimatedCostUsd === null)
+    )
   const lastUpdatedAt =
     providers.reduce<number | null>(
       (latest, provider) =>
@@ -66,22 +77,10 @@ export function buildUsageOverview(input: UsageOverviewInput): UsageOverviewMode
     cacheShare:
       newInputTokens + cacheTokens > 0 ? cacheTokens / (newInputTokens + cacheTokens) : null,
     daily,
+    loadedRanges: getLoadedUsageRanges(input),
     bestDay,
     lastUpdatedAt
   }
-}
-
-export function formatUsageTokens(value: number): string {
-  if (value >= 1_000_000_000) {
-    return `${(value / 1_000_000_000).toFixed(1)}B`
-  }
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1)}M`
-  }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1)}k`
-  }
-  return value.toLocaleString()
 }
 
 export function formatUsageCost(value: number | null): string {

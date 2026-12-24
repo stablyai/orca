@@ -1,4 +1,4 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 
 export type GitHubMentionOption = {
   login: string
@@ -8,7 +8,7 @@ export type GitHubMentionOption = {
 export const GITHUB_MENTION_QUERY_MAX_BYTES = 2 * 1024
 export const GITHUB_MENTION_OPTION_LIMIT = 8
 
-export function isGitHubMentionQueryTooLarge(
+function isGitHubMentionQueryTooLarge(
   query: string,
   maxBytes = GITHUB_MENTION_QUERY_MAX_BYTES
 ): boolean {
@@ -24,12 +24,12 @@ export function filterGitHubMentionOptions<T extends GitHubMentionOption>(
     return []
   }
 
-  const normalizedQuery = query.toLowerCase()
+  const normalizedQuery = query.normalize('NFC').toLowerCase()
   const filtered = normalizedQuery
     ? options.filter(
         (option) =>
-          option.login.toLowerCase().includes(normalizedQuery) ||
-          (option.name ?? '').toLowerCase().includes(normalizedQuery)
+          option.login.normalize('NFC').toLowerCase().includes(normalizedQuery) ||
+          (option.name ?? '').normalize('NFC').toLowerCase().includes(normalizedQuery)
       )
     : options
   return filtered.slice(0, limit)

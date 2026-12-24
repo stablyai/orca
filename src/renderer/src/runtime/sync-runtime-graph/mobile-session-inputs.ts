@@ -1,6 +1,12 @@
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { hostSessionTabIdsByLocalTabForWorktree } from '../web-session-tabs-sync/identity/tracking-mappings'
+import { LOCAL_STRUCTURED_SESSION_OWNER } from '../native-chat/local-sessions/local-structured-session-owner'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
-import { parsePaneKey, makePaneKey } from '../../../../shared/stable-pane-id'
-import { nativeChatLaunchAgentForLeaf } from '../../components/native-chat/native-chat-leaf-routing'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { nativeChatLaunchAgentForLeaf } from '../../components/native-chat/pane/routing/native-chat-leaf-routing'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   EMPTY_NARROWED_BY_KEY,
   EMPTY_WORKTREE_BROWSER_WORKSPACES,
@@ -12,7 +18,6 @@ import {
   graphState
 } from './graph-state'
 import type {
-  MobileSessionAgentStatusByWorktree,
   MobileSessionPublicationInputs,
   MobileSessionWorktreeInputs,
   OpenFileIndexes
@@ -21,7 +26,9 @@ import { captureMountedTerminalSurfaces, narrowRecordByKeys } from './mobile-ses
 import {
   getRuntimeLeafIdsForTerminal,
   resolveMobileTabWideAgentHintLeafId
-} from './mobile-session-tab-helpers'
+} from './mobile-session-surfaces'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+export { excludeCrossPlacedEditorFiles } from './cross-placed-editor-files'
 
 export function getOpenFileIndexes(openFiles: AppState['openFiles']): OpenFileIndexes {
   if (graphState.cachedOpenFileIndexesSource === openFiles && graphState.cachedOpenFileIndexes) {
@@ -50,58 +57,10 @@ export function getOpenFileIndexes(openFiles: AppState['openFiles']): OpenFileIn
   return graphState.cachedOpenFileIndexes
 }
 
-export function getEditorDraftVersionByFileId(
-  editorDrafts: AppState['editorDrafts']
-): Map<string, string> {
-  if (
-    graphState.cachedEditorDraftsSource === editorDrafts &&
-    graphState.cachedEditorDraftVersionByFileId
-  ) {
-    return graphState.cachedEditorDraftVersionByFileId
-  }
-  const versions = new Map<string, string>()
-  for (const [fileId, content] of Object.entries(editorDrafts)) {
-    let hash = 2166136261
-    for (let index = 0; index < content.length; index += 1) {
-      hash ^= content.charCodeAt(index)
-      hash = Math.imul(hash, 16777619)
-    }
-    versions.set(fileId, `draft:${content.length}:${(hash >>> 0).toString(16)}`)
-  }
-  graphState.cachedEditorDraftsSource = editorDrafts
-  graphState.cachedEditorDraftVersionByFileId = versions
-  return versions
-}
-
-export function buildMobileSessionAgentStatusByWorktree(
-  agentStatusByPaneKey: AppState['agentStatusByPaneKey'],
-  tabsByWorktree: AppState['tabsByWorktree']
-): MobileSessionAgentStatusByWorktree {
-  const byWorktreeId = new Map<string, Map<string, AppState['agentStatusByPaneKey'][string]>>()
-  const paneKeys = Object.keys(agentStatusByPaneKey)
-  if (paneKeys.length === 0) {
-    return byWorktreeId
-  }
-  const worktreeIdByTabId = new Map<string, string>()
-  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
-    for (const tab of tabs) {
-      worktreeIdByTabId.set(tab.id, worktreeId)
-    }
-  }
-  for (const paneKey of paneKeys) {
-    const tabId = parsePaneKey(paneKey)?.tabId
-    const worktreeId = tabId === undefined ? undefined : worktreeIdByTabId.get(tabId)
-    if (worktreeId === undefined) {
-      continue
-    }
-    let bucket = byWorktreeId.get(worktreeId)
-    if (!bucket) {
-      bucket = new Map()
-      byWorktreeId.set(worktreeId, bucket)
-    }
-    bucket.set(paneKey, agentStatusByPaneKey[paneKey])
-  }
-  return byWorktreeId
+// Bare IDs collide across hosts (STA-4343); ambiguous ownership omits identity so main uses generation fences rather than blanks mobile.
+function resolveWorktreeInstanceId(state: AppState, worktreeId: string): string | undefined {
+  const rows = getIndexedWorktreesById(selectWorktreesByRepo(state) ?? {}, worktreeId)
+  return rows.length === 1 ? rows[0]?.instanceId : undefined
 }
 
 export function buildMobileSessionWorktreeInputs(
@@ -110,11 +69,9 @@ export function buildMobileSessionWorktreeInputs(
   publication: MobileSessionPublicationInputs,
   ambiguousTerminalTabIds: ReadonlySet<string>
 ): MobileSessionWorktreeInputs {
-  // Legacy layout/title maps are keyed only by tab id. Omit ambiguous ids until
-  // hydration repairs ownership instead of publishing one worktree's metadata for another.
+  // Legacy tab-ID maps cannot distinguish twins; omit ambiguous entries until hydration repairs ownership.
   const sourceTerminalTabs = state.tabsByWorktree[worktreeId] ?? EMPTY_WORKTREE_TERMINAL_TABS
-  // Preserve the source reference when there is nothing to filter; the mobile
-  // snapshot cache uses this identity to avoid rebuilding on title ticks.
+  // Keep unfiltered source identity so title ticks reuse mobile snapshot cache.
   const terminalTabs = sourceTerminalTabs.some((tab) => ambiguousTerminalTabIds.has(tab.id))
     ? sourceTerminalTabs.filter((tab) => !ambiguousTerminalTabIds.has(tab.id))
     : sourceTerminalTabs
@@ -127,9 +84,10 @@ export function buildMobileSessionWorktreeInputs(
   )
   const browserWorkspaces =
     publication.browserTabsByWorktree[worktreeId] ?? EMPTY_WORKTREE_BROWSER_WORKSPACES
+  const browserWorkspaceIds = browserWorkspaces.map((workspace) => workspace.id)
   const pagesByBrowserWorkspaceId = narrowRecordByKeys(
     state.browserPagesByWorkspace,
-    browserWorkspaces.map((workspace) => workspace.id)
+    browserWorkspaceIds
   )
   const browserPageIds: string[] = []
   for (const pages of pagesByBrowserWorkspaceId.values()) {
@@ -144,10 +102,23 @@ export function buildMobileSessionWorktreeInputs(
   const activeEditorFileId =
     resolvedActiveFileId && openFilesById?.has(resolvedActiveFileId) ? resolvedActiveFileId : null
   const activeTabId = state.activeTabId
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
   return {
     worktreeId,
+    hostTabIds:
+      owner.kind === 'resolved'
+        ? hostSessionTabIdsByLocalTabForWorktree(
+            owner.environmentId ?? LOCAL_STRUCTURED_SESSION_OWNER,
+            worktreeId
+          )
+        : EMPTY_NARROWED_BY_KEY,
+    worktreeInstanceId: resolveWorktreeInstanceId(state, worktreeId),
     terminalTabs,
     browserWorkspaces,
+    browserRuntimeEnvironmentId:
+      browserWorkspaces.length > 0
+        ? runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+        : null,
     unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_WORKTREE_UNIFIED_TABS,
     groups: state.groupsByWorktree[worktreeId] ?? EMPTY_WORKTREE_TAB_GROUPS,
     tabBarOrder: state.tabBarOrderByWorktree[worktreeId],
@@ -156,15 +127,16 @@ export function buildMobileSessionWorktreeInputs(
     openFilesById,
     openFileIds,
     terminalLayoutByTabId,
-    paneTitlesByTabId: narrowRecordByKeys(state.runtimePaneTitlesByTabId, terminalTabIds),
+    paneTitlesByTabId: narrowRecordByKeys(
+      readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
+      terminalTabIds
+    ),
     launchDraftByPaneKey: buildMobileLaunchDraftsByPaneKey({
       terminalTabs,
       terminalLayoutByTabId,
       mountedSurfaceCaptureByTabId,
       launchDraftByTabId: narrowRecordByKeys(state.nativeChatLaunchDraftByTabId, terminalTabIds)
     }),
-    agentStatusByPaneKey:
-      publication.agentStatusByWorktreeId.get(worktreeId) ?? EMPTY_NARROWED_BY_KEY,
     editorDraftVersionByFileId: narrowMapByKeys(
       publication.editorDraftVersionByFileId,
       openFileIds
@@ -173,6 +145,11 @@ export function buildMobileSessionWorktreeInputs(
     certificateFailureByBrowserPageId: narrowRecordByKeys(
       state.browserCertificateFailuresByPageId,
       browserPageIds
+    ),
+    audibleBrowserPageIds: narrowRecordByKeys(state.browserAudiblePageIds, browserPageIds),
+    audioMutedBrowserWorkspaceIds: narrowRecordByKeys(
+      state.browserAudioMutedTabIds,
+      browserWorkspaceIds
     ),
     activeEditorFileId,
     activeEditorTabType: activeEditorFileId

@@ -1,37 +1,80 @@
-import type { WorkerReportOutcome, WorkerReportSettlement } from '../../types'
+import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
+import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { AGENT_PROMPT_STALLED_ERROR } from '../../../agent-prompt-submission-verification'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
 import { getActiveDispatchForTask } from './task-dispatch-reconciliation'
+import {
+  findConflictingActiveAttempt,
+  settleTaskForAttemptResult,
+  settleRemoteAttemptResult
+} from './attempt-task-settlement'
+import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import {
+  isWorkerStateIn,
+  reportCorrectsUnobservedPrompt,
+  SETTLEABLE_WORKER_STATES,
+  UNPROVEN_WORKER_STATES
+} from '../../workers/reports/worker-report-admission'
+
+type WorkerReportObservation = {
+  id: string
+  authorityId: string
+  homeReceivedAt: number
+}
+
+type WorkerReportSettlementParams = {
+  taskId: string
+  dispatchId: string
+  outcome: WorkerReportOutcome
+  result: string
+  observation?: WorkerReportObservation
+}
+
+const WORKER_REPORT_TRANSACTION_SAVEPOINT = 'worker_report_transaction'
+
+function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettlementParams): void {
+  if (!params.observation) {
+    return
+  }
+  const existing = db.db
+    .prepare('SELECT sequence FROM attempt_observation_facts WHERE id = ? AND dispatch_id = ?')
+    .get(params.observation.id, params.dispatchId)
+  const sequence =
+    (typeof existing?.sequence === 'number' ? existing.sequence : undefined) ??
+    ((
+      db.db
+        .prepare(
+          'SELECT MAX(sequence) AS sequence FROM attempt_observation_facts WHERE dispatch_id = ?'
+        )
+        .get(params.dispatchId) as { sequence: number | null }
+    ).sequence ?? -1) + 1
+  db.recordAttemptObservation({
+    id: params.observation.id,
+    dispatchId: params.dispatchId,
+    sequence,
+    authorityId: params.observation.authorityId,
+    authorityClock: 'home',
+    facet: 'worker_report',
+    payload: { status: 'accepted', outcome: params.outcome, reportId: params.observation.id },
+    sourceObservedAt: null,
+    executionReceivedAt: null,
+    homeReceivedAt: params.observation.homeReceivedAt
+  })
+}
 
 export function settleWorkerReport(
   this: OrchestrationDb,
-  params: {
-    taskId: string
-    dispatchId: string
-    outcome: WorkerReportOutcome
-    result: string
-  }
+  params: WorkerReportSettlementParams
 ): WorkerReportSettlement {
-  this.db.exec('BEGIN IMMEDIATE')
-  try {
-    const settlement = this.settleWorkerReportInTransaction(params)
-    this.db.exec('COMMIT')
-    return settlement
-  } catch (error) {
-    this.db.exec('ROLLBACK')
-    throw error
-  }
+  return runLifecycleWriteTransaction(this.db, WORKER_REPORT_TRANSACTION_SAVEPOINT, () =>
+    this.settleWorkerReportInTransaction(params)
+  )
 }
 
 export function settleWorkerReportInTransaction(
   this: OrchestrationDb,
-  params: {
-    taskId: string
-    dispatchId: string
-    outcome: WorkerReportOutcome
-    result: string
-  }
+  params: WorkerReportSettlementParams
 ): WorkerReportSettlement {
   const task = this.getTask(params.taskId)
   if (!task) {
@@ -55,43 +98,44 @@ export function settleWorkerReportInTransaction(
 
   const expectedDispatchStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
   const expectedTaskStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
-  // Why (#16095): worker-start records a stalled prompt as failed, but the preamble was written
-  // before verification ran — the worker may have been executing it the whole time. Its own report
-  // is first-hand evidence and must be able to correct that record instead of being thrown away.
-  // Checked before the duplicate short-circuit: a `failed` report lands on the very statuses that
-  // short-circuit reads as already settled, dropping the worker's real cause and result body.
-  const settledByUnobservedPrompt =
-    dispatch.status === 'failed' &&
-    dispatch.last_failure === AGENT_PROMPT_STALLED_ERROR &&
-    task.status === 'failed'
+  // Check before duplicate detection (#16095).
+  const settledByUnobservedPrompt = reportCorrectsUnobservedPrompt(dispatch, task)
+  const reportingWorker = this.getWorkerDispatch(params.dispatchId)
+  const settledDispatchStatus = dispatch.status === 'circuit_broken' ? 'failed' : dispatch.status
   if (
     !settledByUnobservedPrompt &&
-    dispatch.status === expectedDispatchStatus &&
+    settledDispatchStatus === expectedDispatchStatus &&
     task.status === expectedTaskStatus
   ) {
     return { action: 'settled', outcome: params.outcome, duplicate: true }
   }
-  const previous = settledByUnobservedPrompt
-    ? { status: 'failed', workerState: 'failed' }
-    : { status: 'dispatched', workerState: 'ready' }
-  if (dispatch.status !== previous.status || task.status !== previous.status) {
+  const unprovenWorker = isWorkerStateIn(UNPROVEN_WORKER_STATES, reportingWorker?.state)
+  const reconnectingWorker =
+    (dispatch.status === 'pending' || dispatch.status === 'dispatched') &&
+    task.status === 'blocked' &&
+    unprovenWorker
+  const reportingStart =
+    dispatch.status === 'pending' &&
+    task.status === 'dispatched' &&
+    reportingWorker?.state === 'starting'
+  const previousDispatchStatus = settledByUnobservedPrompt
+    ? dispatch.status
+    : reconnectingWorker || reportingStart
+      ? dispatch.status
+      : 'dispatched'
+  const previousTaskStatus = settledByUnobservedPrompt
+    ? 'failed'
+    : reconnectingWorker
+      ? 'blocked'
+      : 'dispatched'
+  if (dispatch.status !== previousDispatchStatus || task.status !== previousTaskStatus) {
     return {
       action: 'rejected',
       code: 'inactive_dispatch',
       reason: `inactive dispatch ${params.dispatchId}: it or task ${params.taskId} is already settled.`
     }
   }
-  const conflictingWorker = this.db
-    .prepare(
-      `SELECT active.id
-       FROM dispatch_contexts active
-       JOIN worker_dispatches worker ON worker.dispatch_id = active.id
-       WHERE active.task_id = ? AND active.id != ?
-         AND active.status IN ('pending', 'dispatched')
-         AND worker.state NOT IN ('failed', 'succeeded', 'stopped', 'abandoned')
-       ORDER BY active.rowid DESC LIMIT 1`
-    )
-    .get(params.taskId, params.dispatchId) as { id: string } | undefined
+  const conflictingWorker = findConflictingActiveAttempt(this, params.taskId, params.dispatchId)
   if (conflictingWorker) {
     return {
       action: 'rejected',
@@ -99,7 +143,6 @@ export function settleWorkerReportInTransaction(
       reason: `Task ${params.taskId} still has active supervised Dispatch ${conflictingWorker.id}; stop or settle it before completing ${params.dispatchId}.`
     }
   }
-  const reportingWorker = this.getWorkerDispatch(params.dispatchId)
   const latest = getActiveDispatchForTask(this, params.taskId)
   if (!reportingWorker && latest?.id !== params.dispatchId) {
     return {
@@ -110,35 +153,48 @@ export function settleWorkerReportInTransaction(
   }
   const siblingDispatchIds = this.db
     .prepare(
-      `SELECT id FROM dispatch_contexts
+      `SELECT id FROM dispatch_contexts INDEXED BY idx_dispatch_active_task
        WHERE task_id = ? AND id != ? AND status IN ('pending', 'dispatched')`
     )
-    .all(params.taskId, params.dispatchId) as { id: string }[]
+    .all(params.taskId, params.dispatchId)
+    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 
   this.db.exec('SAVEPOINT settle_worker_report')
-  const dispatchUpdate = this.db
-    .prepare(
-      `UPDATE dispatch_contexts
-       SET status = ?, completed_at = datetime('now'),
-           last_failure = CASE WHEN ? = 'failed' THEN ? ELSE last_failure END,
-           capability_revoked_at = COALESCE(capability_revoked_at, datetime('now'))
-       WHERE id = ? AND status = ?`
-    )
-    .run(
-      expectedDispatchStatus,
-      expectedDispatchStatus,
-      params.result,
-      params.dispatchId,
-      previous.status
-    )
-  const taskUpdate = this.db
-    .prepare(
-      `UPDATE tasks
-       SET status = ?, result = ?, completed_at = datetime('now')
-       WHERE id = ? AND status = ?`
-    )
-    .run(expectedTaskStatus, params.result, params.taskId, previous.status)
-  if (dispatchUpdate.changes !== 1 || taskUpdate.changes !== 1) {
+  if (settledByUnobservedPrompt) {
+    // A paired coordinator gets the correction once, after all its writes; see peer_run_corrections.
+    this.db
+      .prepare('INSERT INTO peer_run_corrections (dispatch_id) VALUES (?)')
+      .run(params.dispatchId)
+  }
+  const now = new Date().toISOString()
+  const dispatchTransition = transitionLifecycleWithDb(this.db, {
+    entity: 'dispatch',
+    id: params.dispatchId,
+    from: settledByUnobservedPrompt
+      ? dispatch.status
+      : reconnectingWorker || reportingStart
+        ? ['pending', 'dispatched']
+        : 'dispatched',
+    to:
+      params.outcome === 'succeeded' || !settledByUnobservedPrompt
+        ? expectedDispatchStatus
+        : dispatch.status,
+    projection: {
+      completed_at: now,
+      last_failure: params.outcome === 'failed' ? params.result : dispatch.last_failure,
+      capability_revoked_at: dispatch.capability_revoked_at ?? now
+    },
+    ...(settledByUnobservedPrompt ? { correction: 'unobserved_prompt_report' as const } : {})
+  })
+  const taskSettled =
+    dispatchTransition.changed &&
+    settleTaskForAttemptResult(this, {
+      taskId: params.taskId,
+      outcome: params.outcome,
+      result: params.result,
+      from: previousTaskStatus
+    })
+  if (!taskSettled) {
     this.db.exec('ROLLBACK TO settle_worker_report')
     this.db.exec('RELEASE settle_worker_report')
     return {
@@ -147,17 +203,41 @@ export function settleWorkerReportInTransaction(
       reason: `Dispatch ${params.dispatchId} changed while its worker report was settling.`
     }
   }
-  this.db
-    .prepare(
-      `UPDATE worker_dispatches
-       SET state = ?, stage = 'settled', updated_at = datetime('now')
-       WHERE dispatch_id = ? AND state = ?`
-    )
-    .run(
-      params.outcome === 'succeeded' ? 'succeeded' : 'failed',
-      params.dispatchId,
-      previous.workerState
-    )
+  if (settledByUnobservedPrompt) {
+    transitionLifecycleWithDb(this.db, {
+      entity: 'worker',
+      id: params.dispatchId,
+      from: 'failed',
+      to: params.outcome === 'succeeded' ? 'succeeded' : 'failed',
+      projection: { stage: 'settled', updated_at: new Date().toISOString() },
+      correction: 'unobserved_prompt_report'
+    })
+    this.db.prepare('DELETE FROM peer_run_corrections WHERE dispatch_id = ?').run(params.dispatchId)
+  } else if ((unprovenWorker || reportingStart) && params.outcome === 'succeeded') {
+    transitionLifecycleWithDb(this.db, {
+      entity: 'worker',
+      id: params.dispatchId,
+      from: reportingStart ? 'starting' : UNPROVEN_WORKER_STATES,
+      to: 'ready',
+      projection: { last_error: null }
+    })
+    transitionLifecycleWithDb(this.db, {
+      entity: 'worker',
+      id: params.dispatchId,
+      from: 'ready',
+      to: 'succeeded',
+      projection: { stage: 'settled', updated_at: new Date().toISOString() }
+    })
+  } else if (reportingWorker) {
+    transitionLifecycleWithDb(this.db, {
+      entity: 'worker',
+      id: params.dispatchId,
+      // Success reconnects through ready above; only failure settles directly here.
+      from: params.outcome === 'succeeded' ? 'ready' : [...SETTLEABLE_WORKER_STATES, 'starting'],
+      to: params.outcome === 'succeeded' ? 'succeeded' : 'failed',
+      projection: { stage: 'settled', updated_at: new Date().toISOString() }
+    })
+  }
   settleActiveDispatchesForTask(
     this,
     params.taskId,
@@ -166,11 +246,13 @@ export function settleWorkerReportInTransaction(
   )
   this.closeQuestionsForDispatch(params.dispatchId)
   for (const sibling of siblingDispatchIds) {
-    this.closeQuestionsForDispatch(sibling.id)
+    this.closeQuestionsForDispatch(sibling)
   }
-  if (params.outcome === 'succeeded') {
-    this.promoteReadyTasks(params.taskId)
+  if (reportingWorker && this.workerAutoReleaseEnabled?.() !== false) {
+    this.armWorkerTerminalAutoReleaseStatement(params.dispatchId)
   }
+  recordAcceptedReportFact(this, params)
+  markUnreadFollowUpMail(this, params.dispatchId)
   this.db.exec('RELEASE settle_worker_report')
   return { action: 'settled', outcome: params.outcome, duplicate: false }
 }
@@ -178,11 +260,13 @@ export function settleWorkerReportInTransaction(
 export type WorkerReportSettlementMethods = {
   settleWorkerReport: typeof settleWorkerReport
   settleWorkerReportInTransaction: typeof settleWorkerReportInTransaction
+  settleRemoteAttemptResult: typeof settleRemoteAttemptResult
 }
 
 export function attachWorkerReportSettlement(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     settleWorkerReport,
-    settleWorkerReportInTransaction
+    settleWorkerReportInTransaction,
+    settleRemoteAttemptResult
   })
 }

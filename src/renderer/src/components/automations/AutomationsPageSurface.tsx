@@ -1,60 +1,66 @@
-import React, { useMemo } from 'react'
-import { translate } from '@/i18n/i18n'
-import { AutomationDeleteDialog, ExternalAutomationDeleteDialog } from './AutomationDeleteDialogs'
-import { AutomationEditorDialog } from './AutomationEditorDialog'
-import { AutomationOwnerConflictNotice } from './AutomationOwnerConflictNotice'
-import { AutomationsDetailPane } from './AutomationsDetailPane'
-import { AutomationsListPanel } from './AutomationsListPanel'
+import { useBots } from '@/lib/bot-catalog'
+import { automationTargetLabel } from './authoring/automation-bot-target-label'
+import React, { useMemo, useRef } from 'react'
+import { RailPage } from '@/components/rail-page/RailPage'
+import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { useAppStore } from '@/store/index'
+import { resolveAutomationRunTarget } from './runs/automation-run-open-target'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { LazyAutomationsPageEditorDialog } from './LazyAutomationsPageEditorDialog'
+import { AutomationsDetailPane } from './details/AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
-import { getAutomationAuthorityTarget } from './automation-host-client'
-import type { AutomationListRow } from './automation-list-row-identity'
-import type { AutomationHostRecoveryAction } from './automation-host-status-descriptors'
+import { isAutomationsFirstLoadPending } from './automations-first-load'
+import {
+  automationProjectName,
+  type AutomationListRow
+} from './listing/automation-list-row-identity'
+import { AutomationOwnerConflictNotice } from './hosts/AutomationOwnerConflictNotice'
 import type { AutomationsPageController } from './use-automations-page-controller'
+import { AutomationRunsDashboardSurface } from './runs/AutomationRunsDashboardSurface'
+import { AutomationRunDetailsPage } from './runs/AutomationRunDetailsPage'
+import { AutomationRunNotFound } from './runs/AutomationRunNotFound'
+import { AutomationsPageDeleteDialogs } from './AutomationsPageDeleteDialogs'
+import { AutomationsPageListPanel } from './AutomationsPageListPanel'
+import { AutomationsPageBreadcrumb, type AutomationsCrumb } from './AutomationsPageBreadcrumb'
+import { AutomationsPageFrame, AutomationsPageNoticeContext } from './AutomationsPageFrame'
+import {
+  AUTOMATIONS_FLUSH_BAND_CLASS,
+  useAutomationsListChrome
+} from './use-automations-list-chrome'
+import { useAutomationsPageRouting } from './use-automations-page-routing'
+import { formatAutomationRunLabel } from './runs/automation-run-identity-label'
+import { automationRowHostLabel } from './listing/automation-list-host'
 
-/** Renders the page from controller state; host/query side effects stay in hooks. */
 export function AutomationsPageSurface({
   controller
 }: {
   controller: AutomationsPageController
 }): React.JSX.Element {
+  const bots = useBots()
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const mainRef = useRef<HTMLElement>(null)
   const {
     store,
     local,
     list,
     destination,
-    destinationForm,
+    runsDashboard,
     setup,
     runPage,
-    sourceAvailability,
     presentation,
     pageRefresh,
-    draftEffects,
     editorActions,
-    saveAutomation,
+    migrateAction,
     managementActions,
     runActions,
     externalActions,
-    openRunWorkspace
+    openRunWorkspace,
+    navigation
   } = controller
+  const { repoMap, setPendingAutomationRunNavigation } = store
   const {
-    projectHostSetups,
-    repoMap,
-    worktreeMap,
-    settings,
-    sshConnectionStates,
-    runtimeStatusByEnvironmentId,
-    repoForRow,
-    worktreeForRow
-  } = store
-  const {
-    createOpen,
-    editingAutomationId,
-    isSaving,
-    editingExternalTarget,
-    createTarget,
-    automationYamlHooksByRepoKey,
-    draft,
-    setCreateOpen,
     deleteTarget,
     dontAskDeleteAgain,
     deleteConfirmButtonRef,
@@ -63,16 +69,9 @@ export function AutomationsPageSurface({
     externalDeleteTarget,
     externalDeleteConfirmButtonRef,
     setExternalDeleteTarget,
-    listSearchQuery,
-    setListSearchQuery,
-    listFilter,
-    setListFilter,
     relativeNow,
     externalActionKey,
     activePaneTab,
-    setActivePaneTab,
-    selectedExternalRunPage,
-    setSelectedExternalRunPage,
     setSelectedAutomationRunPageId,
     setSelectedAutomationRuns,
     setRunHistoryReloadToken,
@@ -80,180 +79,244 @@ export function AutomationsPageSurface({
     setIsDetailOpen,
     ownerAction,
     setOwnerAction,
-    editorNotice,
-    setEditorNotice,
-    editorNoticeHost,
-    setEditorNoticeHost,
-    isLoading
+    isLoading,
+    pageView,
+    setPageView,
+    runNotFound
   } = local
-  const {
-    hostCatalog,
-    hasListItems,
-    hasFilteredListItems,
-    isListSearchQueryTooLarge,
-    filteredRows,
-    filteredExternalAutomationEntries,
-    selected,
-    selectedRow,
-    selectedExternal,
-    searchCounts
-  } = list
-
-  const selectedRunWorktreeMap = useMemo(() => {
-    if (!selectedRow) {
-      return worktreeMap
-    }
-    const repo = repoForRow(selectedRow)
-    return new Map(
-      setup.selectedRuns.flatMap((run) => {
-        const worktree = worktreeForRow(selectedRow, repo, run.workspaceId)
-        return worktree ? [[worktree.id, worktree] as const] : []
-      })
-    )
-  }, [repoForRow, selectedRow, setup.selectedRuns, worktreeForRow, worktreeMap])
-
+  const { hostCatalog, hasListItems, selected, selectedRow, selectedExternal } = list
+  const selectedAutomationRunPage = setup.selectedAutomationRunPage
+  const selectedRunWorktreeMap = new Map(
+    setup.selectedRuns.flatMap((run) => {
+      const worktree = list.runTargetFor(run).worktree
+      return worktree ? [[run.id, worktree] as const] : []
+    })
+  )
   const runSelectedRowAction = (action: (row: AutomationListRow) => void): void => {
     if (selectedRow) {
       action(selectedRow)
     }
   }
-  const recoverOwnerAction = (
-    action: AutomationHostRecoveryAction,
-    host = ownerAction?.host ?? null
-  ): void => {
-    setOwnerAction(null)
-    hostCatalog.recover(action, host)
-    if (action === 'retry') {
-      void pageRefresh.refresh()
-    }
+  const { isRunNowPending } = useAutomationsPageRouting(controller, mainRef)
+  const ownerNotice = useMemo(
+    () =>
+      ownerAction?.notice ? (
+        <AutomationOwnerConflictNotice
+          notice={ownerAction.notice}
+          className="mt-3"
+          onRecover={(action) => {
+            setOwnerAction(null)
+            hostCatalog.recover(action, ownerAction.host)
+            if (action === 'retry') {
+              void pageRefresh.refresh()
+            }
+          }}
+          onDismiss={() => setOwnerAction(null)}
+        />
+      ) : null,
+    [hostCatalog, ownerAction, pageRefresh, setOwnerAction]
+  )
+
+  const rootCrumb: AutomationsCrumb = {
+    key: 'root',
+    label: t('auto.components.automations.AutomationsPage.77c2778945', 'Automations'),
+    onSelect: navigation.showList
   }
-  const onListFilterChange = (next: typeof listFilter): void => {
-    setListFilter(next)
-    if ((next.hostStableKeys?.length ?? 0) > 0 && hostCatalog.resolution.effective.kind !== 'all') {
-      // Host narrowing now lives in the Filters menu; clear the old single-host scope.
-      hostCatalog.selectHost({ kind: 'all' })
+  const automationCrumb = (current: boolean): AutomationsCrumb | null =>
+    selected
+      ? {
+          key: 'automation',
+          label: selected.name,
+          onSelect: current ? undefined : () => navigation.showSelectedAutomation()
+        }
+      : null
+  const crumbs = (...items: (AutomationsCrumb | null)[]): React.ReactNode => (
+    <AutomationsPageBreadcrumb
+      items={items.filter((item): item is AutomationsCrumb => item !== null)}
+    />
+  )
+  const { label, count, tabs } = useAutomationsListChrome(controller)
+  const header = (actions?: React.ReactNode): React.ReactNode => (
+    <RailPageHeader
+      title={label}
+      count={count}
+      actions={actions}
+      className={AUTOMATIONS_FLUSH_BAND_CLASS}
+    />
+  )
+  const selectedHostLabel = selectedRow
+    ? automationRowHostLabel(selectedRow, store.repoForRow(selectedRow), presentation.hostLabelById)
+    : ''
+  const selectedRecoveryHost = destination.rowRecoveryHost(selectedRow?.key ?? null)
+  const canSignIn =
+    selectedRecoveryHost !== null &&
+    (selectedRecoveryHost.stableRef.selector.kind === 'ssh' ||
+      selectedRecoveryHost.stableRef.authority.kind === 'runtime')
+
+  const pendingNavigation = store.pendingAutomationRunNavigation
+  const renderPage = (): React.ReactNode => {
+    // Why: Back/Forward to an automation resolves through pending navigation; until it lands,
+    // the page being left (a run, the Runs list, another automation) must not stay interactive.
+    if (
+      pendingNavigation &&
+      !pendingNavigation.runId &&
+      (pageView !== 'automations' || isDetailOpen)
+    ) {
+      return (
+        <AutomationsPageSkeleton
+          header={header()}
+          tabs={tabs('automations')}
+          notice={ownerNotice}
+        />
+      )
     }
-  }
-
-  return (
-    <main className="relative flex h-full min-h-0 flex-col bg-background pt-5 text-foreground md:pt-6">
-      <header
-        className="flex shrink-0 items-center px-3 pb-3 md:px-5"
-        style={{ paddingRight: 'max(0.75rem, var(--window-controls-width, 0px))' }}
-      >
-        <h1 className="truncate text-base font-semibold leading-8">
-          {translate('auto.components.automations.AutomationsPage.77c2778945', 'Automations')}
-        </h1>
-      </header>
-
-      <AutomationOwnerConflictNotice
-        notice={ownerAction?.notice ?? null}
-        className="mx-4 mb-2"
-        onRecover={(action) => recoverOwnerAction(action)}
-        onDismiss={() => setOwnerAction(null)}
-      />
-
-      <AutomationEditorDialog
-        open={createOpen}
-        isEditing={editingAutomationId !== null}
-        isSaving={isSaving}
-        canSave={presentation.canSaveDraft}
-        isEditingExternal={editingExternalTarget !== null}
-        createTarget={createTarget}
-        createDestination={destination.createDestination.control}
-        editDestination={
-          destinationForm.isOrcaForm ? destinationForm.editDestinationControl : undefined
-        }
-        notice={editorNotice}
-        onNoticeRecover={(action) => {
-          const host = editorNoticeHost ?? destination.editorRecoveryHost
-          setEditorNotice(null)
-          setEditorNoticeHost(null)
-          hostCatalog.recover(action, host)
-          if (action === 'retry') {
-            void pageRefresh.refresh()
+    if (pageView === 'runs') {
+      return (
+        <>
+          {header(
+            <RailPageRefreshButton
+              label={t(
+                'auto.components.automations.AutomationRunsDashboard.refresh',
+                'Refresh runs'
+              )}
+              busy={runsDashboard.loading}
+              onRefresh={() => setRunHistoryReloadToken((token) => token + 1)}
+            />
+          )}
+          <AutomationRunsDashboardSurface
+            tabs={tabs('runs')}
+            notice={ownerNotice}
+            rows={list.visibleRows}
+            entries={runsDashboard.entries}
+            failures={runsDashboard.failures}
+            loading={runsDashboard.loading}
+            hasMore={runsDashboard.hasMore}
+            onLoadMore={runsDashboard.loadMore}
+            now={relativeNow}
+            worktreeForRun={(entry) =>
+              resolveAutomationRunTarget(
+                useAppStore.getState(),
+                entry.run,
+                destination.automationAuthorityForRow(entry.row)
+              ).worktree
+            }
+            setPageView={setPageView}
+            selectAutomationRow={list.selectAutomationRow}
+            setPendingAutomationRunNavigation={setPendingAutomationRunNavigation}
+            setIsDetailOpen={setIsDetailOpen}
+          />
+        </>
+      )
+    }
+    if (pageView === 'run' && runNotFound) {
+      const automationName = runNotFound.kind === 'run' ? (selected?.name ?? null) : null
+      return (
+        <AutomationRunNotFound
+          nav={crumbs(rootCrumb, runNotFound.kind === 'run' ? automationCrumb(false) : null, {
+            key: 'not-found',
+            label:
+              runNotFound.kind === 'run'
+                ? t('auto.components.automations.runNotFound.crumbRun', 'Run not found')
+                : t(
+                    'auto.components.automations.runNotFound.crumbAutomation',
+                    'Automation not found'
+                  )
+          })}
+          notFound={runNotFound}
+          automationName={automationName}
+          onShowAutomations={navigation.showList}
+          onShowAutomation={() => navigation.showSelectedAutomation()}
+        />
+      )
+    }
+    if (pageView === 'run' && store.pendingAutomationRunNavigation?.runId) {
+      return (
+        <AutomationsPageFrame nav={crumbs(rootCrumb)}>
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"
+          >
+            <LoadingSpinner className="size-4" />
+            {t('auto.components.automations.AutomationRunsDashboard.loading', 'Loading runs…')}
+          </div>
+        </AutomationsPageFrame>
+      )
+    }
+    if (pageView === 'run' && selectedAutomationRunPage) {
+      return (
+        <AutomationRunDetailsPage
+          back={controller.back}
+          nav={crumbs(rootCrumb, automationCrumb(false), {
+            key: 'run',
+            label: formatAutomationRunLabel(selectedAutomationRunPage, t, intlLocale)
+          })}
+          automation={selected}
+          run={selectedAutomationRunPage}
+          runs={setup.selectedRuns}
+          history={local.selectedAutomationRuns}
+          relativeNow={relativeNow}
+          hostLabel={selectedHostLabel}
+          workspaceName={runPage.selectedAutomationRunPageWorkspaceName}
+          workspaceActionLabel={runPage.selectedAutomationRunPageWorkspaceActionLabel}
+          linkTarget={runPage.selectedAutomationRunPageLinkTarget}
+          canRerun={runPage.canRerunSelectedAutomationRunPage}
+          isRerunPending={runPage.isSelectedAutomationRunPageRerunPending}
+          onRerun={() =>
+            runSelectedRowAction((row) =>
+              runActions.rerunAutomationRun(row, selectedAutomationRunPage)
+            )
           }
-        }}
-        onNoticeDismiss={() => {
-          setEditorNotice(null)
-          setEditorNoticeHost(null)
-        }}
-        repos={destinationForm.dialogRepos}
-        projectHostSetups={projectHostSetups}
-        automationYamlHooksByRepoKey={automationYamlHooksByRepoKey}
-        getAutomationHooksCacheKey={setup.getAutomationHooksCacheKey}
-        repoMap={repoMap}
-        worktrees={destinationForm.dialogWorktrees}
-        settings={settings}
-        draft={draft}
-        onProjectChange={editorActions.handleProjectChange}
-        getRepoHostLabel={presentation.getAutomationRepoHostLabel}
-        allowAddProject={
-          !destinationForm.isOrcaForm ||
-          (editingAutomationId !== null
-            ? destinationForm.editHostResolution.status === 'ready'
-              ? getAutomationAuthorityTarget(destinationForm.editHostResolution.authority).kind ===
-                'local'
-              : destinationForm.automationDialogTarget.kind === 'local'
-            : destinationForm.automationDialogTarget.kind === 'local')
-        }
-        onCreateTargetChange={draftEffects.handleCreateTargetChange}
-        onOpenChange={(open) => {
-          setCreateOpen(open)
-          if (!open) {
-            setEditorNotice(null)
-            setEditorNoticeHost(null)
+          onOpenWorkspace={() => openRunWorkspace(selectedAutomationRunPage)}
+          onSignIn={
+            canSignIn ? () => hostCatalog.recover('reconnect', selectedRecoveryHost) : undefined
           }
-        }}
-        onDraftChange={editorActions.handleDraftChange}
-        onSetupDecisionTouched={setup.markSetupDecisionTouched}
-        onApplyTemplate={draftEffects.applyTemplateToDraft}
-        onSave={() => void saveAutomation()}
-      />
-
-      <AutomationDeleteDialog
-        deleteTarget={deleteTarget?.automation ?? null}
-        dontAskDeleteAgain={dontAskDeleteAgain}
-        confirmButtonRef={deleteConfirmButtonRef}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTarget(null)
-            setDontAskDeleteAgain(false)
+          onReviewSetup={(content) =>
+            runSelectedRowAction((row) => managementActions.reviewSkippedSetup(row, content))
           }
-        }}
-        onDontAskAgainToggle={() => setDontAskDeleteAgain((previous) => !previous)}
-        onCancel={() => {
-          setDeleteTarget(null)
-          setDontAskDeleteAgain(false)
-        }}
-        onConfirm={() => void managementActions.confirmDeleteAutomation()}
-      />
-
-      <ExternalAutomationDeleteDialog
-        externalDeleteTarget={externalDeleteTarget}
-        confirmButtonRef={externalDeleteConfirmButtonRef}
-        onOpenChange={(open) => {
-          if (!open) {
-            setExternalDeleteTarget(null)
-          }
-        }}
-        onCancel={() => setExternalDeleteTarget(null)}
-        onConfirm={() => void externalActions.confirmDeleteExternalAutomation()}
-      />
-
-      {isLoading && !hasListItems ? (
-        <AutomationsPageSkeleton />
-      ) : isDetailOpen && (selected || selectedExternal) ? (
+          onSelectRun={(run) => setSelectedAutomationRunPageId(run.id)}
+        />
+      )
+    }
+    const loadingList = isAutomationsFirstLoadPending({
+      isLoading,
+      hasListItems,
+      hasCompletedInitialLoad: local.hasCompletedInitialLoad
+    })
+    if (
+      pageView === 'run' ||
+      (isDetailOpen &&
+        local.selectedExternalKey !== null &&
+        list.scopedExternal.loading &&
+        !selectedExternal)
+    ) {
+      return (
+        <AutomationsPageSkeleton
+          header={header()}
+          tabs={tabs('automations')}
+          notice={ownerNotice}
+        />
+      )
+    }
+    if (!loadingList && isDetailOpen && (selected || selectedExternal)) {
+      const nav = selectedExternal
+        ? crumbs(rootCrumb, { key: 'external', label: selectedExternal.job.name })
+        : activePaneTab === 'runs'
+          ? crumbs(rootCrumb, automationCrumb(false), {
+              key: 'runs',
+              label: t('auto.components.automations.AutomationsPage.0e110a3469', 'Runs')
+            })
+          : crumbs(rootCrumb, automationCrumb(true))
+      return (
         <AutomationsDetailPane
+          back={controller.back}
+          nav={nav}
           selected={selected}
           selectedExternal={selectedExternal}
-          selectedExternalRunPage={selectedExternalRunPage}
-          selectedAutomationRunPage={setup.selectedAutomationRunPage}
           selectedRuns={setup.selectedRuns}
           selectedRunsNotice={setup.selectedRunsNotice}
-          selectedHostEntry={destination.rowRecoveryHost(selectedRow?.key ?? null)}
+          selectedHostEntry={selectedRecoveryHost}
           recoverSelectedRuns={(action) => {
-            hostCatalog.recover(action, destination.rowRecoveryHost(selectedRow?.key ?? null))
+            hostCatalog.recover(action, selectedRecoveryHost)
             setSelectedAutomationRuns((current) => ({ ...current, notice: null }))
             setRunHistoryReloadToken((token) => token + 1)
           }}
@@ -261,117 +324,81 @@ export function AutomationsPageSurface({
           relativeNow={relativeNow}
           externalActionKey={externalActionKey}
           selectedRepoDisplayName={
-            presentation.selectedRepo?.displayName ??
-            translate('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
+            selected?.bot
+              ? automationTargetLabel(selected, presentation.selectedRepo, bots)
+              : ((selected &&
+                  automationProjectName(
+                    selected,
+                    presentation.selectedRepo,
+                    repoMap,
+                    !!selectedRecoveryHost?.servedBy
+                  )) ??
+                t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
           }
           selectedRepoDefaultBaseRef={presentation.selectedRepo?.worktreeBaseRef ?? null}
           selectedWorkspaceName={
             selected?.workspaceMode === 'new_per_run'
-              ? translate(
+              ? t(
                   'auto.components.automations.AutomationsPage.cd8397cc32',
                   'New workspace each run'
                 )
               : (presentation.selectedWorktree?.displayName ??
-                translate(
+                t(
                   'auto.components.automations.AutomationsPage.missingWorkspace',
                   'Missing workspace'
                 ))
           }
           hostLabelById={presentation.hostLabelById}
           selectedRunNowAvailability={presentation.selectedRunNowAvailability}
-          selectedAutomationRunPageWorkspaceDisplay={
-            runPage.selectedAutomationRunPageWorkspaceDisplay
-          }
-          selectedAutomationRunPageViewState={runPage.selectedAutomationRunPageViewState}
-          canRerunSelectedAutomationRunPage={runPage.canRerunSelectedAutomationRunPage}
-          isSelectedAutomationRunPageRerunPending={runPage.isSelectedAutomationRunPageRerunPending}
+          isRunNowPending={isRunNowPending}
           worktreeMap={selectedRunWorktreeMap}
-          fetchExternalAutomationRuns={externalActions.fetchExternalAutomationRuns}
-          onActivePaneTabChange={setActivePaneTab}
-          onClearExternalRunPage={() => setSelectedExternalRunPage(null)}
-          onClearAutomationRunPage={() => setSelectedAutomationRunPageId(null)}
           requestExternalAction={externalActions.requestExternalAction}
-          openExternalRunPage={externalActions.openExternalRunPage}
-          openEditExternalDialog={editorActions.openEditExternalDialog}
           runNow={() => runSelectedRowAction(runActions.runNow)}
           openEditDialog={() => runSelectedRowAction(editorActions.openEditDialog)}
+          migrateAutomation={() => runSelectedRowAction(migrateAction.migrateAutomation)}
+          isMigrating={!!selectedRow && migrateAction.migratingRowKey === selectedRow.key}
           toggleAutomation={() => runSelectedRowAction(managementActions.toggleAutomation)}
           requestDeleteAutomation={() =>
             runSelectedRowAction(managementActions.requestDeleteAutomation)
           }
-          rerunAutomationRun={(_automation, run) =>
-            runSelectedRowAction((row) => runActions.rerunAutomationRun(row, run))
-          }
-          openRunWorkspace={openRunWorkspace}
-          openAutomationRunPage={externalActions.openAutomationRunPage}
-          onBackToList={() => {
-            setIsDetailOpen(false)
-            setSelectedAutomationRunPageId(null)
-            setSelectedExternalRunPage(null)
-            setActivePaneTab('overview')
-          }}
+          openAutomationRunPage={navigation.openSelectedAutomationRun}
+          showAllRuns={() => navigation.showSelectedAutomation('runs')}
         />
-      ) : (
-        <AutomationsListPanel
-          hasListItems={hasListItems}
-          hasFilteredListItems={hasFilteredListItems}
-          listSearchQuery={listSearchQuery}
-          isListSearchQueryTooLarge={isListSearchQueryTooLarge}
-          onListSearchQueryChange={setListSearchQuery}
-          listFilter={listFilter}
-          onListFilterChange={onListFilterChange}
-          searchCounts={{
-            ...searchCounts,
-            hostRowCount: list.visibleRows.length + list.externalAutomationEntries.length
-          }}
-          hostCatalog={hostCatalog}
-          externalManagersUncheckedNotice={list.externalManagersUncheckedNotice}
-          onSelectHost={hostCatalog.selectHost}
-          onRecoverHost={(action, entry) => {
-            hostCatalog.recover(action, entry)
-            if (action === 'retry') {
-              void pageRefresh.refresh()
-            }
-          }}
-          filteredRows={filteredRows}
-          filteredExternalAutomationEntries={filteredExternalAutomationEntries}
-          selectedRowKey={selectedRow?.key ?? null}
-          selectedExternalKey={local.selectedExternalKey}
-          selectedExternal={selectedExternal}
-          relativeNow={relativeNow}
-          repoMap={repoMap}
-          worktreeMap={worktreeMap}
-          repoForRow={repoForRow}
-          worktreeForRow={worktreeForRow}
-          projectHostSetups={projectHostSetups}
-          sshConnectionStates={sshConnectionStates}
-          runtimeStatusByEnvironmentId={runtimeStatusByEnvironmentId}
-          hostTargetFor={destination.automationHostTargetFor}
-          automationSourceHostAvailabilityByRowKey={
-            sourceAvailability.automationSourceHostAvailabilityByRowKey
-          }
-          hostLabelById={presentation.hostLabelById}
-          isActionEnabled={destination.isAutomationRowActionEnabled}
-          externalActionKey={externalActionKey}
-          selectAutomationRow={list.selectAutomationRow}
-          selectExternalKey={local.selectExternalKey}
-          setActivePaneTab={setActivePaneTab}
-          runNow={(row) => void runActions.runNow(row)}
-          openEditDialog={(row) => void editorActions.openEditDialog(row)}
-          toggleAutomation={(row) => void managementActions.toggleAutomation(row)}
-          requestDeleteAutomation={managementActions.requestDeleteAutomation}
-          requestExternalAction={externalActions.requestExternalAction}
-          openEditExternalDialog={editorActions.openEditExternalDialog}
-          openCreateDialog={editorActions.openCreateDialog}
-          canCreateAutomation={destination.canCreateAutomation}
-          onOpenDetail={() => setIsDetailOpen(true)}
-          onRefresh={() => {
-            hostCatalog.refreshHosts()
-            void pageRefresh.refresh()
-          }}
-          isRefreshing={isLoading}
-        />
-      )}
+      )
+    }
+    return (
+      <AutomationsPageListPanel
+        loadingList={loadingList}
+        title={label}
+        count={count}
+        tabs={tabs('automations')}
+        notice={ownerNotice}
+        controller={controller}
+        onOpenDetail={() => setIsDetailOpen(true)}
+      />
+    )
+  }
+
+  return (
+    <main ref={mainRef} className="relative flex h-full min-h-0 flex-col text-foreground">
+      <LazyAutomationsPageEditorDialog controller={controller} />
+      <AutomationsPageDeleteDialogs
+        deleteTarget={deleteTarget?.automation ?? null}
+        dontAskDeleteAgain={dontAskDeleteAgain}
+        deleteConfirmButtonRef={deleteConfirmButtonRef}
+        setDeleteTarget={setDeleteTarget}
+        setDontAskDeleteAgain={setDontAskDeleteAgain}
+        confirmDeleteAutomation={() => void managementActions.confirmDeleteAutomation()}
+        externalDeleteTarget={externalDeleteTarget}
+        externalDeleteConfirmButtonRef={externalDeleteConfirmButtonRef}
+        setExternalDeleteTarget={setExternalDeleteTarget}
+        confirmDeleteExternalAutomation={() =>
+          void externalActions.confirmDeleteExternalAutomation()
+        }
+      />
+      <AutomationsPageNoticeContext.Provider value={ownerNotice}>
+        <RailPage>{renderPage()}</RailPage>
+      </AutomationsPageNoticeContext.Provider>
     </main>
   )
 }

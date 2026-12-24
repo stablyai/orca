@@ -1,18 +1,24 @@
-import { isWindowsAbsolutePathLike } from '../../../shared/cross-platform-path'
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import { getRepoKind } from '../../../shared/repo-kind'
-import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import { isWslUncPath } from '../../../shared/wsl-paths'
-import { isFinalAutomationRunStatus } from '../../../shared/automations-types'
-import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-identity-metadata'
+import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import {
-  addPersistedSessionWorktreeOwners,
-  createWorktreeOwnerCandidateCollector
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { getRepoKind } from '../../../shared/repository/repo-kind'
+import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
+import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
+import {
+  addMatchingPersistedSessionWorktreeOwners,
+  createWorktreeOwnerCandidateCollector,
+  type WorktreeOwnerCandidateCollector
 } from '../restoring-sessions/session-worktree-ownership'
 import {
   indexMetadataAliasesForWorktreeIds,
+  isLocallyRemovableWorktreeMetadataRow,
   removeRevalidatedLocalWorktreeMetadata,
   type LocalWorktreeMetadataPruneExpectation,
   type NativeLocalWorktreeMetadataScanExpectation
@@ -29,8 +35,20 @@ function collectPersistedWorkspaceOwners(
   candidateIds: ReadonlySet<string>,
   platform: NodeJS.Platform
 ): Set<string> {
-  const collector = createWorktreeOwnerCandidateCollector(candidateIds, platform)
-  addPersistedSessionWorktreeOwners(state, collector)
+  const owners = addMatchingPersistedSessionWorktreeOwners(state, candidateIds, platform)
+  if (owners.size === candidateIds.size) {
+    return owners
+  }
+  const collector = createWorktreeOwnerCandidateCollector(candidateIds, platform, owners)
+  addNonSessionWorkspaceOwners(state, collector)
+  return collector.owners
+}
+
+/** Owners outside saved session layout: a live lease, automation or phone selection still uses the workspace. */
+export function addNonSessionWorkspaceOwners(
+  state: PersistedState,
+  collector: WorktreeOwnerCandidateCollector
+): void {
   const add = collector.addOwner
   add(state.ui.lastActiveWorktreeId)
   for (const selections of Object.values(state.mobileClientTabSelectionsByDeviceId ?? {})) {
@@ -39,6 +57,10 @@ function collectPersistedWorkspaceOwners(
     }
   }
   for (const lease of state.sshRemotePtyLeases) {
+    // Unreattachable routing tombstones own no workspace; counting them pinned metadata forever (#17775).
+    if (!sshRemotePtyLeaseAllowsReattach(lease)) {
+      continue
+    }
     add(lease.worktreeId)
   }
   for (const entry of state.migrationUnsupportedPtyEntries) {
@@ -54,10 +76,9 @@ function collectPersistedWorkspaceOwners(
       add(run.workspaceId)
     }
   }
-  return collector.owners
 }
 
-function repoStillMatches(
+export function repoStillMatches(
   state: PersistedState,
   expected: NativeLocalWorktreeMetadataScanExpectation['repo']
 ): boolean {
@@ -77,7 +98,7 @@ function repoStillMatches(
   )
 }
 
-function routingStillMatches(
+export function routingStillMatches(
   state: PersistedState,
   expected: NativeLocalWorktreeMetadataScanExpectation
 ): boolean {
@@ -91,7 +112,7 @@ function routingStillMatches(
   )
 }
 
-function isValidCandidateId(
+export function isValidCandidateId(
   repoId: string,
   worktreeId: string,
   platform: NodeJS.Platform
@@ -100,11 +121,35 @@ function isValidCandidateId(
   return Boolean(
     parsed?.repoId === repoId &&
     parsed.worktreePath.length > 0 &&
-    !isWslUncPath(parsed.worktreePath) &&
+    !isWslBackedPath(parsed.worktreePath) &&
     (platform === 'win32'
       ? isWindowsAbsolutePathLike(parsed.worktreePath)
       : parsed.worktreePath.startsWith('/')) &&
     !worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
+  )
+}
+
+/** Prefilter before stat; authoritative deletion rechecks everything, so this cannot widen removal. */
+export function selectProbeableLocalWorktreeMetadataCandidates(
+  state: PersistedState,
+  scan: NativeLocalWorktreeMetadataScanExpectation,
+  platform = process.platform
+): readonly LocalWorktreeMetadataPruneExpectation[] {
+  const candidateIds = new Set(scan.metadata.map(({ worktreeId }) => worktreeId))
+  if (candidateIds.size === 0) {
+    return scan.metadata
+  }
+  const sessionOwners = collectPersistedWorkspaceOwners(state, candidateIds, platform)
+  const aliasesByWorktreeId = indexMetadataAliasesForWorktreeIds(state, candidateIds)
+  return scan.metadata.filter(
+    ({ worktreeId }) =>
+      isValidCandidateId(scan.repo.id, worktreeId, platform) &&
+      !sessionOwners.has(worktreeId) &&
+      isLocallyRemovableWorktreeMetadataRow(
+        state,
+        worktreeId,
+        aliasesByWorktreeId.get(worktreeId) ?? []
+      )
   )
 }
 
@@ -143,10 +188,11 @@ export function pruneSessionlessMissingLocalWorktreeMetadataForRepo(
     }
     delete state.worktreeLineageById[worktreeId]
     delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(worktreeId)]
+    delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(worktreeId)]
     removedIds.push(worktreeId)
   }
   if (removedIds.length > 0) {
-    // Why: a global sweep could delete unrelated unaliased rows from another repo or host.
+    // Limit identity cleanup to removed rows or unrelated repo/host metadata could disappear.
     pruneUnreferencedWorktreeIdentityMeta(state, removedIdentityKeys)
   }
   return removedIds

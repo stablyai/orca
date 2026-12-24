@@ -5,12 +5,14 @@ import {
   useVirtualizedScrollAnchor,
   VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT,
   type VirtualizedScrollAnchor
-} from '@/hooks/useVirtualizedScrollAnchor'
-import { getVirtualizedScrollAnchorForOffset } from '@/hooks/virtualized-scroll-anchor-recording'
-import type { ProgrammaticScrollMarks } from '@/hooks/programmatic-scroll-marks'
-import { setWithLRU } from '@/lib/scroll-cache'
-import type { DiffSection } from '../../diff-section-types'
-import { combinedDiffScrollAnchorCache } from '../remember-view/combined-diff-view-memory'
+} from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import { getVirtualizedScrollAnchorForOffset } from '@/lib/list-interaction/virtualized-scrolling/virtualized-scroll-anchor-recording'
+import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import {
+  rememberCombinedDiffView,
+  type CombinedDiffViewLease
+} from '../remember-view/combined-diff-view-cache'
 
 export type CombinedDiffScrollAnchors = {
   persistScrollAnchor: (refreshDomAnchor?: boolean) => void
@@ -29,11 +31,13 @@ export function useCombinedDiffScrollAnchors({
   scrollAnchorRef,
   scrollContainerRef,
   scrollOffsetRef,
+  sectionIndexByKey,
   sections,
   sectionsRef,
   sideBySide,
+  structureRevision,
   totalSize,
-  viewStateKey,
+  memoryLeaseRef,
   virtualizer
 }: {
   clampRestoreCount: number
@@ -44,11 +48,13 @@ export function useCombinedDiffScrollAnchors({
   scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   scrollOffsetRef: React.RefObject<number>
+  sectionIndexByKey: ReadonlyMap<string, number>
   sections: DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
   sideBySide: boolean
+  structureRevision: number
   totalSize: number
-  viewStateKey: string
+  memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
 }): CombinedDiffScrollAnchors {
   const getCombinedDiffSectionKey = useCallback((section: DiffSection): string => section.key, [])
@@ -116,13 +122,10 @@ export function useCombinedDiffScrollAnchors({
     return true
   }, [latestDomScrollAnchorRef, scrollAnchorRef, scrollContainerRef])
   const writeScrollAnchor = useCallback((): void => {
-    const anchor = scrollAnchorRef.current
-    if (anchor) {
-      setWithLRU(combinedDiffScrollAnchorCache, viewStateKey, anchor)
-    } else {
-      combinedDiffScrollAnchorCache.delete(viewStateKey)
-    }
-  }, [scrollAnchorRef, viewStateKey])
+    rememberCombinedDiffView(memoryLeaseRef.current, {
+      scrollAnchor: scrollAnchorRef.current ?? undefined
+    })
+  }, [memoryLeaseRef, scrollAnchorRef])
   const persistScrollAnchor = useCallback(
     (refreshDomAnchor = true): void => {
       if (refreshDomAnchor) {
@@ -133,18 +136,12 @@ export function useCombinedDiffScrollAnchors({
     [recordDomScrollAnchor, writeScrollAnchor]
   )
 
-  // Why: restore only on structural changes — restoring on measurement churn overwrote scrollTop during active wheel input.
+  // Restore on structural changes only; measurement churn must not overwrite active wheel scrolling.
   const combinedDiffRestoreSignal = useMemo(
     () =>
-      // Why: a single-section reload drops that row's measured height, so it shifts rows
-      // below it — still a structural change even though `generation` no longer moves.
-      `${generation}|${sideBySide ? 'sbs' : 'inline'}|${clampRestoreCount}|${sections
-        .map(
-          (section) =>
-            `${section.key}:${section.collapsed ? 'c' : 'e'}:${section.contentGeneration ?? 0}`
-        )
-        .join(',')}`,
-    [clampRestoreCount, generation, sections, sideBySide]
+      // Reload generations invalidate row heights; structureRevision captures those and collapse/key changes without full key joins.
+      `${generation}|${sideBySide ? 'sbs' : 'inline'}|${clampRestoreCount}|${structureRevision}`,
+    [clampRestoreCount, generation, sideBySide, structureRevision]
   )
 
   useVirtualizedScrollAnchor({
@@ -157,6 +154,7 @@ export function useCombinedDiffScrollAnchors({
     recordAnchorOnCleanup: false,
     recordAnchorOnScroll: false,
     restoreSignal: combinedDiffRestoreSignal,
+    rowIndexByKey: sectionIndexByKey,
     rows: sections,
     scrollElementRef: scrollContainerRef,
     shouldSkipRestore: hasDirectScrollInput,
@@ -170,7 +168,7 @@ export function useCombinedDiffScrollAnchors({
       scrollAnchorRef.current = null
       latestDomScrollAnchorRef.current = null
       virtualizer.scrollToIndex(index, { align: 'start' })
-      // Why: this jump is programmatic (no scroll event records an anchor); snapshot the destination once layout settles.
+      // Programmatic jumps emit no anchor-recording scroll; snapshot the destination after layout settles.
       window.requestAnimationFrame(() => {
         scrollContainerRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
       })

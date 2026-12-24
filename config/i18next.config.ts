@@ -16,10 +16,10 @@ export default defineConfig({
     ],
     output,
     defaultNS: false,
+    // searchKeywords() tuples are read by verify-localization-extraction.mjs instead.
     functions: ['t', '*.t', 'translate', 'translateMain'],
     useTranslationNames: ['useTranslation'],
     sort: true,
-    disablePlurals: true,
     removeUnusedKeys: true
   }
 })

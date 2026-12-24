@@ -1,41 +1,59 @@
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
-import type { Repo } from '../../../../shared/repo-types'
-import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
-import { isFolderRepo } from '../../../../shared/repo-kind'
-import { listRepoWorktrees } from '../../../repo-worktrees'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { withRepositoryGitCause } from '../../../git/repository-git-cause'
+import { listRepoWorktreesForDetectedScan } from '../../../workspaces/catalog/repo-worktrees'
 import {
   getRegisteredWorktreeRootsRevision,
   registerWorktreeRootsForRepo
-} from '../../registered-worktree-roots-cache'
+} from '../removal/registered-worktree-roots-cache'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import {
   bumpLocalWorktreeScanGeneration,
   getLocalWorktreeScanGeneration,
-  isLocalWorktreeScanGenerationCurrent,
-  resetLocalWorktreeScanGenerationsForTests
-} from '../../../local-worktree-scan-generation'
-import { pruneLineageForMissingRepoWorktrees } from '../../../worktree-lineage-pruning'
+  isLocalWorktreeScanGenerationCurrent
+} from '../../../workspaces/catalog/local-worktree-scan-generation'
+import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
+import { requireLocalWorktreeMetadataPrune } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from './authoritative-local-worktree-metadata-pruning'
+import {
+  assertWslUncPathRunning,
+  wslDistroForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  invalidateWorktreeCatalogForRepo,
+  isCurrentWorktreeCatalogObservation,
+  peekWorktreeCatalog,
+  readWorktreeCatalog
+} from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import {
+  adaptiveWorktreeScanTtlMs,
+  MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS,
+  resolveWorktreeScanRuntime
+} from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import { createLocalAdminFingerprintVerifier } from '../../../runtime/workspaces/catalog/repo-worktree-admin-fingerprint'
+import type { WorktreeCatalogRead } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
+import {
+  claimWorktreeCatalogHygiene,
+  needsWorktreeCatalogHygieneClaim,
+  worktreeCatalogHygienePlan
+} from './worktree-catalog-observation-hygiene'
 
-// Why: absorb renderer polling bursts while bounding external worktree-change lag to one short refresh window.
+// The sidebar accepts an observation this long after its scan finished; fresher demand refreshes the shared owner.
 export const DETECTED_WORKTREE_SCAN_CACHE_TTL_MS = 5_000
-
-export type DetectedWorktreeScanCacheEntry = {
-  expiresAt: number
-  worktrees: GitWorktreeInfo[]
-}
-
-export type DetectedWorktreeScan = {
-  invalidated: boolean
-  promise: Promise<GitWorktreeInfo[]>
-  sideEffectToken: DetectedWorktreeSideEffectToken
-  metadataPrune?: DetectedWorktreeMetadataPrune
-}
 
 export type DetectedWorktreeSideEffectToken = Readonly<{
   generation: number
   authorizedRootsRevision: number
+  wslDistro?: string
+  /** Owner authority for the observation, rechecked after every await before destructive work. */
+  authorityCurrent?: () => boolean
 }>
 
 export type DetectedWorktreeMetadataPrune = Readonly<{
@@ -45,51 +63,21 @@ export type DetectedWorktreeMetadataPrune = Readonly<{
 export type DetectedWorktreeScanResult = {
   gitWorktrees: GitWorktreeInfo[]
   fresh: boolean
+  /** Mutation overtook this scan; publishing its missing rows as authoritative would falsely delete new worktrees. */
+  superseded: boolean
+  generation: number
   sideEffectToken?: DetectedWorktreeSideEffectToken
+  /** Owns the next store-hygiene pass; absent preserves eager behavior for non-local scans. */
+  hygieneDue?: boolean
   metadataPrune?: DetectedWorktreeMetadataPrune
+  /** Owner authority for these rows, independent of who owns side effects; absent for non-owner listings. */
+  authorityCurrent?: () => boolean
 }
-
-export const detectedWorktreeScanCache = new Map<string, DetectedWorktreeScanCacheEntry>()
-export const detectedWorktreeScanInFlight = new Map<string, DetectedWorktreeScan>()
 
 export function invalidateDetectedWorktreeScanCache(repoId: string): void {
   bumpLocalWorktreeScanGeneration(repoId)
-  const keyPrefix = `${repoId}\0`
-  for (const key of new Set([
-    ...detectedWorktreeScanCache.keys(),
-    ...detectedWorktreeScanInFlight.keys()
-  ])) {
-    if (!key.startsWith(keyPrefix)) {
-      continue
-    }
-    detectedWorktreeScanCache.delete(key)
-    const inFlight = detectedWorktreeScanInFlight.get(key)
-    if (inFlight) {
-      // Why: the detached scan keeps this token so later scans settle without making an older result fresh again.
-      inFlight.invalidated = true
-      detectedWorktreeScanInFlight.delete(key)
-    }
-  }
-}
-
-export function __resetDetectedWorktreeScanCacheForTests(): void {
-  // Why: pending scans across a test reset must not repopulate the cache and leak state into the next test.
-  for (const scan of detectedWorktreeScanInFlight.values()) {
-    scan.invalidated = true
-  }
-  detectedWorktreeScanCache.clear()
-  detectedWorktreeScanInFlight.clear()
-  resetLocalWorktreeScanGenerationsForTests()
-}
-
-export function __getDetectedWorktreeScanCacheStatsForTests(): {
-  cacheSize: number
-  inFlightSize: number
-} {
-  return {
-    cacheSize: detectedWorktreeScanCache.size,
-    inFlightSize: detectedWorktreeScanInFlight.size
-  }
+  requireLocalWorktreeMetadataPrune(repoId)
+  invalidateWorktreeCatalogForRepo(repoId)
 }
 
 export async function listDetectedGitWorktrees(
@@ -97,70 +85,124 @@ export async function listDetectedGitWorktrees(
   repo: Repo
 ): Promise<DetectedWorktreeScanResult> {
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  if (repo.connectionId || isFolderRepo(repo)) {
+  if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID || isFolderRepo(repo)) {
+    const generation = getLocalWorktreeScanGeneration(repo.id)
     return {
-      gitWorktrees: await listRepoWorktrees(repo, localWorktreeGitOptions),
-      fresh: true
+      gitWorktrees: await listRepoWorktreesForDetectedScan(repo, localWorktreeGitOptions),
+      fresh: true,
+      superseded: false,
+      generation
     }
   }
-
-  const cacheKey = getDetectedWorktreeScanCacheKey(repo.id, localWorktreeGitOptions)
-  const cached = detectedWorktreeScanCache.get(cacheKey)
-  if (cached && cached.expiresAt > Date.now()) {
-    return { gitWorktrees: cached.worktrees, fresh: false }
+  // Git options, runtime key and hygiene all come from one admitted route snapshot.
+  const runtimeKey = resolveWorktreeScanRuntime(store, repo).runtimeKey
+  // A stopped distro fails as unavailable (rows are retained) instead of booting it (E9); host scans keep their ticks.
+  if (wslDistroForPath(repo.path, localWorktreeGitOptions.wslDistro)) {
+    await assertWslUncPathRunning(repo.path, localWorktreeGitOptions.wslDistro)
+    if (
+      resolveWorktreeScanRuntime(store, repo).runtimeKey !== runtimeKey ||
+      getLocalProjectWorktreeGitOptions(store, repo).wslDistro !== localWorktreeGitOptions.wslDistro
+    ) {
+      // The route changed during admission; the bounded overtaken rescan admits the new one.
+      return {
+        gitWorktrees: [],
+        fresh: false,
+        superseded: true,
+        generation: getLocalWorktreeScanGeneration(repo.id)
+      }
+    }
   }
-
-  const inFlight = detectedWorktreeScanInFlight.get(cacheKey)
-  if (inFlight) {
-    return { gitWorktrees: await inFlight.promise, fresh: false }
+  const { observation, superseded } = await readDesktopWorktreeCatalog(
+    store,
+    repo,
+    runtimeKey,
+    localWorktreeGitOptions,
+    true
+  )
+  if (!observation) {
+    return {
+      gitWorktrees: [],
+      fresh: false,
+      superseded: true,
+      generation: getLocalWorktreeScanGeneration(repo.id)
+    }
   }
-
-  // Why: capture before invoking Git because listing can mutate synchronously before its first await.
-  // WSL listings can use UNC paths while legacy metadata keeps Linux paths; v1 cannot prove
-  // those aliases equivalent, so only native-host scans carry destructive expectations.
-  const generation = getLocalWorktreeScanGeneration(repo.id)
-  const authorizedRootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
-  const metadataPruneExpectation = localWorktreeGitOptions.wslDistro
-    ? undefined
-    : store.captureNativeLocalWorktreeMetadataScanExpectation(repo)
-  const scan: DetectedWorktreeScan = {
-    invalidated: false,
-    promise: listRepoWorktrees(repo, localWorktreeGitOptions),
-    sideEffectToken: { generation, authorizedRootsRevision },
-    ...(metadataPruneExpectation
+  if (observation.outcome.kind === 'failed') {
+    // A failed scan must reject: an authoritative empty list would prune live worktrees.
+    throw observation.outcome.error
+  }
+  const gitWorktrees = observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
+  const generationCurrent = isLocalWorktreeScanGenerationCurrent(repo.id, observation.generation)
+  // Side effects belong to the first reader of a still-current observation, whoever started its scan.
+  const claim =
+    !superseded && generationCurrent && isCurrentWorktreeCatalogObservation(observation)
+      ? claimWorktreeCatalogHygiene(observation)
+      : null
+  const authorityCurrent = (): boolean => isCurrentWorktreeCatalogObservation(observation)
+  return {
+    gitWorktrees,
+    authorityCurrent,
+    fresh: claim !== null,
+    superseded: superseded || !generationCurrent,
+    generation: observation.generation,
+    ...(claim
       ? {
-          metadataPrune: {
-            expectation: metadataPruneExpectation
-          }
+          sideEffectToken: {
+            generation: claim.generation,
+            authorizedRootsRevision: claim.authorizedRootsRevision,
+            ...localWorktreeGitOptions,
+            authorityCurrent
+          },
+          hygieneDue: claim.hygieneDue,
+          ...(claim.expectation ? { metadataPrune: { expectation: claim.expectation } } : {})
         }
       : {})
   }
-  detectedWorktreeScanInFlight.set(cacheKey, scan)
-  try {
-    const gitWorktrees = await scan.promise
-    const routingUnchanged =
-      getDetectedWorktreeScanCacheKey(repo.id, getLocalProjectWorktreeGitOptions(store, repo)) ===
-      cacheKey
-    // Why: a create/remove notification can invalidate mid-scan; don't let that stale scan repopulate the cache afterward.
-    const generationCurrent = isLocalWorktreeScanGenerationCurrent(repo.id, generation)
-    if (!scan.invalidated && routingUnchanged && generationCurrent) {
-      detectedWorktreeScanCache.set(cacheKey, {
-        worktrees: gitWorktrees,
-        expiresAt: Date.now() + DETECTED_WORKTREE_SCAN_CACHE_TTL_MS
-      })
+}
+
+/** The sidebar's owner read; listings that never prune pass `claimsHygiene: false` and share its flights and TTL. */
+export function readDesktopWorktreeCatalog(
+  store: Store,
+  repo: Repo,
+  runtimeKey: string,
+  gitOptions: { wslDistro?: string },
+  claimsHygiene: boolean,
+  verifyNow = false
+): Promise<WorktreeCatalogRead> {
+  const known = peekWorktreeCatalog(repo, runtimeKey)
+  // WSL execution cannot be described by local admin reads; elsewhere unchanged repos skip `git worktree list`.
+  const verifier = gitOptions.wslDistro
+    ? undefined
+    : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
+  // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
+  const maxAgeMs = adaptiveWorktreeScanTtlMs(
+    DETECTED_WORKTREE_SCAN_CACHE_TTL_MS,
+    known?.observation,
+    MAX_ADAPTIVE_DESKTOP_SCAN_TTL_MS
+  )
+  return readWorktreeCatalog(
+    repo,
+    runtimeKey,
+    {
+      kind: 'desktop',
+      maxAgeMs,
+      verifyNow,
+      ...(verifier ? { verifier } : {}),
+      ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
+    },
+    {
+      scan: async () => {
+        const worktrees = await withRepositoryGitCause(
+          repo.path,
+          gitOptions,
+          { family: 'catalog', reason: 'desktop-catalog', cache: 'refresh' },
+          () => listRepoWorktreesForDetectedScan(repo, gitOptions, verifyNow)
+        )
+        return worktrees.length > 0 ? { kind: 'rows', worktrees } : { kind: 'true-empty' }
+      },
+      ...worktreeCatalogHygienePlan(store, repo, gitOptions, claimsHygiene)
     }
-    const fresh = !scan.invalidated && routingUnchanged && generationCurrent
-    return {
-      gitWorktrees,
-      fresh,
-      ...(fresh ? { sideEffectToken: scan.sideEffectToken } : {}),
-      ...(fresh && scan.metadataPrune ? { metadataPrune: scan.metadataPrune } : {})
-    }
-  } finally {
-    if (detectedWorktreeScanInFlight.get(cacheKey) === scan) {
-      detectedWorktreeScanInFlight.delete(cacheKey)
-    }
-  }
+  )
 }
 
 export async function applyFreshDetectedWorktreeScanSideEffects(
@@ -172,12 +214,15 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
     isCurrent?: () => boolean
     sideEffectToken?: DetectedWorktreeSideEffectToken
     signal?: AbortSignal
+    /** Non-local callers have no hygiene cadence and keep eager behavior. */
+    hygieneDue?: boolean
   } = {}
 ): Promise<boolean> {
-  const { isCurrent = () => true, sideEffectToken, signal } = options
+  const { isCurrent = () => true, sideEffectToken, signal, hygieneDue = true } = options
   const generationCurrent = () =>
     sideEffectToken === undefined ||
-    isLocalWorktreeScanGenerationCurrent(repo.id, sideEffectToken.generation)
+    (isLocalWorktreeScanGenerationCurrent(repo.id, sideEffectToken.generation) &&
+      (sideEffectToken.authorityCurrent?.() ?? true))
   if (!generationCurrent() || !isCurrent()) {
     return false
   }
@@ -192,7 +237,8 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
       gitWorktrees,
       scan: metadataPrune.expectation,
       scanGeneration: sideEffectToken.generation,
-      isCallerCurrent: isCurrent,
+      // The helper rechecks after its path probes, right before deleting.
+      isCallerCurrent: () => isCurrent() && (sideEffectToken.authorityCurrent?.() ?? true),
       signal
     })
     if (!pruneResult.scanGenerationCurrent || !generationCurrent() || !isCurrent()) {
@@ -210,34 +256,36 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
   ) {
     return false
   }
-  rememberLocalWorktreeRoots(store, repo, gitWorktrees)
-  pruneLineageForMissingRepoWorktrees(
-    store,
-    repo,
-    gitWorktrees,
-    preservedMetadataCandidateIds ? { preservedMetadataCandidateIds } : undefined
-  )
+  // Owner observations registered their roots when published; folder and non-local listings register here.
+  if (!sideEffectToken) {
+    rememberLocalWorktreeRoots(store, repo, gitWorktrees)
+  }
+  // Lineage depends on metadata retention decisions; both pruning passes must share the hygiene cadence.
+  if (hygieneDue) {
+    pruneLineageForMissingRepoWorktrees(
+      store,
+      repo,
+      gitWorktrees,
+      preservedMetadataCandidateIds ? { preservedMetadataCandidateIds } : undefined
+    )
+  }
   return true
-}
-
-export function getDetectedWorktreeScanCacheKey(
-  repoId: string,
-  localWorktreeGitOptions: { wslDistro?: string } = {}
-): string {
-  return `${repoId}\0${localWorktreeGitOptions.wslDistro ?? 'host'}`
 }
 
 export function rememberLocalWorktreeRoots(
   store: Store,
   repo: Repo,
-  gitWorktrees: GitWorktreeInfo[]
+  gitWorktrees: GitWorktreeInfo[],
+  listing: { wslDistro?: string } = {}
 ): void {
-  if (repo.connectionId) {
+  if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
     return
   }
-  // Why: reuse the `git worktree list` result so later git/file IPC validation skips a second scan that can trigger macOS folder-permission prompts.
-  registerWorktreeRootsForRepo(store, repo.id, [
-    repo.path,
-    ...gitWorktrees.map((worktree) => worktree.path)
-  ])
+  // Reuse listing roots for authorization to avoid another Git scan and macOS folder-permission prompts.
+  registerWorktreeRootsForRepo(
+    store,
+    repo,
+    [repo.path, ...gitWorktrees.map((worktree) => worktree.path)],
+    listing
+  )
 }

@@ -1,38 +1,51 @@
-import { ipcMain } from 'electron'
+import {
+  getRepoDialableSshTargetId,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   ListKnownWorktreesForExecutionHostArgs,
   HostQualifiedKnownWorktreeResult,
   ForgetRemovedWorktreesForExecutionHostArgs,
   ForgetRemovedWorktreesForExecutionHostResult
-} from '../../../../shared/detected-worktree-provider-contract'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+} from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
-import { isFolderRepo } from '../../../../shared/repo-kind'
-import { projectResolvedWorktreeLineage } from '../../../../shared/resolved-worktree-lineage'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspace-cleanup-scan-snapshot'
-import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspace-space-analysis-snapshot'
-import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
+import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
+import { findExactRepoOwner } from './worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
-  buildFolderDetectedWorktrees
+  listFolderRepoWorktrees
 } from './folder-workspace-catalog'
-import { isFolderWorkspaceIdForRepo } from '../folder-workspace-model'
+import { listKnownLocalWorktrees } from './known-local-worktree-listing'
 import {
   createSshWorktreeMetaIndexForRepo,
   listDisconnectedSshWorktrees
 } from './ssh-worktree-fallback'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  hostWorktreeTarget,
+  type HostWorktreeTarget
+} from '../../../../shared/worktree/host-qualified-identity'
 
-export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
+export function registerHostCatalogHandlers(
+  context: Pick<WorktreeIpcContext, 'store'>,
+  ipc: IpcHandleRegistrar
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle('worktrees:listKnownLocal', (_event, args: { repoIds: string[] }) =>
+    listKnownLocalWorktrees(store, args.repoIds)
+  )
+
+  ipc.handle(
     'worktrees:listKnownForExecutionHost',
     (_event, args: ListKnownWorktreesForExecutionHostArgs): HostQualifiedKnownWorktreeResult => {
-      // Why: a malformed invoke must fail closed as `rejected`, not throw out of the handler. `ssh:` is inert —
-      // it owns no repo, so every guard below still rejects it.
+      // Malformed requests return rejected; the inert ssh: fallback resolves no owner.
       const requestedRepoId = args?.repoId ?? ''
       const requestedExecutionHostId = args?.executionHostId ?? 'ssh:'
       const rejected = (): HostQualifiedKnownWorktreeResult => ({
@@ -44,10 +57,9 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
       if (parsedHost?.kind !== 'ssh') {
         return rejected()
       }
-      // Why: findExactRepoOwner repeats this same all-candidates-owned check, and getRepos() re-hydrates the
-      // whole catalog, so a separate pass here is pure cost.
+      // Exact-owner lookup already checks every candidate; avoid rehydrating the catalog twice.
       const repo = findExactRepoOwner(store, requestedRepoId, requestedExecutionHostId)
-      if (!repo || repo.connectionId !== parsedHost.targetId) {
+      if (!repo || getRepoDialableSshTargetId(repo) !== parsedHost.targetId) {
         return rejected()
       }
       const complete = (worktrees: DetectedWorktree[]): HostQualifiedKnownWorktreeResult => ({
@@ -61,37 +73,25 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
           worktrees
         }
       })
-      // Why: folder workspace ids carry an instance suffix the git-worktree synthesizer would read as a directory; build them the way every other listing does.
+      // Folder instance suffixes require the folder builder rather than Git path synthesis.
       if (isFolderRepo(repo)) {
-        const folderWorkspaceIds = Object.keys(store.getAllWorktreeMeta()).filter((worktreeId) =>
-          isFolderWorkspaceIdForRepo(repo, worktreeId)
-        )
-        return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
-          ? rejected()
-          : complete(
-              // Why: match the authoritative folder listing; without lineage these rows render flat and then
-              // reshuffle once the real scan lands.
-              projectResolvedWorktreeLineage(
-                buildFolderDetectedWorktrees(store, repo),
-                store.getAllWorktreeLineage?.() ?? {}
-              )
-            )
+        const worktrees = listFolderRepoWorktrees(store, repo)
+        return worktrees ? complete(worktrees) : rejected()
       }
-      const metaIndex = createSshWorktreeMetaIndexForRepo(
-        readAllWorktreeMetaForHost(store, requestedExecutionHostId),
-        repo.id
-      )
+      const hostMeta = readAllWorktreeMetaForHost(store, requestedExecutionHostId, repo.id)
+      const metaIndex = createSshWorktreeMetaIndexForRepo(hostMeta, repo.id)
       return complete(
         buildDisconnectedDetectedWorktrees(
           store,
           repo,
-          listDisconnectedSshWorktrees(store, repo, metaIndex)
+          listDisconnectedSshWorktrees(store, repo, metaIndex),
+          { hostMeta }
         )
       )
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:forgetRemovedForExecutionHost',
     (
       _event,
@@ -103,33 +103,45 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
       const requestedExecutionHostId = args?.executionHostId ?? 'ssh:'
       const worktreeIds = Array.isArray(args?.worktreeIds) ? args.worktreeIds : []
       const parsedHost = parseExecutionHostId(requestedExecutionHostId)
-      if (parsedHost?.kind !== 'ssh' || worktreeIds.length === 0) {
+      // SSH/runtime rows bypass local stale GC; authoritative host scans must retire them.
+      if (
+        (parsedHost?.kind !== 'ssh' && parsedHost?.kind !== 'runtime') ||
+        worktreeIds.length === 0
+      ) {
         return nothingForgotten
       }
+      // Exact-owner lookup rejects contradictory runtime/connection ownership before destructive work.
       const repo = findExactRepoOwner(store, args?.repoId ?? '', requestedExecutionHostId)
-      if (!repo || repo.connectionId !== parsedHost.targetId) {
+      if (!repo || (parsedHost.kind === 'ssh' && repo.connectionId !== parsedHost.targetId)) {
         return nothingForgotten
       }
-      // Why: a folder workspace's meta IS the workspace record, not a checkout row — gcStaleWorktreeMeta skips
-      // those keys for the same reason, and no remote scan can retire one.
+      // Folder metadata is the workspace itself; a remote filesystem scan cannot prove it removed.
       if (isFolderRepo(repo)) {
         return nothingForgotten
       }
       const allMeta = readAllWorktreeMetaForHost(store, requestedExecutionHostId)
       const forgottenWorktreeIds: string[] = []
+      const targetsToRemove: HostWorktreeTarget[] = []
       for (const worktreeId of worktreeIds) {
         const meta = typeof worktreeId === 'string' ? allMeta[worktreeId] : undefined
         if (!meta || getRepoIdFromWorktreeId(worktreeId) !== repo.id) {
           continue
         }
-        // An unhosted meta belongs to this repo's only owner; a foreign hostId needs that host's own scan.
+        // Legacy unhosted rows belong to the sole owner; foreign rows require their own host's scan.
         if (meta.hostId && meta.hostId !== requestedExecutionHostId) {
           continue
         }
-        store.removeWorktreeMeta(worktreeId, requestedExecutionHostId)
+        targetsToRemove.push(
+          hostWorktreeTarget({ id: worktreeId, hostId: requestedExecutionHostId })
+        )
         forgottenWorktreeIds.push(worktreeId)
       }
-      if (forgottenWorktreeIds.length > 0) {
+      if (targetsToRemove.length > 0) {
+        store.removeWorktreeMetaBatch(targetsToRemove)
+        for (const worktreeId of forgottenWorktreeIds) {
+          // Off-host rows bypass local GC, so this removal must also retire persisted agent status.
+          agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, parsedHost.id)
+        }
         const snapshotDirectory = store.getProfileStorageDirectory()
         const targets = forgottenWorktreeIds.map((worktreeId) => ({
           worktreeId,

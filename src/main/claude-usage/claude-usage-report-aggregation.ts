@@ -1,3 +1,4 @@
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageBreakdownRow,
@@ -5,10 +6,40 @@ import type {
   ClaudeUsageRange,
   ClaudeUsageScope,
   ClaudeUsageSummary
-} from '../../shared/claude-usage-types'
-import type { ClaudeUsagePersistedState } from './types'
+} from '../../shared/agent-usage/analytics/claude-usage-types'
+import type { ClaudeUsageDailyAggregate, ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
+import {
+  addBillableTokens,
+  NO_TOKENS,
+  totalClaudeTokens,
+  type ClaudeBillableTokens
+} from './claude-billable-tokens'
 import { getFilteredDaily, getFilteredSessions } from './claude-usage-scope-filters'
+
+/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
+export function priceClaudeDailyRows(
+  rows: readonly ClaudeUsageDailyAggregate[],
+  visit?: (row: ClaudeUsageDailyAggregate) => void
+): {
+  estimatedCostUsd: number | null
+  hasUnpricedModels: boolean
+} {
+  let estimatedCostUsd = 0
+  let hasAnyBillableCost = false
+  let hasUnpricedModels = false
+  for (const row of rows) {
+    visit?.(row)
+    const cost = estimateCostUsd(row.model, row)
+    if (cost !== null) {
+      hasAnyBillableCost = true
+      estimatedCostUsd += cost
+    } else if (row.model !== null) {
+      hasUnpricedModels = true
+    }
+  }
+  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+}
 
 export function buildSummary(
   state: ClaudeUsagePersistedState,
@@ -26,10 +57,8 @@ export function buildSummary(
   let zeroCacheReadTurns = 0
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
 
-  for (const row of filteredDaily) {
+  const price = priceClaudeDailyRows(filteredDaily, (row) => {
     inputTokens += row.inputTokens
     outputTokens += row.outputTokens
     cacheReadTokens += row.cacheReadTokens
@@ -37,28 +66,13 @@ export function buildSummary(
     turns += row.turnCount
     zeroCacheReadTurns += row.zeroCacheReadTurnCount
     const modelKey = row.model ?? 'Unknown model'
-    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + row.inputTokens + row.outputTokens)
-    byProject.set(
-      row.projectLabel,
-      (byProject.get(row.projectLabel) ?? 0) + row.inputTokens + row.outputTokens
-    )
-    const cost = estimateCostUsd(
-      row.model,
-      row.inputTokens,
-      row.outputTokens,
-      row.cacheReadTokens,
-      row.cacheWriteTokens,
-      row.cacheWrite1hTokens
-    )
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    }
-  }
+    const rowTokens = totalClaudeTokens(row)
+    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + rowTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + rowTokens)
+  })
 
-  const topModel = [...byModel.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null
-  const topProject =
-    [...byProject.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null
+  const topModel = highestUsageKey(byModel)
+  const topProject = highestUsageProjectLabel(byProject, filteredDaily)
 
   return {
     scope,
@@ -72,12 +86,10 @@ export function buildSummary(
     cacheWriteTokens,
     cacheReuseRate:
       inputTokens + cacheReadTokens > 0 ? cacheReadTokens / (inputTokens + cacheReadTokens) : null,
-    estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null,
+    ...price,
     topModel,
     topProject,
-    // Why: the empty-state UX is scope/range specific. Using global persisted
-    // data here makes the Orca-only view render empty charts instead of the
-    // intended "no usage for this scope" message when only off-Orca logs exist.
+    // Scope the empty state to the selected filters, not all persisted usage.
     hasAnyClaudeData: filteredSessions.length > 0 || filteredDaily.length > 0
   }
 }
@@ -112,8 +124,8 @@ export function buildBreakdown(
   kind: ClaudeUsageBreakdownKind
 ): ClaudeUsageBreakdownRow[] {
   const rows = new Map<string, ClaudeUsageBreakdownRow>()
-  // Why: the 1h cache-write split only feeds pricing, so it stays off the renderer row type.
-  const cacheWrite1hTokensByKey = new Map<string, number>()
+  // Keep pricing-only token splits separate from renderer rows.
+  const billableByKey = new Map<string, ClaudeBillableTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   const filteredSessions = getFilteredSessions(state, scope, range)
 
@@ -136,10 +148,7 @@ export function buildBreakdown(
     existing.outputTokens += daily.outputTokens
     existing.cacheReadTokens += daily.cacheReadTokens
     existing.cacheWriteTokens += daily.cacheWriteTokens
-    cacheWrite1hTokensByKey.set(
-      key,
-      (cacheWrite1hTokensByKey.get(key) ?? 0) + daily.cacheWrite1hTokens
-    )
+    billableByKey.set(key, addBillableTokens(billableByKey.get(key) ?? NO_TOKENS, daily))
     rows.set(key, existing)
   }
 
@@ -170,20 +179,11 @@ export function buildBreakdown(
 
   for (const row of rows.values()) {
     if (kind === 'model') {
-      row.estimatedCostUsd = estimateCostUsd(
-        row.key,
-        row.inputTokens,
-        row.outputTokens,
-        row.cacheReadTokens,
-        row.cacheWriteTokens,
-        cacheWrite1hTokensByKey.get(row.key) ?? 0
-      )
+      row.estimatedCostUsd = estimateCostUsd(row.key, billableByKey.get(row.key) ?? NO_TOKENS)
     }
   }
 
-  return [...rows.values()].sort((left, right) => {
-    const leftTotal = left.inputTokens + left.outputTokens
-    const rightTotal = right.inputTokens + right.outputTokens
-    return rightTotal - leftTotal
-  })
+  return [...rows.values()].sort(
+    (left, right) => totalClaudeTokens(right) - totalClaudeTokens(left)
+  )
 }

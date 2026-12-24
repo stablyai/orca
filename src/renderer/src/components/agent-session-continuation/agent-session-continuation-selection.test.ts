@@ -1,31 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { chooseInitialContinuationAgent } from './agent-session-continuation-selection'
 
-describe('chooseInitialContinuationAgent', () => {
-  it('keeps the source Agent when it is available', () => {
-    expect(
-      chooseInitialContinuationAgent({
-        availableAgents: ['codex', 'claude'],
-        sourceAgent: 'claude',
-        defaultAgent: 'codex'
-      })
-    ).toBe('claude')
-  })
+it('preselects the configured default, then the source agent, then the first detected one', () => {
+  const choose = (args: Partial<Parameters<typeof chooseInitialContinuationAgent>[0]>) =>
+    chooseInitialContinuationAgent({
+      availableAgents: ['claude', 'codex', 'antigravity'],
+      automaticAgents: ['codex', 'antigravity'],
+      sourceAgent: 'claude',
+      defaultAgent: 'antigravity',
+      ...args
+    })
 
-  it('falls back to the saved default and then the first available Agent', () => {
-    expect(
-      chooseInitialContinuationAgent({
-        availableAgents: ['codex', 'claude'],
-        sourceAgent: 'gemini',
-        defaultAgent: 'claude'
-      })
-    ).toBe('claude')
-    expect(
-      chooseInitialContinuationAgent({
-        availableAgents: ['codex'],
-        sourceAgent: null,
-        defaultAgent: 'blank'
-      })
-    ).toBe('codex')
-  })
+  expect(choose({})).toBe('antigravity')
+  expect(choose({ defaultAgent: 'blank' })).toBe('claude')
+  expect(choose({ availableAgents: ['claude', 'codex'] })).toBe('claude')
+  expect(choose({ defaultAgent: null, sourceAgent: null })).toBe('codex')
 })
