@@ -159,3 +159,54 @@ export const replyEnded = defineFixture({
     await untilShown(frame, '[role=status] [aria-hidden=true]:has([data-item-activity-card])')
   }
 })
+
+const LONG_QUESTION =
+  'Should the garden guide open with the watering table, or with the planting calendar that most readers asked for during the last two weeks of spring feedback?'
+
+let showAsk: () => void = () => {}
+
+/** The reply that opened out of the waiting card asked a long question, since answered. */
+function AnsweredAsk({ prompt }: { prompt: string }): React.JSX.Element {
+  const [asked, setAsked] = useState(false)
+  useEffect(() => {
+    showAsk = () => setAsked(true)
+  }, [])
+  const ask: BotItemEvent = {
+    id: 'e4',
+    kind: 'commented',
+    actor: by,
+    data: { text: prompt, ask: { questions: [{ prompt, options: [{ label: 'The table' }] }] } },
+    at: minutes(7)
+  }
+  const picked: BotItemEvent = {
+    id: 'e5',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'The table', answers: ask.id },
+    at: minutes(8)
+  }
+  return (
+    <div className="bg-sidebar px-3.5 py-3">
+      <BotItemActivityList
+        bot={bot}
+        item={{ ...item, commentMail: { eventId: answer.id, sessionId: CHAT, read: true } }}
+        events={asked ? [question, answer, ask, picked] : [question, answer]}
+      />
+    </div>
+  )
+}
+
+const answeredAsk = (width: number, prompt: string) =>
+  defineFixture({
+    width,
+    setup: stubStatusFeed,
+    render: () => <AnsweredAsk prompt={prompt} />,
+    interact: async (frame) => {
+      await responding(frame)
+      showAsk()
+      await untilShown(frame, 'button[aria-expanded=false]')
+    }
+  })
+export const answeredAskNarrow = answeredAsk(340, LONG_QUESTION)
+export const answeredAskWide = answeredAsk(700, LONG_QUESTION)
+export const answeredAskLongWord = answeredAsk(340, 'watering_table_'.repeat(14))
