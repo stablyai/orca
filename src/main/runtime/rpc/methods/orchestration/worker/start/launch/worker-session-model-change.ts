@@ -52,24 +52,28 @@ export async function prepareWorkerSessionModelChange(args: {
   }
   const { sessionId } = requireRunningStructuredWorker(identity)
 
-  const readIdle = async () => {
+  const readIdle = async (refuse: (code: string, message: string) => OrchestrationError) => {
     // Reading options opens the conversation, so the work read below sees it.
     const options = await host.readOptions(sessionId)
     const work = await host.currentWork(sessionId)
+    // A queued or held card is in neither of those, and would send on the new model.
+    const { journal } = await host.conversation(sessionId)
+    const cards = await journal.queuedMessages.list()
     // Open background work also blocks: the host defers the restart a new model needs until it ends.
     if (
       host.childWorkOpen(sessionId) ||
+      cards.some((card) => card.state === 'waiting') ||
       (work && (work.working() || work.owesAnySend() || work.hasActionablePrompt()))
     ) {
-      throw refusal(
+      throw refuse(
         'worker_busy',
-        `Worker ${terminal.address} is busy with a turn or background task, and its model and effort change only when it is idle. Wait, then start again.`
+        `Worker ${terminal.address} is busy with a turn, queued message, prompt or background task, and its model and effort change only when it is idle. Wait, then start again.`
       )
     }
     return options
   }
 
-  const { models } = await readIdle()
+  const { models } = await readIdle(refusal)
   const record = host.deps.store.getRecord(sessionId)
   const agent = record && isTuiAgent(record.provider) ? record.provider : null
   if (!agent) {
@@ -108,16 +112,25 @@ export async function prepareWorkerSessionModelChange(args: {
       }
     )
     if (!result.ok) {
+      // A refused effort follows an accepted model, which stays on the chat.
+      const kept = key === 'effort' ? ` and the chat keeps model ${model}` : ''
       throw new OrchestrationError(
         'worker_model_change_failed',
-        `The worker's chat refused ${key} ${value}: ${result.refusal.message}`
+        `The task was not sent${kept}: the worker's chat refused ${key} ${value}: ${result.refusal.message}`
       )
     }
   }
 
   return {
     apply: async () => {
-      await readIdle()
+      // The start now has a Dispatch to fail, so this refusal cannot claim no effects.
+      await readIdle(
+        (code, message) =>
+          new OrchestrationError(
+            code,
+            `${message} The task was not sent and the chat's model is unchanged.`
+          )
+      )
       await pick('model', model)
       if (effort) {
         await pick('effort', effort)
