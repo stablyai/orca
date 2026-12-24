@@ -36,7 +36,7 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'externalWorktrees'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
   requireStore(): { getSettings(): { notifications?: NotificationSettings } }
@@ -131,6 +131,12 @@ export function bindPluginRuntime(
     statuses,
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
+  delegate.externalWorktrees = {
+    repos: () => runtime.listVisibleRepos(),
+    defaults: () => runtime.requireStore().getSettings().worktreeVisibilityDefaults,
+    detect: (repo) => runtime.listDetectedWorktreesForResolvedRepo(repo),
+    setImported: (repo, path, imported) => runtime.setExternalWorktreeImported(repo, path, imported)
+  }
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)

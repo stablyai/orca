@@ -8,6 +8,8 @@ import type { RuntimeWorktreeListResult } from '../../../shared/worktree/catalog
 import type { DetectedWorktreeListResult, Worktree } from '../../../shared/worktree/types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
+import { mergeExternalWorktreeInboxPaths } from '../../../shared/worktree/visibility/external-worktree-inbox'
+import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
 import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility/visibility-sources'
@@ -59,7 +61,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     )
   }
 
-  protected listDetectedWorktreesForResolvedRepo(
+  listDetectedWorktreesForResolvedRepo(
     repo: Repo,
     sourceDefaultsSupported = true,
     acceptRepoCatalogKind = true
@@ -69,6 +71,29 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
       sourceDefaultsSupported,
       acceptRepoCatalogKind
     )
+  }
+
+  /** Merge a single import delta into the saved list so unrelated imports survive. */
+  setExternalWorktreeImported(repo: Repo, path: string, imported: boolean): Repo {
+    const store = this.requireStore()
+    assertWslMoveRepoWritable(store, repo)
+    const updated = store.updateRepo(repo, {
+      importedExternalWorktreePathsBase: imported ? [] : [path],
+      importedExternalWorktreePaths: imported ? [path] : [],
+      ...(imported && {
+        externalWorktreeInboxBaselinePaths: mergeExternalWorktreeInboxPaths(
+          repo.externalWorktreeInboxBaselinePaths,
+          [path]
+        )
+      })
+    })
+    if (!updated) {
+      throw new Error('repo_not_found')
+    }
+    this.invalidateResolvedWorktreeCache()
+    this.notifyReposChanged()
+    this.notifyWorktreesChanged(repo.id, { invalidateGitScans: false })
+    return updated
   }
 
   async teardownMissingManagedWorktreeTerminals(
