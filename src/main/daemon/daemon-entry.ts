@@ -300,7 +300,10 @@ async function main(): Promise<void> {
   })
   deathWatch?.start()
 
-  reportDaemonReady(readyIdentity, daemonLog)
+  // Stopped while starting: the exit is already pending, so do not offer this daemon to a client.
+  if (!shuttingDown) {
+    reportDaemonReady(readyIdentity, daemonLog)
+  }
 
   if (process.platform === 'linux' && daemonScope) {
     // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.

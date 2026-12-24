@@ -35,5 +35,9 @@ export function exitDaemonProcess(code: number): void {
   probeWorkerPoolForExit()
   onPoolAnswer = () => exitDaemonProcessNow(code)
   const waitedMs = performance.now() - (probedAtMs ?? 0)
-  setTimeout(() => exitDaemonProcessNow(code), Math.max(0, STALLED_POOL_EXIT_MS - waitedMs))
+  // Timers run before finished I/O after a freeze; let an answer that is already in be read first.
+  setTimeout(
+    () => setImmediate(() => exitDaemonProcessNow(code)),
+    Math.max(0, STALLED_POOL_EXIT_MS - waitedMs)
+  )
 }

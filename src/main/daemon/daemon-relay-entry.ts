@@ -172,7 +172,10 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
   await server.start()
   deathWatch?.start()
 
-  reportDaemonReady(readyIdentity, daemonLog)
+  // Stopped while starting: the exit is already pending, so do not offer this daemon to a client.
+  if (!shuttingDown) {
+    reportDaemonReady(readyIdentity, daemonLog)
+  }
 }
 
 // Tests and build-orcad.mjs load checks import this module without starting a daemon.
