@@ -30,7 +30,8 @@ afterEach(() => {
 it('keeps a leftover terminal of a moved project registered without local Git', async () => {
   // Nothing is at this path, so a Git listing could not vouch for the workspace.
   const path = join(tmpdir(), 'orca-moved-project-with-no-local-git')
-  const worktreeId = `moved::${path}`
+  // Saved rows are respelled with one separator; a running session keeps the spelling it started with.
+  const worktreeId = 'moved::W:\\src\\feature'
   daemon.sessionId = `${worktreeId}@@leftover`
   const repo: Repo = { id: 'moved', path, displayName: 'moved', badgeColor: '#000', addedAt: 0 }
   const move = await seedRecordedWslMove({
@@ -46,7 +47,7 @@ it('keeps a leftover terminal of a moved project registered without local Git', 
     getRepos: () => [repo],
     getProjects: () => [],
     getSettings: () => ({}),
-    getAllWorktreeMeta: () => ({ [worktreeId]: { hostId: 'local' } }),
+    getAllWorktreeMeta: () => ({ 'moved::W:/src/feature': { hostId: 'local' } }),
     getFolderWorkspaces: () => [],
     getProjectGroups: () => []
   } as unknown as Store

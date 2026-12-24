@@ -84,7 +84,10 @@ export function worktreeRowMemoRepoKey(repo: Repo): string {
 
 /** Publish last-known persisted rows on unreachable/stalled scans, matching disconnected SSH listing behavior. */
 export function listStoredWorktreeRowsForRepo(
-  store: RepoWorktreeRowStore,
+  store: Pick<
+    RepoWorktreeRowStore,
+    'getRepos' | 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'
+  >,
   repo: Repo,
   repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
 ): GitWorktreeInfo[] {
