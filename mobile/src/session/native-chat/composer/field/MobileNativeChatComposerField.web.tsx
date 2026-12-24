@@ -63,8 +63,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const [composition] = useState(createPromptComposition)
   const draftScope = useRef(draftScopeKey)
   const initial = useRef({ value, imageCount })
+  const reported = useRef(false)
 
   const reportSelection = useEffectEvent((view: EditorView) => {
+    reported.current = true
     const { doc, selection: sel } = view.state
     const start = promptDoc.promptTextOffset(doc, sel.from)
     const end = sel.empty ? start : promptDoc.promptTextOffset(doc, sel.to)
@@ -247,6 +249,8 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (!view) {
       return
     }
+    // Nobody has put a caret in this draft yet, so an edit from outside must not claim one at its start.
+    const untouched = !reported.current && promptDoc.promptText(view.state.doc) !== ''
     const switched = draftScope.current !== draftScopeKey
     draftScope.current = draftScopeKey
     let sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
@@ -261,7 +265,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (switched || (sync && value === '')) {
       promptDoc.resetHistory(view)
     }
-    let applied = Boolean(sync)
+    let applied = Boolean(sync) && !untouched
     if (selection) {
       const { doc, selection: sel } = view.state
       const from = promptDoc.promptTextPosition(doc, selection.start, 'after')

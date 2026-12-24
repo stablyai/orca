@@ -16,7 +16,8 @@ import {
 import { withoutImageReference } from '../../attachments/native-chat-image-reference'
 import {
   imageReferencesToPromptMarkers,
-  promptMarkersToImageReferences
+  promptMarkersToImageReferences,
+  sentImagePromptMarkers
 } from '../../transcript/images/native-chat-sent-image-prompt-markers'
 
 export type QueuedMessageImageBlock = Extract<
@@ -89,6 +90,27 @@ export function queuedEditTextForKeptImages(
     chips = withoutImageReference(chips, id)
   }
   return imageReferencesToPromptMarkers(chips, to)
+}
+
+/** Where `offset` in `text` lands in `queuedEditTextForKeptImages`'s result. */
+export function queuedEditOffsetForKeptImages(
+  text: string,
+  offset: number,
+  from: readonly string[],
+  to: readonly string[]
+): number {
+  let moved = offset
+  for (const { number, start, end } of sentImagePromptMarkers(text)) {
+    if (start >= offset || number < 1 || number > from.length) {
+      continue
+    }
+    const at = to.indexOf(from[number - 1])
+    // A removed reference takes the space after it along.
+    const replacedEnd = at === -1 && text[end] === ' ' ? end + 1 : end
+    const written = at === -1 ? 0 : `[Image #${at + 1}]`.length
+    moved += Math.min(written, offset - start) - (Math.min(replacedEnd, offset) - start)
+  }
+  return moved
 }
 
 /** The edited body; sender, kind and send mode stay. Without `images` the text replaces the

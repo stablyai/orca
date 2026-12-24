@@ -6,7 +6,10 @@ import {
   botMentionLabel,
   botMentionsAt
 } from '../../../../../../src/shared/bots/bot-mention-context'
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import {
+  queuedEditOffsetForKeptImages,
+  queuedEditTextForKeptImages
+} from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   readMobileDictationAnchor,
   type MobileDictationAnchor,
@@ -81,35 +84,36 @@ const NO_IMAGES: DraftImages = []
 export function useBotMentionField(value: string, images = NO_IMAGES) {
   const display = useMemo(() => botMentionDisplay(value), [value])
   // Null until the field reports a selection.
-  const [caret, setCaret] = useState<number | null>(null)
+  const [selected, setSelected] = useState<Selection | null>(null)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
   // manual caret placement in React Native.
   const [pending, setPending] = useState<Selection | null>(null)
   // The field's last selection in the draft, which says where its next edit is.
   const selection = useRef<Selection>({ start: value.length, end: value.length })
-  const place = useCallback((at: number) => {
-    setCaret(at)
-    setPending({ start: at, end: at })
-    selection.current = { start: at, end: at }
+  const select = useCallback((next: Selection) => {
+    setSelected(next)
+    setPending(next)
+    selection.current = next
   }, [])
-  // A removed image takes its `[Image #N]` out of the draft; the caret stays on the words it was at.
+  const place = useCallback((at: number) => select({ start: at, end: at }), [select])
+  // A removed image takes its `[Image #N]` out of the draft; the selection stays on its words.
   const drawn = useRef({ value, images })
   useLayoutEffect(() => {
     const before = drawn.current
     drawn.current = { value, images }
-    if (value === before.value || images.length >= before.images.length) {
+    if (!selected || value === before.value || images.length >= before.images.length) {
       return
     }
     const from = before.images.map(({ id }) => id)
     const to = images.map(({ id }) => id)
     if (queuedEditTextForKeptImages(before.value, from, to) === value) {
-      const ahead = before.value.slice(0, caret ?? before.value.length)
-      place(queuedEditTextForKeptImages(ahead, from, to).length)
+      const moved = (at: number) => queuedEditOffsetForKeptImages(before.value, at, from, to)
+      select({ start: moved(selected.start), end: moved(selected.end) })
     }
-  }, [value, images, caret, place])
+  }, [value, images, selected, select])
   return {
     display,
-    cursor: caret ?? 0,
+    cursor: selected?.end ?? 0,
     place,
     edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current),
     pendingSelection: pending && {
@@ -118,14 +122,15 @@ export function useBotMentionField(value: string, images = NO_IMAGES) {
     },
     onSelectionChange: (shown: Selection): void => {
       // Not widened over a token: the edit that follows is read against the text as shown.
-      selection.current = {
+      const next = {
         start: draftOffset(display, shown.start),
         end: draftOffset(display, shown.end)
       }
-      setCaret(selection.current.end)
+      selection.current = next
+      setSelected((held) => (held?.start === next.start && held.end === next.end ? held : next))
       setPending(null)
     },
-    resetCursor: () => setCaret(null),
+    resetCursor: () => setSelected(null),
     /** The field's selection as a place in the draft, for dictation. */
     anchor: (event: MobileSelectionEvent): MobileDictationAnchor =>
       draftAnchor(display, value, readMobileDictationAnchor(event, display.text))
