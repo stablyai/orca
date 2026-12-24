@@ -12,7 +12,7 @@ const CLONE_HTTPS_SIGN_IN_HINT =
 
 /** Git's or GCM's refusal to prompt for an HTTPS sign-in under the clone's prompt guard. */
 const HTTPS_SIGN_IN_PROMPT_REFUSED =
-  /could not read (?:username|password) for .*terminal prompts disabled|cannot prompt because user interactivity has been disabled/i
+  /could not read (?:username|password) for '[^']*': terminal prompts disabled|cannot prompt because user interactivity has been disabled/i
 
 /** An ssh(1) diagnostic, i.e. a line only the SSH transport can have produced. */
 const SSH_TRANSPORT_DIAGNOSTIC =
