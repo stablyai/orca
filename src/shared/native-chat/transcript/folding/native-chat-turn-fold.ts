@@ -163,10 +163,11 @@ function deriveTurnFoldRow(
             (block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
               block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION))
       ),
+    failedHook: message.blocks.some(isFailedHookBlock),
+    /** An advisor card can land mid-run, so it marks only a reply drawn right before it that no work followed. */
     endsWordsReply: message.blocks.some(
       (block) => block.type === 'text' && block.presentation === NATIVE_CHAT_ADVISOR_PRESENTATION
     ),
-    failedHook: message.blocks.some(isFailedHookBlock),
     asks: hasNativeChatAskCall(message.blocks)
   }
   const speaks =
@@ -246,6 +247,8 @@ export function nativeChatTurnAnswerRows(
     if (
       answer !== undefined &&
       (row.endsAnswer ||
+        // An advisor card that lands right after a words reply ends that reply; mail resumes the
+        // turn as work, and the reply boundary the host writes keeps a completed answer visible.
         (row.endsWordsReply && previous === answer && rows[answer]?.replyEnd === 'words'))
     ) {
       retainReply(answer)

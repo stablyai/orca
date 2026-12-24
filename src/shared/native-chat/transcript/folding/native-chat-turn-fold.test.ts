@@ -10,6 +10,9 @@ import {
   claudeResultStatusRow
 } from '../notices/claude-unchecked-actions-result.test-fixture'
 import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
+import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import { storedMessageBody } from '../../../../main/native-chat/agent-session-journal/durable-rows/journal-storage-schema'
+import { nativeChatMessageSenderFields } from '../../../native-chat-message-sender-fields'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
 function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
@@ -52,6 +55,17 @@ const subagentGroup: NativeChatBlock = {
   type: 'subagent-group',
   groupId: 't',
   agents: [{ id: 'sub-1', label: 'Worker', state: 'completed' }]
+}
+
+const workerMail = {
+  kind: 'agent' as const,
+  senders: [
+    {
+      party: { address: 'agent:worker', terminalHandle: null, orcaSessionId: null },
+      name: 'Worker'
+    }
+  ],
+  orchestration: null
 }
 
 describe('nativeChatTurnFold', () => {
@@ -164,6 +178,73 @@ describe('nativeChatTurnFold', () => {
     expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
   })
 
+  it('keeps a completed answer when worker mail resumes the turn after the reply boundary', () => {
+    const raw: NativeChatMessage[] = (
+      [
+        ['user', [text('Run the worker.')]],
+        ['assistant', [text('Launching the worker.'), call]],
+        ['tool', [result]],
+        ['assistant', [text('Worker finished. All checks pass.')]],
+        ['system', [replyBoundary]],
+        ['user', [text('Worker reported: build is green.')]],
+        ['assistant', [text('Reading the report.'), call]],
+        ['tool', [result]],
+        ['assistant', [text('Report integrated.')]]
+      ] as const
+    ).map(([role, blocks], index) => ({
+      id: `m${index}`,
+      role,
+      blocks: [...blocks],
+      timestamp: null,
+      source: 'transcript',
+      ...(index === 5 ? { from: workerMail } : {})
+    }))
+
+    const afterToolFold = foldToolMessages(raw)
+    const fold = nativeChatTurnFold({
+      rows: afterToolFold.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
+      settledTurnKeys: new Set(['t']),
+      expandedTurnKeys: new Set()
+    })
+    const visibleIds = afterToolFold
+      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm4')
+      .map((row) => row.id)
+    // The boundary ends the completed answer, so the prompt, that answer, the mail that resumed
+    // the turn, and the later answer stay; launch narration, both tool calls and results fold.
+    expect(visibleIds).toEqual(['m0', 'm3', 'm5', 'm8'])
+  })
+
+  it('folds a words answer worker mail interrupts mid-work, keeping the resumed final answer', () => {
+    const raw: NativeChatMessage[] = (
+      [
+        ['user', [text('Ship it.')]],
+        ['assistant', [text('Deploying now.'), call]],
+        ['tool', [result]],
+        ['user', [text('Worker reported: stage 1 done.')]],
+        ['assistant', [text('Deploy finished.')]]
+      ] as const
+    ).map(([role, blocks], index) => ({
+      id: `m${index}`,
+      role,
+      blocks: [...blocks],
+      timestamp: null,
+      source: 'transcript',
+      ...(index === 3 ? { from: workerMail } : {})
+    }))
+
+    const afterToolFold = foldToolMessages(raw)
+    const fold = nativeChatTurnFold({
+      rows: afterToolFold.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
+      settledTurnKeys: new Set(['t']),
+      expandedTurnKeys: new Set()
+    })
+    const visibleIds = afterToolFold
+      .filter((_, index) => !fold.foldedRows.has(index))
+      .map((row) => row.id)
+    // Mail over unfinished work folds nothing early: the narration goes and the final answer stays.
+    expect(visibleIds).toEqual(['m0', 'm3', 'm4'])
+  })
+
   it('keeps an earlier reply directly before a reply boundary separate from a following wakeup tool call', () => {
     const raw: NativeChatMessage[] = (
       [
@@ -195,5 +276,56 @@ describe('nativeChatTurnFold', () => {
       .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm2')
       .map((row) => row.id)
     expect(visibleIds).toEqual(['m0', 'm1', 'm4'])
+  })
+
+  it('keeps the same answers when the reloaded mail row comes back from the journal storage', () => {
+    const raw: NativeChatMessage[] = (
+      [
+        ['user', [text('Run the worker.')]],
+        ['assistant', [text('Launching the worker.'), call]],
+        ['tool', [result]],
+        ['assistant', [text('Worker finished. All checks pass.')]],
+        ['system', [replyBoundary]],
+        ['user', [text('Worker reported: build is green.')]],
+        ['assistant', [text('Reading the report.'), call]],
+        ['tool', [result]],
+        ['assistant', [text('Report integrated.')]]
+      ] as const
+    ).map(([role, blocks], index) => ({
+      id: `m${index}`,
+      role,
+      blocks: [...blocks],
+      timestamp: null,
+      source: 'transcript',
+      ...(index === 5 ? { from: workerMail } : {})
+    }))
+
+    // The journal's storage keeps only the keys it declares, and a reader rebuilds each chat row
+    // through the sender-field projection; the fold must hold on those shapes, not just live ones.
+    // The host wrote the reply boundary before the mail, and it survives the same roundtrip.
+    const reloaded = raw.map((row) => {
+      const body = storedMessageBody.parse(JSON.parse(JSON.stringify({ ...row, kind: 'message' })))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the storage schema admits any role string; these rows carry the chat's own roles.
+      const role = body.role as NativeChatMessage['role']
+      const withSender = {
+        ...row,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: storedMessageBody parses exactly the storage shape of a journal message body.
+        ...nativeChatMessageSenderFields(body as AgentJournalRenderItem['body'], role)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the spread keeps the fixture's chat row and adds the projected sender fields.
+      return withSender as NativeChatMessage
+    })
+
+    const afterToolFold = foldToolMessages(reloaded)
+    const fold = nativeChatTurnFold({
+      rows: afterToolFold.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
+      settledTurnKeys: new Set(['t']),
+      expandedTurnKeys: new Set()
+    })
+    const visibleIds = afterToolFold
+      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm4')
+      .map((row) => row.id)
+    // The boundary keeps the completed answer across the reload exactly as live.
+    expect(visibleIds).toEqual(['m0', 'm3', 'm5', 'm8'])
   })
 })
