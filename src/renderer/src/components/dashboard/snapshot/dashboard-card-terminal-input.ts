@@ -4,13 +4,17 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  getExecutionHostIdForWorktree,
+  runtimeEnvironmentIdOrLocalUnlessTwin
+} from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { shouldDisableKittyKeyboardForTerminal } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { isLocalNativeWindowsConpty } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import {
@@ -91,11 +95,19 @@ export function resolveDashboardCardTerminalInput(
   const connectionId =
     sshPty?.connectionId ??
     (runtimeEnvironmentId ? null : getConnectionIdFromState(state, args.worktreeId))
+  const worktreeExecutionHostId = getExecutionHostIdForWorktree(state, args.worktreeId)
+  // Preserve SSH target identity when a paired server relays an SSH workspace; its OS can differ from the relay's.
+  const isMirroredRuntimeSsh =
+    runtimeEnvironmentId !== null &&
+    parseExecutionHostId(worktreeExecutionHostId)?.kind === 'ssh' &&
+    runtimeEnvironmentIdOrLocalUnlessTwin(state, args.worktreeId) === runtimeEnvironmentId
   const executionHostId = sshPty
     ? toSshExecutionHostId(sshPty.connectionId)
-    : runtimeEnvironmentId
-      ? toRuntimeExecutionHostId(runtimeEnvironmentId)
-      : getExecutionHostIdForWorktree(state, args.worktreeId)
+    : isMirroredRuntimeSsh
+      ? worktreeExecutionHostId
+      : runtimeEnvironmentId
+        ? toRuntimeExecutionHostId(runtimeEnvironmentId)
+        : worktreeExecutionHostId
   const windowsPtyContext = {
     userAgent: args.userAgent,
     osRelease: args.osRelease,

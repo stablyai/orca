@@ -49,28 +49,12 @@ type EventContext = KeyboardHandlersDeps & {
 
 export function createTerminalKeyboardEventHandlers(context: EventContext) {
   const {
-    tabId,
-    worktreeId,
     isWindows,
     shortcutPlatform,
     keyboardScopeRef,
     managerRef,
-    paneTransportsRef,
-    paneCwdRef,
-    fallbackCwd,
-    expandedPaneIdRef,
-    setExpandedPane,
-    restoreExpandedLayout,
-    refreshPaneSizes,
-    persistLayoutSnapshot,
-    toggleExpandPane,
-    setSearchOpen,
     focusSearchInput,
     onSearchSelectedText,
-    onRequestClosePane,
-    onClearPaneScrollback,
-    onSetTitle,
-    onClearPaneTitle,
     searchOpenRef,
     searchStateRef,
     paneKittyKeyboardModesRef,
@@ -86,8 +70,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     deferredNewlineSender,
     deferredChordSender,
     modifiedEnterChordOwner,
-    observedEnterKeydownTimeStamps,
-    getKeyboardSplitTelemetrySource
+    observedEnterKeydownTimeStamps
   } = context
 
   const onKeyDown = (e: KeyboardEvent): void => {
@@ -218,12 +201,19 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       getModifierState: (key: string) => e.getModifierState(key)
     }
     const action = resolveShortcutEvent(shortcutEvent)
+    // Keep an already-claimed native shortcut out of xterm/PTY across mid-hold modifier, buffer, or selection changes.
+    if (
+      e.repeat &&
+      nativeOnlyShortcutTracker.isKeyArmed(e) &&
+      action?.type !== 'switchInputSource' &&
+      (!action ||
+        !shouldYieldTerminalShortcutToTarget(e, action.type, shortcutPlatform, keybindings))
+    ) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      return
+    }
     if (!action) {
-      // Keep an already-claimed native shortcut out of xterm if buffer/selection changes mid-hold.
-      if (e.repeat && nativeOnlyShortcutTracker.isKeyArmed(e)) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-      }
       return
     }
     // Covering chat owns find, selection, scroll and input; focused pane controls keep Home/End navigation.
@@ -292,38 +282,13 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     }
 
     dispatchTerminalShortcutAction(action, e, manager, {
-      tabId,
-      worktreeId,
-      fallbackCwd,
-      expandedPaneIdRef,
-      setExpandedPane,
-      restoreExpandedLayout,
-      refreshPaneSizes,
-      persistLayoutSnapshot,
-      toggleExpandPane,
-      setSearchOpen,
-      focusSearchInput,
-      searchOpenRef,
-      onRequestClosePane,
-      onClearPaneScrollback,
-      onSetTitle,
-      onClearPaneTitle,
-      paneTransportsRef,
-      paneCwdRef,
-      managerRef,
-      getKeyboardSplitTelemetrySource,
+      ...context,
       armNativeOnlyShortcut: (event) => nativeOnlyShortcutTracker.armKeyDown(event)
     })
   }
 
-  const { onKeyUp, onNativeOnlyShortcutCompanion, onNativeOnlyBeforeInput, onNativeOnlyBlur } =
-    createTerminalKeyboardReleaseHandlers(context)
-
   return {
     onKeyDown,
-    onKeyUp,
-    onNativeOnlyShortcutCompanion,
-    onNativeOnlyBeforeInput,
-    onNativeOnlyBlur
+    ...createTerminalKeyboardReleaseHandlers(context)
   }
 }

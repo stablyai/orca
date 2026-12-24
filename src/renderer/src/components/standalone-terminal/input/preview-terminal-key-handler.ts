@@ -162,10 +162,15 @@ export function installPreviewTerminalKeyHandler(args: {
       ...args.getShortcutContext(),
       optionKeyLocations: optionKeyLocations.get()
     })
+    // Keep an already-claimed native shortcut out of xterm/PTY across mid-hold modifier or buffer changes.
+    if (
+      event.repeat &&
+      nativeOnlyShortcutTracker.isKeyArmed(event) &&
+      action?.type !== 'switchInputSource'
+    ) {
+      return consumeEvent(event)
+    }
     if (!action) {
-      if (event.repeat && nativeOnlyShortcutTracker.isKeyArmed(event)) {
-        return consumeEvent(event)
-      }
       // After the resolver: it is this surface's only shortcut layer, so user bindings win.
       if (isNativeMenuChord(event)) {
         nativeOnlyShortcutTracker.armKeyDown(event)
