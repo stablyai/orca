@@ -69,7 +69,7 @@ function projectCommittedWorkspace(
   if (tabs.length !== rawWs.tabs.length || unifiedEntries.length !== tabs.length) {
     return null
   }
-  const editorViews = loadEditorViews({ context, key }, tabs)
+  const editorViews = loadEditorViews({ context, key, session }, { ...rawWs, tabs })
   if (editorViews && tabs.some((tab) => tab.kind === 'check-details')) {
     return null
   }

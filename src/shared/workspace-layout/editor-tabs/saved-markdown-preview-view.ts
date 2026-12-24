@@ -1,0 +1,72 @@
+// A saved markdown preview tab has no file record: its id and label rebuild the document it shows.
+
+import {
+  isRuntimePathAbsolute,
+  relativePathInsideRoot
+} from '../../file-access/cross-platform-path'
+import { splitWorktreeIdForFilesystem } from '../../worktree/id'
+import { parseOwnedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
+import type { Tab } from '../tab-groups/tab-types'
+import type { LayoutEditorFile } from '../workspace-layout-model'
+import type { LayoutEditorView } from './layout-editor-view'
+import { createEditorTabFileResolver } from './workspace-layout-editor-tab-file'
+
+const PREVIEW_ID_PREFIX = 'markdown-preview::'
+const PREVIEW_LABEL_SUFFIX = ' (preview)'
+
+type SavedTab = Pick<Tab, 'id' | 'contentType' | 'entityId' | 'label'>
+
+function savedRelativePath(label: string, filePath: string, worktreeId: string): string {
+  const labelled = label.endsWith(PREVIEW_LABEL_SUFFIX)
+    ? label.slice(0, -PREVIEW_LABEL_SUFFIX.length)
+    : ''
+  const comparable = (value: string): string => value.replaceAll('\\', '/')
+  if (labelled && `/${comparable(filePath)}`.endsWith(`/${comparable(labelled)}`)) {
+    return labelled
+  }
+  const root = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  return (root && relativePathInsideRoot(root, filePath)) || filePath
+}
+
+/** Each saved markdown preview tab's view, by tab id; undefined when the workspace has none. */
+export function savedMarkdownPreviewViews(
+  entries: readonly SavedTab[],
+  worktreeId: string,
+  editorFiles: readonly LayoutEditorFile[] | undefined
+): Record<string, LayoutEditorView> | undefined {
+  let views: Record<string, LayoutEditorView> | undefined
+  let fileOf: ((fileId: string) => LayoutEditorFile | undefined) | undefined
+  for (const entry of entries) {
+    if (entry.contentType !== 'editor' || !entry.entityId?.startsWith(PREVIEW_ID_PREFIX)) {
+      continue
+    }
+    const sourceFileId = entry.entityId.slice(PREVIEW_ID_PREFIX.length)
+    const owned = parseOwnedEditorFileId(sourceFileId)
+    fileOf ??= createEditorTabFileResolver({ worktreeId, tabs: entries, editorFiles })
+    const shown = fileOf(sourceFileId)
+    // A bare id names a file with no server; the same path on a server is another file.
+    const source = owned || !shown?.runtimeEnvironmentId?.trim() ? shown : undefined
+    const filePath = source?.filePath ?? owned?.filePath ?? sourceFileId
+    if (!isRuntimePathAbsolute(filePath)) {
+      continue
+    }
+    const runtimeEnvironmentId =
+      source?.runtimeEnvironmentId ??
+      (owned && owned.runtimeKey !== 'local' ? owned.runtimeKey : undefined)
+    views ??= {}
+    views[entry.id] = {
+      view: { mode: 'markdown-preview', markdownPreviewSourceFileId: sourceFileId },
+      file: {
+        ...(owned && owned.worktreeId !== worktreeId ? { worktreeId: owned.worktreeId } : {}),
+        filePath,
+        relativePath:
+          source?.relativePath ?? savedRelativePath(entry.label ?? '', filePath, worktreeId),
+        language: 'markdown',
+        ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {}),
+        ...(source?.externalSshTargetId ? { externalSshTargetId: source.externalSshTargetId } : {}),
+        ...(source?.readOnly ? { readOnly: true } : {})
+      }
+    }
+  }
+  return views
+}

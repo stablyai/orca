@@ -17,11 +17,7 @@ import {
   LegacyHydratedEditorFileIndex,
   shouldHydrateWithOwnedEditorFileId
 } from '../file-ids/hydrated-editor-file-ids'
-import {
-  legacyPullRequestOwnerHost,
-  buildRestoredPullRequestOpenFile,
-  pullRequestTabWorktreeId
-} from '../tabs/editor-tab-content-type'
+import { restoreTabBackedOpenFiles } from './restore-tab-backed-open-files'
 
 export type HydratedEditorSessionState = Pick<
   AppState,
@@ -179,36 +175,14 @@ export function buildHydratedEditorSessionState(
     }
   }
 
-  const placedPrTabIdsByWorkspace = new Map<string, Set<string>>()
-  for (const [worktreeId, tabs] of Object.entries(session.unifiedTabs ?? {})) {
-    if ((replaceKeys && !replaceKeys.has(worktreeId)) || !validWorktreeIds.has(worktreeId)) {
-      continue
-    }
-    for (const tab of tabs) {
-      if (tab.contentType !== 'pull-request') {
-        continue
-      }
-      const placed = placedPrTabIdsByWorkspace.get(worktreeId) ?? new Set<string>()
-      placed.add(tab.entityId)
-      placedPrTabIdsByWorkspace.set(worktreeId, placed)
-      if (usedOpenFileIds.has(tab.entityId)) {
-        continue
-      }
-      const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)
-      usedOpenFileIds.add(tab.entityId)
-      openFiles.push(
-        buildRestoredPullRequestOpenFile(
-          tab.entityId,
-          ownerWorktreeId,
-          tab.label,
-          tab.sourceControlOwnerHostId ??
-            (ownerWorktreeId === worktreeId
-              ? legacyPullRequestOwnerHost(tab.executionHostId)
-              : undefined)
-        )
-      )
-    }
-  }
+  const placedTabFileIdsByWorkspace = restoreTabBackedOpenFiles({
+    session,
+    restoresWorkspace: (worktreeId) =>
+      validWorktreeIds.has(worktreeId) && (!replaceKeys || replaceKeys.has(worktreeId)),
+    migrations: editorFileIdMigrationsByWorktree,
+    openFiles,
+    usedOpenFileIds
+  })
 
   const {
     activeFileId: selectedActiveFileId,
@@ -221,7 +195,7 @@ export function buildHydratedEditorSessionState(
     migrations: editorFileIdMigrationsByWorktree
   })
   const filteredActiveFileIdByWorktree = { ...selectedActiveFileIdByWorktree }
-  for (const [worktreeId, placedIds] of placedPrTabIdsByWorkspace) {
+  for (const [worktreeId, placedIds] of placedTabFileIdsByWorkspace) {
     const persisted = persistedActiveFileIdByWorktree[worktreeId]
     if (persisted && placedIds.has(persisted)) {
       filteredActiveFileIdByWorktree[worktreeId] = persisted

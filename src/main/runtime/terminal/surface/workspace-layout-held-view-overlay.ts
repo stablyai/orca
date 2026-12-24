@@ -36,9 +36,10 @@ export function applyEditorViewsAndEmptyGroups(
     ? loadEditorViews(
         {
           context: { ...nameBasedLoadContext(), editorViewsOf: () => heldEntry.views },
-          key: wsKey
+          key: wsKey,
+          session
         },
-        next.tabs
+        next
       )
     : undefined
   if (editorViews) {

@@ -22,6 +22,7 @@ import {
 import type { WorkspaceLoadArgs } from './workspace-layout-load-types'
 import type { LayoutTab, LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
 import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
+import { savedMarkdownPreviewViews } from '../editor-tabs/saved-markdown-preview-view'
 import { placeHeldEmptyGroups } from '../tab-groups/held-empty-groups'
 
 function takeRows({ session, key, terminalHomes }: WorkspaceLoadArgs) {
@@ -198,7 +199,7 @@ export function loadWorkspace(
   if (browserTabs) {
     workspace.browserTabs = browserTabs
   }
-  const editorViews = loadEditorViews(args, tabs)
+  const editorViews = loadEditorViews(args, workspace)
   if (editorViews) {
     const storedTabById = new Map<string, Tab>()
     for (const entry of session.unifiedTabs?.[key] ?? []) {
@@ -233,16 +234,22 @@ export function loadWorkspace(
 }
 
 export function loadEditorViews(
-  args: Pick<WorkspaceLoadArgs, 'context' | 'key'>,
-  tabs: WorkspaceLayout['tabs']
+  args: Pick<WorkspaceLoadArgs, 'context' | 'key' | 'session'>,
+  workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles'>
 ): WorkspaceLayout['editorViews'] {
   const held = args.context.editorViewsOf?.(args.key)
-  if (!held) {
+  // Held views are gone after a restart; a preview's saved tab still names its document.
+  const saved = savedMarkdownPreviewViews(
+    args.session.unifiedTabs?.[args.key] ?? [],
+    workspace.worktreeId,
+    workspace.editorFiles
+  )
+  if (!held && !saved) {
     return undefined
   }
   const views = Object.fromEntries(
-    tabs.flatMap((tab) => {
-      const view = tab.kind === 'terminal' ? undefined : held[tab.id]
+    workspace.tabs.flatMap((tab) => {
+      const view = tab.kind === 'terminal' ? undefined : (held?.[tab.id] ?? saved?.[tab.id])
       return view ? [[tab.id, view] as const] : []
     })
   )

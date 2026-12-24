@@ -45,7 +45,7 @@ type PartSources = {
         'workspace',
         Exclude<
           keyof WorkspaceLayout,
-          // `editorViews` is in memory only: the view is not saved.
+          // `editorViews` is in memory only; a markdown preview's is rebuilt from its saved tab.
           | 'tabs'
           | 'groups'
           | 'editorFiles'

@@ -125,7 +125,8 @@ type _MissingSessionField = Exclude<
 void (true satisfies [_MissingSessionField] extends [never] ? true : never)
 
 /** Build the editor-file portion of the workspace session for persistence.
- *  Only edit-mode files are saved — diffs and conflict views are transient. */
+ *  Only edit-mode files are saved: diffs and conflict views are transient, and a PR or markdown
+ *  preview restores from its saved tab. */
 export function buildEditorSessionData(
   openFiles: OpenFile[],
   editorDrafts: Record<string, string>,
@@ -175,14 +176,16 @@ export function buildEditorSessionData(
       ids.add(f.id)
     }
 
-    const restorablePrFileIds = new Set(
-      openFiles.filter((f) => f.mode === 'pull-request').map((f) => f.id)
+    const tabRestoredFileIds = new Set(
+      openFiles
+        .filter((f) => f.mode === 'pull-request' || f.mode === 'markdown-preview')
+        .map((f) => f.id)
     )
     const activeFileEntries: [string, string][] = []
     for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
       if (
         fileId &&
-        (editFileIdsByWorktree[worktreeId]?.has(fileId) || restorablePrFileIds.has(fileId))
+        (editFileIdsByWorktree[worktreeId]?.has(fileId) || tabRestoredFileIds.has(fileId))
       ) {
         activeFileEntries.push([worktreeId, fileId])
       }
