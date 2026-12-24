@@ -5,7 +5,6 @@ import { openRuntimeStream } from '../../runtime/connection/runtime-stream'
 import type { RuntimeStream } from '../../runtime/connection/runtime-stream-types'
 import {
   AttachInputScanner,
-  HELD_INPUT_FLUSH_MS,
   type AttachInputPart,
   type AttachInputScan
 } from './terminal-attach-input-scanner'
@@ -127,11 +126,11 @@ export async function runTerminalAttach(
     }
     if (scan.detach) {
       settle(input ? { kind: 'detached' } : { kind: 'cancelled' })
-    } else if (scanner.holding) {
-      heldTimer = setTimeout(
-        () => !settled && handleScan(scanner.scan('', true)),
-        HELD_INPUT_FLUSH_MS
-      )
+    } else {
+      const flushAfterMs = scanner.flushAfterMs
+      if (flushAfterMs !== null) {
+        heldTimer = setTimeout(() => !settled && handleScan(scanner.scan('', true)), flushAfterMs)
+      }
     }
   }
   const onInput = (bytes: Buffer): void => {

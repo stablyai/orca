@@ -240,13 +240,9 @@ export class UnixSocketTransport implements RpcTransport {
         return
       }
       if (heldUntilClose && socket.writableLength > WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES) {
-        // Same bound and outcome as a WebSocket reply queue: end the stream loudly so the client resyncs.
-        const error = {
-          code: 'runtime_unavailable',
-          message: 'This stream fell too far behind its reader and was ended. Reattach to resync.'
-        }
-        socket.write(`${JSON.stringify({ id: opt?.id, ok: false, error })}\n`)
-        cleanupDispatch(true)
+        // Same bound as a WebSocket reply queue. Closing drops the backlog a stalled reader would keep
+        // holding; the client sees the connection close and reattaches.
+        socket.destroy()
         return
       }
       socket.write(`${response}\n`)

@@ -23,8 +23,10 @@ const LONGEST_TYPED_ESCAPE = 2
 const CSI = '\u001b['
 // Replies carry parameters, so a held CSI completed without one was typed: Alt-[ then a key.
 const CSI_PARAMETER_RE = /[0-?]/
-/** How long an unfinished sequence waits for the next read; a lone Escape goes out after this, as with tmux's escape-time. */
+/** How long a lone Escape or Alt key waits for the next read before it goes out, as with tmux's escape-time. */
 export const HELD_INPUT_FLUSH_MS = 10
+/** How long a longer fragment, such as a reply split across reads (over SSH too), waits before it goes out as keys. */
+export const HELD_SEQUENCE_FLUSH_MS = 200
 
 export type AttachInputPart = { kind: 'keys' | 'reply'; text: string }
 export type AttachInputScan = { parts: AttachInputPart[]; detach: boolean }
@@ -36,12 +38,15 @@ export class AttachInputScanner {
   private pasting = false
   private held = ''
 
-  /** Whether held input may be a typed Escape and needs a `final` scan after the flush delay. */
-  get holding(): boolean {
-    return !this.pasting && mayBeTypedEscape(this.held)
+  /** How long held input waits for its rest before a `final` scan sends it as keys; null when nothing waits. */
+  get flushAfterMs(): number | null {
+    if (this.pasting || this.held === '') {
+      return null
+    }
+    return mayBeTypedEscape(this.held) ? HELD_INPUT_FLUSH_MS : HELD_SEQUENCE_FLUSH_MS
   }
 
-  /** `final` sends a held lone Escape or Alt key as typed keys; longer fragments keep waiting for their rest. */
+  /** `final` sends whatever is held as typed keys: its wait for the rest of a sequence ran out. */
   scan(input: string, final = false): AttachInputScan {
     const text = this.held + input
     const typedCsi = this.held === CSI && input !== '' && !CSI_PARAMETER_RE.test(input[0])
@@ -119,9 +124,7 @@ export class AttachInputScanner {
       return { kind: 'reply', text: text.slice(index, replyEnd) }
     }
     const rest = text.slice(index)
-    return (!final || !mayBeTypedEscape(rest)) &&
-      rest.length <= MAX_HELD &&
-      UNFINISHED_SEQUENCE_RE.test(rest)
+    return !final && rest.length <= MAX_HELD && UNFINISHED_SEQUENCE_RE.test(rest)
       ? null
       : { kind: 'key', text: ESC }
   }

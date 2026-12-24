@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { AttachInputScanner } from './terminal-attach-input-scanner'
+import { AttachInputScanner, HELD_SEQUENCE_FLUSH_MS } from './terminal-attach-input-scanner'
 
 const keys = (text: string) => ({ kind: 'keys', text })
 const reply = (text: string) => ({ kind: 'reply', text })
@@ -45,7 +45,7 @@ it('separates query replies from keys across reads, sends a held lone Escape as 
 it('keeps a paste end marker and a reply fragment whole across the flush delay, and detaches on kitty q', () => {
   const scanner = new AttachInputScanner()
   expect(scanner.scan('\u001b[200~x\u001b[20').parts).toEqual([keys('\u001b[200~x')])
-  expect(scanner.holding).toBe(false)
+  expect(scanner.flushAfterMs).toBe(null)
   expect(scanner.scan('1~\u001c').parts).toEqual([keys('\u001b[201~')])
   expect(scanner.scan('\u001b[113;2u').detach).toBe(true)
 
@@ -55,13 +55,17 @@ it('keeps a paste end marker and a reply fragment whole across the flush delay, 
 
   const split = new AttachInputScanner()
   expect(split.scan('\u001b[1;4').parts).toEqual([])
-  expect(split.scan('', true).parts).toEqual([])
+  expect(split.flushAfterMs).toBe(HELD_SEQUENCE_FLUSH_MS)
   expect(split.scan('0R').parts).toEqual([reply('\u001b[1;40R')])
 
+  // Alt-[ and a typed Alt-Shift-P burst wait out the longer delay, then go out as keys.
   const csiSplit = new AttachInputScanner()
   expect(csiSplit.scan('\u001b[').parts).toEqual([])
-  expect(csiSplit.holding).toBe(false)
-  expect(csiSplit.scan('', true).parts).toEqual([])
+  expect(csiSplit.flushAfterMs).toBe(HELD_SEQUENCE_FLUSH_MS)
+  expect(csiSplit.scan('', true).parts).toEqual([keys('\u001b[')])
+  expect(csiSplit.scan('\u001bPl').parts).toEqual([])
+  expect(csiSplit.scan('', true).parts).toEqual([keys('\u001bPl')])
+  expect(csiSplit.scan('\u001b[').parts).toEqual([])
   expect(csiSplit.scan('12;40R').parts).toEqual([reply('\u001b[12;40R')])
   expect(csiSplit.scan('\u001b[').parts).toEqual([])
   expect(csiSplit.scan('c').parts).toEqual([keys('\u001b[c')])
