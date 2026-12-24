@@ -13,8 +13,8 @@ import { discordPeopleFound, discordServerRoles } from '../../../../../shared/bo
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
-import { signedOutConnectorFace } from '../orca-cloud-sign-in'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
+import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
