@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { WorkerAutoReleaseActivity } from './worker-auto-release-activity'
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
@@ -151,7 +151,7 @@ describe('WorkerAutoReleaseActivity', () => {
     }
   })
 
-  it('suspends and restarts armed structured chat workers via observeChat', () => {
+  it('keeps a chat deadline while busy and grants a full grace period on rest', () => {
     const db = new OrchestrationDb(':memory:')
     try {
       const activity = new WorkerAutoReleaseActivity(() => db)
@@ -162,20 +162,23 @@ describe('WorkerAutoReleaseActivity', () => {
       activity.observeChat({ sessionId: 'other-chat', status: 'working' })
       expect(db.hasAnyArmedWorkerTerminalAutoRelease()).toBe(false)
 
-      const resource = seedOwnedWorkerResource(db, {
+      seedOwnedWorkerResource(db, {
         dispatchId: 'ctx-chat-1',
         paneKey,
         terminalHandle: mintStructuredWorkerHandle(),
         processIncarnation: structuredWorkerProcessIncarnation(sessionId)
       })
       db.armWorkerTerminalAutoReleaseStatement('ctx-chat-1', 1_000_000)
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
-
       activity.observeChat({ sessionId, status: 'working' })
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(1_120_000)
 
-      activity.observeChat({ sessionId, status: 'idle' })
-      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).not.toBeNull()
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(1_110_000)
+      try {
+        activity.observeChat({ sessionId, status: 'idle' })
+        expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(1_230_000)
+      } finally {
+        clock.mockRestore()
+      }
     } finally {
       db.close()
     }

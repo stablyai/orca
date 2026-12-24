@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { WorkerAutoReleaseActivity } from '../../terminal-authority/release/worker-auto-release-activity'
 import { OrchestrationDb } from '../orchestration-db'
 import {
   mintStructuredWorkerHandle,
@@ -6,7 +7,7 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 
-function settledChat(db: OrchestrationDb) {
+function settledChat(db: OrchestrationDb, sessionId = 'chat') {
   const run = db.createRun({
     objective: 'retry',
     coordinatorHandle: null,
@@ -23,8 +24,8 @@ function settledChat(db: OrchestrationDb) {
     dispatchId: dispatch.id,
     worktreeId: 'wt',
     terminalHandle: mintStructuredWorkerHandle(),
-    paneKey: mintStructuredWorkerPaneKey('chat'),
-    processIncarnation: structuredWorkerProcessIncarnation('chat'),
+    paneKey: mintStructuredWorkerPaneKey(sessionId),
+    processIncarnation: structuredWorkerProcessIncarnation(sessionId),
     hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
     ownership: 'owned'
   })
@@ -88,3 +89,23 @@ it('lets Keep open cancel a deferred chat release', () => {
     db.close()
   }
 })
+
+it.each(['working', 'attention'] as const)(
+  'preserves a scheduled retry when a late %s summary is the last chat event',
+  (status) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const activity = new WorkerAutoReleaseActivity(() => db)
+      const sessionId = `late-${status}`
+      activity.observeChat({ sessionId, status: 'idle' })
+      const row = settledChat(db, sessionId)
+      expect(db.claimDueWorkerTerminalAutoReleases(1_120_000, () => true)).toBe(0)
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(1_240_000)
+      activity.observeChat({ sessionId, status })
+      expect(db.claimDueWorkerTerminalAutoReleases(1_240_000, () => false)).toBe(1)
+      expect(db.getWorkerTerminalResource(row.id)?.release_state).toBe('requested')
+    } finally {
+      db.close()
+    }
+  }
+)

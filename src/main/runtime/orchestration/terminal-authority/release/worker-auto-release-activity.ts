@@ -13,7 +13,7 @@ export function chatStatusInTurn(status: AgentSessionStatusSummary['status'] | u
   return status === 'working' || status === 'attention'
 }
 
-/** A finished worker's countdown runs only while its agent rests: a turn suspends it, the next rest restarts it. */
+/** Terminal turns suspend the countdown. Chats keep a retry deadline until they report rest. */
 export class WorkerAutoReleaseActivity {
   private readonly chatWorking = new Map<string, boolean>()
 
@@ -36,13 +36,17 @@ export class WorkerAutoReleaseActivity {
       return
     }
     this.chatWorking.set(summary.sessionId, working)
+    // A chat can exit without another summary. The deadline checks the live turn before claiming.
+    if (working) {
+      return
+    }
     const db = this.getDb()
     if (!db?.hasAnyArmedWorkerTerminalAutoRelease()) {
       return
     }
     const paneKey = resolveStructuredWorkerIdentityForSession(summary.sessionId, db)?.paneKey
     if (paneKey) {
-      this.apply(paneKey, working, wasWorking === true)
+      this.apply(paneKey, false, wasWorking === true)
     }
   }
 
