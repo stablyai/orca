@@ -21,12 +21,13 @@ export function isSidebarLabelTruncated(
   return false
 }
 
-type TruncatedSidebarLabelVariant = 'default' | 'meta' | 'shortcutTitle'
+type TruncatedSidebarLabelVariant = 'default' | 'meta' | 'identity' | 'shortcutTitle'
 
 const VARIANT_CLASS_NAMES: Readonly<Record<TruncatedSidebarLabelVariant, string>> = {
   default: 'block min-w-0 truncate',
   // Why: a 1em line box crops CJK glyphs; the negative margin keeps the taller box from growing the row.
   meta: 'block min-w-0 truncate -my-0.5 text-[11px] leading-3.75 text-muted-foreground',
+  identity: 'block min-w-0 truncate -my-0.5 font-mono text-2xs leading-3.75 text-muted-foreground',
   shortcutTitle:
     'block min-w-0 truncate text-sm @max-[416px]/shortcut-row:whitespace-normal @max-[416px]/shortcut-row:line-clamp-2'
 }
@@ -87,10 +88,10 @@ export function TruncatedSidebarLabel({
     [measureTruncated, tooltipEnabled]
   )
 
-  // Text can change scrollWidth without firing ResizeObserver; remeasure without remounting the observer.
+  // Text and font changes can alter scrollWidth without firing ResizeObserver.
   useLayoutEffect(() => {
     measureTruncated(nodeRef.current)
-  }, [measureTruncated, text])
+  }, [measureTruncated, text, variant, className])
 
   const label = (
     <span ref={handleRef} className={cn(VARIANT_CLASS_NAMES[variant], className)}>

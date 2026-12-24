@@ -1,4 +1,5 @@
 import React from 'react'
+import { Folder } from 'lucide-react'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -372,8 +373,15 @@ export const CARD_IDENTITY_PARTS = {
         data-worktree-card-branch-slot=""
         className="group/branch @container/branch min-w-0 flex-1 not-first:-ml-1.5"
       >
-        <span className="block min-w-0 group-not-first/branch:pl-1.5 group-first/branch:@max-[32px]/branch:hidden group-not-first/branch:@max-[38px]/branch:hidden">
-          {sidebarLabel(card.identityDisplay, props.tooltip)}
+        <span className="flex min-w-0 items-center gap-1 group-not-first/branch:pl-1.5 group-first/branch:@max-[32px]/branch:hidden group-not-first/branch:@max-[38px]/branch:hidden">
+          {card.newCardStyleV2 && card.isFolder ? (
+            <Folder className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          ) : null}
+          <TruncatedSidebarLabel
+            text={card.identityDisplay}
+            variant="identity"
+            tooltipEnabled={props.tooltip !== false}
+          />
         </span>
       </span>
     ) : null
