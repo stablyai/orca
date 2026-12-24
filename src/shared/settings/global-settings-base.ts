@@ -5,6 +5,7 @@ import type { ProviderAccountOrder } from '../agent-accounts/provider-account-or
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
+import type { CustomCloudServerGlobalSettings } from './custom-cloud-server'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
 import type { EmulatorClipboardSettings } from '../emulator/emulator-clipboard-settings'
@@ -178,4 +179,4 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     computerAwakeMode?: ComputerAwakeMode
     /** While Keep computer awake holds, hold the display too. Off by default; Modern Standby PCs hold it regardless. */
     keepScreenOn?: boolean
-  }
+  } & CustomCloudServerGlobalSettings

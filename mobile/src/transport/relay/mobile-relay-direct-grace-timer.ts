@@ -2,6 +2,7 @@ import type { MobileEndpointSupervisorDependencies } from '../connection/mobile-
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import type { MobileEndpointHysteresis } from '../connection/mobile-endpoint-hysteresis'
 import type { DirectReturnProbe } from './mobile-direct-return-probe'
+import type { RelayReconnectController } from './mobile-relay-reconnect-controller'
 
 // Give direct a head start, then race relay so a black-holed LAN cannot block recovery for its whole connect deadline.
 const DIRECT_DIAL_GRACE_MS = 2500
@@ -32,6 +33,7 @@ export class MobileRelayDirectGraceTimer {
   private pendingPathReadGeneration: number | null = null
   // Serializes path-memory writes so a refresh reads after the newest connection persists.
   private pendingRecord: Promise<void> | null = null
+  private headStartSpent = false
 
   private readonly logical: StableLogicalRpcClient
 
@@ -64,6 +66,20 @@ export class MobileRelayDirectGraceTimer {
   // Re-read path memory on network moves even while a half-open socket still reports connected.
   async refreshLastGoodPath(): Promise<void> {
     await this.readLastGoodPath()
+  }
+
+  // Relay recovery is due when the controller needs it, or once direct has had its head start this outage.
+  recoveryDue(controller: Pick<RelayReconnectController, 'needsRecovery'>): boolean {
+    return controller.needsRecovery(this.logical.getState()) || this.raceUnderway()
+  }
+
+  // Past the head start, relay retries run on their own backoff instead of waiting out each direct redial.
+  private raceUnderway(): boolean {
+    return (
+      this.headStartSpent &&
+      this.logical.getActivePath() !== 'relay' &&
+      this.logical.getState() !== 'connected'
+    )
   }
 
   onConnected(): void {
@@ -152,6 +168,7 @@ export class MobileRelayDirectGraceTimer {
 
   clear(): void {
     this.holdSpent = false
+    this.headStartSpent = false
     this.cancelTimer()
   }
 
@@ -191,6 +208,10 @@ export class MobileRelayDirectGraceTimer {
         return
       }
       this.directHeadStart = directHere
+      // Back on the direct network, direct earns a fresh head start before relay races it again.
+      if (directHere) {
+        this.headStartSpent = false
+      }
       this.reconcileTimer(directHere)
     } finally {
       if (this.pendingPathReadGeneration === generation) {
@@ -235,6 +256,7 @@ export class MobileRelayDirectGraceTimer {
       this.holdSpent ||= this.holding
       this.holding = false
       if (!this.stopped && this.logical.getState() !== 'connected') {
+        this.headStartSpent = true
         this.dialRelay()
       }
     }, delayMs)

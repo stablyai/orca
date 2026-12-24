@@ -25,7 +25,7 @@ import {
 
 function testAuthConfig(apiUrl: string): OrcaCloudAuthConfig {
   const resolved = getOrcaCloudAuthConfig(
-    { ORCA_CLOUD_API_URL: apiUrl, ORCA_CLOUD_CLIENT_ID: 'orca-desktop' },
+    { ORCA_CLOUD_API_URL: apiUrl, ORCA_CLOUD_CLIENT_ID: 'orca-desktop', ORCA_RELAY_URL: apiUrl },
     false,
     false
   )

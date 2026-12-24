@@ -3,6 +3,7 @@ import { botShareCallerScopeOf, callerScopeOf } from './pairing/device-principal
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { AccountPhoneSessions } from './pairing/account-phone-sessions'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
+import { scopeCloudRelayPairings } from './pairing/cloud-relay-pairing-scope'
 
 // A shared agent's teammate devices: their own store, ended with the phones provisioned under them.
 export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
@@ -22,6 +23,17 @@ export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
       return true
     }
   })
+
+  /** Retires phones paired through the previous cloud server's relay before a server switch. */
+  async revokeCloudRelayPairings(director: string | null): Promise<void> {
+    this.mobilePairingOfferGeneration += 1
+    await this.mobileRelayPairingOfferQueue
+    const phones = scopeCloudRelayPairings(this.deviceRegistry, this.relayRevokeOutbox, director)
+    if (!this.revokeDevicesNow(phones)) {
+      throw new Error('relay_pairing_cleanup_failed')
+    }
+    this.mobileDesktopRelay?.phonesChanged()
+  }
 
   endTeammatePhones(sessionIds: readonly string[]): void {
     this.teammatePhones.end(sessionIds)

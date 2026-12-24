@@ -4,6 +4,11 @@ import type {
   DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type {
+  CustomCloudServerSettings,
+  CloudServerSettingsState,
+  CloudServerConnectionTest
+} from '../../../shared/settings/custom-cloud-server'
+import type {
   OrcaCloudSignInProgress,
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
@@ -32,6 +37,9 @@ import type {
 export type OrcaProfileApi = {
   /** True when main detected an OS managed policy at birth, before async authStatus resolves. */
   initialManagedDevice?: boolean
+  cloudServerSettings: () => Promise<CloudServerSettingsState>
+  testCloudServer: (settings: CustomCloudServerSettings) => Promise<CloudServerConnectionTest>
+  switchCloudServer: (settings: CustomCloudServerSettings) => Promise<CustomCloudServerSettings>
   list: () => Promise<OrcaProfileListResult>
   authStatus: () => Promise<OrcaProfileAuthStatus>
   /** Fires when main changed the stored auth status on its own (e.g. a revoked session). */

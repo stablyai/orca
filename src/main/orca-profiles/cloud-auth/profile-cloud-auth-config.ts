@@ -1,3 +1,10 @@
+import { getSavedCloudServerSettings } from './profile-cloud-server-preferences'
+export { installCloudServerSettingsReader } from './profile-cloud-server-preferences'
+import {
+  DEFAULT_CLOUD_SERVER,
+  validateCustomCloudServer,
+  type CustomCloudServerSettings
+} from '../../../shared/settings/custom-cloud-server'
 import {
   cleanCloudServiceUrl as cleanUrl,
   cleanCloudServiceOrigin as cleanOrigin
@@ -23,9 +30,9 @@ export type OrcaCloudAuthConfig = {
 }
 
 const DEFAULT_SCOPE = 'openid profile email offline_access'
-const PRODUCTION_API_BASE_URL = 'https://login.onorca.dev'
-const PRODUCTION_CLIENT_ID = 'orca-desktop'
-const PRODUCTION_RELAY_DIRECTOR_URL = 'https://relay.onorca.dev'
+const PRODUCTION_API_BASE_URL = DEFAULT_CLOUD_SERVER.authServerUrl
+const PRODUCTION_CLIENT_ID = DEFAULT_CLOUD_SERVER.clientId
+const PRODUCTION_RELAY_DIRECTOR_URL = DEFAULT_CLOUD_SERVER.relayDirectorUrl
 
 // Packaged main omits NODE_ENV; use packaged status to gate development auth overrides.
 // No installed environment (a bare Node import) reads as unpackaged, as Electron's absent `app` did.
@@ -40,24 +47,51 @@ function endpoint(baseUrl: string, path: string): string {
 export function getOrcaCloudAuthConfig(
   env: NodeJS.ProcessEnv = process.env,
   packaged: boolean = isPackagedOrcaBuild(),
-  managed: boolean = isDeviceManaged()
+  managed: boolean = isDeviceManaged(),
+  saved: CustomCloudServerSettings | undefined = getSavedCloudServerSettings()
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
-  // Packaged managed builds pin first-party endpoints so local env vars cannot spoof orca-cloud.
-  const effectiveEnv: NodeJS.ProcessEnv = packaged && managed ? {} : env
+  // Packaged managed builds pin first-party endpoints so env vars or a saved server cannot spoof orca-cloud.
+  const pinned = packaged && managed
+  const effectiveEnv: NodeJS.ProcessEnv = pinned ? {} : env
+  const savedServer = pinned ? undefined : saved
   // Plain HTTP token endpoints are development-only.
   const allowLoopbackHttp = !packaged
   const cleanEndpointUrl = (value: string | undefined): string | null =>
     cleanUrl(value, allowLoopbackHttp)
-  const configuredApiBaseUrl = effectiveEnv.ORCA_CLOUD_API_URL?.trim()
-  // Packaged builds need defaults; first-party endpoints and public client IDs are not secrets.
-  const apiBaseUrl = configuredApiBaseUrl
-    ? cleanEndpointUrl(configuredApiBaseUrl)
-    : packaged
-      ? PRODUCTION_API_BASE_URL
+  const environmentValues = [
+    effectiveEnv.ORCA_CLOUD_API_URL?.trim(),
+    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim(),
+    effectiveEnv.ORCA_RELAY_URL?.trim()
+  ]
+  const environmentOverride = environmentValues.some(Boolean)
+  if (environmentOverride && !environmentValues.every(Boolean)) {
+    return {
+      configured: false,
+      setupMessage: 'Set ORCA_CLOUD_API_URL, ORCA_CLOUD_CLIENT_ID and ORCA_RELAY_URL together.'
+    }
+  }
+  const custom =
+    !environmentOverride && savedServer?.enabled
+      ? validateCustomCloudServer(savedServer, allowLoopbackHttp)
       : null
-  const clientId =
-    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim() || (packaged ? PRODUCTION_CLIENT_ID : undefined)
-  if (!apiBaseUrl || !clientId) {
+  if (!environmentOverride && savedServer?.enabled && !custom) {
+    return { configured: false, setupMessage: 'The custom cloud server settings are invalid.' }
+  }
+  const apiBaseUrl = cleanEndpointUrl(
+    environmentOverride
+      ? effectiveEnv.ORCA_CLOUD_API_URL
+      : custom?.authServerUrl || (packaged ? PRODUCTION_API_BASE_URL : undefined)
+  )
+  const clientId = environmentOverride
+    ? effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim()
+    : custom?.clientId || (packaged ? PRODUCTION_CLIENT_ID : undefined)
+  const relayDirectorUrl = cleanOrigin(
+    environmentOverride
+      ? effectiveEnv.ORCA_RELAY_URL
+      : custom?.relayDirectorUrl || PRODUCTION_RELAY_DIRECTOR_URL,
+    allowLoopbackHttp
+  )
+  if (!apiBaseUrl || !clientId || !relayDirectorUrl) {
     return {
       configured: false,
       setupMessage: 'Orca Cloud sign-in is not configured for this build.'
@@ -96,9 +130,7 @@ export function getOrcaCloudAuthConfig(
       connectorTokenEndpoint:
         cleanEndpointUrl(effectiveEnv.ORCA_CLOUD_CONNECTOR_TOKEN_URL) ??
         endpoint(apiBaseUrl, '/v1/desktop/auth/connector-token'),
-      relayDirectorUrl:
-        cleanOrigin(effectiveEnv.ORCA_RELAY_URL, allowLoopbackHttp) ??
-        PRODUCTION_RELAY_DIRECTOR_URL,
+      relayDirectorUrl,
       clientId,
       scope: effectiveEnv.ORCA_CLOUD_AUTH_SCOPE?.trim() || DEFAULT_SCOPE
     }
