@@ -44,6 +44,7 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import type { ExtractedOrcadRelease } from './orcad-release-archive'
 import { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
 import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
+import { cliCacheStates, prepareCachedCli, withSplitCli } from './testing/orcad-cli-release'
 import { untilAborted } from './orcad-terminal-restart-safety'
 
 const host = getRemoteHostPlatform('linux-x64')
@@ -705,6 +706,22 @@ function stage(
 
 // Local installs take the staging gate with flock, which only Linux ships.
 describe.skipIf(process.platform !== 'linux')('staging a release on a real profile', () => {
+  it.each(cliCacheStates)('restages a %s CLI', async (state) => {
+    const profile = await makeProfile()
+    const restage = async () => {
+      const build = await extractedRelease(profile, D, answer(D))
+      return stage(profile, state.startsWith('legacy') ? build : await withSplitCli(build))
+    }
+    const { remoteDir } = await restage()
+    const { main, sentinel, pkg, original } = await prepareCachedCli(remoteDir, state)
+    await restage()
+    expect(existsSync(sentinel)).toBe(state === 'intact' || state === 'legacy')
+    expect(await readFile(pkg, 'utf8')).toBe(original)
+    if (!state.startsWith('legacy')) {
+      expect(await readFile(main, 'utf8')).toBe('module.exports = 1')
+    }
+  })
+
   it('stages D beside a live daemon from A, and a refused D leaves A, B and C untouched', async () => {
     const profile = await makeProfile()
     for (const [fullVersion, digest] of [

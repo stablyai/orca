@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
+import { ORCAD_CLI_PACKAGE_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { pinnedNodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
 import { ensureRemoteOrcadNodeRuntime } from './orcad-remote-node-runtime'
@@ -36,6 +37,7 @@ import {
 export { OrcadInstallHolderLostError, OrcadInstallTakenOverError }
 import {
   fenceLocalInstall,
+  matchesLocalNodeCli,
   publishLocalOrcadInstall,
   referenceLocalNodeRuntime
 } from './orcad-local-install'
@@ -196,9 +198,11 @@ export async function installOrcadBundle(
     }
     // A sibling may have completed deployment while this client waited for the lock.
     if (
-      await isRemoteInstallComplete(conn, installModel, remoteDir, options.host, {
-        signal
-      })
+      (await isRemoteInstallComplete(conn, installModel, remoteDir, options.host, { signal })) &&
+      // The local updater's version-stable artifact list also admits single-file Node releases.
+      (!localNodeDigest ||
+        !requiredArtifacts?.includes(ORCAD_CLI_PACKAGE_FILENAME) ||
+        (await matchesLocalNodeCli(options.localOrcadDir, remoteDir)))
     ) {
       remotePosixStaged = !localFence && options.host.os !== 'win32'
       await sweepLockedReusedSlotInstall(
