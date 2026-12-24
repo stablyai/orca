@@ -1,6 +1,6 @@
 import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
-import type { JournalSqlReaderPool } from './sql-reader/journal-sql-reader-pool'
+import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalInputAnswer,

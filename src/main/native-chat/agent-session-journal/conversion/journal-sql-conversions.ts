@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlOwner } from '../journal-sql-owner'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { compareJournalLegacyChatsWhenIdle } from './journal-sql-legacy-compares'
 import { isJournalSqlSourceContentFailure } from '../sql-writer/journal-sql-failure'
 import { isJournalReaderReplyLimitFailure } from '../sql-reader/journal-sql-reader-reply-limit'

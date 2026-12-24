@@ -15,7 +15,7 @@ import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle
 import { journalLifecycleItemMutation } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import { readTestJournalItems } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
-import { JournalSqlReaderPool } from '../../agent-session-journal/sql-reader/journal-sql-reader-pool'
+import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
 import type { JournalSqlPointRead } from '../../agent-session-journal/journal-sql-point-read-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {

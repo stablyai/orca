@@ -1,6 +1,6 @@
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlOwner } from '../journal-sql-owner'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from '../conversion/journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
 import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from '../journal-sql-maintenance'

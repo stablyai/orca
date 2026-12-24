@@ -1,12 +1,9 @@
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { collectNativeChatVisualFiles } from '../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import type {
-  JournalSqlReaderPool,
-  JournalSqlForkReader
-} from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlReaderPool, JournalSqlForkReader } from '../journal-sql-reader-pool'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import type { JournalForkStageBegin, JournalForkInstall } from './journal-fork-stages'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
+import type { JournalSqlOwner } from '../journal-sql-owner'
 
 /** A private handle carries the preparation, never a retained transcript. */
 export class JournalSqlForkCopy {

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { openJournalDatabase } from '../database/journal-database'
 import { initializeJournalDomainDatabase } from '../database/journal-domain-database'
 import { journalDatabasePath } from '../database/journal-host-database'
-import { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { journalSqlReaderPath } from '../sql-writer/journal-sql-worker-bundle.test-fixture'
 import {
   JOURNAL_LEGACY_SOURCE_RECEIPT_VERSION,

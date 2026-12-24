@@ -1,4 +1,4 @@
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
+import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { JournalSqlMaintenance } from '../journal-sql-maintenance'
 
 const RECLAIM_STEPS_PER_TICK = 1024

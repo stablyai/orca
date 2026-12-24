@@ -8,7 +8,7 @@ import type {
 } from '../journal-automatic-submission'
 import { journalMailSenderKey } from '../writing/journal-writer-host-facts'
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
+import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { SqlJournalAppends } from '../store/journal-sql-appends'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'

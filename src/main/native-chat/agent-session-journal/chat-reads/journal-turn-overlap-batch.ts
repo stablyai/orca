@@ -1,4 +1,4 @@
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 
 type Chat = { sessionId: string; openedAt: number | null }
 type Batch = { chats: Chat[]; result: Promise<(boolean | null)[]> }

@@ -6,9 +6,9 @@ import {
   LEGACY_PROOF_COPIES_TABLE,
   type LegacyProofCounts
 } from './journal-legacy-retirement-state'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalSqlConversions } from '../conversion/journal-sql-conversions'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
+import type { JournalSqlOwner } from '../journal-sql-owner'
 
 export type LegacyProofFrontier = {
   cursor: LegacyProofCursor | null

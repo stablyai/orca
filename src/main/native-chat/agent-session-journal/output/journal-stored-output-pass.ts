@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlOwner } from '../journal-sql-owner'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 
 // About 8k saved outputs a minute at the shared 10% duty cycle.
 const PAGES_PER_TICK = 256

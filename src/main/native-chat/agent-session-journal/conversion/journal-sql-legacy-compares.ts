@@ -1,5 +1,5 @@
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlOwner } from '../journal-sql-owner'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { isSqliteCorruption, isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
 import { errorMessage } from '../../../../shared/errors/error-message'
 

@@ -9,7 +9,7 @@ import {
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { JournalCurrentWorkAuthority } from '../status/journal-observer-read'
-import { JournalIndeterminateWriteError, JournalSqlOwner } from './journal-sql-owner'
+import { JournalIndeterminateWriteError, JournalSqlOwner } from '../journal-sql-owner'
 import { SqlAgentSessionJournal } from '../store/journal-sql-store'
 
 const IDENTITY = {

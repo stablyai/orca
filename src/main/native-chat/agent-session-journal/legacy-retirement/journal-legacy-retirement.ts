@@ -18,7 +18,7 @@ import {
   acquireJournalLegacyFileLock,
   createJournalLegacyFileEligibility
 } from './journal-legacy-file-lock'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
+import type { JournalSqlOwner } from '../journal-sql-owner'
 import {
   LegacyJournalRetirementReporter,
   LegacyJournalRetirementLaunchReport,
@@ -26,7 +26,7 @@ import {
 } from './journal-legacy-retirement-outcome'
 import { journalRetirementDesktop } from './journal-legacy-retirement-desktop'
 import { legacyJournalRetirementDeletes } from './journal-legacy-retirement-rollout'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalSqlConversions } from '../conversion/journal-sql-conversions'
 import { JournalLegacyProof, type LegacyProofObservation } from './journal-legacy-proof'
 import * as legacy from './journal-legacy-retirement-held'

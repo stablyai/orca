@@ -14,7 +14,7 @@ import {
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
 import { journalSqlRetryRows } from '../legacy-retirement/journal-sql-retry-rows.test-fixture'
-import { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { JournalSqlConversions } from '../conversion/journal-sql-conversions'
 import { journalSqlReaderPath } from '../sql-writer/journal-sql-worker-bundle.test-fixture'
 import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'

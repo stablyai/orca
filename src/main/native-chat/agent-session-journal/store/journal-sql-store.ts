@@ -17,7 +17,7 @@ import { readJournalSqlWorkAnswer } from '../current-work/journal-sql-work-answe
 import { JournalEpochReplacements } from '../context-epochs/journal-epoch-replacements'
 import { journalWroteBeforeOpen, sameJournalCursor } from '../replay/journal-cursor'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
+import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { JournalWriterCommit } from '../writing/journal-writer-changes'
 import type { JournalWriterOperation, JournalWriterTarget } from '../writing/journal-writer-command'
 import type { JournalWriterHostFacts } from '../writing/journal-writer-host-facts'

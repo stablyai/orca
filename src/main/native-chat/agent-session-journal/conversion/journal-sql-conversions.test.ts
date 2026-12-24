@@ -4,10 +4,7 @@ import { JournalSqlConversions, type JournalBackgroundConversions } from './jour
 import { JournalSqlBackgroundMaintenance } from '../maintenance/journal-sql-background-maintenance'
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { JournalSqlActivity } from '../maintenance/journal-sql-activity'
-import type {
-  JournalSqlConversionReader,
-  JournalSqlReaderPool
-} from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlConversionReader, JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalConversionStorage } from './journal-conversion-storage'
 import type { JournalSqlMaintenanceResult } from '../journal-sql-maintenance'
 import { journalSqlFailure, restoreJournalSqlFailure } from '../sql-writer/journal-sql-failure'

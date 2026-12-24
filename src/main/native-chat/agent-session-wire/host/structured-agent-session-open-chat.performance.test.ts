@@ -13,7 +13,7 @@ import { CodexStructuredSessionAdapter } from '../../../codex/structured/session
 import * as foreignReads from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 // Preload lazy import in structured-agent-session-conversation-open so module load is not counted as fs I/O.
 import '../../../github/pr-watch/pr-event-delivery'
-import { JournalSqlReaderPool } from '../../agent-session-journal/sql-reader/journal-sql-reader-pool'
+import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase,

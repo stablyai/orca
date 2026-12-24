@@ -14,7 +14,7 @@ import { isLegacyProofLayout, type LegacySourceHeld } from './journal-legacy-ret
 import type { JournalLegacyProof, LegacyProofObservation } from './journal-legacy-proof'
 import type { LegacyJournalRetirementOutcome } from './journal-legacy-retirement-outcome'
 import type { JournalSqlMaintenanceResult } from '../journal-sql-maintenance'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
+import type { JournalSqlOwner } from '../journal-sql-owner'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type RetirementState = Extract<

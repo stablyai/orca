@@ -46,7 +46,7 @@ vi.mock('../../../worker-threads/worker-thread-spawn', () => ({
   })
 }))
 
-import { JournalIndeterminateWriteError, JournalSqlOwner } from './journal-sql-owner'
+import { JournalIndeterminateWriteError, JournalSqlOwner } from '../journal-sql-owner'
 import { JournalMaintenanceIdleGate } from '../maintenance/journal-sql-maintenance-idle-gate'
 
 afterEach(() => {

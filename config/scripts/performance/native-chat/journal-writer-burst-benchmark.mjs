@@ -63,7 +63,7 @@ async function bundleArm(name, ref) {
   const hasGapHelper = existsSync(gapSource)
   await build({
     entryPoints: {
-      owner: join(source, journal, 'sql-writer/journal-sql-owner.ts'),
+      owner: join(source, journal, 'journal-sql-owner.ts'),
       schema: join(source, journal, 'database/journal-domain-database.ts'),
       'journal-sql-worker-entry': join(source, journal, 'journal-sql-worker-entry.ts'),
       ...(hasGapHelper ? { 'reader-wal-gap': gapSource } : {})

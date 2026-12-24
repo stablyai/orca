@@ -1,8 +1,8 @@
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalLegacyRetirement } from '../legacy-retirement/journal-legacy-retirement'
 import { getLegacyJournalRetirementRelay } from '../legacy-retirement/journal-legacy-retirement-relay'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlOwner } from '../journal-sql-owner'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from '../conversion/journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
 

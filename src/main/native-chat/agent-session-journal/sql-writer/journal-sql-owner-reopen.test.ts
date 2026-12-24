@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
-import { JournalSqlOwner } from './journal-sql-owner'
+import { JournalSqlOwner } from '../journal-sql-owner'
 import { journalSqlWorkerPath } from './journal-sql-worker-bundle.test-fixture'
 
 it('writes again once the database can be opened after a failed reopen', async () => {

@@ -12,10 +12,7 @@ import { journalDatabasePath } from '../database/journal-host-database'
 import { JournalSqlBatch } from '../sql-writer/journal-sql-batch'
 import { applyJournalSqlMaintenance, type JournalSqlMaintenance } from '../journal-sql-maintenance'
 import { readJournalLegacyProofPage } from './journal-legacy-source-proof'
-import type {
-  JournalSqlConversionReader,
-  JournalSqlReaderPool
-} from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlConversionReader, JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { journalDomainImportState } from '../history-import/journal-domain-import-rows'
 import { prepareJournalDomainImport } from '../journal-domain-import'
 import {

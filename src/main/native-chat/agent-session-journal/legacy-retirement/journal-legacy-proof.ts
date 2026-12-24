@@ -18,8 +18,8 @@ import {
   type LegacySourceRefusal
 } from './journal-legacy-retirement-state'
 import type { LegacyProofCursor } from './journal-legacy-source-proof'
-import type { JournalSqlOwner } from '../sql-writer/journal-sql-owner'
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlOwner } from '../journal-sql-owner'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalSqlConversions } from '../conversion/journal-sql-conversions'
 
 /** The original as its receipt shows it, and the store the proof converts into. */

@@ -1,4 +1,4 @@
-import type { JournalSqlReaderPool } from '../sql-reader/journal-sql-reader-pool'
+import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { isJournalConversionStorageError } from './journal-conversion-storage-error'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
 

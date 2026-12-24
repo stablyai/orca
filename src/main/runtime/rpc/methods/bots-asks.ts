@@ -20,7 +20,7 @@ import {
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
-import type { JournalSqlReaderPool } from '../../../native-chat/agent-session-journal/sql-reader/journal-sql-reader-pool'
+import type { JournalSqlReaderPool } from '../../../native-chat/agent-session-journal/journal-sql-reader-pool'
 
 const BOT_ASKS_LIMIT = 20
 
