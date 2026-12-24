@@ -305,7 +305,7 @@ export function CommandList({
       data-slot="command-list"
       label={label ?? t('auto.components.ui.command.suggestions', 'Suggestions')}
       className={cn(
-        'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
+        'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4 outline-none',
         variant === 'palette' &&
           'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
         animateHeight &&

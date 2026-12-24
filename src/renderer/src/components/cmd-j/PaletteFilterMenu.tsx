@@ -1,5 +1,12 @@
 import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
-import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { ChevronRight, ListFilter, X } from 'lucide-react'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,12 +28,18 @@ import {
 import { PaletteFilterFieldOptions, type PaletteFilterGroup } from './PaletteFilterFieldOptions'
 
 function CategoryRoot({
+  commandRef,
   groups,
   onOpenField
 }: {
+  commandRef: React.RefObject<HTMLDivElement | null>
   groups: readonly PaletteFilterGroup[]
   onOpenField: (field: PaletteFilterField) => void
 }): React.JSX.Element {
+  useEffect(() => {
+    commandRef.current?.focus()
+  }, [commandRef])
+
   return (
     <CommandList className="scrollbar-sleek max-h-[280px] py-1">
       <CommandGroup>
@@ -89,6 +102,7 @@ export default function PaletteFilterMenu({
   const [open, setOpen] = useState(false)
   const [activeField, setActiveField] = useState<PaletteFilterField | null>(null)
   const [optionQuery, setOptionQuery] = useState('')
+  const commandRef = useRef<HTMLDivElement>(null)
 
   const groups = useMemo<PaletteFilterGroup[]>(() => {
     const entries: PaletteFilterGroup[] = []
@@ -249,9 +263,9 @@ export default function PaletteFilterMenu({
         onCloseAutoFocus={handleCloseAutoFocus}
         className="popover-wheel-scroll w-[290px] p-0"
       >
-        <Command shouldFilter={false} className="bg-transparent">
+        <Command ref={commandRef} surface="inline" shouldFilter={false}>
           {activeGroup == null ? (
-            <CategoryRoot groups={groups} onOpenField={setActiveField} />
+            <CategoryRoot commandRef={commandRef} groups={groups} onOpenField={setActiveField} />
           ) : (
             <PaletteFilterFieldOptions
               group={activeGroup}
