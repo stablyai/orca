@@ -42,6 +42,7 @@ import {
 import { GitHubMarkdownImageInput } from './github-markdown-image-input'
 import { useImageInput } from '@/components/github/use-image-input'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { toLf } from '../../../../shared/editor/saving/editor-line-endings'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -185,7 +186,7 @@ function GitHubRichMarkdownComposer({
   }
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
-  const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(value, codec))
+  const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(toLf(value), codec))
   const editorProps = useMemo(
     () => ({
       handleDOMEvents: {

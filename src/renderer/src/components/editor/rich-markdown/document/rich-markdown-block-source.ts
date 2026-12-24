@@ -1,183 +1,91 @@
 import type { Editor } from '@tiptap/core'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays } from 'diff'
-import { extractAbsorbedBlankLines } from '@tiptap/markdown'
+import { toLf } from '../../../../../../shared/editor/saving/editor-line-endings'
+import { joinsParagraphs } from './rich-markdown-paragraph-joins'
 import {
-  encodeRawMarkdownHtmlForRichEditor,
-  encodeRawMarkdownHtmlWithEnvelopeEnds
-} from '../raw-source/raw-markdown-html'
-import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
+  parse,
+  parseUnsplit,
+  readCanonicalBlocks,
+  readSourceDocument,
+  sourceContexts,
+  type SourceBlock
+} from './rich-markdown-source-blocks'
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
 } from './rich-markdown-source-reconcile'
 
-type SourceBlock = { node: ProseMirrorNode; source: string; separator: string }
-type SourceDocument = { source: string; leading: string; blocks: SourceBlock[] }
-type SourceContext = {
-  codec: RichMarkdownEditorCodec
-  htmlSuperscriptLinks: boolean
-  /** The editor shows each line of a paragraph as its own paragraph, like `normalizeSoftBreaks`. */
-  splitSoftBreaks: boolean
-  baseline?: SourceDocument
+/** The separator to keep where `blocks` went away: a blank line between them must survive. */
+function widestSeparator(blocks: SourceBlock[]): string {
+  return (blocks.find((block) => block.separator.includes('\n\n')) ?? blocks[0]).separator
 }
 
-const contexts = new WeakMap<Editor, SourceContext>()
-
-export function registerRichMarkdownBlockSource(
+/** The edited text with untouched lines as in `originalSource`, for an editor that splits soft breaks. */
+export function mergeRichMarkdownSource(
   editor: Editor,
-  codec: RichMarkdownEditorCodec,
-  htmlSuperscriptLinks: boolean,
-  splitSoftBreaks = false
-): void {
-  contexts.set(editor, { codec, htmlSuperscriptLinks, splitSoftBreaks })
-}
-
-/** Whether `source` opens as the document `editor` shows, or as `edited`, its serialization. */
-export function isRichMarkdownSourceOf(editor: Editor, source: string, edited: string): boolean {
-  const context = contexts.get(editor)
-  if (!context) {
-    return false
+  originalSource: string,
+  baseCanonical: string,
+  edited: string
+): string {
+  const context = sourceContexts.get(editor)
+  if (edited === baseCanonical) {
+    return originalSource
   }
-  const document = parse(editor, context, source)
-  const shown = getRichMarkdownSerializationDocument(editor)
-  return (
-    document.eq(context.splitSoftBreaks ? splitSoftBreakParagraphs(shown) : shown) ||
-    document.eq(parse(editor, context, edited))
-  )
-}
-
-function parse(editor: Editor, context: SourceContext, source: string): ProseMirrorNode {
-  const document = editor.schema.nodeFromJSON(
-    editor.markdown!.parse(encodeRawMarkdownHtmlForRichEditor(source, context.codec, context))
-  )
-  return context.splitSoftBreaks ? splitSoftBreakParagraphs(document) : document
-}
-
-function readSourceDocument(
-  editor: Editor,
-  context: SourceContext,
-  source: string,
-  expected?: ProseMirrorNode
-): SourceDocument | null {
-  const normalized = source.replace(/\r\n/g, '\n')
-  const document = expected ?? parse(editor, context, normalized)
-  // Lex like the editor: raw HTML lines become block envelopes that split Markdown tokens.
-  // Reference inlining is skipped so every encoded offset maps back to the source.
-  const { encoded, envelopeEnds } = encodeRawMarkdownHtmlWithEnvelopeEnds(
-    normalized,
-    context.codec,
-    context
-  )
-  // Block spans are all this needs; inline lexing would only fill tokens it never reads.
-  const tokens = extractAbsorbedBlankLines(new context.codec.marked.Lexer().blockTokens(encoded))
-  // Definitions and custom source owners may cross token boundaries; never guess their spans.
-  if (tokens.map((token) => token.raw).join('') !== encoded) {
-    return null
+  if (!edited || !context) {
+    return restoreMarkdownSourceEol(edited, originalSource)
   }
-  const blocks: SourceBlock[] = []
-  let leading = ''
-  const lastContentIndex = tokens.findLastIndex((token) => token.type !== 'space')
-  let encodedEnd = 0
-  let sourceStart = 0
-  let envelope = -1
-  for (const [tokenIndex, token] of tokens.entries()) {
-    if (token.raw === undefined) {
-      return null
+  try {
+    const shown = getRichMarkdownSerializationDocument(editor)
+    const original = parseUnsplit(editor, context, toLf(originalSource))
+    let reopened: ProseMirrorNode | undefined
+    const proves = (candidate: string): boolean => {
+      const parsed = parseUnsplit(editor, context, candidate)
+      const split = splitSoftBreakParagraphs(parsed)
+      if (!split.eq(shown) && !split.eq((reopened ??= parse(editor, context, edited)))) {
+        return false
+      }
+      return !joinsParagraphs(original, parsed)
     }
-    encodedEnd += token.raw.length
-    while (envelope + 1 < envelopeEnds.length && envelopeEnds[envelope + 1].encoded <= encodedEnd) {
-      envelope++
-    }
-    // Text after the last envelope ending at or before this token end is copied verbatim.
-    const mapped = envelopeEnds[envelope] ?? { encoded: 0, source: 0 }
-    const sourceEnd = mapped.source + encodedEnd - mapped.encoded
-    // Only a sanity check: a wrong span is rejected later by parse(candidate).eq(document).
-    if (sourceEnd < sourceStart) {
-      return null
-    }
-    const raw = normalized.slice(sourceStart, sourceEnd)
-    sourceStart = sourceEnd
-    if (token.type === 'space') {
-      const pieces: string[] = []
-      let offset = 0
-      for (const match of raw.matchAll(/\n\n/g)) {
-        pieces.push(raw.slice(offset, match.index + 2))
-        offset = match.index + 2
-      }
-      const remainder = raw.slice(offset)
-      const previous = blocks.at(-1)
-      if (pieces.length === 0) {
-        if (previous) {
-          previous.separator += remainder
-        } else {
-          leading += remainder
-        }
-        continue
-      }
-      const atEnd = tokenIndex > lastContentIndex
-      if (previous) {
-        previous.separator += pieces.shift()!
-      }
-      // Match the parser's implicit paragraphs, including leading/trailing blank runs.
-      for (const separator of pieces) {
-        blocks.push({ node: editor.schema.nodes.paragraph.create(), source: '', separator })
-      }
-      if (previous && atEnd) {
-        blocks.push({
-          node: editor.schema.nodes.paragraph.create(),
-          source: '',
-          separator: remainder
-        })
-      } else {
-        blocks.at(-1)!.separator += remainder
-      }
-      continue
-    }
-    // Any non-space token may start with the gap before it (e.g. a task list); move it to the separator.
-    const body = raw.replace(/^\n+/, '')
-    const gap = raw.slice(0, raw.length - body.length)
-    const previous = blocks.at(-1)
-    if (previous) {
-      previous.separator += gap
-    } else {
-      leading += gap
-    }
-    const text = body.replace(/\n+$/, '')
-    // A hard break keeps the next line in the same paragraph.
-    const lines =
-      context.splitSoftBreaks && token.type === 'paragraph' ? text.split(/(?<!\\| {2})\n/) : [text]
-    // These spans are provisional; the assembled document must pass the full parse proof below.
-    for (const [lineIndex, line] of lines.entries()) {
-      if (blocks.length >= document.childCount) {
-        return null
-      }
-      blocks.push({
-        node: document.child(blocks.length),
-        source: line,
-        separator: lineIndex < lines.length - 1 ? '\n' : body.slice(text.length)
+    // Blocks first: only their separators tell where a paragraph ended in the original.
+    return (
+      reconcileRichMarkdownBlockSource(editor, originalSource, edited, {
+        original: splitSoftBreakParagraphs(original),
+        baseCanonical,
+        proves
+      }) ??
+      reconcileSerializedMarkdown({
+        originalSource,
+        baseCanonical,
+        edited,
+        roundTrip: (candidate) => (proves(candidate) ? edited : null)
       })
-    }
+    )
+  } catch {
+    // Keeping untouched source is best-effort; a failed merge must not block the save.
+    return restoreMarkdownSourceEol(edited, originalSource)
   }
-  if (
-    document.childCount !== blocks.length ||
-    blocks.some((block, index) => !block.node.eq(document.child(index)))
-  ) {
-    return null
-  }
-  return { source, leading, blocks }
 }
+
+/** Proves each block by its round trip, or only the assembled document, so that parses do not grow with the edit. */
+type BlockProof =
+  | { roundTrip: (source: string) => string | null }
+  | {
+      original: ProseMirrorNode
+      baseCanonical: string
+      proves: (candidate: string) => boolean
+    }
 
 /** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
 export function reconcileRichMarkdownBlockSource(
   editor: Editor,
   originalSource: string,
   edited: string,
-  roundTrip: (source: string) => string | null
+  proof: BlockProof
 ): string | null {
-  const context = contexts.get(editor)
+  const context = sourceContexts.get(editor)
   if (!context) {
     return null
   }
@@ -185,21 +93,21 @@ export function reconcileRichMarkdownBlockSource(
     const baseline =
       context.baseline?.source === originalSource
         ? context.baseline
-        : readSourceDocument(editor, context, originalSource)
+        : readSourceDocument(
+            editor,
+            context,
+            originalSource,
+            'proves' in proof ? proof.original : undefined
+          )
     if (!baseline) {
       return null
     }
     context.baseline = baseline
     const document = getRichMarkdownSerializationDocument(editor)
-    let current = readSourceDocument(editor, context, edited, document)?.blocks
-    if (!current && context.splitSoftBreaks && edited) {
-      // Not every serialization splits back into its blocks, e.g. one ending in an empty list item.
-      current = document.children.map((node) => ({
-        node,
-        source: editor.markdown!.serialize(node.toJSON()),
-        separator: '\n\n'
-      }))
-    }
+    const current =
+      'proves' in proof
+        ? readCanonicalBlocks(editor, context, edited, document)
+        : readSourceDocument(editor, context, edited, document)?.blocks
     if (!current) {
       return null
     }
@@ -211,47 +119,91 @@ export function reconcileRichMarkdownBlockSource(
     if (!changes) {
       return null
     }
+    // The last separator ends the file, so it belongs to the document and not to its block.
+    const endOfFile = baseline.blocks.at(-1)?.separator ?? ''
+    const originals = baseline.blocks.map((block, index) =>
+      index === baseline.blocks.length - 1 ? { ...block, separator: '' } : block
+    )
     const blocks: SourceBlock[] = []
+    const canonicalSources = new Map<number, string>()
+    const canonicalBlocks =
+      'proves' in proof
+        ? readCanonicalBlocks(
+            editor,
+            context,
+            proof.baseCanonical,
+            document.copy(Fragment.from(originals.map((block) => block.node)))
+          )
+        : null
     let originalIndex = 0
     let removed: SourceBlock[] = []
-    for (const change of changes) {
+    for (const [changeIndex, change] of changes.entries()) {
       if (change.added) {
         for (const [index, block] of change.value.entries()) {
           const previous = removed.length === change.count ? removed[index] : undefined
-          const canonical = previous ? roundTrip(previous.source) : null
+          const canonical =
+            'proves' in proof
+              ? canonicalBlocks?.[originalIndex - removed.length + index].source
+              : previous && proof.roundTrip(previous.source)
           const source =
-            previous && canonical !== null
+            previous && typeof canonical === 'string'
               ? reconcileSerializedMarkdown({
                   originalSource: previous.source,
                   baseCanonical: canonical,
                   edited: block.source,
-                  roundTrip
+                  roundTrip: 'proves' in proof ? () => block.source : proof.roundTrip
                 })
               : block.source
-          blocks.push({ ...block, source, separator: previous?.separator ?? block.separator })
+          canonicalSources.set(blocks.length, block.source)
+          const before = blocks.at(-1)
+          const replaced = removed.slice(Math.min(index, removed.length - 1))
+          const separator = replaced.length
+            ? widestSeparator(index === change.count - 1 ? replaced : replaced.slice(0, 1))
+            : before?.node.type.name === 'paragraph'
+              ? before.separator
+              : block.separator
+          blocks.push({ ...block, source, separator })
         }
         removed = []
       } else if (change.removed) {
-        removed = baseline.blocks.slice(originalIndex, originalIndex + change.count)
+        removed = originals.slice(originalIndex, originalIndex + change.count)
         originalIndex += change.count
+        const before = blocks.pop()
+        if (before) {
+          const replaced = changes[changeIndex + 1]?.added
+          blocks.push(
+            replaced ? before : { ...before, separator: widestSeparator([before, ...removed]) }
+          )
+        }
       } else {
         removed = []
-        blocks.push(...baseline.blocks.slice(originalIndex, originalIndex + change.count))
+        blocks.push(...originals.slice(originalIndex, originalIndex + change.count))
         originalIndex += change.count
       }
     }
     // A moved EOF block needs a separator before the next block.
-    for (let index = 0; index < blocks.length - 1; index++) {
-      if (!blocks[index].separator) {
-        blocks[index] = { ...blocks[index], separator: '\n\n' }
+    for (let index = 0; index < blocks.length; index++) {
+      const separator = index === blocks.length - 1 ? endOfFile : blocks[index].separator || '\n\n'
+      if (separator !== blocks[index].separator) {
+        blocks[index] = { ...blocks[index], separator }
       }
     }
-    const assemble = () =>
-      baseline.leading + blocks.map((block) => block.source + block.separator).join('')
-    let candidate = assemble()
+    let rejected: string | undefined
     // Validate the assembled document, including cross-block reference and delimiter interactions.
-    if (!parse(editor, context, candidate).eq(document)) {
-      const originalIndices = new Map(baseline.blocks.map((block, index) => [block, index]))
+    const prove = (): string | null => {
+      const candidate =
+        baseline.leading + blocks.map((block) => block.source + block.separator).join('')
+      const isProved =
+        candidate !== rejected &&
+        ('proves' in proof
+          ? proof.proves(candidate)
+          : parse(editor, context, candidate).eq(document))
+      rejected = candidate
+      return isProved ? candidate : null
+    }
+    let candidate = prove()
+    if (candidate === null) {
+      const originalIndices = new Map(originals.map((block, index) => [block, index]))
       for (let index = 0; index < blocks.length - 1; index++) {
         const originalIndex = originalIndices.get(blocks[index])
         const unchangedBoundary =
@@ -261,10 +213,16 @@ export function reconcileRichMarkdownBlockSource(
           blocks[index] = { ...blocks[index], separator: '\n\n' }
         }
       }
-      candidate = assemble()
-      if (!parse(editor, context, candidate).eq(document)) {
-        return null
+      candidate = prove()
+    }
+    if (candidate === null && 'proves' in proof) {
+      for (const [index, source] of canonicalSources) {
+        blocks[index] = { ...blocks[index], source }
       }
+      candidate = prove()
+    }
+    if (candidate === null) {
+      return null
     }
     const result = restoreMarkdownSourceEol(candidate, originalSource)
     context.baseline = { source: result, leading: baseline.leading, blocks }

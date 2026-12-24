@@ -1,12 +1,10 @@
 import type { Editor } from '@tiptap/react'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
-import {
-  isRichMarkdownSourceOf,
-  registerRichMarkdownBlockSource
-} from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
-import { commitRichMarkdownSerialization } from '@/components/editor/rich-markdown/document/rich-markdown-serialization-commit'
+import { mergeRichMarkdownSource } from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
+import { registerRichMarkdownBlockSource } from '@/components/editor/rich-markdown/document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
+import { toLf } from '../../../../shared/editor/saving/editor-line-endings'
 
 export type GitHubComposerMarkdown = {
   /** Take over the text a new editor was created with. */
@@ -55,16 +53,7 @@ export function createGitHubComposerMarkdown(
       lastSynced = edited === canonical ? source : edited
       return lastSynced
     },
-    merge: (editor) =>
-      commitRichMarkdownSerialization(
-        editor,
-        {
-          originalSourceRef: { current: source },
-          baseCanonicalRef: { current: canonical },
-          lastCommittedMarkdownRef: { current: lastSynced }
-        },
-        (markdown, edited) => (isRichMarkdownSourceOf(editor, markdown, edited) ? edited : null)
-      ).markdown,
+    merge: (editor) => mergeRichMarkdownSource(editor, source, canonical, editor.getMarkdown()),
     sync: (editor, value) => {
       // Reset on the parent’s post-submit empty value so a successfully posted draft cannot linger.
       if (!value.trim()) {
@@ -79,7 +68,7 @@ export function createGitHubComposerMarkdown(
         return
       }
       load(editor, value, () =>
-        editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
+        editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(toLf(value), codec), {
           contentType: 'markdown',
           emitUpdate: false
         })

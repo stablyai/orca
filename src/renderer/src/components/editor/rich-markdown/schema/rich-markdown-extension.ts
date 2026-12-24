@@ -1,5 +1,5 @@
 import { Markdown } from '@tiptap/markdown'
-import { registerRichMarkdownBlockSource } from '../document/rich-markdown-block-source'
+import { registerRichMarkdownBlockSource } from '../document/rich-markdown-source-blocks'
 import { preserveLiteralMarkdownSource } from '../document/rich-markdown-literal-serialization'
 import { preserveLiteralProseEntities } from './rich-markdown-prose-entities'
 import { separateLinkedImages } from '../links/rich-markdown-linked-image'

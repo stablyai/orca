@@ -85,6 +85,9 @@ it('changes only the edited line of a description', async () => {
     'Browser: Firefox',
     'Error: profile[0].first_name',
     '',
+    '<!-- List the steps',
+    'to reproduce -->',
+    '',
     '1. ```bash',
     '   curl -X POST https://example.com/v1 \\',
     '     -d @profile.json',
@@ -97,6 +100,67 @@ it('changes only the edited line of a description', async () => {
   expect(rich).not.toBeNull()
   expect(changedOnOpen).toBe(false)
   expect(value).toBe(`My ${body}`)
+})
+
+function endOfText(editor: Editor, text: string): number {
+  let end = -1
+  editor.state.doc.descendants((node, position) => {
+    if (node.isTextblock && node.textContent === text) {
+      end = position + 1 + node.content.size
+    }
+  })
+  return end
+}
+
+function deleteLine(editor: Editor, text: string): void {
+  const end = endOfText(editor, text)
+  editor.commands.deleteRange({ from: end - text.length - 1, to: end + 1 })
+}
+
+function addItemAfter(editor: Editor, text: string, itemType: string): void {
+  editor.chain().setTextSelection(endOfText(editor, text)).splitListItem(itemType).run()
+  editor.commands.insertContent('NEW')
+}
+
+it.each<[string, string, (editor: Editor) => void, string]>([
+  [
+    'keeps the blank line after a paragraph whose last line is deleted',
+    'Browser: Firefox\nOS: Linux\nVersion: 1\n\nIt crashes when I click.\n',
+    (editor) => deleteLine(editor, 'Version: 1'),
+    'Browser: Firefox\nOS: Linux\n\nIt crashes when I click.\n'
+  ],
+  [
+    'keeps the blank line inside a quote',
+    '> A\n> B\n>\n> C\n',
+    (editor) => deleteLine(editor, 'B'),
+    '> A\n>\n> C\n'
+  ],
+  [
+    'gives a new task the marker of its list',
+    '* [ ] a\n* [x] b\n',
+    (editor) => addItemAfter(editor, 'a', 'taskItem'),
+    '* [ ] a\n* [ ] NEW\n* [x] b\n'
+  ],
+  [
+    'gives a new numbered item the marker of its list',
+    '1) a\n2) b\n3) c',
+    (editor) => addItemAfter(editor, 'a', 'listItem'),
+    '1) a\n2) NEW\n3) b\n4) c'
+  ]
+])('%s', async (_name, body, edit, saved) => {
+  const mergedMarkdownRef = createRef<() => string>()
+  const { container } = render(
+    <GitHubMarkdownComposer
+      value={body}
+      onChange={vi.fn()}
+      placeholder="Description"
+      mergedMarkdownRef={mergedMarkdownRef}
+    />
+  )
+  await act(async () => {})
+  act(() => edit(container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!.editor))
+
+  expect(mergedMarkdownRef.current?.()).toBe(saved)
 })
 
 it('submits once when the source composer sits inside a form that also handles the shortcut', async () => {

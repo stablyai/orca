@@ -4,6 +4,7 @@ import {
   restoreEol,
   toLf
 } from '../../../../../../shared/editor/saving/editor-line-endings'
+import { matchInsertedListMarkers } from './rich-markdown-list-marker-style'
 import { createTablePaddingMatcher } from './rich-markdown-table-source-style'
 import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three-way-merge'
 
@@ -72,7 +73,8 @@ export function reconcileSerializedMarkdown({
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
-  const reconciledLf = preserveSingleTrailingNewline ? `${mergedLf}\n` : mergedLf
+  const matchedLf = matchInsertedListMarkers(mergedLf, mergeOurs)
+  const reconciledLf = preserveSingleTrailingNewline ? `${matchedLf}\n` : matchedLf
 
   // Reject placements whose reparsed document differs from the canonical edit.
   const reparsed = roundTrip(reconciledLf)
