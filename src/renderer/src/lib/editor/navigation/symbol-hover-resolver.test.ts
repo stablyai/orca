@@ -46,9 +46,9 @@ describe('hover doc comments respect the language comment syntax', () => {
 
   it('keeps `#` docs for languages where it starts a comment and skips it elsewhere', async () => {
     const python = ['# Loads the config.', 'def load():', '    return 1'].join('\n')
-    expect(extractDeclarationSnippet(python, 2, true)?.docComment).toBe('Loads the config.')
+    expect(extractDeclarationSnippet(python, 2, 'python')?.docComment).toBe('Loads the config.')
     const typescript = ['class Counter {', '  #count = 0', '  increment() {'].join('\n')
-    expect(extractDeclarationSnippet(typescript, 3, false)?.docComment).toBeNull()
+    expect(extractDeclarationSnippet(typescript, 3, 'ecmascript')?.docComment).toBeNull()
   })
 
   it('still shows `#` docs on a Python hover resolved through production wiring', async () => {
