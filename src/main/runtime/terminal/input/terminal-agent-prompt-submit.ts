@@ -14,6 +14,9 @@ import {
   AgentPromptPermissionReturnedError,
   waitWhileAgentPromptBlocked
 } from './agent-prompt-permission-hold'
+import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { agentComposerProvablyOccupied } from './occupied-agent-composer'
+import { isAgentQuestionUnanswered, type TerminalPersonHold } from './terminal-person-hold'
 
 export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRuntimeWithWriteTerminalAgentPrompt {
   private readonly agentPromptSubmissionQueues = new Map<string, PrioritySemaphore>()
@@ -31,6 +34,35 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     const write = () =>
       super.writeTerminalAgentPrompt(handle, ptyId, generation, pastePayload, options)
     return this.refreshRestoredWait(handle, ptyId)?.then(write) ?? write()
+  }
+
+  /** The open question or unsent draft a person left in the pane, however long it has been there. */
+  async readTerminalPersonHold(handle: string): Promise<TerminalPersonHold | null> {
+    const ptyId = this.getTerminalAgentStatusPtyId(handle)
+    const unanswered = isAgentQuestionUnanswered({
+      agent: this.getPaneAgentForTuiIdle(ptyId),
+      hook: this.getFreshExplicitAgentStatusForPty(handle, ptyId, { ignoreStaleness: true }),
+      pty: this.ptysById.get(ptyId),
+      title: getDisplayPromptLifecycle(
+        this.agentPromptLifecycleByPtyId.get(ptyId),
+        this.getPtyTitleDisplayClear(ptyId)
+      )
+    })
+    if (unanswered) {
+      return 'agent-interactive-prompt'
+    }
+    // Why not a provider's screen: the write never refuses on one, and each read is a round trip.
+    if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
+      await this.catchUpTrustedScreen(ptyId)
+    }
+    return !this.composerHoldsOwnMailNotice(ptyId) &&
+      agentComposerProvablyOccupied(
+        this.readWholeScreenModel(ptyId),
+        this.getPtyOutputSequence(ptyId),
+        this.getMailRecipientAgent(ptyId)
+      )
+      ? 'agent-unexpected-composer-text'
+      : null
   }
 
   protected async serializeAgentPromptSubmission<T>(
