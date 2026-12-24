@@ -38,6 +38,20 @@ describe('liveResumeRecordChange', () => {
     })
   })
 
+  it('keeps the Agent Sleep record and updates its cwd when a finished turn reports one', () => {
+    const live = {
+      ...slept,
+      origin: 'live' as const,
+      providerSession: { key: 'session_id' as const, id: 'session-a', cwd: '/repo/packages/app' }
+    }
+    expect(liveResumeRecordChange(slept, live, doneClaude)).toEqual({
+      set: {
+        ...slept,
+        providerSession: { key: 'session_id', id: 'session-a', cwd: '/repo/packages/app' }
+      }
+    })
+  })
+
   it('replaces it once the same conversation is working again', () => {
     const live = { ...slept, origin: 'live' as const, state: 'working' as const }
     expect(liveResumeRecordChange(slept, live, doneClaude)).toEqual({ set: live })
@@ -157,6 +171,16 @@ describe('capturedResumeRecord periodic no-op gating', () => {
         providerSession: { key: 'session_id', id: 'session-a', effort: 'high' }
       })?.providerSession.effort
     ).toBe('high')
+    expect(
+      capture('periodic', {
+        providerSession: {
+          key: 'session_id',
+          id: 'session-a',
+          effort: 'medium',
+          cwd: '/repo/packages/app'
+        }
+      })?.providerSession.cwd
+    ).toBe('/repo/packages/app')
   })
 
   it('records a connection change with unchanged status time', () => {
@@ -184,6 +208,74 @@ describe('capturedResumeRecord periodic no-op gating', () => {
       updatedAt: 60_500,
       prompt: 'final prompt',
       lastAssistantMessage: 'final reply'
+    })
+  })
+
+  it('updates a quit record when resume settings change without a timestamp change', () => {
+    const existingQuit: SleepingAgentSessionRecord = {
+      ...existing,
+      origin: 'quit',
+      providerSession: {
+        key: 'session_id',
+        id: 'session-a',
+        cwd: '/repo',
+        effort: 'medium',
+        permissionMode: 'default'
+      }
+    }
+    expect(
+      capture(
+        'quit',
+        {
+          providerSession: {
+            key: 'session_id',
+            id: 'session-a',
+            cwd: '/repo/packages/app',
+            effort: 'high',
+            permissionMode: 'plan'
+          }
+        },
+        existingQuit
+      )?.providerSession
+    ).toEqual({
+      key: 'session_id',
+      id: 'session-a',
+      cwd: '/repo/packages/app',
+      effort: 'high',
+      permissionMode: 'plan'
+    })
+  })
+
+  it('preserves cwd and permissionMode updates on mirrored finished sessions', () => {
+    const mirrored = capturedResumeRecord({
+      entry: {
+        ...baseEntry,
+        state: 'done',
+        providerSession: {
+          key: 'session_id',
+          id: 'session-a',
+          cwd: '/repo/packages/app',
+          effort: 'medium',
+          permissionMode: 'plan'
+        }
+      },
+      existing,
+      mode: 'periodic',
+      capturedAt: 61_000,
+      worktreeIdOf: () => 'wt-1',
+      tabOf: () => ({ id: 'tab-1', title: 'Claude' }),
+      launchConfigOf: () => undefined,
+      keepsFinishedSession: true
+    })
+    expect(mirrored).toEqual({
+      ...existing,
+      providerSession: {
+        key: 'session_id',
+        id: 'session-a',
+        cwd: '/repo/packages/app',
+        effort: 'medium',
+        permissionMode: 'plan'
+      }
     })
   })
 })

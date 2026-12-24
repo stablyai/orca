@@ -13,6 +13,7 @@ import { getAgentResumeArgv } from '../../../agent-launch/startup/agent-resume-a
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import { sameOpenCodeStatusAgent } from '../../../agent-status/identity/agent-status-identity'
 import {
+  providerSessionResumeSettingsEqual,
   recoveryRecordMatches,
   recoveryRecordTargetsSameSession,
   sleepingRecordsEquivalentIgnoringCaptureTime
@@ -179,6 +180,7 @@ export function liveResumeRecordChange(
             ...existing,
             providerSession: {
               ...existing.providerSession,
+              ...(live.providerSession.cwd ? { cwd: live.providerSession.cwd } : {}),
               ...(live.providerSession.model ? { model: live.providerSession.model } : {}),
               effort: live.providerSession.effort,
               permissionMode: live.providerSession.permissionMode
@@ -242,20 +244,23 @@ export function capturedResumeRecord(args: {
       return null
     }
     if (existing && recoveryRecordTargetsSameSession(existing, record)) {
+      const cwd = record.providerSession.cwd ?? existing.providerSession.cwd
       const model = record.providerSession.model ?? existing.providerSession.model
       const effort = record.providerSession.effort ?? existing.providerSession.effort
-      if (existing.providerSession.model === model && existing.providerSession.effort === effort) {
+      const permissionMode =
+        record.providerSession.permissionMode ?? existing.providerSession.permissionMode
+      const providerSession = {
+        ...existing.providerSession,
+        ...(cwd ? { cwd } : {}),
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        ...(permissionMode ? { permissionMode } : {})
+      }
+      if (providerSessionResumeSettingsEqual(existing.providerSession, providerSession)) {
         return null
       }
       // Why: a settings-only change keeps the existing record's origin and turn fields.
-      return {
-        ...existing,
-        providerSession: {
-          ...existing.providerSession,
-          ...(model ? { model } : {}),
-          ...(effort ? { effort } : {})
-        }
-      }
+      return { ...existing, providerSession }
     }
     return record
   }

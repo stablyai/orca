@@ -2,6 +2,18 @@ import type { SleepingAgentSessionRecord, SleepingAgentLaunchConfig } from '../a
 import { agentProviderSessionsEqual } from './agent-provider-session-equality'
 import { agentMainAgentVerdict } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 
+export function providerSessionResumeSettingsEqual(
+  a: SleepingAgentSessionRecord['providerSession'],
+  b: SleepingAgentSessionRecord['providerSession']
+): boolean {
+  return (
+    a.cwd === b.cwd &&
+    a.model === b.model &&
+    a.effort === b.effort &&
+    a.permissionMode === b.permissionMode
+  )
+}
+
 export function launchConfigsEqual(
   a: SleepingAgentLaunchConfig | undefined,
   b: SleepingAgentLaunchConfig | undefined
@@ -35,6 +47,7 @@ export function sleepingRecordsEquivalentIgnoringCaptureTime(
     existing.worktreeId === next.worktreeId &&
     existing.agent === next.agent &&
     agentProviderSessionsEqual(existing.agent, existing.providerSession, next.providerSession) &&
+    providerSessionResumeSettingsEqual(existing.providerSession, next.providerSession) &&
     existing.prompt === next.prompt &&
     existing.state === next.state &&
     existing.updatedAt === next.updatedAt &&
@@ -63,10 +76,8 @@ export function recoveryRecordMatches(
     existing.state === next.state &&
     agentMainAgentVerdict(existing) === agentMainAgentVerdict(next) &&
     agentProviderSessionsEqual(existing.agent, existing.providerSession, next.providerSession) &&
-    // Why: model, effort, and permission mode are not session identity, but a stale value would resume wrong.
-    existing.providerSession.model === next.providerSession.model &&
-    existing.providerSession.effort === next.providerSession.effort &&
-    existing.providerSession.permissionMode === next.providerSession.permissionMode &&
+    // Why: cwd, model, effort, and permission mode are not session identity, but a stale value would resume wrong.
+    providerSessionResumeSettingsEqual(existing.providerSession, next.providerSession) &&
     launchConfigsEqual(existing.launchConfig, next.launchConfig)
   )
 }
