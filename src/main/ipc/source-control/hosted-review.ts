@@ -133,7 +133,9 @@ export function registerHostedReviewHandlers(
             ...(Object.keys(localGitOptions).length > 0
               ? { localGitExecOptions: localGitOptions }
               : {}),
-            ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
+            ...(sharedLinkPaths.length > 0
+              ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
+              : {})
           }
         : undefined
     const input = {
@@ -177,7 +179,9 @@ export function registerHostedReviewHandlers(
       : await getInteractiveSharedLinkPaths(repo, 'review')
     const executionOptions = {
       ...(Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}),
-      ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
+      ...(sharedLinkPaths.length > 0
+        ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
+        : {})
     }
     const input = {
       provider: args.provider,

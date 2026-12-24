@@ -1,4 +1,4 @@
-import { lstat, realpath, stat } from 'node:fs/promises'
+import { lstat, readlink, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -13,6 +13,7 @@ import {
 } from '../../../../shared/git/metadata/git-common-directory'
 import {
   resolveGitMetadataPath,
+  resolveGitPathValue,
   type GitMetadataPathOptions
 } from '../../../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
@@ -23,6 +24,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../../filesystem/local-file-io/local-regular-file-read'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
 import {
@@ -155,7 +157,11 @@ async function readCheckoutPointer(file: string): Promise<string | null> {
 }
 
 // A linked checkout can name a project only if the project's own Git registration points back.
-async function linkedCheckoutProject(checkout: string, options: GitMetadataPathOptions) {
+async function linkedCheckoutProject(
+  checkout: string,
+  options: GitMetadataPathOptions,
+  purpose: 'read' | 'stage'
+) {
   const check = wslStopTripwireForPath(checkout)
   const marker = await readCheckoutPointer(path.join(checkout, '.git'))
   const value = marker && parseGitdirMarkerPayload(marker)
@@ -177,7 +183,7 @@ async function linkedCheckoutProject(checkout: string, options: GitMetadataPathO
   }
   const worktrees = path.dirname(admin)
   const common = path.dirname(worktrees)
-  if (path.basename(worktrees) !== 'worktrees' || path.basename(common) !== '.git') {
+  if (path.basename(worktrees) !== 'worktrees') {
     return null
   }
   const pointsTo = async (name: string, expected: string) => {
@@ -196,9 +202,48 @@ async function linkedCheckoutProject(checkout: string, options: GitMetadataPathO
       )
     )
   }
-  return (await pointsTo('commondir', common)) && (await pointsTo('gitdir', dotGit))
-    ? path.dirname(common)
-    : null
+  if (!(await pointsTo('commondir', common)) || !(await pointsTo('gitdir', dotGit))) {
+    return null
+  }
+  if (path.basename(common) === '.git') {
+    return path.dirname(common)
+  }
+  // --separate-git-dir has no backlink. Links can suggest a project, but only its .git can confirm it.
+  check()
+  const hints = await getWorktreeSharedLinkPathsAsync({ path: root }, purpose)
+  let project: string | null = null
+  await forEachWithConcurrency(hints, BACKGROUND_WORKTREE_FS_CONCURRENCY, async (rel) => {
+    if (project) {
+      return
+    }
+    check()
+    const link = path.join(root, rel)
+    try {
+      const dest = resolveGitPathValue(path.dirname(link), await readlink(link), options)
+      if (!dest || uncShareOf(dest) !== uncShareOf(root)) {
+        return
+      }
+      let candidate = dest
+      for (const _ of rel.split('/')) {
+        candidate = path.dirname(candidate)
+      }
+      if (!areWorktreePathsEqual(path.join(candidate, rel), dest)) {
+        return
+      }
+      check()
+      const file = await readCheckoutPointer(path.join(candidate, '.git'))
+      const marker = file && parseGitdirMarkerPayload(file)
+      const directory = marker && resolveGitMetadataPath(candidate, marker, options)
+      if (directory && areWorktreePathsEqual(directory, common)) {
+        project = candidate
+      }
+    } catch (error) {
+      if (!isDefinitiveAbsence(error) && (error as NodeJS.ErrnoException).code !== 'EINVAL') {
+        throw error
+      }
+    }
+  })
+  return project
 }
 
 const readProjectForStatus = oneReadPerDirectory(linkedCheckoutProject)
@@ -209,10 +254,10 @@ export function readLinkedCheckoutProject(
   purpose: 'read' | 'stage'
 ) {
   if (purpose === 'read') {
-    return readProjectForStatus(checkout, options)
+    return readProjectForStatus(checkout, options, purpose)
   }
   // A cold start can exceed the Status budget. Never stage a shared link because a read timed out.
-  return linkedCheckoutProject(checkout, options).catch((error: unknown) => {
+  return linkedCheckoutProject(checkout, options, purpose).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null
     }

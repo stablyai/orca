@@ -89,7 +89,7 @@ async function configuredDirectories(repoPath: string, purpose: ConfigPurpose | 
     directories: readSharedDirectoryConfig(repoPath, entry?.invalidVersion).then(
       ({ hooks, unreadable, invalidVersion }) => {
         read.cleanupWait = undefined
-        if (unreadable && (!invalidVersion || invalidVersion !== entry?.invalidVersion)) {
+        if (unreadable) {
           read.invalidVersion = invalidVersion
           read.expiresAt = Date.now() + CONFIG_READ_FAILURE_TTL_MS
         }

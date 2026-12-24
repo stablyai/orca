@@ -199,13 +199,28 @@ export async function untrackedWorktreeLinks(
   let tracked: Set<string>
   try {
     const { stdout } = await gitExecFileAsync(
-      ['ls-files', '-z', '--cached', '--', ...links.map((name) => `:(icase,literal)${name}`)],
+      ['ls-files', '-t', '-z', '--cached', '--', ...links.map((name) => `:(icase,literal)${name}`)],
       { ...gitExecOptions(path, options), timeout: WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS }
     )
     if (!stdout) {
       return [...links]
     }
-    tracked = new Set(stdout.split('\0'))
+    // A junction can own indexed files below its root even when it has no index entry itself.
+    const candidates = new Set(links.map((link) => link.toLowerCase()))
+    tracked = new Set()
+    for (const row of stdout.split('\0')) {
+      const name = row.slice(2)
+      for (let end = name.length; end > 0; end = name.lastIndexOf('/', end - 1)) {
+        // Skip-worktree descendants do not occupy a sparse checkout. An exact entry still owns its path.
+        if (end < name.length && row.startsWith('S ')) {
+          break
+        }
+        const prefix = name.slice(0, end)
+        if (candidates.has(prefix.toLowerCase())) {
+          tracked.add(prefix)
+        }
+      }
+    }
   } catch (error) {
     if (isOrphanCompatiblePreflightError(error)) {
       return []
