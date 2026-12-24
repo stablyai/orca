@@ -1,4 +1,5 @@
 import type {
+  AiVaultCopyCommandRequest,
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
 } from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -29,10 +30,14 @@ export async function installedOpenCode2Command(
 }
 
 export async function withInstalledOpenCode2Command(
-  args: Pick<AiVaultPrepareSessionResumeArgs, 'agent' | 'filePath'>,
+  args: Pick<AiVaultPrepareSessionResumeArgs, 'agent' | 'filePath'> | AiVaultCopyCommandRequest,
   result: AiVaultPrepareSessionResumeResult
 ): Promise<AiVaultPrepareSessionResumeResult> {
-  if (args.agent !== 'opencode2') {
+  if (
+    args.agent !== 'opencode2' ||
+    ('copyCommandOnly' in args &&
+      (await blockedWslDistroForPath(args.filePath, undefined, { leaseMs: 0, fresh: true })))
+  ) {
     return result
   }
   const installedAgentCommand = await installedOpenCode2Command(wslDistroForPath(args.filePath))

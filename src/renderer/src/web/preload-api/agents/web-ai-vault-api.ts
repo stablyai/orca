@@ -3,9 +3,10 @@ import {
   unavailableSessionSearchStatus
 } from '../../../../../shared/ai-vault/search/ai-vault-search-client'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type {
-  AiVaultPrepareSessionResumeRequest,
-  AiVaultPrepareSessionResumeResult
+import {
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  type AiVaultPrepareSessionResumeRequest,
+  type AiVaultPrepareSessionResumeResult
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultDeleteSessionArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
@@ -108,8 +109,17 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     },
     // No RPC cancel verb; refreshId drops late results, but the unused scan runs until its timeout.
     cancelListSessions: () => Promise.resolve(),
-    prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>
-      callRuntimeResult<AiVaultPrepareSessionResumeResult>('aiVault.prepareSessionResume', args),
+    prepareSessionResume: async (args: AiVaultPrepareSessionResumeRequest) => {
+      const copying = 'copyCommandOnly' in args
+      if (copying && !addressesOwnRuntime(args.executionHostId)) {
+        return { useRealCodexHome: false }
+      }
+      return callRuntimeResult<AiVaultPrepareSessionResumeResult>(
+        'aiVault.prepareSessionResume',
+        args,
+        copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined
+      )
+    },
     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.
     prepareSessionHandoff: async (args: AiVaultSessionHandoffArgs) => {
       if (!addressesOwnRuntime(args.executionHostId)) {

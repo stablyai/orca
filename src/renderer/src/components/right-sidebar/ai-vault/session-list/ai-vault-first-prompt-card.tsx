@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, LoaderCircle, TextCursorInput } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -127,12 +128,13 @@ export function FirstPromptCard({
   const showEmpty = !loading && !displayText
 
   const copyFirstPrompt = (): void => {
+    const isCurrent = beginAsyncClipboardCopy()
     setCopying(true)
     // Wait for the full body before falling back to the 220-character list preview.
     void loadFullPrompt()
       .then((loaded) => {
         const copyText = (loaded ?? previewText).trim()
-        if (!copyText) {
+        if (!isCurrent() || !copyText) {
           return
         }
         return window.api.ui.writeClipboardText(copyText).then(() => {

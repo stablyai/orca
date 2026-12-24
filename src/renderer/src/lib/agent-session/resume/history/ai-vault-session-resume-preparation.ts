@@ -1,7 +1,9 @@
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
+import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import {
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareChatForkArgs,
   type AiVaultPrepareSessionResumeRequest,
@@ -30,6 +32,33 @@ export function prepareAiVaultSessionForResume(session: AiVaultSession): Promise
   return session.structuredSession || !aiVaultSessionNeedsResumePreparation(session)
     ? Promise.resolve(session)
     : prepareAiVaultSessionHome(session, false)
+}
+
+export async function prepareAiVaultSessionForCopy(
+  session: AiVaultSession,
+  commandOverride?: string | null
+): Promise<AiVaultSession> {
+  if (session.agent !== 'opencode2' || commandOverride?.trim()) {
+    return prepareAiVaultSessionForResume(session)
+  }
+  const host = parseRoutableExecutionHostId(session.executionHostId)
+  if (!host || host.kind === 'ssh') {
+    return session
+  }
+  // Offline and older hosts still have a copyable command from the scanner.
+  const result = await withTimeout(
+    window.api.aiVault
+      .prepareSessionResume({
+        agent: session.agent,
+        filePath: session.filePath,
+        executionHostId: session.executionHostId,
+        copyCommandOnly: true
+      })
+      .then((response) => aiVaultTerminalResumeResult(session, response)),
+    AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+    { useRealCodexHome: false }
+  )
+  return aiVaultSessionAfterResumePreparation(session, result)
 }
 
 export function prepareAiVaultSessionForTerminalResume(
