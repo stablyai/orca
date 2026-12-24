@@ -29,6 +29,7 @@ async function boot(options: {
   shared?: object
   staged?: string
   settings?: Record<string, unknown>
+  jitDaemon?: boolean
 }) {
   setPlatform(options.platform ?? 'darwin')
   vi.resetModules()
@@ -37,6 +38,7 @@ async function boot(options: {
   const safety = await import('./bun-aot-runtime-early-safety')
   const health = await import('./bun-aot-runtime-health')
   const daemonLaunch = await import('../daemon/launch/daemon-launched-child-spawn')
+  const relocation = await import('../daemon/launch/daemon-aot-runtime-relocation')
   const sidecarLaunch = await import('../computer/sidecar-transport/computer-sidecar-runtime-exec')
   runtime.setInstalledBunAotRuntimePath(null)
   runtime.setStagedBunAotHelperResolver(null)
@@ -47,6 +49,22 @@ async function boot(options: {
   await mkdir(dirname(bundled), { recursive: true })
   await writeFile(bundled, 'runtime', { mode: 0o755 })
   await writeFile(`${bundled}.libsqlite3.dylib`, '')
+  const { describeMacDaemonCopy } =
+    await import('../daemon/executable-host/macos/macos-daemon-bundle')
+  const { recordMacDaemonJitReady } =
+    await import('../daemon/executable-host/macos/macos-daemon-jit-copy')
+  const macCopy = join(root, 'daemon-host/macos/terminal-host-0')
+  const isMac = process.platform === 'darwin'
+  const jitDaemon = isMac
+    ? describeMacDaemonCopy(macCopy, 'bun-jit').execPath
+    : runtime.daemonJitRuntimePathBeside(bundled)
+  await mkdir(dirname(jitDaemon), { recursive: true })
+  await (options.jitDaemon
+    ? writeFile(jitDaemon, 'runtime', { mode: 0o755 })
+    : rm(jitDaemon, { force: true }))
+  if (isMac && options.jitDaemon) {
+    await recordMacDaemonJitReady(macCopy, APP_VERSION)
+  }
   const helperApp = join(root, 'Orca Computer Use.app')
   await mkdir(helperApp, { recursive: true })
   vi.stubEnv('ORCA_COMPUTER_MACOS_HELPER_APP_PATH', helperApp)
@@ -71,6 +89,9 @@ async function boot(options: {
   })
   return {
     bundled,
+    jitDaemon,
+    daemonRuntime: (entry: 'daemon-entry.js' | 'daemon-relay-entry.js') =>
+      relocation.resolveDaemonBunAotRuntimePath(join(root, entry)),
     fail: health.recordBunAotFallback,
     shared: () => runtime.resolveDesktopBunAotRuntimePath(),
     daemon: () => runtime.resolveStagedHelperBunAotRuntimePath('macos-daemon'),
@@ -171,6 +192,59 @@ describe('Linux and Windows terminal daemon switch', () => {
       expect(app.shared()).toBe(app.bundled)
     }
   )
+})
+
+describe('JIT terminal daemon switch', () => {
+  const at100 = (helper: string): string =>
+    JSON.stringify({ revision: 1, helpers: { [helper]: { rolloutPercent: 100 } } })
+  const PLATFORMS = [
+    { platform: 'linux', helper: 'linux-daemon-v2', oldHelper: 'terminal-daemon' },
+    { platform: 'darwin', helper: 'macos-daemon-v2', oldHelper: 'macos-daemon' },
+    { platform: 'win32', helper: 'windows-daemon-v2', oldHelper: 'terminal-daemon' }
+  ] as const
+
+  it.each(PLATFORMS)(
+    'keeps the $platform daemon on Node until $helper itself is raised',
+    async ({ platform, helper, oldHelper }) => {
+      for (const staged of [undefined, COMMITTED_POLICY]) {
+        const off = await boot({ platform, jitDaemon: true, staged, settings: OPT_IN })
+        expect(off.daemonRuntime('daemon-entry.js')).toBeNull()
+      }
+      const old = await boot({ platform, jitDaemon: true, staged: at100(oldHelper) })
+      expect(old.daemonRuntime('daemon-entry.js')).toBe(old.bundled)
+      const notShipped = await boot({ platform, staged: at100(helper) })
+      expect(notShipped.daemonRuntime('daemon-entry.js')).toBeNull()
+      const on = await boot({ platform, jitDaemon: true, staged: at100(helper) })
+      expect(on.daemonRuntime('daemon-entry.js')).toBe(on.jitDaemon)
+      expect(on.daemonRuntime('daemon-relay-entry.js')).not.toBe(on.jitDaemon)
+    }
+  )
+
+  it('leaves orca serve on its earlier daemon even with the file on disk', async () => {
+    const argv = [...process.argv]
+    process.argv.push('--serve')
+    try {
+      const staged = at100('linux-daemon-v2')
+      const served = await boot({ platform: 'linux', jitDaemon: true, staged })
+      expect(served.daemonRuntime('daemon-entry.js')).toBeNull()
+    } finally {
+      process.argv = argv
+    }
+  })
+
+  it('stops after its own failures without stopping the other helpers', async () => {
+    const app = await boot({
+      platform: 'linux',
+      jitDaemon: true,
+      staged: at100('linux-daemon-v2')
+    })
+    app.fail('daemon', 'launch_failed')
+    expect(app.daemonRuntime('daemon-entry.js')).toBe(app.jitDaemon)
+    app.fail('jit_daemon', 'startup_timeout')
+    expect(app.daemonRuntime('daemon-entry.js')).toBeNull()
+    app.fail('scanner', 'ready_timeout')
+    expect(app.shared()).toBe(app.bundled)
+  })
 })
 
 describe('macOS computer-use sidecar rollout switch', () => {
