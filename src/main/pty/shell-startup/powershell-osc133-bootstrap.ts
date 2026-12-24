@@ -86,9 +86,9 @@ ${getPowerShellAgentWrappers()}
     if ($Global:__OrcaOsc133State.HasPSReadLine -and
         $null -ne $Global:__OrcaOsc133State.OriginalReadLine) {
         function Global:PSConsoleHostReadLine {
-            $orcaOsc = $Global:__OrcaOsc133State
-            $commandLine = $orcaOsc.OriginalReadLine.Invoke()
-            [Console]::Write("$($orcaOsc.Esc)]133;C$($orcaOsc.Bel)")
+            # Invoke FIRST; an assignment before it resets the $? that PSReadLine reports to predictors.
+            $commandLine = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()
+            [Console]::Write("$($Global:__OrcaOsc133State.Esc)]133;C$($Global:__OrcaOsc133State.Bel)")
             return $commandLine
         }
     }
