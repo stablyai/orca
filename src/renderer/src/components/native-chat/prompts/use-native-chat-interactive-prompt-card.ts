@@ -3,10 +3,9 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import { asyncQuestionSourceScope } from '../../../../../shared/native-chat/input/native-chat-ask'
 import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import { useNativeChatPromptCardPresentation } from './use-native-chat-prompt-card-presentation'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { parseTerminalChoicePrompt } from '../../../../../shared/native-chat/input/native-chat-terminal-choice-prompt'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
@@ -14,7 +13,11 @@ import {
   resolveNativeChatInteractivePromptCard
 } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
-import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type {
+  ChatApproval,
+  InteractivePromptCard
+} from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type { NativeChatTerminalScreen } from '../native-chat-view-types'
 import type { NativeChatInteractiveSend } from '../session/terminal/send/use-native-chat-interactive-send'
 
 export function useNativeChatInteractivePromptCard({
@@ -22,10 +25,10 @@ export function useNativeChatInteractivePromptCard({
   messages,
   transcriptSettled,
   transcriptAsk,
-  readTerminalScreen
+  terminalScreen
 }: {
   /** A terminal chat's screen, read when the agent waits on a choice it published no prompt for. */
-  readTerminalScreen?: () => string | null
+  terminalScreen?: NativeChatTerminalScreen
   paneKey: string
   /** Pass the command-boundary-trimmed messages so an ask abandoned via `/clear` stays gone. */
   messages: readonly NativeChatMessage[]
@@ -65,53 +68,43 @@ export function useNativeChatInteractivePromptCard({
   )
   // Only Claude's hook-reported wait vouches that its own menu, not a tool's output, is at the bottom.
   const screenChoice = useWaitingScreenChoice(
-    waiting && card === null && agent === 'claude' ? readTerminalScreen : undefined
+    waiting && card === null && agent === 'claude' ? terminalScreen : undefined
   )
   return card ?? (screenChoice ? { kind: 'approval', approval: screenChoice } : null)
 }
-
-const SCREEN_CHOICE_POLL_MS = 750
 
 function isAgentWaiting(entry: AgentStatusEntry | undefined): boolean {
   return entry?.state === 'waiting' || entry?.state === 'blocked'
 }
 
-/** While the agent waits with no prompt of its own, the numbered choice its terminal shows. */
-function useWaitingScreenChoice(readTerminalScreen: (() => string | null) | undefined) {
-  const [read, setRead] = useState<{
-    reader: () => string | null
-    choice: ReturnType<typeof parseTerminalChoicePrompt>
-  } | null>(null)
-  useEffect(() => {
-    if (!readTerminalScreen) {
-      return
-    }
-    let last = ''
-    const run = (): void => {
-      const choice = parseTerminalChoicePrompt(readTerminalScreen())
-      const key = JSON.stringify(choice)
-      if (key !== last) {
-        last = key
-        setRead({ reader: readTerminalScreen, choice })
+const NO_SCREEN_CHOICE = { subscribe: () => () => {}, read: () => null }
+
+/** One choice object per distinct menu, so output that leaves the menu alone renders nothing. */
+function screenChoiceSource(screen: NativeChatTerminalScreen) {
+  let last: ChatApproval | null = null
+  return {
+    subscribe: screen.subscribe,
+    read: (): ChatApproval | null => {
+      const choice = parseTerminalChoicePrompt(screen.read())
+      if (choice?.screenMenu !== last?.screenMenu) {
+        last = choice
       }
+      return last
     }
-    // The screen draws the menu a moment after the waiting status lands, and it can change.
-    const stop = installWindowVisibilityInterval({ run, intervalMs: SCREEN_CHOICE_POLL_MS })
-    return () => {
-      stop()
-      // A later wait with the same reader must not show this wait's menu before its first read.
-      setRead(null)
-    }
-  }, [readTerminalScreen])
-  // A result read through an earlier reader is stale once the reader changes or goes away.
-  return readTerminalScreen && read?.reader === readTerminalScreen ? read.choice : null
+  }
+}
+
+/** While the agent waits with no prompt of its own, the numbered choice its terminal shows. */
+function useWaitingScreenChoice(screen: NativeChatTerminalScreen | undefined): ChatApproval | null {
+  const source = useMemo(() => (screen ? screenChoiceSource(screen) : NO_SCREEN_CHOICE), [screen])
+  return useSyncExternalStore(source.subscribe, source.read)
 }
 
 /** A screen-read card answers only the menu it was read from: once the terminal moved on, its digit is refused. */
 export function useScreenChoiceGuardedSend(
   send: NativeChatInteractiveSend,
   card: InteractivePromptCard | null,
-  readTerminalScreen: (() => string | null) | undefined
+  terminalScreen: NativeChatTerminalScreen | undefined
 ): NativeChatInteractiveSend {
   const screenMenu = card?.kind === 'approval' ? card.approval.screenMenu : undefined
   return useMemo(() => {
@@ -121,12 +114,12 @@ export function useScreenChoiceGuardedSend(
     return {
       ...send,
       sendRawVerified: (raw, requireStartupDialog) =>
-        readTerminalScreen &&
-        parseTerminalChoicePrompt(readTerminalScreen())?.screenMenu === screenMenu
+        terminalScreen &&
+        parseTerminalChoicePrompt(terminalScreen.read())?.screenMenu === screenMenu
           ? send.sendRawVerified(raw, requireStartupDialog)
           : Promise.resolve(false)
     }
-  }, [send, screenMenu, readTerminalScreen])
+  }, [send, screenMenu, terminalScreen])
 }
 
 export function useNativeChatTerminalPromptCard(args: {
@@ -139,7 +132,7 @@ export function useNativeChatTerminalPromptCard(args: {
   messages: readonly NativeChatMessage[]
   transcriptSettled: boolean
   canSend: boolean
-  readTerminalScreen?: () => string | null
+  terminalScreen?: NativeChatTerminalScreen
 }) {
   const {
     paneKey,
@@ -151,7 +144,7 @@ export function useNativeChatTerminalPromptCard(args: {
     messages,
     transcriptSettled,
     canSend,
-    readTerminalScreen
+    terminalScreen
   } = args
   const asyncQuestions = useNativeChatAsyncQuestions({
     paneKey,
@@ -172,7 +165,7 @@ export function useNativeChatTerminalPromptCard(args: {
     messages,
     transcriptSettled,
     transcriptAsk: asyncQuestions.blocking ?? asyncQuestions.prompt,
-    ...(readTerminalScreen ? { readTerminalScreen } : {})
+    terminalScreen
   })
   const presentation = useNativeChatPromptCardPresentation({
     paneKey,

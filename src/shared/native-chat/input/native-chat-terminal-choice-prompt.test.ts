@@ -30,12 +30,25 @@ describe('parseTerminalChoicePrompt', () => {
     expect(card?.detail).toContain('Auto mode needs your confirmation for this command.')
   })
 
-  it('reads the menu through the color escapes of the serialized screen', () => {
-    const colored = AUTO_MODE_CONFIRMATION.replace(
-      '❯ 1. Yes',
-      '\u001b[36m❯ 1. Yes\u001b[39m'
-    ).replace('Esc to cancel', '\u001b[2mEsc to cancel')
-    expect(parseTerminalChoicePrompt(colored)?.options).toHaveLength(3)
+  it('gives no card for the unnumbered menu, whose keys depend on the selected row', () => {
+    const unnumbered = [
+      "Auto mode can't check actions in this session, so this one needs your approval",
+      '',
+      'Do you want to proceed?',
+      '❯ No',
+      '  Yes',
+      '',
+      'Esc to cancel'
+    ].join('\n')
+    expect(parseTerminalChoicePrompt(unnumbered)).toBeNull()
+  })
+
+  it('sends the number printed beside each label when No comes first', () => {
+    const noFirst = 'Do you want to proceed?\n❯ 1. No\n  2. Yes\n\nEsc to cancel'
+    expect(parseTerminalChoicePrompt(noFirst)?.options).toEqual([
+      { label: 'No', send: '1' },
+      { label: 'Yes', send: '2' }
+    ])
   })
 
   it('ignores a numbered list in prose that asks nothing', () => {

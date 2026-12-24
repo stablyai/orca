@@ -1,6 +1,6 @@
 import type { ChatApproval } from './native-chat-interactive-prompt'
-import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 
+// Claude's unnumbered No/Yes menu never matches: no key answers it by label, so it gets no card.
 const OPTION = /^\s*(?:[❯›>]\s*)?(\d)\.\s+(.+?)\s*$/
 const RULE = /^\s*[─━┄┈╌\-=]{8,}\s*$/
 const BORDER = /^\s*[│|┃]\s?/
@@ -9,14 +9,8 @@ const FOOTER = /^\s*Esc to cancel\b/
 
 /** A numbered choice an agent's terminal shows when it waits without saying why (Claude's auto-mode
  *  confirmation has no permission hook): the question, what led to it, and one option per number. */
-export function parseTerminalChoicePrompt(screen: string | null | undefined): ChatApproval | null {
-  if (!screen) {
-    return null
-  }
-  // The serialized screen carries color escapes; match the text the user sees.
-  const lines = stripAnsiEscapeSequences(screen)
-    .split('\n')
-    .map((line) => line.trimEnd())
+export function parseTerminalChoicePrompt(screen: string): ChatApproval | null {
+  const lines = screen.split('\n').map((line) => line.trimEnd())
   // Only a menu at the bottom of the live screen, under nothing but the agent's footer: a numbered
   // list printed earlier by a tool or a file must never turn into an answerable card.
   let end = lines.length - 1

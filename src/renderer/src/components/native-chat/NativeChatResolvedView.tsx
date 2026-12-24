@@ -68,7 +68,7 @@ export function NativeChatResolvedView({
   terminalTabId,
   ownsTabWideLaunchDraft,
   onSwitchToTerminal,
-  readTerminalScreen,
+  terminalScreen,
   readTerminalDraft,
   contextMenuActions
 }: NativeChatResolvedViewProps): React.JSX.Element {
@@ -190,15 +190,15 @@ export function NativeChatResolvedView({
     messages: sessionAfterCommandBoundaries.messages,
     transcriptSettled: session.readPhase === 'ready',
     canSend,
-    // A hidden pane stops reading its screen; the poll resumes when it is shown.
-    ...(readTerminalScreen && isVisible ? { readTerminalScreen } : {})
+    // A hidden pane stops reading its screen.
+    terminalScreen: isVisible ? terminalScreen : undefined
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
   const promptCardSend = useScreenChoiceGuardedSend(
     interactiveSend,
     mountedPromptCard,
-    readTerminalScreen
+    terminalScreen
   )
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
