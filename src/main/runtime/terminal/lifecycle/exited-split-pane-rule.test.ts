@@ -14,10 +14,10 @@ describe('exitedSplitPaneOutcome and exitedSplitPaneFacts', () => {
       { incarnationId: 'inc-1', lastOutputAt: 1_000, connectionId: null },
       'pty-1',
       1,
-      { viewShown: true }
+      { viewShown: true, stopRequested: false }
     )
     expect(facts.freshSpawn).toBe(true)
-    expect(facts.inputSeen).toBe(true)
+    expect(facts.clientInputSeen).toBe(true)
     expect(exitedSplitPaneOutcome(facts, true)).toBe('close')
     expect(exitedSplitPaneOutcome(facts, false)).toBe('close')
   })
@@ -32,10 +32,10 @@ describe('exitedSplitPaneOutcome and exitedSplitPaneFacts', () => {
       { incarnationId: 'inc-2', lastOutputAt: 1_000, connectionId: null },
       'pty-launch',
       1,
-      { viewShown: true }
+      { viewShown: true, stopRequested: false }
     )
     expect(facts.freshSpawn).toBe(true)
-    expect(facts.inputSeen).toBe(false)
+    expect(facts.clientInputSeen).toBe(false)
     expect(exitedSplitPaneOutcome(facts, true)).toBe('keep')
     expect(exitedSplitPaneOutcome(facts, false)).toBe('keep')
   })
@@ -49,7 +49,7 @@ describe('exitedSplitPaneOutcome and exitedSplitPaneFacts', () => {
       { incarnationId: 'inc-3', lastOutputAt: 1_000, connectionId: null },
       'pty-reattach',
       1,
-      { viewShown: true }
+      { viewShown: true, stopRequested: false }
     )
     expect(reattached.freshSpawn).toBe(false)
     expect(exitedSplitPaneOutcome(reattached, true)).toBe('close')
@@ -60,7 +60,7 @@ describe('exitedSplitPaneOutcome and exitedSplitPaneFacts', () => {
       { incarnationId: 'inc-4', lastOutputAt: 1_000, connectionId: 'ssh-conn-1' },
       'pty-ssh',
       1,
-      { viewShown: true }
+      { viewShown: true, stopRequested: false }
     )
     expect(sshSplitFailure.local).toBe(false)
     expect(exitedSplitPaneOutcome(sshSplitFailure, false)).toBe('close')
@@ -70,8 +70,38 @@ describe('exitedSplitPaneOutcome and exitedSplitPaneFacts', () => {
       { incarnationId: 'inc-3', lastOutputAt: 1_000, connectionId: null },
       'pty-reattach',
       UNVERIFIED_PROCESS_EXIT_CODE,
-      { viewShown: true }
+      { viewShown: true, stopRequested: false }
     )
     expect(exitedSplitPaneOutcome(unverified, true)).toBe('keep')
+  })
+
+  it('keeps a failed worker only Orca drove, and closes it when it finishes or was stopped', () => {
+    const outcome = (runs: TerminalRunFactsRegister, exitCode: number, stopRequested = false) => {
+      const facts = exitedSplitPaneFacts(
+        runs,
+        { incarnationId: 'inc-1', lastOutputAt: 1_000, connectionId: null },
+        'pty-1',
+        exitCode,
+        { viewShown: true, stopRequested }
+      )
+      return [exitedSplitPaneOutcome(facts, false), exitedSplitPaneOutcome(facts, true)]
+    }
+    const runs = new TerminalRunFactsRegister()
+    runs.recordSpawnCommit({ id: 'pty-1', incarnationId: 'inc-1' })
+    runs.recordInput('pty-1', 'orchestration', 'dispatched task\r')
+    expect(outcome(runs, 1)).toEqual(['keep', 'keep'])
+    expect(outcome(runs, 0)).toEqual(['close', 'close'])
+    expect(outcome(runs, 129, true)).toEqual(['close', 'close'])
+
+    runs.recordInput('pty-1', 'driving', 'exit\r')
+    expect(outcome(runs, 1)).toEqual(['close', 'close'])
+
+    // Typing that lands between the spawn and its commit still counts as the person's.
+    const early = new TerminalRunFactsRegister()
+    early.recordInput('pty-1', 'orchestration', 'dispatched task\r')
+    early.reserveSpawnCommit({ id: 'pty-1', incarnationId: 'inc-1' })
+    early.recordInput('pty-1', 'driving', 'exit\r')
+    early.recordSpawnCommit({ id: 'pty-1', incarnationId: 'inc-1' })
+    expect(outcome(early, 1)).toEqual(['close', 'close'])
   })
 })
