@@ -112,7 +112,9 @@ export function getHoverReferences(
       target && target !== 'main' && target !== 'master'
         ? t('workspace.links.reviewTarget', 'Target: {{branch}}', { branch: target })
         : null,
-      item.provider === 'github' ? null : workspaceAttachmentProviderLabel(item),
+      item.provider === 'github' || item.provider === 'link'
+        ? null
+        : workspaceAttachmentProviderLabel(item),
       elsewhere ? getWorkspaceAttachmentSourceLabel({ ...item, url: row.url }) : null
     ]
     return {

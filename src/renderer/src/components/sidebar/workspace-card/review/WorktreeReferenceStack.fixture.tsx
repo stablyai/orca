@@ -12,6 +12,7 @@ const cases: {
   { label: 'Two linked tasks', provider: 'linear', type: 'issue', count: 2 },
   { label: 'Twelve linked tasks', provider: 'linear', type: 'issue', count: 12 },
   { label: 'Two Jira tasks', provider: 'jira', type: 'issue', count: 2 },
+  { label: 'Two plain links', provider: 'link', type: 'issue', count: 2 },
   { label: 'Two linked issues', provider: 'github', type: 'issue', count: 2 },
   { label: 'Two linked reviews', provider: 'github', type: 'pr', count: 2 }
 ]

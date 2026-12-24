@@ -152,3 +152,20 @@ it('keeps a last known state on every path while the host is off or the details 
   expect(stale({ workspace, referenceDetails: old }, false)).toEqual([true])
   expect(stale({ workspace }, false)).toEqual([false])
 })
+
+it('names a plain link by its host once, and tells two on one tracker apart', () => {
+  const linkedItems = [42, 43].map((id): WorkspaceAttachment => ({
+    provider: 'link',
+    type: 'issue',
+    number: 0,
+    url: `https://bugs.example.org/show_bug.cgi?id=${id}`
+  }))
+  const links = references({
+    showAttachmentCollection: true,
+    workspace: makeWorktree({ id: 'repo::/harbor', repoId: 'repo', linkedItems })
+  })
+  expect(links.map(({ number, facts }) => [number, ...facts])).toEqual([
+    ['bugs.example.org', '/show_bug.cgi?id=43'],
+    ['bugs.example.org', '/show_bug.cgi?id=42']
+  ])
+})

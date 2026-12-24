@@ -85,5 +85,10 @@ export function getWorkspaceAttachmentSourceLabel(item: WorkspaceAttachment): st
       )
     }
   }
+  if (item.provider === 'link' && item.url) {
+    // The reference label is already the host.
+    const url = new URL(item.url)
+    return humanText(`${url.pathname}${url.search}${url.hash}`.replace(/^\/$/, ''))
+  }
   return urlLabel(getWorkspaceAttachmentUrlScope(item))
 }
