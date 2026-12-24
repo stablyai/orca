@@ -21,7 +21,7 @@ describe('tags chat does not draw', () => {
       block: blocks('Then:\n\n<AppProviders>\n  <Router />\n</AppProviders>\n\nRestart.'),
       selfClosed: blocks('<section /> is empty'),
       code: blocks('<div>Use `<Card />` in <Row /></div>\n\n<code><Card /></code>'),
-      fence: blocks('<p>```jsx\n<Modal />\n```</p>'),
+      fence: blocks('<div>```jsx\n<Layout>\n  <Modal />\n</Layout>\n```</div>'),
       generics: blocks('Map<string, Foo> and Array<object>'),
       readme: blocks('<p align="center">\n  <my-logo /><strong>Orca</strong> runs\n</p>', false)
     }).toEqual({
@@ -31,7 +31,7 @@ describe('tags chat does not draw', () => {
       block: ['Then:', '<AppProviders>\n<Router />\n</AppProviders>', 'Restart.'],
       selfClosed: ['<section /> is empty'],
       code: ['Use <Card /> in <Row />', '<Card />'],
-      fence: ['<Modal />'],
+      fence: ['<Layout>\n  <Modal />\n</Layout>'],
       generics: ['Map<string, Foo> and Array<object>'],
       readme: ['Orca runs']
     })
