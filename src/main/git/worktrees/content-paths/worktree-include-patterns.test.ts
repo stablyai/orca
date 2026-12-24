@@ -125,3 +125,13 @@ it('fills the limit after excluding checkout ancestors and descendants at path b
     )
   ).toEqual(['.agent/one-more/keep.log', 'svc-a/.envrc'])
 })
+
+it('includes files inside gitignored subdirectories under a named parent', async () => {
+  write('.gitignore', 'apps/web/\npackages/ui/\nnode_modules/\n')
+  write('apps/web/.env')
+  write('apps/web/node_modules/pkg/.env')
+  write('packages/ui/.env')
+  expect(await resolveLines('apps/*/.env')).toEqual(['apps/web/.env'])
+  expect(await resolveLines('apps/**/.env')).toEqual(['apps/web/.env'])
+  expect(await resolveLines('packages/*/.env')).toEqual(['packages/ui/.env'])
+})

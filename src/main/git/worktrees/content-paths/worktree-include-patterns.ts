@@ -62,10 +62,13 @@ function searchScope(
   budget: number
 ): string[] {
   const named = namedFolders(patterns)
-  const isNamed = (path: string): boolean => {
-    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-    return named.some(({ prefix, suffix }) => name.startsWith(prefix) && name.endsWith(suffix))
-  }
+  const isNamed = (path: string): boolean =>
+    path
+      .toLowerCase()
+      .split('/')
+      .some((name) =>
+        named.some(({ prefix, suffix }) => name.startsWith(prefix) && name.endsWith(suffix))
+      )
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
   const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
