@@ -169,6 +169,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'skills update': {
     force: SKILLS_FORCE_FLAG_HELP
   },
+  'terminal-daemon paused': {
+    resume: '--resume <id>          Let these paused processes run again',
+    kill: '--kill <id>            Kill these paused processes and everything they started'
+  },
   'terminal wait': {
     for: '--for exit|tui-idle    Wait condition to satisfy'
   },

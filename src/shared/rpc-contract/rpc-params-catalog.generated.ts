@@ -1152,6 +1152,7 @@ import { CreateAgentSessionParams, EnsureAgentSessionParams } from './terminal/a
 import { TerminalInferCodexQuestionSkip } from './terminal/terminal-codex-question-params'
 import {
   AutomaticWorkResumeParams,
+  SettlePausedProcessesParams,
   TerminalDaemonRestartSeveredParams
 } from './terminal/terminal-daemon-params'
 import {
@@ -2592,8 +2593,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.viewClaudeAgent': TerminalViewClaudeAgent,
   'terminal.wait': TerminalWait,
   'terminalDaemon.limit': null,
+  'terminalDaemon.pausedProcesses': null,
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
+  'terminalDaemon.settlePausedProcesses': SettlePausedProcessesParams,
   'terminalDaemon.severedStatus': null,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,

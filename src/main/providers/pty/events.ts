@@ -18,6 +18,7 @@ export type PtyTransientFact =
   | { kind: '2031-subscribe' }
   | { kind: '2031-unsubscribe' }
   | { kind: 'foreground-changed' }
+  | { kind: 'processes-paused' }
 
 export type PtyBackgroundStreamEvent =
   | {

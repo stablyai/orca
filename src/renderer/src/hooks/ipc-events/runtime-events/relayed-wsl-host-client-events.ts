@@ -13,6 +13,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { useAppStore } from '../../../store/index'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
+import { refreshPausedProcessesNotices } from '@/components/terminal-pane/paused-processes/paused-processes-notice'
 import type {
   RuntimeEnvironmentStoreSyncState,
   RuntimeEnvironmentStoreSyncSubscriber
@@ -57,6 +58,7 @@ export function catchUpHostAfterGap(
   requestProjectRefresh(environmentId)
   emitPairedBotsStreamCameBack(environmentId)
   useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
+  void refreshPausedProcessesNotices(environmentId)
 }
 
 /** A followed stream's first `ready`, and its close, which ends it. An error does not: a stream
@@ -79,8 +81,10 @@ type StreamHandle = { unsubscribe: () => void }
  */
 export function createRelayedStreamFollower(
   catchUp: (environmentId: string) => void,
-  readStatuses = (environmentId: string): void =>
+  readStatuses = (environmentId: string): void => {
     void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
+    void refreshPausedProcessesNotices(environmentId)
+  }
 ) {
   /** Hosts with a stream admitted before, so the next admitted stream catches up. */
   const everAdmitted = new Set<string>()

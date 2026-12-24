@@ -32,6 +32,8 @@ export async function readDaemonProcessRows(): Promise<ProcessRow[] | null> {
   }
 }
 
+export type RunawayTerminal = ProcessGrowthTrip & { scopeId: string }
+
 type DaemonProcessGrowthMonitorOptions = {
   listSessions: () => readonly { sessionId: string; pid: number | null }[]
   recentAutomaticWork: () => boolean
@@ -39,6 +41,8 @@ type DaemonProcessGrowthMonitorOptions = {
   sampleWhenIdle: boolean
   onLevelChanged: (level: HostPressureLevel) => void
   onTrip: (trips: readonly ProcessGrowthTrip[]) => void
+  /** Repeats while a terminal's storm lasts; the next sample waits for it. */
+  onRunaway?: (terminals: readonly RunawayTerminal[]) => Promise<void>
   readRows?: () => Promise<ProcessRow[] | null>
   rootPid?: number
   /** Subtrees started here for another owner; their growth is not this host's terminal work. */
@@ -47,7 +51,7 @@ type DaemonProcessGrowthMonitorOptions = {
   now?: () => number
 }
 
-/** Report descendant growth to admission control without killing processes. */
+/** Report descendant growth to admission control and containment; never signals a process itself. */
 export class DaemonProcessGrowthMonitor {
   private readonly state = createProcessGrowthState()
   private readonly limits: ProcessGrowthLimits
@@ -147,6 +151,14 @@ export class DaemonProcessGrowthMonitor {
           .sort((a, b) => b.growthPerSecond - a.growthPerSecond)
           .slice(0, MAX_REPORTED_TRIPS)
       )
+    }
+    // A host-wide trip names no terminal, so it never contains one.
+    const runaways = verdict.trips.filter(
+      (trip): trip is RunawayTerminal =>
+        trip.scopeId !== null && trip.descendants >= this.limits.runawayDescendants
+    )
+    if (runaways.length > 0) {
+      await this.options.onRunaway?.(runaways)
     }
   }
 

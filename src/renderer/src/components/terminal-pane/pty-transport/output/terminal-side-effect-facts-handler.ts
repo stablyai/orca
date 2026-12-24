@@ -10,6 +10,8 @@ import type {
   TerminalSideEffectBatch,
   TerminalSideEffectFact
 } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
+import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { refreshPausedProcessesNotices } from '../../paused-processes/paused-processes-notice'
 import {
   flushBatchedRuntimePaneTitleWrites,
   runWithBatchedRuntimePaneTitleWrites
@@ -237,6 +239,14 @@ function drainHandoffFactBuffer(ptyId: string, entry: ConsumerEntry): void {
 export function dispatchTerminalSideEffectBatches(
   batches: readonly TerminalSideEffectBatch[]
 ): void {
+  for (const batch of batches) {
+    // Not a pane's fact: the terminal may have no consumer, and the notice must still show.
+    if (batch.facts.some((fact) => fact.kind === 'processes-paused')) {
+      void refreshPausedProcessesNotices(
+        parseRemoteRuntimePtyId(batch.ptyId)?.environmentId ?? null
+      )
+    }
+  }
   applyBatches(batches, (batch) => {
     const entry = consumersByPtyId.get(batch.ptyId)
     if (!entry) {
