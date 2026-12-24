@@ -24,7 +24,8 @@ export function parseNativeChatCommandEnvelope(text: string): NativeChatCommandE
 
 /** Claude records a plugin skill the same way whether it was sent as /plugin:name or /name, so compare by the short name. */
 export function shortenPluginSkillName(text: string): string {
-  return text.replace(/^\/(?:[^\s/:]+:)+(?=[^\s/:])/, '/')
+  // Bounded: this runs on every user row for each pending send, and rows can be megabytes.
+  return text.startsWith('/') ? text.replace(/^\/[^\s/]{1,256}:(?=[^\s/:])/, '/') : text
 }
 
 /** Restore skill /name args for visible user turns and optimistic-echo matching. Keep catalog command envelopes hidden behind local Ran markers. */
