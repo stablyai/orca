@@ -14,17 +14,24 @@ export function WindowedTabStrip({
   subscribeToStripResize,
   sortableIds,
   activeVisibleTabId,
+  hasFolderLabels,
   renderStrip
 }: {
   stripRef: RefObject<HTMLDivElement | null>
   subscribeToStripResize: (listener: () => void) => () => void
   sortableIds: string[]
   activeVisibleTabId: string | null
+  /** The window counts tabs of one width; folder labels between them have their own, so all tabs mount. */
+  hasFolderLabels: boolean
   /** Renders the scroller (which must attach `stripRef`) with these mounted runs of the tabs. */
   renderStrip: (segments: readonly TabStripSegment[]) => React.ReactNode
 }): React.JSX.Element {
   const count = sortableIds.length
-  const { range, focusedSlotId } = useTabStripWindowState(stripRef, count, subscribeToStripResize)
+  const { range, focusedSlotId } = useTabStripWindowState(
+    stripRef,
+    hasFolderLabels ? 0 : count,
+    subscribeToStripResize
+  )
   const activeDragVisibleTabId = useActiveDragVisibleTabId()
   const windowed = range !== null
   // Why keyed on sortableIds: they change only when tabs open, close or move, not on every tab write.
@@ -33,7 +40,7 @@ export function WindowedTabStrip({
     [sortableIds, windowed]
   )
   const tabStripWindow = useMemo(() => {
-    if (range === null || indexBySortableId === null) {
+    if (hasFolderLabels || range === null || indexBySortableId === null) {
       return { segments: buildTabStripSegments(count, null, []), sortableIds }
     }
     // Keep the active, dragged and focused tabs mounted wherever they sit in the order.
@@ -53,6 +60,7 @@ export function WindowedTabStrip({
     activeVisibleTabId,
     count,
     focusedSlotId,
+    hasFolderLabels,
     indexBySortableId,
     range,
     sortableIds

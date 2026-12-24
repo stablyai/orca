@@ -107,7 +107,7 @@ export type TerminalActions = {
       forceHostRuntime?: boolean
       /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
       drawLocally?: boolean
-      /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+      /** Absent: a new tab of the user's own, in no folder (opened-tab-folder). */
       tabFolder?: OpenedTabFolder
     }
   ) => TerminalTab

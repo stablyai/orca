@@ -1,5 +1,4 @@
-import React, { useCallback, useContext, useMemo } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useCallback, useMemo } from 'react'
 import { useTabStripOverflowNavigation } from './strip/tab-strip-overflow-navigation'
 import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
 import type { TabBarProps } from './tab-bar-props'
@@ -27,6 +26,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
+import { buildFolderedDropIndicators } from './folders/tab-folder-strip'
 import {
   findPinnedHomeTabId,
   stripSortableIdsWithoutPinnedHome,
@@ -35,8 +35,6 @@ import {
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 import { useTabFolderView } from './folders/use-tab-folder-view'
-import { TabFolderRail } from './folders/TabFolderRail'
-import { TabFolderOpenName, TabFolderRailHost } from './folders/tab-folder-rail-host'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const itemIdOf = (item: TabBarItem): string => item.id
@@ -100,22 +98,26 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => withPinnedHomeFirst(projectedItems.sortableIds, pinnedHomeId, idOf),
     [projectedItems.sortableIds, pinnedHomeId]
   )
-  const railHost = useContext(TabFolderRailHost)
   const folderView = useTabFolderView({
     worktreeId,
     groupId: runtime.resolvedGroupId,
     orderedItems,
     sortableIds,
-    // A strip mounted outside a pane header has no row for the rail, so it shows every tab.
-    hasRail: railHost !== undefined
+    pinnedHomeId
   })
   const shownItems = folderView.items
   const reorderedDropIndicators = useMemo(
     () =>
-      shownItems === projectedItems.orderedItems
-        ? null
-        : buildTabDropIndicators(shownItems, projectedItems.hoveredInsertion),
-    [shownItems, projectedItems.orderedItems, projectedItems.hoveredInsertion]
+      folderView.labels.length > 0
+        ? buildFolderedDropIndicators(
+            shownItems,
+            folderView.labels,
+            projectedItems.hoveredInsertion
+          )
+        : shownItems === projectedItems.orderedItems
+          ? null
+          : buildTabDropIndicators(shownItems, projectedItems.hoveredInsertion),
+    [shownItems, folderView.labels, projectedItems.orderedItems, projectedItems.hoveredInsertion]
   )
   const itemProjection = {
     ...projectedItems,
@@ -142,7 +144,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   }
   const itemActions = useTabBarItemActions({
     props,
-    orderedItems,
+    orderedItems: shownItems,
     pinnedHomeId,
     togglePinned,
     toggleTabViewMode: runtime.toggleTabViewMode
@@ -163,8 +165,11 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () =>
       [
         itemProjection.tabStripLayoutKey,
-        // Another chip's row is other tabs under the same projection.
-        folderView.rail ? folderView.sortableIds.join(',') : '',
+        // Collapsing or renaming a folder resizes the strip under the same projection.
+        ...folderView.labels.map(
+          ({ folder, beforeItemId }) =>
+            `${folder.name}:${folder.collapsed ?? false}:${beforeItemId}`
+        ),
         ...clientHostedBrowserRows.map((row) => row.browserPageId)
       ].join('|'),
     [clientHostedBrowserRows, itemProjection.tabStripLayoutKey, folderView]
@@ -191,7 +196,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     end: tabStripNavigation.tabStripOverflowState.canScrollEnd
   })
 
-  const surface = renderTabBarSurface(
+  return renderTabBarSurface(
     {
       props,
       runtime,
@@ -201,8 +206,16 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
         itemProjection,
         pinnedSortableIds,
         stripSortableIds,
-        clientHostedBrowserRows
+        clientHostedBrowserRows,
+        folderLabelCount: folderView.labels.length
       }),
+      folderView,
+      onActivateFolderTab: (tabId) => {
+        const item = orderedItems.find((entry) => entry.unifiedTabId === tabId)
+        if (item) {
+          itemActions.activateItem(item)
+        }
+      },
       tabStripNavigation,
       tabStripDragScroll,
       activeClientHostedBrowserRowId,
@@ -213,31 +226,6 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       botGroup
     },
     t
-  )
-  const openFolderName = folderView.rail?.find((bucket) => bucket.active)?.folder?.name ?? null
-  const activateItem = (item: TabBarItem | undefined): void => {
-    if (item) {
-      itemActions.activateItem(item)
-    }
-  }
-  return (
-    <>
-      {folderView.rail && railHost
-        ? createPortal(
-            <TabFolderRail
-              worktreeId={worktreeId}
-              groupId={runtime.resolvedGroupId}
-              buckets={folderView.rail}
-              onOpenBucket={(key) => activateItem(folderView.tabToOpen(key))}
-              onActivateTab={(tabId) =>
-                activateItem(orderedItems.find((item) => item.unifiedTabId === tabId))
-              }
-            />,
-            railHost
-          )
-        : null}
-      <TabFolderOpenName value={openFolderName}>{surface}</TabFolderOpenName>
-    </>
   )
 }
 

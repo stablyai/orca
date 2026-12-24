@@ -64,13 +64,19 @@ export function useTabGroupWorkspaceModel({
 
   const { closeItem, closeMany } = useTabGroupTabCloseCommands({ worktreeId })
 
-  const { closeGroup, closeAllEditorTabsInGroup, closeOthers, closeToRight, closeToLeft } =
-    useTabGroupCloseScopeCommands({
-      groupId,
-      worktreeId,
-      closeItem,
-      closeMany
-    })
+  const {
+    closeGroup,
+    closeAllEditorTabsInGroup,
+    closeTabFolder,
+    closeOthers,
+    closeToRight,
+    closeToLeft
+  } = useTabGroupCloseScopeCommands({
+    groupId,
+    worktreeId,
+    closeItem,
+    closeMany
+  })
 
   const {
     activateTerminal,
@@ -101,6 +107,7 @@ export function useTabGroupWorkspaceModel({
       activateEditor,
       activateTerminal,
       closeAllEditorTabsInGroup,
+      closeTabFolder,
       closeGroup,
       closeItem,
       closeOthers,

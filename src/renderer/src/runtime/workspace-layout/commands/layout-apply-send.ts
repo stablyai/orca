@@ -58,15 +58,7 @@ export type WindowLayoutCommand =
   | Omit<CommandOf<'movePaneToTab'>, 'workspace'>
   | { type: 'setPaneRatios'; tabId: string; ratios: SplitRatioIntent[] }
   | { type: 'setChatPane'; tabId: string; leafId: string | null }
-  | {
-      type: 'moveTab'
-      tabId: string
-      toGroupId: string
-      index: number
-      afterTabId?: string | null
-      isPinned?: boolean
-      tabFolderId?: string | null
-    }
+  | Omit<CommandOf<'moveTab'>, 'workspace'>
   | Omit<CommandOf<'moveTabs'>, 'workspace'>
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
   | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }

@@ -59,8 +59,8 @@ function getSlotNaturalSpan(strip: HTMLElement, slot: HTMLElement): [number, num
   }
   const { gap, paddingLeft } = readStripMetrics(strip)
   let prev = slot.previousElementSibling
-  // A windowed strip's spacer stands in for the unmounted tabs before it.
-  while (prev && !prev.matches(`${SLOT_SELECTOR}, [data-tab-strip-gap]`)) {
+  // A windowed strip's spacer stands in for the unmounted tabs before it; a folder's label takes room too.
+  while (prev && !prev.matches(`${SLOT_SELECTOR}, [data-tab-strip-gap], [data-tab-folder-label]`)) {
     prev = prev.previousElementSibling
   }
   const left = prev

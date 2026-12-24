@@ -36,6 +36,7 @@ export function openClientPageTabFirst(
     title: '',
     ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),
     ...(params.afterTabId ? { afterTabId: params.afterTabId } : {}),
+    ...(params.openedFromTabId ? { tabFolder: { withTabId: params.openedFromTabId } } : {}),
     clientHost: {
       browserHostClientId: params.placement.browserHostClientId,
       ...(pairedDeviceId ? { pairedDeviceId } : {}),

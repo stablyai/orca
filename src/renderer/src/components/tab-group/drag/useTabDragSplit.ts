@@ -27,6 +27,11 @@ import { resolveTabDragCollisions } from './tab-drag-collision'
 import { useHeldTabDragEnd } from './use-held-tab-drag-end'
 import { useTabWindowDrag } from './use-tab-window-drag'
 import { appStoreActions } from '@/store/actions'
+import {
+  commitTabFolderDrag,
+  isTabFolderDragData,
+  resolveTabFolderInsertion
+} from '../../tab-bar/folders/tab-folder-drag'
 
 // Allow click jitter because tab activation waits until pointerup.
 export const TAB_DRAG_ACTIVATION_DISTANCE_PX = 12
@@ -52,6 +57,8 @@ export function useTabDragSplit({
   hoveredDropTarget: HoveredTabDropTarget | null
   hoveredTabInsertion: HoveredTabInsertion | null
   isTabDragActiveRef: RefObject<boolean>
+  /** A folder's label is dragged; the strip scrolls and undocks as for a tab, with no tab preview. */
+  isFolderDragActive: boolean
   onDragCancel: () => void
   onDragEnd: (event: DragEndEvent) => void
   onDragMove: (event: DragMoveEvent) => void
@@ -65,6 +72,8 @@ export function useTabDragSplit({
   const [activeDrag, setActiveDrag] = useState<TabDragItemData | null>(null)
   const preDragActivationSnapshotRef = useRef<TabDragActivationSnapshot | null>(null)
   const tabDragActiveRef = useRef(false)
+  const folderDragActiveRef = useRef(false)
+  const [isFolderDragActive, setIsFolderDragActive] = useState(false)
   const dragGeometryRef = useRef<TabGroupPanelGeometrySnapshot | null>(null)
   const collisionDetection = useCallback<CollisionDetection>(
     (args) => resolveTabDragCollisions(args, worktreeId, dragGeometryRef.current),
@@ -74,6 +83,7 @@ export function useTabDragSplit({
   const { setTabPreviewNode, isTabOutsideRef, followTab, dropTab, endTabFollow } =
     useTabWindowDrag()
   const tabInsertion = useHoveredTabInsertion(isTabDragData, getDragPointer)
+  const showInsertion = tabInsertion.show
   const {
     acquireWebviewDragPassthrough,
     installMissedEndFallback,
@@ -127,6 +137,8 @@ export function useTabDragSplit({
 
   const clearDragState = useCallback(() => {
     tabDragActiveRef.current = false
+    folderDragActiveRef.current = false
+    setIsFolderDragActive(false)
     endTabFollow()
     releaseWebviewDragPassthrough()
     releaseMissedEndFallback()
@@ -184,6 +196,13 @@ export function useTabDragSplit({
     (event: DragStartEvent) => {
       abortHeldDragEnd()
       const dragData = event.active.data.current
+      if (isTabFolderDragData(dragData) && dragData.worktreeId === worktreeId) {
+        clearDragState()
+        folderDragActiveRef.current = true
+        setIsFolderDragActive(true)
+        acquireWebviewDragPassthrough()
+        return
+      }
       if (!isTabDragData(dragData) || dragData.worktreeId !== worktreeId) {
         clearDragState()
         return
@@ -207,13 +226,17 @@ export function useTabDragSplit({
 
   const onDragMove = useCallback(
     (event: DragMoveEvent) => {
+      if (folderDragActiveRef.current) {
+        showInsertion(resolveTabFolderInsertion(event))
+        return
+      }
       // A missed-end cleanup can run before dnd-kit delivers its last move.
       if (!tabDragActiveRef.current) {
         return
       }
       handleDragUpdate(event)
     },
-    [handleDragUpdate]
+    [handleDragUpdate, showInsertion]
   )
 
   const onDragOver = useCallback((_event: DragOverEvent) => {
@@ -222,6 +245,11 @@ export function useTabDragSplit({
 
   const onDragEnd = useCallback(
     (event: DragEndEvent) => {
+      if (folderDragActiveRef.current) {
+        commitTabFolderDrag(event)
+        clearDragState()
+        return
+      }
       const settled = consumeHeldDragEnd()
       if (settled) {
         finishDrag(settled.restoreSnapshot, settled.sourceRestore)
@@ -239,7 +267,7 @@ export function useTabDragSplit({
         finishDrag
       })
     },
-    [consumeHeldDragEnd, dragGeometryRef, dropUnifiedTab, finishDrag, worktreeId]
+    [clearDragState, consumeHeldDragEnd, dragGeometryRef, dropUnifiedTab, finishDrag, worktreeId]
   )
 
   // Escape/aborted drags arrive here without onDragEnd; clear previews and restore the snapshot.
@@ -253,6 +281,7 @@ export function useTabDragSplit({
     collisionDetection,
     hoveredDropTarget,
     hoveredTabInsertion: tabInsertion.hoveredTabInsertion,
+    isFolderDragActive,
     isTabDragActiveRef: tabDragActiveRef,
     onDragCancel,
     onDragEnd,

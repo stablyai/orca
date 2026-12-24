@@ -16,6 +16,9 @@ import type { TabBarCreateMenuShell } from '../create-menu/use-tab-bar-create-me
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { renderTabBarItems } from '../model/tab-bar-item-surface'
+import { TabFolderLabel } from '../folders/TabFolderLabel'
+import { tabFolderDropId } from '../folders/tab-folder-strip'
+import type { TabFolderView } from '../folders/use-tab-folder-view'
 import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
@@ -54,6 +57,8 @@ export function renderTabBarSurface(
     createMenu,
     itemProjection,
     strip,
+    folderView,
+    onActivateFolderTab,
     tabStripNavigation,
     tabStripDragScroll,
     activeClientHostedBrowserRowId,
@@ -69,6 +74,9 @@ export function renderTabBarSurface(
     itemProjection: TabBarItemProjection
     /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
     strip: RenderedTabStrip
+    folderView: Pick<TabFolderView, 'labels' | 'colorByItemId'>
+    /** A tab picked from a collapsed folder's list, by unified id. */
+    onActivateFolderTab: (tabId: string) => void
     tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
     tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
     activeClientHostedBrowserRowId: string | null
@@ -97,6 +105,19 @@ export function renderTabBarSurface(
   } = strip
   const { tabStripRef, tabStripOverflowState, scrollTabStrip, subscribeToStripResize } =
     tabStripNavigation
+  const labelsByItemId = Map.groupBy(folderView.labels, (model) => model.beforeItemId)
+  const renderFolderLabels = (beforeItemId: string | null): React.ReactNode[] =>
+    (labelsByItemId.get(beforeItemId) ?? []).map((model) => (
+      <TabFolderLabel
+        key={`tab-folder-${model.folder.id}`}
+        worktreeId={worktreeId}
+        groupId={resolvedGroupId}
+        model={model}
+        dropIndicator={dropIndicatorByVisibleId.get(tabFolderDropId(model.folder.id)) ?? null}
+        onActivateTab={onActivateFolderTab}
+        onClose={props.onCloseTabFolder}
+      />
+    ))
   const renderItems = (
     segments: readonly TabStripSegment[],
     itemOffset = pinnedCount
@@ -110,7 +131,9 @@ export function renderTabBarSurface(
       disambiguatedTerminalTitles: itemProjection.disambiguatedTerminalTitles,
       activeClientHostedBrowserRowId,
       segments,
-      itemOffset
+      itemOffset,
+      folderColorByItemId: folderView.colorByItemId,
+      renderFolderLabels
     })
 
   return (
@@ -151,6 +174,7 @@ export function renderTabBarSurface(
         subscribeToStripResize={subscribeToStripResize}
         sortableIds={sortableIds}
         activeVisibleTabId={activeVisibleTabId}
+        hasFolderLabels={folderView.labels.length > 0}
         renderStrip={(segments) => (
           <div
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
@@ -172,6 +196,7 @@ export function renderTabBarSurface(
             >
               <TabStripTooltipProvider>
                 {renderItems(segments)}
+                {renderFolderLabels(null)}
                 {clientHostedBrowserRows.length > 0 ? (
                   <ClientHostedBrowserTabRows
                     rows={clientHostedBrowserRows}

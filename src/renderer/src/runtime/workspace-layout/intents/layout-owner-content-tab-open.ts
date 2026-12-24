@@ -18,7 +18,7 @@ export type ContentTabOpen = {
   /** What the tab shows: a browser record, chat session, bot group or the simulator tab itself. */
   entityId: string
   command: ContentTabOpenCommand
-  /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+  /** Absent: a new tab of the user's own, in no folder (opened-tab-folder). */
   tabFolder?: OpenedTabFolder
   facts: Omit<PendingTabFacts, 'worktreeId' | 'tabId'>
   /** Runs once main's frame drew the tab, with the id it shows. */

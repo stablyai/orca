@@ -101,16 +101,18 @@ export function useHoveredTabInsertion(
 ): {
   hoveredTabInsertion: HoveredTabInsertion | null
   update: (event: DragMoveEvent | DragOverEvent) => void
+  show: (insertion: HoveredTabInsertion | null) => void
   clear: () => void
 } {
   const [hoveredTabInsertion, setHoveredTabInsertion] = useState<HoveredTabInsertion | null>(null)
+  const show = useCallback((next: HoveredTabInsertion | null) => {
+    setHoveredTabInsertion((prev) => (equal(prev, next) ? prev : next))
+  }, [])
   const update = useCallback(
-    (event: DragMoveEvent | DragOverEvent) => {
-      const next = resolveTabInsertion(event, isTabDragData, getDragCenter)
-      setHoveredTabInsertion((prev) => (equal(prev, next) ? prev : next))
-    },
-    [isTabDragData, getDragCenter]
+    (event: DragMoveEvent | DragOverEvent) =>
+      show(resolveTabInsertion(event, isTabDragData, getDragCenter)),
+    [isTabDragData, getDragCenter, show]
   )
   const clear = useCallback(() => setHoveredTabInsertion(null), [])
-  return { hoveredTabInsertion, update, clear }
+  return { hoveredTabInsertion, update, show, clear }
 }

@@ -7,12 +7,12 @@ import type { TabDrop } from '../../../runtime/workspace-layout/commands/tab-gro
 import { isTabDragData } from '../../tab-group/drag/tab-drag-data'
 import { areTabFoldersEnabled } from '../../../../../shared/workspace-layout/tab-groups/tab-folder-settings'
 
-/** A rail chip as a drop target: a folder of a pane, or its ungrouped tabs (null). */
+/** A folder's label as a drop target. */
 export type TabFolderChipDropData = {
   kind: 'tab-folder-chip'
   worktreeId: string
   groupId: string
-  folderId: string | null
+  folderId: string
 }
 
 export function isTabFolderChipDropData(value: unknown): value is TabFolderChipDropData {
@@ -24,25 +24,25 @@ export function isTabFolderChipDropData(value: unknown): value is TabFolderChipD
   )
 }
 
-/** A tab dropped on a chip of its own pane changes folder; its place in the strip is main's. */
+/** A tab dropped on a label of its own pane joins that folder, at the end of its tabs. */
 export type TabFolderDrop = {
   kind: 'folder'
   tabId: string
   groupId: string
-  tabFolderId: string | null
+  tabFolderId: string
 }
 
 type ChipDropState = {
   settings: Pick<NonNullable<AppState['settings']>, 'tabFoldersEnabled'> | null
-  groupsByWorktree: Record<string, readonly Pick<TabGroup, 'id' | 'folders'>[]>
+  groupsByWorktree: Record<string, readonly Pick<TabGroup, 'id' | 'tabOrder' | 'folders'>[]>
   unifiedTabsByWorktree: Record<string, readonly Pick<Tab, 'id' | 'groupId' | 'isPinned'>[]>
 }
 
 /**
- * What dropping a tab on a chip asks of main: a tab of the chip's pane joins that folder (or leaves
- * its folder on Other); a tab of another pane moves into the chip's pane and joins it in the same
- * write, at the end of the pane. Null when the drop changes nothing or is not this window's to make:
- * a pinned tab, the setting off, a teammate's workspace, or a folder the pane no longer holds.
+ * What dropping a tab on a label asks of main: a tab of the label's pane joins that folder; a tab of
+ * another pane moves into the label's pane and joins it in the same write. Null when the drop changes
+ * nothing or is not this window's to make: a pinned tab, the setting off, a teammate's workspace, or
+ * a folder the pane no longer holds.
  */
 export function tabFolderChipDrop(
   state: ChipDropState,
@@ -59,23 +59,35 @@ export function tabFolderChipDrop(
   if (!tab || tab.isPinned || !target) {
     return null
   }
-  if (folderId !== null && !target.folders?.some((folder) => folder.id === folderId)) {
+  const folder = target.folders?.find((entry) => entry.id === folderId)
+  if (!folder) {
     return null
   }
   if (tab.groupId !== groupId) {
     return { kind: 'move', tabId, groupId, tabFolderId: folderId }
   }
-  const current = target.folders?.find((folder) => folder.tabIds.includes(tabId))?.id ?? null
-  return current === folderId ? null : { kind: 'folder', tabId, groupId, tabFolderId: folderId }
+  return folder.tabIds.includes(tabId)
+    ? null
+    : { kind: 'folder', tabId, groupId, tabFolderId: folderId }
 }
 
-/** A chip's drop target, and whether the tab being dragged may land on it (`over`: it is there now). */
+/** Whether a drop that leaves the tab's place alone still changes its folder. */
+export function changesTabFolder(
+  group: Pick<TabGroup, 'folders'>,
+  tabId: string,
+  dropped: { tabFolderId?: string | null }
+): boolean {
+  const current = group.folders?.find((folder) => folder.tabIds.includes(tabId))?.id ?? null
+  return dropped.tabFolderId !== undefined && dropped.tabFolderId !== current
+}
+
+/** A label's drop target, and whether the tab being dragged may land on it (`over`: it is there now). */
 export function useTabFolderChipDrop(
   chip: TabFolderChipDropData,
   enabled: boolean
 ): { setNodeRef: (node: HTMLElement | null) => void; drop: 'none' | 'accepts' | 'over' } {
   const { setNodeRef, active, isOver } = useDroppable({
-    id: `tab-folder-chip:${chip.groupId}:${chip.folderId ?? ''}`,
+    id: `tab-folder-chip:${chip.groupId}:${chip.folderId}`,
     data: chip,
     disabled: !enabled
   })

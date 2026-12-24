@@ -7,10 +7,9 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import type { Tab, TabFolder } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import TabBar from '../TabBar'
-import { TabFolderRailHost } from './tab-folder-rail-host'
 
-const WORKSPACE_ID = 'tab-folder-rail-fixture'
-const GROUP_ID = 'tab-folder-rail-group'
+const WORKSPACE_ID = 'tab-folder-label-fixture'
+const GROUP_ID = 'tab-folder-label-group'
 const LEAF = '00000000-0000-4000-8000-000000000001'
 const noop = (): void => {}
 
@@ -20,11 +19,12 @@ type Seat = {
   unread?: boolean
 }
 
-// One folder per row of states, so a chip shows them next to the strip's own tabs.
-const FOLDERS: { id: string; name: string; seats: Seat[] }[] = [
+// One folder per kind of state, so a collapsed label's rollup can be checked against its list.
+const FOLDERS: { id: string; name: string; color: string; seats: Seat[] }[] = [
   {
     id: 'live',
     name: 'Live',
+    color: '#3b82f6',
     seats: [
       { title: 'Worker: parser', status: { state: 'working' } },
       { title: 'Worker: schema', status: { state: 'blocked' } },
@@ -34,6 +34,7 @@ const FOLDERS: { id: string; name: string; seats: Seat[] }[] = [
   {
     id: 'settled',
     name: 'Settled',
+    color: '#22c55e',
     seats: [
       { title: 'Worker: docs', status: { state: 'done' }, unread: true },
       {
@@ -49,6 +50,7 @@ const FOLDERS: { id: string; name: string; seats: Seat[] }[] = [
   {
     id: 'crew',
     name: 'Crew of five',
+    color: '#f97316',
     seats: [
       { title: 'Crew 1', status: { state: 'working' } },
       { title: 'Crew 2', status: { state: 'done' }, unread: true },
@@ -60,6 +62,7 @@ const FOLDERS: { id: string; name: string; seats: Seat[] }[] = [
   {
     id: 'quiet',
     name: 'Quiet four',
+    color: '#eab308',
     seats: [{ title: 'Quiet 1' }, { title: 'Quiet 2' }, { title: 'Quiet 3' }, { title: 'Quiet 4' }]
   }
 ]
@@ -67,11 +70,12 @@ const FOLDERS: { id: string; name: string; seats: Seat[] }[] = [
 const SEATS = FOLDERS.flatMap((folder) =>
   folder.seats.map((seat, index) => ({ ...seat, id: `${folder.id}-${index}` }))
 )
-const TAB_IDS = SEATS.map((seat) => seat.id)
+const ALL_SEATS: (Seat & { id: string })[] = [...SEATS, { id: 'loose', title: 'Ungrouped shell' }]
+const TAB_IDS = [...SEATS.map((seat) => seat.id), 'loose']
 
-function railStore(active: string): Partial<AppState> {
+function labelStore(active: string, collapsed: readonly string[]): Partial<AppState> {
   const now = Date.now()
-  const unifiedTabs: Tab[] = SEATS.map((seat, index) => ({
+  const unifiedTabs: Tab[] = ALL_SEATS.map((seat, index) => ({
     id: seat.id,
     entityId: seat.id,
     groupId: GROUP_ID,
@@ -86,6 +90,8 @@ function railStore(active: string): Partial<AppState> {
   const folders: TabFolder[] = FOLDERS.map((folder) => ({
     id: folder.id,
     name: folder.name,
+    color: folder.color,
+    ...(collapsed.includes(folder.id) ? { collapsed: true } : {}),
     tabIds: folder.seats.map((_, index) => `${folder.id}-${index}`)
   }))
   const statuses = SEATS.flatMap((seat) => {
@@ -126,10 +132,9 @@ function railStore(active: string): Partial<AppState> {
   }
 }
 
-function RailAndStrip({ active }: { active: string }): React.JSX.Element {
+function Strip({ active }: { active: string }): React.JSX.Element {
   const [activeTabId, setActiveTabId] = useState(active)
-  const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
-  const tabs: TerminalTab[] = SEATS.map((seat, index) => ({
+  const tabs: TerminalTab[] = ALL_SEATS.map((seat, index) => ({
     id: seat.id,
     worktreeId: WORKSPACE_ID,
     ptyId: null,
@@ -143,77 +148,73 @@ function RailAndStrip({ active }: { active: string }): React.JSX.Element {
   return (
     <DndContext>
       <div className="bg-tab-bar">
-        <div
-          ref={setRailHost}
-          className="flex h-(--workspace-tab-row-height) items-center border-b border-strip-border px-2"
-        />
         <div className="@container/tab-strip h-(--workspace-tab-row-height) border-b border-strip-border">
-          <TabFolderRailHost value={railHost}>
-            <TabBar
-              tabs={tabs}
-              activeTabId={activeTabId}
-              activeTabType="terminal"
-              worktreeId={WORKSPACE_ID}
-              groupId={GROUP_ID}
-              tabBarOrder={TAB_IDS}
-              expandedPaneByTabId={{}}
-              showAgentLaunchItems={false}
-              onActivate={setActiveTabId}
-              onClose={noop}
-              onCloseOthers={noop}
-              onCloseToRight={noop}
-              onCloseToLeft={noop}
-              onNewTerminalTab={noop}
-              onNewBrowserTab={noop}
-              onSetCustomTitle={noop}
-              onSetTabColor={noop}
-              onTogglePaneExpand={noop}
-            />
-          </TabFolderRailHost>
+          <TabBar
+            tabs={tabs}
+            activeTabId={activeTabId}
+            activeTabType="terminal"
+            worktreeId={WORKSPACE_ID}
+            groupId={GROUP_ID}
+            tabBarOrder={TAB_IDS}
+            expandedPaneByTabId={{}}
+            showAgentLaunchItems={false}
+            onActivate={setActiveTabId}
+            onClose={noop}
+            onCloseOthers={noop}
+            onCloseToRight={noop}
+            onCloseToLeft={noop}
+            onNewTerminalTab={noop}
+            onNewBrowserTab={noop}
+            onSetCustomTitle={noop}
+            onSetTabColor={noop}
+            onTogglePaneExpand={noop}
+          />
         </div>
       </div>
     </DndContext>
   )
 }
 
-const hoverChip = async (frame: HTMLElement, key: string): Promise<void> => {
-  const chip = frame.querySelector<HTMLElement>(`[data-tab-folder-chip="${key}"]`)
-  chip?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
-  await new Promise((resolve) => setTimeout(resolve, 400))
+const hoverLabel = async (frame: HTMLElement, key: string): Promise<void> => {
+  const label = frame.querySelector<HTMLElement>(`[data-tab-folder-label="${key}"]`)
+  label?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+  await new Promise((resolve) => setTimeout(resolve, 600))
 }
 
-/** Each chip: its tab count and one rolled-up status. Live's tabs below: working, needs input, monitoring. */
-export const liveStates = defineFixture({
-  width: 1280,
-  store: railStore('live-0'),
-  render: () => <RailAndStrip active="live-0" />
+const ALL = FOLDERS.map((folder) => folder.id)
+
+/** Two open folders between two folded ones, and a tab in none. */
+export const mixed = defineFixture({
+  width: 1500,
+  store: labelStore('live-0', ['crew', 'quiet']),
+  render: () => <Strip active="live-0" />
 })
 
-/** Settled's tabs below: unread done, failed, idle. */
-export const settledStates = defineFixture({
-  width: 1280,
-  store: railStore('settled-0'),
-  render: () => <RailAndStrip active="settled-0" />
+/** Only labels and the ungrouped tab. */
+export const collapsed = defineFixture({
+  width: 900,
+  store: labelStore('loose', ALL),
+  render: () => <Strip active="loose" />
 })
 
-export const liveList = defineFixture({
-  width: 1280,
-  store: railStore('settled-0'),
-  render: () => <RailAndStrip active="settled-0" />,
-  interact: (frame) => hoverChip(frame, 'live')
+/** The active tab stays beside its folded label. */
+export const collapsedAroundActive = defineFixture({
+  width: 900,
+  store: labelStore('settled-1', ALL),
+  render: () => <Strip active="settled-1" />
 })
 
-export const settledList = defineFixture({
-  width: 1280,
-  store: railStore('live-0'),
-  render: () => <RailAndStrip active="live-0" />,
-  interact: (frame) => hoverChip(frame, 'settled')
+/** A folded folder's list names each tab's own state. */
+export const collapsedList = defineFixture({
+  width: 900,
+  store: labelStore('loose', ALL),
+  render: () => <Strip active="loose" />,
+  interact: (frame) => hoverLabel(frame, 'live')
 })
 
-/** A big group's list still names each tab's own state. */
-export const crewList = defineFixture({
-  width: 1280,
-  store: railStore('live-0'),
-  render: () => <RailAndStrip active="live-0" />,
-  interact: (frame) => hoverChip(frame, 'crew')
+/** Labels keep their width as a crowded strip scrolls. */
+export const narrow = defineFixture({
+  width: 520,
+  store: labelStore('live-0', ['quiet']),
+  render: () => <Strip active="live-0" />
 })

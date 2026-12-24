@@ -39,7 +39,7 @@ type EditorTabOpen = {
   groupId: string | undefined
   selection: EditorTabSelection
   index?: number
-  /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+  /** Absent: a new tab of the user's own, in no folder (opened-tab-folder). */
   tabFolder?: OpenedTabFolder
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined

@@ -80,7 +80,9 @@ export function resolveTabDragCollisions(
     }
     const measured = args.droppableRects.get(droppable.id)
     const rect =
-      measured && isTab ? visibleTabRect(droppable.node.current, measured, scrollerRects) : measured
+      measured && (isTab || isTabFolderChipDropData(data))
+        ? visibleTabRect(droppable.node.current, measured, scrollerRects)
+        : measured
     if (!rect) {
       continue
     }

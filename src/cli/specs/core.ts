@@ -7,6 +7,7 @@ import { SERVE_COMMAND_SPECS } from './serve'
 import { REPO_COMMAND_SPECS } from './repo'
 import { TERMINAL_SEND_COMMAND_SPEC } from './terminal-send'
 import { TERMINAL_CLOSE_COMMAND_SPEC } from './terminal-close'
+import { TERMINAL_SET_GROUP_COMMAND_SPEC } from './terminal-set-group'
 import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
@@ -270,20 +271,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'orca terminal rename --terminal term_abc123 --json'
     ]
   },
-  {
-    path: ['terminal', 'set-group'],
-    summary: 'Put a terminal tab in a named tab group, or take it out',
-    usage: 'orca terminal set-group [--terminal <handle>] [--group <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'group'],
-    notes: [
-      'A tab group is a named set of tabs in one pane, shown as a chip above its tab strip. The tab joins the group with this name in its pane, which is made when the pane has none.',
-      'Omit --group to take the tab out of its group.'
-    ],
-    examples: [
-      'orca terminal set-group --terminal term_abc123 --group "Run 7 workers"',
-      'orca terminal set-group --terminal term_abc123 --json'
-    ]
-  },
+  TERMINAL_SET_GROUP_COMMAND_SPEC,
   TERMINAL_SET_PANE_TITLE_COMMAND_SPEC,
   {
     path: ['terminal', 'split'],

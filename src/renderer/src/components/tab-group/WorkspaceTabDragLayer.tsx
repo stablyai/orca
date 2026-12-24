@@ -26,7 +26,7 @@ export function WorkspaceTabDragLayer({
 
   return (
     <TabDragProvider
-      isTabDragActive={dragSplit.activeDrag !== null}
+      isTabDragActive={dragSplit.activeDrag !== null || dragSplit.isFolderDragActive}
       isTabDragActiveRef={dragSplit.isTabDragActiveRef}
       activeDragVisibleTabId={dragSplit.activeDrag?.visibleTabId ?? null}
     >

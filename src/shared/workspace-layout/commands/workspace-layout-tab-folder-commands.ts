@@ -22,6 +22,22 @@ function withGroup(
   })
 }
 
+/** Tabs no folder takes: pinned ones, and a bot's Home, which keeps a fixed slot before the strip. */
+function folderlessTabIds(
+  workspace: WorkspaceLayout,
+  key: string,
+  context: Pick<LayoutContext, 'leadChatOf'>
+): ReadonlySet<string> {
+  const leadChat = context.leadChatOf?.(key)
+  return new Set(
+    workspace.tabs.flatMap((tab) =>
+      tab.isPinned || (leadChat && tab.kind === 'agent-session' && tab.entityId === leadChat)
+        ? [tab.id]
+        : []
+    )
+  )
+}
+
 /** Joining tabs go after the folder's last other member; a new folder's after its first tab. */
 function placeJoiningTabs(
   tabOrder: readonly string[],
@@ -56,12 +72,12 @@ export function setTabFolder(
   if (!group) {
     return refuse('tab_not_found')
   }
-  // A folder lives in one group, and pinned tabs stay out of folders.
+  // A folder lives in one group.
   if (tabIds.some((tabId) => !group.tabOrder.includes(tabId))) {
     return refuse('invalid_params')
   }
-  const pinned = new Set(workspace.tabs.flatMap((tab) => (tab.isPinned ? [tab.id] : [])))
-  if (tabIds.some((tabId) => pinned.has(tabId))) {
+  const folderless = folderlessTabIds(workspace, command.workspace, context)
+  if (tabIds.some((tabId) => folderless.has(tabId))) {
     return refuse('tab_pinned')
   }
   if (command.folder === null) {
@@ -108,7 +124,7 @@ export function setTabFolder(
     folders: group.folders?.includes(into) ? group.folders : [...(group.folders ?? []), into]
   }
   const next = normalizeTabFolders(setTabFolderMembers(withFolder, joining, into.id), (tabId) =>
-    pinned.has(tabId)
+    folderless.has(tabId)
   )
   return applied(withGroup(model, command.workspace, workspace, next), { groupId: group.id })
 }
@@ -132,13 +148,15 @@ export function updateTabFolder(
   }
   // An empty color is no color: the folder goes back to the one picked by id.
   const color = command.color === undefined ? folder.color : command.color || undefined
-  if (name === folder.name && color === folder.color) {
+  const collapsed = command.collapsed ?? folder.collapsed ?? false
+  if (name === folder.name && color === folder.color && collapsed === (folder.collapsed ?? false)) {
     return applied(model, { groupId: group.id })
   }
   const updated: TabFolder = {
     id: folder.id,
     name,
     ...(color === undefined ? {} : { color }),
+    ...(collapsed ? { collapsed } : {}),
     tabIds: folder.tabIds
   }
   const next: LayoutGroup = {
@@ -194,7 +212,8 @@ export function withOpenedTabInFolder(
 /** Restores folder rules in every workspace a command changed; unchanged workspaces stay as they are. */
 export function withNormalizedTabFolders(
   previous: WorkspaceLayoutModel,
-  next: WorkspaceLayoutModel
+  next: WorkspaceLayoutModel,
+  context: Pick<LayoutContext, 'leadChatOf'>
 ): WorkspaceLayoutModel {
   let model = next
   for (const [key, workspace] of Object.entries(next.workspaces)) {
@@ -204,9 +223,9 @@ export function withNormalizedTabFolders(
     ) {
       continue
     }
-    const pinned = new Set(workspace.tabs.flatMap((tab) => (tab.isPinned ? [tab.id] : [])))
+    const folderless = folderlessTabIds(workspace, key, context)
     const groups = workspace.groups.map((group) =>
-      normalizeTabFolders(group, (tabId) => pinned.has(tabId))
+      normalizeTabFolders(group, (tabId) => folderless.has(tabId))
     )
     if (groups.some((group, index) => group !== workspace.groups[index])) {
       model = withWorkspace(model, key, { ...workspace, groups })

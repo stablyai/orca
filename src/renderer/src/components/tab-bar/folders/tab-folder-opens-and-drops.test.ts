@@ -67,47 +67,34 @@ function foldersOf(model: WorkspaceLayoutModel, at: number) {
 }
 
 describe('the tab folder of a new or dropped tab', () => {
-  it('opens a tab in the shown row, or in the folder of the tab it came from', () => {
+  it('opens a new tab in no folder, or in the folder of the tab it came from', () => {
     const { context, model, ids, first } = twoPanes()
     const buildFolder = model.workspaces[WS]!.groups[0]!.folders![0]!.id
-    const showingBuild = storeOf(model, { [first]: ids.a })
-    const showingOther = storeOf(model, { [first]: ids.c })
-    expect(openedTabFolder(showingBuild, WS, first, undefined)).toEqual({
-      tabFolder: { id: buildFolder }
-    })
-    expect(openedTabFolder(showingOther, WS, first, undefined)).toEqual({})
-    // The tab it came from decides, whichever row shows; one in no folder gives none.
-    expect(openedTabFolder(showingOther, WS, first, { fromTabId: ids.b })).toEqual({
-      tabFolder: { id: buildFolder }
-    })
-    expect(openedTabFolder(showingBuild, WS, first, { fromTabId: ids.c })).toEqual({})
-    expect(openedTabFolder(showingBuild, WS, first, null)).toEqual({})
+    const store = storeOf(model, { [first]: ids.a })
+    expect(openedTabFolder(store, WS, first, undefined)).toEqual({})
+    expect(openedTabFolder(store, WS, first, null)).toEqual({})
+    expect(openedTabFolder(store, WS, first, { fromTabId: ids.c })).toEqual({})
+    const fromB = openedTabFolder(store, WS, first, { fromTabId: ids.b })
+    expect(fromB).toEqual({ tabFolder: { id: buildFolder } })
     const off = storeOf(model, { [first]: ids.a }, false)
-    expect(openedTabFolder(off, WS, first, undefined)).toEqual({})
+    expect(openedTabFolder(off, WS, first, { fromTabId: ids.b })).toEqual({})
     const teammate = personWorkspaceKey({ folderWorkspaceId: 'f', botId: 'b', accountId: 'a' })
-    const theirs = {
-      ...showingBuild,
-      groupsByWorktree: { [teammate]: showingBuild.groupsByWorktree[WS] }
-    }
-    expect(openedTabFolder(theirs, teammate, first, undefined)).toEqual({})
+    const theirs = { ...store, groupsByWorktree: { [teammate]: store.groupsByWorktree[WS] } }
+    expect(openedTabFolder(theirs, teammate, first, { fromTabId: ids.b })).toEqual({})
     // Main applies it in the open's own write: the new tab ends Build's run.
-    const opened = build(
-      context,
-      [{ ...create, groupId: first, ...openedTabFolder(showingBuild, WS, first, undefined) }],
-      model
-    )
+    const opened = build(context, [{ ...create, groupId: first, ...fromB }], model)
     const tabId = opened.results[0]!.tabId!
     expect(foldersOf(opened.model, 0)).toEqual([['Build', [ids.a, ids.b, tabId]]])
   })
 
-  it('turns a tab dropped on a chip into one folder change or one move', () => {
+  it('turns a tab dropped on a label into one folder change or one move', () => {
     const { context, model, ids, first } = twoPanes()
     const buildFolder = model.workspaces[WS]!.groups[0]!.folders![0]!.id
     const store = storeOf(model, {})
-    const chip = (folderId: string | null) =>
+    const chip = (folderId: string) =>
       ({ kind: 'tab-folder-chip', worktreeId: WS, groupId: first, folderId }) as const
-    // As the window sends it: a folder change, or a move to the end of the chip's pane.
-    const sent = (tabId: string, folderId: string | null): WorkspaceLayoutModel => {
+    // As the window sends it: a folder change, or a move to the end of the label's pane.
+    const sent = (tabId: string, folderId: string): WorkspaceLayoutModel => {
       const drop = tabFolderChipDrop(store, tabId, chip(folderId))
       if (!drop) {
         throw new Error('expected a drop')
@@ -119,7 +106,7 @@ describe('the tab folder of a new or dropped tab', () => {
               type: 'setTabFolder',
               workspace: WS,
               tabIds: [drop.tabId],
-              folder: drop.tabFolderId === null ? null : { id: drop.tabFolderId }
+              folder: { id: drop.tabFolderId }
             }
           : {
               type: 'moveTab',
@@ -128,28 +115,23 @@ describe('the tab folder of a new or dropped tab', () => {
               toGroupId: drop.groupId,
               index: order.length,
               afterTabId: tabOrderAnchor(order, order.length),
-              tabFolderId: drop.tabFolderId ?? null
+              tabFolderId: drop.tabFolderId
             }
       return build(context, [command], model).model
     }
 
-    // Nothing to send: a pinned tab, its own folder, Other for an ungrouped tab, a folder gone,
-    // the setting off.
+    // Nothing to send: a pinned tab, its own folder, a folder gone, the setting off.
     expect(tabFolderChipDrop(store, ids.p, chip(buildFolder))).toBeNull()
     expect(tabFolderChipDrop(store, ids.a, chip(buildFolder))).toBeNull()
-    expect(tabFolderChipDrop(store, ids.c, chip(null))).toBeNull()
     expect(tabFolderChipDrop(store, ids.c, chip('gone'))).toBeNull()
     const off = { ...store, settings: { tabFoldersEnabled: false } }
     expect(tabFolderChipDrop(off, ids.c, chip(buildFolder))).toBeNull()
 
-    // Same pane: c joins at the end of Build's run; b on Other leaves it.
+    // Same pane: c joins at the end of Build's run.
     expect(foldersOf(sent(ids.c, buildFolder), 0)).toEqual([['Build', [ids.a, ids.b, ids.c]]])
-    expect(foldersOf(sent(ids.b, null), 0)).toEqual([['Build', [ids.a]]])
     // Another pane: one move brings y into this pane and into Build, at the end of its run.
     const moved = sent(ids.y, buildFolder)
     expect(moved.workspaces[WS]!.groups[0]!.tabOrder).toEqual([ids.p, ids.a, ids.b, ids.y, ids.c])
     expect(foldersOf(moved, 0)).toEqual([['Build', [ids.a, ids.b, ids.y]]])
-    // A member of the other pane's Docs dropped on this pane's Other arrives in no folder.
-    expect(foldersOf(sent(ids.x, null), 0)).toEqual([['Build', [ids.a, ids.b]]])
   })
 })

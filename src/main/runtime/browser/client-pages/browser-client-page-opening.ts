@@ -51,6 +51,8 @@ export type BrowserClientPageCreateParams = {
   targetGroupId?: string
   /** Layout owner: the server tab the new tab follows in its group. */
   afterTabId?: string
+  /** The server tab it was opened from, whose folder the new tab joins. */
+  openedFromTabId?: string
   placement: { kind: 'client'; browserHostClientId: string }
 }
 

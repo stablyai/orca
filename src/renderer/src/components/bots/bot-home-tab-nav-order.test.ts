@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { displayedTabNavOrder } from './bot-home-tab-order'
 import { moveActiveTab } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { buildRecentTabSwitcherModel } from '../tab-bar/recent-switcher/recent-tab-switching'
@@ -48,15 +49,19 @@ function chatTab(id: string, entityId = `${id}-session`): Tab {
 }
 
 /** One group in `tabOrder`; the tab bar draws Home first wherever it is stored. */
-function seed(activeTabId: string, tabOrder = ['a', 'home', 'b']): void {
-  const tabs = [chatTab('a'), chatTab('home', 'home-session'), chatTab('b')]
+function seed(activeTabId: string, tabOrder = ['a', 'home', 'b'], collapsed?: string[]): void {
+  const tabs = tabOrder.map((id) => (id === 'home' ? chatTab('home', 'home-session') : chatTab(id)))
   const group: TabGroup = {
     id: 'group-1',
     worktreeId: WORKSPACE,
     activeTabId,
-    tabOrder
+    tabOrder,
+    ...(collapsed
+      ? { folders: [{ id: 'folder-1', name: 'Build', collapsed: true, tabIds: collapsed }] }
+      : {})
   }
   useAppStore.setState({
+    settings: getDefaultSettings('/tmp'),
     activeWorktreeId: WORKSPACE,
     activeGroupIdByWorktree: { [WORKSPACE]: 'group-1' },
     groupsByWorktree: { [WORKSPACE]: [group] },
@@ -114,5 +119,22 @@ describe('moveActiveTab beside a pinned Home', () => {
     seed('home')
     moveActiveTab(WORKSPACE, 1)
     expect(storedOrder()).toEqual(['a', 'home', 'b'])
+  })
+})
+
+describe('a collapsed tab group', () => {
+  it('leaves its hidden tabs, but never Home, out of the tab switcher', () => {
+    seed('a', ['home', 'a', 'b', 'c', 'd'], ['home', 'b', 'c'])
+    const model = buildRecentTabSwitcherModel(useAppStore.getState(), WORKSPACE, 'sequential')
+    expect(model?.items.map((item) => item.tabId)).toEqual(['home', 'a', 'd'])
+  })
+
+  it('is passed whole when the active tab moves across it', () => {
+    seed('a', ['a', 'b', 'c', 'd'], ['b', 'c'])
+    moveActiveTab(WORKSPACE, 1)
+    expect(storedOrder()).toEqual(['b', 'c', 'a', 'd'])
+    seed('d', ['a', 'b', 'c', 'd'], ['b', 'c'])
+    moveActiveTab(WORKSPACE, -1)
+    expect(storedOrder()).toEqual(['a', 'd', 'b', 'c'])
   })
 })

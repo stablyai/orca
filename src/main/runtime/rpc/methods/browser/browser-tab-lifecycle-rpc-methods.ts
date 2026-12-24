@@ -20,7 +20,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
     ) => {
       // A pane key or session id names a caller only on its own host.
       const openedFromTabId = pairedDeviceId
-        ? undefined
+        ? params.openedFromTabId
         : callerTabId(runtime, { sessionId: params.callerSessionId, paneKey: params.callerPaneKey })
       return runtime.browserTabCreate(params, {
         ...(pairedDeviceId ? { pairedDeviceId } : {}),

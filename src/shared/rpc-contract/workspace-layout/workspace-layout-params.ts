@@ -249,7 +249,8 @@ function buildWorkspaceLayoutApplySchema() {
     groupId: z.string().min(1),
     folderId: z.string().min(1),
     name: z.string().optional(),
-    color: z.union([z.string().min(1), z.null()]).optional()
+    color: z.union([z.string().min(1), z.null()]).optional(),
+    collapsed: z.boolean().optional()
   })
 
   const pane = buildWorkspaceLayoutPaneCommands()

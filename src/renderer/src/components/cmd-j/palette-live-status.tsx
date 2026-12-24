@@ -9,7 +9,6 @@ import { useLiveTabTitlesVersion } from '@/store/keyed-subscriptions/use-keyed-s
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import '@/components/sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import {
   buildExplicitEntriesByTabId,
   type TabPaneInputSources

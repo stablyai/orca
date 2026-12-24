@@ -18,6 +18,7 @@ import {
   resolveWebRuntimeBrowserClientTargetGroupId,
   type WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
+import { areTabFoldersEnabled } from '../../../../../shared/workspace-layout/tab-groups/tab-folder-settings'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 
 export type FrameDrawnTargetGroupState = {
@@ -111,6 +112,7 @@ export function frameDrawnCreatePlace(
 ): {
   targetGroupId?: string
   afterTabId?: string
+  openedFromTabId?: string
 } {
   const { args } = context
   if (!context.frameDrawn) {
@@ -124,10 +126,15 @@ export function frameDrawnCreatePlace(
     args.clientTargetGroupCreated === true && groupId === args.clientTargetGroupId
   const canTargetGroup =
     Boolean(groupId) && (!isClientCreatedGroup || targetGroup?.createdOnServer === true)
+  const afterTabId = args.clientAfterTabId && serverTabIdOf(args.clientAfterTabId)
   return {
     // A group only this desktop made is unknown to the server, which then uses its active group.
     ...(canTargetGroup ? { targetGroupId: groupId } : {}),
-    ...(args.clientAfterTabId ? { afterTabId: serverTabIdOf(args.clientAfterTabId) } : {})
+    ...(afterTabId ? { afterTabId } : {}),
+    // The server reads no window's settings, so a window with tab groups off names no source.
+    ...(afterTabId && areTabFoldersEnabled(useAppStore.getState())
+      ? { openedFromTabId: afterTabId }
+      : {})
   }
 }
 

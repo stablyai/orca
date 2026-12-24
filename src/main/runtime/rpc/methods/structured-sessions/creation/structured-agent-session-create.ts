@@ -195,12 +195,8 @@ export async function commitStructuredAgentSessionCreate(args: {
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const tab = prepared.tab
-  const tabPlace = {
-    ...(args.capture ? { capture: args.capture } : {}),
-    ...(args.placedByWindow ? { placedByWindow: true } : {}),
-    ...(args.tabPlacement ? { placement: args.tabPlacement } : {}),
-    ...(args.tabFolder ? { tabFolder: args.tabFolder } : {})
-  }
+  const { capture, placedByWindow, tabPlacement: placement, tabFolder } = args
+  const tabPlace = { capture, placedByWindow, placement, tabFolder }
   const pin = captureDesktopBrowserBridgeSessionCreatePin(
     args.runtime,
     prepared.attachParams.envelope.sessionId

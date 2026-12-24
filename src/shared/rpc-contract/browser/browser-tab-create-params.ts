@@ -25,6 +25,8 @@ export const BrowserTabCreateParams = lazyZodSchema(() =>
     // Layout owner: the server tab the page joins, else the one a new tab follows. Older hosts drop both.
     browserTabId: OptionalString,
     afterTabId: OptionalString,
+    /** A paired window's source tab, whose tab group the new tab joins. Older hosts drop it. */
+    openedFromTabId: OptionalString,
     // The terminal pane or chat the CLI ran in, on this host: the new tab joins its tab's group. Older hosts drop both.
     callerPaneKey: OptionalString,
     callerSessionId: OptionalString

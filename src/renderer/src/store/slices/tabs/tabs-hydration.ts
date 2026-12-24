@@ -21,7 +21,10 @@ import {
 } from './tab-hydration-records'
 import { sanitizeRecentTabIds } from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
-import { renameTabFolderMembers } from '../../../../../shared/workspace-layout/tab-groups/tab-folders'
+import {
+  normalizeTabFolders,
+  renameTabFolderMembers
+} from '../../../../../shared/workspace-layout/tab-groups/tab-folders'
 import { restoresSavedContentTab } from '../../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 
 export type RestoredTerminalTitleChange = { before: string; after: string }
@@ -178,6 +181,9 @@ export function buildHydratedTabState(
     }
 
     const hydratedTabsForWorktree = tabsByWorktree[worktreeId] ?? []
+    const pinnedTabIds = new Set(
+      hydratedTabsForWorktree.flatMap((tab) => (tab.isPinned ? [tab.id] : []))
+    )
     const tabIdAliasesByGroup = tabIdAliasesByWorktree[worktreeId]
     const tabOwners = resolveTabGroupOwners(hydratedTabsForWorktree, groups, tabIdAliasesByGroup)
     const validatedGroups = appendOwnedTabIdsToGroups(groups, tabOwners).map((g) => {
@@ -204,14 +210,19 @@ export function buildHydratedTabState(
           : canonicalActiveTabId
       // On main-owned layouts, avoid mutating untouched groups' MRU order on hydration; tab activation records the leaving active tab lazily.
       const recentTabIds = sanitizedRecent
-      return {
+      const restored = {
         ...g,
         tabOrder,
         activeTabId,
-        ...(g.recentTabIds === undefined ? {} : { recentTabIds }),
-        // Members follow their tab to the id it was folded into, as `tabOrder` does.
-        ...(g.folders ? { folders: renameTabFolderMembers(g.folders, canonicalTabId) } : {})
+        ...(g.recentTabIds === undefined ? {} : { recentTabIds })
       }
+      // Members follow their tab to the id it was folded into, and tabs that did not restore leave.
+      return g.folders
+        ? normalizeTabFolders(
+            { ...restored, folders: renameTabFolderMembers(g.folders, canonicalTabId) },
+            (tabId) => pinnedTabIds.has(tabId)
+          )
+        : restored
     })
     const hydratedGroups = validatedGroups.filter((group, index) => {
       const hadTabsBeforeHydration = groups[index]?.tabOrder.length > 0

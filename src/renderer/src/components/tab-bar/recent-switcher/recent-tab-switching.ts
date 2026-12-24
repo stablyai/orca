@@ -20,6 +20,7 @@ import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
 import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
 import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { shownTabNavOrder } from '../folders/tab-folder-hidden-tabs'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab
@@ -196,13 +197,14 @@ export function buildRecentTabSwitcherModel(
   otherWindowTabs: readonly OtherWindowTabOverview[] = [],
   targetHostId?: ExecutionHostId | null
 ): RecentTabSwitcherModel | null {
-  const visibleEntries = displayedTabNavOrder(state, worktreeId).refs
+  const visibleEntries = shownTabNavOrder(state, worktreeId)
   const targetRef = workspaceRefForRenderer(
     worktreeId,
     targetHostId ?? state.activeWorkspaceExecutionHostId
   )
   const seenRemoteKeys = new Set(
-    visibleEntries.flatMap((entry) =>
+    // Every tab here, so one a collapsed folder hides is not listed as another window's.
+    displayedTabNavOrder(state, worktreeId).refs.flatMap((entry) =>
       entry.tabId ? [`${targetRef.hostId}|${targetRef.workspaceKey}|${entry.tabId}`] : []
     )
   )

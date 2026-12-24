@@ -4,18 +4,24 @@ import { useAppStore } from '@/store/index'
 import { areTabFoldersEnabled } from '../../../../../shared/workspace-layout/tab-groups/tab-folder-settings'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
+import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import {
+  SESSION_TABS_FOLDER_LABELS_RUNTIME_CAPABILITY,
+  SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type {
   TabFolder,
   TabFolderCommand,
   TabGroup
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
+type FolderLayoutCommand = TabFolderCommand | Extract<WindowLayoutCommand, { type: 'moveTabs' }>
+
 /** Main changes folders and its frame draws them; a host that cannot is told, nothing is drawn. */
-export function sendTabFolderCommand(worktreeId: string, command: TabFolderCommand): void {
+export function sendTabFolderCommand(worktreeId: string, command: FolderLayoutCommand): void {
   const unavailable = (): void => {
     toast.error(
       translate(
@@ -24,14 +30,21 @@ export function sendTabFolderCommand(worktreeId: string, command: TabFolderComma
       )
     )
   }
-  // A paired server older than tab groups would refuse the command as malformed.
   const environmentId = runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId)
-  const status = environmentId
-    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
-    : undefined
-  if (status && !status.capabilities?.includes(SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY)) {
-    unavailable()
-    return
+  if (environmentId) {
+    const status = lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
+    // An older server refuses folder commands as malformed, but silently drops a collapse, and a
+    // folder move's membership, so those wait for a host known to keep them.
+    const needsLabels =
+      command.type === 'moveTabs' ||
+      (command.type === 'updateTabFolder' && command.collapsed !== undefined)
+    const supported = needsLabels
+      ? status?.capabilities?.includes(SESSION_TABS_FOLDER_LABELS_RUNTIME_CAPABILITY)
+      : !status || status.capabilities?.includes(SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY)
+    if (!supported) {
+      unavailable()
+      return
+    }
   }
   const sent = sendLayoutCommandToOwner(worktreeId, command, {
     apply: () => {},

@@ -40,24 +40,33 @@ export function renameTabFolderMembers(
   return changed ? renamed : folders
 }
 
-/** A published group showing only `tabIds`: its folders keep only those, and empty ones go. */
-export function withShownTabIds<G extends { tabIds: string[]; folders?: TabFolder[] }>(
-  group: G,
-  tabIds: string[]
-): G {
-  const next = { ...group, tabIds }
-  if (!group.folders) {
-    return next
+/** Folders with only the members in `tabIds`; undefined when none is left. */
+export function keptTabFolders(
+  folders: TabFolder[] | undefined,
+  tabIds: readonly string[]
+): TabFolder[] | undefined {
+  if (!folders) {
+    return undefined
   }
   const shown = new Set(tabIds)
-  const folders = group.folders.flatMap((folder) => {
+  const kept = folders.flatMap((folder) => {
     const members = folder.tabIds.filter((tabId) => shown.has(tabId))
     if (members.length === 0) {
       return []
     }
     return [members.length === folder.tabIds.length ? folder : { ...folder, tabIds: members }]
   })
-  if (folders.length > 0) {
+  return kept.length > 0 ? kept : undefined
+}
+
+/** A published group showing only `tabIds`: its folders keep only those, and empty ones go. */
+export function withShownTabIds<G extends { tabIds: string[]; folders?: TabFolder[] }>(
+  group: G,
+  tabIds: string[]
+): G {
+  const next = { ...group, tabIds }
+  const folders = keptTabFolders(group.folders, tabIds)
+  if (folders) {
     next.folders = folders
   } else {
     delete next.folders
@@ -174,18 +183,18 @@ export function withMovedTabFolderMembership<G extends FolderedGroup>(
   return setTabFolderMembers(group, [tabId], target?.id ?? null)
 }
 
-/** A tab dropped in a row the window showed: a member of that row's folder when the group holds
- *  it, else of none. Its place in `tabOrder` is kept; normalizing gathers the folder around it. */
+/** A tab dropped in a folder the window showed (null: none). One the group no longer holds changes
+ *  nothing: the tab keeps the folder it is in. Its place in `tabOrder` is kept; normalizing gathers the folder around it. */
 export function withDroppedTabFolderMembership<G extends FolderedGroup>(
   group: G,
   tabId: string,
   folderId: string | null
 ): G {
-  const target = group.folders?.find((folder) => folder.id === folderId)?.id ?? null
-  if ((tabFolderOf(group, tabId)?.id ?? null) === target) {
+  const gone = folderId !== null && !group.folders?.some((folder) => folder.id === folderId)
+  if (gone || (tabFolderOf(group, tabId)?.id ?? null) === folderId) {
     return group
   }
-  return setTabFolderMembers(group, [tabId], target)
+  return setTabFolderMembers(group, [tabId], folderId)
 }
 
 /** `tabIds` move out of their folders and into `folderId` (null: none), with no reordering. */

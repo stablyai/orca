@@ -103,7 +103,10 @@ export function applyLayoutCommand(
   if (!result.ok || result.model === model) {
     return result
   }
-  const next = updateLegacyPersistence(model, withNormalizedTabFolders(model, result.model))
+  const next = updateLegacyPersistence(
+    model,
+    withNormalizedTabFolders(model, result.model, context)
+  )
   return {
     ...result,
     model: context.droppedLeafReason

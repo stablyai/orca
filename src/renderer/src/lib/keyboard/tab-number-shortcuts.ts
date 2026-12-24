@@ -11,10 +11,11 @@ import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent
 import { readHomeBotLookup } from '@/components/bots/bot-home-tab-order'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import {
+  findBotHomeTab,
   withBotHomeFirstTabIds,
   type HomeBotLookup
 } from '@/components/tab-bar/model/pinned-home-tab'
-import { shownTabFolderBuckets } from '@/components/tab-bar/folders/tab-folder-shown-row'
+import { hiddenTabFolderTabs } from '@/components/tab-bar/folders/tab-folder-hidden-tabs'
 
 type TabNumberShortcutState = Pick<
   AppState,
@@ -59,14 +60,13 @@ export function resolveTabNumberShortcutTarget(
     ...groupTabs.map((tab) => tab.id)
   ])
   // The tab bar pins a bot's Home first wherever the stored order holds it; digits match what it shows.
-  // With folders the strip shows one row; digits count the tabs it shows.
-  const hidden = shownTabFolderBuckets(state, worktreeId, group.id)?.hidden
-  const orderedIds = withBotHomeFirstTabIds(
-    storedIds,
-    groupTabs,
-    homeBotFor === undefined ? readHomeBotLookup(worktreeId) : homeBotFor,
-    tabById
-  ).filter((tabId) => !hidden?.has(tabId))
+  // Digits count the tabs the strip shows, not those in a collapsed folder.
+  const hidden = hiddenTabFolderTabs(state, worktreeId, group.id)
+  const homeLookup = homeBotFor === undefined ? readHomeBotLookup(worktreeId) : homeBotFor
+  const homeTabId = homeLookup && findBotHomeTab(groupTabs, homeLookup)?.id
+  const orderedIds = withBotHomeFirstTabIds(storedIds, groupTabs, homeLookup, tabById).filter(
+    (tabId) => tabId === homeTabId || !hidden.has(tabId)
+  )
 
   return tabById.get(orderedIds[index] ?? '') ?? null
 }

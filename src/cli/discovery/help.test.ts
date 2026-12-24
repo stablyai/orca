@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { findCommandSpec, isCommandGroup } from '../arguments/args'
 import { COMMAND_SPECS } from '../specs'
 import { formatCommandHelp, formatGroupHelp } from './help'
-import { ROOT_HELP_GROUP_ROWS } from './root-help'
+import { formatRootHelp, ROOT_HELP_GROUP_ROWS } from './root-help'
 
 describe('ROOT_HELP_GROUP_ROWS', () => {
   it('names only real commands and groups', () => {
@@ -19,6 +19,14 @@ describe('ROOT_HELP_GROUP_ROWS', () => {
       (path) => !findCommandSpec(COMMAND_SPECS, path) && !isCommandGroup(COMMAND_SPECS, path)
     )
     expect(unknown).toEqual([])
+  })
+})
+
+describe('formatRootHelp', () => {
+  it('lists the commands that group a tab beside the ones that rename it', () => {
+    const help = formatRootHelp(COMMAND_SPECS)
+    expect(help).toContain('terminal set-group')
+    expect(help).toContain('chat set-group')
   })
 })
 

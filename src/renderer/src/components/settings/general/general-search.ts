@@ -124,7 +124,7 @@ export const getGeneralTabFoldersSearchEntry = createLocalizedCatalog((): Settin
   title: translate('settings.general.tabFolders.title', 'Tab groups'),
   description: translate(
     'settings.general.tabFolders.description',
-    'Show named groups of tabs as a row above the tab strip. Off shows all tabs in one strip and keeps the groups.'
+    'Show named, colored groups in the tab strip. Click a group label to collapse it. Off hides the labels and keeps the groups.'
   ),
   keywords: searchKeywords([
     ['auto.components.settings.general.search.2a254b725e', 'tab'],

@@ -30,9 +30,10 @@ import {
   reorderWithinDisplayedOrder,
   storedIndexForDisplayedDrop
 } from './tab-drop-displayed-order'
-import { droppedTabFolderId } from '../../tab-bar/folders/tab-folder-shown-row'
+import { droppedTabFolderId } from '../../tab-bar/folders/tab-folder-hidden-tabs'
 import {
   isTabFolderChipDropData,
+  changesTabFolder,
   tabFolderChipDrop,
   type TabFolderDrop
 } from '../../tab-bar/folders/tab-folder-chip-drop'
@@ -112,6 +113,17 @@ export function resolveTabDragDrop({
       return null
     }
 
+    const pointer = getDragPointer(event)
+    const tabFolder = droppedTabFolderId(
+      state,
+      worktreeId,
+      activeData.unifiedTabId,
+      overData.groupId,
+      {
+        tabId: overData.unifiedTabId,
+        pastEnd: pointer !== null && pointer.x > event.over.rect.right
+      }
+    )
     // Resolve the gap in drawn order, but move only the dragged tab in the stored order.
     const groupTabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
       (tab) => tab.groupId === targetGroup.id
@@ -125,7 +137,7 @@ export function resolveTabDragDrop({
     const afterHome = overData.fixedFirst && insertion.unifiedTabId === overData.unifiedTabId
 
     if (activeData.groupId === overData.groupId) {
-      const nextOrder = reorderWithinDisplayedOrder(
+      const movedOrder = reorderWithinDisplayedOrder(
         displayedOrder,
         activeData.unifiedTabId,
         insertion.unifiedTabId,
@@ -133,6 +145,9 @@ export function resolveTabDragDrop({
         storedOrder,
         afterHome
       )
+      // Dropped where it already is, but across a folder's edge: only its folder changes.
+      const refoldered = changesTabFolder(targetGroup, activeData.unifiedTabId, tabFolder)
+      const nextOrder = movedOrder ?? (refoldered ? targetGroup.tabOrder : null)
       if (!nextOrder) {
         return null
       }
@@ -144,7 +159,7 @@ export function resolveTabDragDrop({
           tabId: activeData.unifiedTabId,
           groupId: overData.groupId,
           tabOrder: nextOrder,
-          ...droppedTabFolderId(state, worktreeId, activeData.unifiedTabId, overData.groupId)
+          ...tabFolder
         }
       }
     }
@@ -163,7 +178,7 @@ export function resolveTabDragDrop({
           insertion.side,
           afterHome
         ),
-        ...droppedTabFolderId(state, worktreeId, activeData.unifiedTabId, overData.groupId)
+        ...tabFolder
       }
     }
   }
@@ -239,7 +254,7 @@ export function commitTabDragDrop({
     sendTabFolderCommand(worktreeId, {
       type: 'setTabFolder',
       tabIds: [drop.tabId],
-      folder: drop.tabFolderId === null ? null : { id: drop.tabFolderId }
+      folder: { id: drop.tabFolderId }
     })
     finishDrag(true)
     return

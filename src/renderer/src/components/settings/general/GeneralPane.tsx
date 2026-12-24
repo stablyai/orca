@@ -312,7 +312,7 @@ function GeneralRootSettings({
             title={t('settings.general.tabFolders.title', 'Tab groups')}
             description={t(
               'settings.general.tabFolders.description',
-              'Show named groups of tabs as a row above the tab strip. Off shows all tabs in one strip and keeps the groups.'
+              'Show named, colored groups in the tab strip. Click a group label to collapse it. Off hides the labels and keeps the groups.'
             )}
             keywords={getGeneralTabFoldersSearchEntry().keywords}
           >
@@ -320,7 +320,7 @@ function GeneralRootSettings({
               label={t('settings.general.tabFolders.title', 'Tab groups')}
               description={t(
                 'settings.general.tabFolders.description',
-                'Show named groups of tabs as a row above the tab strip. Off shows all tabs in one strip and keeps the groups.'
+                'Show named, colored groups in the tab strip. Click a group label to collapse it. Off hides the labels and keeps the groups.'
               )}
               checked={areTabFoldersEnabled({ settings })}
               onChange={() =>

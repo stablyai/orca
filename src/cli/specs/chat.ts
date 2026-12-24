@@ -20,10 +20,11 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['chat', 'set-group'],
     summary: 'Put a chat tab in a named tab group, or take it out',
+    rootHelp: { section: 'Chats' },
     usage: 'orca chat set-group [--session <id>] [--group <name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'session', 'group'],
     notes: [
-      'A tab group is a named set of tabs in one pane, shown as a chip above its tab strip. The chat joins the group with this name in its pane, which is made when the pane has none.',
+      'A tab group is a named set of tabs in one pane, shown as a colored label before them in its tab strip. The chat joins the group with this name in its pane, which is made when the pane has none.',
       'Omit --group to take the chat out of its group.',
       '--session takes the chat session id `orca agent launch` prints. Run inside a chat, it defaults to that chat.'
     ],

@@ -110,6 +110,7 @@ export const tabGroupSchema = lazyZodSchema(() =>
         name: z.string().min(1),
         // A corrupt color drops alone; the folder goes back to its picked color.
         color: z.string().min(1).optional().catch(undefined),
+        collapsed: z.boolean().optional().catch(undefined),
         tabIds: z.array(z.string())
       })
     )

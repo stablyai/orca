@@ -111,6 +111,8 @@ export type TabFolder = {
   name: string
   /** A tab color; absent picks one from the palette by id. */
   color?: string
+  /** Only its label shows in the strip, beside its active tab if it holds one. */
+  collapsed?: boolean
   /** Members in display order. */
   tabIds: string[]
 }
@@ -133,4 +135,13 @@ export type TabFolderCommand =
       name?: string
       /** null goes back to the color picked by id. */
       color?: string | null
+      collapsed?: boolean
     }
+
+/** One step of a `moveTabs` reorder, placed as a `moveTab` with the same fields. */
+export type TabMoveStep = {
+  tabId: string
+  index: number
+  afterTabId?: string | null
+  tabFolderId?: string | null
+}

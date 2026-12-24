@@ -9,18 +9,21 @@ import {
 } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { useLiveTabTitlesVersion } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { recomputeOn } from '@/lib/recompute-on'
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type {
+  TabFolder,
+  TabGroup
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTabAttentionBadge } from '../terminal-tabs/terminal-tab-activity-status'
 import { TAB_COLOR_VALUES } from '../terminal-tabs/TabColorPickerRow'
 import type { TabBarItem } from '../model/tab-bar-item-model'
 import {
-  buildTabFolderBuckets,
+  collapsedFolderTabIds,
+  placeTabFolderLabels,
   tabFolderColor,
-  tabToOpenInBucket,
   withoutTabFolderPrefix
-} from './tab-folder-buckets'
+} from './tab-folder-strip'
 import { useTabFoldersEnabled } from './tab-folders-setting'
-import type { TabFolderRailBucket } from './TabFolderRail'
+import type { TabFolderLabelModel } from './TabFolderLabel'
 import {
   tabFolderRollup,
   tabFolderStatusSource,
@@ -28,14 +31,14 @@ import {
   type TabFolderRollup
 } from './tab-folder-status'
 
-type TabFolderView = {
-  /** The tabs of the bucket the strip shows, pinned tabs included. */
+export type TabFolderView = {
+  /** The strip's tabs, without those a collapsed folder hides. */
   items: TabBarItem[]
   sortableIds: string[]
-  /** The folder rail's chips; null when the pane has no folders. */
-  rail: TabFolderRailBucket[] | null
-  /** The tab a chip opens on: the bucket's most recent, or its first. */
-  tabToOpen: (bucketKey: string) => TabBarItem | undefined
+  /** The folders' labels in strip order; empty when the pane has no folders. */
+  labels: TabFolderLabelModel[]
+  /** Folder members' colors, by item id. */
+  colorByItemId: ReadonlyMap<string, string>
 }
 
 function titleOf(item: TabBarItem): string {
@@ -55,79 +58,109 @@ function titleOf(item: TabBarItem): string {
   }
 }
 
-/**
- * The strip narrowed to one folder's tabs, and the rail of folder chips that picks which. Only a
- * strip whose header has a row for the rail (`hasRail`) narrows; any other shows every tab.
- */
+function colorOf(folder: TabFolder): string {
+  return folder.color ?? tabFolderColor(folder.id, TAB_COLOR_VALUES)
+}
+
+/** The strip's tabs with collapsed folders folded away, and the label each folder shows. */
 export function useTabFolderView({
   worktreeId,
   groupId,
   orderedItems,
   sortableIds,
-  hasRail
+  pinnedHomeId
 }: {
   worktreeId: string
   groupId: string
   orderedItems: TabBarItem[]
   sortableIds: string[]
-  hasRail: boolean
+  /** A bot's Home, in its own slot before the strip: no folder draws or hides it. */
+  pinnedHomeId: string | null
 }): TabFolderView {
   const group = useAppStoreEntry('groupsByWorktree', worktreeId, (groups): TabGroup | undefined =>
     groups?.find((entry) => entry.id === groupId)
   )
   const foldersEnabled = useTabFoldersEnabled()
-  const folders = foldersEnabled && hasRail ? group?.folders : undefined
-  const activeTabId = group?.activeTabId ?? null
-  // The same rows as shownTabFolderBuckets, which closes, digits, drops and new tabs act on.
-  const buckets = useMemo(
+  const storedFolders = foldersEnabled ? group?.folders : undefined
+  const homeTabId =
+    storedFolders && pinnedHomeId !== null
+      ? orderedItems.find((item) => item.id === pinnedHomeId)?.unifiedTabId
+      : undefined
+  const folders = useMemo(
     () =>
-      buildTabFolderBuckets(
-        orderedItems.map((item) => item.unifiedTabId),
-        new Set(orderedItems.flatMap((item) => (item.isPinned ? [item.unifiedTabId] : []))),
-        folders,
-        activeTabId
-      ),
-    [orderedItems, folders, activeTabId]
+      homeTabId === undefined
+        ? storedFolders
+        : storedFolders?.flatMap((folder) => {
+            const tabIds = folder.tabIds.filter((tabId) => tabId !== homeTabId)
+            return tabIds.length > 0 ? [{ ...folder, tabIds }] : []
+          }),
+    [storedFolders, homeTabId]
   )
-
+  const activeTabId = group?.activeTabId ?? null
+  // The same tabs as hiddenTabFolderTabs, which closes, digits and cycling skip.
+  const hidden = useMemo(() => collapsedFolderTabIds(folders, activeTabId), [folders, activeTabId])
   const items = useMemo(
     () =>
-      buckets?.hidden.size
-        ? orderedItems.filter((item) => !buckets.hidden.has(item.unifiedTabId))
-        : orderedItems,
-    [orderedItems, buckets]
+      hidden.size ? orderedItems.filter((item) => !hidden.has(item.unifiedTabId)) : orderedItems,
+    [orderedItems, hidden]
   )
   const shownSortableIds = useMemo(() => {
-    if (!buckets?.hidden.size) {
+    if (!hidden.size) {
       return sortableIds
     }
     const hiddenIds = new Set(
-      orderedItems.flatMap((item) => (buckets.hidden.has(item.unifiedTabId) ? [item.id] : []))
+      orderedItems.flatMap((item) => (hidden.has(item.unifiedTabId) ? [item.id] : []))
     )
     return sortableIds.filter((id) => !hiddenIds.has(id))
-  }, [orderedItems, sortableIds, buckets])
+  }, [orderedItems, sortableIds, hidden])
 
   const itemByUnifiedId = useMemo(
     () => new Map(orderedItems.map((item) => [item.unifiedTabId, item])),
     [orderedItems]
   )
+  const placed = useMemo(
+    () =>
+      folders?.length
+        ? placeTabFolderLabels(
+            orderedItems.map((item) => item.unifiedTabId),
+            folders,
+            hidden
+          )
+        : [],
+    [orderedItems, folders, hidden]
+  )
+  // Only a collapsed folder's label shows its tabs' states.
   const statusSources = useMemo(
     () =>
-      buckets?.buckets.map((bucket) => {
-        const sources = bucket.tabIds.map((tabId) => {
+      placed.flatMap(({ folder }) => {
+        if (!folder.collapsed) {
+          return []
+        }
+        const sources = folder.tabIds.map((tabId) => {
           const item = itemByUnifiedId.get(tabId)
           return item ? tabFolderStatusSource(item) : null
         })
         const present = sources.filter((source) => source !== null)
-        return { sources, present, chats: present.flatMap((source) => source.chat ?? []) }
-      }) ?? [],
-    [buckets, itemByUnifiedId]
+        return [
+          {
+            folderId: folder.id,
+            sources,
+            present,
+            chats: present.flatMap((source) => source.chat ?? [])
+          }
+        ]
+      }),
+    [placed, itemByUnifiedId]
   )
   // Pane titles a terminal's agent sets arrive in the live title store before the app store.
-  const liveTitlesVersion = useLiveTabTitlesVersion(statusSources.length > 0)
+  const readsStatus = statusSources.some((source) => source.present.length > 0)
+  const readsTitles = statusSources.some((source) =>
+    source.present.some((tab) => tab.chat === null && tab.roomId === undefined)
+  )
+  const liveTitlesVersion = useLiveTabTitlesVersion(readsTitles)
   // A string, so a status change that moves no glyph redraws nothing.
   const statusKey = useAppStoreFieldsWhen(
-    statusSources.length > 0,
+    readsStatus,
     [
       'agentStatusByPaneKey',
       'agentStatusEpoch',
@@ -145,7 +178,7 @@ export function useTabFolderView({
           ...stored,
           runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(stored.runtimePaneTitlesByTabId)
         }
-        // The chip shows one status; its list shows each tab's.
+        // The label shows one status; its list shows each tab's.
         return JSON.stringify(
           statusSources.map((bucket) => ({
             rollup: tabFolderRollup(bucket.present, bucket.chats, s),
@@ -155,47 +188,44 @@ export function useTabFolderView({
       }),
     '[]'
   )
-  const rail = useMemo((): TabFolderRailBucket[] | null => {
-    if (!buckets) {
-      return null
-    }
+  const labels = useMemo((): TabFolderLabelModel[] => {
     // Parses the key this hook wrote above.
     const statuses: { rollup: TabFolderRollup; badges: (TerminalTabAttentionBadge | null)[] }[] =
       JSON.parse(statusKey)
-    return buckets.buckets.map((bucket, index) => {
-      const status = statuses[index]
+    const statusOf = new Map(
+      statusSources.map((source, index) => [source.folderId, statuses[index]])
+    )
+    return placed.map(({ folder, beforeId }) => {
+      const status = statusOf.get(folder.id)
       return {
-        key: bucket.key,
-        folder: bucket.folder,
-        color: bucket.folder
-          ? (bucket.folder.color ?? tabFolderColor(bucket.folder.id, TAB_COLOR_VALUES))
-          : null,
-        active: bucket.key === buckets.activeKey,
+        folder,
+        color: colorOf(folder),
+        beforeItemId: beforeId === null ? null : (itemByUnifiedId.get(beforeId)?.id ?? null),
         rollup: status?.rollup ?? null,
-        tabs: bucket.tabIds.map((tabId, at) => {
+        tabs: folder.tabIds.map((tabId, at) => {
           const item = itemByUnifiedId.get(tabId)
           return {
             id: tabId,
             // Read when the list opens: chat names arrive after the strip draws.
-            title: () =>
-              item ? withoutTabFolderPrefix(titleOf(item), bucket.folder?.name ?? null) : tabId,
+            title: () => (item ? withoutTabFolderPrefix(titleOf(item), folder.name) : tabId),
             badge: status?.badges[at] ?? null
           }
         })
       }
     })
-  }, [buckets, itemByUnifiedId, statusKey])
-
-  const recentTabIds = group?.recentTabIds
-  const tabToOpen = useMemo(
+  }, [placed, itemByUnifiedId, statusKey, statusSources])
+  const colorByItemId = useMemo(
     () =>
-      (bucketKey: string): TabBarItem | undefined => {
-        const bucket = buckets?.buckets.find((entry) => entry.key === bucketKey)
-        const tabId = bucket ? tabToOpenInBucket(bucket, recentTabIds) : undefined
-        return tabId ? itemByUnifiedId.get(tabId) : undefined
-      },
-    [buckets, recentTabIds, itemByUnifiedId]
+      new Map(
+        (folders ?? []).flatMap((folder) =>
+          folder.tabIds.flatMap((tabId) => {
+            const item = itemByUnifiedId.get(tabId)
+            return item ? [[item.id, colorOf(folder)] as const] : []
+          })
+        )
+      ),
+    [folders, itemByUnifiedId]
   )
 
-  return { items, sortableIds: shownSortableIds, rail, tabToOpen }
+  return { items, sortableIds: shownSortableIds, labels, colorByItemId }
 }

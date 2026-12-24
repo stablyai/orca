@@ -202,6 +202,27 @@ describe('tab folder placement', () => {
     expect(wire.success && wire.data.command).toMatchObject({ tabFolderId: null })
   })
 
+  it('keeps a tab in its folder when the one it was dropped in is gone', () => {
+    const { context, model, ids } = folderOfThree()
+    const [a, b, c] = ids
+    const { model: moved } = build(
+      context,
+      [
+        {
+          type: 'moveTab',
+          workspace: WS,
+          tabId: c,
+          toGroupId: groups(model)[0]!.id,
+          index: 2,
+          afterTabId: b,
+          tabFolderId: 'gone'
+        }
+      ],
+      model
+    )
+    expect(shape(moved).folders).toEqual([['F', [a, b, c]]])
+  })
+
   it('joins a tab dropped from another group at the edge of a folder’s row', () => {
     const context = testContext()
     const { model } = build(context, [create, create, create, create])

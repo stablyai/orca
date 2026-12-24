@@ -5,6 +5,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeTabGroupSet } from '../../shared/rpc-contract/workspace-layout/workspace-layout-tab-group-params'
+import { errorMessage } from '../../shared/errors/error-message'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
@@ -58,7 +59,7 @@ export async function groupCreatedTab(
   } catch (error) {
     throw new RuntimeClientError(
       error instanceof RuntimeClientError ? error.code : 'runtime_error',
-      `Created ${describeTarget(target)} but could not put it in group "${group}" (${error instanceof Error ? error.message : String(error)}). Retry with: ${setGroupCommand(flags, target, group)}`
+      `Created ${describeTarget(target)} but could not put it in group "${group}" (${errorMessage(error)}). Retry with: ${setGroupCommand(flags, target, group)}`
     )
   }
 }

@@ -7,7 +7,7 @@ import { displayedTabOrder } from '../../bots/bot-home-tab-order'
 import { directionalCloseIds } from './directional-close-ids'
 import type { BulkTabCloseScope } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
 import { appStoreActions } from '@/store/actions'
-import { shownTabFolderBuckets } from '../../tab-bar/folders/tab-folder-shown-row'
+import { hiddenTabFolderTabs } from '../../tab-bar/folders/tab-folder-hidden-tabs'
 
 export function useTabGroupCloseScopeCommands({
   groupId,
@@ -39,12 +39,17 @@ export function useTabGroupCloseScopeCommands({
           .filter((tab) => isEditorTabContentType(tab.contentType) && !tab.isPinned)
           .map((tab) => tab.id)
       }
+      if (scope === 'folder') {
+        // A folder can still name a tab that has since moved to another pane; closing reaches only this one's.
+        const members = new Set(group.folders?.find((folder) => folder.id === itemId)?.tabIds)
+        return tabs.filter((tab) => members.has(tab.id) && !tab.isPinned).map((tab) => tab.id)
+      }
       if (itemId === undefined || !tabs.some((tab) => tab.id === itemId)) {
         return []
       }
-      // With folders the strip shows one row, and a close reaches only the tabs that row shows.
-      const hidden = shownTabFolderBuckets(state, worktreeId, groupId)?.hidden
-      const reach = hidden ? tabs.filter((tab) => !hidden.has(tab.id)) : tabs
+      // A close reaches only the tabs the strip shows, never those in a collapsed folder.
+      const hidden = hiddenTabFolderTabs(state, worktreeId, groupId)
+      const reach = tabs.filter((tab) => !hidden.has(tab.id))
       if (scope === 'others') {
         return reach.filter((tab) => tab.id !== itemId && !tab.isPinned).map((tab) => tab.id)
       }
@@ -93,6 +98,13 @@ export function useTabGroupCloseScopeCommands({
     [closeMany, confirmBulkClose, selectTabIds]
   )
 
+  const closeTabFolder = useCallback(
+    (folderId: string) => {
+      confirmBulkClose('folder', () => selectTabIds('folder', folderId), closeMany)
+    },
+    [closeMany, confirmBulkClose, selectTabIds]
+  )
+
   const closeInDirection = useCallback(
     (itemId: string, direction: 'left' | 'right') => {
       confirmBulkClose(direction, () => selectTabIds(direction, itemId), closeMany)
@@ -109,5 +121,12 @@ export function useTabGroupCloseScopeCommands({
     [closeInDirection]
   )
 
-  return { closeGroup, closeAllEditorTabsInGroup, closeOthers, closeToRight, closeToLeft }
+  return {
+    closeGroup,
+    closeAllEditorTabsInGroup,
+    closeTabFolder,
+    closeOthers,
+    closeToRight,
+    closeToLeft
+  }
 }

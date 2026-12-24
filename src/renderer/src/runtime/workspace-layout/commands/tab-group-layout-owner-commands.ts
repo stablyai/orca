@@ -16,12 +16,12 @@ import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-g
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 
-/** The folder of the row a tab was dropped in (null: none); absent where no row decides it. */
-type DroppedInRow = { tabFolderId?: string | null }
+/** The folder a tab was dropped in (null: none); absent where the drop does not decide it. */
+type DroppedInFolder = { tabFolderId?: string | null }
 
 export type TabDrop =
-  | ({ kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] } & DroppedInRow)
-  | ({ kind: 'move'; tabId: string; groupId: string; index?: number } & DroppedInRow)
+  | ({ kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] } & DroppedInFolder)
+  | ({ kind: 'move'; tabId: string; groupId: string; index?: number } & DroppedInFolder)
   | { kind: 'split'; tabId: string; groupId: string; direction: TabSplitDirection }
 
 /** A caller that selects the moved tab itself: it hears main refuse, and decides whether a move main

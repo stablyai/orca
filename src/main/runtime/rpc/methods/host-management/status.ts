@@ -14,7 +14,10 @@ import {
 } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
-import { SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import {
+  SESSION_TABS_FOLDER_LABELS_RUNTIME_CAPABILITY,
+  SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export function receiptStatus(context: RpcContext) {
@@ -26,7 +29,9 @@ function withoutTabFolders(status: RuntimeStatus): RuntimeStatus {
   return {
     ...status,
     capabilities: status.capabilities?.filter(
-      (capability) => capability !== SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY
+      (capability) =>
+        capability !== SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY &&
+        capability !== SESSION_TABS_FOLDER_LABELS_RUNTIME_CAPABILITY
     )
   }
 }

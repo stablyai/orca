@@ -2044,7 +2044,7 @@
       },
       "tabFolders": {
         "title": "Tab groups",
-        "description": "Show named groups of tabs as a row above the tab strip. Off shows all tabs in one strip and keeps the groups.",
+        "description": "Show named, colored groups in the tab strip. Click a group label to collapse it. Off hides the labels and keeps the groups.",
         "keyword": {
           "group": "group",
           "folder": "folder"
@@ -25730,6 +25730,7 @@
           "right": "Close tabs to the right?",
           "left": "Close tabs to the left?",
           "editors": "Close all editor tabs?",
+          "folder": "Close this tab group?",
           "description": "The selected tabs will be closed. Pinned tabs will stay open.",
           "confirm": "Close tabs"
         },
@@ -25753,9 +25754,10 @@
           "renameInput": "Group name",
           "unavailable": "Tab groups aren't available for this workspace's host. Update Orca on that host.",
           "failed": "Couldn't update the tab group",
-          "ungrouped": "Other",
           "color": "Group Color",
-          "groupUngrouped": "Group These Tabs"
+          "collapse": "Collapse Group",
+          "expand": "Expand Group",
+          "close": "Close Group"
         }
       }
     },

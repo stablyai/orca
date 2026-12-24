@@ -1,4 +1,8 @@
 import { useAppStore } from '../../../store/index'
+import {
+  shownTabNavOrder,
+  withoutHiddenTabFolderTabs
+} from '@/components/tab-bar/folders/tab-folder-hidden-tabs'
 import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
@@ -32,11 +36,11 @@ function resolveCycleContext(): CycleContext | null {
     return null
   }
   // Cycle the visible group’s drawn order so keyboard navigation follows dragged tabs and a pinned Home.
-  const allTabIds = displayedTabNavOrder(store, worktreeId).refs
+  const activeGroupId = store.activeGroupIdByWorktree[worktreeId]
+  const allTabIds = shownTabNavOrder(store, worktreeId)
   if (allTabIds.length <= 1) {
     return null
   }
-  const activeGroupId = store.activeGroupIdByWorktree[worktreeId]
   const group = activeGroupId
     ? (store.groupsByWorktree[worktreeId] ?? []).find((candidate) => candidate.id === activeGroupId)
     : undefined
@@ -283,7 +287,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
     return false
   }
   // Keep terminal hydration detection separate: native chats are self-backed.
-  const activeGroupNavTabs = displayedTabNavOrder(store, worktreeId).refs
+  const { refs: activeGroupNavTabs, pinnedHomeTabId } = displayedTabNavOrder(store, worktreeId)
   const activeGroupTerminalTabs = activeGroupNavTabs.filter((entry) => entry.type === 'terminal')
   const worktreeTerminalTabs = getWorktreeTerminalTabOrder(store, worktreeId)
   const useFallback = shouldUseWorktreeTerminalFallback(
@@ -298,6 +302,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
     const visibleTerminalIds = new Set(activeGroupTerminalTabs.map((tab) => tab.id))
     cycleTabs.push(...worktreeTerminalTabs.filter((tab) => !visibleTerminalIds.has(tab.id)))
   }
+  const shownCycleTabs = withoutHiddenTabFolderTabs(store, worktreeId, cycleTabs, pinnedHomeTabId)
   // Prefiltered terminal navigation must use the active entity’s domain, never a stale background terminal ID under structured focus.
   const activeTab = store.getActiveTab(worktreeId)
   const activeVisibleType = activeTab ? toVisibleTabType(activeTab.contentType) : null
@@ -309,7 +314,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
     activeTab && activeVisibleType === 'agent-session' ? activeTab.entityId : null
   )
   const next = getNextTerminalCycleTab(
-    cycleTabs,
+    shownCycleTabs,
     {
       type: store.activeTabType,
       id: currentId ?? '',

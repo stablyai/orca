@@ -81,7 +81,8 @@ export function buildWorkspaceLayoutPaneCommands() {
         z.object({
           tabId,
           index: z.number().int().nonnegative(),
-          afterTabId: z.union([z.string().min(1), z.null()]).optional()
+          afterTabId: z.union([z.string().min(1), z.null()]).optional(),
+          tabFolderId: z.union([z.string().min(1), z.null()]).optional()
         })
       )
       .min(1)

@@ -109,7 +109,7 @@ export function moveTab(
   )
 }
 
-/** The row the window dropped the tab in decides its folder; without one, its new neighbors do. */
+/** The folder the window dropped the tab in is its folder; without one, its new neighbors do. */
 function withMovedMembership(
   group: LayoutGroup,
   command: CommandOf<'moveTab'>,

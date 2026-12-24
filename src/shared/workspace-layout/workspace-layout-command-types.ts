@@ -12,7 +12,8 @@ import type {
   OpenTabFolder,
   TabContentType,
   TabFolderCommand,
-  TabGroupLayoutNode
+  TabGroupLayoutNode,
+  TabMoveStep
 } from './tab-groups/tab-types'
 import type {
   TerminalGrid,
@@ -103,7 +104,7 @@ export type LayoutCommand =
       afterTabId?: string | null
       /** Pins or unpins the tab where `index` puts it, in the same step. */
       isPinned?: boolean
-      /** The folder of the row it was dropped in (null: none), which its membership follows instead
+      /** The folder it was dropped in (null: none), which its membership follows instead
        *  of its new neighbors'. Older mains drop it. */
       tabFolderId?: string | null
     })
@@ -304,9 +305,6 @@ export type TabTitle =
       expected?: { entityId: string; executionHostId: string; customTitle: string }
     }
   | { kind: 'aiVault'; title: AiVaultSessionTitle | null }
-
-/** One step of a `moveTabs` reorder, placed as a `moveTab` with the same fields. */
-export type TabMoveStep = { tabId: string; index: number; afterTabId?: string | null }
 
 /** One tab's agent-generated title in a `renameTabs` batch. */
 export type GeneratedTabTitle = {
