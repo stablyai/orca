@@ -51,6 +51,9 @@ export async function resolveOrchestrationTerminalHandle(
   if (hasStructuredSessionMarker()) {
     throw structuredSessionRefusal(flagName)
   }
+  if (wasBorrowedPaneIdentityDropped()) {
+    throwNoActiveSenderTerminal(flagName)
+  }
   return await resolveImplicitOrchestrationCaller(cwd, client, flagName)
 }
 

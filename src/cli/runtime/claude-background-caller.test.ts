@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { throwNoActiveSenderTerminal } from '../orchestration/identity/terminal-identity'
+import { resolveOrchestrationTerminalHandle } from '../orchestration/identity/terminal-identity'
 import { dropBorrowedPaneIdentity } from './claude-background-caller'
+import type { RuntimeClient } from './client'
 
 const PANE_IDENTITY = {
   ORCA_TERMINAL_HANDLE: 'term_a',
@@ -50,6 +51,12 @@ it.each([
 ])('drops the whole inherited identity when %s', async (_case, reply) => {
   vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
   expect((await identityAfter(JOB, reply)).identity).toEqual({})
-  expect(() => throwNoActiveSenderTerminal()).toThrow(/Claude background session/)
+  // The folder's only terminal may be another agent's, so it must not be guessed.
+  const onlyTerminal = { call: async () => ({ result: { handle: 'term_other' } }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: caller resolution uses only call().
+  const client = onlyTerminal as unknown as RuntimeClient
+  await expect(
+    resolveOrchestrationTerminalHandle(new Map(), '/repo', client, 'terminal')
+  ).rejects.toThrow(/Claude background session/)
   vi.unstubAllEnvs()
 })
