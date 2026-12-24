@@ -109,10 +109,7 @@ export class BotItemsWrites extends BotItemsEdits {
     return this.transaction(() => {
       const item = this.requireItem(uid)
       assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
-      const existing = this.links(uid)
-      const fresh = uniqueBotItemLinks(links).filter(
-        (link) => !existing.some((entry) => entry.kind === link.kind && entry.ref === link.ref)
-      )
+      const fresh = uniqueBotItemLinks(links, this.links(uid))
       if (fresh.length === 0) {
         return { uid, eventId: null, unchanged: true }
       }

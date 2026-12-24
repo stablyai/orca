@@ -136,7 +136,14 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   }
   if (/^https?:\/\//i.test(value)) {
     const pr = botItemPrRefOfUrl(value)
-    return pr ? { kind: 'pr', ref: pr } : { kind: 'url', ref: value }
+    if (!pr) {
+      return { kind: 'url', ref: value }
+    }
+    return {
+      kind: 'pr',
+      ref: pr,
+      ...(/^https?:\/\/www\./i.test(value) ? { legacyUrl: value } : {})
+    }
   }
   if (!value) {
     throw new BotItemError('invalid_argument', 'An empty link.')
