@@ -78,6 +78,8 @@ const EXTRA_CARRIERS: Partial<Record<TuiAgent, readonly string[]>> = {
   antigravity: ['-mode', '-dangerously-skip-permissions'],
   // Why: Kimi rejects --yolo (and its aliases) combined with --auto.
   kimi: ['-y', '--yolo', '--yes', '--auto-approve'],
+  // Why: Vibe exits when --smart-approve meets --approval-policy; --yolo and --auto-approve already override it.
+  'mistral-vibe': ['--smart-approve', '--yolo', '--auto-approve'],
   copilot: COPILOT_PERMISSION_CARRIERS
 }
 const CODEX_VALUES = [

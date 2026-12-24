@@ -11,6 +11,9 @@ describe('Mistral Vibe Auto permission (--approval-policy smart-approve)', () =>
     expect(
       agentPermissionArgsForLaunch('mistral-vibe', 'auto', '--approval-policy accept-edits')
     ).toBeNull()
+    for (const flag of ['--smart-approve', '--yolo', '--auto-approve']) {
+      expect(agentPermissionArgsForLaunch('mistral-vibe', 'auto', flag)).toBeNull()
+    }
     expect(
       liftAgentPermissionArgs('mistral-vibe', '--approval-policy smart-approve --model x')
     ).toEqual({ choice: 'auto', args: '--model x' })
