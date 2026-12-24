@@ -22,6 +22,7 @@ import {
   titleRefreshInterval,
   supportsSessionTitleRefresh
 } from './ai-vault-tab-title-freshness'
+import { createLiveTitleScans, LIVE_TITLE_SCAN_INTERVAL_MS } from './ai-vault-live-title-scans'
 
 function requestIdentity(request: AiVaultTitleRequest): string {
   return `${request.executionHostId}\0${request.agent}\0${request.providerSession.id}`
@@ -42,6 +43,8 @@ type SyncDependencies = {
       previousStatuses: RuntimeStatuses
     ) => void
   ) => () => void
+  /** Tabs whose title changed without a store write. */
+  subscribeLiveTitles: (listener: (tabIds: ReadonlySet<string>) => void) => () => void
   readStatuses: () => RuntimeStatuses
   scheduleReconcile?: (callback: () => void) => () => void
   setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout> | number
@@ -75,6 +78,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
   let writing = false
   const lastSettledAttemptAt = new Map<string, number>()
   const dirty = new Set<string>()
+  const liveTitleScans = createLiveTitleScans()
   const requestsTracker = createAiVaultTitleRequestTracker()
 
   const currentRequests = (state = dependencies.getState()) => requestsTracker.snapshot(state)
@@ -163,6 +167,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
         dirty.delete(key)
       }
     }
+    liveTitleScans.retain(currentKeys)
     const now = Date.now()
     const storedTitles = storedAiVaultTitles(state, requests)
     const requestsToScan = requests.filter((request) => {
@@ -188,6 +193,8 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
         (!stored?.kind && last === undefined) ||
         (request.refresh &&
           (dirty.has(aiVaultTitleRequestKey(request)) ||
+            (liveTitleScans.has(aiVaultTitleRequestKey(request)) &&
+              now - last! >= LIVE_TITLE_SCAN_INTERVAL_MS) ||
             now - last! >=
               titleRefreshInterval(statuses, request, stored) /
                 (supportsSessionTitleRefresh(statuses, request) ? 2 : 1)))
@@ -197,7 +204,9 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     if (requestsToScan.length > 0) {
       scanInFlight = true
       for (const request of requestsToScan) {
-        dirty.delete(aiVaultTitleRequestKey(request))
+        const key = aiVaultTitleRequestKey(request)
+        dirty.delete(key)
+        liveTitleScans.markScanned(key, request, state)
       }
       await settleAiVaultTitleRequestBatches(
         requestsToScan,
@@ -232,7 +241,9 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
           Math.max(
             0,
             (lastSettledAttemptAt.get(aiVaultTitleRequestKey(request)) ?? Date.now()) +
-              titleRefreshInterval(currentStatuses, request, currentStoredTitles(request)) -
+              (liveTitleScans.has(aiVaultTitleRequestKey(request))
+                ? LIVE_TITLE_SCAN_INTERVAL_MS
+                : titleRefreshInterval(currentStatuses, request, currentStoredTitles(request))) -
               Date.now()
           )
         )
@@ -284,12 +295,25 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
       schedule()
     }
   })
+  const unsubscribeLiveTitles = dependencies.subscribeLiveTitles((tabIds) => {
+    if (
+      liveTitleScans.noteRetitledTabs(
+        tabIds,
+        dependencies.getState(),
+        dependencies.readStatuses(),
+        requestsTracker.byTabId
+      )
+    ) {
+      schedule()
+    }
+  })
   schedule()
 
   return () => {
     stopped = true
     requestsTracker.clear()
     unsubscribe()
+    unsubscribeLiveTitles()
     cancelScheduled?.()
     cancelScheduled = null
     if (refreshTimer !== null) {
