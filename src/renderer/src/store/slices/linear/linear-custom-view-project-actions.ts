@@ -10,7 +10,6 @@ import { linearListCustomViewProjects } from '@/runtime/linear/runtime-linear-pr
 import {
   collectionWithWorkspaceError,
   emptyLinearCollection,
-  evictStaleEntries,
   isFresh,
   linearCollectionCacheKey,
   looksLikeAuthError,
@@ -27,6 +26,7 @@ import {
   getLinearReadScope,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearCustomViewProjectActions(
   set: LinearSliceSet,
