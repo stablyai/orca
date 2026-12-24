@@ -1,4 +1,4 @@
-import { resolveTerminalLayoutActiveLeafId } from './ownership/terminal-layout-active-leaf'
+import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode

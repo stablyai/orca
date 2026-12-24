@@ -1,4 +1,4 @@
-import type { LinearTeam } from '../../../../../../shared/linear/workspace-types'
+import type { LinearTeam } from '../../../../../shared/linear/workspace-types'
 
 /** Use every selected team in stable order, falling back to the primary team only when selection is empty. */
 export function resolveLinearIssueAttributeFilterTeamIds(options: {
