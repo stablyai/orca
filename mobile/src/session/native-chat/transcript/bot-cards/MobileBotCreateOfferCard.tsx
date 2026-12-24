@@ -182,10 +182,11 @@ function MobileSameHostBotOfferCard({
   const read = useMemo(
     () =>
       recomputeOn([askedAgain], () => async (from: RpcClient) => {
-        const choices = await readOfferAgentChoices(from)
+        const readyHere = ready?.client === from ? ready.choices : null
+        const choices = await readOfferAgentChoices(from, readyHere !== null)
         const couldNotTell =
           choices.failed || (asked && choices.unavailable?.[asked] === 'check-failed')
-        return couldNotTell && ready?.client === from ? ready.choices : choices
+        return couldNotTell && readyHere ? readyHere : choices
       }),
     [asked, askedAgain, ready]
   )

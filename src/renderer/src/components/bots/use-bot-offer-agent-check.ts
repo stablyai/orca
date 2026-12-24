@@ -30,7 +30,7 @@ type KeyedAnswer = { key: string; value: HostAnswer }
 // host to another machine asks that machine.
 const reads = new Map<string, BotOfferReadEntry<HostAnswer>>()
 
-function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswer> {
+function readHostAnswer(hostId: ExecutionHostId, key: string, ready: boolean): Promise<HostAnswer> {
   return sharedBotOfferRead(
     reads,
     key,
@@ -52,7 +52,9 @@ function readHostAnswer(hostId: ExecutionHostId, key: string): Promise<HostAnswe
         }),
         () => null
       ),
-    (answer) => answer !== null
+    (answer) => answer !== null,
+    Date.now,
+    ready
   )
 }
 
@@ -95,7 +97,7 @@ const REASONS: readonly (ChatUnavailableReason | 'off')[] = [
 
 /** `agent` on `hostId` (null: no card asks, so nothing is read): checking until the computer
  *  answers; a failed first read is never "ready". `recheck` asks again, the shared answer still
- *  counting for its minute; a failed one is asked again at once. */
+ *  counting for its minute; a failed one is asked again at once, by a ready card after its minute. */
 export function useBotOfferAgentCheck(
   hostId: ExecutionHostId,
   agent: BotAgent | null
@@ -103,14 +105,14 @@ export function useBotOfferAgentCheck(
   const key = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     agent ? readKey(runtimeEnvironments, hostId) : ''
   )
-  const [asked, setAsked] = useState(0)
+  const [asked, setAsked] = useState<{ readyOn: string | null }>({ readyOn: null })
   const [answer, setAnswer] = useState<KeyedAnswer | null>(null)
   useEffect(() => {
     if (!key) {
       return
     }
     let live = true
-    void readHostAnswer(hostId, key).then((value) => {
+    void readHostAnswer(hostId, key, asked.readyOn === key).then((value) => {
       if (live) {
         setAnswer((previous) => nextAnswer(agent, previous, { key, value }))
       }
@@ -128,7 +130,7 @@ export function useBotOfferAgentCheck(
     if (check.kind === 'unavailable' && check.reason === 'check-failed' && answer) {
       forgetSettledBotOfferRead(reads, key, answer.value)
     }
-    setAsked((count) => count + 1)
+    setAsked({ readyOn: check.kind === 'ready' ? key : null })
   }
   return { check, recheck }
 }
