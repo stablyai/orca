@@ -17,7 +17,6 @@ import {
   workerDisabled,
   WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
-  canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
@@ -72,7 +71,7 @@ export function installMainProcessLaunchers(): void {
     runVersion,
     query: queryWindowsDiscovery,
     spawnShell(spec) {
-      if (workerDisabled() || !canSpawnOnWorkerThread()) {
+      if (workerDisabled()) {
         throw new Error('Shell worker unavailable')
       }
       const child = spawnProcessOnWorkerThread(spec)
