@@ -17,7 +17,10 @@ import {
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
-import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
+import {
+  resolveCoordinatorTerminalHandle,
+  resolveOrchestrationTerminalHandle
+} from '../identity/terminal-identity'
 import { formatWorkerRelease, type WorkerReleaseReceipt } from './worker-output'
 import { formatWorkerListScope, resolveWorkerListRunScope } from './worker-list-run-scope'
 
@@ -110,6 +113,28 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       json,
       (value) =>
         `Worker ${value.dispatchId} [${value.state}] process=${value.processAction}${value.reason ? `\n${value.reason}` : ''}${value.lastError ? `\n${value.lastError}` : ''}${value.warning ? `\nWarning: ${value.warning}` : ''}${value.helperWarning ? `\nWarning: ${value.helperWarning}` : ''}${formatHelperStops(value.helpers)}${value.helperStopError ? `\n${value.helperStopError}` : ''}`
+    )
+  },
+
+  'orchestration worker-transfer': async ({ flags, client, cwd, json }) => {
+    const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const result = await client.call<{
+      transferred: boolean
+      coordinator: string
+      dispatchIds: string[]
+    }>('orchestration.workerTransfer', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      toChat: getRequiredStringFlag(flags, 'to-chat'),
+      from
+    })
+    if (!flags.has('full')) {
+      printOrchestrationResult(result, json, { fields: (value) => value })
+      return
+    }
+    printResult(result, json, (value) =>
+      value.transferred
+        ? `${value.coordinator} now coordinates ${value.dispatchIds.join(', ')}`
+        : `${value.coordinator} already coordinates ${value.dispatchIds.join(', ')}`
     )
   },
 
