@@ -8,6 +8,7 @@ import {
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { PROVIDER_EXIT_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isUnansweredHandedOverSubmission } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
@@ -171,7 +172,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     await wakeQueuedDelivery()
     return
   }
-  if (!exitedDuringStartup && (!expected || exit.outcomeLost || child.outcomeLost)) {
+  const disconnected = !expected || exit.outcomeLost || child.outcomeLost
+  if (!exitedDuringStartup && disconnected) {
     context.providerDisconnected?.(sessionId)
   }
   let settlement: StructuredAgentSessionExitSettlement | null = null
@@ -184,6 +186,21 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       }
     } catch (error) {
       logExitFailure(context, sessionId, 'exit-lifecycle-barrier', error)
+    }
+    // After a Stop, late dispatch says which sends never ran.
+    const takeBackContext =
+      exitedDuringStartup || disconnected ? context.unrunContext?.(sessionId) : undefined
+    if (takeBackContext) {
+      const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
+      const unacknowledged = submissions
+        .filter(isUnansweredHandedOverSubmission)
+        .map((send) => send.clientMessageId)
+      if (unacknowledged.length > 0) {
+        // Waits its turn behind this exit, so it is not awaited here.
+        void takeBackContext(unacknowledged).catch((error: unknown) =>
+          logExitFailure(context, sessionId, 'exit-unrun-context', error)
+        )
+      }
     }
     if (unrunHold && context.holdUnrunSends) {
       await context

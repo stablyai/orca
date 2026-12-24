@@ -42,6 +42,7 @@ import {
   AGENT_SKILL_NOT_SHAREABLE_CODE,
   AGENT_SKILL_SELECTOR_AMBIGUOUS_CODE,
   AGENT_SKILL_SELECTOR_NOT_FOUND_CODE,
+  AGENT_SKILL_SHARING_BLOCKED_BY_TEAM_CODE,
   AGENT_SKILL_SHARING_BUSY_CODE,
   AGENT_SKILL_BUNDLE_NAME_TAKEN_CODE,
   AGENT_SKILL_SHARING_UNSUPPORTED_ENVIRONMENT_CODE
@@ -138,6 +139,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'terminal_is_coordinator',
   // Another open Dispatch holds the terminal; data names it and says no effects were applied.
   'terminal_busy',
+  'agent_prompt_composer_not_empty',
   // The user chose Keep open; only they can undo it, so a coordinator must not retry blindly.
   'terminal_kept_open',
   'worker_cannot_coordinate_own_run',
@@ -178,6 +180,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   AGENT_SKILL_NOT_SHAREABLE_CODE,
   AGENT_SKILL_SELECTOR_AMBIGUOUS_CODE,
   AGENT_SKILL_SELECTOR_NOT_FOUND_CODE,
+  AGENT_SKILL_SHARING_BLOCKED_BY_TEAM_CODE,
   AGENT_SKILL_SHARING_BUSY_CODE,
   AGENT_SKILL_BUNDLE_NAME_TAKEN_CODE,
   AGENT_SKILL_SHARING_UNSUPPORTED_ENVIRONMENT_CODE,

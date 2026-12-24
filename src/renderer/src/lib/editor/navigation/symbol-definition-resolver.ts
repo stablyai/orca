@@ -84,7 +84,12 @@ const MAX_CANDIDATE_FILES = 24
 const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
-const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set(['php', 'rust'])
+const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
+  'ecmascript',
+  'php',
+  'python',
+  'rust'
+])
 
 const resolutionCache = createTimedLruCache<SymbolDefinitionTarget[]>(
   CACHE_MAX_ENTRIES,
@@ -182,7 +187,7 @@ export async function resolveSymbolDefinitions(
   }
 
   // An import line's own binding is not its definition, so its same-file sites wait until direct imports miss.
-  // PHP and Rust scan first anyway: their import resolvers read the parsed import text, which excludes commented-out imports.
+  // These families' import resolvers read the parsed import text, which excludes commented-out imports.
   let sameFile =
     cursorOnImportLine && !PARSED_IMPORT_TEXT_FAMILIES.has(grammar.family)
       ? null
