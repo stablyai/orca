@@ -1,0 +1,63 @@
+import { useSyncExternalStore } from 'react'
+import { ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
+import { subscribeWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import type { Bot } from '../../../../../shared/bot-types'
+import { openBotChatTab } from '../bot-session-open'
+import {
+  beginBotItemQuestionOpen,
+  isCurrentBotItemQuestionOpen
+} from './bot-item-question-chat-target'
+
+export function BotItemQuestionChatAction({
+  bot,
+  sessionId,
+  itemUid,
+  questionId,
+  className
+}: {
+  bot: Bot
+  sessionId: string
+  itemUid: string
+  questionId: string
+  className: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const owned = (): boolean => isBotHomeTabOwnedLocally({ ...bot, chatSessionId: sessionId })
+  const visible = useSyncExternalStore(subscribeWindowOwnershipSnapshot, owned, () => false)
+  if (!visible) {
+    return null
+  }
+  return (
+    <button
+      type="button"
+      className={cn(
+        'mt-2 flex max-w-full items-center gap-1.5 text-left text-xs text-muted-foreground',
+        className
+      )}
+      onClick={() => {
+        if (!owned()) {
+          return
+        }
+        const requestId = beginBotItemQuestionOpen()
+        void openBotChatTab(bot, sessionId, undefined, undefined, {
+          requestId,
+          itemUid,
+          questionId
+        }).catch(() => {
+          if (isCurrentBotItemQuestionOpen(requestId) && owned()) {
+            toast.info(t('nativeChat.linkedMessageMissing', "Couldn't find that message."))
+          }
+        })
+      }}
+    >
+      <ExternalLink className="size-3 shrink-0" aria-hidden />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {t('bots.items.ask.showInChat', 'Show in chat')}
+      </span>
+    </button>
+  )
+}

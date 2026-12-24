@@ -104,22 +104,19 @@ export async function openBotChatTab(
   signal?: AbortSignal,
   question?: BotQuestionOpen
 ): Promise<boolean> {
-  if (!question) {
-    cancelBotItemQuestionOpen()
-  }
-  const {
-    current,
-    owned: questionOwned,
-    unavailable: unavailableQuestion,
-    finish
-  } = botQuestionOpen(bot, sessionId, question)
-  const retry = (): Promise<boolean> =>
-    current() ? openBotChatTab(bot, sessionId, undefined, signal, question) : Promise.resolve(false)
-  if (!current()) {
+  if (intent.moved() || signal?.aborted) {
     intent.stop()
     return false
   }
-  if (signal?.aborted) {
+  if (!question) {
+    cancelBotItemQuestionOpen()
+  }
+  const { current, owned: questionOwned, finish } = botQuestionOpen(bot, sessionId, question)
+  const retry = (): Promise<boolean> =>
+    current()
+      ? openBotChatTab(bot, sessionId, undefined, undefined, question)
+      : Promise.resolve(false)
+  if (!current()) {
     intent.stop()
     return false
   }
@@ -132,7 +129,7 @@ export async function openBotChatTab(
           )?.id
     if (question && !questionOwned()) {
       intent.stop()
-      return unavailableQuestion()
+      return false
     }
     if (
       !question &&
@@ -188,7 +185,7 @@ export async function openBotChatTab(
     return false
   }
   if (question && !questionOwned()) {
-    return unavailableQuestion()
+    return false
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)

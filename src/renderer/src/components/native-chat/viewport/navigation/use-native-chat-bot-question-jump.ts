@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   useBotItemQuestionChatTarget,
+  cancelBotItemQuestionOpen,
   claimBotItemQuestion,
   consumeBotItemQuestion
 } from '@/components/bots/items/bot-item-question-chat-target'
@@ -98,6 +99,16 @@ export function useNativeChatBotQuestionJump({
     [isVisible, sessionId]
   )
   useEffect(() => {
+    if (!target) {
+      return
+    }
+    return useBotItemQuestionChatTarget.subscribe((state, previous) => {
+      if (previous.target === target && state.target !== target) {
+        beginNavigation()
+      }
+    })
+  }, [beginNavigation, target])
+  useEffect(() => {
     if (!target || started.current === target) {
       return
     }
@@ -120,7 +131,9 @@ export function useNativeChatBotQuestionJump({
         if (useBotItemQuestionChatTarget.getState().target !== target) {
           return
         }
-        if (result === 'missing' || result === 'failed' || result === 'budget-exhausted') {
+        if (result === 'superseded') {
+          cancelBotItemQuestionOpen()
+        } else if (result === 'missing' || result === 'failed' || result === 'budget-exhausted') {
           consumeBotItemQuestion(target)
           releaseHistory()
           toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))

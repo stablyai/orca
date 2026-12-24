@@ -6,9 +6,8 @@
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CircleAlert, CornerDownRight, ExternalLink } from 'lucide-react'
+import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -36,11 +35,7 @@ import {
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
-import { openBotChatTab } from '../bot-session-open'
-import {
-  beginBotItemQuestionOpen,
-  isCurrentBotItemQuestionOpen
-} from './bot-item-question-chat-target'
+import { BotItemQuestionChatAction } from './BotItemQuestionChatAction'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
@@ -302,30 +297,13 @@ export function BotItemCommentCard({
           />
         ) : null}
         {canShowInChat ? (
-          <button
-            type="button"
-            className={cn(
-              'mt-2 flex max-w-full items-center gap-1.5 text-left text-xs text-muted-foreground',
-              jump
-            )}
-            onClick={() => {
-              const requestId = beginBotItemQuestionOpen()
-              void openBotChatTab(bot, item.chat.id, undefined, undefined, {
-                requestId,
-                itemUid: item.uid,
-                questionId: event.id
-              }).catch(() => {
-                if (isCurrentBotItemQuestionOpen(requestId)) {
-                  toast.info(t('nativeChat.linkedMessageMissing', "Couldn't find that message."))
-                }
-              })
-            }}
-          >
-            <ExternalLink className="size-3 shrink-0" aria-hidden />
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              {t('bots.items.ask.showInChat', 'Show in chat')}
-            </span>
-          </button>
+          <BotItemQuestionChatAction
+            bot={bot}
+            sessionId={item.chat.id}
+            itemUid={item.uid}
+            questionId={event.id}
+            className={jump}
+          />
         ) : null}
         {notice?.kind === 'uploading' ? (
           <div

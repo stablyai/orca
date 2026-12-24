@@ -104,6 +104,10 @@ import {
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotChatTab, openBotSession, startAndOpenBotChat } from './bot-session-open'
+import {
+  beginBotItemQuestionOpen,
+  isCurrentBotItemQuestionOpen
+} from './items/bot-item-question-chat-target'
 
 const opened = { opened: {} }
 const missing = { refused: { reason: 'workspace-missing', failureNotified: false } }
@@ -217,6 +221,19 @@ describe('openBotChatTab', () => {
     await vi.waitFor(() => expect(mocks.activate).toHaveBeenCalledTimes(1))
     expect(mocks.activate.mock.calls[0][0]).toEqual(chatOne)
     expect(hostStartsOrResets()).toEqual([])
+  })
+
+  it('lets an ordinary Retry outlive the completed review', async () => {
+    const review = new AbortController()
+    mocks.admit.mockReturnValue(missing)
+    mocks.fetchFolderWorkspaces.mockRejectedValueOnce(new Error('list failed'))
+    await expect(openBotChatTab(serverBot, 'chat-1', undefined, review.signal)).resolves.toBe(false)
+    const { retry } = mocks.unavailable.mock.calls[0][0]
+    review.abort()
+    mocks.admit.mockReturnValue(opened)
+    retry()
+    await vi.waitFor(() => expect(mocks.activate).toHaveBeenCalledTimes(1))
+    expect(mocks.activate.mock.calls[0][0]).toEqual(chatOne)
   })
 
   it('a failed chat open’s Retry repeats the Home step too', async () => {
@@ -391,6 +408,33 @@ describe('startAndOpenBotChat', () => {
     await vi.waitFor(() => expect(mocks.activate).toHaveBeenCalledTimes(1))
     expect(mocks.admit).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(mocks.listeners.size).toBe(0))
+  })
+
+  it('does not cancel a newer question when an older chat start finishes', async () => {
+    let started = (_sessionId: string): void => {}
+    startAndOpenBotChat(
+      serverBot,
+      () =>
+        new Promise<string>((resolve) => {
+          started = resolve
+        }),
+      vi.fn()
+    )
+    mocks.admit.mockReturnValue(missing)
+    const held = heldFolderList()
+    const requestId = beginBotItemQuestionOpen()
+    const question = openBotChatTab(serverBot, 'new-chat', undefined, undefined, {
+      requestId,
+      itemUid: 'item',
+      questionId: 'question'
+    })
+    await Promise.resolve()
+    expect(isCurrentBotItemQuestionOpen(requestId)).toBe(true)
+    started('old-chat')
+    await Promise.resolve()
+    expect(isCurrentBotItemQuestionOpen(requestId)).toBe(true)
+    held.answer()
+    await question
   })
 
   it('leaves the window where the user moved while the host started the chat', async () => {

@@ -1,5 +1,3 @@
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import type { BotOnHost } from '@/lib/bot-hosts'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
@@ -33,16 +31,10 @@ export function botQuestionOpen(bot: BotHome, sessionId: string, question?: BotQ
       })
     )
   }
-  const unavailable = (): boolean => {
-    if (current()) {
-      toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
-    }
-    return false
-  }
   const finish = (opened: boolean): boolean => {
     if (opened && question && current()) {
       if (!owned()) {
-        return unavailable()
+        return false
       }
       targetBotItemQuestion({
         ...question,
@@ -53,5 +45,5 @@ export function botQuestionOpen(bot: BotHome, sessionId: string, question?: BotQ
     }
     return opened
   }
-  return { current, owned, unavailable, finish }
+  return { current, owned, finish }
 }

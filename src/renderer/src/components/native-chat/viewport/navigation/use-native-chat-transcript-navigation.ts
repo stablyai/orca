@@ -31,6 +31,7 @@ import { useNativeChatReadingPosition } from './use-native-chat-reading-position
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
 
 import type { NativeChatNavigationRequest } from './use-native-chat-navigation-request'
+import { useQuestionAwareNavigation } from '@/components/bots/items/bot-item-question-chat-target'
 
 export { useNativeChatNavigationRequest } from './use-native-chat-navigation-request'
 export type { NativeChatNavigationRequest } from './use-native-chat-navigation-request'
@@ -176,10 +177,12 @@ export function useNativeChatNavigation({
     loadEarlier
   })
   const { start: startHistoryJump, abort: abortHistoryJump } = historyJump
-  const beginNavigation = useCallback(() => {
+  const abortNavigation = useCallback(() => {
     abortHistoryJump()
     cancelRailJump()
   }, [abortHistoryJump, cancelRailJump])
+  const questionScope = { visible: isVisible, hostId, workspaceId, sessionId }
+  const beginNavigation = useQuestionAwareNavigation(abortNavigation, questionScope)
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
     (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'>) => {
@@ -254,7 +257,7 @@ export function useNativeChatNavigation({
     workspaceId,
     sessionId,
     startHistoryJump,
-    beginNavigation,
+    beginNavigation: abortNavigation,
     readerLeavesEnd,
     releaseHistory,
     returnToLive,
