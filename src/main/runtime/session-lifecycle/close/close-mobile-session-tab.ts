@@ -219,7 +219,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         if (
           remainingSnapshot &&
           remainingTab &&
-          this.isRuntimeOwnedHeadlessMobileTab(worktreeId, remainingTab)
+          this.sessionPtyOwnership.isRuntimeOwnedHeadlessTab(worktreeId, remainingTab)
         ) {
           const remainingPtyCloseAuthority = options.expectedPtyCloseAuthority
             ? this.resolvePtyTabCloseSurfaceAuthority(options.expectedPtyCloseAuthority)
@@ -244,14 +244,14 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           this.republishMobileSessionTabsSnapshot(worktreeId)
           return refusedMobileSessionTabClose('stale-terminal', { snapshotRepublished: true })
         }
-        this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
+        this.sessionPtyOwnership.releaseTab(worktreeId, snapshot, tab.parentTabId)
         return finishCommittedClose()
       }
       if (closingWholeParent) {
         // Notifiers without acknowledged relay may offer raw close only; runtime parents still need kill and de-persist.
         if (
           !this.notifier?.closeTerminal ||
-          this.isRuntimeOwnedHeadlessMobileTab(worktreeId, tab)
+          this.sessionPtyOwnership.isRuntimeOwnedHeadlessTab(worktreeId, tab)
         ) {
           await this.closeHeadlessMobileTerminalTab(worktreeId, snapshot, tab, {
             force: options.force,
@@ -261,7 +261,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           return finishCommittedClose()
         }
         this.notifier.closeTerminal(tab.parentTabId, worktreeId)
-        this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
+        this.sessionPtyOwnership.releaseTab(worktreeId, snapshot, tab.parentTabId)
         return delegatedMobileSessionTabClose()
       }
       await this.closeMobileSessionTerminalPane(worktreeId, tab)
