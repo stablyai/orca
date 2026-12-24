@@ -55,6 +55,7 @@ export type DurableMutationInvocation = {
  *  than answering operation_unknown: each re-runs its ordinary owner, which is safe to repeat. */
 const RESUMABLE_PENDING_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerRelease',
+  'orchestration.workerSettle',
   'orchestration.workerStop',
   'orchestration.peerRunCancel'
 ])

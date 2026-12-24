@@ -53,6 +53,7 @@ export function observeTerminalWorkerExit(
   if (!dispatch) {
     if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
       releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps.notify)
+      db.settleExternallyEndedWorkerTerminals?.(exit.processIncarnation)
     }
     return false
   }

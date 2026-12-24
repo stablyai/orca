@@ -38,6 +38,8 @@ export async function callRemoteOwnedServer(
     timeoutMs: number
     requestId?: string
     asPerson?: boolean
+    /** Synchronous authority recheck at the send-time commit, with no yield before the frame goes out. */
+    beforeSend?: () => void
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -101,6 +103,7 @@ export async function callRemoteOwnedServer(
       ) {
         throw pairingChanged(now)
       }
+      call.beforeSend?.()
       return true
     }
   }

@@ -145,6 +145,25 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'worker-settle'],
+    summary: 'Settle a supervised worker Dispatch as succeeded or failed from its coordinating Run',
+    rootHelp: {
+      section: 'Orchestration',
+      summary: 'Settle a handed-over worker while its coordinator holds the verdict'
+    },
+    usage:
+      'orca orchestration worker-settle --dispatch <dispatch_id> --outcome <succeeded|failed> --result <text> [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'outcome', 'result', 'from', 'retry-request'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Only the coordinator bound to the Dispatch Run can settle it, from a verified identity (its terminal launch evidence or agent session); a declared --from handle alone is refused with consumer_fenced. The worker itself must report with worker_done.',
+      'Records the outcome and result on the Dispatch, Task and worker, closing the way worker_done does; repeating the same outcome is idempotent.',
+      'A terminal already settled this way is released when it later closes; a terminal that closes without a verdict still fails the worker as before.',
+      'Settlement records the verdict only: it does not continue unread mail onto the still-open terminal, so close it or send its next work explicitly; queued mail waits for that send.',
+      'Legacy paired-server attachments are refused with unsupported_remote_dispatch rather than settling only their home projection; settle on the server that runs the worker.'
+    ]
+  },
+  {
     path: ['orchestration', 'worker-abandon'],
     summary: 'Fence a worker without claiming its process stopped',
     rootHelp: {

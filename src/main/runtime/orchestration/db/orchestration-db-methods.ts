@@ -11,6 +11,7 @@ import type { SessionPartyRowsMethods } from './worker-terminal/session-party-ro
 import type { DispatchLookupMethods } from './dispatch-context/dispatch-lookup'
 import type { DispatchDepthMethods } from './dispatch-depth'
 import type { WorkerReportSettlementMethods } from './dispatch-context/worker-report-settlement'
+import type { SupervisorWorkerSettlementMethods } from './dispatch-context/coordinator-worker-settlement'
 import type { FederationRelayAckMethods } from './federation/federation-relay-ack'
 import type { LegacyRemoteDbMethods } from '../legacy-remote/legacy-remote-db-methods'
 import type { LegacyRemoteHomeDbMethods } from '../legacy-remote-home/legacy-remote-home-db-methods'
@@ -65,6 +66,7 @@ import type { WorkerTerminalArchiveMethods } from './worker-terminal/worker-term
 import type { WorkerTerminalAutoReleaseMethods } from './worker-terminal/worker-terminal-auto-release'
 import type { WorkerTerminalListingMethods } from './worker-terminal/worker-terminal-listing'
 import type { WorkerTerminalReleaseMethods } from './worker-terminal/worker-terminal-release'
+import type { WorkerTerminalExternalExitReleaseMethods } from './worker-terminal/worker-terminal-external-exit-release'
 import type { StructuredMailSendStoreMethods } from './messages/structured-mail-send-store'
 import type { MailWakeAttemptStoreMethods } from './messages/mail-wake-attempt-store'
 import type { WorkerTerminalResourceStoreMethods } from './worker-terminal/worker-terminal-resource-store'
@@ -126,6 +128,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   WorkerTerminalResourceStoreMethods &
   WorkerTerminalTransferMethods &
   WorkerTerminalReleaseMethods &
+  WorkerTerminalExternalExitReleaseMethods &
   WorkerTerminalArchiveMethods &
   WorkerTerminalAutoReleaseMethods &
   WorkerTerminalListingMethods &
@@ -138,6 +141,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   DispatchProgressMethods &
   DispatchBriefMethods &
   WorkerReportSettlementMethods &
+  SupervisorWorkerSettlementMethods &
   DecisionGateStoreMethods &
   CoordinatorRunStoreMethods &
   OrchestrationResetMethods
