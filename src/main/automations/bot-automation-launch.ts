@@ -181,7 +181,6 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
     const prompt =
@@ -265,8 +264,13 @@ export function createBotAutomationDispatcher(
         : runsIn === 'chat' && chosenChat
           ? { kind: 'bot-chat', chatId: chosenChat }
           : { kind: 'chat' }
+    // Listens on the whole chat host, so nothing that can stall or reject runs before the try below.
+    const turns = await results.watch()
+    // A stalled send may never return, so withdrawal itself lets go of a watch no run took.
+    gate.signal.addEventListener('abort', () => handedOff || turns.dispose(), { once: true })
     let send: BotRunSend
     try {
+      gate.check()
       send =
         destination.kind === 'session'
           ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)
