@@ -7,6 +7,10 @@ import {
   type PureClientDesktopOverlay,
   type PureClientDesktopOverlayPatch
 } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import {
+  foldRepeatedEditorFiles,
+  unsavedDraftFiles
+} from '../../../shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
@@ -43,17 +47,15 @@ export function migrateStoredSessionIntoOverlay(
     }
   }
   for (const [wsKey, files] of Object.entries(storedSession?.openFilesByWorktree ?? {})) {
-    for (const file of files) {
-      if (file.dirtyDraftContent === undefined) {
-        continue
-      }
+    const texts = unsavedDraftFiles(files).map((file) => ({
+      ...file,
+      worktreeId: wsKey,
+      runtimeEnvironmentId: environmentId
+    }))
+    for (const file of foldRepeatedEditorFiles(texts)) {
       const tabKey = pureClientDraftTabKey(wsKey, file.filePath)
       if (!ownedDrafts.has(tabKey)) {
-        migrated.drafts[tabKey] = {
-          ...file,
-          worktreeId: wsKey,
-          runtimeEnvironmentId: environmentId
-        }
+        migrated.drafts[tabKey] = file
       }
     }
   }

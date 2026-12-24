@@ -72,8 +72,7 @@ export async function postLarkPromptCard(
       label: opt.label,
       style:
         opt.id === 'allow' || opt.id === 'approve' ? ('primary' as const) : ('default' as const)
-    })),
-    footerText: target.botName
+    }))
   })
   const title = card.header?.title.content ?? rawTitle
   let sent: { messageId: string }

@@ -21,7 +21,7 @@ import type { LarkRestClient } from './lark-rest-client'
 export async function deliverLarkAnswer(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  answer: LarkMentionText & { footerText?: string },
+  answer: LarkMentionText & { tookMs?: number; botName?: string },
   options: {
     replyInThreadDisabled: Set<string>
     uuid?: string
