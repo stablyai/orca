@@ -14,7 +14,7 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
-import { requestJsonAtBase, type GiteaRequestOptions } from './api-request'
+import { requestJsonAtBase, requestJsonPageAtBase, type GiteaRequestOptions } from './api-request'
 import {
   getGiteaAuthSnapshot,
   giteaApiBaseUrlForRepo,
@@ -234,7 +234,7 @@ export async function getGiteaPullRequestForBranch(
           // Strict scans must not inherit an empty result produced by a failed lenient scan.
           throwOnFailure ? `${scanKey}::strict` : scanKey,
           (page) =>
-            requestJsonAtBase<RawGiteaPullRequest[]>(
+            requestJsonPageAtBase<RawGiteaPullRequest>(
               apiBase,
               pullsPath,
               {
