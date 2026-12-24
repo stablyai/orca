@@ -237,11 +237,11 @@ export function discardLaunchAdditions(owner: Owner): Map<string, number> {
 
 let retryQueued = false
 export function retryReadyLaunchDrafts(): void {
-  if (!retryQueued && waiting.size && [...waiting].some(live)) {
+  if (!retryQueued && waiting.size) {
     retryQueued = true
     setTimeout(() => {
       retryQueued = false
-      if (waiting.size) {
+      if ([...waiting].some(live)) {
         void recoverLoadedLaunchDrafts()
       }
     }, 250)

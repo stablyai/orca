@@ -10,6 +10,23 @@ export function replayLaunchReceipt(scope: string, id: unknown): void {
   }
 }
 
+const journaled = new Map<string, number | null>()
+export function journalRefusal(
+  scope: string,
+  change: memory.UnconfirmedDraftChange,
+  journal: (changes: typeof memory.unconfirmed) => boolean
+): void {
+  const edit = change.draft?.savedAt ?? null
+  if (
+    !change.draft?.launchReceipt &&
+    pendingLaunchReceipts.has(scope) &&
+    journaled.get(scope) !== edit &&
+    journal(new Map([[scope, change]]))
+  ) {
+    journaled.set(scope, edit)
+  }
+}
+
 const local = new Map<string, () => void>()
 const retiring = new Set<string>()
 export const waiting = new Set<LaunchMoveTarget>()
@@ -48,6 +65,7 @@ export function retirePendingCreationDraft(scope: string, pending: boolean): voi
 export function confirmLaunchDraftWrite(scope: string, receipt: string | null | undefined): void {
   waitingForSave.get(scope)?.()
   waitingForSave.delete(scope)
+  journaled.delete(scope)
   pendingLaunchReceipts.delete(scope)
   const current = memory.records.get(scope)
   if (receipt && current?.launchReceipt === receipt) {
@@ -105,5 +123,6 @@ export function resetLaunchDraftRecoveryForTests(): void {
   waitingForLock.clear()
   launchTargets.clear()
   recoveringChats.clear()
+  journaled.clear()
   pendingLaunchReceipts.clear()
 }

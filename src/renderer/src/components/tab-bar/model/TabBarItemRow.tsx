@@ -17,11 +17,7 @@ import {
   useStructuredChatTabPreWorkPresentation
 } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { readStructuredChatSessionNamingOnTabHost } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import {
-  forkMarkedNameText,
-  forkSourceTooltipText
-} from '../../native-chat/fork/fork-marked-name-text'
-import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
+import { forkSourceTooltipText } from '../../native-chat/fork/fork-marked-name-text'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -241,14 +237,11 @@ function TabBarItemRow({
     const chatTab = effectiveItem.data
     const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
-    const customLabel = chatNaming.userNamed && conversationName ? null : chatTab.customLabel
+    const showsUserName = chatNaming.userNamed && conversationName !== null
+    const customLabel = showsUserName ? null : chatTab.customLabel
     const forkSourceId = chatNaming.forkSourceId
     const fork = forkSourceId
       ? {
-          markedTitle: forkMarkedNameText(
-            t,
-            customLabel ?? stripLeadingAgentTitleDecoration(conversationName ?? chatTab.label)
-          ),
           describeSource: () =>
             forkSourceTooltipText(
               t,
@@ -271,6 +264,7 @@ function TabBarItemRow({
           customTitle: customLabel,
           color: chatTab.color
         }}
+        titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
         isExpanded={false}

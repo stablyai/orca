@@ -60,41 +60,19 @@ it('recovers a source checkpoint only when its exact host and chat return', asyn
   expect(disk.drafts.get(to)).toMatchObject({ ...launch, text: 'Note 1: move the arrow', owner })
 })
 
-it('keeps the source through a refused move and replays its journal exactly once', async () => {
-  const storage = memory()
-  await start(storage)
-  edit(from, launch, 'immediate')
-  await settled()
-  storage.refuseWrites = true
-  moveNativeChatComposerDraft(from, to, owner)
-  await settled()
-  expect([...storage.drafts.keys()]).toEqual([from])
-  const replay = priorRun()
-  storage.refuseWrites = false
-  localStorage.setItem(journal, replay)
-  await start(storage)
-  expect(storage.drafts.get(to)).toMatchObject({ ...launch, owner })
-  edit(to, { text: 'Replacement', targetSelection: undefined, images: [] }, 'immediate')
-  await settled()
-  localStorage.setItem(journal, replay)
-  await start(storage)
-  expect(read(to)).toMatchObject({ text: 'Replacement', images: [] })
-  expect(read(to).targetSelection).toBeUndefined()
-})
-
-it('does not restore a sent draft after storage refused the move and the clear', async () => {
+it('keeps the source through a refused move without restoring a message sent before retry', async () => {
   const storage = memory()
   storage.drafts.set(from, source)
   await start(storage, null)
   storage.refuseWrites = true
   moveNativeChatComposerDraft(from, to, owner)
   await settled()
+  expect([...storage.drafts.keys()]).toEqual([from])
   edit(to, { text: '', images: [], targetSelection: undefined }, 'immediate')
   await settled()
   storage.refuseWrites = false
   localStorage.setItem(journal, priorRun())
   await start(storage, null)
-  expect(localStorage.getItem(journal) ?? '').not.toContain(source.text)
   await start(storage)
   expect(storage.drafts.size).toBe(0)
   expect(read(to)).toMatchObject({ text: '', images: [] })

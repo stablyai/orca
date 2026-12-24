@@ -85,9 +85,7 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
   }
   unconfirmed.delete(scopeKey)
   dirtyScopes.add(scopeKey)
-  if (!change.draft?.launchReceipt && launches.pendingLaunchReceipts.has(scopeKey)) {
-    journalNativeChatComposerDraftChanges(new Map([[scopeKey, change]]))
-  }
+  launches.journalRefusal(scopeKey, change, journalNativeChatComposerDraftChanges)
   markScopeRefused(scopeKey, error)
 }
 

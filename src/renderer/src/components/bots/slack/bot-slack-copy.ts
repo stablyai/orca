@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/connector-bot-slack-contract'
 import { slackOrcaLimit } from '../../../../../shared/bots/slack-orca-setup'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
-import { hostSetupErrorMessage } from '../bot-host-copy'
+import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
 /** What to tell the owner for a Slack error code, failed result, or failed step; `hostName` names a
  *  server, `detail` is Slack's own reason for a refusal. */

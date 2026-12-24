@@ -238,7 +238,7 @@ function selectCheckpoints(held: JournalEntry[], edits: DraftEntry[]): JournalEn
 /** Preserve other windows’ entries and journal unconfirmed changes within the whole-draft cap. */
 export function journalNativeChatComposerDraftChanges(
   changes: ReadonlyMap<string, UnconfirmedDraftChange>
-): void {
+): boolean {
   const edits: DraftEntry[] = []
   for (const [scopeKey, change] of changes) {
     const { draft, at } = change
@@ -253,12 +253,12 @@ export function journalNativeChatComposerDraftChanges(
     }
   }
   if (!edits.length) {
-    return
+    return false
   }
   const held = allEntries()
   const entries = selectCheckpoints(held, edits)
   if (!entries) {
-    return
+    return false
   }
   // Reserve space for independent edits before a transfer can consume the remaining storage.
   const plain = edits.filter(isOrdinary)
@@ -283,8 +283,9 @@ export function journalNativeChatComposerDraftChanges(
     writeDraftJournal(PANE_JOURNAL_KEY, transfers.map(compact)) ||
     plain.length === edits.length
   ) {
-    writeDraftJournal(JOURNAL_KEY, entries.filter(isOrdinary))
+    return writeDraftJournal(JOURNAL_KEY, entries.filter(isOrdinary))
   }
+  return false
 }
 
 /** Journal additions immediately; false means they need storage confirmation before their source can be deleted. */

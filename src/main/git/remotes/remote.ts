@@ -74,7 +74,8 @@ export async function gitPush(
       ? { kind: 'target' as const, ...explicitPushTarget(pushTarget) }
       : await resolveConfiguredGitPushTarget(runGit)
     if (resolution.kind === 'rejected') {
-      throw new Error(resolution.message)
+      // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
+      throw new Error(`fatal: ${resolution.message}`)
     }
     const forceWithLeaseArg = options.forceWithLease
       ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
