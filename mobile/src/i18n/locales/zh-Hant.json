@@ -1242,8 +1242,6 @@
         "template": "範本",
         "dismiss": "忽略",
         "notSent": "無法將此內容傳送給 bot。請再試一次。",
-        "notNow": "暫時不要",
-        "heading": "新 bot",
         "runsOn": "使用 {{agent}} 執行",
         "runsOnLike": "使用 {{agent}} 執行，與 {{bot}} 相同",
         "asksFor": "要求使用 {{agent}}",
@@ -1273,7 +1271,6 @@
         "noCalls": "還沒有呼叫",
         "lastCall": "上次呼叫 {{ago}}",
         "copied": "已複製",
-        "copyUrl": "複製網址",
         "copyFailed": "重試複製"
       },
       "memory": {
@@ -1284,9 +1281,6 @@
         "openMemory": "開啟記憶"
       },
       "google": {
-        "receipt": {
-          "change": "更改"
-        },
         "path": {
           "title": "要如何設定？",
           "doIt": "幫我完成",
@@ -1422,26 +1416,9 @@
         "stopSetup": "停止設定"
       },
       "importDone": {
-        "heading": "匯入完成",
         "title": "已從 {{app}} 匯入 {{name}}",
-        "open": "開啟",
-        "stayed": "保留在 {{app}}：{{things}}。{{app}} 中的內容皆未變更。",
         "unchanged": "{{app}} 中的內容皆未變更。",
-        "paused": "自動化已暫停，以免重複執行。請在 {{app}} 中關閉舊 bot 後再開啟它們。",
         "soulOnComputer": "請在電腦上的 Orca 中開啟靈魂與記憶。"
-      },
-      "importPlan": {
-        "comes": "將匯入",
-        "changed": "將匯入並調整",
-        "already": "已存在",
-        "stays": "保留在 {{app}}",
-        "fromAgain": "來自 {{app}}（再次匯入）",
-        "from": "來自 {{app}}",
-        "selected": "已選取 {{chosen}} / {{total}} 項 · 金鑰與登入資訊絕不會被複製",
-        "importOne": "匯入 1 個項目",
-        "importMany": "匯入 {{count}} 個項目",
-        "askedOne": "已要求匯入 1 個項目",
-        "askedMany": "已要求匯入 {{count}} 個項目"
       },
       "composio": {
         "setUpTitle": "{{app}} 需要在 Composio 中完成一次性設定",
@@ -1502,19 +1479,11 @@
         "stopWaiting": "停止等待"
       },
       "webhookSetup": {
-        "heading": "設定 Webhook",
-        "on": "已開啟",
-        "hint": "將你的服務指向此 URL",
-        "gettingUrl": "正在取得 URL…",
-        "keyAndSecret": "金鑰與簽名金鑰",
         "headerKey": "標頭金鑰",
         "copy": "複製",
         "signingSecret": "簽名金鑰",
-        "noSecret": "無",
         "sampleCall": "呼叫範例",
-        "sampleNote": "會啟動一次實際執行",
-        "send": "傳送",
-        "copiedReceipt": "✓ 已複製 URL"
+        "send": "傳送"
       },
       "tool": {
         "needsSignIn": "{{tool}} 需要登入",
@@ -7632,16 +7601,7 @@
       "footer": "唯讀。每次四處檢視都會消耗你的代理程式方案額度。"
     },
     "connectorOffer": {
-      "connected": "已連線",
       "paused": "已暫停，直到 {{host}} 登入 Orca 為止。",
-      "onComputer": "請在電腦上的 Orca 中，透過此聊天中的卡片連線。",
-      "addGitHubAccess": "請在電腦上的 Orca 中，透過此聊天中的卡片新增存放庫或組織。",
-      "addWorkspace": "請在電腦上的 Orca 中，透過此聊天中的卡片新增其他工作區。",
-      "slack": "在 Slack 頻道和私訊中與 bot 聊天。",
-      "google": "讓 bot 使用你的 Gmail、日曆和雲端硬碟，並在收到新郵件時啟動自動化。",
-      "linear": "透過 @ 提及 bot 或將議題分配給它來交辦工作，並在 Linear 事件發生時啟動自動化。",
-      "github": "透過 @ 提及 bot 來交辦工作，並在 GitHub 事件發生時啟動自動化。",
-      "heading": "連線服務",
       "connect": "連線 {{service}}"
     },
     "section": {
