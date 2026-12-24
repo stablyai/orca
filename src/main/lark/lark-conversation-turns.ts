@@ -3,7 +3,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
-import { parseLarkConversationExternalId } from './lark-message-text'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import { releaseLarkTurn, type LarkTurnSlot, type LarkTurnUi } from './lark-status-cards'
@@ -82,7 +82,7 @@ export class LarkConversationTurns {
     let ids: string[] = []
     run.opening = !slot?.statusRef
     if (!slot) {
-      const open = await this.unanswered(run.externalId)
+      const open = await this.unanswered(run.externalId, { unfilledOnly: true })
       const named = open.filter((row) => answers.includes(row.deliveryId))
       // None left of those named (typed in Orca, or sent into a turn that ended without them): the
       // turn answers the messages the chat has taken.
@@ -123,12 +123,15 @@ export class LarkConversationTurns {
   /** A new watch follows the cards still out from the one before, so their progress and Stop go on. */
   async resume(run: LarkRun, turnId: number | null, answers: readonly string[] = []) {
     const { externalId } = run
-    const cards = this.deps.stateStore.listPendingStatusCards(appOf(externalId), externalId)
+    const appId = appOf(externalId)
+    const cards = this.deps.stateStore.listPendingStatusCards(appId, externalId)
     run.opening = cards.length > 0
-    const open = run.opening ? idsOf(await this.unanswered(externalId)) : []
-    for (const { deliveryIds: ids, patchedAnswerDeliveryId } of cards) {
-      const owed = !patchedAnswerDeliveryId && ids.some((id) => open.includes(id))
-      if (owed && !this.slotOf(run, ids)) {
+    const left = cards.filter((c) => !c.patchedAnswerDeliveryId && !this.slotOf(run, c.deliveryIds))
+    const account = larkReplyAccount(appId)
+    const keys = left.flatMap((c) => c.deliveryIds.map((deliveryId) => ({ account, deliveryId })))
+    const open = keys.length > 0 ? idsOf(await this.unanswered(externalId, { keys })) : []
+    for (const { deliveryIds: ids } of left) {
+      if (ids.some((id) => open.includes(id)) && !this.slotOf(run, ids)) {
         await this.openCard(run, ids)
       }
     }
@@ -154,10 +157,13 @@ export class LarkConversationTurns {
   }
 
   /** The conversation's requests that run or wait to; not one an automatic continue still owes. */
-  private async unanswered(externalId: string): Promise<JournalConnectorReplyRow[]> {
+  private async unanswered(
+    externalId: string,
+    options: Parameters<ConnectorReplyJournal['read']>[1]
+  ): Promise<JournalConnectorReplyRow[]> {
     const rows = await this.deps
       .replyJournal?.()
-      ?.read()
+      ?.read(undefined, options)
       .catch(() => [])
     return (rows ?? []).filter(
       ({ conversation, fill, cut, claimMessageId }) =>
