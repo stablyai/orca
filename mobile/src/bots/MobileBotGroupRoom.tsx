@@ -1,7 +1,7 @@
 import { botGroupRoom } from '../../../src/shared/bots/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
-import { hostBotsKey } from './host-bots-read'
-import { botFailureMessage } from './bot-failure-message'
+import { hostBotsKey } from './core/host-bots-read'
+import { botFailureMessage } from './core/bot-failure-message'
 import { BotGroupPostOpenContext } from '../components/markdown/links/bot-group-post-links'
 import { MobileBotGroupMarksContext } from './use-mobile-bot-group-marks'
 import { useMobileBotGroupRoomTools } from './MobileBotGroupRoomTools'
@@ -33,7 +33,7 @@ import { sendGroupPost, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomNavBar } from './MobileBotGroupRoomNavBar'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { useMobileBotGroupThreads, useStartBotGroupThread } from './use-closed-bot-group-threads'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -117,7 +117,7 @@ export function MobileBotGroupRoom({
     visible && connected,
     setError
   )
-  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   const tools = useMobileBotGroupRoomTools({
     client,
     place,
@@ -148,7 +148,11 @@ export function MobileBotGroupRoom({
     draft: composerDraft,
     deferSetupSheet: itemsOpen
   })
-  const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
+  const dockComposer = {
+    draftKey: composerDraft.key,
+    photos: { images: photos.images, uploading: photos.uploading },
+    mic: dictation.mic
+  }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
   const stop = async (botId?: string) => {
     try {
@@ -220,13 +224,13 @@ export function MobileBotGroupRoom({
               roomId={roomId}
               data={data}
               members={faces}
-              onLoadEarlier={() => void transcript.loadEarlier()}
-              rows={transcript.timeline}
+              onLoadEarlier={() => void loadEarlier()}
+              rows={timeline}
               target={tools.target}
               onTargetSettled={tools.onTargetSettled}
             >
               {(fontScale) =>
-                transcript.timeline.map((message) => (
+                timeline.map((message) => (
                   <MobileBotGroupRowPlace key={message.id} rowId={message.id}>
                     <MobileBotGroupPost
                       message={message}

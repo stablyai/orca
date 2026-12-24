@@ -141,7 +141,7 @@ export const BOT_GROUP_ROOM_METHODS = [
       }
       const { postAsGroupBot } = await loadPosts()
       const { assertGroupPostRequest, groupPostRequest } = await loadRequest()
-      const request = groupPostRequest(groups, sessionId)
+      const request = await groupPostRequest(groups, sessionId)
       const bot = { id: actor.id, name: actor.name }
       let place = { groupId, threadId }
       // A retried call finds its post already stored and starts no second thread.
@@ -202,7 +202,7 @@ export const BOT_GROUP_ROOM_METHODS = [
       const { groups, actor, groupId, threadId, sessionId } = await roomCaller(params, context)
       const { armGroupScheduledPosts } = await loadScheduled()
       const { assertGroupPostRequest, groupPostRequest } = await loadRequest()
-      const request = sessionId ? groupPostRequest(groups, sessionId) : undefined
+      const request = sessionId ? await groupPostRequest(groups, sessionId) : undefined
       if (request) {
         assertGroupPostRequest(groups, request)
       }

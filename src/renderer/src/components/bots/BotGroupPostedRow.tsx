@@ -4,7 +4,7 @@ import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-grou
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
 import { BotGroupMarksContext } from './use-bot-group-marks'
 import { botGroupPostLandedProps } from './use-bot-group-post-landing'

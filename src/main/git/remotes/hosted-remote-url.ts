@@ -1,11 +1,12 @@
 import { normalizeForgeWebHost } from '../../../shared/git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.
 // Keep only the provider parsing and file/commit URL construction needed by source links.
 type HostedRemoteProvider = 'github' | 'gitlab' | 'bitbucket'
 
-type HostedRemote = {
+export type HostedRemote = {
   host: string
   path: string
   provider: HostedRemoteProvider
@@ -40,21 +41,13 @@ function trimGitSuffix(path: string): string {
   return path.replace(/\.git$/i, '')
 }
 
-function decodeRemotePathPart(pathPart: string): string {
-  try {
-    return decodeURIComponent(pathPart)
-  } catch {
-    return pathPart
-  }
-}
-
 function cleanRemotePath(path: string): string | null {
   const normalized = trimGitSuffix(path.replace(/^\/+/, '').replace(/\/+$/, ''))
   const parts = normalized.split('/').filter(Boolean)
   if (parts.length < 2) {
     return null
   }
-  return parts.map(decodeRemotePathPart).join('/')
+  return parts.map(decodeURIComponentOrOriginal).join('/')
 }
 
 export function parseHostedRemote(remoteUrl: string): HostedRemote | null {
@@ -105,14 +98,13 @@ function encodeBitbucketFileLineFragment(path: string, line: number, endLine?: n
 const GITHUB_RENDERED_MARKDOWN = /\.(?:md|markdown|mdown|mkdn|mkd|mdwn|mdx|livemd|ronn)$/i
 
 export function buildHostedRemoteFileUrl(
-  remoteUrl: string,
+  remote: HostedRemote | null,
   relativePath: string,
   branch: string,
   line: number,
   endLine?: number,
   atBranch?: string
 ): string | null {
-  const remote = parseHostedRemote(remoteUrl)
   if (!remote) {
     return null
   }
@@ -138,13 +130,12 @@ export function buildHostedRemoteFileUrl(
   return `${baseUrl}/src/${encodedBranch}${filePathSuffix}${atQuery}${encodeBitbucketFileLineFragment(relativePath, line, rangeEnd)}`
 }
 
-export function buildHostedRemoteCommitUrl(remoteUrl: string, sha: string): string | null {
+export function buildHostedRemoteCommitUrl(
+  remote: HostedRemote | null,
+  sha: string
+): string | null {
   const normalizedSha = sha.trim()
-  if (!normalizedSha) {
-    return null
-  }
-  const remote = parseHostedRemote(remoteUrl)
-  if (!remote) {
+  if (!normalizedSha || !remote) {
     return null
   }
 

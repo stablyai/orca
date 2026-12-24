@@ -1,6 +1,6 @@
 import { AtSign, Users } from 'lucide-react-native'
-import { botFailureMessage } from './bot-failure-message'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { botFailureMessage } from './core/bot-failure-message'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
@@ -8,7 +8,7 @@ import { botGroupRoom, type BotGroup } from '../../../src/shared/bots/bot-group'
 import type { BotGroupTranscriptAction } from '../../../src/shared/bots/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupUpdate } from './bot-group-operations'
-import type { PhoneBot } from './host-bots-operations'
+import type { PhoneBot } from './core/host-bots-operations'
 
 /** Who answers the owner's posts: one member, all of them, or only who's mentioned. */
 export function MobileBotGroupRepliesSheet({

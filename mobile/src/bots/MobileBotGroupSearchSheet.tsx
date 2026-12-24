@@ -10,7 +10,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage } from './core/bot-failure-message'
 import { groupSearch } from './bot-group-operations'
 
 const TYPING_PAUSE_MS = 250

@@ -13,7 +13,8 @@ import {
 } from './bot-group-room-posts'
 import { armGroupScheduledPosts } from './bot-group-scheduled-posts'
 import { createBotGroupThread } from './bot-group-thread-create'
-import { groupPostRequest } from './bot-group-post-request'
+import { assertGroupPostRequest, groupPostRequest } from './bot-group-post-request'
+import { isGroupTurnStopped } from './bot-group-stopped-turn'
 import { requireGroupThreadRoot } from './bot-group-thread-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { updateBotGroup } from './bot-group-membership'
@@ -219,7 +220,8 @@ it('posts a scheduled message once, though Orca stopped before removing it', asy
   const { db, groups, store, append } = setup()
   append(room('release'), 'reply-1')
   const later = { groupId: 'release', author: SCOUT, dueAt: 5_000 }
-  const request = groupPostRequest(groups, 'bot-group-member-release')
+  vi.spyOn(groups, 'captureLiveOperation').mockResolvedValue('reply-1')
+  const request = await groupPostRequest(groups, 'bot-group-member-release')
   db.addBotGroupScheduled({ ...later, id: 'later', text: 'Stand-up notes' }, request)
   armGroupScheduledPosts(groups)
   await vi.advanceTimersByTimeAsync(3_000)
@@ -244,7 +246,8 @@ it('ends a bot’s own posts, those it scheduled too, with a person’s Stop of 
   const { db, groups, store, append } = setup()
   const asked = append(room('release'), 'reply-1')
   const place = { groupId: 'release' }
-  const request = groupPostRequest(groups, 'bot-group-member-release')
+  vi.spyOn(groups, 'captureLiveOperation').mockResolvedValue('reply-1')
+  const request = await groupPostRequest(groups, 'bot-group-member-release')
   const post = (id: string) => postAsGroupBot(groups, place, SCOUT, id, 'Next step', request)
   expect((await post('before')).requestSequence).toBe(asked.sequence)
 
@@ -263,4 +266,48 @@ it('ends a bot’s own posts, those it scheduled too, with a person’s Stop of 
   await vi.advanceTimersByTimeAsync(2_000)
   expect(store.message('later')).toBeNull()
   expect(db.listBotGroupScheduled('release')[0]?.error).toContain('stopped')
+})
+
+it('ends a turn a bot’s post woke in another thread with a Stop of the room it came from', async () => {
+  const { groups, store, append } = setup({
+    bots: {
+      enabled: () => true,
+      list: () => [SCOUT, { id: 'gus', name: 'Gus' }]
+    }
+  })
+  const asked = append(room('release'), 'reply-1')
+  const gus = { botId: 'gus', sessionId: 'bot-group-member-gus' }
+  const scout = room('release').members[0]!
+  const threads = [{ id: 'thread-1', createdAt: 1, members: [gus] }]
+  store.put({ ...room('release'), threads })
+  const live = vi.spyOn(groups, 'captureLiveOperation').mockResolvedValue('reply-1')
+  // Queued behind the running turn: its request is not the one a post now belongs to.
+  store.append({ ...asked, id: 'next', turns: [{ ...asked.turns[0]!, operationId: 'reply-2' }] })
+  const request = await groupPostRequest(groups, scout.sessionId)
+  expect(request).toEqual({ sessions: [scout.sessionId], sequence: asked.sequence })
+
+  const line = store.append({
+    id: 'woke-gus',
+    groupId: 'release',
+    threadId: 'thread-1',
+    author: { kind: 'bot', ...SCOUT },
+    posted: true,
+    requestSequence: request.sequence,
+    requestSessions: request.sessions,
+    text: '@Gus next step',
+    createdAt: 2,
+    turns: [{ ...asked.turns[0]!, ...gus, botName: 'Gus', operationId: 'gus-1' }]
+  })
+  live.mockResolvedValue('gus-1')
+  const onward = await groupPostRequest(groups, gus.sessionId)
+  expect(onward.sessions).toEqual([scout.sessionId, gus.sessionId])
+  expect(isGroupTurnStopped(groups, line, line.turns[0]!)).toBe(false)
+
+  const stopped = { ...scout, stoppedThroughSequence: asked.sequence }
+  store.put({ ...room('release'), threads, members: [stopped] })
+  expect(isGroupTurnStopped(groups, line, line.turns[0]!)).toBe(true)
+  expect(() => assertGroupPostRequest(groups, onward)).toThrow('stopped')
+
+  live.mockResolvedValue(null)
+  await expect(groupPostRequest(groups, gus.sessionId)).rejects.toThrow('Only a bot answering')
 })

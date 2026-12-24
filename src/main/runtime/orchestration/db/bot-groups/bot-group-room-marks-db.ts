@@ -196,7 +196,7 @@ export function addBotGroupScheduled(
   this: OrchestrationDbConnection,
   post: BotGroupScheduledPost,
   /** The request a bot serves as it schedules this; a Stop of it keeps the post from going out. */
-  request?: { sessionId: string; sequence: number }
+  request?: { sessions: string[]; sequence: number }
 ): void {
   this.db
     .prepare(
@@ -212,7 +212,7 @@ export function addBotGroupScheduled(
       post.author.name,
       post.text,
       post.dueAt,
-      request?.sessionId ?? null,
+      request?.sessions.join(' ') ?? null,
       request?.sequence ?? null
     )
 }
@@ -220,13 +220,13 @@ export function addBotGroupScheduled(
 export function readBotGroupScheduledRequest(
   this: OrchestrationDbConnection,
   id: string
-): { sessionId: string; sequence: number } | null {
+): { sessions: string[]; sequence: number } | null {
   const row = this.db
     .prepare('SELECT request_session, request_sequence FROM bot_group_scheduled WHERE id = ?')
     .get(id)
   return row?.request_session == null || row.request_sequence == null
     ? null
-    : { sessionId: String(row.request_session), sequence: Number(row.request_sequence) }
+    : { sessions: String(row.request_session).split(' '), sequence: Number(row.request_sequence) }
 }
 
 export function failBotGroupScheduled(

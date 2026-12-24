@@ -34,7 +34,9 @@ const KEPT_FIELDS = [
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp'],
-  ['bot_group_messages', 'posted']
+  ['bot_group_messages', 'posted'],
+  ['bot_group_messages', 'requestSequence'],
+  ['bot_group_messages', 'requestSessions']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {

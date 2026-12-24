@@ -61,6 +61,8 @@ export type WorkspacePortPageProbeRequest = {
   host: string
   port: number
   protocol: 'http' | 'https'
+  expectedPid?: number
+  expectedSocketId?: string
 }
 
 export type WorkspacePortPageProbeResult =

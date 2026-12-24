@@ -26,7 +26,7 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupThreadRoot } from './MobileBotGroupThreadRoot'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useThemedStyles } from '../theme/themed-styles'

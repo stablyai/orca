@@ -20,7 +20,7 @@ import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage } from './core/bot-failure-message'
 import { groupSchedule, groupScheduled, groupUnschedule } from './bot-group-operations'
 
 type Step = 'list' | 'write' | 'day' | 'time'

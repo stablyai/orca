@@ -29,7 +29,7 @@ import {
   botGroupRoomKey,
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
-import { hostBotsKey } from './host-bots-read'
+import { hostBotsKey } from './core/host-bots-read'
 
 export function MobileBotGroupChat() {
   const styles = useThemedStyles(groupStylesSheet)

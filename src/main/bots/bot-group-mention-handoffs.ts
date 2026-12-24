@@ -11,6 +11,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { blankMarkdown } from '../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { isGroupRequestChainStopped } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** A finished member turn's reply: whole, as mentions read it, and as saved for room history. */
@@ -57,7 +58,9 @@ export async function handOffGroupMentions(
       mailed.add(requester.id)
     }
     const bots = groups.runtime.bots.list()
-    const named = active(turn.botId, turn.sessionId)
+    const named =
+      active(turn.botId, turn.sessionId) &&
+      !isGroupRequestChainStopped(groups, root, rootSequence)
       ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
           ({ id }) =>
             active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)

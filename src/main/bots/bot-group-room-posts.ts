@@ -91,6 +91,7 @@ export async function postAsGroupBot(
           author: { kind: 'bot', id: actor.id, name: actor.name },
           posted: true,
           requestSequence: request.sequence,
+          requestSessions: request.sessions,
           text,
           createdAt: Date.now(),
           turns

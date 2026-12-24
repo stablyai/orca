@@ -142,6 +142,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     rootSequence: z.number().optional(),
     /** On a bot's own post: the request it was serving, which a Stop ends with whoever it woke. */
     requestSequence: z.number().optional(),
+    /** Beside `requestSequence`: the member sessions the request came through; a Stop of any ends it. */
+    requestSessions: z.array(z.string()).optional(),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })
@@ -162,6 +164,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     fromReports: z.literal(true).optional(),
     /** A bot's own post, sent with `orca bot room post`: a request of its own, in that bot's words. */
     posted: z.literal(true).optional(),
+    /** A member's line for its own bot's request from another of its chats (its Home Chat, a run):
+     *  a request of its own, as `fromItems` is, authored by the bot, never the owner. */
+    fromChat: z.literal(true).optional(),
     /** This mail wake can post its finished reply separately from the wake line. */
     mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
@@ -193,14 +198,16 @@ export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 
 /** Whether a line starts a request of its own: a person's post, an item change made outside the
- *  room, a worker report that landed after a Stop, or a bot's own post. */
+ *  room, a worker report that landed after a Stop, a member's request from its other chats, or a bot's
+ *  own post. */
 export function startsBotGroupRequest(
-  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'posted'>
+  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'fromChat' | 'posted'>
 ): boolean {
   return (
     message.author.kind === 'owner' ||
     message.fromItems === true ||
     message.fromReports === true ||
+    message.fromChat === true ||
     message.posted === true
   )
 }

@@ -4,7 +4,7 @@ import type { BotGroupPostMark } from '../../../src/shared/bots/bot-group-room-m
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { BOTS_GROUP_ROOM_MARKS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage } from './core/bot-failure-message'
 import { groupEditPost, groupMarks, groupNewThread, groupReact } from './bot-group-operations'
 
 /** `editText`: your own words as sent; absent, the post isn't yours to edit. */

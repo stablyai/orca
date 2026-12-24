@@ -16,7 +16,7 @@ import { useMobileCopyFeedback } from '../platform/clipboard/use-mobile-copy-fee
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { feedback, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage } from './core/bot-failure-message'
 import type { MobileBotGroupMarks, MobileBotGroupPostMenu } from './use-mobile-bot-group-marks'
 
 type SheetProps = {

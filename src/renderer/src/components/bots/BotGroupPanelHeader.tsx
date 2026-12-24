@@ -31,7 +31,7 @@ import {
   botGroupUncountedTurns,
   type BotGroupCountedSessions
 } from '../../../../shared/bots/bot-group-status'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { botQuietLine } from './BotPanelHeader'
 

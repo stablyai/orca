@@ -21,6 +21,7 @@ import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
 import { BotGroupPostedRow } from './BotGroupPostedRow'
 import { botGroupPostLandedProps, useBotGroupPostLanding } from './use-bot-group-post-landing'
+import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
@@ -44,6 +45,7 @@ export function BotGroupMessageList({
   findActive,
   scrollRef,
   programmaticScrollMarks,
+  isFollowingEnd,
   readerAtEnd,
   leaveEnd,
   ownerRows,
@@ -54,7 +56,8 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
-  scrollMessageToTop
+  scrollMessageToTop,
+  unaskedOwnerIds
 }: {
   messages: readonly TimelineMessage[]
   roomId: string
@@ -68,6 +71,7 @@ export function BotGroupMessageList({
   findActive: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
   programmaticScrollMarks: ProgrammaticScrollMarks
+  isFollowingEnd: () => boolean
   readerAtEnd: () => boolean
   leaveEnd: () => void
   ownerRows: ReadonlyMap<string, NativeChatMessage>
@@ -79,6 +83,8 @@ export function BotGroupMessageList({
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
+  /** Owner posts whose stored turns and remote asks are both empty. */
+  unaskedOwnerIds: ReadonlySet<string>
 }): React.JSX.Element {
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
   const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
@@ -132,6 +138,10 @@ export function BotGroupMessageList({
         String(item.key) === restoredAnchorKeyRef.current
       ) {
         restoredAnchorKeyRef.current = null
+        return false
+      }
+      // The follow policy pins the end; a correction from the virtualizer's older offset would undo that.
+      if (isFollowingEnd()) {
         return false
       }
       const offset = instance.scrollOffset ?? 0
@@ -317,6 +327,7 @@ export function BotGroupMessageList({
                 {message.remoteAsks?.map((ask) => (
                   <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
                 ))}
+                {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
               </div>
             </div>
           </Fragment>
