@@ -73,7 +73,7 @@ async function streamDirtyStatusEntries(input: {
       ...(input.target.signal ? { signal: input.target.signal } : {}),
       ...(input.target.timeoutMs !== undefined ? { timeoutMs: input.target.timeoutMs } : {}),
       env: input.env,
-      admissionTier: 'interactive',
+      admissionTier: input.target.admissionTier ?? 'interactive',
       onStdout: (chunk) => {
         buffer += chunk
         let nul = buffer.indexOf('\0')

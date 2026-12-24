@@ -246,3 +246,43 @@ export async function seedFromUserIndex(input: {
     return false
   }
 }
+
+export async function seedFromHead(input: {
+  target: CheckpointGitTarget
+  sparseCheckout: boolean
+  lfsStorageConfig: readonly string[]
+  lfsFilters: readonly string[]
+  env: NodeJS.ProcessEnv
+}): Promise<void> {
+  await runCheckpointGit(
+    input.target,
+    [
+      ...CHECKPOINT_INDEX_CONFIG,
+      ...input.lfsStorageConfig,
+      ...disableLfsFilterConfigArgs(input.lfsFilters),
+      ...(input.sparseCheckout
+        ? ['-c', 'index.sparse=true', 'read-tree', '--reset', 'HEAD']
+        : ['read-tree', 'HEAD'])
+    ],
+    { env: input.env }
+  )
+}
+
+export async function writeCheckpointTree(input: {
+  target: CheckpointGitTarget
+  lfsStorageConfig: readonly string[]
+  lfsFilters: readonly string[]
+  env: NodeJS.ProcessEnv
+}): Promise<string> {
+  const args = [
+    ...CHECKPOINT_INDEX_CONFIG,
+    ...input.lfsStorageConfig,
+    ...disableLfsFilterConfigArgs(input.lfsFilters),
+    'write-tree'
+  ]
+  const treeOid = (await runCheckpointGit(input.target, args, { env: input.env })).stdout.trim()
+  if (!treeOid) {
+    throw new Error('git write-tree returned an empty tree oid')
+  }
+  return treeOid
+}

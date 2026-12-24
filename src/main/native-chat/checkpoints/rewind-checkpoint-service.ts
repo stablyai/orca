@@ -23,6 +23,7 @@ import {
   saveRewindCheckpointRow
 } from './rewind-checkpoint-capture-transaction'
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
+import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
@@ -37,6 +38,7 @@ export class RewindCheckpointService {
   private readonly workspaceLocks = new WorkspaceLockMap()
   private readonly timeouts = new CheckpointTimeoutTracker()
   private readonly cleaner: RewindCheckpointCleaner
+  private readonly indexWarmer: RewindCheckpointIndexWarmer
 
   constructor(
     private readonly storage: RewindCheckpointStorage,
@@ -44,6 +46,7 @@ export class RewindCheckpointService {
     private readonly now: () => number = () => Date.now()
   ) {
     this.cleaner = new RewindCheckpointCleaner(storage, this.workspaceLocks, logger, now)
+    this.indexWarmer = new RewindCheckpointIndexWarmer(this.timeouts, logger)
   }
 
   private saveRow(row: RewindCheckpointRow, signal?: AbortSignal): Promise<boolean> {
@@ -97,6 +100,7 @@ export class RewindCheckpointService {
         workspaceLocks: this.workspaceLocks,
         logger: this.logger,
         timeouts: this.timeouts,
+        indexWarmer: this.indexWarmer,
         sessionId,
         cwd,
         wslDistro,
@@ -292,7 +296,10 @@ export class RewindCheckpointService {
   pruneAfterRewind = (sessionId: string, removedItemIds: readonly string[]) =>
     this.cleaner.pruneAfterRewind(sessionId, removedItemIds)
 
-  deleteSessionCheckpoints = (sessionId: string) => this.cleaner.deleteSessionCheckpoints(sessionId)
+  deleteSessionCheckpoints = (sessionId: string) => {
+    this.indexWarmer.stopSession(sessionId)
+    return this.cleaner.deleteSessionCheckpoints(sessionId)
+  }
 
   drainDeletingCheckpoints = () => this.cleaner.drainDeletingCheckpoints()
 }
