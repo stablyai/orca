@@ -1,7 +1,8 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment, MAX_DOC_COMMENT_LINES } from './hover-doc-comment'
+import { countOpenParens } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
-import { resolveGrammarForFile } from './language-grammar-registry'
+import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
   resolveSymbolDefinitions,
   type DefinitionSearchHost,
@@ -24,6 +25,13 @@ export type SymbolHoverPreview = {
 
 const MAX_SIGNATURE_LINES = 6
 const MAX_SIGNATURE_CHARS = 600
+// Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
+const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
+  'python',
+  'ruby',
+  'bash',
+  'php'
+])
 const MAX_LINE_WINDOW_BEFORE = MAX_DOC_COMMENT_LINES + 6
 
 /** Slices only the small window of lines around `line` (1-based) without splitting the entire file. */
@@ -65,7 +73,7 @@ function extractLineWindow(
 export function extractDeclarationSnippet(
   sourceText: string,
   line: number,
-  hashComments = true
+  family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
   const windowData = extractLineWindow(sourceText, line)
   if (!windowData) {
@@ -75,8 +83,6 @@ export function extractDeclarationSnippet(
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
-  let openParens = 0
-  let seenParen = false
   let totalChars = 0
 
   for (let i = startIdx; i < Math.min(lines.length, startIdx + MAX_SIGNATURE_LINES); i += 1) {
@@ -92,22 +98,13 @@ export function extractDeclarationSnippet(
     sigLines.push(bounded)
     totalChars += bounded.length
 
-    for (const ch of bounded) {
-      if (ch === '(') {
-        openParens += 1
-        seenParen = true
-      } else if (ch === ')') {
-        openParens = Math.max(0, openParens - 1)
-      }
-    }
-
     const continuesNextLine =
       bounded.endsWith('(') ||
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|')
     const closesHeader =
-      (!seenParen || openParens === 0) &&
+      countOpenParens(sigLines.join('\n'), family) === 0 &&
       (bounded.endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
@@ -127,7 +124,7 @@ export function extractDeclarationSnippet(
     return null
   }
 
-  const docComment = extractPrecedingDocComment(lines, startIdx, hashComments)
+  const docComment = extractPrecedingDocComment(lines, startIdx, HASH_COMMENT_FAMILIES.has(family))
   return { signature: dedentedSig, docComment }
 }
 
@@ -234,10 +231,8 @@ export async function resolveSymbolHoverPreview(
     return null
   }
 
-  // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
   const targetFamily = (resolveGrammarForFile(primary.relativePath) ?? grammar).family
-  const hashComments = ['python', 'ruby', 'bash', 'php'].includes(targetFamily)
-  const snippet = extractDeclarationSnippet(targetText, primary.line, hashComments)
+  const snippet = extractDeclarationSnippet(targetText, primary.line, targetFamily)
   if (!snippet) {
     return null
   }
