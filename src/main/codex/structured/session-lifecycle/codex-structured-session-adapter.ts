@@ -274,7 +274,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 
   rewindSupport: NonNullable<SessionAdapter['rewindSupport']> = (sessionId) =>
-    this.sessions.get(sessionId)?.historyMode === 'legacy'
+    this.teardown.hasLegacyHistory(sessionId)
       ? { supported: false, reason: 'history-not-paginated' }
       : { supported: true }
 
