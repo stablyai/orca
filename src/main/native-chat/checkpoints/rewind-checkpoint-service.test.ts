@@ -15,6 +15,7 @@ import {
   applyRewindCheckpointStorage,
   readRewindCheckpointStorage
 } from './rewind-checkpoint-sqlite'
+import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
 import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
 import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
