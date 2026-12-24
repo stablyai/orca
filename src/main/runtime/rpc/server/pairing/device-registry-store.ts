@@ -3,7 +3,12 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter, mergeDeviceRegistrySave } from './device-registry-disk-merge'
-import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
+import {
+  isPairedMobileDevice,
+  syncDeviceIndex,
+  type DeviceEntry,
+  type TokenDeviceEntry
+} from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
 
@@ -25,11 +30,10 @@ export class DeviceRegistryStore {
   }
 
   protected set devices(next: DeviceEntry[]) {
-    if (next === this.deviceList) {
-      return
+    if (next !== this.deviceList) {
+      this.devicesById = syncDeviceIndex(this.devicesById, this.deviceList, next)
+      this.deviceList = next
     }
-    this.deviceList = next
-    this.devicesById = new Map(next.toReversed().map((device) => [device.deviceId, device]))
   }
   /** Plaintext tokens kept only in memory for pending offers and delegated syncs minted this session. */
   protected readonly sessionTokens = new Map<string, string>()

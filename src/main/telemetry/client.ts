@@ -15,12 +15,7 @@ import {
 import * as protectedMilestones from './protected-milestones'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
-import {
-  isConsentEnvOverridden,
-  resolveConsent,
-  recordSharingAtLaunch,
-  telemetryWithOptIn
-} from './consent'
+import { resolveConsent, recordSharingAtLaunch } from './consent'
 import * as postHogStart from './posthog-client-start'
 import {
   buildCommonProps,
@@ -29,7 +24,7 @@ import {
   loadPostHogSdk,
   observeTeamPolicyConsentSync
 } from './posthog-transport'
-import { captureOptOutThenOptOutSdk } from './opt-out-capture'
+import { resetConsentTransitions, runConsentTransition } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as mobileOutcomeRollup from './mobile-outcome-rollup'
 import {
@@ -44,6 +39,7 @@ import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 import { createListenerSet } from '../../shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
+export { hasUnpersistedOptOut } from './opt-out-capture'
 
 // Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
 // NOTE: config/scripts/desktop-build/telemetry-contracts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
@@ -85,6 +81,8 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   resetBurstCapsForSession()
   resetEventSamplingForSession()
   shuttingDown = false
+  optOutPending = false
+  resetConsentTransitions()
   // Reset banner/app-open gating each launch, not once per install.
   appOpenedTrackedThisSession = false
   trackedDashboardActiveDays.clear()
@@ -278,38 +276,23 @@ function enqueueCapture(name: events.EventName, props: Readonly<Record<string, u
   }
 }
 
+const consentHooks = {
+  setPending: (pending: boolean) => void (optOutPending = pending),
+  startClient: startPostHogClient,
+  getClient: () => posthog,
+  getCommon: () => (shuttingDown ? null : commonProps)
+}
+
 export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   if (!storeRef) {
     return
   }
-  optOutPending ||= !optedIn
-  try {
-    // Start before consent changes: opt-out must flush held events and enqueue its own event first.
-    await startPostHogClient()
-    // Deep-merge opt-in without clobbering installation identity or cohort.
-    storeRef.updateSettings(
-      { telemetry: telemetryWithOptIn(storeRef.getSettings(), optedIn) },
-      { notifyListeners: true }
-    )
-    await mobileOutcomeRollup.persistOptOut(storeRef, optedIn)
-  } finally {
-    if (!optedIn) {
-      optOutPending = false
-    }
-  }
-
-  const client = posthog
-  if (optedIn) {
-    if (client && !isConsentEnvOverridden()) {
-      await client.optIn()
-    }
+  await runConsentTransition(storeRef, via, optedIn, consentHooks, () => {
     // Settings opt-in also starts an observable session that needs an adoption denominator.
     trackAppOpenedOnce()
     track('telemetry_opted_in', { via })
     telemetryAdmissionListeners.notify()
-  } else if (client && !isConsentEnvOverridden()) {
-    await captureOptOutThenOptOutSdk(client, shuttingDown ? null : commonProps, via)
-  }
+  })
 }
 
 // Banner dismissal persists silent opt-in: emit app_opened but no consent-change event. Keep distinct surfaces named explicitly.
@@ -317,17 +300,11 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   if (!storeRef) {
     return
   }
-  const settings = storeRef.getSettings()
-  storeRef.updateSettings(
-    { telemetry: telemetryWithOptIn(settings, true) },
-    { notifyListeners: true }
-  )
-  if (posthog && !isConsentEnvOverridden()) {
-    await posthog.optIn()
-  }
-  // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
-  trackAppOpenedOnce()
-  telemetryAdmissionListeners.notify()
+  await runConsentTransition(storeRef, null, true, consentHooks, () => {
+    // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
+    trackAppOpenedOnce()
+    telemetryAdmissionListeners.notify()
+  })
 }
 
 export function trackAppOpenedOnce(): void {

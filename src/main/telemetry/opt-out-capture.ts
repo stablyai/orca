@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
 import type { CommonProps } from '../../shared/telemetry/telemetry-event-classification'
 import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { Store } from '../persistence/loading-store/store'
 import { consumeBurstToken } from './burst-cap'
+import { isConsentEnvOverridden, resolveConsent, telemetryWithOptIn } from './consent'
+import { persistOptOut } from './mobile-outcome-rollup'
 import { waitForCaptureEnqueue } from './posthog-transport'
 import { validate } from './validator'
 
@@ -46,5 +49,81 @@ export async function captureOptOutThenOptOutSdk(
     console.warn('[telemetry] telemetry_opted_out capture failed before SDK opt-out:', err)
   } finally {
     await client.optOut()
+  }
+}
+
+let consentGeneration = 0
+let optOutPersistFailed = false
+
+export const hasUnpersistedOptOut = (): boolean => optOutPersistFailed
+export const resetConsentTransitions = (): number => (
+  (optOutPersistFailed = false),
+  ++consentGeneration
+)
+
+type ConsentHooks = {
+  setPending: (pending: boolean) => void
+  startClient: () => Promise<PostHog | null>
+  getClient: () => PostHog | null
+  getCommon: () => CommonProps | null
+}
+
+/** Sequences overlapping consent changes so stale awaits never invert SDK state or hide failed opt-out writes. */
+export async function runConsentTransition(
+  store: Store,
+  via: OptInVia | null,
+  optedIn: boolean,
+  hooks: ConsentHooks,
+  onOptedIn: () => void
+): Promise<void> {
+  const generation = resetConsentTransitions()
+  const alreadyOptedOut = !optedIn && store.getSettings().telemetry?.optedIn === false
+  hooks.setPending(!optedIn)
+  let persistError: unknown = null
+  try {
+    if (via !== null) {
+      await hooks.startClient()
+      if (generation !== consentGeneration) {
+        return
+      }
+    }
+    store.updateSettings(
+      { telemetry: telemetryWithOptIn(store.getSettings(), optedIn) },
+      { notifyListeners: true }
+    )
+    try {
+      await persistOptOut(store, optedIn)
+    } catch (err) {
+      persistError = err
+    }
+  } finally {
+    if (generation === consentGeneration && !optedIn) {
+      hooks.setPending(false)
+    }
+  }
+  const liveClient = () => (isConsentEnvOverridden() ? null : hooks.getClient())
+  if (generation === consentGeneration) {
+    const client = liveClient()
+    if (client) {
+      await (optedIn
+        ? client.optIn()
+        : alreadyOptedOut && client.optedOut
+          ? client.optOut()
+          : captureOptOutThenOptOutSdk(client, hooks.getCommon(), via ?? 'settings'))
+    }
+  }
+  if (generation !== consentGeneration) {
+    const live = liveClient()
+    const enabled = resolveConsent(store.getSettings()).effective === 'enabled'
+    if (live && enabled !== !live.optedOut) {
+      await (enabled ? live.optIn() : live.optOut())
+    }
+    return
+  }
+  if (optedIn) {
+    onOptedIn()
+  } else if (persistError !== null) {
+    optOutPersistFailed = true
+    throw persistError
   }
 }

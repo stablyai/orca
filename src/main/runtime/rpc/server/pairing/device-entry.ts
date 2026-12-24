@@ -266,3 +266,49 @@ export function withPushRegistration(
       }
     : rest
 }
+
+/** Updates `byId` in place for single-row changes; returns a fresh map only on load or bulk replace. */
+export function syncDeviceIndex(
+  byId: Map<string, DeviceEntry>,
+  prev: readonly DeviceEntry[],
+  next: readonly DeviceEntry[]
+): Map<string, DeviceEntry> {
+  const delta = next.length - prev.length
+  const sameTail = (ai: number, bi: number, n: number): boolean => {
+    for (let k = 0; k < n; k++) {
+      if (prev[ai + k] !== next[bi + k]) {
+        return false
+      }
+    }
+    return true
+  }
+  let i = 0
+  for (const min = Math.min(prev.length, next.length); i < min && prev[i] === next[i]; i++) {
+    // Advance past unchanged leading rows.
+  }
+  if (delta === 0) {
+    if (i === prev.length) {
+      return byId
+    }
+    if (prev[i].deviceId === next[i].deviceId && sameTail(i + 1, i + 1, prev.length - i - 1)) {
+      if (byId.get(prev[i].deviceId) === prev[i]) {
+        byId.set(next[i].deviceId, next[i])
+      }
+      return byId
+    }
+  } else if (byId.size === prev.length && Math.abs(delta) === 1) {
+    if (delta === 1 && !byId.has(next[i].deviceId) && sameTail(i, i + 1, prev.length - i)) {
+      byId.set(next[i].deviceId, next[i])
+      return byId
+    }
+    if (delta === -1 && sameTail(i + 1, i, next.length - i)) {
+      byId.delete(prev[i].deviceId)
+      return byId
+    }
+  }
+  const fresh = new Map<string, DeviceEntry>()
+  for (let k = next.length - 1; k >= 0; k--) {
+    fresh.set(next[k].deviceId, next[k])
+  }
+  return fresh
+}

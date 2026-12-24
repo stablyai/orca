@@ -6,6 +6,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { formatLocalDay, shiftDay } from '../usage/reporting/range-query/usage-calendar-range'
 import { getActiveTeamCapabilities } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { getActiveManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import { isValidUtcDay } from './mobile-outcome-observation-keys'
 
 // Retain pending-banner vs explicit-disabled reasons for UI; shared types cross IPC while this re-export preserves main callers.
 export type ConsentState = TelemetryConsentState
@@ -104,54 +105,23 @@ export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): Con
   return { effective: 'pending_banner' }
 }
 
-const UTC_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-function validMobileOutcomesCursor(saved: unknown): string | undefined {
-  if (!isPlainRecord(saved)) {
-    return undefined
-  }
-  const day = saved.lastEmittedDay
-  if (typeof day !== 'string' || !UTC_DAY_RE.test(day)) {
-    return undefined
-  }
-  const parsed = Date.parse(`${day}T00:00:00.000Z`)
-  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === day
-    ? day
-    : undefined
-}
-
-function hasPendingMobileOutcomes(telemetry: GlobalSettings['telemetry'] | undefined): boolean {
-  const saved: unknown = telemetry?.mobileOutcomes
-  if (saved === undefined) {
-    return false
-  }
-  if (!isPlainRecord(saved)) {
-    return true
-  }
-  const cursor = validMobileOutcomesCursor(saved)
-  if (cursor === undefined) {
-    return true
-  }
-  return (
-    saved.usageDay !== undefined || saved.counts !== undefined || Object.keys(saved).length !== 1
-  )
-}
-
 function clearPendingMobileOutcomes(
   telemetry: NonNullable<GlobalSettings['telemetry']>
-): NonNullable<GlobalSettings['telemetry']> {
-  if (!hasPendingMobileOutcomes(telemetry)) {
-    return telemetry
+): NonNullable<GlobalSettings['telemetry']> | null {
+  const saved: unknown = telemetry.mobileOutcomes
+  if (saved === undefined) {
+    return null
   }
-  const lastEmittedDay = validMobileOutcomesCursor(telemetry.mobileOutcomes)
-  return {
-    ...telemetry,
-    mobileOutcomes: lastEmittedDay !== undefined ? { lastEmittedDay } : undefined
+  const rec =
+    saved !== null && typeof saved === 'object' && !Array.isArray(saved)
+      ? Object.entries(saved)
+      : null
+  const cursor = rec?.find(([k]) => k === 'lastEmittedDay')?.[1]
+  const lastEmittedDay = isValidUtcDay(cursor) ? cursor : undefined
+  if (lastEmittedDay !== undefined && rec?.length === 1) {
+    return null
   }
+  return { ...telemetry, mobileOutcomes: lastEmittedDay ? { lastEmittedDay } : undefined }
 }
 
 /** Opt-in update that keeps install identity and stamps the day sharing turns on from off or pending. */
@@ -170,7 +140,7 @@ export function telemetryWithOptIn(
     ...(turnsOn ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: envOverridden } : {}),
     ...(optedIn ? {} : { sharingWasOff: true })
   }
-  return !optedIn || envOverridden ? clearPendingMobileOutcomes(next) : next
+  return !optedIn || envOverridden ? (clearPendingMobileOutcomes(next) ?? next) : next
 }
 
 /** Env overrides can turn sharing off and on between launches, so each launch records the change. */
@@ -183,18 +153,14 @@ export function telemetryAtLaunch(
     return null
   }
   const on = resolveConsent(settings).effective === 'enabled'
-  const needsPendingClear = !on && hasPendingMobileOutcomes(telemetry)
+  const cleared = on ? null : clearPendingMobileOutcomes({ ...telemetry, sharingWasOff: true })
   // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
-  if (
-    telemetry.sharingWasOff !== undefined &&
-    on === !telemetry.sharingWasOff &&
-    !needsPendingClear
-  ) {
+  if (telemetry.sharingWasOff !== undefined && on === !telemetry.sharingWasOff && !cleared) {
     return null
   }
   return on
     ? { ...telemetry, sharingWasOff: false, sharingResumedDay: formatLocalDay(now) }
-    : clearPendingMobileOutcomes({ ...telemetry, sharingWasOff: true })
+    : (cleared ?? { ...telemetry, sharingWasOff: true })
 }
 
 export function recordSharingAtLaunch(store: Store): void {

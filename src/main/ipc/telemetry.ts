@@ -6,6 +6,7 @@ import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browse
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 import { hasTrackedAgentDashboardActiveToday } from '../telemetry/agent-dashboard-active-days'
 import { persistBannerAcknowledgeWithoutEmitting, setOptIn, track } from '../telemetry/client'
+import { hasUnpersistedOptOut } from '../telemetry/opt-out-capture'
 import { getCohortAtEmit } from '../telemetry/cohort-classifier'
 import { getOnboardingCohortAtEmit } from '../telemetry/onboarding-cohort-classifier'
 import { resolveConsent, type ConsentState } from '../telemetry/consent'
@@ -140,8 +141,12 @@ export function registerTelemetryHandlers(store: Store): void {
     if (!storeRef) {
       return
     }
-    // Why no-op: a repeat opt-out must not re-emit telemetry_opted_out or rewrite settings.
-    if (!optedIn && storeRef.getSettings().telemetry?.optedIn === false) {
+    // Why no-op: a repeat opt-out must not re-emit telemetry_opted_out or rewrite settings unless prior persistence failed.
+    if (
+      !optedIn &&
+      storeRef.getSettings().telemetry?.optedIn === false &&
+      !hasUnpersistedOptOut()
+    ) {
       return
     }
     // Why opt-in only: a rate limit must never silently keep telemetry on after the user turns it off (#45214).

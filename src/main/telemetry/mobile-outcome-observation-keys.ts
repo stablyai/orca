@@ -1,6 +1,5 @@
 import {
   MOBILE_OUTCOME_COUNTER_KEYS,
-  MOBILE_OUTCOME_FAILURE_REASONS,
   type MobileOutcomeCounterKey
 } from '../../shared/rpc-contract/client-ui/client-events-params'
 
@@ -15,19 +14,16 @@ const COUNTER_KEY_MAP: ReadonlyMap<string, MobileOutcomeCounterKey> = new Map(
 )
 
 /** Stable 8/256 (3.125%) cohort derived from the first byte of installId (hex 00-07). */
-export function isInstallIdInMobileOutcomeSample(installId: string | null | undefined): boolean {
-  return typeof installId === 'string' && SAMPLE_PREFIX_RE.test(installId.slice(0, 2).toLowerCase())
-}
+export const isInstallIdInMobileOutcomeSample = (installId: string | null | undefined): boolean =>
+  typeof installId === 'string' && SAMPLE_PREFIX_RE.test(installId.slice(0, 2).toLowerCase())
 
-export function utcDayString(now: number): string {
-  return new Date(now).toISOString().slice(0, 10)
-}
+export const utcDayString = (now: number): string => new Date(now).toISOString().slice(0, 10)
 
 export function isValidUtcDay(value: unknown): value is string {
-  if (typeof value !== 'string' || !UTC_DAY_RE.test(value)) {
-    return false
-  }
-  const parsed = Date.parse(`${value}T00:00:00.000Z`)
+  const parsed =
+    typeof value === 'string' && UTC_DAY_RE.test(value)
+      ? Date.parse(`${value}T00:00:00.000Z`)
+      : Number.NaN
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value
 }
 
@@ -36,31 +32,15 @@ export function mobileOutcomeCounterKey(observation: unknown): MobileOutcomeCoun
     return null
   }
   const entries = Object.entries(observation)
-  let feature: unknown
-  let result: unknown
-  let reason: unknown
-  for (const [key, value] of entries) {
-    if (key === 'feature') {
-      feature = value
-    } else if (key === 'result') {
-      result = value
-    } else if (key === 'reason') {
-      reason = value
-    } else {
-      return null
-    }
-  }
-  if (typeof feature !== 'string' || !Object.hasOwn(MOBILE_OUTCOME_FAILURE_REASONS, feature)) {
+  const rec = Object.fromEntries(entries)
+  if (typeof rec.feature !== 'string') {
     return null
   }
-  if (result === 'success') {
-    return entries.length === 2 ? (COUNTER_KEY_MAP.get(`${feature}_success`) ?? null) : null
+  if (rec.result === 'success' && entries.length === 2) {
+    return COUNTER_KEY_MAP.get(`${rec.feature}_success`) ?? null
   }
-  if (result === 'failure') {
-    if (entries.length !== 3 || typeof reason !== 'string') {
-      return null
-    }
-    return COUNTER_KEY_MAP.get(`${feature}_failure_${reason}`) ?? null
+  if (rec.result === 'failure' && entries.length === 3 && typeof rec.reason === 'string') {
+    return COUNTER_KEY_MAP.get(`${rec.feature}_failure_${rec.reason}`) ?? null
   }
   return null
 }
