@@ -131,6 +131,7 @@ const ProjectConfigIpcArgs = lazyZodSchema(() =>
     secretConnectors: ProjectSecretConnectorsIpcArgs.optional(),
     agentDefaults: z
       .object({
+        newTabAgent: z.string().optional(),
         agent: z.string().optional(),
         model: z.string().optional(),
         effort: z.string().optional(),
@@ -163,6 +164,7 @@ export const ProjectUpdateIpcArgs = lazyZodSchema(() =>
       badgeColor: z.string().min(1).optional(),
       shortCode: z.string().optional(),
       members: z.array(ProjectMemberIpcArgs).max(128).optional(),
+      newTabAgent: z.string().min(1).nullable().optional(),
       config: ProjectConfigIpcArgs.optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreferenceIpcArgs.optional()
     })

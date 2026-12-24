@@ -35,13 +35,13 @@ import {
   SOURCE_CONTROL_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
-  getSourceControlActionLabel,
   SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
 } from '../../source-control/source-control-action-recipe-options'
 import {
   ACTION_MODE_INHERIT,
   ACTION_MODE_OVERRIDE,
   DEFAULT_AGENT_VALUE,
+  getRepositoryActionLabel,
   actionScopeLabel,
   agentArgsStateLabel,
   commandTemplateStateLabel,
@@ -193,7 +193,7 @@ const SelectedRepositoryActionRows = memo(
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-0.5">
                   <p className="text-xs font-medium text-foreground">
-                    {getSourceControlActionLabel(actionId, t)}
+                    {getRepositoryActionLabel(actionId, t)}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {getActionDescriptions()[actionId]}
@@ -217,7 +217,7 @@ const SelectedRepositoryActionRows = memo(
                   }}
                 >
                   <SelectTrigger
-                    aria-label={getSourceControlActionLabel(actionId, t)}
+                    aria-label={getRepositoryActionLabel(actionId, t)}
                     size="sm"
                     className="h-auto! min-h-8 max-w-full text-left whitespace-normal w-full shrink-0 sm:w-fit sm:min-w-[150px] sm:max-w-[45%]"
                   >

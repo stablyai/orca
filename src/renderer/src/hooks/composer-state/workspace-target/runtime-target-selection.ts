@@ -30,7 +30,6 @@ import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/executi
 export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSelectionInput) {
   const {
     actionableHostIds,
-    activeRepoId,
     defaultWorktreeHostId,
     eligibleRepos,
     hostOptions,
@@ -46,8 +45,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
     selectedProjectHostSetupOverrideHostId,
     settings,
     sshConnectionStates,
-    workspaceHostScope,
-    worktreesByRepo
+    workspaceHostScope
   } = input
 
   const isProjectGroupTarget = selectedProjectGroup !== null
@@ -171,28 +169,19 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
       selectedRepo,
       () =>
         getLocalRepoProjectExecutionRuntimeContext(
-          {
-            activeRepoId,
-            activeWorktreeId: null,
-            projects,
-            repos,
-            settings,
-            worktreesByRepo
-          },
+          { projects, repos, settings },
           selectedRepo.id,
           CLIENT_PLATFORM
         )
     )
   }, [
-    activeRepoId,
     projects,
     repos,
     runtimeStatusByEnvironmentId,
     selectedRepo,
     settings,
     sshConnectionStates,
-    sshStateByEnvironment,
-    worktreesByRepo
+    sshStateByEnvironment
   ])
 
   // SSH deploys the shim as orca; Linux’s local orca-ide rename must not affect remote commands.

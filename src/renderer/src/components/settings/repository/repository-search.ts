@@ -156,6 +156,10 @@ function getRepositorySearchParts(
       }
   const { removeProject, sidebarVisibility } = getRepositoryPresenceSearchEntries(repo, t)
   return {
+    newTabAgent: {
+      title: t('settings.project.hub.newTabAgent', 'New tab agent'),
+      keywords: [t('settings.project.hub.followGlobal', 'Follow global'), repo.displayName]
+    },
     agentTrust: getRepositoryAgentTrustSearchEntry(),
     browserProfile: getRepositoryBrowserProfileSearchEntry(t),
     jira,
@@ -189,6 +193,7 @@ export function getRepositoryPaneSearchEntries(
       }
     }
   }
+  entries.push(parts.newTabAgent)
   add('worktrees', getRepositoryFormatterSearchEntry(t))
   add('agents', parts.agentTrust, parts.browserProfile)
   add('general', parts.jira, parts.displayName, parts.icon)
@@ -234,6 +239,7 @@ export function getRepositoryPaneSearchMetadata(
   }
   return {
     identity,
+    newTabAgent: parts.newTabAgent,
     removeProject: parts.removeProject,
     sidebarVisibility: parts.sidebarVisibility,
     projectRuntime: parts.projectRuntime ? [parts.projectRuntime] : [],

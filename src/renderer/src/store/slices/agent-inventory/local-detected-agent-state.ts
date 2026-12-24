@@ -1,3 +1,4 @@
+import type { LocalAgentInventoryScope } from '@/runtime/hosts/preflight/local-preflight-context'
 import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -46,7 +47,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
   const actions = {
     ...createEmptyLocalDetectedAgentState(),
 
-    readLocalAgentInventory: (id?: string | null) =>
+    readLocalAgentInventory: (id?: LocalAgentInventoryScope) =>
       readLocalAgentInventoryOutcome(
         get(),
         id,
@@ -62,12 +63,12 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       return refreshLocalAgentInventory(set, get, lifecycle, undefined, false, {}, true)
     },
     ensureAllDetectedAgents: (
-      worktreeId?: string | null,
+      scope?: LocalAgentInventoryScope,
       nativeHost = false
-    ): Promise<TuiAgent[]> => actions.ensureDetectedAgents(worktreeId, nativeHost, true),
-    readLocalAgentInventoryRefusal: (worktreeId?: string | null) => {
+    ): Promise<TuiAgent[]> => actions.ensureDetectedAgents(scope, nativeHost, true),
+    readLocalAgentInventoryRefusal: (scope?: LocalAgentInventoryScope) => {
       const key = localAgentInventoryContextKey(
-        getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
+        getLocalAgentPreflightContext(get(), undefined, undefined, scope)
       )
       if (!lifecycle.refusedContextKeys.has(key)) {
         return null
@@ -75,15 +76,18 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       return lifecycle.stoppedContextKeys.has(key) ? 'stopped' : 'unverifiable'
     },
     ensureDetectedAgents: (
-      worktreeId?: string | null,
+      scope?: LocalAgentInventoryScope,
       nativeHost = false,
       includeDisabled = false
     ): Promise<TuiAgent[]> => {
       const isolatedInventory =
-        includeDisabled || nativeHost || worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+        includeDisabled ||
+        nativeHost ||
+        (scope != null && typeof scope === 'object') ||
+        scope === FLOATING_TERMINAL_WORKTREE_ID
       const context = nativeHost
         ? undefined
-        : getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
+        : getLocalAgentPreflightContext(get(), undefined, undefined, scope)
       const contextKey = localAgentInventoryContextKey(context, includeDisabled)
       const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)
       const existing = get().localDetectedAgentIdsByContext[contextKey]
@@ -214,15 +218,14 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     },
 
     refreshAllDetectedAgents: (
-      worktreeId?: string | null,
+      scope?: LocalAgentInventoryScope,
       options?: LocalAgentRefreshOptions
-    ): Promise<TuiAgent[]> =>
-      refreshLocalAgentInventory(set, get, lifecycle, worktreeId, true, options),
-    refreshDetectedAgents: (worktreeId?: string | null, options?: LocalAgentRefreshOptions) =>
-      refreshLocalAgentInventory(set, get, lifecycle, worktreeId, false, options),
+    ): Promise<TuiAgent[]> => refreshLocalAgentInventory(set, get, lifecycle, scope, true, options),
+    refreshDetectedAgents: (scope?: LocalAgentInventoryScope, options?: LocalAgentRefreshOptions) =>
+      refreshLocalAgentInventory(set, get, lifecycle, scope, false, options),
 
-    refreshDetectedAgentsIfStale: (worktreeId?: string | null, includeDisabled = false) =>
-      refreshStaleLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled),
+    refreshDetectedAgentsIfStale: (scope?: LocalAgentInventoryScope, includeDisabled = false) =>
+      refreshStaleLocalAgentInventory(set, get, lifecycle, scope, includeDisabled),
 
     clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => {
       const eviction = contextEviction.getLocalAgentContextEviction({

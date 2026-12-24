@@ -45,16 +45,31 @@ export function resolveAgentArgsPlaceholderAgent(
   return defaultTuiAgent && defaultTuiAgent !== 'blank' ? defaultTuiAgent : null
 }
 
+export function getRepositoryActionLabel(actionId: SourceControlActionId, t: Translate): string {
+  switch (actionId) {
+    case 'commitMessage':
+      return t('auto.components.right.sidebar.SourceControl.b94112eb9e', 'Commit message')
+    case 'branchName':
+      return t('gitGraph.branchName', 'Branch name')
+    case 'pullRequest':
+      return t('settings.projectAction.pullRequest', 'Pull request details')
+    case 'fixCommitFailure':
+      return t('settings.projectAction.fixCommitFailure', 'Commit failure fixes')
+    case 'fixPushFailure':
+      return t('settings.projectAction.fixPushFailure', 'Push failure fixes')
+    case 'fixChecks':
+      return t('settings.projectAction.fixChecks', 'Broken checks fixes')
+    case 'resolveConflicts':
+      return t('settings.projectAction.resolveConflicts', 'Conflict resolution')
+    case 'resolveComments':
+      return t('settings.projectAction.resolveComments', 'Review comment resolution')
+  }
+}
+
 export function actionScopeLabel(hasOverride: boolean, t: Translate = translate): string {
   return hasOverride
-    ? t(
-        'auto.components.settings.RepositorySourceControlAiLabels.customizedForRepo',
-        'Customized for this repository'
-      )
-    : t(
-        'auto.components.settings.RepositorySourceControlAiLabels.usingGlobalSettings',
-        'Using global settings'
-      )
+    ? t('settings.projectAction.repoScope', 'Customized for this repository')
+    : t('settings.projectAction.globalScope', 'Using global settings')
 }
 
 export function commandTemplateStateLabel(
@@ -66,20 +81,11 @@ export function commandTemplateStateLabel(
   t: Translate = translate
 ): string {
   if (args.hasOverride) {
-    return t(
-      'auto.components.settings.RepositorySourceControlAiLabels.repoCustomPrompt',
-      'Repository custom prompt'
-    )
+    return t('settings.projectAction.repoPrompt', 'Repository custom prompt')
   }
   return args.inheritedTemplate === DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES[args.actionId]
-    ? t(
-        'auto.components.settings.RepositorySourceControlAiLabels.orcaDefaultPrompt',
-        'Orca default prompt'
-      )
-    : t(
-        'auto.components.settings.RepositorySourceControlAiLabels.globalCustomPrompt',
-        'Global custom prompt'
-      )
+    ? t('settings.projectAction.defaultPrompt', 'Orca default prompt')
+    : t('settings.projectAction.globalPrompt', 'Global custom prompt')
 }
 
 export function agentArgsStateLabel(
@@ -102,17 +108,11 @@ export function agentArgsStateLabel(
     )?.trim() &&
     !hasChoices
   ) {
-    return t('auto.components.settings.RepositorySourceControlAiLabels.noArgs', 'No args')
+    return t('settings.projectAction.noArgs', 'No args')
   }
   const ownChoices = args.override?.launchPreferences
   const ownsChoices = Boolean(readActionModelSelection(ownChoices))
   return args.override?.agentArgs !== undefined || ownsChoices
-    ? t(
-        'auto.components.settings.RepositorySourceControlAiLabels.repoCustomArgs',
-        'Repository custom args'
-      )
-    : t(
-        'auto.components.settings.RepositorySourceControlAiLabels.globalCustomArgs',
-        'Global custom args'
-      )
+    ? t('settings.projectAction.repoArgs', 'Repository custom args')
+    : t('settings.projectAction.globalArgs', 'Global custom args')
 }

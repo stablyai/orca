@@ -104,6 +104,16 @@ export function applyProjectRecordUpdates(
     }
     touchedPortableConfig = true
   }
+  if (updates.newTabAgent !== undefined) {
+    const agentDefaults = { ...project.config?.agentDefaults }
+    if (updates.newTabAgent === null) {
+      delete agentDefaults.newTabAgent
+    } else {
+      agentDefaults.newTabAgent = updates.newTabAgent
+    }
+    project.config = { ...project.config, agentDefaults }
+    touchedPortableConfig = true
+  }
   if ('localWindowsRuntimePreference' in updates) {
     for (const repoId of project.sourceRepoIds) {
       bumpLocalWorktreeScanGeneration(repoId)

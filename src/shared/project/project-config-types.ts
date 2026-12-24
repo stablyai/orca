@@ -47,6 +47,7 @@ export type ProjectMcpServerOverride = {
 export type ProjectMcpServerEntry = boolean | ProjectMcpServerOverride
 
 export type ProjectAgentDefaults = {
+  newTabAgent?: string
   agent?: string
   model?: string
   effort?: string

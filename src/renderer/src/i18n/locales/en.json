@@ -3401,7 +3401,9 @@
         "worktreesDesc": "Shared paths, sparse checkout presets, and formatter",
         "hostsDesc": "Host setups and local runtime preferences",
         "agentsDesc": "Folder trust policy and shared browser profile",
-        "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings"
+        "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings",
+        "newTabAgent": "New tab agent",
+        "followGlobal": "Follow global"
       },
       "general": {
         "identityDesc": "Name, icon, and project-wide defaults."
@@ -3553,6 +3555,23 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "projectAction": {
+      "pullRequest": "Pull request details",
+      "fixCommitFailure": "Commit failure fixes",
+      "fixPushFailure": "Push failure fixes",
+      "fixChecks": "Broken checks fixes",
+      "resolveConflicts": "Conflict resolution",
+      "resolveComments": "Review comment resolution",
+      "repoScope": "Customized for this repository",
+      "globalScope": "Using global settings",
+      "repoPrompt": "Repository custom prompt",
+      "defaultPrompt": "Orca default prompt",
+      "globalPrompt": "Global custom prompt",
+      "noArgs": "No args",
+      "repoArgs": "Repository custom args",
+      "globalArgs": "Global custom args",
+      "issueCommandSaveError": "Failed to save GitHub issue command."
     }
   },
   "menu": {
@@ -11829,8 +11848,7 @@
           "yamlDetected": "<yaml>orca.yaml</yaml> detected",
           "yamlNotDetected": "No <yaml>orca.yaml</yaml> detected",
           "yamlNotDetectedDescription": "Add one to share scripts with your team.",
-          "copyTemplate": "Copy template",
-          "saveIssueCommandFailed": "Failed to save GitHub issue command."
+          "copyTemplate": "Copy template"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "Use {{value0}} repo color",
@@ -17025,16 +17043,6 @@
           "terminalUseSeparateLightTheme": "Separate Light Theme",
           "terminalWordSeparator": "Word Separator",
           "windowMaterial": "Window Material"
-        },
-        "RepositorySourceControlAiLabels": {
-          "customizedForRepo": "Customized for this repository",
-          "usingGlobalSettings": "Using global settings",
-          "repoCustomPrompt": "Repository custom prompt",
-          "orcaDefaultPrompt": "Orca default prompt",
-          "globalCustomPrompt": "Global custom prompt",
-          "noArgs": "No args",
-          "repoCustomArgs": "Repository custom args",
-          "globalCustomArgs": "Global custom args"
         }
       },
       "right": {

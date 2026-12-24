@@ -31,6 +31,7 @@ import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesRepositoryIdentitySearch } from './identity/repository-identity-search'
 import { ProjectConfigurationSections } from './project/ProjectConfigurationSections'
+import { ProjectDefaultAgentRow } from './project/ProjectDefaultAgentRow'
 import { ProjectSettingsHub, type ProjectSettingsSubpage } from './project/ProjectSettingsHub'
 import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView'
 import { RepositoryIdentitySearchRows } from './RepositoryIdentitySearchRows'
@@ -166,6 +167,7 @@ export function RepositoryPane({
 
   const {
     identity: identityEntries,
+    newTabAgent,
     sparsePresets: sparsePresetEntries,
     hooks: hooksEntries,
     mcp: mcpEntries,
@@ -197,6 +199,13 @@ export function RepositoryPane({
 
   // Lead with identity, then frequently edited setup commands, before secondary repository controls.
   const visibleSections = [
+    project &&
+    updateProject &&
+    (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, [newTabAgent])) ? (
+      <SettingsGroup key="new-tab-agent">
+        <ProjectDefaultAgentRow repo={repo} project={project} save={updateProject} />
+      </SettingsGroup>
+    ) : null,
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, identityEntries) ? (
       <SettingsGroup
         key="identity"
@@ -326,6 +335,7 @@ export function RepositoryPane({
       return (
         <div ref={setRepositoryPaneRootRef}>
           <ProjectSettingsHub
+            saveAgent={updateProject}
             repo={repo}
             project={project}
             yamlHooks={yamlHooks}

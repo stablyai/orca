@@ -58,7 +58,8 @@ export const PROJECT_RUNTIME_METHODS = [
         (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
       )
       return {
-        project: context.runtime.updateProject(params.projectId, params.updates)
+        project: context.runtime.updateProject(params.projectId, params.updates),
+        ...(params.updates.newTabAgent !== undefined ? { appliedNewTabAgent: true } : {})
       }
     }
   }),

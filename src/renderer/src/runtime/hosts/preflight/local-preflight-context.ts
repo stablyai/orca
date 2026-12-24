@@ -9,7 +9,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { projectMatchesRepo } from '../../../../../shared/project/project-repo-match'
+import { getLocalRuntimeProject } from './local-runtime-project-lookup'
 import { getIndexedRepoMap, getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { defaultScopeHost } from '../selection/default-creation-host'
 import { getLocalProjectRuntimeWorkspace } from '../wsl/local-project-runtime-workspace'
@@ -123,7 +123,7 @@ export function getGlobalWindowsExecutionRuntimeContext(
 }
 
 export function getLocalRepoProjectExecutionRuntimeContext(
-  state: LocalProjectRuntimeState,
+  state: Pick<AppState, 'projects' | 'repos' | 'settings'>,
   repoId: string | null | undefined,
   appPlatform: NodeJS.Platform = getRendererAppPlatform(),
   wslContext: LocalProjectRuntimeWslContext = {}
@@ -132,8 +132,8 @@ export function getLocalRepoProjectExecutionRuntimeContext(
     return undefined
   }
 
-  const repo = getIndexedRepoMap(state.repos ?? EMPTY_REPOS).get(repoId)
-  if (!isLocalRuntimeRepo(repo)) {
+  const repo = getIndexedReposById(state.repos ?? EMPTY_REPOS, repoId).find(isLocalRuntimeRepo)
+  if (!repo) {
     return undefined
   }
   const project = getLocalRuntimeProject(state, repoId, repo.id)
@@ -178,12 +178,24 @@ export function getLocalPreflightContext(
   return wslDistro ? getWslPreflightContext(wslDistro) : undefined
 }
 
+export type LocalAgentInventoryScope = string | { repoId: string } | null
+
 export function getLocalAgentPreflightContext(
   state: AppState,
   appPlatform: NodeJS.Platform = getRendererAppPlatform(),
   wslContext: LocalProjectRuntimeWslContext = getCachedLocalProjectRuntimeWslContext(),
-  worktreeId?: string | null
+  scope?: LocalAgentInventoryScope
 ): LocalPreflightContext {
+  if (scope && typeof scope === 'object') {
+    const runtime = getLocalRepoProjectExecutionRuntimeContext(
+      state,
+      scope.repoId,
+      appPlatform,
+      wslContext
+    )
+    return runtime ? getProjectRuntimePreflightContext(runtime) : undefined
+  }
+  const worktreeId = scope
   // Why: Floating owns native host authority and must not inherit any agent runtime fallback.
   if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return undefined
@@ -300,16 +312,6 @@ function isLocalRuntimeRepo(
 
 function isLocalRuntimeWorktree(worktree?: Pick<Worktree, 'hostId'> | null): boolean {
   return !worktree?.hostId || worktree.hostId === LOCAL_EXECUTION_HOST_ID
-}
-
-function getLocalRuntimeProject(
-  state: LocalProjectRuntimeState,
-  projectId: string,
-  repoId: string
-) {
-  return state.projects?.find(
-    (entry) => entry.id === projectId || projectMatchesRepo(entry, repoId)
-  )
 }
 
 function getLocalPreflightProjectId(

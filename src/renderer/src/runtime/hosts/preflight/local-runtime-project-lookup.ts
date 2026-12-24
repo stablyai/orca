@@ -1,3 +1,4 @@
+import { projectMatchesRepo } from '../../../../../shared/project/project-repo-match'
 import type { AppState } from '@/store/types'
 
 export type LocalRuntimeProjectLookup = (
@@ -38,4 +39,14 @@ export function createLocalRuntimeProjectLookup(
     }
     return byProject.index <= byRepo.index ? byProject.project : byRepo.project
   }
+}
+
+export function getLocalRuntimeProject(
+  state: Pick<AppState, 'projects'>,
+  projectId: string,
+  repoId: string
+) {
+  return state.projects?.find(
+    (entry) => entry.id === projectId || projectMatchesRepo(entry, repoId)
+  )
 }

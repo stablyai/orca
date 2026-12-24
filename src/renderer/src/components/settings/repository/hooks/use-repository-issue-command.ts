@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   readRuntimeIssueCommand,
   writeRuntimeIssueCommand
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
-import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function useRepositoryIssueCommand({
@@ -28,6 +28,7 @@ export function useRepositoryIssueCommand({
   issueCommandStoppedDistro: string | null
   commitIssueCommand: () => Promise<void>
 } {
+  const t = useTranslate()
   const [issueCommandDraft, setIssueCommandDraft] = useState('')
   const [hasSharedIssueCommand, setHasSharedIssueCommand] = useState(false)
   const [issueCommandSaveError, setIssueCommandSaveError] = useState<string | null>(null)
@@ -114,14 +115,11 @@ export function useRepositoryIssueCommand({
       console.error('[RepositoryHooksSection] Failed to write issue command:', error)
       const message =
         readIpcErrorDetail(error) ??
-        translate(
-          'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
-          'Failed to save GitHub issue command.'
-        )
+        t('settings.projectAction.issueCommandSaveError', 'Failed to save GitHub issue command.')
       setIssueCommandSaveError(message)
       toast.error(message)
     }
-  }, [issueCommandDraft, repoId, selectedHostId, updateIssueCommandDraft])
+  }, [issueCommandDraft, repoId, selectedHostId, t, updateIssueCommandDraft])
 
   return {
     issueCommandDraft,

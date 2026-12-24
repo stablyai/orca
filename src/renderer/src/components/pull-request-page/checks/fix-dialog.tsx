@@ -53,14 +53,7 @@ export function ChecksFixDialog({
       repo,
       () =>
         getLocalRepoProjectExecutionRuntimeContext(
-          {
-            activeRepoId: null,
-            activeWorktreeId: null,
-            projects,
-            repos,
-            settings,
-            worktreesByRepo: {}
-          },
+          { projects, repos, settings },
           repo.id,
           CLIENT_PLATFORM
         )

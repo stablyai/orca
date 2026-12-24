@@ -124,6 +124,7 @@ const ProjectConfigRpc = lazyZodSchema(() =>
       .optional(),
     agentDefaults: z
       .object({
+        newTabAgent: OptionalString,
         agent: OptionalString,
         model: OptionalString,
         effort: OptionalString,
@@ -157,6 +158,7 @@ export const ProjectUpdate = lazyZodSchema(() =>
       badgeColor: OptionalString,
       shortCode: OptionalString,
       members: z.array(ProjectMemberRpc).max(128).optional(),
+      newTabAgent: z.string().min(1).nullable().optional(),
       config: ProjectConfigRpc.optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
     })

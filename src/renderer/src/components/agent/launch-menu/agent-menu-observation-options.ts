@@ -1,6 +1,7 @@
 import type { AgentObservationGroup } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 
 export type AgentMenuObservationOptions = {
+  projectNewTabDefault?: boolean
   offerAgentSetup?: boolean
   /** Even when the default surface is terminal, include installed chat-only agents (no CLI) and say
    *  which CLIs are too old to chat. */

@@ -100,6 +100,7 @@ export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): Resolved
 
     if (layer.agentDefaults) {
       const fields: readonly (keyof ProjectAgentDefaults)[] = [
+        'newTabAgent',
         'agent',
         'model',
         'effort',

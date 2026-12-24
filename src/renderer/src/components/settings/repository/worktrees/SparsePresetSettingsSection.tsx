@@ -68,15 +68,20 @@ export function SparsePresetSettingsSection({
       document.activeElement instanceof HTMLElement ? document.activeElement : null
   }
 
+  const loadErrorFallback = t(
+    'auto.components.settings.SparsePresetSettingsSection.92c08ccae3',
+    'Sparse presets could not be loaded.'
+  )
+
   useEffect(() => {
     if (presets === undefined && loadStatus === 'idle') {
       void fetchSparsePresets(repoId).catch((error: unknown) => {
         if (mountedRef.current) {
-          setOperationError(readIpcErrorDetail(error) ?? 'Failed to load sparse presets.')
+          setOperationError(readIpcErrorDetail(error) ?? loadErrorFallback)
         }
       })
     }
-  }, [fetchSparsePresets, loadStatus, mountedRef, presets, repoId])
+  }, [fetchSparsePresets, loadErrorFallback, loadStatus, mountedRef, presets, repoId])
 
   const sortedPresets = presets ?? []
   const parsedDirectories = draft ? parseSparsePresetDirectories(draft.directoriesText, t) : null
@@ -128,6 +133,10 @@ export function SparsePresetSettingsSection({
     if (!draft || !canSaveDraft || !parsedDirectories) {
       return
     }
+    const saveErrorFallback =
+      draft.mode === 'new'
+        ? t('auto.store.slices.sparse.presets.c96b770172', 'Failed to save preset')
+        : t('auto.store.slices.sparse.presets.811be06b57', 'Failed to update preset')
     setSubmitting(true)
     setOperationError(null)
     try {
@@ -140,16 +149,11 @@ export function SparsePresetSettingsSection({
       if (saved && mountedRef.current) {
         closeDraft()
       } else if (mountedRef.current) {
-        setOperationError(
-          draft.mode === 'new' ? 'Failed to save preset.' : 'Failed to update preset.'
-        )
+        setOperationError(saveErrorFallback)
       }
     } catch (error) {
       if (mountedRef.current) {
-        setOperationError(
-          readIpcErrorDetail(error) ??
-            (draft.mode === 'new' ? 'Failed to save preset.' : 'Failed to update preset.')
-        )
+        setOperationError(readIpcErrorDetail(error) ?? saveErrorFallback)
       }
     } finally {
       if (mountedRef.current) {
@@ -176,7 +180,10 @@ export function SparsePresetSettingsSection({
       }
     } catch (error) {
       if (mountedRef.current) {
-        setOperationError(readIpcErrorDetail(error) ?? 'Failed to delete preset.')
+        setOperationError(
+          readIpcErrorDetail(error) ??
+            t('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset')
+        )
         setConfirmingDeleteId(preset.id)
       }
     } finally {
@@ -248,10 +255,7 @@ export function SparsePresetSettingsSection({
         {presets === undefined ? (
           <div className="py-4 text-sm text-muted-foreground">
             {loadError
-              ? t(
-                  'auto.components.settings.SparsePresetSettingsSection.92c08ccae3',
-                  'Sparse presets could not be loaded.'
-                )
+              ? loadErrorFallback
               : t(
                   'auto.components.settings.SparsePresetSettingsSection.8deb7024ab',
                   'Loading sparse presets...'
@@ -267,9 +271,7 @@ export function SparsePresetSettingsSection({
                     setOperationError(null)
                     void fetchSparsePresets(repoId).catch((error: unknown) => {
                       if (mountedRef.current) {
-                        setOperationError(
-                          readIpcErrorDetail(error) ?? 'Failed to load sparse presets.'
-                        )
+                        setOperationError(readIpcErrorDetail(error) ?? loadErrorFallback)
                       }
                     })
                   }}
