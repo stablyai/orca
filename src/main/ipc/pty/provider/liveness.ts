@@ -1,5 +1,6 @@
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { agentSessionOwnerBindingsEqual } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { addNodePtyRecoveryHint } from '../../../daemon/pty-subprocess/node-pty-error-hints'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -16,7 +17,7 @@ import {
 } from '../../../pty/process-retirement/pty-exit-proof'
 
 export function normalizeNodePtySpawnError(err: unknown): Error {
-  const rawMessage = err instanceof Error ? err.message : String(err)
+  const rawMessage = errorMessage(err)
   const hintedMessage = addNodePtyRecoveryHint(rawMessage)
   if (hintedMessage === rawMessage && err instanceof Error) {
     return err
@@ -30,7 +31,7 @@ export function normalizeNodePtySpawnError(err: unknown): Error {
 }
 
 export function isPtyAlreadyGoneError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err)
+  const message = errorMessage(err)
   return /Session not found/i.test(message)
 }
 

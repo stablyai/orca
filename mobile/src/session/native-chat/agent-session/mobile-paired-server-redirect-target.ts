@@ -140,7 +140,11 @@ async function namedRelay(
     return null
   }
   const routed = serverRouteRpcClient(direct.client, executionHost)
-  if (requireInventory || routed.getState() !== 'connected') {
+  if (
+    requireInventory ||
+    relayHostsFeed(direct.client).getLastReadSnapshot() === null ||
+    routed.getState() !== 'connected'
+  ) {
     const inventory = await readRelayInventory(direct.client, budget)
     if (!inventory?.some((host) => host.hostId === executionHost && host.relay === 'ready')) {
       return null

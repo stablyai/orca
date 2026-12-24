@@ -16,7 +16,7 @@ import {
   useBotItemsPageHost,
   usePublishBotItemsPage,
   type BotItemsPageHost
-} from '../bots/bot-items-page-host'
+} from '../bots/items/bot-items-page-host'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
 import { useMobileSessionBot } from './use-mobile-session-bot'
@@ -62,7 +62,7 @@ vi.mock('../platform/haptics/haptics', () => ({
   triggerError: vi.fn()
 }))
 
-vi.mock('../bots/MobileBotAvatar', () => ({
+vi.mock('../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: () => null
 }))
 
@@ -74,7 +74,7 @@ vi.mock('./use-session-route-request', () => ({
   useSessionRouteRequest: (param: string) => (param === 'paneKey' ? mockRouteRequest : null)
 }))
 
-vi.mock('../bots/use-route-bot', () => ({
+vi.mock('../bots/panel/use-route-bot', () => ({
   useRouteBot: () => mockRouteBot
 }))
 
@@ -115,7 +115,7 @@ vi.mock('../dictation/use-mobile-dictation-live', () => ({
   useMobileDictationLive: () => STABLE_DICTATION_LIVE
 }))
 
-vi.mock('../bots/MobileBotPanel', () => ({
+vi.mock('../bots/panel/MobileBotPanel', () => ({
   MobileBotPanel: () => {
     capturedTrips = useContext(PhoneConnectTripContext)
     return null

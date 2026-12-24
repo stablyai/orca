@@ -3,8 +3,8 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host/executi
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { openBotItemWorker } from './items/bot-item-worker-open'
-import type { BotChatTreeActions } from './MobileBotChatTree'
-import type { usePhoneBotChatTree } from './use-phone-bot-chat-tree'
+import type { BotChatTreeActions } from './chat-tree/MobileBotChatTree'
+import type { usePhoneBotChatTree } from './chat-tree/use-phone-bot-chat-tree'
 
 export function useMobileBotPanelWorkerOpen(
   props: {

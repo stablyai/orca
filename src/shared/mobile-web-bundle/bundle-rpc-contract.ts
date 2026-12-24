@@ -122,7 +122,6 @@ export const MobileWebBundleBrotliRangeResultSchema = lazyZodSchema(() =>
 export type MobileWebBundleManifestResult = z.infer<typeof MobileWebBundleManifestResultSchema>
 export type MobileWebBundleChunkParams = z.infer<typeof MobileWebBundleChunkParamsSchema>
 export type MobileWebBundleChunkResult = z.infer<typeof MobileWebBundleChunkResultSchema>
-export type MobileWebBundleRangeParams = z.infer<typeof MobileWebBundleRangeParamsSchema>
 export type MobileWebBundleRangeResult = z.infer<typeof MobileWebBundleRangeResultSchema>
 export type MobileWebBundleBrotliRangeResult = z.infer<
   typeof MobileWebBundleBrotliRangeResultSchema

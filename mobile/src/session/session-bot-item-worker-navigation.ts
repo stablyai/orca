@@ -4,9 +4,9 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { createBotItemsPageGuard } from '../bots/bot-items-page-host'
+import { createBotItemsPageGuard } from '../bots/items/bot-items-page-host'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
-import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
+import type { BotChatTreeActions } from '../bots/chat-tree/MobileBotChatTree'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileSessionRouteParams } from './mobile-session-route'
 import type {

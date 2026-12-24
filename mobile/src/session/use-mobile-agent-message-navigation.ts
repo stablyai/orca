@@ -21,6 +21,16 @@ import {
 } from './native-chat/agent-session/mobile-paired-server-redirect'
 import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 
+export type MobileAgentMessageNavigationScope = Pick<
+  MobileSessionKeyboardStateModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'activeSessionTabIdRef'
+  | 'selectedSessionTabIdRef'
+  | 'sessionTabsRef'
+  | 'pendingSelectionRef'
+>
+
 export function useMobileAgentMessageNavigation(
   client: RpcClient | null,
   navigate: (worktreeId: string, paneKey: string, resolvedHost?: MobileResolvedSessionHost) => void,
@@ -33,15 +43,7 @@ export function useMobileAgentMessageNavigation(
     selectedSessionTabIdRef,
     sessionTabsRef,
     pendingSelectionRef
-  }: Pick<
-    MobileSessionKeyboardStateModel,
-    | 'hostId'
-    | 'worktreeId'
-    | 'activeSessionTabIdRef'
-    | 'selectedSessionTabIdRef'
-    | 'sessionTabsRef'
-    | 'pendingSelectionRef'
-  >,
+  }: MobileAgentMessageNavigationScope,
   hostRoute?: { hostId: string; executionHost?: ExecutionHostId }
 ) {
   const rpcClients = useRpcClientContext()

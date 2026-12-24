@@ -237,7 +237,7 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
   }
 }
 
-/** Layout-owner builds only: main mints ids except those already drawn by the window (tabs and startup-split panes). */
+/** Main mints ids except those already drawn by the window (tabs and startup-split panes). */
 export const LAYOUT_APPLY_METHODS = [
   defineLayoutWriteMethod({
     name: 'layout.apply',

@@ -205,6 +205,21 @@ describe('openMobileStructuredSessionWithRedirect', () => {
             }
           }
         }
+        if (method === 'mobileRelay.hosts.list') {
+          return {
+            ok: true,
+            result: {
+              hosts: [
+                {
+                  hostId: 'runtime:env_orca_ha',
+                  label: 'orca-ha',
+                  health: 'connected',
+                  relay: 'ready'
+                }
+              ]
+            }
+          }
+        }
         throw new Error(`unexpected direct method: ${method}`)
       }
       if (execHost === 'runtime:env_orca_ha') {

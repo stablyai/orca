@@ -17,6 +17,7 @@ const host = vi.hoisted(() => {
   return {
     preferences,
     inherited: false,
+    contextKey: 'server',
     offered: new Set<string>(),
     detected: new Set<string>(),
     submitQuick: vi.fn(async () => {}),
@@ -36,8 +37,11 @@ vi.mock('@/components/agent/launch-menu/use-new-tab-agent-menu-rows', () => ({
     preferences: { agentLaunchChoices: {}, ...host.preferences },
     preferencesPending: false,
     preferencesInherited: host.inherited,
-    contextKey: 'server',
-    selectionFor: () => ({ ready: true })
+    contextKey: host.contextKey,
+    selectionFor: (agent: TuiAgent | null, surface?: string) => ({
+      ready: agent === null || host.detected.has(agent),
+      choice: { agent, surface }
+    })
   })
 }))
 vi.mock(
@@ -80,11 +84,13 @@ vi.mock('@/components/new-workspace/composer/NewWorkspaceComposerCard', () => ({
     quickAgent,
     defaultTuiAgent,
     onSetDefaultAgent,
+    onQuickAgentChange,
     onCreate
   }: {
     quickAgent: TuiAgent | null
     defaultTuiAgent: TuiAgent | 'blank' | null | undefined
     onSetDefaultAgent: (next: TuiAgent | 'blank') => void
+    onQuickAgentChange: (agent: TuiAgent, surface?: 'terminal' | 'chat') => void
     onCreate: () => void
   }) => (
     <>
@@ -98,6 +104,9 @@ vi.mock('@/components/new-workspace/composer/NewWorkspaceComposerCard', () => ({
       </button>
       <button type="button" onClick={() => onSetDefaultAgent(quickAgent ?? 'blank')}>
         Set as default
+      </button>
+      <button type="button" onClick={() => onQuickAgentChange('codex', 'terminal')}>
+        Pick Codex
       </button>
     </>
   )
@@ -120,6 +129,7 @@ const { default: NewWorkspaceComposerModal } = await import('./NewWorkspaceCompo
 
 beforeEach(() => {
   host.inherited = false
+  host.contextKey = 'server'
   host.offered = new Set(['claude', 'codex'])
   host.detected = new Set(['claude', 'codex'])
   useAppStore.setState({
@@ -163,6 +173,59 @@ it("falls back as before when the server's default is disabled or not installed 
   host.offered = new Set(['claude'])
   host.detected = new Set(['claude'])
   expect(await createWith({ defaultTuiAgent: 'codex', disabledTuiAgents: [] })).toBe('claude')
+})
+
+/** Publishes new host facts and re-renders the open composer over them. */
+function observeHost(next: {
+  agents: string[]
+  contextKey?: string
+  disabledTuiAgents?: TuiAgent[]
+}): void {
+  host.offered = host.detected = new Set(next.agents)
+  host.contextKey = next.contextKey ?? 'server'
+  host.preferences = {
+    defaultTuiAgent: 'claude',
+    disabledTuiAgents: next.disabledTuiAgents ?? []
+  }
+  act(() => useAppStore.setState({ modalData: {} }))
+}
+
+it.each([[[]], [['claude']]])(
+  'keeps a picked agent and its surface while detection reports only %j',
+  async (partial: string[]) => {
+    host.preferences = { defaultTuiAgent: 'claude', disabledTuiAgents: [] }
+    render(<NewWorkspaceComposerModal />)
+    const create = screen.getByRole('button', { name: 'Create' })
+    fireEvent.click(screen.getByRole('button', { name: 'Pick Codex' }))
+
+    observeHost({ agents: partial })
+    expect(create.getAttribute('data-quick-agent')).toBe('codex')
+    await act(async () => fireEvent.click(create))
+    expect(host.submitQuick).not.toHaveBeenCalled()
+
+    observeHost({ agents: ['claude', 'codex'] })
+    await act(async () => fireEvent.click(create))
+    expect(host.submitQuick).toHaveBeenCalledWith(
+      'codex',
+      expect.objectContaining({ launchChoice: { agent: 'codex', surface: 'terminal' } })
+    )
+  }
+)
+
+it('falls back on a target that lacks the picked agent, and restores the pick after it', () => {
+  host.preferences = { defaultTuiAgent: 'claude', disabledTuiAgents: [] }
+  render(<NewWorkspaceComposerModal />)
+  const create = screen.getByRole('button', { name: 'Create' })
+  fireEvent.click(screen.getByRole('button', { name: 'Pick Codex' }))
+
+  observeHost({ agents: ['claude'], contextKey: 'other-server' })
+  expect(create.getAttribute('data-quick-agent')).toBe('claude')
+
+  observeHost({ agents: ['claude', 'codex'] })
+  expect(create.getAttribute('data-quick-agent')).toBe('codex')
+
+  observeHost({ agents: ['claude', 'codex'], disabledTuiAgents: ['codex'] })
+  expect(create.getAttribute('data-quick-agent')).toBe('claude')
 })
 
 it("marks the paired server's default and saves a new default to that server", async () => {

@@ -7,7 +7,7 @@ import { detectLanguage } from '../../../../../../shared/editor-language/editor-
 import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
 import { basename, dirname, joinPath } from '@/lib/path'
-import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
+import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
@@ -30,6 +30,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -257,7 +258,7 @@ export function useFileExplorerInlineInput({
           } catch (err) {
             await refreshDir(inlineInput.parentPath)
             toast.error(
-              extractIpcErrorMessage(
+              stripIpcInvokeWrapper(
                 err,
                 translate(
                   'components.toastFallbacks.fileCreateFailed',
