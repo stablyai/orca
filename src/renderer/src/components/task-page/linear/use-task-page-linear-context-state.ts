@@ -110,4 +110,3 @@ export function useTaskPageLinearContextState(model: TaskPageLinearViewStatePrel
   const stateModel = useTaskPageLinearContextStatePrelude(model)
   return useTaskPageLinearContextActions(stateModel)
 }
-export type TaskPageLinearContextStateModel = ReturnType<typeof useTaskPageLinearContextState>

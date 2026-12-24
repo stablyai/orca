@@ -3,14 +3,8 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalReducerState } from '../projection/journal-reducer'
-import { readJournalInputItem } from '../input-order/journal-input-obligations'
 import { journalItemLifecycleState } from '../journal-item-status-metadata'
 import { lostLiveWorkJournalBody } from '../item-lifecycle/journal-subagent-liveness'
-import {
-  personStopDecidesFailure,
-  personStopDecidesTurn
-} from '../context-epochs/journal-stop-turn-end'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session/journal/provider-timeline-item-key'
 
@@ -36,23 +30,6 @@ export type JournalTimelineView = {
 export function isUnsettledJournalTimelineItem(body: AgentJournalItemBody): boolean {
   const state = journalItemLifecycleState(body)
   return state === 'running' || state === 'pending' || lostLiveWorkJournalBody(body) !== null
-}
-
-export function journalTimelineView(state: JournalReducerState): JournalTimelineView {
-  const item = (itemId: string) => readJournalInputItem(state, itemId)
-  return {
-    item,
-    itemBody: (itemId) => item(itemId)?.body ?? null,
-    hasVisibleProviderItemKey: (key) =>
-      hasProviderItemKey(state.queries.itemsWithKeyPrefix(state, 'legacy:'), key),
-    newestTurn: () => state.queries.newestTurnItem(state),
-    newestWithKeyPrefix: (prefix) => state.queries.newestItemWithKeyPrefix(state, prefix),
-    withKeyPrefix: (prefix) => state.queries.itemsWithKeyPrefix(state, prefix),
-    contextWindowHeld: () => state.queries.contextWindowHeld(state),
-    unsettled: (turnItemId) => state.queries.unsettledItems(state, turnItemId),
-    stopDecidesTurn: (turnId, endedAt) => personStopDecidesTurn(state, turnId, endedAt),
-    stopDecidesFailure: (turnId, endedAt) => personStopDecidesFailure(state, turnId, endedAt)
-  }
 }
 
 /** For in-memory item populations: the reducer's memory queries and per-turn scratch overlays. */

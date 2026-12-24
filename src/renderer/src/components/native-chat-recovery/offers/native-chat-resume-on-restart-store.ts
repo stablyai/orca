@@ -39,13 +39,6 @@ export function useNativeChatRestartOffer(enabled: boolean, store = localNativeC
     store.getNativeChatRestartOffer
   )
 }
-export function useNativeChatRestartResuming(store = localNativeChatRestartStore) {
-  return useSyncExternalStore(
-    store.subscribe,
-    store.getNativeChatRestartResuming,
-    store.getNativeChatRestartResuming
-  )
-}
 export function useNativeChatRestartRun(store = localNativeChatRestartStore) {
   return useSyncExternalStore(
     store.subscribe,
