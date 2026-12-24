@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { projectRemovalTargets } from '../../workspace-actions/deletion/removal-unsaved-files'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { translate } from '@/i18n/i18n'
@@ -21,7 +23,7 @@ import {
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
 
-export type ProjectGroupNameDialogState =
+export type ProjectGroupDialog =
   | { type: 'create-from-repo'; repo: Repo }
   // hostId is the group row's owner host, so the mutation is not routed to whichever host has focus.
   | {
@@ -30,13 +32,13 @@ export type ProjectGroupNameDialogState =
       currentName: string
       hostId?: ExecutionHostId
     }
-
-export type ProjectGroupDeleteDialogState = {
-  groupId: string
-  groupName: string
-  removeContainedProjects: boolean
-  hostId?: ExecutionHostId
-}
+  | {
+      type: 'delete'
+      groupId: string
+      groupName: string
+      removeContainedProjects: boolean
+      hostId?: ExecutionHostId
+    }
 
 export type ProjectGroupDialogs = ReturnType<typeof useProjectGroupDialogs>
 
@@ -81,23 +83,13 @@ function reportProjectGroupDeleteFailures(result: {
   }
 }
 
-export function useProjectGroupDialogs(args: {
-  repos: readonly Repo[]
-  repoMap: Map<string, Repo>
-  projectGroups: readonly ProjectGroup[]
-}) {
-  const { repos, repoMap, projectGroups } = args
+export function useProjectGroupDialogs() {
   const moveProjectToGroup = appStoreActions.moveProjectToGroup
-  const createProjectGroup = appStoreActions.createProjectGroup
-  const updateProjectGroup = appStoreActions.updateProjectGroup
-  const deleteProjectGroupWithContainedProjects =
-    appStoreActions.deleteProjectGroupWithContainedProjects
   const refreshingGroupIds = useRef(new Set<string>())
-  const [nameDialog, setNameDialog] = useState<ProjectGroupNameDialogState | null>(null)
-  const [deleteDialog, setDeleteDialog] = useState<ProjectGroupDeleteDialogState | null>(null)
+  const [dialog, setDialog] = useState<ProjectGroupDialog | null>(null)
 
   const handleCreateGroupFromRepo = useCallback((repo: Repo) => {
-    setNameDialog({ type: 'create-from-repo', repo })
+    setDialog({ type: 'create-from-repo', repo })
   }, [])
 
   const handleMoveProjectToGroup = useCallback(
@@ -163,10 +155,44 @@ export function useProjectGroupDialogs(args: {
 
   const handleRenameProjectGroup = useCallback(
     (groupId: string, currentName: string, hostId?: ExecutionHostId) => {
-      setNameDialog({ type: 'rename', groupId, currentName, hostId })
+      setDialog({ type: 'rename', groupId, currentName, hostId })
     },
     []
   )
+
+  const handleDeleteProjectGroup = useCallback(
+    (groupId: string, groupName: string, hostId?: ExecutionHostId) => {
+      setDialog({ type: 'delete', groupId, groupName, removeContainedProjects: false, hostId })
+    },
+    []
+  )
+
+  return {
+    dialog,
+    setDialog,
+    handleCreateGroupFromRepo,
+    handleMoveProjectToGroup,
+    handleRemoveProjectFromGroup,
+    handleRefreshProjectGroup,
+    handleRenameProjectGroup,
+    handleDeleteProjectGroup
+  }
+}
+
+export function useProjectGroupForm(
+  dialog: ProjectGroupDialog | null,
+  setDialog: (dialog: ProjectGroupDialog | null) => void
+) {
+  const nameDialog = dialog?.type === 'delete' ? null : dialog
+  const deleteDialog = dialog?.type === 'delete' ? dialog : null
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
+  const {
+    createProjectGroup,
+    moveProjectToGroup,
+    updateProjectGroup,
+    deleteProjectGroupWithContainedProjects
+  } = appStoreActions
 
   const handleSubmitProjectGroupName = useCallback(
     async (name: string) => {
@@ -219,18 +245,24 @@ export function useProjectGroupDialogs(args: {
   const deleteProjectCount = deleteTargets?.projectIds.length ?? 0
   const deleteProjectNames = useMemo(
     () =>
-      (deleteTargets?.projectIds ?? []).map(
-        (projectId) => repoMap.get(projectId)?.displayName ?? projectId
+      (deleteTargets?.projects ?? []).map(
+        ({ id, hostId }) =>
+          getIndexedReposById(repos, id).find((repo) => getRepoExecutionHostId(repo) === hostId)
+            ?.displayName ?? id
       ),
-    [deleteTargets, repoMap]
+    [deleteTargets, repos]
   )
   const removeContainedProjects =
     deleteProjectCount > 0 && deleteDialog?.removeContainedProjects === true
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
+  const worktreesByRepo = useAppStore((s) =>
+    removeContainedProjects ? selectWorktreesByRepo(s) : null
+  )
+  const detectedWorktreesByRepo = useAppStore((s) =>
+    removeContainedProjects ? selectDetectedWorktreesByRepo(s) : null
+  )
   const deleteUnsavedTargets = useMemo(
     () =>
-      removeContainedProjects && deleteTargets
+      worktreesByRepo && detectedWorktreesByRepo && deleteTargets
         ? projectRemovalTargets(
             { worktreesByRepo, detectedWorktreesByRepo },
             deleteTargets.projects.map((project) => ({
@@ -239,14 +271,7 @@ export function useProjectGroupDialogs(args: {
             }))
           )
         : [],
-    [deleteTargets, detectedWorktreesByRepo, removeContainedProjects, worktreesByRepo]
-  )
-
-  const handleDeleteProjectGroup = useCallback(
-    (groupId: string, groupName: string, hostId?: ExecutionHostId) => {
-      setDeleteDialog({ groupId, groupName, removeContainedProjects: false, hostId })
-    },
-    []
+    [deleteTargets, detectedWorktreesByRepo, worktreesByRepo]
   )
 
   const handleConfirmDeleteProjectGroup = useCallback(async () => {
@@ -265,10 +290,11 @@ export function useProjectGroupDialogs(args: {
         )
       },
       // Why: deleting contained projects can unmount this dialog before its close handler runs, so the parent owns cleanup.
-      () => setDeleteDialog(null)
+      () => setDialog(null)
     )
   }, [
     deleteProjectGroupWithContainedProjects,
+    setDialog,
     removeContainedProjects,
     deleteDialog,
     deleteUnsavedTargets
@@ -276,20 +302,12 @@ export function useProjectGroupDialogs(args: {
 
   return {
     nameDialog,
-    setNameDialog,
     deleteDialog,
-    setDeleteDialog,
     deleteProjectCount,
     deleteProjectNames,
     removeContainedProjects,
     deleteUnsavedTargets,
-    handleCreateGroupFromRepo,
-    handleMoveProjectToGroup,
-    handleRemoveProjectFromGroup,
-    handleRefreshProjectGroup,
-    handleRenameProjectGroup,
     handleSubmitProjectGroupName,
-    handleDeleteProjectGroup,
     handleConfirmDeleteProjectGroup
   }
 }
