@@ -6,6 +6,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
+import {
+  pendingWorktreeRemovals,
+  recordedWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
 import { scanLocalRepoWorktreesForResolution } from '../../../runtime/workspaces/catalog/repo-worktree-resolution-scan'
 import { invalidateWorktreeCatalogForRepo } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import {
@@ -167,6 +171,38 @@ it('refuses a checkout removed outside Orca even when the listing is cached', as
     code: 'conflict'
   })
   expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
+})
+
+it('does not write an import when removal starts after discovery', async () => {
+  const { call, repo, store } = fixture()
+  const source = call.services?.externalWorktrees
+  if (!source) {
+    throw new Error('missing worktree service')
+  }
+  const record = {
+    repoId: repo.id,
+    repoPath: repo.path,
+    worktreeId: 'r1::/wt/task',
+    worktreePath: '/wt/task',
+    branch: 'task',
+    head: '',
+    deleteBranch: false,
+    force: false,
+    requestedAt: 1
+  }
+  const detect = source.detect
+  source.detect = async (target, options) => {
+    const listing = await detect(target, options)
+    recordedWorktreeRemovals.add(record)
+    pendingWorktreeRemovals.set(record.worktreeId, record)
+    return listing
+  }
+  try {
+    expect(await executePluginHostCall(call)).toMatchObject({ ok: false, code: 'conflict' })
+    expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
+  } finally {
+    pendingWorktreeRemovals.delete(record.worktreeId)
+  }
 })
 
 it('rejects a saved instance ID after a checkout is recreated between scans', async () => {

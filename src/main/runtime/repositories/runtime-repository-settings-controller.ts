@@ -176,7 +176,7 @@ export class RuntimeRepositorySettingsController {
     if (!updated) {
       throw new Error('repo_not_found')
     }
-    if (isInboxImportConfirmation(sanitizedUpdates)) {
+    if (isInboxImportConfirmation(updates)) {
       return updated
     }
     if ('worktreeBasePath' in updates) {

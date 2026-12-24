@@ -1,8 +1,10 @@
 import {
   confirmInboxImport,
+  releaseWorkerClaim,
   rollbackInboxPath,
   startInboxImport,
   supersedeInboxImport,
+  workerClaimedImport,
   type ImportRow
 } from './external-worktree-import-batches'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
@@ -82,9 +84,6 @@ function beginInboxImport(repo: ImportRow, id: string, additions: string[]): voi
   const imported = getNormalizedImportedPathSet(repo.importedExternalWorktreePaths ?? [])
   for (const path of additions) {
     const key = normalizeExternalWorktreeInboxPath(path)
-    if (imported.has(key) && acknowledged.has(key)) {
-      continue
-    }
     startInboxImport(repo, id, key, {
       wasImported: imported.has(key),
       wasForgotten: forgotten.has(key),
@@ -148,9 +147,12 @@ export function applyExternalWorktreeImport(
   const next = updates.importedExternalWorktreePaths
   const imported = repo.importedExternalWorktreePaths ?? []
   const additions = next ? subtractExternalWorktreeInboxPaths(next, base ?? imported) : []
+  let workerConfirmedPaths: string[] = []
   if (!id) {
     for (const path of additions) {
-      supersedeInboxImport(repo, normalizeExternalWorktreeInboxPath(path), !!preserveForgotten)
+      if (preserveForgotten || !isExplicitlyImportedExternalWorktreePath(path, repo)) {
+        supersedeInboxImport(repo, normalizeExternalWorktreeInboxPath(path), !!preserveForgotten)
+      }
     }
   }
   if (base && next) {
@@ -163,6 +165,21 @@ export function applyExternalWorktreeImport(
         repo.externalWorktreeInboxBaselinePaths,
         additions
       )
+    } else if (restore) {
+      // Older sidebars send their entire previous baseline. Undo only this import's additions.
+      if (updates.externalWorktreeInboxBaselinePaths) {
+        updates.externalWorktreeInboxBaselinePaths = subtractExternalWorktreeInboxPaths(
+          repo.externalWorktreeInboxBaselinePaths ?? [],
+          subtractExternalWorktreeInboxPaths(removals, updates.externalWorktreeInboxBaselinePaths)
+        )
+      }
+      workerConfirmedPaths = removals.filter((path) =>
+        workerClaimedImport(repo, normalizeExternalWorktreeInboxPath(path))
+      )
+      removals = subtractExternalWorktreeInboxPaths(removals, workerConfirmedPaths)
+    }
+    for (const path of removals) {
+      releaseWorkerClaim(repo, normalizeExternalWorktreeInboxPath(path))
     }
     if (
       preserveForgotten &&
@@ -181,9 +198,10 @@ export function applyExternalWorktreeImport(
     Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
   }
   if (!id && restore?.length) {
+    const remaining = updates.importedExternalWorktreePaths ?? imported
     const reForgotten = subtractExternalWorktreeInboxPaths(
       restore,
-      updates.importedExternalWorktreePaths ?? imported
+      subtractExternalWorktreeInboxPaths(remaining, workerConfirmedPaths)
     )
     if (reForgotten.length) {
       updates.forgottenWorktreePaths = mergeExternalWorktreeInboxPaths(
@@ -282,11 +300,7 @@ export function getNewExternalWorktreeInboxWorktrees(
   if (!shouldOfferNewExternalWorktreeInbox(repo, defaults)) {
     return []
   }
-  const baseline = new Set(
-    (repo.externalWorktreeInboxBaselinePaths ?? []).map((path) =>
-      normalizeExternalWorktreeInboxPath(path)
-    )
-  )
+  const baseline = getNormalizedImportedPathSet(repo.externalWorktreeInboxBaselinePaths ?? [])
   return getHiddenExternalWorktrees(detected).filter(
     (worktree) => !baseline.has(normalizeExternalWorktreeInboxPath(worktree.path))
   )

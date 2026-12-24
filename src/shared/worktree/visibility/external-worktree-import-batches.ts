@@ -6,14 +6,16 @@ export type ImportRow = Pick<
 >
 
 type InboxImport = {
-  owner: string | undefined
+  owners: Set<string>
   pending: Set<string>
   releasingForget: Set<string>
   wasAcknowledged: boolean
 }
 
-// Overlapping imports share discovery effects, but only one owns the import itself.
+// A removal ends the current import, but earlier batches can still own discovery effects.
 const inboxImports = new WeakMap<ImportRow, Map<string, InboxImport>>()
+// Older clients identify a rollback by path alone. A new import starts a new claim.
+const workerClaims = new WeakMap<ImportRow, Set<string>>()
 
 export function confirmInboxImport(repo: ImportRow, id: string): void {
   const paths = inboxImports.get(repo)
@@ -29,8 +31,8 @@ export function confirmInboxImport(repo: ImportRow, id: string): void {
       continue
     }
     entry.wasAcknowledged = true
-    if (entry.owner === id) {
-      entry.owner = undefined
+    if (entry.owners.has(id)) {
+      entry.owners.clear()
     }
     if (entry.releasingForget.has(id)) {
       entry.releasingForget.clear()
@@ -44,23 +46,31 @@ export function startInboxImport(
   key: string,
   before: { wasImported: boolean; wasForgotten: boolean; wasAcknowledged: boolean }
 ): void {
-  const paths = inboxImports.get(repo) ?? new Map<string, InboxImport>()
+  const existing = inboxImports.get(repo)
+  if (before.wasImported && before.wasAcknowledged && !existing?.has(key)) {
+    return
+  }
+  const paths = existing ?? new Map<string, InboxImport>()
   const entry = paths.get(key) ?? {
     pending: new Set<string>(),
     releasingForget: new Set<string>(),
     wasAcknowledged: before.wasAcknowledged,
-    owner: undefined
+    owners: new Set<string>()
   }
   entry.pending.add(id)
   if (!before.wasImported) {
-    entry.owner = id
+    workerClaims.get(repo)?.delete(key)
+    entry.owners.clear()
     // A newly observed forget supersedes any release by an older batch.
     if (before.wasForgotten) {
       entry.releasingForget.clear()
     }
-    if (before.wasForgotten || entry.releasingForget.size) {
-      entry.releasingForget.add(id)
-    }
+  }
+  if (!before.wasImported || entry.owners.size) {
+    entry.owners.add(id)
+  }
+  if ((!before.wasImported && before.wasForgotten) || entry.releasingForget.size) {
+    entry.releasingForget.add(id)
   }
   paths.set(key, entry)
   inboxImports.set(repo, paths)
@@ -72,10 +82,7 @@ export function rollbackInboxPath(repo: ImportRow, id: string, key: string) {
   if (!entry?.pending.delete(id)) {
     return
   }
-  const remove = entry.owner === id
-  if (remove) {
-    entry.owner = undefined
-  }
+  const remove = entry.owners.delete(id) && !entry.owners.size
   const last = entry.pending.size === 0
   if (last) {
     paths?.delete(key)
@@ -89,11 +96,22 @@ export function rollbackInboxPath(repo: ImportRow, id: string, key: string) {
 
 export function supersedeInboxImport(repo: ImportRow, key: string, reversible: boolean): void {
   const paths = inboxImports.get(repo)
-  const entry = paths?.get(key)
-  if (entry && reversible) {
+  if (reversible) {
     // A worker claims visibility, leaving the sidebar's discovery changes reversible.
-    entry.owner = undefined
+    paths?.get(key)?.owners.clear()
+    const claims = workerClaims.get(repo) ?? new Set<string>()
+    claims.add(key)
+    workerClaims.set(repo, claims)
   } else {
+    workerClaims.get(repo)?.delete(key)
     paths?.delete(key)
   }
+}
+
+export function workerClaimedImport(repo: ImportRow, key: string): boolean {
+  return workerClaims.get(repo)?.has(key) ?? false
+}
+
+export function releaseWorkerClaim(repo: ImportRow, key: string): void {
+  workerClaims.get(repo)?.delete(key)
 }

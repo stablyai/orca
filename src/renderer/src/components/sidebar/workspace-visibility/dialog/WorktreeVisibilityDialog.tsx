@@ -101,9 +101,8 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
 
   useVisibilityMutationFence({
     scope: mutationScope,
-    repoId,
     currentScopeRef: currentMutationScopeRef,
-    refresh: refreshTargetRepo,
+    setListAttempt,
     setActionState,
     setBusyPath,
     setIsToggling,

@@ -29,6 +29,22 @@ function inboxFixture(forgottenWorktreePaths = ['/wt/task']) {
     forget: () => store.updateLocalForgottenPaths(new Map([[repo.id, ['/wt/task']]]), 'forget'),
     start: (id: string) => store.updateRepo(repo, { ...add, externalWorktreeImportId: id }),
     confirm: (id: string) => store.updateRepo(repo, { externalWorktreeImportId: id }),
+    legacyStart: () =>
+      store.updateRepo(repo, {
+        ...add,
+        externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+      }),
+    legacyFail: () =>
+      store.updateRepo(repo, {
+        ...remove,
+        externalWorktreeInboxBaselinePaths: ['/wt/seen'],
+        forgottenWorktreePathsRestore: forgottenWorktreePaths
+      }),
+    remove: () => store.updateRepo(repo, remove),
+    acknowledgeOther: () =>
+      store.updateRepo(repo, {
+        externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task', '/wt/other']
+      }),
     fail: (id: string) =>
       store.updateRepo(repo, {
         ...remove,
@@ -101,6 +117,79 @@ it('keeps a worker-confirmed import but rolls back the failed sidebar changes', 
   })
   inbox.plugin(false)
   expect(inbox.read()).toMatchObject(original)
+})
+
+it.each(['confirm', 'fail'])('keeps a concurrent import when the first response is %s', (first) => {
+  const inbox = inboxFixture()
+  inbox.start('first')
+  inbox.start('second')
+  if (first === 'confirm') {
+    inbox.confirm('second')
+    inbox.fail('first')
+  } else {
+    inbox.fail('first')
+    inbox.confirm('second')
+  }
+  expect(inbox.read()).toMatchObject({
+    importedExternalWorktreePaths: ['/wt/task'],
+    forgottenWorktreePaths: [],
+    externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+  })
+})
+
+it('rolls back an overlapping import only after the last batch fails', () => {
+  const inbox = inboxFixture()
+  inbox.start('first')
+  inbox.start('second')
+  inbox.fail('first')
+  expect(inbox.read()?.importedExternalWorktreePaths).toEqual(['/wt/task'])
+  inbox.fail('second')
+  expect(inbox.read()).toMatchObject(original)
+})
+
+it('protects a worker confirmation from a legacy rollback but allows a later removal', () => {
+  const inbox = inboxFixture()
+  inbox.legacyStart()
+  inbox.plugin(true)
+  inbox.legacyFail()
+  expect(inbox.read()).toMatchObject({
+    ...original,
+    importedExternalWorktreePaths: ['/wt/task']
+  })
+  inbox.remove()
+  expect(inbox.read()).toMatchObject(original)
+  inbox.legacyStart()
+  inbox.legacyFail()
+  expect(inbox.read()).toMatchObject(original)
+})
+
+it('keeps an import made before a stale legacy request reaches the owner', () => {
+  const inbox = inboxFixture()
+  inbox.plugin(true)
+  inbox.legacyStart()
+  inbox.legacyFail()
+  expect(inbox.read()).toMatchObject({
+    ...original,
+    importedExternalWorktreePaths: ['/wt/task']
+  })
+  inbox.plugin(false)
+  expect(inbox.read()).toMatchObject(original)
+})
+
+it('keeps a worker claim and unrelated discovery changes until the next forget', () => {
+  const inbox = inboxFixture([])
+  inbox.legacyStart()
+  inbox.plugin(true)
+  inbox.acknowledgeOther()
+  inbox.legacyFail()
+  expect(inbox.read()).toMatchObject({
+    importedExternalWorktreePaths: ['/wt/task'],
+    externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/other']
+  })
+  inbox.forget()
+  inbox.legacyStart()
+  inbox.legacyFail()
+  expect(inbox.read()?.importedExternalWorktreePaths).toEqual([])
 })
 
 it('undoes only the discovery acknowledgment when a worker imported the path first', () => {

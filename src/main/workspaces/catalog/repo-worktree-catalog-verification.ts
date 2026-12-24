@@ -61,15 +61,13 @@ export function runCatalogScanFlight(args: {
       .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
       .then((outcome) => {
         const completedAt = Math.max(startedAt, Date.now())
+        // Owners are per repo id, so this registration's locator cannot leak into another.
+        const rows = outcome.kind === 'rows' ? normalizeRows(outcome.worktrees) : undefined
         const observation: WorktreeCatalogObservation = {
-          outcome:
-            outcome.kind === 'rows'
-              ? // Owners are per repo id, so this registration's locator cannot leak into another.
-                {
-                  kind: 'rows',
-                  worktrees: normalizeRows(outcome.worktrees)
-                }
-              : outcome,
+          outcome: rows ? { kind: 'rows', worktrees: rows } : outcome,
+          ...(outcome.kind === 'rows' && rows && rows.length < outcome.worktrees.length
+            ? { unfoldedRegistrations: outcome.worktrees }
+            : {}),
           startedAt,
           completedAt,
           generation,

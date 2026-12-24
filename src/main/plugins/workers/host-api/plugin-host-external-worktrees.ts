@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
 import { isLocalWorktreeScanGenerationCurrent } from '../../../workspaces/catalog/local-worktree-scan-generation'
+import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
 import {
   PLUGIN_HOST_API,
@@ -76,10 +77,8 @@ function localProject(source: PluginExternalWorktrees, { projectId, hostId }: Pr
 type Catalog = {
   source: PluginExternalWorktrees
   repo: Repo
-  rows: DetectedWorktreeListResult['worktrees']
   entries: { row: DetectedWorktree; id: string }[]
   externalCount: number
-  ambiguousImportKeys: ReadonlySet<string>
   defaults: WorktreeVisibilityDefaults | undefined
 }
 
@@ -134,21 +133,42 @@ async function withCatalog<T>(
       )
     }
     const external = result.worktrees.filter((row) => eligible(row, original))
-    const candidates =
-      requestedId === undefined
-        ? external
-            .filter((row) => row.path.length <= PLUGIN_HOST_ID_MAX_LENGTH)
-            .slice(0, PLUGIN_WORKSPACE_LIST_LIMIT)
-        : external.filter(
-            (row) => row.id === requestedId || requestedId.startsWith(`${savedId(row)}#`)
-          )
-    const entries = await mapWithConcurrency(candidates, 8, async (row) => ({
-      row,
-      id: await checkoutId(row)
-    }))
+    let entries: Catalog['entries']
+    if (requestedId === undefined) {
+      const candidates = external
+        .filter((row) => row.path.length <= PLUGIN_HOST_ID_MAX_LENGTH)
+        .slice(0, PLUGIN_WORKSPACE_LIST_LIMIT)
+      entries = await mapWithConcurrency(candidates, 8, async (row) => ({
+        row,
+        id: await checkoutId(row)
+      }))
+    } else {
+      const matches = external.filter((row) => {
+        const id = savedId(row)
+        return row.id === requestedId || (id !== row.id && requestedId.startsWith(`${id}#`))
+      })
+      if (matches.length !== 1) {
+        throw new PluginHostCallError(
+          'conflict',
+          'no unique external worktree with this id; refresh the project'
+        )
+      }
+      const [row] = matches
+      const key = normalizeExternalWorktreeInboxPath(row.path)
+      // Finish catalog-wide checks before the final marker read.
+      if (
+        ambiguousImportKeys.has(key) ||
+        result.worktrees.some(
+          (other) => other !== row && normalizeExternalWorktreeInboxPath(other.path) === key
+        )
+      ) {
+        throw new PluginHostCallError('conflict', 'multiple checkouts share this import path')
+      }
+      entries = [{ row, id: await checkoutId(row) }]
+    }
     ctx.scope.signal?.throwIfAborted()
     ctx.scope.assertActive()
-    // Re-read after the scan and keep the decision and write synchronous.
+    // Keep the decision and write synchronous. External Git operations cannot share this guard.
     const repo = localProject(source, project)
     const current = source.settings()
     const defaults = current.worktreeVisibilityDefaults
@@ -168,10 +188,8 @@ async function withCatalog<T>(
     return apply({
       source,
       repo,
-      rows: result.worktrees,
       entries,
       externalCount: external.length,
-      ambiguousImportKeys,
       defaults
     })
   } catch (error) {
@@ -247,37 +265,20 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
   'workspace.setExternalWorktreeImported': bind(
     PLUGIN_HOST_API['workspace.setExternalWorktreeImported'],
     (params, ctx) =>
-      withCatalog(
-        params,
-        ctx,
-        params.worktreeId,
-        ({ source, repo, rows, entries, ambiguousImportKeys, defaults }) => {
-          const matches = entries.filter(({ id }) => id === params.worktreeId)
-          if (matches.length !== 1) {
-            throw new PluginHostCallError(
-              'conflict',
-              'no unique external worktree with this id; refresh the project'
-            )
-          }
-          const [{ row }] = matches
-          const key = normalizeExternalWorktreeInboxPath(row.path)
-          // Cover both the raw Git registrations and any aliases projected by the catalog.
-          if (
-            ambiguousImportKeys.has(key) ||
-            rows.some(
-              (other) => other !== row && normalizeExternalWorktreeInboxPath(other.path) === key
-            )
-          ) {
-            throw new PluginHostCallError('conflict', 'multiple checkouts share this import path')
-          }
-          const changed =
-            isExplicitlyImportedExternalWorktreePath(row.path, repo) !== params.imported
-          // Confirming an import protects it from an earlier sidebar batch's rollback.
-          const saved =
-            changed || params.imported ? source.setImported(repo, row.path, params.imported) : repo
-          const { imported, visible } = visibility(saved, row, defaults)
-          return { changed, imported, visible }
+      withCatalog(params, ctx, params.worktreeId, ({ source, repo, entries, defaults }) => {
+        const [{ row, id }] = entries
+        if (id !== params.worktreeId) {
+          throw new PluginHostCallError('conflict', 'worktree changed; refresh the project')
         }
-      )
+        if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: row.path })) {
+          throw new PluginHostCallError('conflict', 'worktree removal is pending')
+        }
+        const changed = isExplicitlyImportedExternalWorktreePath(row.path, repo) !== params.imported
+        // Confirming an import protects it from an earlier sidebar batch's rollback.
+        const saved =
+          changed || params.imported ? source.setImported(repo, row.path, params.imported) : repo
+        const { imported, visible } = visibility(saved, row, defaults)
+        return { changed, imported, visible }
+      })
   )
 } satisfies Record<string, BoundPluginHostMethod>

@@ -115,6 +115,27 @@ it('marks registered removals on cached observations even without write verifica
   }
 })
 
+it('checks Windows registrations before folder upgrade folds case variants', async () => {
+  const { repo, runtime, task } = fixture()
+  const upgraded = { ...repo, kind: 'git' as const, folderUpgradeGitRootPath: repo.path }
+  vi.mocked(scanLocalRepoWorktreesForResolution).mockResolvedValue({
+    ok: true,
+    worktrees: [
+      { ...task, path: repo.path, isMainWorktree: true },
+      { ...task, path: 'C:/wt/task' },
+      { ...task, path: 'C:/wt/TASK' }
+    ]
+  })
+  const ambiguousImportKeys = new Set<string>()
+  const result = await runtime.listDetectedWorktreesForResolvedRepo(upgraded, {
+    observationOnly: true,
+    verifyNow: true,
+    ambiguousImportKeys
+  })
+  expect(result.worktrees.map((row) => row.path)).toEqual([repo.path, 'C:/wt/task'])
+  expect([...ambiguousImportKeys]).toEqual(['c:/wt/task'])
+})
+
 it('checks import keys before excluding worktrees still being created', async () => {
   const { repo, runtime, task } = fixture()
   const existing = { ...task, path: '/wt/caf\u00e9' }

@@ -86,10 +86,10 @@ async function scanRuntimeWorktreesWithMutationWitness(
     scan.ok &&
     (!isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) || !authorityCurrent())
   if (ambiguousImportKeys && scan.ok && !superseded && observation?.outcome.kind === 'rows') {
-    // A creation hold can hide a registration from the listing without freeing its import key.
+    // Neither folder-upgrade folding nor a creation hold frees a registration's import key.
     const seen = new Set<string>()
     ambiguousImportKeys.clear()
-    for (const { path } of observation.outcome.worktrees) {
+    for (const { path } of observation.unfoldedRegistrations ?? observation.outcome.worktrees) {
       const key = normalizeExternalWorktreeInboxPath(path)
       if (seen.has(key)) {
         ambiguousImportKeys.add(key)
