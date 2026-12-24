@@ -180,8 +180,8 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - **Test** — record and play back a microphone sample. When the speech model is ready, Orca also shows its transcript.
 - **Stop After Silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
 - **Dictation mode** — **Toggle** (press shortcut to start/stop), **Hold** (hold shortcut to talk), or **Auto** (hold to talk or tap to toggle).
-- **Dictation language** — choose the language used by Whisper, SenseVoice, and OpenAI dictation models.
-- **Speech Model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
+- **Dictation language** — choose the language used by Whisper, SenseVoice, OpenAI, and Deepgram dictation models.
+- **Speech Model** — download/select an on-device model, or use a cloud OpenAI or Deepgram model after pasting an API key:
   - **Parakeet TDT v3** (recommended) — multilingual European languages, offline.
   - **Parakeet TDT v2** — English, faster.
   - **Parakeet Unified EN** — English-only streaming; download it in Voice settings.
@@ -192,6 +192,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
   - **SenseVoice** — ZH / EN / JA / KO / Cantonese with auto language detection.
   - **Whisper Tiny** — 90+ languages, lower accuracy.
   - **GPT Transcribe** — cloud; needs an OpenAI key under the same pane. A saved GPT-4o mini or GPT-4o Transcribe choice moves to it, since OpenAI shuts those down on 2027-02-26.
+  - **Deepgram Nova-3** — cloud; needs a Deepgram key under the same pane. On a headless host, save it with `orca speech deepgram-key set`, which reads the key from stdin. With the dictation language on Auto, Azerbaijani, Welsh, Armenian, Icelandic, Kazakh, Nepali, Swahili, and Urdu are not detected: choose the language instead.
 - You can also configure an OpenAI-compatible transcription service, choose whether to use the GPU for on-device models, add personal or repository vocabulary, and remove filler words.
 - With voice enabled, Orca loads the on-device speech model ahead of your first dictation. Use **Unload Speech Model** to choose when to free that memory.
 - **AI cleanup** is optional and off by default. It can fix punctuation and spoken corrections before insertion, and asks before sending dictated text, vocabulary, and instructions to your selected agent. If cleanup fails or times out, Orca inserts the original words.

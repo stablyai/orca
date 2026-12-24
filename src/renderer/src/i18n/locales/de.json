@@ -26044,6 +26044,7 @@
           "teamLocalOnly": "Dein Team hat cloudbasierte Spracherkennungsmodelle und die KI-Nachbearbeitung deaktiviert.",
           "retired": "Wird nicht mehr angeboten. Lösche es, um Speicherplatz freizugeben.",
           "sendsToOpenAi": "Sendet deine Audiodaten an OpenAI.",
+          "sendsToDeepgram": "Sendet deine Audiodaten an Deepgram.",
           "openAiCompatibleLabel": "OpenAI-kompatibel",
           "delete": "Löschen",
           "inUse": "In Verwendung",
@@ -26200,7 +26201,22 @@
           "removeLabel": "OpenAI-kompatiblen Anbieter entfernen",
           "setUp": "Einrichten"
         },
-        "localOnlyNotice": "In jedem Bereich auf diesem Computer diktieren. {{host}} behält seine eigenen Einstellungen."
+        "localOnlyNotice": "In jedem Bereich auf diesem Computer diktieren. {{host}} behält seine eigenen Einstellungen.",
+        "deepgram": {
+          "title": "Deepgram-Transkription",
+          "rowConfigured": "API-Schlüssel für die Deepgram-Spracherkennung eingerichtet.",
+          "rowMissing": "Füge einen Deepgram-API-Schlüssel hinzu, bevor du das Deepgram-Modell auswählst.",
+          "disconnect": "Deepgram-API-Schlüssel trennen",
+          "dialogDescription": "Audio wird nur an Deepgram gesendet, wenn das Deepgram-Sprachmodell ausgewählt ist.",
+          "saved": "Deepgram-API-Schlüssel gespeichert",
+          "saveFailed": "Deepgram-API-Schlüssel konnte nicht gespeichert werden",
+          "cleared": "Deepgram-API-Schlüssel gelöscht",
+          "clearFailed": "Deepgram-API-Schlüssel konnte nicht gelöscht werden",
+          "keyName": "Dein Deepgram-Transkriptionsschlüssel"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Kompatibilitätseinstellungen gelten nur für diesen Computer. {{host}} behält seine eigenen Einstellungen."

@@ -24986,6 +24986,7 @@
           "teamLocalOnly": "你的团队已关闭云端语音识别模型和 AI 整理功能",
           "retired": "已不再提供，删除即可释放空间",
           "sendsToOpenAi": "会把你的音频发送给 OpenAI",
+          "sendsToDeepgram": "将您的音频发送到 Deepgram。",
           "openAiCompatibleLabel": "OpenAI 兼容",
           "delete": "删除",
           "inUse": "使用中",
@@ -25142,7 +25143,22 @@
           "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
           "correctionWordOff": "无"
         },
-        "localOnlyNotice": "在此电脑的任意窗格中听写。{{host}} 保留自己的设置。"
+        "localOnlyNotice": "在此电脑的任意窗格中听写。{{host}} 保留自己的设置。",
+        "deepgram": {
+          "title": "Deepgram 转写",
+          "rowConfigured": "已配置 Deepgram 语音转文字的 API 密钥。",
+          "rowMissing": "选择 Deepgram 模型前，请先添加 Deepgram API 密钥。",
+          "disconnect": "断开 Deepgram API 密钥",
+          "dialogDescription": "仅当选择了 Deepgram 语音模型时，音频才会发送到 Deepgram。",
+          "saved": "Deepgram API 密钥已保存",
+          "saveFailed": "无法保存 Deepgram API 密钥",
+          "cleared": "Deepgram API 密钥已清除",
+          "clearFailed": "无法清除 Deepgram API 密钥",
+          "keyName": "您的 Deepgram 转写密钥"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "兼容性设置仅适用于此电脑。{{host}} 保留自己的设置。"

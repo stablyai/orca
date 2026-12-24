@@ -26047,6 +26047,7 @@
           "teamLocalOnly": "Ekibiniz bulut tabanlı konuşma tanıma modellerini ve yapay zekâ ile düzeltmeyi kapattı.",
           "retired": "Artık sunulmuyor. Yer açmak için silin.",
           "sendsToOpenAi": "Sesinizi OpenAI'ye gönderir.",
+          "sendsToDeepgram": "Sesinizi Deepgram’a gönderir.",
           "openAiCompatibleLabel": "OpenAI uyumlu",
           "delete": "Sil",
           "inUse": "Kullanımda",
@@ -26203,6 +26204,21 @@
           "edit": "Düzenle",
           "removeLabel": "OpenAI uyumlu sağlayıcıyı kaldır",
           "setUp": "Kur"
+        },
+        "deepgram": {
+          "title": "Deepgram transkripsiyonu",
+          "rowConfigured": "Deepgram konuşma tanıma için API anahtarı yapılandırıldı.",
+          "rowMissing": "Deepgram modelini seçmeden önce bir Deepgram API anahtarı ekleyin.",
+          "disconnect": "Deepgram API anahtarının bağlantısını kes",
+          "dialogDescription": "Ses, yalnızca Deepgram konuşma modeli seçiliyken Deepgram’a gönderilir.",
+          "saved": "Deepgram API anahtarı kaydedildi",
+          "saveFailed": "Deepgram API anahtarı kaydedilemedi",
+          "cleared": "Deepgram API anahtarı temizlendi",
+          "clearFailed": "Deepgram API anahtarı temizlenemedi",
+          "keyName": "Deepgram transkripsiyon anahtarınız"
+        },
+        "search": {
+          "deepgram": "deepgram"
         }
       },
       "advanced": {

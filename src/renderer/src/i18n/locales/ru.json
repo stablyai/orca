@@ -27173,6 +27173,7 @@
           "teamLocalOnly": "Ваша команда отключила облачные модели распознавания речи и правку с ИИ.",
           "retired": "Больше не предлагается. Удалите, чтобы освободить место.",
           "sendsToOpenAi": "Отправляет звук в OpenAI.",
+          "sendsToDeepgram": "Отправляет ваше аудио в Deepgram.",
           "openAiCompatibleLabel": "Совместимо с OpenAI",
           "delete": "Удалить",
           "inUse": "Используется",
@@ -27311,6 +27312,21 @@
           "description": "Пока модель загружена, диктовка начинается сразу.",
           "always": "Всегда",
           "never": "Никогда"
+        },
+        "deepgram": {
+          "title": "Транскрибация Deepgram",
+          "rowConfigured": "API-ключ для распознавания речи Deepgram настроен.",
+          "rowMissing": "Добавьте API-ключ Deepgram, прежде чем выбирать модель Deepgram.",
+          "disconnect": "Отключить API-ключ Deepgram",
+          "dialogDescription": "Аудио отправляется в Deepgram, только когда выбрана речевая модель Deepgram.",
+          "saved": "API-ключ Deepgram сохранён",
+          "saveFailed": "Не удалось сохранить API-ключ Deepgram",
+          "cleared": "API-ключ Deepgram удалён",
+          "clearFailed": "Не удалось удалить API-ключ Deepgram",
+          "keyName": "Ваш ключ транскрибации Deepgram"
+        },
+        "search": {
+          "deepgram": "deepgram"
         }
       },
       "advanced": {

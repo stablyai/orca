@@ -2819,6 +2819,7 @@
     "setup": {
       "alreadyActive": "La dictée est déjà utilisée sur l'ordinateur ou un autre téléphone. Mettez à jour Orca sur l'ordinateur pour dicter depuis plusieurs appareils à la fois.",
       "cloudModelNeedsKey": "Nécessite une clé OpenAI",
+      "cloudModelNeedsDeepgramKey": "Nécessite une clé Deepgram",
       "openAiCompatibleLabel": "Compatible OpenAI",
       "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Orca ({{update}}).",
       "deleteFailed": "Impossible de supprimer le modèle",

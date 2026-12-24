@@ -6,7 +6,8 @@ export type SpeechModelType =
   | 'senseVoice'
   | 'nemo-ctc'
   | 'openai'
-export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible'
+  | 'deepgram'
+export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible' | 'deepgram'
 
 export type SpeechModelDownloadFile = {
   name: string

@@ -25254,6 +25254,7 @@
           "teamLocalOnly": "Tu equipo desactivó los modelos de reconocimiento de voz en la nube y la corrección con IA.",
           "retired": "Ya no se ofrece. Bórralo para liberar espacio.",
           "sendsToOpenAi": "Envía tu audio a OpenAI.",
+          "sendsToDeepgram": "Envía tu audio a Deepgram.",
           "openAiCompatibleLabel": "Compatible con OpenAI",
           "delete": "Borrar",
           "inUse": "En uso",
@@ -25410,7 +25411,22 @@
           "removeLabel": "Quitar el proveedor compatible con OpenAI",
           "setUp": "Configurar"
         },
-        "localOnlyNotice": "Dicta en cualquier panel de este equipo. {{host}} conserva sus propios ajustes."
+        "localOnlyNotice": "Dicta en cualquier panel de este equipo. {{host}} conserva sus propios ajustes.",
+        "deepgram": {
+          "title": "Transcripción Deepgram",
+          "rowConfigured": "Clave API configurada para la voz a texto de Deepgram.",
+          "rowMissing": "Añade una clave API de Deepgram antes de seleccionar el modelo de Deepgram.",
+          "disconnect": "Desconectar la clave API de Deepgram",
+          "dialogDescription": "El audio solo se envía a Deepgram cuando el modelo de voz de Deepgram está seleccionado.",
+          "saved": "Clave API de Deepgram guardada",
+          "saveFailed": "No se pudo guardar la clave API de Deepgram",
+          "cleared": "Clave API de Deepgram eliminada",
+          "clearFailed": "No se pudo eliminar la clave API de Deepgram",
+          "keyName": "Tu clave de transcripción de Deepgram"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Los ajustes de compatibilidad solo se aplican a este equipo. {{host}} conserva sus propios ajustes."

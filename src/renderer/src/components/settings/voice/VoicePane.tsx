@@ -10,6 +10,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import { DeepgramTranscriptionKeySettings } from './DeepgramTranscriptionKeySettings'
 import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
@@ -70,6 +71,7 @@ export function VoicePane({
   )
   const [pendingCloudModelId, setPendingCloudModelId] = useState<string | null>(null)
   const [compatibleDialogOpen, setCompatibleDialogOpen] = useState(false)
+  const [deepgramSetup, setDeepgramSetup] = useState<{ modelId: string | null } | null>(null)
   const mountedRef = useRef(true)
   // Merge async whole-object writes into committed current settings; render snapshots could undo toggles changed during IPC and disable the microphone picker.
   const voiceSettingsRef = useRef(voiceSettings)
@@ -166,7 +168,10 @@ export function VoicePane({
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'deepgram') {
+      setDeepgramSetup({ modelId })
+    } else if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
     } else {
       openOpenAiDialog(modelId)
@@ -333,6 +338,22 @@ export function VoicePane({
                   />
                 </>
               ) : null}
+              <DeepgramTranscriptionKeySettings
+                setup={deepgramSetup}
+                onSetupChange={setDeepgramSetup}
+                onSaved={(modelId) => {
+                  if (modelId) {
+                    updateVoiceSettings({ sttModel: modelId })
+                  }
+                  refreshModelStates()
+                }}
+                onCleared={() => {
+                  if (selectedModel?.provider === 'deepgram') {
+                    updateVoiceSettings({ sttModel: '' })
+                  }
+                  refreshModelStates()
+                }}
+              />
               {compatibleConfigured ? (
                 <OpenAiTranscriptionSettingsRow
                   variant="compatible"

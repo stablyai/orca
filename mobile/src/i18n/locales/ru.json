@@ -3017,6 +3017,7 @@
     "setup": {
       "alreadyActive": "Диктовка уже используется на компьютере или другом телефоне. Обновите Orca на компьютере, чтобы диктовать с нескольких устройств одновременно.",
       "cloudModelNeedsKey": "Нужен ключ OpenAI",
+      "cloudModelNeedsDeepgramKey": "Нужен ключ Deepgram",
       "openAiCompatibleLabel": "Совместимо с OpenAI",
       "inUseNeedsUpdate": "Диктовка уже используется на другом устройстве. Чтобы диктовать с обоих, обновите Orca ({{update}}).",
       "deleteFailed": "Не удалось удалить модель",

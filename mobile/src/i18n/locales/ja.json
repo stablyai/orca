@@ -2745,6 +2745,7 @@
     "setup": {
       "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
+      "cloudModelNeedsDeepgramKey": "Deepgram キーが必要",
       "openAiCompatibleLabel": "OpenAI 互換",
       "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",

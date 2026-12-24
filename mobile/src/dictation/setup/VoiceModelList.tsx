@@ -8,8 +8,8 @@ import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { cloudModelNeedsKey, cloudModelServiceLabel } from '../dictation-cloud-model'
 import {
-  cloudModelNeedsKey,
   dictationModelLabel,
   dictationModelRowAction,
   isModelInFlight,
@@ -38,7 +38,7 @@ function formatSize(bytes: number | null | undefined, t: Translate, intlLocale: 
 
 function modelMeta(model: MobileSpeechModel, t: Translate, intlLocale: string): string {
   if (model.provider === 'openai') {
-    return 'OpenAI API'
+    return cloudModelServiceLabel(model.id)
   }
   const inFlight = isModelInFlight(model)
   if (inFlight && model.progress != null) {
@@ -64,7 +64,7 @@ function modelSubtitle(
 ): string {
   const parts = [
     model.recommended ? t('components.voiceModelList.recommended', 'Recommended') : '',
-    needsKey ? cloudModelNeedsKey(t) : modelMeta(model, t, intlLocale)
+    needsKey ? cloudModelNeedsKey(model.id, t) : modelMeta(model, t, intlLocale)
   ]
   return parts.filter(Boolean).join(' · ')
 }

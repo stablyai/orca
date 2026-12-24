@@ -1,0 +1,129 @@
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
+import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
+import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+
+type DeepgramKeyStatus = { configured: boolean; protection: SecretAtRestProtection | null }
+
+type DeepgramTranscriptionKeySettingsProps = {
+  /** Non-null while the key dialog is open; `modelId` is the model to select once a key is saved. */
+  setup: { modelId: string | null } | null
+  onSetupChange: (setup: { modelId: string | null } | null) => void
+  onSaved: (modelId: string | null) => void
+  onCleared: () => void
+}
+
+export function DeepgramTranscriptionKeySettings({
+  setup,
+  onSetupChange,
+  onSaved,
+  onCleared
+}: DeepgramTranscriptionKeySettingsProps): React.JSX.Element {
+  const t = useTranslate()
+  const [status, setStatus] = useState<DeepgramKeyStatus>({ configured: false, protection: null })
+  const [draft, setDraft] = useState('')
+  const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void window.api.speech
+      .getDeepgramApiKeyStatus()
+      .then((next) => {
+        if (!cancelled) {
+          setStatus(next)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const close = (): void => {
+    setDraft('')
+    onSetupChange(null)
+  }
+
+  // Promise chains: React Compiler skips components with try/finally.
+  const save = (): void => {
+    setPending(true)
+    void window.api.speech
+      .saveDeepgramApiKey(draft)
+      .then((next) => {
+        setStatus(next)
+        onSaved(setup?.modelId ?? null)
+        close()
+        toast.success(t('components.settings.voice.deepgram.saved', 'Deepgram API key saved'))
+      })
+      .catch((err) => {
+        toast.error(
+          readIpcErrorMessage(err) ??
+            t('components.settings.voice.deepgram.saveFailed', 'Failed to save Deepgram API key')
+        )
+      })
+      .finally(() => setPending(false))
+  }
+
+  const clear = (): void => {
+    setPending(true)
+    void window.api.speech
+      .clearDeepgramApiKey()
+      .then((next) => {
+        setStatus(next)
+        onCleared()
+        close()
+        toast.success(t('components.settings.voice.deepgram.cleared', 'Deepgram API key cleared'))
+      })
+      .catch((err) => {
+        toast.error(
+          readIpcErrorMessage(err) ??
+            t('components.settings.voice.deepgram.clearFailed', 'Failed to clear Deepgram API key')
+        )
+      })
+      .finally(() => setPending(false))
+  }
+
+  return (
+    <>
+      {status.configured ? (
+        <>
+          <div data-settings-row="" className="py-3 empty:hidden">
+            <UnsealedCredentialNotice
+              protection={status.protection}
+              credentialName={t(
+                'components.settings.voice.deepgram.keyName',
+                'Your Deepgram transcription key'
+              )}
+            />
+          </div>
+          <OpenAiTranscriptionSettingsRow
+            variant="deepgram"
+            configured
+            disabled={pending}
+            onConfigure={() => onSetupChange({ modelId: null })}
+            onClear={clear}
+          />
+        </>
+      ) : null}
+      <OpenAiTranscriptionKeyDialog
+        provider="deepgram"
+        open={setup !== null}
+        configured={status.configured}
+        apiKeyDraft={draft}
+        pending={pending}
+        onOpenChange={(open) => {
+          if (!open) {
+            close()
+          }
+        }}
+        onApiKeyDraftChange={setDraft}
+        onSave={save}
+        onClear={clear}
+      />
+    </>
+  )
+}

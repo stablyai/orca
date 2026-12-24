@@ -219,6 +219,18 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     streaming: false
   },
   {
+    id: 'deepgram-nova-3',
+    label: 'Deepgram Nova-3',
+    type: 'deepgram',
+    provider: 'deepgram',
+    language: 'multilingual',
+    // Nova-3 has no Maori; an unlisted setting leaves the language to the model.
+    dictationLanguages: DICTATION_LANGUAGES.filter((code) => code !== 'mi'),
+    languages: DICTATION_LANGUAGES.filter((code) => code !== 'mi'),
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
     id: 'openai-gpt-4o-mini-transcribe',
     label: 'GPT-4o mini Transcribe',
     type: 'openai',

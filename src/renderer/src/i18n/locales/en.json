@@ -26214,6 +26214,7 @@
         "models": {
           "retired": "No longer offered. Delete it to free up space.",
           "sendsToOpenAi": "Sends your audio to OpenAI.",
+          "sendsToDeepgram": "Sends your audio to Deepgram.",
           "sendsToCompatible": "Sends your audio to the service you set up.",
           "openAiCompatibleLabel": "OpenAI-compatible",
           "delete": "Delete",
@@ -26353,7 +26354,22 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "deepgram": {
+          "title": "Deepgram transcription",
+          "rowConfigured": "API key configured for Deepgram speech-to-text.",
+          "rowMissing": "Add a Deepgram API key before selecting the Deepgram model.",
+          "disconnect": "Disconnect Deepgram API key",
+          "dialogDescription": "Audio is sent to Deepgram only when the Deepgram speech model is selected.",
+          "saved": "Deepgram API key saved",
+          "saveFailed": "Failed to save Deepgram API key",
+          "cleared": "Deepgram API key cleared",
+          "clearFailed": "Failed to clear Deepgram API key",
+          "keyName": "Your Deepgram transcription key"
+        },
+        "search": {
+          "deepgram": "deepgram"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."

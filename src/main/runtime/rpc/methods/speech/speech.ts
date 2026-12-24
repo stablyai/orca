@@ -31,7 +31,7 @@ export const SPEECH_METHODS = [
     share: 'not-shared',
     params: SpeechModelDelete,
     handler: async (params, { runtime }) =>
-      runtime.deleteMobileSpeechModel(params.modelId, params.locale)
+      runtime.deleteMobileSpeechModel(params.modelId, params.locale, params.namesDeepgramKey)
   }),
   defineMethod({
     name: 'speech.dictation.setup',
@@ -46,7 +46,8 @@ export const SPEECH_METHODS = [
         ...(params.dictationHoldToRecord !== undefined
           ? { dictationHoldToRecord: params.dictationHoldToRecord }
           : {}),
-        locale: params.locale
+        locale: params.locale,
+        namesDeepgramKey: params.namesDeepgramKey
       })
   }),
   defineMethod({
@@ -100,5 +101,27 @@ export const SPEECH_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }) => runtime.clearOpenAiSpeechKey()
+  }),
+  defineMethod({
+    name: 'speech.deepgramKey.status',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) => runtime.getDeepgramSpeechKeyStatus()
+  }),
+  defineMethod({
+    name: 'speech.deepgramKey.set',
+    permission: 'settings-write',
+    share: 'not-shared',
+    // Same shape and paste-mistake cap as the OpenAI key.
+    params: OpenAiSpeechKeySet,
+    handler: async (params, { runtime }) => runtime.setDeepgramSpeechKey(params.apiKey)
+  }),
+  defineMethod({
+    name: 'speech.deepgramKey.clear',
+    permission: 'settings-write',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) => runtime.clearDeepgramSpeechKey()
   })
 ]
