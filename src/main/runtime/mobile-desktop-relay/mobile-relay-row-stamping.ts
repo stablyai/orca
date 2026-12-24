@@ -1,6 +1,12 @@
 import { isRecipeVmRuntimeEnvironment } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
-import { hasRelayedChatIcons, withoutRelayedChatIcons } from './mobile-relay-host-rows-reads'
+import {
+  hasRelayedChatIcons,
+  withoutRelayedChatIcons,
+  withdrawRelayedChatIcons,
+  type ServerWorktreeRows
+} from './mobile-relay-host-rows-reads'
 import type { RelayHostRowsAnnouncer, RelayRowsWatch } from './mobile-relay-host-rows-announcer'
+import { newerServerRows } from './on-demand-server-worktree-rows'
 import { relayHostFence } from './mobile-relay-host-descriptions'
 import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import type {
@@ -118,6 +124,7 @@ const failedSleepChecks = new WeakMap<RelayRowsWatch, { fence: string }>()
 /** Resolve live or asleep phone rows and stamp desktop-only metadata onto them. */
 export async function finalizeRelayedWorktreesResult(
   deps: {
+    serverRows: ServerWorktreeRows
     getWorkspaceSession: (hostId: ExecutionHostId) => WorkspaceSessionState | null
     asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup
     repoNameFor?: (repoId: string) => string | undefined
@@ -137,9 +144,10 @@ export async function finalizeRelayedWorktreesResult(
 ): Promise<MobileRelayHostWorktreesResult> {
   const { environment, hostId, cached, tooLarge, availableCheckedAt } = args
   const recipe = isRecipeVmRuntimeEnvironment(environment)
-  const watch = recipe ? args.rowsAnnouncer?.watchFor(environment.id, 'held') : undefined
+  const contact = cached && deps.serverRows.reads?.contactSignal(environment.id)
+  const watch = args.rowsAnnouncer?.watchFor(environment.id, 'held')
   const fence = watch && relayHostFence(environment)
-  const previous = watch && failedSleepChecks.get(watch)
+  const previous = recipe && watch && failedSleepChecks.get(watch)
   const asleepRuntimes = await Promise.resolve()
     .then(() => deps.asleepRuntimesFor?.(environment))
     .catch(() => undefined)
@@ -177,7 +185,26 @@ export async function finalizeRelayedWorktreesResult(
         )
       )
   const pending = deps.pendingVmCheckouts?.()
-  const listed = resolved.worktrees.filter(
+  let current = resolved.worktrees
+  if (contact?.aborted) {
+    // A fetch can replace the rows while this phone waits, before or after contact returns.
+    const latest = fence && newerServerRows(deps.serverRows, environment.id, fence)
+    const restored = latest && deps.serverRows.rowsInContact?.(environment.id, latest)
+    current = restored
+      ? withoutRelayedChatIcons(current)
+      : withdrawRelayedChatIcons(current, latest || current)
+    if (
+      restored &&
+      current !== resolved.worktrees &&
+      watch &&
+      fence === relayHostFence(watch.host.identity) &&
+      args.rowsAnnouncer?.watchFor(environment.id, 'held') === watch &&
+      hasRelayedChatIcons(latest)
+    ) {
+      args.rowsAnnouncer.iconsChanged(watch.host)
+    }
+  }
+  const listed = current.filter(
     (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
   )
   if (

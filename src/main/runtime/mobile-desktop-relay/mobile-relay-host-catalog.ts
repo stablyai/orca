@@ -204,10 +204,14 @@ export class MobileRelayHostCatalog {
   }
 
   private async describe(): Promise<MobileRelayHostsListResult> {
+    const hosts = await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())
     return {
-      hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        toMobileRelayHost
-      )
+      hosts: hosts.map((host) => {
+        if (host.health !== 'available') {
+          this.options.serverRows.reads?.forget(host.environmentId)
+        }
+        return toMobileRelayHost(host)
+      })
     }
   }
 
@@ -250,6 +254,7 @@ export class MobileRelayHostCatalog {
   private rowsStillCurrent(host: DescribedRelayHost, mode: ServerRowsMode): boolean {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
     const fence = relayHostFence(host.identity)
+    const rows = this.options.serverRows.rows(host.environmentId, fence, mode)
     const sentAt = this.options.serverRows.sentAt(host.environmentId, fence, mode)
     const receivedAt =
       this.options.serverRows.receivedAt?.(host.environmentId, fence, mode) ?? sentAt
@@ -258,6 +263,7 @@ export class MobileRelayHostCatalog {
       sentAt !== null &&
       receivedAt !== null &&
       sentAt > quietSince &&
+      this.options.serverRows.rowsInContact?.(host.environmentId, rows) !== false &&
       performance.now() - receivedAt < RELAYED_ROWS_REUSE_MS
     )
   }
@@ -334,7 +340,7 @@ export class MobileRelayHostCatalog {
       cached: relayedChatRows(
         cached,
         postHost?.health === 'available' &&
-          this.options.serverRows.rowsInContact?.(host.environmentId) !== false
+          this.options.serverRows.rowsInContact?.(host.environmentId, cached) !== false
       ),
       tooLarge,
       availableCheckedAt,

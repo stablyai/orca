@@ -108,6 +108,10 @@ export class ServerReadsInParts {
     return (this.servers.get(environmentId)?.floorAt ?? 0) > performance.now()
   }
 
+  contactSignal(environmentId: string): AbortSignal {
+    return this.serverFor(environmentId).retired.signal
+  }
+
   forget(environmentId: string): void {
     this.servers.get(environmentId)?.retired.abort()
     this.servers.delete(environmentId)

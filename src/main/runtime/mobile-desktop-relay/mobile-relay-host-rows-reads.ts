@@ -48,8 +48,8 @@ export type ServerWorktreeRows = {
   receivedAt?: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
   /** True when exact and coarse rows are separate slots, each with its own fetch. */
   readonly separateModeSlots?: boolean
-  /** A shared producer may keep an answer from before a contact gap. */
-  rowsInContact?: (environmentId: string) => boolean
+  /** Cached rows may predate the current contact. */
+  rowsInContact?: (environmentId: string, rows: ServerRows | null) => boolean
   /** A shared producer can restore withdrawn rows without a phone reading them. */
   onRowsPublished?: (listener: ServerRowsListener) => () => void
   /** Floors and refusals of row reads in parts; absent where rows are never read in parts. */
@@ -91,15 +91,20 @@ export function withoutRelayedChatIcons(rows: ServerRows) {
   return display
 }
 
-export function relayedChatRows(rows: ServerRows | null, available: boolean) {
-  if (rows && !available) {
-    unconfirmed.add(rows)
+export function withdrawRelayedChatIcons(rows: ServerRows, pending = rows) {
+  const display = withoutRelayedChatIcons(rows)
+  if (display !== rows) {
+    unconfirmed.add(pending)
   }
-  return rows && unconfirmed.has(rows) ? withoutRelayedChatIcons(rows) : rows
+  return display
+}
+
+export function relayedChatRows(rows: ServerRows | null, available: boolean) {
+  return rows && (!available || unconfirmed.has(rows)) ? withdrawRelayedChatIcons(rows) : rows
 }
 
 export function hasWithdrawnChatIcons(rows: ServerRows | null) {
-  return !!rows && unconfirmed.has(rows) && withoutRelayedChatIcons(rows) !== rows
+  return !!rows && unconfirmed.has(rows)
 }
 
 export function hasRelayedChatIcons(rows: ServerRows) {
@@ -157,7 +162,14 @@ function publishedBy(
       }
       const current = serverRows.rows(id, fence, mode)
       // A shared producer reports its own restorations, including when a phone joined the read.
-      if (current && serverRows.rowsInContact?.(id) !== false) {
+      if (current && serverRows.rowsInContact?.(id, current) === false) {
+        if (
+          !serverRows.onRowsPublished &&
+          (hasWithdrawnChatIcons(previous) || hasWithdrawnChatIcons(snapshot))
+        ) {
+          unconfirmed.add(current)
+        }
+      } else if (current) {
         if (serverRows.onRowsPublished) {
           unconfirmed.delete(current)
         } else if (restoredChatIcons(current, previous, snapshot)) {
@@ -252,7 +264,15 @@ export function announceRowChanges(
   ]
   const stopRows = serverRows.onRowsPublished?.((id, fence, previous, current) => {
     const host = announcer.watchFor(id, 'held')?.host
-    if (host && relayHostFence(host.identity) === fence && restoredChatIcons(current, previous)) {
+    if (!host || relayHostFence(host.identity) !== fence) {
+      return
+    }
+    if (serverRows.rowsInContact?.(id, current) === false) {
+      // A phone may never read this intermediate reply. Carry its pending notice across the gap.
+      if (unconfirmed.has(previous)) {
+        unconfirmed.add(current)
+      }
+    } else if (restoredChatIcons(current, previous)) {
       announcer.iconsChanged(host)
     }
   })

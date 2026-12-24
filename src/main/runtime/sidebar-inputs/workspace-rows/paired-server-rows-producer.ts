@@ -247,6 +247,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
           refresh: (id) => this.refresh(id)
         })
       } else if (!inContact) {
+        this.reads.forget(entry.environmentId)
         entry.watchSetup = null
         entry.watch?.close()
         entry.watch = null

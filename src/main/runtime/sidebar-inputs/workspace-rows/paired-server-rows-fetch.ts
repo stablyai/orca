@@ -28,7 +28,7 @@ export async function refreshPairedServerEntry(
     entry.refreshAgain = false
     const previous = entry.rows
     const stored = await fetchPairedServerEntry(options)
-    if (stored && previous && entry.rows && entry.confirmed) {
+    if (stored && previous && entry.rows) {
       for (const listener of rowListeners) {
         listener(entry.environmentId, entry.fence, previous, entry.rows)
       }
