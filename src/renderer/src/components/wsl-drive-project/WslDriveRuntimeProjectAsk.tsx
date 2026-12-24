@@ -153,7 +153,7 @@ export function WslDriveRuntimeProjectAsk({
     >
       <div className="flex items-start gap-2">
         <MonitorCog className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1.5 text-xs leading-snug">
+        <div className="min-w-0 flex-1 space-y-1.5 text-xs leading-snug wrap-anywhere">
           <p className="font-semibold">
             {t('wslDriveRuntimeAsk.project.title', 'Run {{name}} on Windows', { name })}
           </p>
@@ -209,7 +209,7 @@ export function WslDriveRuntimeProjectAsk({
               ) : null}
             </>
           ) : null}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5 [&_button]:h-auto [&_button]:min-h-6 [&_button]:max-w-full [&_button]:py-0.5 [&_button]:whitespace-normal">
             {preview === null ? (
               <>
                 {hasWslFolder ? null : (
