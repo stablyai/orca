@@ -35858,6 +35858,8 @@
       "selected_one": "{{count}} von {{total}}",
       "selected_other": "{{count}} von {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca konnte einige Dateien außerhalb von Git nicht laufwerksübergreifend verknüpfen. Öffne sie im Projektordner oder erstelle einen Arbeitsbereich auf demselben Laufwerk wie das Projekt.",
+    "looseFilesUnavailable": "Orca konnte einige Dateien außerhalb von Git nicht mit diesem Arbeitsbereich verknüpfen. Öffne sie im Projektordner.",
     "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Workspaces liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Workspace-Ordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut."
   },
   "orchestration": {
