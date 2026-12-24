@@ -394,6 +394,12 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "已更新“{{name}}”",
+      "automationCreated": "已创建“{{name}}”",
+      "title": "更改内容",
+      "remembered_other": "已记住 {{count}} 条信息"
+    },
     "card": {
       "savedForLater": "已保存“{{what}}”，供稍后查看",
       "moreOptions": "更多选项",
@@ -8076,6 +8082,19 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "由你操作",
+          "byAnotherAgent": "由另一个智能体操作",
+          "inChat": "在“{{chat}}”中",
+          "newStatus": "新增 · {{status}}",
+          "forOwner": "给 {{name}}",
+          "commented": "已评论 · {{status}}",
+          "linkedTo": "已关联 {{name}} · {{status}}",
+          "linked": "已关联 · {{status}}",
+          "itemsAdded_other": "已添加 {{count}} 个事项",
+          "itemsDone_other": "已完成 {{count}} 个事项",
+          "itemsUpdated_other": "已更新 {{count}} 个事项"
+        },
         "opensInItems": "在“事项”中打开",
         "marked": "将 {{items}} 标记为已完成",
         "canceled": "取消了 {{items}}",
