@@ -332,7 +332,7 @@ export function EditorEditFileSurface({
       handleContentChange={handleContentChange}
       handleDirtyStateHint={handleDirtyStateHint}
       monacoEditor={monacoEditor}
-      awaitingReload={fileContent.isStale === true && !activeFile.isDirty}
+      isContentStale={fileContent.isStale === true}
     />
   ) : isSvg && mdViewMode === 'rich' ? (
     <ImageViewer

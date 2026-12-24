@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import { exceedsMarkdownRenderOverrideSizeLimit } from '../markdown/render-mode/
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
 import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdownErrorBoundary'
 import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
+import { useDropHeldMarkdownAnchor } from '../markdown/navigation/useDropHeldMarkdownAnchor'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 import { appStoreActions } from '@/store/actions'
 
@@ -37,7 +38,7 @@ export function EditorMarkdownFileSurface({
   handleContentChange,
   handleDirtyStateHint,
   monacoEditor,
-  awaitingReload = false
+  isContentStale = false
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
@@ -54,8 +55,8 @@ export function EditorMarkdownFileSurface({
   handleContentChange: (content: string) => void
   handleDirtyStateHint: (dirty: boolean) => void
   monacoEditor: React.JSX.Element
-  /** `currentContent` is superseded and its replacement is on the way. */
-  awaitingReload?: boolean
+  /** `currentContent` is superseded; a clean file is about to show its replacement. */
+  isContentStale?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const setSizeOverride = appStoreActions.setMarkdownRichModeSizeOverride
@@ -64,8 +65,11 @@ export function EditorMarkdownFileSurface({
     viewStateScopeId,
     activeFile.worktreeId
   )
+  const awaitingReload = isContentStale && !activeFile.isDirty
   // Why: a heading an agent just wrote is missing from the superseded text, which would consume the anchor.
   const pendingAnchor = awaitingReload ? null : armedAnchor
+  const surfaceRef = useRef<HTMLDivElement | null>(null)
+  const dropHeldAnchor = useDropHeldMarkdownAnchor(awaitingReload ? armedAnchor : null, surfaceRef)
   const consumePendingMarkdownAnchor = appStoreActions.consumePendingMarkdownAnchor
   const settlePendingAnchor = useCallback(() => {
     if (pendingAnchor) {
@@ -135,7 +139,7 @@ export function EditorMarkdownFileSurface({
       : markdownDocuments.mdSave
 
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div ref={surfaceRef} className="flex h-full min-h-0 flex-col">
         <div className="min-h-0 flex-1">
           {/* Remount per pane and contain TipTap render failures to this editor. */}
           <RichMarkdownErrorBoundary key={viewStateScopeId} fileId={activeFile.id}>
@@ -150,7 +154,11 @@ export function EditorMarkdownFileSurface({
               operationProvenance={activeFile.operationProvenance}
               scrollCacheKey={`${editorViewStateKey}:rich`}
               onContentChange={onContentChange}
-              onDirtyStateHint={handleDirtyStateHint}
+              onDirtyStateHint={(dirty) => {
+                // Before the edit marks the file dirty, which would release the held heading.
+                dropHeldAnchor()
+                handleDirtyStateHint(dirty)
+              }}
               onSave={onSave}
               onOpenDocLink={markdownDocuments.onOpenDocLink}
               markdownDocuments={markdownDocuments.markdownDocuments}
@@ -184,7 +192,7 @@ export function EditorMarkdownFileSurface({
   if (renderMode === 'preview') {
     const shouldExplainRichFallback = mdViewMode === 'rich' && richModeUnsupportedMessage
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div ref={surfaceRef} className="flex h-full min-h-0 flex-col">
         {shouldExplainRichFallback ? (
           <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             {richModeUnsupportedMessage}
