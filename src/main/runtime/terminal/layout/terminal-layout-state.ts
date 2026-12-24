@@ -28,14 +28,18 @@ export type LayoutQueueEntry = {
   running: Promise<ApplyLayoutResult> | null
   pending: {
     target: PtyLayoutTarget
+    modeChoice?: symbol
     waiters: ((r: ApplyLayoutResult) => void)[]
   }[]
 }
 
 export type PendingSoftLeaverEntry = {
+  reportFocusLost?: () => void
   clientId: string
   timer: ReturnType<typeof setTimeout>
   record: {
+    presenceOwner?: AbortSignal
+    reportFocusLost?: () => void
     clientId: string
     viewport: { cols: number; rows: number } | null
     wasResizedToPhone: boolean

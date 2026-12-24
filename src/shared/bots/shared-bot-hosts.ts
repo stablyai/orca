@@ -38,9 +38,13 @@ export type SharedBotHostView = {
   /** Accepted here and not live yet, while its one share-list read that waits for the host's offer,
    *  and that offer's dial, are out: it reads as connecting rather than away. Absent from an older main. */
   accepting?: boolean
+  /** Its host is on but refused this computer: it has as many connections as it takes. Absent: no. */
+  hostFull?: boolean
   /** When Accept on this computer placed its row: it sorts as a bot made then. Absent: accepted
    *  before, or elsewhere, and it keeps its old place. */
   placedAt?: number
+  /** Viewer-local sidebar order for this shared agent, kept on this computer. */
+  sidebarOrder?: number
   /** Its mascot and one-line purpose as the cloud lists the share, for its row before the host's
    *  own list is read. */
   agentCard?: AgentCard
@@ -63,13 +67,14 @@ export function sharedBotHostView(
     | 'ownerName'
     | 'accountId'
     | 'placedAt'
+    | 'sidebarOrder'
     | 'agentCard'
     | 'botPurpose'
   >,
-  reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'holds' | 'held'>
+  reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'hostFull' | 'holds' | 'held'>
 ): SharedBotHostView {
   const { environmentId, shareId, botId, botName, ownerName, accountId } = share
-  const { placedAt, agentCard, botPurpose } = share
+  const { placedAt, sidebarOrder, agentCard, botPurpose } = share
   const holds = SHARED_HOSTS_HOLD_WHILE_AWAY && reach.holds
   return {
     environmentId,
@@ -79,6 +84,7 @@ export function sharedBotHostView(
     ownerName,
     ...(accountId ? { accountId } : {}),
     ...(placedAt !== undefined ? { placedAt } : {}),
+    ...(sidebarOrder !== undefined ? { sidebarOrder } : {}),
     ...(agentCard ? { agentCard } : {}),
     ...(botPurpose ? { botPurpose } : {}),
     ...reach,

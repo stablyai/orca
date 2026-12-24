@@ -182,7 +182,7 @@ function collectBrowserRows(
   }
 }
 
-function collectSessionFieldOwners(
+export function collectSessionFieldOwners(
   value: unknown,
   kind: WorkspaceSessionWorktreeReferenceKind,
   add: (ownerKey: string | null | undefined) => void

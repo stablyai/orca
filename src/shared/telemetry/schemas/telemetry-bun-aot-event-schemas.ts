@@ -1,5 +1,44 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { DAEMON_ADOPTED_APP_VERSION_MATCH } from '../daemon-adoption-telemetry'
+
+export const BUN_AOT_HELPER_SWITCH_STATES = [
+  'on',
+  'killed',
+  'all_killed',
+  'breaker',
+  'opted_out',
+  'not_in_rollout'
+] as const
+export type BunAotHelperSwitchState = (typeof BUN_AOT_HELPER_SWITCH_STATES)[number]
+
+export const BUN_AOT_HELPER_UPTIME_BUCKETS = [
+  '<1m',
+  '1-10m',
+  '10-60m',
+  '1-8h',
+  '8-24h',
+  '1-7d',
+  '7d+'
+] as const
+
+export const BUN_AOT_HELPER_EXIT_SIGNALS = [
+  'SIGABRT',
+  'SIGBUS',
+  'SIGFPE',
+  'SIGHUP',
+  'SIGILL',
+  'SIGINT',
+  'SIGKILL',
+  'SIGSEGV',
+  'SIGSYS',
+  'SIGTERM',
+  'SIGTRAP',
+  'other'
+] as const
+
+/** Node rows of the two frequent kinds are sampled, Bun rows never are. */
+export const BUN_AOT_NODE_SAMPLE_RATE = 0.1
 
 export const bunAotRuntimeLifecycleSchema = lazyZodSchema(() =>
   z
@@ -14,10 +53,12 @@ export const bunAotRuntimeLifecycleSchema = lazyZodSchema(() =>
         'download_succeeded',
         'removed',
         'boot_active',
-        'boot_fallback'
+        'boot_fallback',
+        'auto_disabled'
       ]),
       platform: z.enum(['darwin', 'linux', 'win32']),
       arch: z.enum(['arm64', 'x64']),
+      enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       duration_ms: z.number().int().nonnegative().optional(),
       bytes: z.number().int().nonnegative().optional(),
       error_code: z.string().max(120).optional()
@@ -30,9 +71,22 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
     .object({
       runtime_mode: z.enum(['bun_aot', 'electron_node']),
       child_role: z.enum(['daemon', 'backend', 'scanner', 'sidecar']),
+      enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       ready_ms: z.number().int().nonnegative().optional(),
+      failure_ms: z.number().int().nonnegative().optional(),
       rss_mb: z.number().int().nonnegative().optional(),
-      fallback_reason: z.string().max(120).optional()
+      fallback_reason: z.string().max(120).optional(),
+      exit_code: z.number().int().optional(),
+      // Absent on start and failed-start rows.
+      phase: z.enum(['adopted', 'exited', 'memory']).optional(),
+      daemon_kind: z.enum(['terminal', 'provider_relay']).optional(),
+      daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional(),
+      helper_switch: z.enum(BUN_AOT_HELPER_SWITCH_STATES).optional(),
+      uptime_bucket: z.enum(BUN_AOT_HELPER_UPTIME_BUCKETS).optional(),
+      exit_signal: z.enum(BUN_AOT_HELPER_EXIT_SIGNALS).optional(),
+      memory_mb: z.number().int().nonnegative().optional(),
+      memory_metric: z.enum(['pss', 'footprint', 'rss']).optional(),
+      sample_rate: z.literal(BUN_AOT_NODE_SAMPLE_RATE).optional()
     })
     .strict()
 )

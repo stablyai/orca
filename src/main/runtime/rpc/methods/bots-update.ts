@@ -17,6 +17,7 @@ import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
@@ -73,7 +74,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const preparedSetup = hasSetupMutation
     ? await prepareBotAgentSetupUpdate(context.runtime, params.botId, u, context.caller)
     : null
-  const { setupEdit: _setupEdit, ...persistedUpdates } = params.updates
+  const { setupEdit: _setupEdit, ...rawPersistedUpdates } = params.updates
+  const { sidebarOrder: _ignoredSidebarOrder, ...teammateSafeUpdates } = rawPersistedUpdates
+  // Mixed versions: older teammate clients send sidebarOrder on drag; ignore it without failing the update.
+  const persistedUpdates = isTeammate ? teammateSafeUpdates : rawPersistedUpdates
   const hasNonSetupFields = Object.keys(persistedUpdates).some(
     (key) => key !== 'agent' && key !== 'launch'
   )
@@ -82,7 +86,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
-    if (preparedSetup && setupFields === null && !hasNonSetupFields) {
+    if (
+      (preparedSetup && setupFields === null && !hasNonSetupFields) ||
+      (!preparedSetup && Object.keys(persistedUpdates).length === 0)
+    ) {
       return null
     }
     const nextUpdates: BotHostUpdates = {
@@ -102,7 +109,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         ...(bot.launch ? { launch: bot.launch } : {})
       }))
   if (launchChanged && prior.setup) {
-    await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+    const changedBy = botUpdateChangeOriginOf(context, params)
+    await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)
   }
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)

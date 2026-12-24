@@ -2,8 +2,10 @@ import { isAbsolute, resolve } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
+  computeWorkspaceRoot,
   computeWorkspaceRootWithin,
-  getWorktreePathSettings
+  getWorktreePathSettings,
+  workspaceRootMirrorsIntoWsl
 } from '../../worktrees/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
 import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
@@ -209,6 +211,16 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
         )
       )
       roots.push(...workspaceRoots.map((root) => resolve(root)))
+      // Creation places on Windows while the bridge is offline, which can latch mid-run.
+      for (const repo of localRepos) {
+        const plain = getWorktreePathSettings(repo, settings)
+        if (
+          getWorktreeMirrorDistroForRuntime(projectRuntimeByRepoId.get(repo.id)) &&
+          !workspaceRootMirrorsIntoWsl(repo.path, plain)
+        ) {
+          roots.push(resolve(computeWorkspaceRoot(repo.path, plain)))
+        }
+      }
     }
   }
   const frozenRoots = Object.freeze(roots)

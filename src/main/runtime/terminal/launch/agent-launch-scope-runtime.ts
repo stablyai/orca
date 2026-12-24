@@ -17,6 +17,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import {
   resolveLocalLaunchScopeRuntime,
   resolveLocalProjectRuntimeForWorktreeId,
+  resolvePlainTerminalPtyOptions,
   type LaunchScopeRuntimeStore
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
@@ -27,6 +28,9 @@ import {
   agentLaunchRepairRefusal,
   PROJECT_RUNTIME_REPAIR_REQUIRED_CODE
 } from '../../../../shared/execution-host/project-runtime-repair-message'
+import type { TerminalCreateOptions } from './terminal-create-options'
+import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 type AgentLaunchRuntimeStore = Omit<LaunchScopeRuntimeStore, 'getSettings'> &
@@ -140,6 +144,34 @@ export async function resolveTerminalAgentLaunchRuntime(
   return planned
     ? resolveAgentLaunchRuntimeForProjectRuntime(store, scope, launch.shellOverride, projectRuntime)
     : undefined
+}
+
+/** The local terminal runtime a launch spawns under, and the WSL distro it runs in, if any. */
+export function resolveLocalLaunchRuntime(
+  launch: TerminalCreateOptions,
+  workspace: TerminalWorkspaceLaunchScope,
+  store: RuntimeStore,
+  runtime = launch.launchRuntime
+) {
+  // A command its caller quoted runs under the spawn's own rule; its tokens are what is searched.
+  const fact = runtime ?? {
+    platform: agentLaunchPlatformForScope(store, workspace),
+    pty: resolvePlainTerminalPtyOptions(
+      store,
+      store.getSettings(),
+      workspace.id,
+      launch.shellOverride,
+      workspace,
+      launch.tabId
+    )
+  }
+  // Where the process runs: a `\\wsl$` cwd first, then a WSL shell, as the spawn decides it.
+  const wsl = resolveWslSessionContext({
+    cwd: resolveTerminalStartupCwd(workspace.path, launch.cwd) ?? workspace.path,
+    shellOverride: fact.pty.shellOverride,
+    terminalWindowsWslDistro: fact.pty.terminalWindowsWslDistro
+  })
+  return { fact, wsl }
 }
 
 /** New worktrees use a configured WSL base directory, otherwise the repo filesystem. */
