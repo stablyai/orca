@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { getHistory } from '../history'
 import { getBranchCompare } from './branch-compare'
 
 let repo: string
@@ -19,11 +20,15 @@ async function commitFile(name: string): Promise<void> {
 
 async function compareAgainst(baseRef: string) {
   const { summary, entries } = await getBranchCompare(repo, baseRef)
+  const history = await getHistory(repo, { baseRef, branchOnly: true, branchListOnly: true })
+  // The commit list is shown only when both reads resolve the same base commit.
+  expect(history.branch?.baseRef.revision).toBe(summary.baseOid)
   return {
     status: summary.status,
     ahead: summary.commitsAhead,
     behind: summary.commitsBehind,
-    paths: entries.map((entry) => entry.path).sort()
+    paths: entries.map((entry) => entry.path).sort(),
+    commits: history.items.map((item) => item.subject)
   }
 }
 
@@ -39,7 +44,7 @@ afterEach(async () => {
   await rm(repo, { recursive: true, force: true })
 })
 
-describe('getBranchCompare against a local base branch', () => {
+describe('branch compare and its commit list against a local base branch', () => {
   it.each(['master', 'release/24'])('ignores commits a stale local %s is missing', async (base) => {
     git('checkout', '-q', '-b', base)
     await commitFile('base.txt')
@@ -48,7 +53,13 @@ describe('getBranchCompare against a local base branch', () => {
     git('update-ref', `refs/remotes/origin/${base}`, 'HEAD')
     await commitFile('feature.txt')
 
-    const featureOnly = { status: 'ready', ahead: 1, behind: 0, paths: ['feature.txt'] }
+    const featureOnly = {
+      status: 'ready',
+      ahead: 1,
+      behind: 0,
+      paths: ['feature.txt'],
+      commits: ['feature.txt']
+    }
     await expect(compareAgainst(base)).resolves.toEqual(featureOnly)
     await expect(compareAgainst(`refs/heads/${base}`)).resolves.toEqual(featureOnly)
 
@@ -57,7 +68,8 @@ describe('getBranchCompare against a local base branch', () => {
       status: 'ready',
       ahead: 2,
       behind: 0,
-      paths: ['feature.txt', 'teammate.txt']
+      paths: ['feature.txt', 'teammate.txt'],
+      commits: ['feature.txt', 'teammate.txt']
     })
   })
 
@@ -76,7 +88,8 @@ describe('getBranchCompare against a local base branch', () => {
       status: 'ready',
       ahead: 1,
       behind: 0,
-      paths: ['stacked.txt']
+      paths: ['stacked.txt'],
+      commits: ['stacked.txt']
     })
   })
 })

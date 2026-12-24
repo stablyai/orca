@@ -77,3 +77,23 @@ export async function resolveLocalCompareBaseOid(
     return localOid
   }
 }
+
+/** The commit branch compare uses for a local base; null for any other ref. */
+export async function resolveLocalCompareBase(
+  worktreePath: string,
+  ref: string,
+  options: GitRuntimeOptions = {}
+): Promise<string | null> {
+  const localBase = isLocalBranchRef(ref)
+    ? await readLocalCompareBase(worktreePath, ref, options)
+    : null
+  return (
+    localBase &&
+    resolveLocalCompareBaseOid(
+      worktreePath,
+      localBase,
+      readCommitPairScope(worktreePath, options),
+      options
+    )
+  )
+}
