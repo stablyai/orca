@@ -73,7 +73,7 @@ type ReattachResultSession = ReattachPayloadSession &
   >
 
 export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): void {
-  const session = sessionBag as unknown as ReattachResultSession
+  const session: ReattachResultSession = sessionBag
   session.handleReattachResult = async (
     result: PtyConnectResult | string | void,
     staleSessionId?: string | null,

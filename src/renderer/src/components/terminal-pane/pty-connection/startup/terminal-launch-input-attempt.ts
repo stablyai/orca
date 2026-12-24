@@ -57,12 +57,6 @@ export type TerminalLaunchInputAttemptMembers = {
 }
 
 export function installTerminalLaunchInputAttempt(session: ConnectPanePtySession): void {
-  type ProcessExitState = {
-    startup: PtyPaneStartup
-    detector: GitBashConsoleCapacityDetector | undefined
-    wslDistroNotFound: WslDistroNotFoundDetector | undefined
-    inputAttempt: TerminalLaunchInputAttemptOwner
-  }
   session.pendingLaunchInputAttempt =
     session.deps.launchInputAttempt ?? new TerminalLaunchInputAttempt().claim()
   session.createProcessExitState = (startup: PtyPaneStartup): ProcessExitState => {

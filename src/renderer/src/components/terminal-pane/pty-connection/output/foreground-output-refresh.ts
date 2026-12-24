@@ -47,7 +47,8 @@ export type ForegroundOutputRefresh = {
   noteHiddenOutputRestoreFloodBackpressure: () => void
   beforeTerminalOutputWrite: (data: string) => void
   consumeForegroundImmediateBudget: (dataLength: number) => boolean
-  isActiveSplitPane: () => boolean
+  /** Absent until the deferred connect runs. */
+  isActiveSplitPane?: () => boolean
   isLatencySensitiveForegroundOutput: (data: string) => boolean
   containsNonAsciiOutput: (data: string) => boolean
   foregroundRewriteOutputPrefersRenderRefresh: (data: string) => boolean
@@ -212,16 +213,17 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     )
   }
 
-  session.isActiveSplitPane = function (): boolean {
+  function isActiveSplitPane(): boolean {
     if (!session.deps.isActiveRef.current) {
       return false
     }
     const activePane = session.manager.getActivePane?.() ?? null
     return activePane ? activePane.id === session.pane.id : true
   }
+  session.isActiveSplitPane = isActiveSplitPane
 
   session.isLatencySensitiveForegroundOutput = function (data: string): boolean {
-    if (!session.isActiveSplitPane()) {
+    if (!isActiveSplitPane()) {
       // Why: many visible split panes each emit tiny TUI frames; a shared budget keeps them live without letting aggregate xterm work starve typing in the active pane.
       if (data.includes('\x1b[')) {
         return false
