@@ -48,7 +48,9 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
-  const { limits: drawnUsage } = useUsageAfterReset(cursorUsage)
+  const { limits } = useUsageAfterReset(cursorUsage)
+  // "Last known usage" must sit beside a number that was really read.
+  const drawnUsage = cursorUsage?.status === 'error' ? cursorUsage : limits
   const statusRevision = useAppStoreKey('rateLimits', (state) => state.cursorStatusRevision ?? 0)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)

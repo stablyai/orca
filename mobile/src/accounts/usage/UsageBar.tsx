@@ -106,7 +106,7 @@ export function UsageBar({
           )}
         </View>
         {resetText ? (
-          <Text style={styles.usageResetText} numberOfLines={1}>
+          <Text style={styles.usageResetText} numberOfLines={2}>
             {resetText}
           </Text>
         ) : null}

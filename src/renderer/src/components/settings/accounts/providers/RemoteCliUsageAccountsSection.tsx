@@ -94,7 +94,10 @@ export function RemoteCliUsageAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { limits: drawnUsage, now } = useUsageAfterReset(usage)
+  const { limits, now } = useUsageAfterReset(usage)
+  // "Last known usage" must sit beside a number that was really read.
+  const keepLastRead = provider !== 'grok' && usage?.status === 'error'
+  const drawnUsage = keepLastRead ? usage : limits
   const [refreshing, setRefreshing] = useState(false)
   const mountedRef = useRef(true)
   const envRef = useRef(environmentId)
@@ -162,7 +165,7 @@ export function RemoteCliUsageAccountsSection({
   const signedOut = remoteCliSignedOutCopy(provider, hostLabel, t)
   const copilotResetsAt = copilotAic?.resetsAt ?? copilotBuckets[0]?.resetsAt ?? null
   const copilotResetDate =
-    copilotResetsAt !== null && copilotResetsAt > now
+    copilotResetsAt !== null && (keepLastRead || copilotResetsAt > now)
       ? formatResetDate(copilotResetsAt, intlLocale)
       : null
 

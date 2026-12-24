@@ -129,7 +129,7 @@ export function GrokUsagePane(): React.JSX.Element {
         />
         <StatCard
           label={t('auto.components.stats.GrokUsagePane.f6b7c8d9e0', 'Billing period reset')}
-          value={drawnUsage?.weekly?.resetDescription ?? '—'}
+          value={grok?.weekly?.resetDescription ?? '—'}
           icon={<CalendarClock className="size-4" />}
         />
       </div>

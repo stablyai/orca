@@ -78,7 +78,10 @@ export function CopilotAccountsSection(): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
   const copilotUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.copilot)
-  const { limits: drawnUsage, now } = useUsageAfterReset(copilotUsage)
+  const { limits, now } = useUsageAfterReset(copilotUsage)
+  // "Last known usage" must sit beside a number that was really read.
+  const readFailed = copilotUsage?.status === 'error'
+  const drawnUsage = readFailed ? copilotUsage : limits
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -139,7 +142,9 @@ export function CopilotAccountsSection(): React.JSX.Element {
   const readingSource = sourceLabel(effectiveSource, t)
   const resetsAt = aicBucket?.resetsAt ?? buckets[0]?.resetsAt ?? null
   const resetDate =
-    resetsAt !== null && resetsAt > now ? formatResetDate(resetsAt, intlLocale) : null
+    resetsAt !== null && (readFailed || resetsAt > now)
+      ? formatResetDate(resetsAt, intlLocale)
+      : null
   const unavailableReason =
     signedIn && buckets.length === 0
       ? copilotUsage?.status === 'unavailable' || copilotUsage?.status === 'error'
