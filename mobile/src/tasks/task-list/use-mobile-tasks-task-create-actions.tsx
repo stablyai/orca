@@ -173,7 +173,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       const sameHost = !clientRef || clientRef.current === client
       invalidateTaskStreams?.({ provider: createSource, activeConnection: sameHost })
       if (sameHost) {
-        await loadTasksRef.current({ silent: true, joinStreams: true })
+        void loadTasksRef.current({ silent: true, joinStreams: true })
       }
     } catch (err) {
       triggerError()

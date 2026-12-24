@@ -124,10 +124,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             key="title"
             value={createTitle}
             // A title is one line that wraps; Return moves on to the description.
-            onChangeText={(next) => {
-              setCreateTitle(next.replace(/\n/g, ' '))
-              setCreateNotice(null)
-            }}
+            onChangeText={(next) => setCreateTitle(next.replace(/\n/g, ' '))}
             placeholder={t('tasks.tasksCreateDrawers.title', 'Title')}
             lines={TITLE_LINES}
             autoFocus
@@ -142,10 +139,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             key="description"
             inputRef={bodyRef}
             value={createBody}
-            onChangeText={(next) => {
-              setCreateBody(next)
-              setCreateNotice(null)
-            }}
+            onChangeText={setCreateBody}
             placeholder={t('tasks.tasksCreateDrawers.description', 'Description')}
             style={groupFieldStyles.lines}
           />
