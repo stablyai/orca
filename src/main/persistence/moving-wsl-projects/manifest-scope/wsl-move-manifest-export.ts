@@ -39,9 +39,9 @@ import {
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
-import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
+import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 
 export type WslMoveManifestExportRequest = {
   migrationId: string
