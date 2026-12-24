@@ -26445,6 +26445,24 @@
       "web": {
         "pairFromTerminal": "Para emparejar un teléfono con este servidor, abre una terminal y ejecuta `orca pair --mobile`."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} instalado",
+        "addedToPhotos": "{{name}} añadido a Fotos",
+        "savedToDownloads": "{{name}} guardado en Descargas",
+        "adding": "Añadiendo a {{device}}…",
+        "addingFile": "Añadiendo {{name}}…",
+        "addingFileOfMany": "Añadiendo {{name}}… ({{position}} de {{total}})",
+        "unknownSource": "Arrastra estos archivos desde el explorador de archivos para añadirlos.",
+        "serverCannotReceive": "No se pudieron copiar los archivos al equipo que ejecuta este dispositivo. No se admiten espacios de trabajo en un host SSH.",
+        "otherComputer": "Estos archivos están en un equipo distinto al de este dispositivo, así que no se pueden añadir.",
+        "addedCount": "{{count}} archivos añadidos",
+        "addedCount_one": "{{count}} archivo añadido",
+        "addedCount_other": "{{count}} archivos añadidos",
+        "moreFailures": "…y {{count}} más",
+        "addedCount_many": "{{count}} archivos añadidos"
+      }
     }
   },
   "dashboardPopout": {
@@ -31488,7 +31506,14 @@
       "scrcpyDownloadFailed": "No se pudo descargar el servidor de scrcpy: {{detail}}",
       "scrcpyServerInvalid": "El servidor de scrcpy descargado no era válido o estaba incompleto.",
       "simulatorNotResponding": "El simulador dejó de responder (se agotó el tiempo de espera de simctl {{command}}). Reinicia el simulador e inténtalo de nuevo.",
-      "noAppForUrl": "Ninguna aplicación de este dispositivo puede abrir ese enlace."
+      "noAppForUrl": "Ninguna aplicación de este dispositivo puede abrir ese enlace.",
+      "foldersUnsupported": "No se pueden añadir carpetas a un dispositivo.",
+      "uninstallableFile": "Los archivos {{extension}} no se pueden instalar aquí.",
+      "androidAppOnIos": "Las apps de Android no se pueden ejecutar en un iOS Simulator.",
+      "iosAppOnAndroid": "Las apps de iOS no se pueden ejecutar en un emulador de Android.",
+      "droppedFileMissing": "Archivo no encontrado.",
+      "noFilesStorage": "Este simulador no tiene almacenamiento de Archivos.",
+      "mediaScanFailed": "Se guardó {{name}}, pero puede que Fotos no lo muestre: falló el análisis de medios."
     },
     "pane": {
       "listDevicesFailed": "No se pudieron enumerar los dispositivos emuladores.",
@@ -33807,7 +33832,8 @@
         "ask": "Pedir al administrador",
         "asked": "Se notificó a tu administrador de Slack.",
         "check": "Verificar de nuevo",
-        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo."
+        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
+        "noAnswer": "Tu administrador de Slack aún no ha respondido."
       }
     },
     "whoCanAsk": {

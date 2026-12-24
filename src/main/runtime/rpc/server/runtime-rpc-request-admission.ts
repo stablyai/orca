@@ -39,7 +39,7 @@ function stopsOnDisconnect({ method, params }: RpcRequest): boolean {
 }
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
-  // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
+  // One-shot Unix requests use shared tokens from mode-0600 metadata.
   protected async handleMessage(
     rawMessage: string,
     context?: RpcMessageContext
@@ -58,7 +58,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     }
     const { request, callerScope } = parsed
 
-    // Only long polls consume admission slots; short RPCs bypass (design §7).
+    // Only long polls consume admission slots; short RPCs bypass.
     const longPoll = classifyRuntimeLongPoll(request)
     const rejection = this.admitLongPoll(longPoll)
     if (rejection) {

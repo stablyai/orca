@@ -141,7 +141,7 @@ export class RuntimeRpcState {
     WebSocket,
     { controllers: Set<AbortController>; abortOnClose: () => void }
   >()
-  // Count long-running dispatches separately from socket maxConnections (design §§3.1, 7).
+  // Count long-running dispatches separately from socket maxConnections.
   protected activeLongPolls = 0
   protected activeAgentWaitLongPolls = 0
   // Why: subset of activeLongPolls held by orchestration.ask, fenced by askLongPollCap.

@@ -3,7 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import capture from '../../../../shared/__fixtures__/omp-native-commands.json'
-import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
 import { AcpAtRestCommandCatalog, type AcpAtRestCommandDeps } from '../acp-at-rest-commands'
 import { acpLaunchSpecFor } from '../../launch/acp-launch-registry'
@@ -11,13 +10,6 @@ import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test
 
 export const OMP = acpLaunchSpecFor('omp')!
 export const DISCOVERY_SESSION = 'command-discovery'
-export const ompRecord = (workspaceId = 'workspace-1') =>
-  agentSessionRecordFixture({
-    sessionId: `chat-${workspaceId}`,
-    provider: 'omp',
-    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: '/accounts/omp' },
-    location: { workspaceId, workspaceKind: 'folder' }
-  })
 
 export class CommandDiscoveryChild extends FakeAcpChild {
   evidence: ProviderProcessCloseResult | null = null

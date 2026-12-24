@@ -51,7 +51,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
       return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
-    this.finishActiveUpdateCheckAttempt()
+    this.checkAttempts.finish()
     this.clearBackgroundCheckLaunchPending()
     if (
       !this.isMacStagingDeferredToInstall() &&

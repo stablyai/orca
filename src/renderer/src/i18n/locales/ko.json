@@ -25982,6 +25982,23 @@
       "web": {
         "pairFromTerminal": "이 서버에 휴대폰을 페어링하려면 터미널을 열고 `orca pair --mobile`을 실행하세요."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} 설치됨",
+        "addedToPhotos": "{{name}}을(를) 사진에 추가했습니다",
+        "savedToDownloads": "{{name}}을(를) 다운로드에 저장했습니다",
+        "adding": "{{device}}에 추가하는 중…",
+        "addingFile": "{{name}} 추가 중…",
+        "addingFileOfMany": "{{name}} 추가 중… ({{position}}/{{total}})",
+        "unknownSource": "이 파일을 추가하려면 파일 탐색기에서 드래그하세요.",
+        "serverCannotReceive": "이 기기를 실행하는 컴퓨터로 파일을 복사할 수 없습니다. SSH 호스트의 워크스페이스는 지원되지 않습니다.",
+        "otherComputer": "이 파일은 이 기기와 다른 컴퓨터에 있어 추가할 수 없습니다.",
+        "addedCount": "파일 {{count}}개 추가됨",
+        "addedCount_one": "파일 {{count}}개 추가됨",
+        "addedCount_other": "파일 {{count}}개 추가됨",
+        "moreFailures": "…외 {{count}}개"
+      }
     }
   },
   "dashboardPopout": {
@@ -30881,7 +30898,14 @@
       "scrcpyDownloadFailed": "scrcpy 서버를 다운로드하지 못했습니다: {{detail}}",
       "scrcpyServerInvalid": "다운로드한 scrcpy 서버가 유효하지 않거나 불완전했습니다.",
       "simulatorNotResponding": "시뮬레이터가 응답하지 않습니다(simctl {{command}} 시간 초과). 시뮬레이터를 다시 시작한 후 다시 시도하세요.",
-      "noAppForUrl": "이 기기에 이 링크를 열 수 있는 앱이 없습니다."
+      "noAppForUrl": "이 기기에 이 링크를 열 수 있는 앱이 없습니다.",
+      "foldersUnsupported": "폴더는 기기에 추가할 수 없습니다.",
+      "uninstallableFile": "{{extension}} 파일은 여기에 설치할 수 없습니다.",
+      "androidAppOnIos": "Android 앱은 iOS Simulator에서 실행할 수 없습니다.",
+      "iosAppOnAndroid": "iOS 앱은 Android 에뮬레이터에서 실행할 수 없습니다.",
+      "droppedFileMissing": "파일을 찾을 수 없습니다.",
+      "noFilesStorage": "이 시뮬레이터에는 파일 앱 저장 공간이 없습니다.",
+      "mediaScanFailed": "{{name}}을(를) 저장했지만 미디어 스캔에 실패해 사진에 표시되지 않을 수 있습니다."
     },
     "pane": {
       "listDevicesFailed": "에뮬레이터 기기 목록을 가져오지 못했습니다.",
@@ -33173,7 +33197,8 @@
         "ask": "관리자에게 요청",
         "asked": "Slack 관리자에게 알렸습니다.",
         "check": "다시 확인",
-        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
+        "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
       }
     },
     "whoCanAsk": {

@@ -27075,6 +27075,23 @@
       "web": {
         "pairFromTerminal": "Um ein Smartphone mit diesem Server zu koppeln, öffne ein Terminal und führe `orca pair --mobile` aus."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} installiert",
+        "addedToPhotos": "{{name}} zu Fotos hinzugefügt",
+        "savedToDownloads": "{{name}} in Downloads gespeichert",
+        "adding": "Wird zu {{device}} hinzugefügt…",
+        "addingFile": "{{name}} wird hinzugefügt…",
+        "addingFileOfMany": "{{name}} wird hinzugefügt… ({{position}} von {{total}})",
+        "unknownSource": "Ziehe diese Dateien aus dem Datei-Explorer, um sie hinzuzufügen.",
+        "serverCannotReceive": "Dateien konnten nicht auf den Computer kopiert werden, auf dem dieses Gerät läuft. Arbeitsbereiche auf einem SSH-Host werden nicht unterstützt.",
+        "otherComputer": "Diese Dateien liegen auf einem anderen Computer als dieses Gerät und können daher nicht hinzugefügt werden.",
+        "addedCount": "{{count}} Dateien hinzugefügt",
+        "addedCount_one": "{{count}} Datei hinzugefügt",
+        "addedCount_other": "{{count}} Dateien hinzugefügt",
+        "moreFailures": "…und {{count}} weitere"
+      }
     }
   },
   "dashboardPopout": {
@@ -30847,7 +30864,14 @@
       "scrcpyDownloadFailed": "scrcpy-Server konnte nicht heruntergeladen werden: {{detail}}",
       "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig.",
       "simulatorNotResponding": "Der Simulator reagiert nicht mehr (Zeitüberschreitung bei simctl {{command}}). Starten Sie den Simulator neu und versuchen Sie es dann erneut.",
-      "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen."
+      "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen.",
+      "foldersUnsupported": "Ordner können nicht zu einem Gerät hinzugefügt werden.",
+      "uninstallableFile": "{{extension}}-Dateien können hier nicht installiert werden.",
+      "androidAppOnIos": "Android-Apps können nicht auf einem iOS Simulator ausgeführt werden.",
+      "iosAppOnAndroid": "iOS-Apps können nicht auf einem Android-Emulator ausgeführt werden.",
+      "droppedFileMissing": "Datei nicht gefunden.",
+      "noFilesStorage": "Dieser Simulator hat keinen Speicher für Dateien.",
+      "mediaScanFailed": "{{name}} wurde gespeichert, wird in Fotos aber möglicherweise nicht angezeigt: Der Medienscan ist fehlgeschlagen."
     },
     "pane": {
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
@@ -32932,7 +32956,8 @@
         "ask": "Admin fragen",
         "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
+        "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       }
     },
     "whoCanAsk": {
