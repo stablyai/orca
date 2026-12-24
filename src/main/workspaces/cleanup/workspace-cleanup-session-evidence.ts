@@ -15,8 +15,12 @@ export type CleanupSessionEvidence = {
 /** Reads a workspace's unsaved editors and saved agents, both keyed by identity so path spellings match. */
 export function readCleanupSessions(
   store: RuntimeStore,
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  workspaceCount?: number
 ): (worktreeId: string) => CleanupSessionEvidence {
+  if (workspaceCount === 1) {
+    return (worktreeId) => readCleanupSession(store, runtime, worktreeId)
+  }
   const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
   const dirtyEditors = dirtyEditorWorktreeKeys(session, runtime)
   const savedAgentTurnAt = savedAgentTurnAtByWorktreeKey(session)
