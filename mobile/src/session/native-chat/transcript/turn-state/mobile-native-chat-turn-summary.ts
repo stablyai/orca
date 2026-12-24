@@ -33,6 +33,8 @@ export type MobileNativeChatTurnSummary = {
   /** Kinds of step and their counts: edits first, then in the order the turn first used them. */
   clauses: readonly NativeChatToolRunClause[]
   failed: number
+  /** Orca workers the turn started; their start rows fold into the turn like its steps. */
+  workers: number
 }
 
 /** A background command or subagent group that finished fine folds with its settled turn. */
@@ -53,7 +55,11 @@ function finishedFine(block: NativeChatBlock): boolean {
 /** On a phone a finished or stopped background command or subagent folds with its turn; one still
  *  running or failed stays out of the fold, as Orca cards always do. */
 export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared: boolean): boolean {
-  if (!shared || isNativeChatOrcaCard(message)) {
+  // A worker's start is a step of its turn: the live rail reaches it while it runs, its report after.
+  if (!shared || message.agentStart) {
+    return false
+  }
+  if (isNativeChatOrcaCard(message)) {
     return shared
   }
   // An MCP app or a send stopped before it started outlives for its own reason.
@@ -67,6 +73,14 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
       (block) =>
         (isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)) && !finishedFine(block)
     )
+  )
+}
+
+/** A background command or subagent, whose row folds with its turn once it finishes. */
+export function mobileNativeChatRunsInBackground(message: NativeChatMessage): boolean {
+  return (
+    !isNativeChatOrcaCard(message) &&
+    message.blocks.some((block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block))
   )
 }
 
@@ -96,6 +110,7 @@ export function sameMobileNativeChatTurnSummary(
     (!!a &&
       !!b &&
       a.failed === b.failed &&
+      a.workers === b.workers &&
       a.clauses.length === b.clauses.length &&
       a.clauses.every(
         (clause, index) =>
@@ -167,7 +182,8 @@ function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChat
     editCount > 0 ? [{ category: 'fileChange', count: editCount }] : []
   return {
     clauses: [...edits, ...clauses.filter((clause) => clause.category !== 'fileChange')],
-    failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount
+    failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount,
+    workers: 0
   }
 }
 
@@ -180,14 +196,20 @@ export function mobileNativeChatTurnSummaries(
     return EMPTY_TURN_SUMMARIES
   }
   const rowsByTurn = new Map<string, NativeChatMessage[]>()
+  const workersByTurn = new Map<string, Set<string>>()
   for (let index = 0; index < rows.length; index += 1) {
     const turnKey = turnKeys[index]
     const row = rows[index]!
-    if (
-      turnKey === undefined ||
-      row.role !== 'assistant' ||
-      (settledTurnKeys !== undefined && !settledTurnKeys.has(turnKey))
-    ) {
+    if (turnKey === undefined || (settledTurnKeys !== undefined && !settledTurnKeys.has(turnKey))) {
+      continue
+    }
+    // A handoff starts an agent of its own, not a worker.
+    if (row.agentStart && !row.agentHandoff) {
+      const started = workersByTurn.get(turnKey) ?? new Set<string>()
+      started.add(row.agentStartDispatchId ?? row.id)
+      workersByTurn.set(turnKey, started)
+    }
+    if (row.role !== 'assistant') {
       continue
     }
     if (rowToolBlocks(row.blocks).length === 0) {
@@ -200,7 +222,7 @@ export function mobileNativeChatTurnSummaries(
     }
     turnRows.push(row)
   }
-  if (rowsByTurn.size === 0) {
+  if (rowsByTurn.size === 0 && workersByTurn.size === 0) {
     return EMPTY_TURN_SUMMARIES
   }
   const summaries = new Map<string, MobileNativeChatTurnSummary>()
@@ -218,6 +240,11 @@ export function mobileNativeChatTurnSummaries(
     const summary = summarizeTurn(turnRows)
     summaryByLastRow.set(lastRow, { rows: turnRows, summary })
     summaries.set(turnKey, summary)
+  }
+  // Orca workers the turn started count beside its steps.
+  for (const [turnKey, started] of workersByTurn) {
+    const steps = summaries.get(turnKey) ?? { clauses: [], failed: 0, workers: 0 }
+    summaries.set(turnKey, { ...steps, workers: started.size })
   }
   return summaries
 }
@@ -281,6 +308,15 @@ export function mobileNativeChatTurnSummaryWords(
       summary.failed > 0
         ? t('chat.turnSummary.failed', '{{value0}} failed', { value0: summary.failed })
         : null,
-    words: summary.clauses.map(({ category, count }) => clauseWords(category, count, t)).join(' · ')
+    words: [
+      ...summary.clauses.map(({ category, count }) => clauseWords(category, count, t)),
+      ...(summary.workers > 0
+        ? [
+            summary.workers === 1
+              ? t('chat.turnSummary.worker', '1 worker')
+              : t('chat.turnSummary.workers', '{{value0}} workers', { value0: summary.workers })
+          ]
+        : [])
+    ].join(' · ')
   }
 }

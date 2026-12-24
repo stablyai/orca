@@ -1,42 +1,34 @@
+import { MoveToBotFolder } from './BotFolderMenu'
 import React, { useMemo } from 'react'
-import {
-  AppWindow,
-  Bell,
-  BellMinus,
-  BellOff,
-  BellRing,
-  LogIn,
-  Pause,
-  Play,
-  SquareArrowOutUpRight,
-  Trash2
-} from 'lucide-react'
+import { BellMinus, BellRing, Mail, MailOpen, Pause, Play, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import {
-  claimWindowItems,
+  describeRendererWindowClaim,
+  formatRendererWindowClaimsOverflow
+} from '@/lib/workspace/ownership/describe-window-claim'
+import { formatWindowLabelFromSnapshot } from '@/lib/workspace/ownership/window-label-format'
+import {
   currentWindowKey,
-  focusWindowByKey,
-  isMainWindow,
-  releaseWindowItem,
-  releaseWindowItems,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
+import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { deleteConfirmedBot } from './use-delete-bot'
@@ -78,11 +70,6 @@ export function BotBatchContextMenuContent({
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const thisWindowKey = currentWindowKey()
 
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
-
   const plan = useMemo(
     () =>
       resolveBotBatchMenuPlan({
@@ -91,16 +78,21 @@ export function BotBatchContextMenuContent({
         thisWindowKey,
         notificationsMutedByWorktree,
         isHostOffline,
-        isSharedHost
+        isSharedHost,
+        describeClaim: (claim) => describeRendererWindowClaim(claim, useAppStore.getState(), t),
+        formatOverflow: (count) => formatRendererWindowClaimsOverflow(count, t),
+        fallbackWindowLabel: (windowKey) => formatWindowLabelFromSnapshot(windowKey, snapshot, t)
       }),
-    [entries, snapshot, thisWindowKey, notificationsMutedByWorktree]
+    [entries, snapshot, thisWindowKey, notificationsMutedByWorktree, t]
   )
 
   const {
     eligibleBotClaims,
+    eligibleGroupCount,
     poppedDirectClaims,
     allEligiblePopped,
     soleTargetWindowKey,
+    moveDestinations,
     pausableBots,
     resumableBots,
     unreadTargets,
@@ -109,52 +101,6 @@ export function BotBatchContextMenuContent({
     allWorkspaceIds,
     deletableBots
   } = plan
-
-  const showWindowSection = supportsWindows && (isMainWindow() || poppedDirectClaims.length > 0)
-
-  const handleOpenInNewWindow = (): void => {
-    if (eligibleBotClaims.length === 0) {
-      return
-    }
-    onClearSelection?.()
-    void claimWindowItems(eligibleBotClaims, 'new-window')
-      .then((result) => {
-        if (!result.ok && result.code !== 'commit_failed') {
-          toast.error(formatBotClaimRefusal(result.code, t))
-        }
-      })
-      .catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('bots.windowMenu.failed', 'Could not open bot in a new window.')
-        )
-      })
-  }
-
-  const handleShowWindow = (): void => {
-    if (!soleTargetWindowKey) {
-      return
-    }
-    onClearSelection?.()
-    void focusWindowByKey(soleTargetWindowKey).catch((error: unknown) => {
-      console.warn('[ownership] Focus bot window failed:', error)
-    })
-  }
-
-  const handleMoveBack = (): void => {
-    onClearSelection?.()
-    const work = soleTargetWindowKey
-      ? releaseWindowItem(soleTargetWindowKey)
-      : releaseWindowItems(poppedDirectClaims)
-    void work.catch((error: unknown) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('bots.windowMenu.moveBackFailed', 'Could not move bot back to main window.')
-      )
-    })
-  }
 
   const handleSetPaused = (bots: readonly Bot[], paused: boolean): void => {
     onClearSelection?.()
@@ -215,60 +161,28 @@ export function BotBatchContextMenuContent({
     })()
   }
 
-  const openLabel =
-    eligibleBotClaims.length > 0
-      ? t('bots.windowMenu.openCountInNewWindow', 'Open {{count}} Bots in New Window', {
-          count: eligibleBotClaims.length,
-          defaultValue_one: 'Open {{count}} Bot in New Window'
-        })
-      : t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')
-
-  const moveBackLabel = allEligiblePopped
-    ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')
-    : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} Back to Main Window', {
-        count: poppedDirectClaims.length
-      })
-
   const isUnreadAction = unreadTargets.length > 0
   const readCount = isUnreadAction ? unreadTargets.length : readToggleTargets.length
   const shouldMute = unmutedWorkspaceIds.length > 0
 
   return (
     <ContextMenuContent className="w-60">
-      {showWindowSection ? (
-        <>
-          {soleTargetWindowKey ? (
-            <>
-              <ContextMenuItem onSelect={handleShowWindow}>
-                <AppWindow className="size-3.5" />
-                {t('sidebar.windowMenu.showWindow', 'Show Window')}
-              </ContextMenuItem>
-              <ContextMenuItem onSelect={handleMoveBack}>
-                <LogIn className="size-3.5 rotate-180" />
-                {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
-              </ContextMenuItem>
-            </>
-          ) : (
-            <>
-              <ContextMenuItem
-                disabled={eligibleBotClaims.length === 0}
-                onSelect={handleOpenInNewWindow}
-              >
-                <SquareArrowOutUpRight className="size-3.5" />
-                {openLabel}
-              </ContextMenuItem>
-              {poppedDirectClaims.length > 0 ? (
-                <ContextMenuItem onSelect={handleMoveBack}>
-                  <LogIn className="size-3.5 rotate-180" />
-                  {moveBackLabel}
-                </ContextMenuItem>
-              ) : null}
-            </>
-          )}
-          <ContextMenuSeparator />
-        </>
-      ) : null}
+      <ContextMenuLabel>
+        {t('bots.items.selected', '{{count}} selected', { count: entries.length })}
+      </ContextMenuLabel>
+      <ContextMenuSeparator />
+      <BotBatchWindowMenuItems
+        snapshot={snapshot}
+        eligibleBotClaims={eligibleBotClaims}
+        eligibleGroupCount={eligibleGroupCount}
+        poppedDirectClaims={poppedDirectClaims}
+        allEligiblePopped={allEligiblePopped}
+        soleTargetWindowKey={soleTargetWindowKey}
+        moveDestinations={moveDestinations}
+        onClearSelection={onClearSelection}
+      />
 
+      <MoveToBotFolder keys={entries.map((e) => e.id)} />
       {pausableBots.length === 0 && resumableBots.length === 0 ? (
         <ContextMenuItem disabled>
           <Pause className="size-3.5" />
@@ -300,7 +214,7 @@ export function BotBatchContextMenuContent({
       <ContextMenuSeparator />
 
       <ContextMenuItem disabled={readToggleTargets.length === 0} onSelect={handleMarkReadToggle}>
-        {isUnreadAction ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+        {isUnreadAction ? <MailOpen className="size-3.5" /> : <Mail className="size-3.5" />}
         {isUnreadAction
           ? t('bots.batchMenu.markCountRead', 'Mark {{count}} Read', { count: readCount })
           : t('bots.batchMenu.markCountUnread', 'Mark {{count}} Unread', { count: readCount })}
@@ -308,12 +222,20 @@ export function BotBatchContextMenuContent({
       <ContextMenuItem onSelect={handleMuteToggle}>
         {shouldMute ? <BellMinus className="size-3.5" /> : <BellRing className="size-3.5" />}
         {shouldMute
-          ? t('auto.components.sidebar.WorktreeContextMenu.muteNotifications', 'Mute Notifications')
-          : t(
-              'auto.components.sidebar.WorktreeContextMenu.unmuteNotifications',
-              'Unmute Notifications'
-            )}
+          ? t('bots.batchMenu.muteCount', 'Mute Notifications for {{count}}', {
+              count: unmutedWorkspaceIds.length
+            })
+          : t('bots.batchMenu.unmuteCount', 'Unmute Notifications for {{count}}', {
+              count: allWorkspaceIds.length
+            })}
       </ContextMenuItem>
+
+      {onClearSelection ? (
+        <ContextMenuItem onSelect={onClearSelection}>
+          <X className="size-3.5" />
+          {t('bots.items.pill.clear', 'Clear selection')}
+        </ContextMenuItem>
+      ) : null}
 
       <ContextMenuSeparator />
 

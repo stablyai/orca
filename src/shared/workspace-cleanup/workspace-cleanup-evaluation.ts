@@ -23,6 +23,7 @@ export type WorkspaceCleanupKeepCause =
   | 'project-off'
   | 'rules-off'
   | 'pinned'
+  | 'locked-by-git'
   | 'no-rule-matched'
   | 'waiting'
   | 'recently-active'
@@ -78,6 +79,7 @@ const BOT_HOLD_KEEP_CAUSES: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupK
 
 // Priority order: the first present blocker names the keep cause.
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['locked-by-git', 'locked-by-git'],
   ['active-workspace', 'active-workspace'],
   ['live-agent', 'agent-running'],
   ['bot-work-active', 'bot-work-active'],
@@ -92,7 +94,8 @@ const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause]
   ['ignored-files', 'ignored-files'],
   ['unknown-base', 'git-unknown'],
   ['git-status-error', 'git-unknown'],
-  ['ssh-disconnected', 'git-unknown']
+  ['ssh-disconnected', 'git-unknown'],
+  ['wsl-stopped', 'git-unknown']
 ]
 
 type RuleMatch = { reason: WorkspaceCleanupRuleReason } | { waiting: WorkspaceCleanupWaiting }

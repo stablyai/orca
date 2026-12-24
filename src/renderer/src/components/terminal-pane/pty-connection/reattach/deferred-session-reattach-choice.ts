@@ -2,7 +2,6 @@ import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/re
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store/index'
 import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
-import { getEagerPtyBufferHandle } from '../../pty-transport/delivery/pty-dispatcher'
 
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from '../spawn/pending-pane-spawn'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
@@ -13,7 +12,10 @@ import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hi
 import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
 import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
 import { attachMainStartedPane } from '../attach/main-pane-attach'
+import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
+import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 
 export function attachExistingLivePanePty(
   session: ConnectPanePtySession,
@@ -80,6 +82,11 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       : null
 
   const restoredSessionId = restoredPtyId ?? null
+  // Only a saved leaf, sleep note or launch-session pane proves a restore; a new tab or split is the user's act (#35813).
+  const restoredStartOptions = (start?: () => Promise<unknown>): FreshSpawnOptions =>
+    restoredPtyId !== null || resumesFromSleepingNote || isLaunchSessionPane(session.cacheKey)
+      ? passiveFreshStartOptions(session, start)
+      : {}
   const sleptRemoteRuntimeSessionId =
     restoredSessionId && isRemoteRuntimePtyId(restoredSessionId) && resumesFromSleepingNote
       ? restoredSessionId
@@ -113,19 +120,6 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     session.syncPanePtyLayoutBinding(null)
     session.deps.clearTabPtyId(session.deps.tabId, sleptRemoteRuntimeSessionId)
   }
-  const currentTabLivePtyIds = storeSnapshot.ptyIdsByTabId[session.deps.tabId] ?? []
-  const candidateHasEagerBuffer = Boolean(
-    candidateReattachSessionId &&
-    !isRemoteRuntimePtyId(candidateReattachSessionId) &&
-    getEagerPtyBufferHandle(candidateReattachSessionId)
-  )
-  // Adopt live eager PTYs via attach+replay; session connect with their non-session ID would orphan the agent behind a fresh shell.
-  const eagerLivePtyId =
-    candidateReattachSessionId &&
-    candidateHasEagerBuffer &&
-    currentTabLivePtyIds.includes(candidateReattachSessionId)
-      ? candidateReattachSessionId
-      : null
   // Reject stale cross-worktree PTY mappings after daemon restore so replay cannot paint another workspace’s terminal.
   const pairedParkedReattachSessionId =
     session.mountFollowsTerminalPark &&
@@ -139,12 +133,12 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     pairedParkedReattachSessionId ??
     (candidateReattachSessionId &&
     !isRemoteRuntimePtyId(candidateReattachSessionId) &&
-    !candidateHasEagerBuffer &&
     isSessionOwnedByWorktree(candidateReattachSessionId, session.deps.worktreeId)
       ? candidateReattachSessionId
       : null)
+  const detachedPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId
   recordPtyConnectDiagnostic(
-    `pane=${session.pane.id} tab=${session.deps.tabId} restored=${restoredPtyId} existing=${existingPtyId} detached=${detachedRemoteLeafPtyId ?? detachedLivePtyId} reattach=${deferredReattachSessionId} hasTransport=${session.hadExistingPaneTransportAtConnect} pendingKey=${session.pendingSpawnKey}`
+    `pane=${session.pane.id} tab=${session.deps.tabId} restored=${restoredPtyId} existing=${existingPtyId} detached=${detachedPtyId} reattach=${deferredReattachSessionId} hasTransport=${session.hadExistingPaneTransportAtConnect} pendingKey=${session.pendingSpawnKey}`
   )
 
   if (storeSnapshot.terminalPaneStartsByPaneKey[session.cacheKey]?.status === 'exited') {
@@ -152,10 +146,9 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
   }
   if (deferredReattachSessionId) {
     startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
-  } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {
-    // Attach exact mirrored-leaf PTYs or adopt live eager agents; neither should spawn a replacement host tab.
-    const attachPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId ?? eagerLivePtyId!
-    attachExistingLivePanePty(session, attachPtyId, attachPtyId === eagerLivePtyId)
+  } else if (detachedPtyId) {
+    // Attach the exact mirrored-leaf PTY; it should not spawn a replacement host tab.
+    attachExistingLivePanePty(session, detachedPtyId, false)
   } else {
     session.allowInitialIdleCacheSeed = false
     const pendingSpawn = pendingSpawnByPaneKey.get(session.pendingSpawnKey)
@@ -163,7 +156,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
       const pendingGeneration = pendingSpawnGenerationByPaneKey.get(session.pendingSpawnKey)
       if (pendingGeneration !== undefined && pendingGeneration !== session.tabGeneration) {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> STALE PENDING SPAWN`)
-        session.startFreshSpawn()
+        session.startFreshSpawn(undefined, restoredStartOptions())
         scheduleRuntimeGraphSync()
         return
       }
@@ -184,9 +177,13 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
               )
             }
             if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
-              session.startFreshColdRestoreAgentResume(sleptRemoteColdRestoreStartup ?? undefined)
+              const startup = sleptRemoteColdRestoreStartup ?? undefined
+              session.startFreshColdRestoreAgentResume(
+                startup,
+                restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
+              )
             } else {
-              session.startFreshSpawn()
+              session.startFreshSpawn(undefined, restoredStartOptions())
             }
             return
           }
@@ -212,7 +209,11 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     } else {
       if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        session.startFreshColdRestoreAgentResume(sleptRemoteColdRestoreStartup ?? undefined)
+        const startup = sleptRemoteColdRestoreStartup ?? undefined
+        session.startFreshColdRestoreAgentResume(
+          startup,
+          restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
+        )
       } else if (mainStartsLocalPane(session)) {
         // An unbound pane main holds (restored, reloaded, main's first tab): main starts it.
         attachMainStartedPane(session)
@@ -222,7 +223,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
         void startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
       } else {
         recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        session.startFreshSpawn()
+        session.startFreshSpawn(undefined, restoredStartOptions())
       }
     }
   }

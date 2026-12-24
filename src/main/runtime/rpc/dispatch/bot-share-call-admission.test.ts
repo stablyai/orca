@@ -57,11 +57,7 @@ import { botPeoplePicker } from '../../../../shared/bots/bot-chat-people'
 
 const SHARED = { id: 'bot-shared', folderWorkspaceId: 'home-shared' }
 const OTHER = { id: 'bot-other', folderWorkspaceId: 'home-other' }
-const SCOPE: BotShareCallerScope = {
-  kind: 'bot-share',
-  botId: SHARED.id,
-  accountId: 'acct-alice'
-}
+const SCOPE: BotShareCallerScope = { kind: 'bot-share', botId: SHARED.id, accountId: 'acct-alice' }
 const alice: BotRequestAsker = {
   kind: 'person',
   source: 'orca',
@@ -86,7 +82,8 @@ const ids = {
   mixedChat: chat(5),
   bobsChat: chat(6),
   unrecordedChat: chat(7),
-  alicesOtherBotChat: chat(8)
+  alicesOtherBotChat: chat(8),
+  deletedChat: chat(9)
 }
 const SESSIONS: { id: string; bot: typeof SHARED; actsFor: BotRequestAsker[] | null }[] = [
   { id: ids.alicesChat, bot: SHARED, actsFor: [alice] },
@@ -195,6 +192,9 @@ beforeEach(() => {
       // Every chat on the host, as the owner's own stream carries them.
       subscribeStatus: ({ emit }: { emit: (event: unknown) => void }) => {
         const summary = (sessionId: string) => ({ sessionId, agent: 'claude' })
+        // Removal tombstones replay ahead of a reconnecting reader's snapshot: closed chats still on
+        // record, and one deleted while the reader was away.
+        emit({ type: 'removed', sessionIds: [ids.deletedChat, ...SESSIONS.map(({ id }) => id)] })
         emit({
           type: 'snapshot',
           sessions: SESSIONS.map(({ id }) => summary(id)),
@@ -204,6 +204,9 @@ beforeEach(() => {
         for (const { id } of SESSIONS) {
           emit({ type: 'status', session: summary(id) })
         }
+        // Out of scope with its record kept, a chat this stream was sent still leaves it.
+        workspaceOf.set(ids.alicesChat, folderWorkspaceKey(OTHER.folderWorkspaceId))
+        emit({ type: 'removed', sessionIds: SESSIONS.map(({ id }) => id) })
         return () => {}
       }
     } as unknown as StructuredAgentSessionHost
@@ -341,7 +344,8 @@ const StatusEvent = z.discriminatedUnion('type', [
     conversationNames: z.array(Session),
     namingActiveSessionIds: z.array(z.string())
   }),
-  z.object({ type: z.literal('status'), session: Session })
+  z.object({ type: z.literal('status'), session: Session }),
+  z.object({ type: z.literal('removed'), sessionIds: z.array(z.string()) })
 ])
 
 async function streamStatus(): Promise<string[]> {
@@ -358,7 +362,9 @@ async function streamStatus(): Promise<string[]> {
                 ...event.conversationNames.map((note) => `name:${note.sessionId}`),
                 ...event.namingActiveSessionIds.map((sessionId) => `naming:${sessionId}`)
               ]
-            : [`status:${event.session.sessionId}`])
+            : event.type === 'status'
+              ? [`status:${event.session.sessionId}`]
+              : event.sessionIds.map((sessionId) => `removed:${sessionId}`))
         )
       }
     },
@@ -408,6 +414,7 @@ describe('the share guard', () => {
             status: record.status
           })),
         events: async () => [],
+        eventsBefore: async () => [],
         changed: () => {},
         sendOwedMail: async () => {}
       } as never)
@@ -716,14 +723,12 @@ describe('the share guard', () => {
     expect(errorCode(await call('bots.chats.seen', undefined))).toBe('forbidden')
   })
 
-  it('streams a teammate the status of every chat of the shared agent alone', async () => {
+  it('streams a teammate the status and removals of every chat of the shared agent alone', async () => {
     const theirs = SESSIONS.filter((session) => session.bot === SHARED).map((session) => session.id)
-    expect(await streamStatus()).toEqual([
-      ...theirs.map((id) => `snapshot:${id}`),
-      ...theirs.map((id) => `name:${id}`),
-      ...theirs.map((id) => `naming:${id}`),
-      ...theirs.map((id) => `status:${id}`)
-    ])
+    const frames = ['removed', 'snapshot', 'name', 'naming', 'status', 'removed']
+    const live = frames.flatMap((kind) => theirs.map((id) => `${kind}:${id}`))
+    // A replayed removal hides another bot's closed chat but still clears a deleted chat's row.
+    expect(await streamStatus()).toEqual([`removed:${ids.deletedChat}`, ...live])
   })
 
   it('gives a teammate the shared bot’s roster line with where it is linked, without its SOUL.md', async () => {
@@ -752,28 +757,20 @@ describe('the share guard', () => {
       liveTabCount: 0,
       liveLeafCount: 0
     })
-    const shared = new Set([
-      'runtimeId',
-      'rendererGraphEpoch',
-      'graphStatus',
-      'authoritativeWindowId',
-      'liveTabCount',
-      'liveLeafCount',
-      'runtimeProtocolVersion',
-      'minCompatibleRuntimeClientVersion',
-      'capabilities',
-      'appVersion',
-      'protocolVersion',
-      'minCompatibleMobileVersion'
-    ])
+    const shared = new Set(
+      'runtimeId rendererGraphEpoch graphStatus authoritativeWindowId liveTabCount liveLeafCount runtimeProtocolVersion minCompatibleRuntimeClientVersion capabilities appVersion protocolVersion minCompatibleMobileVersion'.split(
+        ' '
+      )
+    )
     expect(Object.keys(status ?? {}).filter((key) => !shared.has(key))).toEqual([])
   })
 
   // The whole share surface, read off each method's own decision: a change here is a security review.
   it('shares exactly these methods, each scoped one with its view', () => {
     // The shared agent's connectors are teammate-connectors.test.ts's.
-    const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
-    const shared = botShareMethodNames().filter((name) => !connectors.test(name))
+    const shared = botShareMethodNames().filter(
+      (name) => !/^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./.test(name)
+    )
     expect(shared.sort()).toEqual(
       [
         'agentSession.cancel',
@@ -801,6 +798,7 @@ describe('the share guard', () => {
         'agentSession.setTargetSelection',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
+        'agentSession.subscribeTurnCompletions',
         'agentSession.unsubscribe',
         'agentSessionAttachment.read',
         'agentSessionAttachment.readTextChunk',
@@ -833,6 +831,7 @@ describe('the share guard', () => {
         'botShare.revokePhone',
         'pairing.getEndpoints',
         'pairing.provisionRelay',
+        'pairing.renewPhonePass',
         'status.get',
         'bots.activity',
         'bots.discord.state',
@@ -849,9 +848,9 @@ describe('the share guard', () => {
         'bots.update'
       ].sort()
     )
-    const scoped = ALL_RPC_METHODS.filter(
-      (method) => method.share !== 'not-shared' && method.share.kind === 'scoped'
-    ).map((method) => method.name)
+    const scoped = ALL_RPC_METHODS.flatMap((m) =>
+      m.share !== 'not-shared' && m.share.kind === 'scoped' ? [m.name] : []
+    )
     expect(scoped.sort()).toEqual([...BOT_SHARE_SCOPED_METHODS].sort())
   })
 })

@@ -25,8 +25,9 @@ import {
   type Account,
   type Host
 } from './relay-clients'
+import { freePort, writeDevVars } from './dev-server'
 
-const EDGE_PORT = 8789
+const EDGE_PORT = await freePort()
 const PROXY_PORT = 8443
 const EDGE = `https://127.0.0.1:${EDGE_PORT}`
 // A different origin from the edge's: the host proof only verifies if the edge binds this one.
@@ -110,20 +111,17 @@ async function main(): Promise<void> {
   const jwk = { ...(await exportJWK(publicKey)), kid: 'e2e', alg: 'ES256', use: 'sig' }
   const jwks = createServer((_req, res) => res.setHeader('content-type', 'application/json').end(JSON.stringify({ keys: [jwk] })))
   await new Promise<void>((r) => jwks.listen(0, '127.0.0.1', () => r()))
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      'EDGE_BACKEND=object',
-      `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
-      `ADMIN_ISSUER=${DIRECTOR}`,
-      `RELAY_JWKS_URL=http://127.0.0.1:${(jwks.address() as { port: number }).port}/jwks`,
-      `RELAY_AUTH_ISSUER=${ISSUER}`,
-      `INGRESS_SECRETS=${SECRET}`,
-      'PING_INTERVAL_MS=3000',
-      'SILENCE_TIMEOUT_MS=9000',
-      'ORPHAN_GRACE_MS=8000'
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    'EDGE_BACKEND=object',
+    `ADMIN_SIGNING_KEY=${SIGNING_KEY}`,
+    `ADMIN_ISSUER=${DIRECTOR}`,
+    `RELAY_JWKS_URL=http://127.0.0.1:${(jwks.address() as { port: number }).port}/jwks`,
+    `RELAY_AUTH_ISSUER=${ISSUER}`,
+    `INGRESS_SECRETS=${SECRET}`,
+    'PING_INTERVAL_MS=3000',
+    'SILENCE_TIMEOUT_MS=9000',
+    'ORPHAN_GRACE_MS=8000'
+  ])
   const stateDir = mkdtempSync(join(tmpdir(), 'relay-edge-ingress-state-'))
   const dev = spawn(
     'npx',
@@ -147,6 +145,7 @@ async function main(): Promise<void> {
     console.error(proxy.log())
     process.exitCode = 1
   } finally {
+    restoreDevVars()
     proxy.child.kill('SIGKILL')
     wrong.child.kill('SIGKILL')
     dev.kill('SIGINT')

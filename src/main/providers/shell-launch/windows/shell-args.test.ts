@@ -18,8 +18,8 @@ vi.mock('../../local-pty/local-pty-shell-ready-wrapper-generation', () => ({
   ensureShellReadyWrappersAt: () => true
 }))
 
-const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 31_000
-const POWERSHELL_STAGED_COMMAND_ARG_MAX_CHARS = 31_500
+const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 32_000
+const POWERSHELL_STAGED_COMMAND_ARG_MAX_CHARS = 32_000
 
 function decodePowerShellCommand(encodedCommand: string): string {
   return Buffer.from(encodedCommand, 'base64').toString('utf16le')
@@ -38,6 +38,23 @@ describe('resolveWindowsShellLaunchArgs', () => {
       )
       expect(resolved.startupCommandDeliveredInShellArgs).toBeUndefined()
       expect(resolved.shellArgs).toEqual(['/K', 'chcp 65001 > nul'])
+    }
+  )
+
+  // Wrapper growth once used up this budget unnoticed, so every PowerShell startup command was typed instead.
+  it.each(['powershell.exe', 'pwsh.exe'])(
+    'delivers a long prompt from a long folder in %s arguments',
+    (exe) => {
+      const shellPath = `C:\\${'d'.repeat(260 - 4 - exe.length)}\\${exe}`
+      const cwd = `C:\\${'worktree-dir\\'.repeat(19)}`
+      const command = `claude '${'Fix the login bug.\n'.repeat(80)}'`
+      const resolved = resolveWindowsShellLaunchArgs(shellPath, cwd, cwd, undefined, command)
+
+      expect(resolved.startupCommandDeliveredInShellArgs).toBe(true)
+      const script = Buffer.from(resolved.shellArgs.at(-1)!, 'base64').toString('utf16le')
+      expect(script.endsWith(`\n${command}`)).toBe(true)
+      expect(script).toContain(`Set-Location -LiteralPath '${cwd}'`)
+      expect(`"${shellPath}" ${resolved.shellArgs.join(' ')}`.length).toBeLessThan(32_767)
     }
   )
 

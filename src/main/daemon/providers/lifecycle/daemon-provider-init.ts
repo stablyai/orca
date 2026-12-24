@@ -42,10 +42,14 @@ import {
   rememberAbandonedDaemonSpawner
 } from './daemon-provider-lazy-init'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { reportAdoptedDaemonRuntimes } from '../../observability/daemon-runtime-health'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
-import { createCurrentDaemonAdapter } from './daemon-current-adapter'
+import {
+  createCurrentDaemonAdapter,
+  noteDaemonIncarnationLeasedAtInit
+} from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight, isElevatedDaemonRestartInFlight } from './daemon-restart-state'
@@ -127,6 +131,7 @@ export async function initDaemonPtyProvider(
     }
 
     newAdapter = createCurrentDaemonAdapter(newSpawner, info, runtimeDir, getHistoryDir())
+    noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
@@ -220,6 +225,9 @@ export async function initDaemonPtyProvider(
     logDaemonMilestone('daemon-init-done', {
       legacyAdapters: legacyAdapters.length
     })
+    void reportAdoptedDaemonRuntimes(
+      [newAdapter, ...legacyAdapters].map((adapter) => adapter.getDaemonIdentity())
+    )
     if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
       void reportDaemonAdoption(runtimeDir, info.socketPath, info.tokenPath, newAdapter)
     }
