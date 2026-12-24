@@ -4,6 +4,10 @@ import {
   type AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
+import {
+  getAutomationPrecheckSkipDetail,
+  type AutomationPrecheckSkipDetail
+} from '../../../../../shared/automations/launch/automation-precheck'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
@@ -31,6 +35,8 @@ export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
     /** Only the spend survives projection; the full usage record stays with the host. */
     estimatedCostUsd: number | null
     usageKnown: boolean
+    /** Only a skipped precheck that wrote to stderr has one; the full result stays with the host. */
+    precheckSkipDetail: AutomationPrecheckSkipDetail | null
   }
 
 export function projectAutomationRunsDashboardRun(run: AutomationRun): AutomationRunsDashboardRun {
@@ -54,7 +60,8 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
     occurrenceCount: run.occurrenceCount,
     lastOccurrenceAt: run.lastOccurrenceAt,
     estimatedCostUsd: run.usage?.estimatedCostUsd ?? null,
-    usageKnown: run.usage?.status === 'known'
+    usageKnown: run.usage?.status === 'known',
+    precheckSkipDetail: getAutomationPrecheckSkipDetail(run)
   }
 }
 
