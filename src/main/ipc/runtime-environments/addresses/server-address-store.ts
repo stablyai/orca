@@ -62,19 +62,28 @@ export function onlyPairedAddress(environment: KnownRuntimeEnvironment): SavedSe
   }
 }
 
-/** An unreadable file or entry only loses extra addresses; the server keeps its paired one. */
+/**
+ * A damaged file or entry only loses extra addresses; the server keeps its paired one. Throws when
+ * the file can't be read now, so that no write replaces what it holds.
+ */
 export async function readServerAddresses(
   userDataPath: string
 ): Promise<Map<string, SavedServerAddresses>> {
   const saved = new Map<string, SavedServerAddresses>()
+  const text = await readFile(join(userDataPath, ADDRESSES_FILE), 'utf8').catch((error) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  })
+  if (text === null) {
+    return saved
+  }
   let servers: Record<string, unknown>
   try {
-    const text = await readFile(join(userDataPath, ADDRESSES_FILE), 'utf8')
     servers = AddressesFileSchema.parse(JSON.parse(text)).servers
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-      console.warn('[runtime-environments] saved server addresses are unreadable:', error)
-    }
+    console.warn('[runtime-environments] saved server addresses are damaged:', error)
     return saved
   }
   for (const [environmentId, value] of Object.entries(servers)) {

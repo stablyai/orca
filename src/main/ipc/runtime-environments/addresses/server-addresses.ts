@@ -184,9 +184,13 @@ export function pairKeepingAddresses<T extends { environment: KnownRuntimeEnviro
     const before = findEnvironmentWithHostKey(await listEnvironments(root), hostPublicKeyB64)
     let had: SavedServerAddresses | null = null
     if (before && canHaveMoreAddresses(before)) {
-      had = currentAddresses(before, (await readServerAddresses(root)).get(before.id))
-      // First, so a reload can finish the list if Orca stops before it is saved below.
-      await saveServerAddresses(root, before.id, had).catch(warnNotKept)
+      try {
+        had = currentAddresses(before, (await readServerAddresses(root)).get(before.id))
+        // First, so a reload can finish the list if Orca stops before it is saved below.
+        await saveServerAddresses(root, before.id, had)
+      } catch (error) {
+        warnNotKept(error)
+      }
     }
     const outcome = await pair()
     const { environment } = outcome
@@ -283,9 +287,7 @@ async function probeSaved(
 ): Promise<ServerStatusAnswer | null> {
   const server = servers.get(environmentId)
   const endpoint = server && endpointOf(server, addressId)
-  return endpoint
-    ? await probeSavedServer(requireUserDataPath(), environmentId, endpoint, signal)
-    : null
+  return endpoint ? probeSavedServer(requireUserDataPath(), environmentId, endpoint, signal) : null
 }
 
 function moveServer(
