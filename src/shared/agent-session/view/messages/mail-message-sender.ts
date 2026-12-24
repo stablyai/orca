@@ -37,15 +37,25 @@ export function createMailSenderLookup(senders: AgentMessageSource['senders']) {
   }
 }
 
+function senderIdentity({ party, name, agent, bot, host }: AgentMessageSender) {
+  return [party.address, party.terminalHandle, party.orcaSessionId, name, agent, bot, host] as const
+}
+
+export function sameMailSender(a: AgentMessageSender, b: AgentMessageSender): boolean {
+  if (a === b) {
+    return true
+  }
+  const left = senderIdentity(a)
+  const right = senderIdentity(b)
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Equal for senders a card draws alike, so a reused terminal that kept its name stays one sender. */
-export function mailSenderKey({ party, name, agent, bot, host }: AgentMessageSender): string {
-  return JSON.stringify([
-    party.address,
-    party.terminalHandle,
-    party.orcaSessionId,
-    name,
-    agent,
-    bot,
-    host
-  ])
+export function mailSenderKey(sender: AgentMessageSender): string {
+  return JSON.stringify(senderIdentity(sender))
 }
