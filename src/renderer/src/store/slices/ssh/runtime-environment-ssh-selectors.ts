@@ -19,7 +19,7 @@ export type RuntimeAwareSshStatusState = Pick<
   'sshConnectionStates' | 'sshStateByEnvironment'
 >
 
-// A null probe can leave transport connected; use shared reachability verdict or mirrored targets vanish (ssh-execution-boundary.md).
+// A null probe can leave transport connected; use shared reachability verdict or mirrored targets vanish (docs/agents-md-refs/ssh-execution-boundary.md).
 function isEnvironmentReachable(statuses: RuntimeStatuses, environmentId: string): boolean {
   return isConnectedRuntimeHostState(
     runtimeHostConnectionStateForEntry(statuses.get(environmentId))

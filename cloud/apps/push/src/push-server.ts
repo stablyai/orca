@@ -6,7 +6,11 @@ import {
   PushHostChallengeRequestSchema,
   PushHostSessionRequestSchema
 } from '@orca-cloud/push-contract/host-auth-messages'
-import { PushSendRequestSchema, type PushSendResult } from '@orca-cloud/push-contract/send-messages'
+import {
+  PushSendRequestSchema,
+  pushReceiptHints,
+  type PushSendResult
+} from '@orca-cloud/push-contract/send-messages'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { ApnsClient } from './providers/apns/apns-client.js'
@@ -262,7 +266,11 @@ export function createPushServer(
     const hostFingerprint = context.get('hostFingerprint')
     const owned = await devices.findOwned(hostFingerprint, body.data.registrationIds)
     const results: PushSendResult[] = []
-    for (const registrationId of body.data.registrationIds) {
+    const hints = pushReceiptHints(
+      context.req.header('x-orca-push-receipts'),
+      body.data.registrationIds.length
+    )
+    for (const [index, registrationId] of body.data.registrationIds.entries()) {
       const device = owned.get(registrationId)
       if (!device) {
         observability.record('send_error')
@@ -274,18 +282,14 @@ export function createPushServer(
         results.push({ registrationId, status: 'dead' })
         continue
       }
-      const reservation = await deliveryStore.accept(
+      const result = await deliveryStore.accept(
         hostFingerprint,
         registrationId,
-        body.data.notification
+        body.data.notification,
+        hints[index]
       )
-      if (reservation !== 'queued') {
-        observability.record(reservation === 'rate_limited' ? 'send_rate_limited' : 'send_error')
-        results.push({ registrationId, status: reservation })
-        continue
-      }
-      observability.record('send_queued')
-      results.push({ registrationId, status: 'queued' })
+      observability.record(`send_${result.status}`)
+      results.push(result)
     }
     if (results.some((result) => result.status === 'queued')) worker.wake()
     return context.json({ results })
