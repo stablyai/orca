@@ -88,22 +88,44 @@ function sharedBotsByHost(
   return byHost
 }
 
-// A folder can move or change owners. Check its last position before searching again.
-const lastPosition = new WeakMap<KeptBotHome | HomeBot, number>()
+const MIN_FOLDERS_FOR_LOOKUP = 16
+
+type HomeLookup = {
+  hostId: ExecutionHostId
+  folderWorkspaceId: string
+  index: number
+  missing?: WeakSet<readonly FolderWorkspace[]>
+}
+const homeLookups = new WeakMap<KeptBotHome | HomeBot, HomeLookup>()
 
 function hasHome(folders: readonly FolderWorkspace[], candidate: HomeCandidate): boolean {
+  if (folders.length < MIN_FOLDERS_FOR_LOOKUP) {
+    return folders.some((folder) => isBotHome(folder, candidate))
+  }
+
+  // A hit is a position hint. A miss belongs to the exact immutable folder list.
   const owner = 'kept' in candidate ? candidate.kept : candidate.shared
-  const index = lastPosition.get(owner)
-  const previous = index === undefined ? undefined : folders[index]
+  const { hostId, folderWorkspaceId } = candidate
+  let last = homeLookups.get(owner)
+  if (!last || last.hostId !== hostId || last.folderWorkspaceId !== folderWorkspaceId) {
+    last = { hostId, folderWorkspaceId, index: -1 }
+    homeLookups.set(owner, last)
+  }
+  if (last.missing?.has(folders)) {
+    return false
+  }
+  const previous = last.index >= 0 ? folders[last.index] : undefined
   if (previous && isBotHome(previous, candidate)) {
     return true
   }
   for (let i = 0; i < folders.length; i += 1) {
     if (isBotHome(folders[i]!, candidate)) {
-      lastPosition.set(owner, i)
+      last.index = i
       return true
     }
   }
+  last.missing ??= new WeakSet()
+  last.missing.add(folders)
   return false
 }
 
@@ -140,7 +162,7 @@ export function withKeptBotHomes(
 
   // Short lists cost less to scan than to index.
   const loaded =
-    candidates.length >= 4 && folderWorkspaces.length >= 16
+    candidates.length >= 4 && folderWorkspaces.length >= MIN_FOLDERS_FOR_LOOKUP
       ? indexBotHomes(candidates, folderWorkspaces)
       : undefined
   const missing: FolderWorkspace[] = []
@@ -152,5 +174,5 @@ export function withKeptBotHomes(
       missing.push(restoredHome(candidate))
     }
   }
-  return missing.length === 0 ? folderWorkspaces : [...folderWorkspaces, ...missing]
+  return missing.length === 0 ? folderWorkspaces : folderWorkspaces.concat(missing)
 }
