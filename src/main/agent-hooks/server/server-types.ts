@@ -114,6 +114,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'programStatus'
   | 'programStatusOnly'
   | 'restoredUnconfirmed'
+  | 'relaunched'
   // Authority IDs and revision counters belong to the runtime that issued them.
   | 'observation'
   // Terminal handles belong to one runtime.

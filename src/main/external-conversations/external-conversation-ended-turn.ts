@@ -40,7 +40,7 @@ export type EndedChatTurn = {
   /** The turn's opening message by position, for when `opener` can't be resolved. */
   latestOpener?: AgentJournalRenderItem | null
   /** The turn row's journal key, the connector deliveries it answered, and the root prose written
-   *  inside it (design item 125), and whether a tool call inside it may have acted. */
+   *  inside it, and whether a tool call inside it may have acted. */
   turnItemId?: string
   turnStartedAt?: number
   /** The turn's row says Orca cancelled it only to take a newer message. */

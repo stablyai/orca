@@ -1,4 +1,4 @@
-/** Production ports for R38: the moved distros to check at startup, and the Move to a new host. */
+/** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveJournalKey
