@@ -129,6 +129,43 @@ it('ends the agent on Stop when it also runs work the task strip does not list',
   expect(current.closeSession).toHaveBeenCalled()
 })
 
+it('ends the agent on Stop while a goal is active, since a spared task would wake it to go on', async () => {
+  let childWork: AgentChildWorkView[] = []
+  const current = await sparingRig(
+    () => childWork,
+    () => new Set(['task-1'])
+  )
+  rig = current
+  await current.workingSend()
+  current.providerEvents().appendItem(
+    { provider: 'claude', sessionId: THREAD, uuid: 'goal' },
+    {
+      kind: 'status',
+      text: 'Goal set: Ship it',
+      threadGoal: {
+        state: 'set',
+        goal: {
+          objective: 'Ship it',
+          status: 'active',
+          tokenBudget: null,
+          tokensUsed: 0,
+          timeUsedSeconds: 0,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      }
+    },
+    { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await current.host.flushStreamedEvents(SESSION)
+  childWork = [LISTED_TASK]
+  current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
+
+  await pressStop(current)
+
+  expect(current.closeSession).toHaveBeenCalledTimes(1)
+})
+
 it.each([
   { from: 'a caller without a task strip', sessionId: SESSION, viaChat: false },
   { from: "a group room, on its member's session", sessionId: MEMBER_SESSION, viaChat: true }

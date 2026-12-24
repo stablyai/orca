@@ -19,6 +19,8 @@ export async function stopSparesBackgroundTasks(
     agentChildWorkStopTargets(context.readChildWork(ctx.sessionId)).length > 0 &&
     // Why: work missing from the task strip has no Stop of its own, so only ending the agent stops it.
     !context.childWorkIncomplete(ctx.sessionId) &&
+    // Why: an active goal restarts the stopped work when a spared task wakes the agent.
+    (await ctx.journal.reads.threadGoalSource()).goal?.status !== 'active' &&
     !(await repeatsUnendedStop(ctx))
   )
 }
