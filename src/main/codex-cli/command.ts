@@ -8,6 +8,7 @@ import {
 } from '../../shared/shell/command-resolution/cli-fs-reads'
 import {
   findCliCommand,
+  normalizePathEntry,
   resolveCliCommand
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
@@ -18,7 +19,7 @@ import {
   resolveGuestNativeProgramAsync
 } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import {
   installedManagedAgentCommand,
   managedAgentCommand,
@@ -142,19 +143,40 @@ function* findPosixCommand(name: string, dirs: string[]): CliFsReads<string | nu
 
 function* findOpenCodeCommand(name: string): CliFsReads<string | null> {
   if (process.platform === 'win32') {
-    const hit = yield* findCliCommand(name, withDefaultWindowsDiscoveryPath({}))
-    return hit && resolve(hit)
+    // Explicit programs bypass process-host's exclusion of relative Windows PATH entries.
+    const pathEnv = readWindowsDiscoveryPath(process.env)
+      ?.split(';')
+      .filter((dir) => isAbsolute(normalizePathEntry('win32', dir)))
+      .join(';')
+    return yield* findCliCommand(name, { pathEnv: pathEnv ?? '', installDirAllowed: isAbsolute })
   }
-  // Keep padded absolute installs in discovery order, but prefer the literal folder.
-  const dirs = (process.env.PATH ?? process.env.Path ?? '').split(':').flatMap((dir) => {
-    const trimmed = dir.trim()
-    return dir !== trimmed && isAbsolute(trimmed) ? [dir, trimmed] : [dir]
-  })
-  return (yield* findPosixCommand(name, dirs)) ?? (yield* findCliCommand(name, { pathEnv: '' }))
+  const path = process.env.PATH ?? process.env.Path
+  const dirs = path?.split(':') ?? []
+  // An empty entry searches cwd only when ordinary discovery would have spawned a bare name.
+  if (name === 'opencode' && dirs.includes('') && !installedManagedAgentCommand('opencode2')) {
+    const discovered = yield* findCliCommand(name, { pathEnv: path })
+    // The ordinary lookup also returns the bare name for a hit under '.'.
+    if (!discovered || discovered === name) {
+      return yield* findPosixCommand(
+        name,
+        dirs.map((dir) => dir || '.')
+      )
+    }
+  }
+  const hit = yield* findPosixCommand(name, dirs)
+  if (hit) {
+    return hit
+  }
+  // Legacy discovery trimmed padded entries. Honor them last, without introducing an implicit cwd.
+  const padded = dirs
+    .filter((dir) => dir !== dir.trim())
+    .map((dir) => dir.trim())
+    .filter((dir) => join(dir, name) !== name)
+  return (yield* findPosixCommand(name, padded)) ?? (yield* findCliCommand(name, { pathEnv: '' }))
 }
 
 /** Async guest-native OpenCode 2 CLI lookup; prefers `opencode2` when installed alongside v1 `opencode`. */
-export async function resolveOpenCodeCommandForDelete(): Promise<string> {
+export async function resolveOpenCodeCommandForDelete(): Promise<string | null> {
   const mounts = await readGuestWindowsDriveMountsAsync()
   const allowed = mounts.length
     ? (path: string) => !isUnderWindowsDriveMount(resolve(path), mounts)
@@ -176,18 +198,15 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
     }
   }
   const managed = managedAgentCommand('opencode2')
-  if (managed || !allowed) {
+  if (managed || process.platform === 'win32') {
     return managed ?? 'opencode'
   }
-  // Empty entries search "." only on the last-resort PATH lookup, after the managed copy.
-  const fallback = process.env.PATH === undefined ? ['/bin', '/usr/bin'] : ['.']
-  if (process.env.PATH === undefined || process.env.PATH.split(':').includes('')) {
-    const hit = await runCliFsReadsAsync(findPosixCommand('opencode', fallback), {}, allowed)
-    if (hit) {
-      return hit
-    }
+  if (process.env.PATH === undefined) {
+    const defaults = findPosixCommand('opencode', ['/bin', '/usr/bin'])
+    return runCliFsReadsAsync(defaults, {}, allowed)
   }
-  return `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
+  // Retrying a bare name would let execvp search cwd via an empty PATH entry.
+  return null
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
