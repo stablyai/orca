@@ -16,7 +16,9 @@ export type RawGiteaPullRequest = {
     ref?: string | null
     label?: string | null
     sha?: string | null
+    repo?: { full_name?: string | null } | null
   } | null
+  base?: { repo?: { full_name?: string | null } | null } | null
 }
 
 export type GiteaPullRequestInfo = {
@@ -61,13 +63,14 @@ export function deriveGiteaCommitStatus(rollup: RawGiteaCombinedStatus | null): 
   if (!rollup) {
     return 'neutral'
   }
+  const statuses = rollup.statuses ?? []
+  // Gitea 1.26+ reports state "pending" for a commit with no statuses at all.
+  if (statuses.length === 0) {
+    return 'neutral'
+  }
   const combined = classifyGiteaStatus(rollup.state)
   if (combined !== 'neutral') {
     return combined
-  }
-  const statuses = rollup.statuses ?? []
-  if (statuses.length === 0) {
-    return 'neutral'
   }
 
   let hasPending = false
@@ -106,11 +109,14 @@ export function mapGiteaPullRequestState(
   return 'open'
 }
 
-export function mapGiteaMergeable(value: boolean | null | undefined): PRMergeableState {
-  if (value === true) {
+export function mapGiteaMergeable(
+  raw: Pick<RawGiteaPullRequest, 'draft' | 'mergeable'>
+): PRMergeableState {
+  if (raw.mergeable === true) {
     return 'MERGEABLE'
   }
-  if (value === false) {
+  // Gitea reports every work-in-progress PR as unmergeable, so false only signals a conflict on non-drafts.
+  if (raw.mergeable === false && !raw.draft) {
     return 'CONFLICTING'
   }
   return 'UNKNOWN'
@@ -131,7 +137,7 @@ export function mapGiteaPullRequest(
     url: raw.html_url,
     status,
     updatedAt: raw.updated_at ?? '',
-    mergeable: mapGiteaMergeable(raw.mergeable),
+    mergeable: mapGiteaMergeable(raw),
     ...(headSha ? { headSha } : {})
   }
 }

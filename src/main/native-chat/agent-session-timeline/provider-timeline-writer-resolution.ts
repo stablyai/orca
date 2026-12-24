@@ -3,8 +3,10 @@
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalApprovalSubject,
   type AgentJournalItemBody
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { URL_APPROVAL_OPEN_OPTION_ID } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -23,12 +25,32 @@ import {
   resolveAgentJournalTurnRowWrite
 } from './agent-journal-turn-row-revision'
 import { createLegacyProviderTimelineIdentityScheme } from './provider-timeline-identity'
+import type { ProviderTimelineWithdrawalCause } from './provider-timeline-event'
 import {
   providerTimelineSettlement,
   runningProviderTimelineTurns,
   type ProviderTimelineSettlementScope,
   type ProviderTimelineTurnEnd
 } from './provider-timeline-settlement'
+
+export type UrlApprovalSubjectResolution = {
+  kind: 'approval-subject'
+  identity: AgentJournalItemIdentity
+  subject: AgentJournalApprovalSubject
+}
+
+/** Revise a resolved URL sign-in card's subject without disturbing pending or declined cards. */
+export function resolveUrlApprovalSubject(
+  view: { item: (itemId: string) => { body: AgentJournalItemBody } | null | undefined },
+  resolution: UrlApprovalSubjectResolution
+): { identity: AgentJournalItemIdentity; body: AgentJournalItemBody } | null {
+  const item = view.item(agentJournalItemKey(resolution.identity))
+  return item?.body.kind === 'approval' &&
+    item.body.resolution.state === 'resolved' &&
+    item.body.resolution.selectedOptionId === URL_APPROVAL_OPEN_OPTION_ID
+    ? { identity: resolution.identity, body: { ...item.body, subject: resolution.subject } }
+    : null
+}
 
 /** Stable request coordinates; the writer spells and probes the incarnation. */
 export type ProviderTimelineRequest = {
@@ -46,6 +68,7 @@ export type ProviderTimelineWrittenItem = {
 export type ProviderTimelineTurnVerdict =
   | { kind: 'resolved'; item: ProviderTimelineWrittenItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
+  | { kind: 'dropped'; reason: 'request-pending' }
   | { kind: 'dropped' }
 
 export type ProviderTimelineSettlementResolution =
@@ -60,7 +83,16 @@ export type ProviderTimelineSettlementResolution =
       /** Live requests that outlive the turn end only by their own answer or withdrawal. */
       keep: readonly ProviderTimelineRequest[]
     }
-  | { kind: 'request-withdrawn'; request: ProviderTimelineRequest }
+  | {
+      kind: 'request-withdrawn'
+      request: ProviderTimelineRequest
+      cause?: ProviderTimelineWithdrawalCause
+    }
+  | {
+      kind: 'request-subject'
+      request: ProviderTimelineRequest
+      subject: AgentJournalApprovalSubject
+    }
   /** Lifecycle writers own lifecycle fields; preserve the rest of each turn row. */
   | {
       kind: 'turn-revisions'
@@ -116,7 +148,7 @@ export function resolveProviderTimelineRequestOpen(
   }
   const { held, next } = providerTimelineRequestRows(resolution.request, view.itemBody)
   if (held && pendingPrompt(view.itemBody(held.itemId))) {
-    return { kind: 'dropped' }
+    return { kind: 'dropped', reason: 'request-pending' }
   }
   return { kind: 'resolved', item: { identity: next.identity, body: resolution.body } }
 }
@@ -193,7 +225,7 @@ export function resolveProviderTimelineSettlement(
     if (!held || !item || !pendingPrompt(item.body)) {
       return []
     }
-    const cancelled = cancelledJournalPromptBody(item.body)
+    const cancelled = cancelledJournalPromptBody(item.body, resolution.cause ?? 'aborted')
     return cancelled
       ? [
           {
@@ -204,6 +236,22 @@ export function resolveProviderTimelineSettlement(
           }
         ]
       : []
+  }
+  if (resolution.kind === 'request-subject') {
+    const { held } = providerTimelineRequestRows(resolution.request, view.itemBody)
+    const item = held ? view.item(held.itemId) : null
+    // A revision while pending would make the person's answer stale.
+    if (!held || item?.body.kind !== 'approval' || item.body.resolution.state === 'pending') {
+      return []
+    }
+    return [
+      {
+        kind: 'item',
+        identity: held.identity,
+        body: { ...item.body, subject: resolution.subject },
+        turnScope: item.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
+      }
+    ]
   }
   const { ending } = resolution
   const keep = new Set<string>()

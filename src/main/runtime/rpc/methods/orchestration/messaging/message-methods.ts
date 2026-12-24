@@ -2,10 +2,16 @@ import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
+import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestration/orchestration-task-summary'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type {
+  InboxReplyMessage,
+  InboxReplyPage
+} from '../../../../orchestration/db/messages/inbox-reply-read'
 import {
   InboxParams,
   TaskCreateParams,
@@ -18,9 +24,10 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.inbox',
     permission: 'workspace',
+    share: 'not-shared',
     params: InboxParams,
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
-    handler: (params, { runtime }) => {
+    handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
       if (params.run && !db.getRun(params.run)) {
@@ -30,24 +37,34 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
-      const messages = params.terminal
-        ? db.getAllMessagesForHandle(
-            resolveOrchestrationParty(params.terminal, db).address,
-            params.limit,
-            undefined,
-            params.run
-          )
-        : db.getInbox(params.limit, params.run)
-      return {
-        messages: messages.map(({ answer_sender_snapshot: _answer, ...message }) => message),
-        count: messages.length
-      }
+      const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const messages: InboxReplyMessage[] = []
+      let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
+      let page: InboxReplyPage
+      do {
+        page = await orchestrationReader().read(
+          db,
+          'inboxReply',
+          {
+            mailbox,
+            runId: params.run,
+            pendingQuestions: params.pendingQuestions,
+            limit,
+            beforeSequence: messages.at(-1)?.sequence
+          },
+          signal
+        )
+        messages.push(...page.messages)
+        limit -= page.messages.length
+      } while (page.more)
+      return { messages, count: messages.length }
     }
   }),
 
   defineOrchestrationMethod({
     name: 'orchestration.taskCreate',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskCreateParams,
     access: {
       kind: 'writes',
@@ -91,6 +108,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.taskList',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskListParams,
     access: {
       kind: 'reads',
@@ -126,16 +144,39 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.taskUpdate',
     permission: 'workspace',
+    share: 'not-shared',
     params: TaskUpdateParams,
     access: {
       kind: 'writes',
       caller: 'callerTerminalHandle',
+      callerPane: 'senderPaneKey',
       targets: { id: 'task', run: 'run' },
       rule: taskUpdateAccess
     },
-    handler: (params, { runtime }) => {
+    handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
-      const task = db.updateTaskStatus(params.id, params.status, params.result)
+      if (grant.kind === 'note') {
+        const updated = db.recordWorkerProgress({
+          dispatchId: grant.dispatch.id,
+          note: params.note!
+        })
+        const task = db.getTask(updated.task_id)
+        if (!task) {
+          throw new Error(`Task not found: ${updated.task_id}`)
+        }
+        const receipt = {
+          task,
+          dispatchId: updated.id,
+          progressNote: updated.progress_note ?? params.note!,
+          progressUpdatedAt:
+            exposeUtcTimestamp(updated.progress_updated_at) ??
+            updated.progress_updated_at ??
+            undefined
+        }
+        recordMutationReceipt?.(receipt)
+        return receipt
+      }
+      const task = db.updateTaskStatus(params.id!, params.status!, params.result)
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

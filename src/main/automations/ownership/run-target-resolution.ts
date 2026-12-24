@@ -8,9 +8,16 @@ import {
   type AutomationCapturedHostIssue
 } from '../../../shared/automations/ownership/automation-list-scope'
 import { AUTOMATION_CAPTURED_HOST_REFUSALS } from '../../../shared/automations/ownership/automation-owner-conflict'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  toSshExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   buildWorkspaceRunContext,
@@ -26,9 +33,18 @@ import {
   managedOrcadHostOf,
   ORCAD_FENCED_AUTOMATION
 } from './orcad-fenced-automation'
+import { resolveBotAutomationRunTarget, type AutomationBotRunTarget } from '../bot-run-target'
+
+export type AutomationRepoRunTarget = {
+  ok: true
+  cwd: string
+  repo: Repo
+  setup?: ProjectHostSetup
+}
 
 export type AutomationRunTargetResult =
-  | { ok: true; cwd: string; repo: Repo; setup?: ProjectHostSetup }
+  | AutomationRepoRunTarget
+  | AutomationBotRunTarget
   | ({ ok: false } & AutomationRunFailure)
 
 // Keep diagnoses distinct and stable: skip coalescing keys on exact error text.
@@ -51,14 +67,32 @@ type AutomationRunTargetOptions = {
   allowRemoteHostScheduling?: boolean
 }
 
-function getLegacyPrecheckCwd(store: Store, automation: Automation): string | null {
-  if (automation.workspaceMode === 'existing') {
-    const parsed = automation.workspaceId
-      ? splitWorktreeIdForFilesystem(automation.workspaceId)
-      : null
-    return parsed?.worktreePath ?? null
+function automationWorkingDirectory(
+  store: Store,
+  automation: Automation,
+  repo: Repo
+): string | null {
+  if (automation.workspaceMode !== 'existing') {
+    return repo.path
   }
-  return store.getRepo(getAutomationLegacyRepoId(automation))?.path ?? null
+  const workspaceId = automation.workspaceId ?? ''
+  const folderId = folderIdOfSelector(workspaceId)
+  if (folderId === undefined) {
+    return splitWorktreeIdForFilesystem(workspaceId)?.worktreePath || null
+  }
+  const folderWorkspaces = store.getFolderWorkspaces()
+  const folder = folderWorkspaces.find((entry) => entry.id === folderId)
+  if (!folder) {
+    return null
+  }
+  const host = resolveFolderWorkspaceHost(
+    { folderWorkspaces, projectGroups: store.getProjectGroups(), repos: store.getRepos() },
+    folderId
+  )
+  const folderHostId =
+    host.kind === 'ssh' ? toSshExecutionHostId(host.targetId) : LOCAL_EXECUTION_HOST_ID
+  // Prechecks run on the project's host, where another host's folder path does not exist.
+  return folderHostId === getRepoExecutionHostId(repo) ? folder.folderPath : repo.path
 }
 
 function resolveAutomationOwnerRefusal(
@@ -75,7 +109,7 @@ function resolveAutomationOwnerRefusal(
 function resolveLegacyAutomationRunTarget(
   store: Store,
   automation: Automation
-): AutomationRunTargetResult {
+): AutomationRepoRunTarget | { ok: false; error: string } {
   const repoId = getAutomationLegacyRepoId(automation)
   const rows = store.getRepos().filter((entry) => entry.id === repoId)
   // Reject twin repos before getRepo or owner resolution silently selects one host.
@@ -87,7 +121,7 @@ function resolveLegacyAutomationRunTarget(
     return { ok: false, ...ownerRefusal }
   }
   const repo = rows[0]
-  const cwd = getLegacyPrecheckCwd(store, automation)
+  const cwd = repo && automationWorkingDirectory(store, automation, repo)
   if (!repo || !cwd) {
     return { ok: false, ...automationRunFailure('targetUnavailable') }
   }
@@ -100,7 +134,7 @@ function findLegacyAutomationRunContextStamp(
   automation: Automation,
   options: AutomationRunTargetOptions
 ): WorkspaceRunContext | null {
-  if (automation.runContext) {
+  if (automation.runContext || automation.bot) {
     return null
   }
   const legacy = resolveLegacyAutomationRunTarget(store, automation)
@@ -125,6 +159,7 @@ function findLegacyAutomationRunContextStamp(
   }
   const captured = resolveAutomationRunTarget(store, { ...automation, runContext }, options)
   return captured.ok &&
+    'repo' in captured &&
     captured.cwd === legacy.cwd &&
     getRepoExecutionHostId(captured.repo) === repoHostId
     ? runContext
@@ -157,6 +192,9 @@ export function resolveAutomationRunTarget(
   automation: Automation,
   options: AutomationRunTargetOptions = {}
 ): AutomationRunTargetResult {
+  if (automation.bot) {
+    return resolveBotAutomationRunTarget(store, automation.bot)
+  }
   const managedHost = managedOrcadHostOf(store, automation)
   if (managedHost) {
     return { ok: false, ...automationRunFailure('managedHostServer', { host: managedHost.label }) }
@@ -211,5 +249,8 @@ export function resolveAutomationRunTarget(
     return { ok: false, ...automationRunFailure('projectPathChanged') }
   }
 
-  return { ok: true, cwd: setup.path, repo, setup }
+  const cwd = automationWorkingDirectory(store, automation, repo)
+  return cwd
+    ? { ok: true, cwd, repo, setup }
+    : { ok: false, ...automationRunFailure('targetUnavailable') }
 }

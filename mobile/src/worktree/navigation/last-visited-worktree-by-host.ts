@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../../mobile-web-shell/page-storage/page-storage-keys'
 import { persistMirrored, readMirroredKeyOrStore } from '../../storage/mirrored-storage-keys'
 import {
@@ -96,6 +96,12 @@ export function withLastVisitedWorktree(
     value = serialize()
   }
   return value
+}
+
+/** The computer whose workspace was opened last, if any. */
+export async function lastVisitedHostId(): Promise<string | null> {
+  const raw = await readMirroredKeyOrStore(LAST_VISITED_WORKTREE_STORAGE_KEY).catch(() => null)
+  return readLastVisitedWorktreeRecord(raw)?.hostId ?? null
 }
 
 type Listener = (hostId: string, visited: LastVisitedWorktreeOnHost) => void

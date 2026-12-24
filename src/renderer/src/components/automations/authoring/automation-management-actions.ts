@@ -7,7 +7,7 @@ import {
   dispatchAutomationDelete,
   dispatchAutomationUpdate
 } from '../hosts/automation-row-action-dispatch'
-import { persistSkipDeleteAutomationConfirm } from './automation-delete-confirm-preference'
+import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
@@ -20,7 +20,7 @@ export function createAutomationManagementActions({
   destination,
   pageRefresh
 }: AutomationsPageActionContext) {
-  const { updateSettings, openSettingsPage, openSettingsTarget, settings } = store
+  const { settings } = store
   const {
     selectAutomationId,
     selectedRowKey,
@@ -79,7 +79,10 @@ export function createAutomationManagementActions({
 
   const reviewSkippedSetup = (row: AutomationListRow, content: SetupTrustMismatch): void => {
     void reviewAutomationSkippedSetup(row.automation, content, (setupTrustHash) =>
-      updateAutomationRow(row, { setupDecision: 'run', setupTrustHash })
+      updateAutomationRow(row, {
+        setupDecision: 'run',
+        ...(setupTrustHash ? { setupTrustHash } : {})
+      })
     ).catch((error: unknown) => {
       console.error('Failed to approve the automation setup:', error)
     })
@@ -105,7 +108,7 @@ export function createAutomationManagementActions({
   }
 
   const persistDeleteAutomationPreference = (): void => {
-    persistSkipDeleteAutomationConfirm({ updateSettings, openSettingsPage, openSettingsTarget })
+    persistConfirmationSkipPreference('skipDeleteAutomationConfirm')
   }
 
   const requestDeleteAutomation = (row: AutomationListRow): void => {
@@ -137,5 +140,3 @@ export function createAutomationManagementActions({
     confirmDeleteAutomation
   }
 }
-
-export type AutomationManagementActions = ReturnType<typeof createAutomationManagementActions>

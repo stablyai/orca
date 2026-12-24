@@ -1,4 +1,10 @@
 import { stringifyRouteHref } from '../../navigation/route-href'
+import {
+  parseMobileSessionAccessTarget,
+  parseMobileSessionItemTarget
+} from '../../session/mobile-session-item-target'
+import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../../session/session-pane-intent'
+import { decodeURIComponentOrOriginal } from '../../../../src/shared/text/lenient-uri-decoding'
 
 export type NativeStackState = Readonly<{
   key?: string
@@ -25,14 +31,6 @@ export function focusedIndex(state: NativeStackState): number {
   return state.index ?? state.routes.length - 1
 }
 
-function decodeSegment(segment: string): string {
-  try {
-    return decodeURIComponent(segment)
-  } catch {
-    return segment
-  }
-}
-
 export function hrefQuery(href: string): URLSearchParams {
   const path = href.split('#')[0]
   const cut = path.indexOf('?')
@@ -44,7 +42,10 @@ type HrefParts = Readonly<{ segments: readonly string[]; query: URLSearchParams 
 // Split on the encoded href's delimiters, then decode: a decoded id may hold '/' or '?' and must stay one segment.
 function hrefParts(href: string): HrefParts {
   const path = href.split(/[?#]/, 1)[0]
-  return { segments: path.split('/').filter(Boolean).map(decodeSegment), query: hrefQuery(href) }
+  return {
+    segments: path.split('/').filter(Boolean).map(decodeURIComponentOrOriginal),
+    query: hrefQuery(href)
+  }
 }
 
 // Sort query for Expo URL equality; omit empty params because screens use empty strings to clear requests.
@@ -55,9 +56,13 @@ function exactKey({ segments, query }: HrefParts): string {
   return JSON.stringify([segments, params])
 }
 
-// A session is its path and executionHost; paneKey, name and standalone ride on the entry without naming another one.
+// A session is its path, executionHost and peer; paneKey, name and standalone do not name another one.
 function sessionKey({ segments, query }: HrefParts): string {
-  return JSON.stringify([segments, query.get('executionHost') ?? ''])
+  return JSON.stringify([
+    segments,
+    query.get('executionHost') ?? '',
+    query.get('expectedPeerFingerprint') ?? ''
+  ])
 }
 
 function routeParts(route: NativeStackRoute, parentNames: readonly string[]): HrefParts | null {
@@ -143,7 +148,12 @@ export function nativeStackReturn(
     : null
 }
 
-export type NativeSessionReturn = NativeStackReturn & Readonly<{ routeKey: string }>
+/** The entry to return to, and the pane request it takes: the pane, and the bot item or none. */
+export type NativeSessionReturn = NativeStackReturn &
+  Readonly<{
+    routeKey: string
+    params: { paneKey: string; botItem: string | undefined; paneIntent: string }
+  }>
 
 const SESSION_HREF = /^\/h\/[^/?#]+\/session\/[^/?#]+(?:[?#]|$)/
 
@@ -152,9 +162,14 @@ export function nativeSessionReturn(
   state: NativeStackState,
   href: string
 ): NativeSessionReturn | null {
-  if (!SESSION_HREF.test(href)) {
+  const paneKey = hrefQuery(href).get('paneKey')
+  if (!paneKey || !SESSION_HREF.test(href)) {
     return null
   }
+  // A newer request without a valid item clears any earlier one the entry still holds.
+  const botItem = hrefQuery(href).get('botItem') ?? undefined
+  // A page's own pane href is a new request even when it names no intent.
+  const paneIntent = hrefQuery(href).get(SESSION_PANE_INTENT_PARAM) ?? nextPaneIntent()
   const wanted = sessionKey(hrefParts(href))
   const match = matchWithin(
     state,
@@ -168,6 +183,14 @@ export function nativeSessionReturn(
     target: match.target,
     source: match.source,
     count: match.count,
-    routeKey: match.routeKey
+    routeKey: match.routeKey,
+    params: {
+      paneKey,
+      botItem:
+        parseMobileSessionItemTarget(botItem) || parseMobileSessionAccessTarget(botItem)
+          ? botItem
+          : undefined,
+      paneIntent
+    }
   }
 }

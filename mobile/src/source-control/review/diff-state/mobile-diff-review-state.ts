@@ -2,7 +2,7 @@ import type {
   DiffReviewScope,
   MobileDiffReviewFileState,
   MobileDiffReviewState
-} from '../../../../../src/shared/diff-comment-types'
+} from '../../../../../src/shared/file-review/diff-comment-types'
 
 export type MobileDiffReviewFileDescriptor = {
   key: string
@@ -60,10 +60,6 @@ export function normalizeMobileDiffReviewState(value: unknown): MobileDiffReview
     completedAt: typeof value.completedAt === 'number' ? value.completedAt : undefined,
     files
   }
-}
-
-export function createMobileDiffReviewState(now: number): MobileDiffReviewState {
-  return { version: 1, updatedAt: now, files: {} }
 }
 
 export function mergeMobileDiffReviewState(

@@ -1,6 +1,9 @@
 import { isFreshOmpLaunchCommand } from '../startup/omp-fresh-launch'
 import { TUI_AGENT_CONFIG } from './tui-agent-config'
-import { getCommandTokenPathBasename, getFirstCommandToken } from '../../command-token-scanner'
+import {
+  getCommandTokenPathBasename,
+  getFirstCommandToken
+} from '../../shell/command-resolution/command-token-scanner'
 import { extractAgentLaunchCommand } from '../startup/agent-command-line-intent'
 
 /** Pi-compatible agents share PI_CODING_AGENT_DIR and extension APIs but have separate user directories.
@@ -51,19 +54,4 @@ export function detectExplicitPiAgentKindFromCommand(
     return 'prime-agent'
   }
   return binary === PI_LAUNCH_BINARY ? 'pi' : null
-}
-
-/** Detect the launched Pi-compatible kind; retain pi as the bare-shell integration default.
- * Missing directories must create only the resolved kind’s extension directory, never substitute another agent’s. */
-export function detectPiAgentKindFromCommand(command: string | undefined): PiAgentKind {
-  const explicitKind = detectExplicitPiAgentKindFromCommand(command)
-  if (explicitKind) {
-    return explicitKind
-  }
-
-  // Why: PI launches and the no-command (bare-shell) fallback both resolve to
-  // 'pi'. A bare shell that later invokes `pi` keeps the historical default;
-  // if it later invokes `omp`, the status extension re-routes at runtime based
-  // on the executable name so attribution still lands on OMP.
-  return 'pi'
 }

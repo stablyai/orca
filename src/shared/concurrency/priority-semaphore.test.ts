@@ -1,19 +1,26 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { PrioritySemaphore } from './priority-semaphore'
 
-describe('PrioritySemaphore', () => {
-  it('removes an aborted waiter without consuming the next permit', async () => {
-    const sem = new PrioritySemaphore(1)
-    const release = await sem.acquire(0)
-    const controller = new AbortController()
-    const reason = new Error('canceled')
-    const waiting = sem.acquire(0, controller.signal)
-
-    controller.abort(reason)
-    await expect(waiting).rejects.toBe(reason)
-    release()
-
-    const nextRelease = await sem.acquire(0)
-    nextRelease()
-  })
+it('preserves dynamic promotion, FIFO ties, cancellation and single-release permits', async () => {
+  const semaphore = new PrioritySemaphore(1)
+  const release = await semaphore.acquire(0)
+  const canceled = new AbortController()
+  const order: string[] = []
+  let rank = 10
+  const take = (name: string, priority: number | (() => number), signal?: AbortSignal) =>
+    semaphore.acquire(priority, signal).then((done) => {
+      order.push(name)
+      done()
+      done()
+    })
+  const first = take('fixed-first', 0)
+  const dynamic = take('promoted', () => rank)
+  const last = take('fixed-last', 0)
+  const ignored = take('canceled', -1, canceled.signal).catch(() => undefined)
+  canceled.abort()
+  rank = 0
+  release()
+  await Promise.all([first, dynamic, last, ignored])
+  expect(order).toEqual(['fixed-first', 'promoted', 'fixed-last'])
+  expect(semaphore.pendingCount).toBe(0)
 })

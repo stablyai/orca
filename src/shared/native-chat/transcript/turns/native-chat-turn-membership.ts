@@ -16,14 +16,16 @@ import type {
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import {
   nativeChatJournalOrderTurnKeys,
+  nativeChatPositionalTurnKeys,
   nativeChatRowTurnKeys,
   nativeChatTurnDrawOrder,
   nativeChatUserRowOpensTurn,
-  type NativeChatOpensTurn
+  type NativeChatOpensTurn,
+  type NativeChatTurnMember
 } from './native-chat-turn-grouping'
-import type { NativeChatMessage, NativeChatRole } from '../../native-chat-types'
+import type { NativeChatRole } from '../../native-chat-types'
 import { dispatchWasWithdrawn } from '../../../agent-session/requests/structured-agent-session-dispatch-rejection'
-import { inSendOrder } from '../../native-chat-send-order'
+import { inSendOrder } from '../pending-sends/native-chat-send-order'
 import { runningStructuredAgentSessionTurnScope } from '../../../agent-session/view/structured-agent-session-live-turn'
 import { nativeChatOpeningTurnKey } from './native-chat-messages-waiting-behind-live-turn'
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
@@ -52,22 +54,22 @@ export function structuredAgentTurnAnchors(
   /** Anchored too while it runs with its record above the loaded rows; nothing loaded precedes it. */
   latestTurn?: AgentSessionLatestTurn | null
 ): ReadonlyMap<string, string> {
-  const userItemIds = new Set(
-    items.flatMap((item) =>
+  const userItemIds = new Set<string>()
+  items.forEach((item) => {
+    if (
       item.body.kind === 'message' &&
       item.body.role === 'user' &&
       item.turnScope?.kind !== 'unknown'
-        ? [item.itemId]
-        : []
-    )
-  )
-  const steeredInto = new Map(
-    items.flatMap((item) =>
-      item.turnScope?.kind === 'turn' && userItemIds.has(item.itemId)
-        ? [[item.itemId, item.turnScope.turnItemId] as const]
-        : []
-    )
-  )
+    ) {
+      userItemIds.add(item.itemId)
+    }
+  })
+  const steeredInto = new Map<string, string>()
+  items.forEach((item) => {
+    if (item.turnScope?.kind === 'turn' && userItemIds.has(item.itemId)) {
+      steeredInto.set(item.itemId, item.turnScope.turnItemId)
+    }
+  })
   const aliases = new Map<string, string>()
   // Codex steers reuse the running turn’s provider key; the earliest submission naming it is the opener.
   for (const submission of submissions) {
@@ -235,8 +237,6 @@ export type NativeChatTurnMembership = {
   unresolvedRowIds?: ReadonlySet<string>
 }
 
-type NativeChatTurnMember = Pick<NativeChatMessage, 'id' | 'role' | 'unsent' | 'journalPosition'>
-
 /** Anchoring/unscoped user entries key themselves; steers take their owning turn. Legacy hosts use journal-order keys.
  * opensTurn narrows anchors in interleaved streams; unsent messages belong to no turn and never become live. */
 export function nativeChatTurnMembership(
@@ -246,10 +246,10 @@ export function nativeChatTurnMembership(
 ): NativeChatTurnMembership {
   const opens: NativeChatOpensTurn = (message) => !isUnsent(message) && opensTurn(message)
   if (!journal) {
-    const turnKeys = withoutUnsent(messages, nativeChatRowTurnKeys(messages, null, opens))
+    const turnKeys = withoutUnsent(messages, nativeChatPositionalTurnKeys(messages, opens))
     return {
       turnKeys,
-      liveTurnKey: newestNativeChatUserTurnKey(messages, turnKeys),
+      liveTurnKey: turnKeys.findLast((turnKey) => turnKey !== undefined),
       drawOrder: null
     }
   }
@@ -272,11 +272,11 @@ export function nativeChatTurnMembership(
   }
   const runningKey = running.kind === 'turn' ? anchors.get(running.turnItemId) : undefined
   const anchoring = new Set(anchors.values())
-  const scopes = nativeChatTurnRowAttribution(
-    messages,
-    journal.items,
-    new Map(journal.items.map((item) => [item.itemId, item.turnScope]))
-  )
+  const byItem = new Map<string, AgentJournalRenderItem['turnScope']>()
+  journal.items.forEach((item) => {
+    byItem.set(item.itemId, item.turnScope)
+  })
+  const scopes = nativeChatTurnRowAttribution(messages, journal.items, byItem)
   const runningRecordLoaded = running.kind === 'turn' && scopes.has(running.turnItemId)
   const unresolvedRowIds = unresolvedNativeChatRowIds(messages, scopes)
   const turnKeys = messages.map((message) => {

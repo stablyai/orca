@@ -1,3 +1,10 @@
+import {
+  agentSessionFailureFact,
+  providerDiagnosticOf
+} from '../../../../shared/agent-session/failures/agent-session-failure'
+import { providerSpawnAbsent } from '../../../provider-process/provider-executable-missing'
+import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
+import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { cancelProcessAcquisition } from '@orca/process-host/cancel-process-acquisition'
 import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -5,10 +12,27 @@ import {
   AgentSessionAcquisitionRootExitObservedError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { isCodexAppServerHandshakeExitUnprovenError } from '../../app-server/codex-app-server-handshake-exit-proof'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import { snapshotCodexCliFreshness } from '../launch/codex-launched-cli-freshness'
 import type {
   CodexAcquisitionAttempt,
   CodexAcquisitionRegistry
 } from '../session-lifecycle/codex-structured-session-state'
+
+export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
+  let finish = (): void => {}
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  return {
+    window: new CodexAcquisitionWindow(),
+    freshness: snapshotCodexCliFreshness(),
+    cancelled: false,
+    exitProven: false,
+    finished,
+    finish
+  }
+}
 
 export async function stopSupersededCodexAcquisition(input: {
   sessionId: string
@@ -84,4 +108,23 @@ export async function cancelCodexAcquisitionAttempt(
     attempt.dispose?.()
   }
   return closed
+}
+
+export function codexAcquisitionOutcomeLost(
+  error: Error,
+  connection?: { readonly relay?: { outcomeLost?: () => boolean } } | null
+): { outcomeLost?: true } {
+  return providerOutcomeLost(error) || connection?.relay?.outcomeLost?.()
+    ? { outcomeLost: true as const }
+    : {}
+}
+
+/** Lost transport outcomes cannot be attributed to the agent. */
+export function codexAcquisitionExitFailure(error: Error, cancelled: boolean) {
+  if (cancelled || providerOutcomeLost(error)) {
+    return agentSessionFailureFact('hostFault')
+  }
+  return providerSpawnAbsent(error)
+    ? providerStartupFailureFact(error)
+    : agentSessionFailureFact('providerExited', { detail: providerDiagnosticOf(error) })
 }

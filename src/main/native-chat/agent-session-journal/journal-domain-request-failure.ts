@@ -8,7 +8,7 @@ import {
 import {
   isStructuredAgentSessionCommandTurn,
   isStructuredAgentSessionCommandEntry
-} from '../../../shared/agent-session/structured-agent-session-command-entry'
+} from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import { classifyDispatchRejection } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { journalDomainInputForItem, journalDomainSubmission } from './journal-domain-status-inputs'
 import {
@@ -18,6 +18,7 @@ import {
 import { JournalSqlScope } from './journal-sql-scope'
 import type { JournalRequestMark } from './journal-request-failure'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
+import { readJournalStoredItem } from './journal-stored-output-rows'
 
 export class JournalDomainRequestFailure {
   private readonly scope: JournalSqlScope
@@ -54,17 +55,23 @@ export class JournalDomainRequestFailure {
 
   item(id: string): AgentJournalRenderItem | null {
     const row = this.row(id)
-    return row ? JSON.parse(String(row.payload_json)) : null
+    return row ? readJournalStoredItem(this.scope.db, this.scope.prefix, row.payload_json) : null
   }
 
-  request(kind: JournalRequestMark['kind'], id: string): JournalRequestMark | null {
+  request(
+    kind: JournalRequestMark['kind'],
+    id: string,
+    includeCommandTurn = false
+  ): JournalRequestMark | null {
     const submission = kind === 'refused-send' ? journalDomainSubmission(this.scope, id) : undefined
     const itemId = kind === 'turn' ? this.canonical(id) : this.submissionItemId(id)
     if (!itemId) {
       return null
     }
     const row = this.row(itemId)
-    const item: AgentJournalRenderItem | null = row ? JSON.parse(String(row.payload_json)) : null
+    const item: AgentJournalRenderItem | null = row
+      ? readJournalStoredItem(this.scope.db, this.scope.prefix, row.payload_json)
+      : null
     if (!item || !row?.root || item.sequence <= this.floor) {
       return null
     }
@@ -96,11 +103,20 @@ export class JournalDomainRequestFailure {
       }
     }
     const turn = readAgentJournalTurn(item.body)
-    if (
-      !turn ||
-      isStructuredAgentSessionCommandTurn(turn, (key) => this.item(this.canonical(key))?.body)
-    ) {
+    if (!turn) {
       return null
+    }
+    if (isStructuredAgentSessionCommandTurn(turn, (key) => this.item(this.canonical(key))?.body)) {
+      return includeCommandTurn
+        ? {
+            kind,
+            id: item.itemId,
+            fence,
+            mark: turn.state,
+            turnState: turn.state,
+            commandTurn: true
+          }
+        : null
     }
     const opener = turn.userItemId && this.canonical(turn.userItemId)
     const input = opener ? journalDomainInputForItem(this.scope, opener) : undefined

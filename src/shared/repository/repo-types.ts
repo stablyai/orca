@@ -2,14 +2,14 @@ import type { DictationTerm } from '../speech/dictation/dictation-dictionary'
 import type { RepoIcon } from './appearance/repo-icon'
 import type { GhAccountBinding } from '../github/accounts/account-binding'
 import type { GitHubRepositoryIdentity } from '../github/repositories/repository-identity'
-import type { RepoHookSettings } from '../orca-yaml-hook-types'
+import type { RepoHookSettings } from '../workspace-setup/orca-yaml-hook-types'
 import type { ForkSyncMode } from '../git/remotes/git-fork-sync'
 import type { GitRemoteIdentity } from '../git/remotes/git-remote-identity'
 import type { RepoSourceControlAiOverrides } from '../source-control/ai/settings/source-control-ai-settings-types'
 import type { RepoProjectHostSetupMethod } from '../project/project-types'
 import type { JiraProjectReference } from '../jira/jira-project-reference'
 import type { OrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
-import type { EditorFormatter } from '../editor-formatter'
+import type { EditorFormatter } from '../editor/formatting/editor-formatter'
 import type { AgentWorkspaceTrustDecision } from '../agent-launch/permissions/agent-workspace-trust-decision'
 import type { RepoWorkspaceCleanupPolicy } from '../workspace-cleanup/workspace-cleanup-policy'
 
@@ -51,6 +51,8 @@ export type Repo = {
   upstream?: GitHubRepositoryIdentity | null
   addedAt: number
   kind?: RepoKind
+  /** Older clients may still hold workspaces from this registration's Git catalog. */
+  hadGitWorktreeCatalog?: true
   /** Git root proven during folder upgrade; keeps the original checkout locator stable. */
   folderUpgradeGitRootPath?: string
   gitUsername?: string
@@ -85,6 +87,8 @@ export type Repo = {
   externalWorktreeInboxBaselinePaths?: string[]
   /** External worktree paths explicitly imported while global visibility stays hide. */
   importedExternalWorktreePaths?: string[]
+  /** Worktree paths removed from Orca without deleting their files; hidden until re-imported. */
+  forgottenWorktreePaths?: string[]
   /** Opt-in repo policy for coding-agent scratch worktrees; absent means hide. */
   agentWorktreeVisibility?: ExternalWorktreeVisibility
   /** User-defined roots classified independently from ordinary external worktrees. */
@@ -107,10 +111,14 @@ export type Repo = {
   workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy
   /** Transitional source for ProjectHostSetup.setupMethod while Repo remains compatibility storage. */
   projectHostSetupMethod?: RepoProjectHostSetupMethod
+  /** Explicit project membership on both hosts, independent of later checkout kind or Git remotes. */
+  linkedFolderProjectId?: string
   /** Local row a WSL host now owns, kept for a downgrade; set only by the mover's retention pass. */
   orcadRetained?: OrcadRetainedMarker
   /** Dictation terms used only in this repo, kept in Orca (on the repo's host), never in the checkout. */
   dictationTerms?: DictationTerm[]
+  /** Browser profile new tabs in this repo use, on the repo's own host. Absent follows the Browser setting. */
+  browserProfileId?: string
 }
 
 /** Shared IPC shape for repos:getBaseRefDefault across main/preload/renderer; remoteCount avoids a second hint lookup. */
@@ -119,6 +127,8 @@ export type BaseRefDefaultResult = {
   remoteCount: number
   /** This stopped (or unverifiable) WSL distro refused the read (E9); re-ask once it runs. */
   refusedWslDistro?: string
+  /** Set with `refusedWslDistro`: whether WSL said it is stopped or gave no answer. Older hosts omit it. */
+  refusedWslDistroState?: 'stopped' | 'unverifiable'
 }
 
 export type BaseRefSearchResult = {

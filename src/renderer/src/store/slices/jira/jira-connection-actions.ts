@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import {
   jiraConnect,
   jiraDisconnect,
@@ -9,7 +9,7 @@ import {
 import { jiraReadStatus } from '@/runtime/jira/runtime-jira-summary-client'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { translate } from '@/i18n/i18n'
-import type { JiraSlice, JiraSliceGet, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 import {
   beginJiraMutation,
   clearJiraInflightRequests,
@@ -23,6 +23,7 @@ import {
   nextJiraStatusReadGeneration
 } from './jira-read-coordination'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type JiraConnectionActions = Pick<
   JiraSlice,
@@ -52,8 +53,8 @@ function hasJiraStatusChanged(
 }
 
 export function createJiraConnectionActions(
-  set: JiraSliceSet,
-  get: JiraSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): JiraConnectionActions {
   return {
     checkJiraConnection: async () => {

@@ -8,6 +8,7 @@ export type TaskPageGitHubLandingRefreshModel = Pick<
   | 'workItemsInvalidationNonce'
   | 'selectedRepos'
   | 'taskSource'
+  | 'visibleTaskProviders'
   | 'taskResumeApplied'
   | 'githubMode'
   | 'appliedTaskSearch'
@@ -25,6 +26,7 @@ export type TaskPageGitHubLandingRefreshModel = Pick<
   | 'lastFetchedInvalidationNonceRef'
   | 'paginationGenerationRef'
   | 'landingGitHubRefreshKeysRef'
+  | 'settledLandingIntentRef'
   | 'githubPerRepoPageLimit'
   | 'githubPageSize'
   | 'githubResumeContextKey'
@@ -46,4 +48,6 @@ export type TaskPageGitHubLandingRefreshModel = Pick<
   | 'retryingSourceKeys'
   | 'setRetryingSourceKeys'
   | 'githubWorkItemMutationQueryKey'
+  | 'unreachableTaskSourceHostIds'
+  | 'recheckUnreachableTaskSourceHosts'
 >

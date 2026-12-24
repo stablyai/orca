@@ -1,4 +1,4 @@
-import type { LinearSlice, LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
+import type { LinearSlice } from './linear-slice-contract'
 import {
   linearConnect,
   linearDisconnect,
@@ -13,7 +13,7 @@ import {
   getLinearStatusReadGeneration
 } from './linear-slice-request-state'
 import { looksLikeAuthError } from './linear-cache'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/integration-credential-errors'
+import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import './linear-issue-read'
 import { detachLinearIssuePublication } from './linear-issue-write-publication'
 import { getLinearReadScope, isCurrentLinearRuntimeContext } from './linear-slice-scope'
@@ -23,10 +23,11 @@ import {
   removeLinearAccountWorkspaces,
   readLinearAccountStatus
 } from './linear-slice-status-actions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearConnectionActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   LinearSlice,
   | 'testLinearConnection'

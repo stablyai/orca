@@ -1,10 +1,10 @@
 // Tombstone history trees so terminal teardown can defer large recursive deletions.
 
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, renameSync } from 'node:fs'
+import { access, readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { removeHostTree } from '../../../filesystem/host-tree-removal'
-import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
+import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import { getHistorySessionDirName } from './history-paths'
 import { getTerminalHistoryQuarantineOwnerDir } from './terminal-history-recovery-quarantine'
 
@@ -24,12 +24,12 @@ function getPendingDeleteRoot(basePath: string): string {
   return join(basePath, PENDING_DELETE_DIR_NAME)
 }
 
-function tombstoneSessionTree(basePath: string, dir: string): string | null {
+async function tombstoneSessionTree(basePath: string, dir: string): Promise<string | null> {
   const pendingRoot = getPendingDeleteRoot(basePath)
   try {
-    ensurePrivateDir(pendingRoot)
+    await ensurePrivateDirAsync(pendingRoot)
     const tombstone = join(pendingRoot, randomUUID())
-    renameSync(dir, tombstone)
+    await rename(dir, tombstone)
     return tombstone
   } catch {
     return null
@@ -81,6 +81,14 @@ function scheduleSessionTreeRemoval(dir: string): void {
   pendingSessionTreeRemovals.set(dir, removal)
 }
 
+/** Tombstone only the session directory, keeping its recovery quarantine. */
+export async function removeTerminalHistorySessionDir(
+  basePath: string,
+  sessionId: string
+): Promise<void> {
+  await removeSessionOwnedTree(basePath, join(basePath, getHistorySessionDirName(sessionId)))
+}
+
 /** Make session trees unreachable before return; successful renames defer physical deletion. */
 export async function removeTerminalHistorySessionTrees(
   basePath: string,
@@ -95,10 +103,14 @@ export async function removeTerminalHistorySessionTrees(
 }
 
 async function removeSessionOwnedTree(basePath: string, dir: string): Promise<void> {
-  if (!existsSync(dir)) {
+  const exists = await access(dir).then(
+    () => true,
+    () => false
+  )
+  if (!exists) {
     return
   }
-  const tombstone = tombstoneSessionTree(basePath, dir)
+  const tombstone = await tombstoneSessionTree(basePath, dir)
   if (tombstone) {
     scheduleSessionTreeRemoval(tombstone)
     return
@@ -109,22 +121,26 @@ async function removeSessionOwnedTree(basePath: string, dir: string): Promise<vo
 
 export function schedulePendingSessionTreeRemovals(basePath: string): void {
   const pendingRoot = getPendingDeleteRoot(basePath)
-  try {
-    for (const entry of readdirSync(pendingRoot)) {
-      scheduleSessionTreeRemoval(join(pendingRoot, entry))
-    }
-  } catch {
-    // A later construction can rescan an unreadable queue.
+  const scanKey = `scan:${pendingRoot}`
+  if (pendingSessionTreeRemovals.has(scanKey)) {
+    return
   }
-}
-
-/** Tests only: prevent retry timers from reviving removals after fixture teardown. */
-export function cancelPendingSessionTreeRemovalRetries(): void {
-  for (const timer of sessionTreeRemovalRetryTimers.values()) {
-    clearTimeout(timer)
-  }
-  sessionTreeRemovalRetryTimers.clear()
-  sessionTreeRemovalAttempts.clear()
+  let scan!: Promise<void>
+  scan = readdir(pendingRoot)
+    .then((entries) => {
+      for (const entry of entries) {
+        scheduleSessionTreeRemoval(join(pendingRoot, entry))
+      }
+    })
+    .catch(() => {
+      // A later construction can rescan an unreadable queue.
+    })
+    .finally(() => {
+      if (pendingSessionTreeRemovals.get(scanKey) === scan) {
+        pendingSessionTreeRemovals.delete(scanKey)
+      }
+    })
+  pendingSessionTreeRemovals.set(scanKey, scan)
 }
 
 /** Tests only: wait for current removals; production reclaims asynchronously. */

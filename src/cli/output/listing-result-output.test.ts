@@ -22,7 +22,7 @@ it('drops null listing keys but keeps the nulls whose absence means something el
             workspaceLineage: null,
             crossStoreLineage: null,
             childWorktreeIds: [],
-            agents: [{ toolName: null, agentWait: null }]
+            agents: [{ toolName: null, agentWait: null, botLatestRequest: null }]
           }
         ]
       },
@@ -33,6 +33,6 @@ it('drops null listing keys but keeps the nulls whose absence means something el
   )
 
   expect(logSpy).toHaveBeenCalledWith(
-    '{"id":"req-ps","ok":true,"result":{"worktrees":[{"address":null,"addressUnavailable":"one-off-connection","workspaceLineage":null,"crossStoreLineage":null,"childWorktreeIds":[],"agents":[{"agentWait":null}]}]},"_meta":{"runtimeId":"runtime-1"}}'
+    '{"id":"req-ps","ok":true,"result":{"worktrees":[{"address":null,"addressUnavailable":"one-off-connection","workspaceLineage":null,"crossStoreLineage":null,"childWorktreeIds":[],"agents":[{"agentWait":null,"botLatestRequest":null}]}]},"_meta":{"runtimeId":"runtime-1"}}'
   )
 })

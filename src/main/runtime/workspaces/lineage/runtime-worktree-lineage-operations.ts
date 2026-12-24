@@ -1,5 +1,5 @@
 import { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../../terminal/launch/terminal-workspace-scope'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   WorktreeLineageInput,
   WorktreeLineageResolution
@@ -57,5 +57,13 @@ export abstract class RuntimeWorktreeLineageOperations extends OrcaRuntimeWithRe
   /** This store's installationId; cross-store records name their parent's store by it. */
   readStoreInstallationId(): Promise<string | undefined> {
     return this.worktreeLineage.readStoreInstallationId()
+  }
+
+  /** Durable bot ownership of an actor running in `workspaceId`, for paired-server creates. */
+  resolveActorBotOwner(
+    workspaceId: string,
+    callerAgentSessionId?: string
+  ): ReturnType<RuntimeWorktreeLineageController['resolveActorBotOwner']> {
+    return this.worktreeLineage.resolveActorBotOwner(workspaceId, callerAgentSessionId)
   }
 }

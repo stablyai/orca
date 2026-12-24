@@ -1,152 +1,139 @@
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createUsageService } from './usage-service'
-import { createTestUsageStoreHost } from '../usage/usage-store-host-test-fixture'
-import type { ClaudeUsagePersistedState } from '../claude-usage/types'
-import type { UsageCacheSplitResult } from '../usage/cache/usage-source-cache-file'
+import { afterEach, expect, it, vi } from 'vitest'
+import { serializeClaudeUsageReport } from '../claude-usage/persisted-usage-report'
 import {
-  scanClaudeUsageFilesViaWorker,
-  splitUsageCacheFileViaWorker,
-  stopUsageScanWorker
-} from '../usage/scan-worker/usage-scan-worker-spawn'
-vi.mock('../usage/scan-worker/usage-scan-worker-spawn', () => ({
-  scanClaudeUsageFilesViaWorker: vi.fn(),
-  scanCodexUsageFilesViaWorker: vi.fn(),
-  scanOpenCodeUsageDatabasesViaWorker: vi.fn(),
-  scanMuseUsageFilesViaWorker: vi.fn(),
-  splitUsageCacheFileViaWorker: vi.fn(),
-  stopUsageScanWorker: vi.fn(async () => {})
-}))
-let directory: string
-let services: ReturnType<typeof createUsageService>[]
-let releasePending: (() => void)[]
-function nextTurn(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve))
-}
-function reportText(state: ClaudeUsagePersistedState): string {
-  const { processedFiles: _files, ...report } = state
-  return JSON.stringify(report)
-}
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-backend-usage-'))
-  services = []
-  releasePending = []
-  vi.clearAllMocks()
-})
-afterEach(async () => {
-  releasePending.forEach((release) => release())
-  await Promise.all(services.map((service) => service.stop()))
-  rmSync(directory, { recursive: true, force: true })
+  BOT_CLAUDE_SESSION_ID,
+  BOT_FOLDER_WORKSPACE_ID,
+  BOT_RUN_COMPLETED_AT,
+  BOT_RUN_STARTED_AT,
+  botRunClaudeUsageState
+} from '../claude-usage/claude-usage-automation-attribution.test-fixture'
+import { createTestUsageStoreHost } from '../usage/usage-store-host-test-fixture'
+import { ClaudeUsageStore } from '../claude-usage/store'
+import { museUsageProvider } from '../muse-usage/muse-usage-provider'
+import type { MuseUsageDailyAggregate } from '../muse-usage/types'
+import { createUsageService } from './usage-service'
+
+const dirs: string[] = []
+
+afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
-function historicalState(): ClaudeUsagePersistedState {
+
+it("keeps a chat run's provider session id through the automation usage request", async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-03T11:06:00.000Z') })
+  const dir = mkdtempSync(join(tmpdir(), 'orca-usage-service-'))
+  dirs.push(dir)
+  writeFileSync(
+    join(dir, 'orca-claude-usage.json'),
+    serializeClaudeUsageReport(botRunClaudeUsageState())
+  )
+  const service = createUsageService(createTestUsageStoreHost({ userDataPath: dir }))
+
+  const usage = await service.invoke(
+    'claudeUsage:getAutomationRunUsage',
+    {
+      worktreeId: BOT_FOLDER_WORKSPACE_ID,
+      terminalSessionId: null,
+      providerSessionId: BOT_CLAUDE_SESSION_ID,
+      startedAt: BOT_RUN_STARTED_AT,
+      completedAt: BOT_RUN_COMPLETED_AT
+    },
+    true
+  )
+  await service.stop()
+
+  expect(usage).toMatchObject({
+    status: 'known',
+    providerSessionId: BOT_CLAUDE_SESSION_ID,
+    totalTokens: 1500
+  })
+})
+
+it('answers no spend when tracking is turned off while the spend read scans', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-usage-service-'))
+  dirs.push(dir)
+  writeFileSync(
+    join(dir, 'orca-claude-usage.json'),
+    serializeClaudeUsageReport(botRunClaudeUsageState())
+  )
+  const refresh = ClaudeUsageStore.prototype.refresh
+  vi.spyOn(ClaudeUsageStore.prototype, 'refresh').mockImplementation(async function (
+    this: ClaudeUsageStore,
+    force
+  ) {
+    const state = await refresh.call(this, force)
+    await this.setEnabled(false)
+    return state
+  })
+  const service = createUsageService(createTestUsageStoreHost({ userDataPath: dir }))
+
+  expect(await service.invoke('claudeUsage:getApiSpend', undefined, false)).toBeNull()
+  await service.stop()
+})
+
+function museDay(day: string, totalTokens: number): MuseUsageDailyAggregate {
   return {
-    schemaVersion: 6,
-    worktreeFingerprint: null,
-    processedFiles: [],
-    sessions: [],
-    dailyAggregates: [
-      {
-        day: '2026-10-09',
-        model: null,
-        projectKey: 'unscoped',
-        projectLabel: 'Unknown location',
-        repoId: null,
-        worktreeId: null,
-        turnCount: 1,
-        zeroCacheReadTurnCount: 1,
-        inputTokens: 7,
-        outputTokens: 2,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        cacheWrite1hTokens: 0
-      }
-    ],
-    scanState: {
-      enabled: false,
-      lastScanStartedAt: null,
-      lastScanCompletedAt: 1,
-      lastScanError: null
-    }
+    day,
+    model: null,
+    projectKey: 'p',
+    projectLabel: 'p',
+    repoId: null,
+    worktreeId: null,
+    eventCount: 1,
+    inputTokens: totalTokens,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+    reasoningOutputTokens: 0,
+    totalTokens
   }
 }
 
-it('awaits loading before the first disabled cached snapshot and all historical queries', async () => {
-  const cached = historicalState()
-  writeFileSync(
-    join(directory, 'orca-claude-usage.json'),
-    `${JSON.stringify(cached)}${' '.repeat(9 * 1024 * 1024)}`
-  )
-  const pending = Promise.withResolvers<UsageCacheSplitResult>()
-  releasePending.push(() => pending.resolve({ reportText: reportText(cached), migrated: false }))
-  vi.mocked(splitUsageCacheFileViaWorker).mockReturnValueOnce(pending.promise)
-  const service = createUsageService(createTestUsageStoreHost({ userDataPath: directory }))
-  services.push(service)
-  const settled = vi.fn()
-  const args = { scope: 'all', range: 'all', limit: 7, kind: 'model' }
-  const requests = [
-    'getSnapshot',
-    'getScanState',
-    'getSummary',
-    'getDaily',
-    'getBreakdown',
-    'getRecentSessions'
-  ].map((query) =>
-    Promise.resolve(service.invoke(`claudeUsage:${query}`, args, false)).then((value) => {
-      settled()
-      return value
-    })
-  )
-  await nextTurn()
-  expect(settled).not.toHaveBeenCalled()
-  expect(scanClaudeUsageFilesViaWorker).not.toHaveBeenCalled()
-  pending.resolve({ reportText: reportText(cached), migrated: false })
-  const [snapshot, scanState, summary, daily] = await Promise.all(requests)
-  expect(snapshot).toMatchObject({
-    scanState: { enabled: false, isScanning: false, hasAnyClaudeData: true },
-    summary: { turns: 1, inputTokens: 7 }
-  })
-  expect(scanState).toMatchObject({ enabled: false, isScanning: false, hasAnyClaudeData: true })
-  expect(summary).toMatchObject({ turns: 1, inputTokens: 7 })
-  expect(daily).toEqual([
-    { day: '2026-10-09', inputTokens: 7, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 }
-  ])
-  expect(scanClaudeUsageFilesViaWorker).not.toHaveBeenCalled()
+it('never answers zero spend for a day no scan has covered', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 11, 12) })
+  const dir = mkdtempSync(join(tmpdir(), 'orca-usage-service-'))
+  dirs.push(dir)
+  const scan = vi.spyOn(museUsageProvider, 'scan').mockRejectedValue(new Error('scan failed'))
+  const service = createUsageService(createTestUsageStoreHost({ userDataPath: dir }))
+  const spend = () => service.invoke('museUsage:getApiSpend', undefined, false)
+  await service.invoke('museUsage:setEnabled', { enabled: true }, false)
+
+  await expect(spend()).rejects.toThrow()
+  scan.mockResolvedValue({ sessions: [], dailyAggregates: [] })
+  expect(await spend()).toMatchObject({ day: '2026-06-11', tokens: 0 })
+
+  scan.mockRejectedValue(new Error('scan failed'))
+  vi.setSystemTime(new Date(2026, 5, 11, 14))
+  expect(await spend()).toMatchObject({ day: '2026-06-11', tokens: 0 })
+  vi.setSystemTime(new Date(2026, 5, 12, 9))
+  await expect(spend()).rejects.toThrow()
+  await service.stop()
 })
 
-it('retires the scanner before releasing ownership and preserves enabled state without a shutdown error', async () => {
-  const service = createUsageService(createTestUsageStoreHost({ userDataPath: directory }))
-  services.push(service)
-  await service.invoke('claudeUsage:setEnabled', { enabled: true }, false)
-  const scanStarted = Promise.withResolvers<void>()
-  const scan = Promise.withResolvers<never>()
-  vi.mocked(scanClaudeUsageFilesViaWorker).mockImplementationOnce(() => {
-    scanStarted.resolve()
-    return scan.promise
+it("leaves out the next day's tokens after the clock moves back over midnight", async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 12, 0, 1) })
+  const dir = mkdtempSync(join(tmpdir(), 'orca-usage-service-'))
+  dirs.push(dir)
+  vi.spyOn(museUsageProvider, 'scan').mockResolvedValue({
+    sessions: [],
+    dailyAggregates: [
+      museDay('2026-06-10', 7),
+      museDay('2026-06-11', 100),
+      museDay('2026-06-12', 40)
+    ]
   })
-  const refreshing = service.invoke('claudeUsage:refresh', { force: true }, false)
-  await scanStarted.promise
-  const retirement = Promise.withResolvers<void>()
-  releasePending.push(() => {
-    scan.reject(new Error('worker retired'))
-    retirement.resolve()
-  })
-  vi.mocked(stopUsageScanWorker).mockImplementationOnce(() => retirement.promise)
-  const stopped = vi.fn()
-  const stopping = service.stop().then(stopped)
-  await nextTurn()
-  expect(stopped).not.toHaveBeenCalled()
-  await expect(
-    service.invoke('claudeUsage:setEnabled', { enabled: false }, false)
-  ).rejects.toThrow()
-  scan.reject(new Error('worker retired'))
-  retirement.resolve()
-  await Promise.all([refreshing, stopping])
-  expect(JSON.parse(readFileSync(join(directory, 'orca-claude-usage.json'), 'utf8'))).toMatchObject(
-    {
-      scanState: { enabled: true, lastScanError: null }
-    }
-  )
+  const service = createUsageService(createTestUsageStoreHost({ userDataPath: dir }))
+  const spend = () => service.invoke('museUsage:getApiSpend', undefined, false)
+  await service.invoke('museUsage:setEnabled', { enabled: true }, false)
+
+  expect(await spend()).toMatchObject({ day: '2026-06-12', tokens: 40 })
+  vi.setSystemTime(new Date(2026, 5, 11, 23, 59))
+  expect(await spend()).toMatchObject({ day: '2026-06-11', tokens: 100 })
+  await service.stop()
 })

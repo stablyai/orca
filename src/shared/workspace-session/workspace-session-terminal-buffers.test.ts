@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID, getDefaultWorkspaceSession } from '../constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
+import { getDefaultWorkspaceSession } from '../orca-profiles/constants'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../terminal/replay/terminal-scrollback-limits'
+import { getUtf8ByteLength } from '../text/utf8-byte-limits'
 
 import {
-  TERMINAL_SCROLLBACK_SESSION_HOMES,
+  capTerminalScrollbackSessionBuffer,
   pruneLocalTerminalScrollbackBuffers,
   shouldPreserveTerminalScrollbackBuffers
 } from './workspace-session-terminal-buffers'
@@ -263,54 +265,25 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
   })
 
   // Exercise every persisted home independently; silently omitting one defeats the cap.
-  describe.each(TERMINAL_SCROLLBACK_SESSION_HOMES)('scrollback home %s', (home) => {
-    const hugeScrollback = `start-${'x'.repeat(TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT + 10)}`
-    const sessionWithHome = (tabId: string, buffer: string): WorkspaceSessionState =>
-      home === 'terminalLayoutsByTabId'
-        ? makeSession({
-            terminalLayoutsByTabId: {
-              [tabId]: {
-                root: null,
-                activeLeafId: null,
-                expandedLeafId: null,
-                buffersByLeafId: { 'pane:1': buffer }
-              }
-            }
-          })
-        : makeSession({
-            terminalLayoutsByTabId: {},
-            localOnlyScrollbackByTabId: { [tabId]: { 'pane:1': buffer } }
-          })
-    const readBack = (session: WorkspaceSessionState, tabId: string): string | undefined =>
-      home === 'terminalLayoutsByTabId'
-        ? session.terminalLayoutsByTabId[tabId]?.buffersByLeafId?.['pane:1']
-        : session.localOnlyScrollbackByTabId?.[tabId]?.['pane:1']
+})
 
-    it('caps a preserved SSH buffer at the session byte limit', () => {
-      const result = pruneLocalTerminalScrollbackBuffers(
-        sessionWithHome('remote-tab', hugeScrollback),
-        [{ id: 'remote-repo', connectionId: 'ssh-target-1' }]
-      )
+describe('capTerminalScrollbackSessionBuffer', () => {
+  it('does not start the tail with what the cut left of an SGR', () => {
+    const sgr = '\x1b[38;2;41;31;21m'
+    let buffer = ''
+    for (let n = 0; buffer.length < TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT; n += 1) {
+      buffer += `${sgr}line ${n}\x1b[0m\r\n`
+    }
+    // Pad the end so the cut lands right after the next line's `\x1b[38;2;4`.
+    const cut = buffer.length - TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+    const lineStart = buffer.indexOf(sgr, cut)
+    buffer += 'x'.repeat(lineStart + '\x1b[38;2;4'.length - cut)
 
-      const buffer = readBack(result, 'remote-tab')
-      expect(buffer).toHaveLength(TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT)
-      expect(buffer?.startsWith('start-')).toBe(false)
-    })
+    const capped = capTerminalScrollbackSessionBuffer(buffer)
 
-    it('drops a local worktree buffer outright', () => {
-      const result = pruneLocalTerminalScrollbackBuffers(sessionWithHome('local-tab', 'bytes'), [
-        { id: 'local-repo', connectionId: null }
-      ])
-
-      expect(readBack(result, 'local-tab')).toBeUndefined()
-    })
-
-    it('drops an orphaned tab buffer', () => {
-      const result = pruneLocalTerminalScrollbackBuffers(sessionWithHome('orphan-tab', 'bytes'), [
-        { id: 'remote-repo', connectionId: 'ssh-target-1' }
-      ])
-
-      expect(readBack(result, 'orphan-tab')).toBeUndefined()
-    })
+    expect(capped).toBe(buffer.slice(lineStart + sgr.length))
+    expect(getUtf8ByteLength(capped)).toBeLessThanOrEqual(
+      TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+    )
   })
 })

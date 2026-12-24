@@ -1,7 +1,7 @@
 import type { EphemeralVmRecipeResult } from './ephemeral-vm-recipes'
 import type { EphemeralVmRecipeContext } from './ephemeral-vm-recipe-runner'
 import { quoteShellToken } from './ephemeral-vm-recipe-process'
-import type { OrcaVmRecipe } from '../../orca-yaml-hook-types'
+import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
 
 export type EphemeralVmRecipeLifecycleMode = 'suspend' | 'resume' | 'destroy'
 
@@ -54,6 +54,9 @@ export function buildEphemeralVmRecipeCleanupCommand(args: {
       `process.stdout.write(Buffer.from(${JSON.stringify(payloadBase64)}, 'base64').toString('utf8'))`
     ),
     '|',
-    args.destroyCommand
+    // Pipe to the whole recipe, including the script after a leading `cd ... &&`.
+    process.platform === 'win32'
+      ? args.destroyCommand
+      : `/bin/sh -c ${quoteShellToken(args.destroyCommand)}`
   ].join(' ')
 }

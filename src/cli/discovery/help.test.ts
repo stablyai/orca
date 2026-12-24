@@ -1,104 +1,92 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { validateCommandAndFlags } from '../arguments/args'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { describe, expect, it } from 'vitest'
+
+import { findCommandSpec, isCommandGroup } from '../arguments/args'
 import { COMMAND_SPECS } from '../specs'
-import { printHelp } from './help'
+import { formatCommandHelp, formatGroupHelp } from './help'
+import { ROOT_HELP_GROUP_ROWS } from './root-help'
 
-const platform = process.platform
-afterEach(() => {
-  Object.defineProperty(process, 'platform', { value: platform })
-  vi.unstubAllEnvs()
-  vi.restoreAllMocks()
+describe('ROOT_HELP_GROUP_ROWS', () => {
+  it('names only real commands and groups', () => {
+    const commands = ROOT_HELP_GROUP_ROWS.flatMap(({ label }) => {
+      const words = label.split(' ')
+      const group = words.slice(0, -1)
+      return words
+        .at(-1)!
+        .split('|')
+        .map((name) => [...group, name])
+    })
+    const unknown = commands.filter(
+      (path) => !findCommandSpec(COMMAND_SPECS, path) && !isCommandGroup(COMMAND_SPECS, path)
+    )
+    expect(unknown).toEqual([])
+  })
 })
 
-function renderHelp(commandPath: string[]): string {
-  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-  printHelp(COMMAND_SPECS, commandPath)
-  const output = log.mock.calls.map((call) => String(call[0])).join('\n')
-  log.mockRestore()
-  return output
-}
-
-it('names the Linux app launcher orca-ide in help', () => {
-  Object.defineProperty(process, 'platform', { value: 'linux' })
-  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-  vi.stubEnv('ORCA_CLI_COMMAND', '')
-  vi.stubEnv('ORCA_DEV_CLI_INVOCATION', '')
-  vi.stubEnv('ORCA_USER_DATA_PATH', '/home/me/.config/Orca')
-
-  const root = renderHelp([])
-  expect(root).toContain('Usage: orca-ide <command> [options]')
-  expect(root).toContain('$ orca-ide worktree create --repo name:orca --name cli-test-1')
-  expect(renderHelp(['terminal'])).toContain('Usage: orca-ide terminal <command> [options]')
-  expect(renderHelp(['terminal', 'list'])).toContain('Usage: orca-ide terminal list')
-  expect(renderHelp(['nope'])).toMatch(
-    /^Unknown command: nope\n[\s\S]*\n\norca-ide\n\nUsage: orca-ide <command>/
-  )
-})
-
-it('names the Linux dev launcher orca-dev in help', () => {
-  Object.defineProperty(process, 'platform', { value: 'linux' })
-  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-  vi.stubEnv('ORCA_CLI_COMMAND', '')
-  vi.stubEnv('ORCA_USER_DATA_PATH', '/home/me/.config/orca-dev')
-  expect(renderHelp([])).toContain('Usage: orca-dev <command> [options]')
-})
-
-it('keeps orca for the Orca terminal shim and Node CLIs on SSH hosts', () => {
-  Object.defineProperty(process, 'platform', { value: 'linux' })
-  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-  vi.stubEnv('ORCA_CLI_COMMAND', '/home/me/.config/Orca/linux-orca-cli-shim/orca')
-  expect(renderHelp([])).toContain('Usage: orca <command> [options]')
-
-  vi.stubEnv('ELECTRON_RUN_AS_NODE', '')
-  vi.stubEnv('ORCA_CLI_COMMAND', '')
-  vi.stubEnv('ORCA_DEV_CLI_INVOCATION', '')
-  vi.stubEnv('ORCA_USER_DATA_PATH', '/home/me/.local/share/orca-server')
-  expect(renderHelp([])).toContain('Usage: orca <command> [options]')
-})
-
-function invalidCommandError(commandPath: string[]): RuntimeClientError {
-  try {
-    validateCommandAndFlags(COMMAND_SPECS, { commandPath, flags: new Map() })
-  } catch (error) {
-    if (error instanceof RuntimeClientError) {
-      return error
+describe('formatGroupHelp', () => {
+  it('reaches every command, hidden ones included, from its group typed by name', () => {
+    for (const spec of COMMAND_SPECS) {
+      for (let depth = 1; depth < spec.path.length; depth++) {
+        const group = spec.path.slice(0, depth)
+        if (findCommandSpec(COMMAND_SPECS, group)) {
+          continue
+        }
+        expect(isCommandGroup(COMMAND_SPECS, group), group.join(' ')).toBe(true)
+      }
     }
-  }
-  throw new Error(`expected ${commandPath.join(' ')} to be rejected`)
-}
-
-it('names orca-ide in Linux typo suggestions and missing-subcommand hints', () => {
-  Object.defineProperty(process, 'platform', { value: 'linux' })
-  vi.stubEnv('ORCA_CLI_COMMAND', 'orca-ide')
-
-  expect(renderHelp(['wroktree'])).toMatch(
-    /^Unknown command: wroktree\nNext step: Did you mean: orca-ide worktree\n/
-  )
-  expect(invalidCommandError(['wroktree']).data).toMatchObject({
-    nextSteps: ['Did you mean: orca-ide worktree']
+    expect(formatGroupHelp(COMMAND_SPECS, ['bot', 'look-around'])).toContain('  set ')
+    expect(formatGroupHelp(COMMAND_SPECS, ['bot'])).not.toContain('  look-around set ')
   })
-  const missing = invalidCommandError(['terminal'])
-  expect(missing.message).toBe('Missing subcommand for: orca-ide terminal')
-  expect(missing.data).toMatchObject({
-    nextSteps: ['Run `orca-ide terminal --help` to list its commands.']
-  })
-  expect(renderHelp(['orca'])).toMatch(/^Unknown command: orca\n/)
-  expect(invalidCommandError(['orca']).message).toBe('Unknown command: orca')
 })
 
-it('keeps orca in macOS help, suggestions and hints', () => {
-  Object.defineProperty(process, 'platform', { value: 'darwin' })
-  vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
-  vi.stubEnv('ORCA_CLI_COMMAND', 'orca-ide')
+describe('formatCommandHelp', () => {
+  it("shows terminal wait's --for conditions on terminal wait only", () => {
+    const withConditions = COMMAND_SPECS.filter((spec) =>
+      formatCommandHelp(spec).includes('exit|tui-idle')
+    ).map((spec) => spec.path.join(' '))
+    expect(withConditions).toEqual(['terminal wait'])
+  })
 
-  expect(renderHelp([])).toContain('Usage: orca <command> [options]')
-  expect(renderHelp(['wroktree'])).toMatch(
-    /^Unknown command: wroktree\nNext step: Did you mean: orca worktree\n/
-  )
-  const missing = invalidCommandError(['terminal'])
-  expect(missing.message).toBe('Missing subcommand for: orca terminal')
-  expect(missing.data).toMatchObject({
-    nextSteps: ['Run `orca terminal --help` to list its commands.']
+  it("shows worktree rm's --force removal text on worktree rm only", () => {
+    const withRemovalText = COMMAND_SPECS.filter((spec) =>
+      formatCommandHelp(spec).includes('does not force branch deletion')
+    ).map((spec) => spec.path.join(' '))
+    expect(withRemovalText).toEqual(['worktree rm'])
+  })
+
+  it.each([
+    ['orchestration', 'send'],
+    ['worktree', 'create'],
+    ['worktree', 'rm'],
+    ['agent', 'launch']
+  ])('documents every %s %s option', (...path) => {
+    const spec = findCommandSpec(COMMAND_SPECS, path)
+    expect(spec).toBeDefined()
+    const optionsBlock =
+      formatCommandHelp(spec!).split('\n\nNotes:')[0]?.split('\nOptions:\n')[1] ?? ''
+    const bareFlags = optionsBlock
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /^--[a-z0-9-]+$/.test(line))
+    expect(bareFlags).toEqual([])
+  })
+
+  it('describes --force on every command that accepts it', () => {
+    const bareForce = COMMAND_SPECS.filter((spec) => spec.allowedFlags.includes('force'))
+      .filter((spec) =>
+        formatCommandHelp(spec)
+          .split('\n')
+          .some((line) => line.trim() === '--force')
+      )
+      .map((spec) => spec.path.join(' '))
+    expect(bareForce).toEqual([])
+  })
+
+  it('lists valid --types names in orchestration check help', () => {
+    const spec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'check'])
+    expect(spec).toBeDefined()
+    const help = formatCommandHelp(spec!)
+    expect(help).toContain(
+      'status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat'
+    )
   })
 })

@@ -1,14 +1,17 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   applyTerminalQuickCommandMutation,
   parseNormalizedTerminalQuickCommands,
   type TerminalQuickCommandMutation
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
-import '../../../../../shared/protocol-version'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-capabilities'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -53,7 +56,7 @@ function readCommands(result: unknown): TerminalQuickCommand[] {
 }
 
 function updateEntry(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   environmentId: string,
   update: (current: RuntimeTerminalQuickCommands | undefined) => RuntimeTerminalQuickCommands
 ): void {
@@ -65,7 +68,7 @@ function updateEntry(
 }
 
 async function mutateLocalCommands(
-  get: Parameters<StateCreator<AppState>>[1],
+  get: AppStoreGet,
   mutation: TerminalQuickCommandMutation
 ): Promise<boolean> {
   try {
@@ -94,7 +97,7 @@ async function mutateLocalCommands(
 }
 
 async function mutateRemoteCommands(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   environmentId: string,
   mutation: TerminalQuickCommandMutation
 ): Promise<boolean> {

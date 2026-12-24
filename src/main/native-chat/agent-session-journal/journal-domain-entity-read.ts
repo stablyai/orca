@@ -11,6 +11,10 @@ import { readJournalDomainSubmissionBody } from './journal-domain-submission-rec
 import type { JournalHistoryOrigin } from './context-epochs/journal-history-origin'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { providerTimelineKeyPart } from '../agent-session-timeline/provider-timeline-identity'
+import { readJournalStoredItem } from './journal-stored-output-rows'
+import { parseAgentSessionLaunchedAccountJson } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
+import { readJournalDomainWaitingCardCount } from './journal-domain-queue-revision'
 
 export type JournalDomainEntityRead = Extract<
   JournalSqlPointRead['operation'],
@@ -21,6 +25,7 @@ export type JournalDomainEntityRead = Extract<
       | 'saved-item-ids'
       | 'item'
       | 'item-detail'
+      | 'item-launch-account'
       | 'submission'
       | 'submission-body'
       | 'acceptance'
@@ -34,6 +39,8 @@ export type JournalDomainEntityRead = Extract<
       | 'turn-removed'
   }
 >
+
+const NEWEST_TURN_SCAN_LIMIT = 64
 
 /** Named identities and fixed-size head facts come from the ready current epoch. */
 export function readJournalDomainEntity(
@@ -51,14 +58,49 @@ export function readJournalDomainEntity(
   switch (operation.kind) {
     case 'provider-turn-in-namespace': {
       const prefixKey = `p:${providerTimelineKeyPart(operation.namespace)}:`
+      // Codex rows name their thread in columns and an accepted send proves Codex saw the thread.
+      const named =
+        db
+          .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_named_turn
+          WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL
+          AND turn_id>=? AND turn_id<?
+          UNION ALL SELECT 1 FROM journal_items INDEXED BY journal_items_codex_turn
+          WHERE session_id=? AND epoch=? AND hidden=0 AND codex_thread_id=? AND codex_turn_id IS NOT NULL
+          UNION ALL SELECT 1 FROM journal_submission_attempts INDEXED BY journal_submission_codex_turn
+          WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='accepted' AND codex_thread_id=?
+          LIMIT 1`)
+          .get(
+            ...prefix,
+            prefixKey,
+            `${prefixKey.slice(0, -1)};`,
+            ...prefix,
+            operation.namespace,
+            ...prefix,
+            operation.namespace
+          ) !== undefined
+      // A provider turn row whose opener is Orca's own send names no thread; fences only grow, so
+      // the newest one shows whether a turn ran since `sinceFence`. Orca's `/compact` command turns
+      // don't count; past a bounded run of them, nothing is proven unexchanged.
+      const { sinceFence } = operation
+      const newestTurns =
+        named || sinceFence === undefined
+          ? []
+          : db
+              .prepare(`SELECT owner_fence,turn_id FROM journal_items INDEXED BY journal_items_kind
+          WHERE session_id=? AND epoch=? AND hidden=0 AND kind='turn'
+          ORDER BY ordinal DESC LIMIT ?`)
+              .all(...prefix, NEWEST_TURN_SCAN_LIMIT)
+      const newestProviderTurn = newestTurns.find(
+        (row) => !String(row.turn_id).startsWith('compact:')
+      )
       return {
         kind: operation.kind,
         present:
-          db
-            .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_named_turn
-          WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL
-          AND turn_id>=? AND turn_id<? LIMIT 1`)
-            .get(...prefix, prefixKey, `${prefixKey.slice(0, -1)};`) !== undefined
+          named ||
+          (sinceFence !== undefined &&
+            (newestProviderTurn
+              ? Number(newestProviderTurn.owner_fence) >= sinceFence
+              : newestTurns.length === NEWEST_TURN_SCAN_LIMIT))
       }
     }
     case 'saved-item-ids':
@@ -91,6 +133,7 @@ export function readJournalDomainEntity(
         oldestSequence: Number(head.retained_sequence),
         highestFence: Number(head.highest_fence),
         queueRevision: `${scope.epoch}:${Number(head.queue_revision)}`,
+        queueWaitingCount: readJournalDomainWaitingCardCount(db, scope.sessionId, scope.epoch),
         lastActivityAt: Number(head.last_activity_at),
         historyOrigin
       }
@@ -104,11 +147,33 @@ export function readJournalDomainEntity(
         }
       }
       const row = db
-        .prepare(`SELECT payload_json FROM journal_items
+        .prepare(`SELECT ${boundedStoredJsonSql('payload_json', 'payload_json')},item_owner_json FROM journal_items
         WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
         .get(...prefix, operation.itemId)
-      const item: AgentJournalRenderItem | null = row ? JSON.parse(String(row.payload_json)) : null
+      const item: AgentJournalRenderItem | null = row
+        ? readJournalStoredItem(
+            db,
+            prefix,
+            boundedStoredJson(row, 'payload_json'),
+            undefined,
+            row.item_owner_json
+          )
+        : null
       return { kind: operation.kind, item }
+    }
+    case 'item-launch-account': {
+      const row = db
+        .prepare(`SELECT turn.launch_account_json FROM journal_items item
+        LEFT JOIN journal_item_aliases alias ON alias.session_id=item.session_id
+          AND alias.epoch=item.epoch AND alias.provider_item_id=item.turn_item_id
+        JOIN journal_items turn ON turn.session_id=item.session_id AND turn.epoch=item.epoch
+          AND turn.item_id=COALESCE(alias.item_id,item.turn_item_id)
+        WHERE item.session_id=? AND item.epoch=? AND item.item_id=? AND item.hidden=0`)
+        .get(...prefix, operation.itemId)
+      return {
+        kind: operation.kind,
+        account: parseAgentSessionLaunchedAccountJson(row?.launch_account_json)
+      }
     }
     case 'submission': {
       const row = db
@@ -126,7 +191,8 @@ export function readJournalDomainEntity(
         body: readJournalDomainSubmissionBody(
           db,
           { sessionId: scope.sessionId, epoch: scope.epoch },
-          operation.clientMessageId
+          operation.clientMessageId,
+          operation.family
         )
       }
     case 'acceptance': {

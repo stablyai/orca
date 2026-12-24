@@ -1,6 +1,6 @@
 import { heldLaunchConfig } from '../launch/launch-evidence'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
+import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import type {
   RuntimeTerminalAgentStatus,
@@ -13,7 +13,7 @@ import type {
   TerminalWaitPermissionInputs,
   TerminalWaitStatusEvidence
 } from './terminal-wait-permission'
-import type { AgentLaunchScope } from '../../session-tabs/structured-session-tab-restoration'
+import type { AgentLaunchScope } from '../../session-tabs/chat/structured-session-tab-restoration'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interactive-probe-budget'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -30,6 +30,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import {
   resolveStartupShell,
   type AgentStartupShell
@@ -212,7 +213,7 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
       launchToken,
       wslDistro,
       observedAfter,
-      statuses: this.getAgentStatusSnapshotFn?.() ?? []
+      statuses: this.publicPaneStatusFn?.(paneKey) ?? []
     })
     const launchConfig = session ? heldLaunchConfig(pty, session.agent) : undefined
     return session && launchConfig ? { ...session, launchConfig } : session
@@ -249,7 +250,11 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
       resolveLocalWindowsAgentStartupShell({
         platform,
         isRemote: Boolean(workspace.connectionId),
-        terminalWindowsShell: this.store?.getSettings().terminalWindowsShell
+        terminalWindowsShell: workspace.connectionId
+          ? undefined
+          : await resolveEffectiveWindowsTerminalShellAsync(
+              this.store?.getSettings().terminalWindowsShell
+            )
       })
     )
     return this.resolveOrchestrationAgentLauncher(selector, platform, shell)

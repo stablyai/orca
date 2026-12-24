@@ -1,4 +1,4 @@
-import type { DiffComment } from '../../../../../src/shared/diff-comment-types'
+import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 
 export type UpdateMobileDiffCommentInput = {
   id: string
@@ -47,8 +47,4 @@ export function clearSentMobileDiffComments(comments: readonly DiffComment[]): D
 
 export function getUnsentMobileDiffComments(comments: readonly DiffComment[]): DiffComment[] {
   return comments.filter((comment) => comment.sentAt === undefined)
-}
-
-export function countUnsentMobileDiffComments(comments: readonly DiffComment[]): number {
-  return getUnsentMobileDiffComments(comments).length
 }

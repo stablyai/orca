@@ -1,55 +1,67 @@
-import React, { useMemo } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import React, { useMemo, useState } from 'react'
+import { ChevronDown, ChevronRight, Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeMap } from '../../../../store/slices/worktrees/listing/use-worktree-catalog'
 import type {
-  Metric,
   UnifiedProjectGroup,
   UnifiedSessionRow,
   UnifiedWorktreeRow
 } from '../workspace-attribution/resource-usage-merge-types'
-import { MetricPair, ROW_TRAILING_GUTTER_CLS } from './resource-usage-metrics'
-import { WorktreeRow } from './resource-usage-session-rows'
+import { MetricPair, RESOURCE_ROW_CLS, ResourceRowLead } from './resource-usage-metrics'
+import { resourceProjectGroupLabel } from './resource-project-group-label'
+import { cn } from '@/lib/class-names'
+import { RuntimePaneTitlesProvider, WorktreeRow } from './resource-usage-session-rows'
+import { sortProjectGroups, sortWorktrees, type SortOption } from './resource-row-sort'
 
-export type SortOption = 'memory' | 'cpu' | 'name'
+export type { SortOption } from './resource-row-sort'
 
-function compareMetricDesc(a: Metric, b: Metric): number {
-  // Keep unsampled rows after measured consumers in descending metric sorts.
-  if (a === null && b === null) {
-    return 0
-  }
-  if (a === null) {
-    return 1
-  }
-  if (b === null) {
-    return -1
-  }
-  return b - a
+type ProjectRowsProps = {
+  activeWorktreeId: string | null
+  collapsedWorktrees: Set<string>
+  worktreeById: ReturnType<typeof useWorktreeMap>
+  toggleWorktree: (worktreeId: string) => void
+  navigateToWorktree: (worktreeId: string) => void
+  onDelete: (worktreeId: string) => void
+  onKillSession: (session: UnifiedSessionRow) => void
+  navigateToTab: (tabId: string, paneKey: string | null) => void
+  onOpenChat: (worktreeId: string, agentSessionId: string, runtimeHostId?: string) => void
 }
 
-function sortWorktrees(list: UnifiedWorktreeRow[], sort: SortOption): UnifiedWorktreeRow[] {
-  const copy = [...list]
-  if (sort === 'memory') {
-    copy.sort((a, b) => compareMetricDesc(a.memory, b.memory))
-  } else if (sort === 'cpu') {
-    copy.sort((a, b) => compareMetricDesc(a.cpu, b.cpu))
-  } else {
-    copy.sort((a, b) => a.worktreeName.localeCompare(b.worktreeName))
-  }
-  return copy
-}
-
-function sortProjectGroups(groups: UnifiedProjectGroup[], sort: SortOption): UnifiedProjectGroup[] {
-  const copy = [...groups]
-  if (sort === 'memory') {
-    copy.sort((a, b) => compareMetricDesc(a.memory, b.memory))
-  } else if (sort === 'cpu') {
-    copy.sort((a, b) => compareMetricDesc(a.cpu, b.cpu))
-  } else {
-    copy.sort((a, b) => a.repoName.localeCompare(b.repoName))
-  }
-  return copy
-}
+/** Memoized: an unchanged project skips reconciling its rows when another project or machine updates. */
+const ProjectRows = React.memo(function ProjectRows({
+  group,
+  activeWorktreeId,
+  collapsedWorktrees,
+  worktreeById,
+  toggleWorktree,
+  navigateToWorktree,
+  onDelete,
+  onKillSession,
+  navigateToTab,
+  onOpenChat,
+  level
+}: ProjectRowsProps & { group: UnifiedProjectGroup; level: number }): React.JSX.Element {
+  return (
+    <>
+      {group.worktrees.map((wt) => (
+        <WorktreeRow
+          key={wt.worktreeId}
+          worktree={wt}
+          level={level}
+          storeRecord={worktreeById.get(wt.worktreeId) ?? null}
+          isActive={wt.worktreeId === activeWorktreeId}
+          isCollapsed={collapsedWorktrees.has(wt.worktreeId)}
+          onToggle={toggleWorktree}
+          onNavigate={navigateToWorktree}
+          onDelete={onDelete}
+          onKillSession={onKillSession}
+          navigateToTab={navigateToTab}
+          onOpenChat={onOpenChat}
+        />
+      ))}
+    </>
+  )
+})
 
 export function ResourceTree({
   repos,
@@ -62,7 +74,8 @@ export function ResourceTree({
   navigateToWorktree,
   navigateToTab,
   onDelete,
-  onKillSession
+  onKillSession,
+  onOpenChat
 }: {
   repos: UnifiedProjectGroup[]
   sortOption: SortOption
@@ -75,96 +88,156 @@ export function ResourceTree({
   navigateToTab: (tabId: string, paneKey: string | null) => void
   onDelete: (worktreeId: string) => void
   onKillSession: (session: UnifiedSessionRow) => void
+  onOpenChat: (worktreeId: string, agentSessionId: string, runtimeHostId?: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const worktreeById = useWorktreeMap()
 
-  const sortedRepos = useMemo(() => {
-    const grouped = sortProjectGroups(repos, sortOption)
-    return grouped.map((repo) => ({
-      ...repo,
-      worktrees: sortWorktrees(repo.worktrees, sortOption)
-    }))
-  }, [repos, sortOption])
+  // The merge keeps an unchanged group's object, so its sorted copy is reused.
+  const [sortedGroups] = useState(
+    () =>
+      new WeakMap<UnifiedProjectGroup, { sortOption: SortOption; sorted: UnifiedProjectGroup }>()
+  )
+  const sortedRepos = useMemo(
+    () =>
+      sortProjectGroups(repos, sortOption, t).map((repo) => {
+        const cached = sortedGroups.get(repo)
+        if (cached?.sortOption === sortOption) {
+          return cached.sorted
+        }
+        const sorted = { ...repo, worktrees: sortWorktrees(repo.worktrees, sortOption) }
+        sortedGroups.set(repo, { sortOption, sorted })
+        return sorted
+      }),
+    [repos, sortOption, sortedGroups, t]
+  )
 
-  const renderWorktree = (wt: UnifiedWorktreeRow): React.JSX.Element => {
-    const storeRecord = worktreeById.get(wt.worktreeId) ?? null
-    return (
-      <WorktreeRow
-        key={wt.worktreeId}
-        worktree={wt}
-        storeRecord={storeRecord}
-        activeWorktreeId={activeWorktreeId}
-        isCollapsed={collapsedWorktrees.has(wt.worktreeId)}
-        onToggle={() => toggleWorktree(wt.worktreeId)}
-        onNavigate={() => navigateToWorktree(wt.worktreeId)}
-        onDelete={() => onDelete(wt.worktreeId)}
-        onKillSession={onKillSession}
-        navigateToTab={navigateToTab}
-      />
-    )
+  const rowProps: ProjectRowsProps = {
+    activeWorktreeId,
+    collapsedWorktrees,
+    worktreeById,
+    toggleWorktree,
+    navigateToWorktree,
+    onDelete,
+    onKillSession,
+    navigateToTab,
+    onOpenChat
   }
 
-  if (sortedRepos.length === 1) {
-    return <>{sortedRepos[0].worktrees.map(renderWorktree)}</>
-  }
-
+  // One project shows no header. Its rows keep the same parents either way, so a paired project
+  // appearing or leaving never remounts them.
+  const showHeaders = sortedRepos.length > 1
   return (
-    <>
+    <RuntimePaneTitlesProvider>
       {sortedRepos.map((group) => {
-        const repoCollapsed = collapsedRepos.has(group.repoId)
+        const repoCollapsed = showHeaders && collapsedRepos.has(group.repoId)
+        const label = resourceProjectGroupLabel(group.repoName, t)
         return (
-          <div key={group.repoId} className="border-b border-border/50 last:border-b-0">
-            <div className="flex items-center">
-              <button
-                type="button"
+          <div key={group.repoId}>
+            {showHeaders && (
+              <div
+                className={cn(RESOURCE_ROW_CLS, 'cursor-pointer')}
                 onClick={() => toggleRepo(group.repoId)}
-                className="pl-2 py-2 pr-0.5 transition-colors hover:bg-muted/50"
-                aria-label={
-                  repoCollapsed
-                    ? t(
-                        'auto.components.status.bar.ResourceUsageStatusSegment.b12e31dfcb',
-                        'Expand repo'
-                      )
-                    : t(
-                        'auto.components.status.bar.ResourceUsageStatusSegment.73a3fd68a9',
-                        'Collapse repo'
-                      )
-                }
+                title={group.repoName}
               >
-                {repoCollapsed ? (
-                  <ChevronRight className="h-3 w-3 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="h-3 w-3 text-muted-foreground" />
-                )}
-              </button>
-              <div className="flex-1 min-w-0 py-2 pr-3 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide truncate text-muted-foreground">
-                    {group.repoName}
-                  </span>
+                <ResourceRowLead
+                  level={0}
+                  icon={
+                    <button
+                      type="button"
+                      className="-m-1 flex p-1"
+                      aria-expanded={!repoCollapsed}
+                      aria-label={
+                        repoCollapsed
+                          ? t(
+                              'auto.components.status.bar.ResourceUsageStatusSegment.b12e31dfcb',
+                              'Expand repo'
+                            )
+                          : t(
+                              'auto.components.status.bar.ResourceUsageStatusSegment.73a3fd68a9',
+                              'Collapse repo'
+                            )
+                      }
+                    >
+                      {repoCollapsed ? (
+                        <ChevronRight className="size-3" />
+                      ) : (
+                        <ChevronDown className="size-3" />
+                      )}
+                    </button>
+                  }
+                >
+                  <span className="min-w-0 truncate font-medium">{label}</span>
+                  {label !== group.repoName && (
+                    <span className="shrink-0 text-muted-foreground">{group.repoName}</span>
+                  )}
                   {group.hasRemoteChildren && (
-                    <span className="shrink-0 text-[9px] uppercase tracking-wide text-muted-foreground/70">
+                    <span className="shrink-0 text-2xs text-muted-foreground">
                       {t(
                         'auto.components.status.bar.ResourceUsageStatusSegment.21cacb16d1',
                         '· remote'
                       )}
                     </span>
                   )}
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <MetricPair cpu={group.cpu} memory={group.memory} />
-                  <span className={ROW_TRAILING_GUTTER_CLS} aria-hidden />
-                </div>
+                </ResourceRowLead>
+                <MetricPair cpu={group.cpu} memory={group.memory} />
               </div>
-            </div>
-
+            )}
             {!repoCollapsed && (
-              <div className="border-t border-border/30">{group.worktrees.map(renderWorktree)}</div>
+              <ProjectRows group={group} level={showHeaders ? 1 : 0} {...rowProps} />
             )}
           </div>
         )
       })}
-    </>
+    </RuntimePaneTitlesProvider>
   )
 }
+
+/** Teammates' groups on this machine, after the owner's projects: a people header with no totals or
+ *  chevron, so it never reads as a project, then each teammate drawn as the owner's own rows are. */
+export function TeammateSection({
+  teammates,
+  sortOption,
+  collapsedWorktrees,
+  toggleWorktree,
+  onKillSession,
+  onOpenChat
+}: {
+  teammates: UnifiedWorktreeRow[]
+  sortOption: SortOption
+  collapsedWorktrees: Set<string>
+  toggleWorktree: (worktreeId: string) => void
+  onKillSession: (session: UnifiedSessionRow) => void
+  onOpenChat: (worktreeId: string, agentSessionId: string, runtimeHostId?: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const sorted = useMemo(() => sortWorktrees(teammates, sortOption), [teammates, sortOption])
+  return (
+    <div className="border-t border-border">
+      <div className="flex items-center gap-1.5 px-3 pt-2.5 pb-1 text-xs text-muted-foreground">
+        <Users className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate">
+          {t('resourceManager.sharedWithTeammates', 'Shared with teammates')}
+        </span>
+      </div>
+      {sorted.map((teammate) => (
+        <WorktreeRow
+          key={teammate.worktreeId}
+          worktree={teammate}
+          level={0}
+          storeRecord={null}
+          isActive={false}
+          isCollapsed={collapsedWorktrees.has(teammate.worktreeId)}
+          onToggle={toggleWorktree}
+          onNavigate={IGNORE}
+          onDelete={IGNORE}
+          onKillSession={onKillSession}
+          navigateToTab={IGNORE}
+          onOpenChat={onOpenChat}
+        />
+      ))}
+    </div>
+  )
+}
+
+const IGNORE = (): void => {}

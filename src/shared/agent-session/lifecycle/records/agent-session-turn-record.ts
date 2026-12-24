@@ -10,7 +10,7 @@ import type {
   AgentJournalTurnItem,
   AgentJournalTurnLifecycle
 } from '../../journal/agent-session-journal-types'
-import { isAdmissibleAgentSessionContextUsage } from '../../agent-session-context-usage-schema'
+import { isAdmissibleAgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage-schema'
 import { agentTurnLifecycleText } from '../../../agent-status/presentation/agent-turn-lifecycle-text'
 import { tuiAgentDisplayName } from '../../../agent-launch/catalog/tui-agent-display-names'
 
@@ -49,6 +49,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     turnId,
     state,
     outcome,
+    steered,
     userItemId,
     startedAt,
     requestedAt,
@@ -56,6 +57,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     durationMs,
     contextUsage: savedContextUsage,
     providerTurnId,
+    originTurnItemId,
     ...extensions
   } = turn
   return {
@@ -64,6 +66,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     turnId,
     state,
     ...(nonemptyString(outcome) ? { outcome } : {}),
+    ...(steered === true ? { steered } : {}),
     ...(nonemptyString(userItemId) ? { userItemId } : {}),
     ...(positiveTime(startedAt) ? { startedAt } : {}),
     ...(positiveTime(requestedAt) ? { requestedAt } : {}),
@@ -74,7 +77,8 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     ...(isAdmissibleAgentSessionContextUsage(savedContextUsage)
       ? { contextUsage: savedContextUsage }
       : {}),
-    ...(nonemptyString(providerTurnId) ? { providerTurnId } : {})
+    ...(nonemptyString(providerTurnId) ? { providerTurnId } : {}),
+    ...(nonemptyString(originTurnItemId) ? { originTurnItemId } : {})
   }
 }
 

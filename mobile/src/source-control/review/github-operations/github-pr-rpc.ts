@@ -14,7 +14,6 @@ import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/wor
 import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
-import '../creation/mobile-pr-create'
 import { mobileRepoSelectorFromWorktreeId } from '../creation/mobile-hosted-review-service'
 import {
   githubPrAssignableUsersRead,
@@ -25,7 +24,10 @@ import {
   githubPrWorkItemDetailsRead,
   hostedReviewBranchLookupRead
 } from './github-pr-read-operations'
-import type { GitHubPrSettleableOperation } from './github-pr-mutation-outcome'
+import {
+  unableToLoadPrDetailsMessage,
+  type GitHubPrSettleableOperation
+} from './github-pr-mutation-outcome'
 import { githubPrRequestParams, type GitHubPrRepoSlug } from './github-pr-repo-slug'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { translate } from '../../../i18n/mobile-i18n'
@@ -83,13 +85,25 @@ export function fetchGithubRepoSlug(
 export function fetchHostedReviewForBranch(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  args: { branch: string; linkedGitHubPR?: number | null }
+  args: {
+    branch: string
+    linkedGitHubPR?: number | null
+    linkedGitLabMR?: number | null
+    currentHeadOid?: string | null
+    force?: boolean
+    userRefresh?: boolean
+  }
 ): Promise<GitHubPrReadOutcome<HostedReviewInfo | null>> {
   return settleGithubPrRead(hostedReviewBranchLookupRead, () =>
     hostedReviewBranchLookupRead.request(client, {
       repo: mobileRepoSelectorFromWorktreeId(worktreeId),
       branch: args.branch,
       linkedGitHubPR: args.linkedGitHubPR ?? null,
+      ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
+      ...(args.currentHeadOid ? { currentHeadOid: args.currentHeadOid } : {}),
+      ...(args.force ? { force: true } : {}),
+      // The user's Refresh alone may start the host's stopped WSL distro (E9).
+      ...(args.userRefresh ? { userRefresh: true, wakeWslDistro: true } : {}),
       // Why: the mobile PR sidebar is only ever open on the selected worktree,
       // so it belongs in the host's fast re-check tier (#11532).
       active: true
@@ -210,7 +224,7 @@ export async function fetchWorkItemDetails(
     } catch (error) {
       return {
         ok: false,
-        error: error instanceof Error ? error.message : 'Unable to load pull request details.'
+        error: error instanceof Error ? error.message : unableToLoadPrDetailsMessage()
       }
     }
   }
@@ -238,7 +252,8 @@ export function fetchPRChecks(
         worktreeId,
         {
           prNumber: args.prNumber,
-          ...(args.refresh ? { noCache: true, userRefresh: true } : {}),
+          // Only an action's read may start the host's stopped WSL distro (E9); passive loads never do.
+          ...(args.refresh ? { noCache: true, userRefresh: true, wakeWslDistro: true } : {}),
           ...(args.background && !args.refresh ? { reason: 'swr' } : {})
         },
         { prRepo: args.prRepo, headSha: args.headSha }
@@ -256,27 +271,25 @@ export function fetchPRCheckDetails(
     checkName?: string
     url?: string | null
     prRepo?: GitHubPrRepoSlug | null
+    // Only a user's tap or action may start the host's stopped WSL distro (E9); prefetches never do.
+    wakeWslDistro?: boolean
   }
 ): Promise<GitHubPrReadOutcome<PRCheckRunDetails | null>> {
-  const params: Record<string, unknown> = {}
-  if (args.checkRunId !== undefined) {
-    params.checkRunId = args.checkRunId
-  }
-  if (args.workflowRunId !== undefined) {
-    params.workflowRunId = args.workflowRunId
-  }
-  if (args.checkName !== undefined) {
-    params.checkName = args.checkName
-  }
-  if (args.url !== undefined) {
-    params.url = args.url
-  }
   return settleGithubPrRead(githubPrCheckDetailsRead, () =>
     githubPrCheckDetailsRead.request(
       client,
-      githubPrRequestParams(githubPrCheckDetailsRead.operation.method, worktreeId, params, {
-        prRepo: args.prRepo
-      })
+      githubPrRequestParams(
+        githubPrCheckDetailsRead.operation.method,
+        worktreeId,
+        {
+          ...(args.checkRunId !== undefined ? { checkRunId: args.checkRunId } : {}),
+          ...(args.workflowRunId !== undefined ? { workflowRunId: args.workflowRunId } : {}),
+          ...(args.checkName !== undefined ? { checkName: args.checkName } : {}),
+          ...(args.url !== undefined ? { url: args.url } : {}),
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
+        },
+        { prRepo: args.prRepo }
+      )
     )
   )
 }

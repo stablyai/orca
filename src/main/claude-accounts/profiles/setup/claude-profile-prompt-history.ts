@@ -16,9 +16,10 @@ import {
   type Stats
 } from 'node:fs'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
 import {
   ClaudeProfileSurfaceError,
   warnClaudeProfile,
@@ -26,9 +27,8 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 
-export const CLAUDE_PROFILE_MERGE_SUFFIX = '.orca-profile-merge'
 const HISTORY = 'history.jsonl'
-const PENDING = `${HISTORY}${CLAUDE_PROFILE_MERGE_SUFFIX}`
+const PENDING = `${HISTORY}${MERGE_PENDING_SUFFIX}`
 // Track Windows hardlink identity to detect replacement of the shared file.
 const LINK_RECORD = `${HISTORY}.orca-profile-link`
 
@@ -166,10 +166,12 @@ export function mergeClaudeProfilePromptHistory(
   // Directory enumeration order does not preserve prompt chronology.
   pendings.sort((left, right) => left.generation - right.generation)
   // Check volumes before draining to keep prompts private when linking is refused.
-  if (platform === 'win32' && pendings.length > 0) {
-    if (statSync(profile).dev !== statSync(destination).dev) {
-      throw crossFilesystem()
-    }
+  if (
+    platform === 'win32' &&
+    pendings.length > 0 &&
+    statSync(profile).dev !== statSync(destination).dev
+  ) {
+    throw crossFilesystem()
   }
   for (const { name } of pendings) {
     try {

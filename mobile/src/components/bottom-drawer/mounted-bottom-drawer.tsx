@@ -13,7 +13,6 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { resolveBottomDrawerFillHeight } from './bottom-drawer-fill-height'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
 import { AutoHeight } from '../motion/AutoHeight'
@@ -22,7 +21,7 @@ import {
   bottomDrawerScrim,
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
-import { bottomDrawerStyles as styles } from './bottom-drawer-styles'
+import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
@@ -36,7 +35,8 @@ import {
 } from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
 import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
-import { useDrawerReducedMotion } from './bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 // The grabber row above the content: its padding plus the 5 pt bar.
 const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
@@ -56,6 +56,10 @@ export type MountedBottomDrawerProps = {
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
+  /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
+  dimsBackground?: boolean
+  /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
+  footer?: ReactNode
 }
 
 export function MountedBottomDrawer({
@@ -69,13 +73,15 @@ export function MountedBottomDrawer({
   interactive = true,
   dismissible = true,
   zIndex = 1000,
-  scrollResetKey = null
+  scrollResetKey = null,
+  dimsBackground = true,
+  footer
 }: MountedBottomDrawerProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
@@ -88,6 +94,7 @@ export function MountedBottomDrawer({
   }, [scrollOffsetY, scrollResetKey])
   // Use React layout inset for fill height shrink plus lift; translation alone can cross status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
+  const [footerHeight, setFooterHeight] = useState(0)
   const { height: screenHeight } = useWindowDimensions()
   const sheetHeight = useSharedValue(screenHeight)
   const insets = useWindowSafeAreaInsets()
@@ -223,10 +230,12 @@ export function MountedBottomDrawer({
   // Use full-screen native Modal (own/shared) to escape nested ScrollView clipping; progress drives animationType:none so exit finishes before unmount.
   const handle = (
     <GestureDetector gesture={handlePanGesture}>
+      {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
         style={styles.handleHitArea}
-        accessibilityRole="button"
-        accessibilityLabel={t('components.mountedBottomDrawer.dismissDrawer', 'Dismiss drawer')}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
       >
         <View style={styles.handle} />
       </Animated.View>
@@ -271,11 +280,20 @@ export function MountedBottomDrawer({
     screenHeight - insets.top - spacing.lg - (fillAvailable ? 0 : keyboardInset)
   )
   // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
-  const contentCap = Math.max(0, sheetMaxHeight - (insets.bottom + spacing.lg) - HANDLE_AREA_HEIGHT)
+  const belowContent = footer ? footerHeight : insets.bottom + spacing.lg
+  const contentCap = Math.max(0, sheetMaxHeight - belowContent - HANDLE_AREA_HEIGHT)
   const body = (
     <>
       {handle}
       {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      {footer ? (
+        <View
+          style={styles.footer}
+          onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+        >
+          {footer}
+        </View>
+      ) : null}
     </>
   )
 
@@ -285,11 +303,25 @@ export function MountedBottomDrawer({
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
+      onAccessibilityEscape={interactive ? dismiss : undefined}
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
-          {interactive ? <Pressable style={styles.backdropPressable} onPress={dismiss} /> : null}
+        <Animated.View
+          style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
+        >
+          {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
+          {interactive ? (
+            <Pressable
+              style={styles.backdropPressable}
+              onPress={dismiss}
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                'components.mountedBottomDrawer.dismissDrawer',
+                'Dismiss drawer'
+              )}
+            />
+          ) : null}
         </Animated.View>
 
         <View
@@ -315,8 +347,11 @@ export function MountedBottomDrawer({
                 // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
                 height: fillHeight,
                 marginBottom: fillAvailable ? keyboardInset : 0,
-                paddingBottom:
-                  fillAvailable && keyboardInset > 0 ? spacing.sm : insets.bottom + spacing.lg
+                paddingBottom: footer
+                  ? 0
+                  : fillAvailable && keyboardInset > 0
+                    ? spacing.sm
+                    : insets.bottom + spacing.lg
               },
               drawerStyle
             ]}

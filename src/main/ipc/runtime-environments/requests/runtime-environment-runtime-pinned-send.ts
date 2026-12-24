@@ -3,7 +3,7 @@ import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runt
 import { sendRemoteRuntimeRequestAbortable } from './runtime-environment-abortable-requests'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { sendRemoteRuntimeSharedControlRequestOnRuntime } from '../connections/runtime-environment-request-connections'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 import { runtimeEnvironmentChangedFailure } from './runtime-environment-revision-guard'
@@ -39,7 +39,8 @@ async function sendOneShotRequestOnRuntime(
       undefined,
       requestPreparation,
       undefined,
-      call.prepareGuard
+      call.prepareGuard,
+      call.responseTimeoutMs
     )
   } catch (error) {
     if (otherRuntime) {
@@ -84,7 +85,8 @@ export function sendEnvelopedOneShotCall(
         call.signal,
         ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
         call.prepareRequest,
-        call.prepareGuard
+        call.prepareGuard,
+        call.responseTimeoutMs
       )
     : sendSupportRoutedCallOnRuntime(route, call, expectedRuntimeId, 'one-shot')
 }

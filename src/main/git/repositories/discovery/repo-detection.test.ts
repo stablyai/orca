@@ -1,99 +1,109 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import * as path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getGitRepoRoot, isGitRepo } from './repo-detection'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  inspectFolderToGitConversion,
+  proveRepoKindChange
+} from '../../../workspaces/catalog/folder-repo-git-conversion'
+import { inspectGitRepoAccessAsync, inspectGitRepoForRegistrationAsync } from './repo-detection'
+import {
+  localGitRuntimeDistro,
+  setLocalGitRuntimeRouter
+} from '../../command-runner/host-routing/local-git-runtime-route'
+import type * as LocalGitRuntimeRoute from '../../command-runner/host-routing/local-git-runtime-route'
 
-function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] })
-}
+// The router only routes Windows drive paths on win32; the test's temp repo is neither.
+vi.mock('../../command-runner/host-routing/local-git-runtime-route', async (importActual) => {
+  const actual = await importActual<typeof LocalGitRuntimeRoute>()
+  return { ...actual, localGitRuntimeDistro: vi.fn(actual.localGitRuntimeDistro) }
+})
 
-describe('isGitRepo', () => {
-  let tmpDir: string
+let root: string
 
-  beforeEach(() => {
-    tmpDir = mkdtempSync(path.join(tmpdir(), 'orca-repo-detect-'))
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-dubious-ownership-'))
+  execFileSync('git', ['init', '--quiet'], { cwd: root })
+  // Real Git reports dubious ownership without a second OS user.
+  vi.stubEnv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1')
+  // A host-level `safe.directory = *` would otherwise trust the repo.
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'gitconfig'))
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+})
+
+afterEach(() => {
+  setLocalGitRuntimeRouter(null)
+  vi.mocked(localGitRuntimeDistro).mockReset()
+  vi.unstubAllEnvs()
+  rmSync(root, { recursive: true, force: true })
+})
+
+it('reports Git ownership refusals instead of accepting the .git marker', async () => {
+  expect(await inspectGitRepoForRegistrationAsync(root)).toEqual({
+    isRepo: false,
+    ownershipError: expect.stringMatching(
+      /^Git detected dubious ownership in repository at [\s\S]*\n\tgit config --global --add safe\.directory \S/
+    ),
+    rootPath: root,
+    mainRepoPath: null
   })
+  expect((await inspectGitRepoAccessAsync(root)).isRepo).toBe(false)
+  const folderProject = {
+    id: 'r1',
+    path: root,
+    displayName: 'r1',
+    badgeColor: '',
+    addedAt: 0,
+    kind: 'folder' as const
+  }
+  await expect(proveRepoKindChange(folderProject, 'git')).rejects.toThrow(/safe\.directory/)
+})
 
-  afterEach(() => {
-    rmSync(tmpDir, { recursive: true, force: true })
+it('converts a refused folder once the user trusts it, with the .git marker unchanged', async () => {
+  expect(await inspectFolderToGitConversion(root)).toEqual({
+    conversion: null,
+    ownershipError: expect.stringContaining('safe.directory')
   })
+  writeFileSync(join(root, 'gitconfig'), '[safe]\n\tdirectory = *\n')
+  expect((await inspectFolderToGitConversion(root)).conversion).not.toBeNull()
+})
 
-  it('rejects a symlink inside a repository that points outside when git cannot be run', () => {
-    const realRepo = path.join(tmpDir, 'symlink-parent-real')
-    const outsideDir = path.join(tmpDir, 'outside-target')
-    const symlinkedOutsideDir = path.join(realRepo, 'links', 'outside')
-    mkdirSync(path.dirname(symlinkedOutsideDir), { recursive: true })
-    mkdirSync(outsideDir)
-    git(realRepo, ['init', '--quiet'])
-    symlinkSync(outsideDir, symlinkedOutsideDir, process.platform === 'win32' ? 'junction' : 'dir')
-
-    withGitUnavailable(() => {
-      expect(isGitRepo(symlinkedOutsideDir)).toBe(false)
-    })
+it('keeps the ownership refusal when the WSL-hosts router sends the folder to host Git', async () => {
+  setLocalGitRuntimeRouter(() => undefined)
+  expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
+    isRepo: false,
+    ownershipError: expect.stringContaining('git config --global --add safe.directory')
   })
+  expect(localGitRuntimeDistro).toHaveBeenCalledWith(root)
+})
 
-  it('resolves a symlink from one repository into another to the real target repo', () => {
-    const sourceRepo = path.join(tmpDir, 'symlink-source-real')
-    const targetRepo = path.join(tmpDir, 'symlink-target-real')
-    const targetNestedDir = path.join(targetRepo, 'packages', 'web')
-    const symlinkedTargetDir = path.join(sourceRepo, 'links', 'target')
-    mkdirSync(path.dirname(symlinkedTargetDir), { recursive: true })
-    mkdirSync(targetNestedDir, { recursive: true })
-    git(sourceRepo, ['init', '--quiet'])
-    git(targetRepo, ['init', '--quiet'])
-    symlinkSync(
-      targetNestedDir,
-      symlinkedTargetDir,
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
-
-    const expectedRoot = git(symlinkedTargetDir, ['rev-parse', '--show-toplevel'])
-      .trim()
-      .replace(/\\/g, '/')
-
-    withGitUnavailable(() => {
-      expect(isGitRepo(symlinkedTargetDir)).toBe(true)
-      expect(getGitRepoRoot(symlinkedTargetDir)).toBe(expectedRoot)
-    })
+it('keeps the .git marker fallback when the folder Git runs in WSL', async () => {
+  // Host Git's ownership check doesn't bind the distro's Git that will actually run here.
+  vi.mocked(localGitRuntimeDistro).mockReturnValue('Ubuntu')
+  expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
+    isRepo: true,
+    ownershipError: undefined
   })
-
-  it('rejects a nested folder with an invalid .git marker even inside a valid repo', () => {
-    const realRepo = path.join(tmpDir, 'outer-real')
-    const nestedDir = path.join(realRepo, 'packages', 'web')
-    mkdirSync(nestedDir, { recursive: true })
-    git(realRepo, ['init', '--quiet'])
-    writeFileSync(path.join(nestedDir, '.git'), 'not a gitdir file')
-
-    withGitUnavailable(() => {
-      expect(isGitRepo(nestedDir)).toBe(false)
-    })
-  })
-
-  it('rejects a regular repository admin directory when git itself cannot be run', () => {
-    const realRepo = path.join(tmpDir, 'admin-dir')
-    mkdirSync(realRepo)
-    git(realRepo, ['init', '--quiet'])
-
-    withGitUnavailable(() => {
-      expect(isGitRepo(path.join(realRepo, '.git'))).toBe(false)
-    })
+  expect(await inspectFolderToGitConversion(root)).toEqual({
+    conversion: { updates: { folderUpgradeGitRootPath: root }, rootSpellingMatches: true }
   })
 })
 
-/** Remove Git from PATH temporarily to exercise metadata fallback after a spawn failure. */
-function withGitUnavailable(fn: () => void): void {
-  const originalPath = process.env.PATH
-  process.env.PATH = ''
+it('registers the long name when Git fails on a Windows 8.3 short path', async () => {
+  vi.mocked(localGitRuntimeDistro).mockReturnValue('Ubuntu')
+  // A symlink stands in for the short name; both resolve through realpath.
+  const shortPath = join(mkdtempSync(join(tmpdir(), 'orca-short-name-')), 'ORCA~1')
+  symlinkSync(root, shortPath, 'junction')
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
   try {
-    fn()
+    expect(await inspectGitRepoForRegistrationAsync(shortPath)).toMatchObject({
+      isRepo: true,
+      rootPath: realpathSync(root)
+    })
   } finally {
-    // Assignment of undefined would corrupt PATH with the literal string.
-    if (originalPath === undefined) {
-      delete process.env.PATH
-    } else {
-      process.env.PATH = originalPath
-    }
+    Object.defineProperty(process, 'platform', platform)
+    rmSync(dirname(shortPath), { recursive: true, force: true })
   }
-}
+})

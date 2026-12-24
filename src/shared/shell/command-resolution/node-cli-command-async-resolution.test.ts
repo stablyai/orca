@@ -1,105 +1,238 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import type * as NodeFs from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resolveCliCommandAsync } from './node-cli-command-async-resolution'
-import { resolveCliCommand } from './node-cli-command-resolution'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const syncFs = vi.hoisted(() => ({ forbidden: false, calls: new Array<string>() }))
+const fsStatControl: {
+  count: number
+  beforeStat: ((target: string) => Promise<void>) | null
+} = vi.hoisted(() => ({
+  count: 0,
+  beforeStat: null
+}))
 
-// Throws from every sync read a CLI lookup could make while forbidden, proving the async lookup makes none.
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-  const guard =
-    <A extends unknown[], R>(name: string, read: (...args: A) => R) =>
-    (...args: A): R => {
-      if (syncFs.forbidden) {
-        syncFs.calls.push(name)
-        throw new Error(`sync fs call: ${name}`)
-      }
-      return read(...args)
-    }
+vi.mock('node:fs/promises', async () => {
+  const actual = await vi.importActual<typeof FsPromises>('node:fs/promises')
   return {
     ...actual,
-    accessSync: guard('accessSync', actual.accessSync),
-    existsSync: guard('existsSync', actual.existsSync),
-    lstatSync: guard('lstatSync', actual.lstatSync),
-    readdirSync: guard('readdirSync', actual.readdirSync),
-    readFileSync: guard('readFileSync', actual.readFileSync),
-    realpathSync: guard('realpathSync', actual.realpathSync),
-    statSync: guard('statSync', actual.statSync)
+    stat: async (...args: Parameters<typeof actual.stat>) => {
+      fsStatControl.count += 1
+      if (fsStatControl.beforeStat) {
+        await fsStatControl.beforeStat(String(args[0]))
+      }
+      return actual.stat(...args)
+    }
   }
 })
 
-let root: string
+import {
+  resolveCliCommandAsync,
+  withCliCommandLookupPass
+} from './node-cli-command-async-resolution'
 
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orca-cli-resolve-async-'))
-})
+const tempDirs: string[] = []
 
-afterEach(() => {
-  syncFs.forbidden = false
-  syncFs.calls = []
-  rmSync(root, { recursive: true, force: true })
-})
-
-function stage(...relative: string[]): void {
-  for (const path of relative) {
-    mkdirSync(join(root, path, '..'), { recursive: true })
-    writeFileSync(join(root, path), '')
-  }
+function createTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-cli-async-res-'))
+  tempDirs.push(dir)
+  return dir
 }
 
-// Windows' spawn recheck uses the async resolver; it must pick what panes' sync resolver picks.
-// platform: 'win32' skips the X_OK check, so these run on any host.
-describe('resolveCliCommandAsync agrees with resolveCliCommand on Windows', () => {
-  const options = (...dirs: string[]) => ({
-    pathEnv: dirs.map((dir) => join(root, dir)).join(delimiter),
-    homePath: join(root, 'home'),
-    platform: 'win32' as const
+function writeExecutable(dir: string, name: string): string {
+  const filename = process.platform === 'win32' ? `${name}.cmd` : name
+  const filePath = join(dir, filename)
+  writeFileSync(filePath, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+  if (process.platform !== 'win32') {
+    chmodSync(filePath, 0o755)
+  }
+  return filePath
+}
+
+afterEach(() => {
+  fsStatControl.count = 0
+  fsStatControl.beforeStat = null
+  vi.restoreAllMocks()
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('resolveCliCommandAsync cancellation', () => {
+  it('stops admitting filesystem reads once AbortSignal aborts', async () => {
+    const root = createTempDir()
+    const pathEnv = Array.from({ length: 50 }, (_, index) => join(root, `missing-${index}`)).join(
+      delimiter
+    )
+
+    const preAborted = new AbortController()
+    preAborted.abort(new Error('already cancelled'))
+    await expect(
+      resolveCliCommandAsync('missing-cli-abort', {
+        pathEnv,
+        homePath: root,
+        signal: preAborted.signal
+      })
+    ).rejects.toThrow('already cancelled')
+    expect(fsStatControl.count).toBe(0)
+
+    const controller = new AbortController()
+    const firstStatGate = { release: () => {} }
+    const firstStatEntered = new Promise<void>((resolve) => {
+      fsStatControl.beforeStat = () => {
+        fsStatControl.beforeStat = null
+        resolve()
+        return new Promise<void>((release) => {
+          firstStatGate.release = release
+        })
+      }
+    })
+
+    const lookup = resolveCliCommandAsync('missing-cli-abort', {
+      pathEnv,
+      homePath: root,
+      signal: controller.signal
+    })
+    await firstStatEntered
+    expect(fsStatControl.count).toBe(1)
+
+    controller.abort(new Error('cancelled mid-walk'))
+    firstStatGate.release()
+    await expect(lookup).rejects.toThrow('cancelled mid-walk')
+    // Flush pending microtasks to ensure no abandoned loop keeps admitting stat calls.
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    expect(fsStatControl.count).toBe(1)
   })
 
-  it.each([
-    {
-      name: 'the .cmd shim beats .exe and .bat in one dir',
-      files: ['a/codex.exe', 'a/codex.bat', 'a/codex.cmd'],
-      expected: 'a/codex.cmd'
-    },
-    { name: '.exe beats .bat', files: ['a/codex.bat', 'a/codex.exe'], expected: 'a/codex.exe' },
-    {
-      name: 'an earlier PATH dir beats a better extension later',
-      files: ['a/codex.bat', 'b/codex.cmd'],
-      expected: 'a/codex.bat'
-    },
-    {
-      name: 'a PATH miss falls back to the npm global dir',
-      files: ['home/AppData/Roaming/npm/codex.cmd'],
-      expected: 'home/AppData/Roaming/npm/codex.cmd'
-    },
-    {
-      name: 'a PATH copy beats an install-dir copy',
-      files: ['home/AppData/Roaming/npm/codex.cmd', 'b/codex.exe'],
-      expected: 'b/codex.exe'
-    },
-    {
-      name: "nvm's default alias outranks a newer nvm install",
-      files: [
-        'home/.nvm/alias/default',
-        'home/.nvm/versions/node/v22.0.0/bin/codex.cmd',
-        'home/.nvm/versions/node/v20.1.0/bin/codex.cmd'
-      ],
-      alias: '20',
-      expected: 'home/.nvm/versions/node/v20.1.0/bin/codex.cmd'
-    },
-    { name: 'a miss everywhere returns the bare name', files: [], expected: null }
-  ])('$name', async ({ files, alias, expected }) => {
-    stage(...files)
-    if (alias) {
-      writeFileSync(join(root, 'home/.nvm/alias/default'), alias)
-    }
-    const sync = resolveCliCommand('codex', options('a', 'b'))
-    expect(sync).toBe(expected === null ? 'codex' : join(root, expected))
-    expect(await resolveCliCommandAsync('codex', options('a', 'b'))).toBe(sync)
+  it('evicts an entry when its last joiner aborts so a fresh caller succeeds immediately', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+    const expectedPath = writeExecutable(binDir, 'joiner-abort-cli')
+    const missingDir = join(root, 'missing')
+    const pathEnv = `${missingDir}${delimiter}${binDir}`
+
+    await withCliCommandLookupPass(async () => {
+      const firstStatGate = { release: () => {} }
+      let gated = false
+      const firstStatEntered = new Promise<void>((resolve) => {
+        fsStatControl.beforeStat = () => {
+          if (gated) {
+            return Promise.resolve()
+          }
+          gated = true
+          resolve()
+          return new Promise<void>((release) => {
+            firstStatGate.release = release
+          })
+        }
+      })
+
+      const retiredController = new AbortController()
+      const retiredLookup = resolveCliCommandAsync('joiner-abort-cli', {
+        pathEnv,
+        homePath: root,
+        signal: retiredController.signal
+      })
+      await firstStatEntered
+      expect(fsStatControl.count).toBe(1)
+
+      retiredController.abort(new Error('retired caller'))
+      await expect(retiredLookup).rejects.toThrow('retired caller')
+
+      // Fresh callers arriving before the retired stat settles must start a clean walk and succeed.
+      const freshResults = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          resolveCliCommandAsync('joiner-abort-cli', { pathEnv, homePath: root })
+        )
+      )
+      expect(freshResults).toEqual(Array.from({ length: 10 }, () => expectedPath))
+
+      const statsBeforeOldRelease = fsStatControl.count
+      firstStatGate.release()
+      await new Promise<void>((resolve) => queueMicrotask(resolve))
+      await new Promise<void>((resolve) => queueMicrotask(resolve))
+      expect(fsStatControl.count).toBe(statsBeforeOldRelease)
+    })
+  })
+
+  it('keeps a shared in-flight walk alive when peers abort while one caller remains', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+    const expectedPath = writeExecutable(binDir, 'surviving-peer-cli')
+
+    await withCliCommandLookupPass(async () => {
+      const firstStatGate = { release: () => {} }
+      const firstStatEntered = new Promise<void>((resolve) => {
+        fsStatControl.beforeStat = () => {
+          fsStatControl.beforeStat = null
+          resolve()
+          return new Promise<void>((release) => {
+            firstStatGate.release = release
+          })
+        }
+      })
+
+      const survivor = resolveCliCommandAsync('surviving-peer-cli', {
+        pathEnv: binDir,
+        homePath: root
+      })
+      await firstStatEntered
+
+      const peerControllers = Array.from({ length: 50 }, () => new AbortController())
+      const peerLookups = peerControllers.map((controller) =>
+        resolveCliCommandAsync('surviving-peer-cli', {
+          pathEnv: binDir,
+          homePath: root,
+          signal: controller.signal
+        })
+      )
+      peerControllers.forEach((controller, index) =>
+        controller.abort(new Error(`peer-${index}-aborted`))
+      )
+      const peerResults = await Promise.allSettled(peerLookups)
+      expect(peerResults.every((result) => result.status === 'rejected')).toBe(true)
+
+      firstStatGate.release()
+      await expect(survivor).resolves.toBe(expectedPath)
+      expect(fsStatControl.count).toBe(1)
+    })
+  })
+
+  it('partitions pass-scoped sharing by lookupScope and clears every cached entry when the pass ends', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+
+    await withCliCommandLookupPass(async () => {
+      const genericMiss = await resolveCliCommandAsync('scoped-cli', {
+        pathEnv: binDir,
+        homePath: root
+      })
+      expect(genericMiss).toBe('scoped-cli')
+
+      const installedPath = writeExecutable(binDir, 'scoped-cli')
+      // Distinct lookupScope must not inherit the generic miss from the same pass.
+      const scopedHit = await resolveCliCommandAsync('scoped-cli', {
+        pathEnv: binDir,
+        homePath: root,
+        lookupScope: 'opt-in'
+      })
+      expect(scopedHit).toBe(installedPath)
+    })
+
+    // Outside the ended pass, a fresh generic lookup sees the executable immediately.
+    const launchHit = await resolveCliCommandAsync('scoped-cli', {
+      pathEnv: binDir,
+      homePath: root
+    })
+    expect(launchHit).toBe(
+      join(binDir, process.platform === 'win32' ? 'scoped-cli.cmd' : 'scoped-cli')
+    )
   })
 })

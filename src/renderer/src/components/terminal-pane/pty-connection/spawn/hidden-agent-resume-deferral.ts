@@ -8,6 +8,14 @@ import { startDeferredSessionReattach } from '../reattach/deferred-session-reatt
 import { pendingSpawnByPaneKey } from './pending-pane-spawn'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HibernatedWakeTarget } from '../lifecycle/hibernated-pane-wake'
+
+export type HiddenAgentResumeDeferral = {
+  hiddenAgentResumeReleased: boolean
+  hiddenAgentResumeHeldTarget?: HibernatedWakeTarget | null
+  hiddenAgentResumeHold?: () => boolean
+  hiddenAgentResumeHoldKey?: string
+}
 
 /** Defer hidden restores through the hibernation wake until reveal; visible panes and explicit background wakes run immediately (#7145). */
 export function deferHiddenAgentResume(
@@ -29,7 +37,8 @@ export function deferHiddenAgentResume(
     session.hiddenAgentResumeReleased = true
     return false
   }
-  const start: () => Promise<string | null> = wake ?? session.wakeHibernatedAgentPane
+  // Only the deferred connect omits `wake`, after it has installed this one.
+  const start: () => Promise<string | null> = wake ?? session.wakeHibernatedAgentPane!
   const target = {
     // Why the current id: the wake must drop if another flow binds a PTY first.
     ptyId: session.transport.getPtyId(),
@@ -122,6 +131,10 @@ export function startDeferredSessionReattachUnlessHiddenAgentResume(
       const deferred =
         isLive === false &&
         deferHiddenAgentResume(session, session.buildColdRestoreAgentResumeStartup(), () => {
+          // Why: hidden, the gone session's reattach starts nothing, so a background wake resumes the agent itself.
+          if (!session.deps.isVisibleRef.current && session.wakeHibernatedAgentPane) {
+            return session.wakeHibernatedAgentPane()
+          }
           reattach()
           return Promise.resolve(sessionId)
         })

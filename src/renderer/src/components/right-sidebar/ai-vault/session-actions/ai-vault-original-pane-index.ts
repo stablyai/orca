@@ -1,6 +1,7 @@
-import { agentRowDisplayDotState } from '@/lib/agent-status/presentation/agent-row-dot-state'
-import { agentPaneConversationForEntry } from '@/store/slices/agent-status/agent-pane-conversation'
-import type { AgentDotState } from '@/components/AgentStateDot'
+import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
+import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   promptsMatchSession,
@@ -9,7 +10,7 @@ import {
   type AiVaultOriginalPaneTarget
 } from './ai-vault-original-pane'
 
-type LiveEntry = NonNullable<OriginalPaneState['agentStatusByPaneKey'][string]>
+type LiveEntry = NonNullable<NonNullable<ReturnType<AcceptedAgentStatuses['get']>>>
 type ConversationEntry = NonNullable<OriginalPaneState['agentConversationsByPaneKey'][string]>
 type SleepingEntry = NonNullable<OriginalPaneState['sleepingAgentSessionsByPaneKey'][string]>
 
@@ -46,7 +47,7 @@ export function buildAiVaultOriginalPaneIndex(state: OriginalPaneState): AiVault
   const conversationsWithoutProviderByAgent: AgentIndex<ConversationEntry> = new Map()
   const sleepingByProvider: ProviderIndex<SleepingEntry> = new Map()
 
-  for (const entry of Object.values(state.agentStatusByPaneKey)) {
+  for (const entry of Array.from(state.agentStatusByPaneKey.values())) {
     if (!entry?.agentType) {
       continue
     }
@@ -58,7 +59,7 @@ export function buildAiVaultOriginalPaneIndex(state: OriginalPaneState): AiVault
   }
   for (const conversation of Object.values(state.agentConversationsByPaneKey)) {
     if (
-      state.agentStatusByPaneKey[conversation.paneKey] ||
+      state.agentStatusByPaneKey.get(conversation.paneKey) ||
       !agentPaneConversationForEntry(state, { ...conversation, agentType: conversation.agent })
     ) {
       continue
@@ -103,76 +104,83 @@ export function createLazyAiVaultOriginalPaneIndex(
   }
 }
 
+type PaneHint = { paneKey: string; worktreeId?: string; tabId?: string }
+
+/** Exact provider-session panes in jump priority order; prompt matches are never ownership proof. */
+function exactProviderPaneTiers(
+  index: AiVaultOriginalPaneIndex,
+  key: string
+): readonly (readonly PaneHint[])[] {
+  return [
+    index.liveByProvider.get(key) ?? [],
+    index.conversationsByProvider.get(key) ?? [],
+    index.sleepingByProvider.get(key) ?? []
+  ]
+}
+
+function resolvePaneHint(
+  index: AiVaultOriginalPaneIndex,
+  pane: PaneHint
+): AiVaultOriginalPaneTarget | null {
+  return resolveOriginalPaneTarget({
+    state: index.state,
+    paneKey: pane.paneKey,
+    worktreeIdHint: pane.worktreeId,
+    tabIdHint: pane.tabId
+  })
+}
+
 export function findOriginalAiVaultSessionPaneInIndex(
   index: AiVaultOriginalPaneIndex,
   session: AiVaultSession
 ): AiVaultOriginalPaneTarget | null {
-  const key = providerKey(session.agent, session.sessionId)
+  for (const panes of exactProviderPaneTiers(
+    index,
+    providerKey(session.agent, session.sessionId)
+  )) {
+    for (const pane of panes) {
+      const target = resolvePaneHint(index, pane)
+      if (target) {
+        return target
+      }
+    }
+  }
+
   const promptMatchedTargets: AiVaultOriginalPaneTarget[] = []
-
-  for (const entry of index.liveByProvider.get(key) ?? []) {
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: entry.paneKey,
-      worktreeIdHint: entry.worktreeId,
-      tabIdHint: entry.tabId
-    })
-    if (target) {
-      return target
+  for (const panes of [
+    index.liveWithoutProviderByAgent.get(session.agent) ?? [],
+    index.conversationsWithoutProviderByAgent.get(session.agent) ?? []
+  ]) {
+    for (const pane of panes) {
+      const target = promptsMatchSession(session, pane) ? resolvePaneHint(index, pane) : null
+      if (target) {
+        promptMatchedTargets.push(target)
+      }
     }
   }
-  for (const entry of index.liveWithoutProviderByAgent.get(session.agent) ?? []) {
-    if (!promptsMatchSession(session, entry)) {
-      continue
-    }
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: entry.paneKey,
-      worktreeIdHint: entry.worktreeId,
-      tabIdHint: entry.tabId
-    })
-    if (target) {
-      promptMatchedTargets.push(target)
-    }
-  }
-  for (const conversation of index.conversationsByProvider.get(key) ?? []) {
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: conversation.paneKey,
-      worktreeIdHint: conversation.worktreeId,
-      tabIdHint: undefined
-    })
-    if (target) {
-      return target
-    }
-  }
-  for (const conversation of index.conversationsWithoutProviderByAgent.get(session.agent) ?? []) {
-    if (!promptsMatchSession(session, conversation)) {
-      continue
-    }
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: conversation.paneKey,
-      worktreeIdHint: conversation.worktreeId,
-      tabIdHint: undefined
-    })
-    if (target) {
-      promptMatchedTargets.push(target)
-    }
-  }
-  for (const record of index.sleepingByProvider.get(key) ?? []) {
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: record.paneKey,
-      worktreeIdHint: record.worktreeId,
-      tabIdHint: record.tabId
-    })
-    if (target) {
-      return target
-    }
-  }
-
   return promptMatchedTargets.length === 1 ? promptMatchedTargets[0] : null
+}
+
+/** The one workspace holding this session's exact provider pane, tiered like jump. */
+export function findAiVaultSessionPaneOwnerWorkspaceIdInIndex(
+  index: AiVaultOriginalPaneIndex,
+  session: AiVaultSession
+): string | null {
+  // A child runs inside its parent's pane, so it follows the parent's owner.
+  const key = providerKey(session.agent, session.subagent?.parentSessionId ?? session.sessionId)
+  for (const panes of exactProviderPaneTiers(index, key)) {
+    const owners = new Set<string>()
+    for (const pane of panes) {
+      const target = resolvePaneHint(index, pane)
+      if (target) {
+        owners.add(target.worktreeId)
+      }
+    }
+    if (owners.size > 0) {
+      return owners.size === 1 ? [...owners][0] : null
+    }
+  }
+  return null
 }
 
 export function findAiVaultSessionLiveStateInIndex(

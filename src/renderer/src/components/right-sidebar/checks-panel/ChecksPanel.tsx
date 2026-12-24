@@ -1,5 +1,12 @@
 import React from 'react'
-import { useChecksPanelControllerState } from './panel/use-checks-panel-controller-state'
+import {
+  useChecksPanelControllerState,
+  type ChecksPanelHostTarget
+} from './panel/use-checks-panel-controller-state'
+import {
+  usePinnedChecksPanelHostTarget,
+  useSidebarChecksPanelHostTarget
+} from '@/lib/source-control/review/pull-request-tab'
 import { useChecksPanelContextState } from './review-state/use-checks-panel-context-state'
 import { useChecksPanelReviewState } from './review-state/use-checks-panel-review-state'
 import { useChecksPanelGeneration } from './review-actions/use-checks-panel-generation'
@@ -20,8 +27,12 @@ import { useChecksPanelBranchActions } from './review-actions/use-checks-panel-b
 import { useChecksPanelCreateReview } from './review-actions/use-checks-panel-create-review'
 import { ChecksPanelEmptyContent } from './presentation/empty-content'
 import { ChecksPanelActiveContent } from './presentation/active-content'
-export default function ChecksPanel(): React.JSX.Element {
-  const baseModel = useChecksPanelControllerState()
+import { ChecksPanelLoadingAnnouncement } from './presentation/checks-panel-loading-announcement'
+import { getChecksPanelRefreshErrorBannerLine } from '../hosted-review/provider-actions/github-refresh-error-copy'
+import { useTranslate } from '@/i18n/use-translate'
+
+export function useChecksPanelModel(target: ChecksPanelHostTarget) {
+  const baseModel = useChecksPanelControllerState(target)
   const contextModel = Object.assign(baseModel, useChecksPanelContextState(baseModel))
   const reviewModel = Object.assign(contextModel, useChecksPanelReviewState(contextModel))
   const generationModel = Object.assign(reviewModel, useChecksPanelGeneration(reviewModel))
@@ -57,11 +68,75 @@ export default function ChecksPanel(): React.JSX.Element {
     reviewActionsModel,
     useChecksPanelBranchActions(reviewActionsModel)
   )
-  const model = Object.assign(branchActionsModel, useChecksPanelCreateReview(branchActionsModel))
+  return Object.assign(branchActionsModel, useChecksPanelCreateReview(branchActionsModel))
+}
 
-  if (!model.activeWorktree || model.isFolder || !model.activeReview) {
-    return <ChecksPanelEmptyContent model={model} />
-  }
+export type ChecksPanelModel = ReturnType<typeof useChecksPanelModel>
 
-  return <ChecksPanelActiveContent model={model} />
+export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.JSX.Element {
+  const t = useTranslate()
+  const showActive = Boolean(model.activeWorktree && !model.isFolder && model.activeReview)
+  // A classified GitHub failure says more than a manual one, so it wins; one banner either way.
+  const refreshError =
+    (model.activeReview?.provider === 'github' && model.prRefreshState?.status === 'error'
+      ? getChecksPanelRefreshErrorBannerLine(model.prRefreshState.errorType, t)
+      : null) ?? model.manualRefreshError
+  const canReadDetails = Boolean(model.repo && (model.prNumber || model.activeGitLabReview))
+  const canShowLoading =
+    showActive &&
+    model.isPanelVisible &&
+    canReadDetails &&
+    Boolean(model.stateRequestKey) &&
+    !refreshError
+  const coldChecks =
+    canShowLoading && !model.checksLoaded && !model.gitLabPipelineCheck && !model.checksError
+  const commentsError =
+    model.commentsError ??
+    (model.commentsUnavailable && !model.commentsLoading
+      ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
+      : null)
+  const coldComments = canShowLoading && !model.commentsLoaded && !commentsError
+  return (
+    <>
+      <ChecksPanelLoadingAnnouncement
+        loading={coldChecks || coldComments}
+        reviewKey={model.stateRequestKey}
+      />
+      {showActive ? (
+        <ChecksPanelActiveContent
+          model={model}
+          refreshError={refreshError}
+          coldChecks={coldChecks}
+          coldComments={coldComments}
+          commentsError={commentsError}
+        />
+      ) : (
+        <ChecksPanelEmptyContent model={model} />
+      )}
+    </>
+  )
+}
+
+export function PullRequestTab({
+  worktreeId,
+  isVisible
+}: {
+  worktreeId: string
+  isVisible: boolean
+}): React.JSX.Element {
+  const target = usePinnedChecksPanelHostTarget({ worktreeId, hostVisible: isVisible })
+  const model = useChecksPanelModel(target)
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background">
+      <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-1 flex-col">
+        <ChecksPanelBody model={model} />
+      </div>
+    </div>
+  )
+}
+
+export default function ChecksPanel(): React.JSX.Element {
+  const target = useSidebarChecksPanelHostTarget()
+  const model = useChecksPanelModel(target)
+  return <ChecksPanelBody model={model} />
 }

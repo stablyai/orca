@@ -9,7 +9,7 @@ import {
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 
 export type EditorModelOwner = { environmentId: string | null; hostId: string | null }
 
@@ -28,8 +28,12 @@ export function resolveEditorModelOwner(
     : file.runtimeEnvironmentId !== undefined
       ? file.runtimeEnvironmentId?.trim() || null
       : (route?.runtimeEnvironmentId ?? null)
+  const capturedAt = file.operationProvenance?.generation.authority?.at
+  // An endpoint-local `at` would read as this client; only a nested SSH host refines the route.
   const hostId = captured
-    ? (file.operationProvenance?.generation.authority?.at ?? captured.executionHostId)
+    ? capturedAt?.startsWith('ssh:')
+      ? capturedAt
+      : captured.executionHostId
     : file.externalSshTargetId
       ? toSshExecutionHostId(file.externalSshTargetId)
       : route &&

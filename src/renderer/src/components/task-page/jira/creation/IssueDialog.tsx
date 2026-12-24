@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   Dialog,
@@ -11,7 +12,7 @@ import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
-import { getJiraProjectPickerDisplayLabel as getJiraProjectDisplayLabel } from '@/components/jira-project-picker-filter'
+import { getJiraProjectPickerDisplayLabel as getJiraProjectDisplayLabel } from '@/components/task-page/jira/project-selection/jira-project-picker-filter'
 import { ChevronDown, Check, LoaderCircle } from 'lucide-react'
 import { TaskPageJiraIssueTitleField } from './IssueTitleField'
 import {
@@ -43,6 +44,9 @@ export function TaskPageJiraIssueDialog({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const issueTypeLabelId = useId()
+  const descriptionFieldId = useId()
+  const customFieldIdPrefix = useId()
   const {
     submitShortcutLabel,
     newJiraIssueOpen,
@@ -195,7 +199,10 @@ export function TaskPageJiraIssueDialog({
               </Popover>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-muted-foreground">
+              <label
+                id={issueTypeLabelId}
+                className="text-[11px] font-medium text-muted-foreground"
+              >
                 {t('auto.components.TaskPage.ae592fee62', 'Issue type')}
               </label>
               <Select
@@ -207,7 +214,7 @@ export function TaskPageJiraIssueDialog({
                   availableJiraIssueTypes.length === 0
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger aria-labelledby={issueTypeLabelId}>
                   <SelectValue
                     placeholder={
                       jiraIssueTypesLoading
@@ -228,10 +235,14 @@ export function TaskPageJiraIssueDialog({
           </div>
           <TaskPageJiraIssueTitleField model={model} />
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label
+              htmlFor={descriptionFieldId}
+              className="text-[11px] font-medium text-muted-foreground"
+            >
               {t('auto.components.TaskPage.f161bf9ede', 'Description (optional)')}
             </label>
             <textarea
+              id={descriptionFieldId}
               value={newJiraIssueBody}
               onChange={(e) => setNewJiraIssueBody(e.target.value)}
               placeholder={t('auto.components.TaskPage.34d97ca682', "What's going on?")}
@@ -256,9 +267,13 @@ export function TaskPageJiraIssueDialog({
             <div className="grid gap-3 sm:grid-cols-2">
               {visibleJiraCreateFields.map((field) => {
                 const fieldValue = newJiraIssueCustomFieldValues[field.key] ?? ''
+                const fieldLabelId = `${customFieldIdPrefix}-${field.key}`
                 return (
                   <div key={field.key} className="flex min-w-0 flex-col gap-1">
-                    <label className="text-[11px] font-medium text-muted-foreground">
+                    <label
+                      id={fieldLabelId}
+                      className="text-[11px] font-medium text-muted-foreground"
+                    >
                       {field.name}
                     </label>
                     {isJiraScalarUserCreateField(field) && !field.allowedValues?.length ? (
@@ -293,7 +308,7 @@ export function TaskPageJiraIssueDialog({
                         }
                         disabled={newJiraIssueSubmitting}
                       >
-                        <SelectTrigger>
+                        <SelectTrigger aria-labelledby={fieldLabelId}>
                           <SelectValue
                             placeholder={t(
                               'auto.components.TaskPage.1f0fce91e3',
@@ -317,6 +332,7 @@ export function TaskPageJiraIssueDialog({
                       </Select>
                     ) : (
                       <Input
+                        aria-labelledby={fieldLabelId}
                         value={fieldValue}
                         onChange={(event) =>
                           setNewJiraIssueCustomFieldValues((prev) => ({

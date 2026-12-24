@@ -74,8 +74,14 @@ async function probeAcpBackgroundTaskStop(
 export async function probeAcpChildStops(
   connection: AcpStructuredConnection,
   dialect: AcpDialect,
-  initialized: InitializeResponse
+  initialized: InitializeResponse,
+  flowing = false
 ): Promise<AcpChildStops> {
+  // A kept agent is probed once its output flows (the daemon may hold it paused till then), and
+  // never once it ended: a write would close the connection its output arrives on.
+  if (connection.kept && (!flowing || connection.kept.agentExited)) {
+    return { subagents: false, backgroundTasks: false }
+  }
   const [subagents, backgroundTasks] = await Promise.all([
     dialect.childSessionStop?.supported(initialized) === true ||
       probeAcpSubagentStop(connection, dialect),
@@ -84,7 +90,7 @@ export async function probeAcpChildStops(
   return { subagents, backgroundTasks }
 }
 
-/** The reply only says the request arrived; the child's own report settles it. */
+/** Acknowledging `session/close` provisionally settles a started child; a later report refines it. */
 async function closeAcpChildSession(
   session: AcpStructuredSession,
   id: string
@@ -102,9 +108,11 @@ async function closeAcpChildSession(
     answered = false
   }
   // An ending the child reported while the request was out also confirms the Stop.
-  return (answered && started) || !children.live().includes(id)
-    ? { cancelled: true }
-    : { cancelled: false, stillRunning: true }
+  if ((answered && started) || !children.live().includes(id)) {
+    session.lane.apply(children.acknowledgeStop(id))
+    return { cancelled: true, acknowledged: { taskId: id } }
+  }
+  return { cancelled: false, stillRunning: true }
 }
 
 /** A user's Stop also ends subagents that outlive the cancelled turn. */

@@ -9,15 +9,14 @@ import {
 import { readProfileIndex } from '../profile-index-store'
 import { readProfileStateDomains } from '../../persistence/profile-state/documents/profile-state-domain-reader'
 import { assertNoRetainedProfileStateExports } from '../../persistence/profile-state/recovery/profile-state-recovery-required'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Histories lack profile segments, so include inactive profiles before GC.
  * Read persisted IDs without Store migrations; unreadable profiles must prevent pruning. */
-export function getOtherProfileWorktreeIdsForHistoryGc(userDataPath = getProfileUserDataPath()): {
-  ids: Set<string>
-  unreadableProfiles: number
-} {
-  const { ids, unreadableProfiles } = readOtherProfileWorkspaceCatalog(userDataPath)
-  return { ids, unreadableProfiles }
+export function getOtherProfileWorktreeIdsForHistoryGc(
+  userDataPath = getProfileUserDataPath()
+): ProfileWorkspaceIds & { unreadableProfiles: number } {
+  return readOtherProfileWorkspaceCatalog(userDataPath)
 }
 
 type ProfileWorkspaceIds = {
@@ -119,12 +118,10 @@ function readProfileWorktreeIdsFromDatabase(
   if (worktreeMeta !== undefined) {
     if (worktreeMeta === null) {
       // Null is valid legacy state with no metadata.
-    } else if (!isRecord(worktreeMeta)) {
+    } else if (!isPlainRecord(worktreeMeta)) {
       return null
     } else {
-      for (const id of Object.keys(worktreeMeta)) {
-        ids.add(id)
-      }
+      addWorktreeMetaIds(worktreeMeta, ids)
     }
   }
   const folderWorkspaces = domains.values.get('folderWorkspaces')
@@ -135,7 +132,7 @@ function readProfileWorktreeIdsFromDatabase(
       return null
     } else {
       for (const workspace of folderWorkspaces) {
-        const id = isRecord(workspace) ? workspace.id : undefined
+        const id = isPlainRecord(workspace) ? workspace.id : undefined
         if (typeof id === 'string' && id) {
           ids.add(folderWorkspaceKey(id))
         }
@@ -155,7 +152,7 @@ function repoIdsOf(repos: unknown): Set<string> | null {
     return null
   }
   for (const repo of repos) {
-    const id = isRecord(repo) ? repo.id : undefined
+    const id = isPlainRecord(repo) ? repo.id : undefined
     if (typeof id === 'string' && id) {
       ids.add(id)
     }
@@ -171,19 +168,17 @@ function readProfileWorktreeIdsFromJson(dataFile: string): ProfileWorkspaceIds |
     // Missing and corrupt both leave this profile’s IDs unknown.
     return null
   }
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return null
   }
   const state = parsed
   const ids = new Set<string>()
-  if (state.worktreeMeta && typeof state.worktreeMeta === 'object') {
-    for (const id of Object.keys(state.worktreeMeta)) {
-      ids.add(id)
-    }
+  if (isPlainRecord(state.worktreeMeta)) {
+    addWorktreeMetaIds(state.worktreeMeta, ids)
   }
   if (Array.isArray(state.folderWorkspaces)) {
     for (const workspace of state.folderWorkspaces) {
-      const id = isRecord(workspace) ? workspace.id : undefined
+      const id = isPlainRecord(workspace) ? workspace.id : undefined
       if (typeof id === 'string' && id) {
         ids.add(folderWorkspaceKey(id))
       }
@@ -193,6 +188,13 @@ function readProfileWorktreeIdsFromJson(dataFile: string): ProfileWorkspaceIds |
   return repoIds ? { ids, repoIds } : null
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Prior ids count: a renamed worktree's panes keep session ids embedding its old path. */
+function addWorktreeMetaIds(worktreeMeta: Record<string, unknown>, ids: Set<string>): void {
+  for (const [id, meta] of Object.entries(worktreeMeta)) {
+    ids.add(id)
+    const prior = isPlainRecord(meta) ? meta.priorWorktreeIds : undefined
+    if (Array.isArray(prior)) {
+      prior.forEach((priorId) => typeof priorId === 'string' && ids.add(priorId))
+    }
+  }
 }

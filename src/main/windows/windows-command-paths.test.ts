@@ -1,53 +1,40 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { getRegExePath, resolveWindowsCommand } from './windows-command-paths'
+import { getSystem32ExePath, resolveWindowsCommand } from './windows-command-paths'
 
-function withPlatform<T>(platform: NodeJS.Platform, fn: () => T): T {
-  const original = process.platform
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  try {
-    return fn()
-  } finally {
-    Object.defineProperty(process, 'platform', { configurable: true, value: original })
-  }
-}
-
-describe('getRegExePath', () => {
-  it('falls back to a local absolute system path for unsafe roots', () => {
-    expect(getRegExePath({ SystemRoot: '' })).toBe('C:\\Windows\\System32\\reg.exe')
-    expect(getRegExePath({ SystemRoot: 'Windows' })).toBe('C:\\Windows\\System32\\reg.exe')
-    expect(getRegExePath({ SystemRoot: '\\\\server\\share' })).toBe(
-      'C:\\Windows\\System32\\reg.exe'
-    )
-  })
-
-  it('uses an absolute custom Windows root', () => {
-    expect(getRegExePath({ SystemRoot: 'D:\\Windows' })).toBe('D:\\Windows\\System32\\reg.exe')
+describe('getSystem32ExePath', () => {
+  it.each([
+    [{ SystemRoot: 'D:\\Win', windir: 'E:\\Win' }, 'D:\\Win\\System32\\cmd.exe'],
+    [{ SystemRoot: '   ', windir: 'D:\\Win' }, 'D:\\Win\\System32\\cmd.exe'],
+    [{ SystemRoot: 'Windows', windir: '' }, 'C:\\Windows\\System32\\cmd.exe'],
+    [{}, 'C:\\Windows\\System32\\cmd.exe']
+  ])('resolves %o to %s', (env, expected) => {
+    expect(getSystem32ExePath('cmd.exe', env)).toBe(expected)
   })
 })
 
 describe('resolveWindowsCommand', () => {
-  it('finds package-manager .cmd shims on PATH before spawning fixed commands', () => {
-    const tempDir = mkdtempSync(join(tmpdir(), 'orca-win-command-'))
-    try {
-      const pnpmShim = join(tempDir, 'pnpm.cmd')
-      writeFileSync(pnpmShim, '@echo off\r\n')
+  const env: NodeJS.ProcessEnv = {
+    path: '.;.\\bin;C:\\Git\\usr\\bin;"C:\\Program Files\\nodejs"',
+    SystemRoot: 'C:\\Windows'
+  }
 
-      withPlatform('win32', () => {
-        expect(resolveWindowsCommand('pnpm', { PATH: tempDir })).toBe(pnpmShim)
-      })
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true })
-    }
+  it('skips relative PATH entries and extensionless files, and reads a quoted lowercase path', () => {
+    const files = new Set([
+      '.\\npm.cmd',
+      '.\\bin\\npm.exe',
+      'C:\\Git\\usr\\bin\\npm',
+      'C:\\Program Files\\nodejs\\npm.cmd'
+    ])
+    expect(resolveWindowsCommand('npm', env, 'win32', (p) => files.has(p))).toBe(
+      'C:\\Program Files\\nodejs\\npm.cmd'
+    )
   })
 
-  it('leaves explicit command paths unchanged', () => {
-    withPlatform('win32', () => {
-      expect(resolveWindowsCommand('C:\\tools\\npm.cmd', { PATH: 'C:\\other' })).toBe(
-        'C:\\tools\\npm.cmd'
-      )
-    })
+  it('prefers a native binary over a shim and leaves an absent command bare for the caller', () => {
+    const files = new Set(['C:\\Program Files\\nodejs\\gh.cmd', 'C:\\Git\\usr\\bin\\gh.exe'])
+    expect(resolveWindowsCommand('gh', env, 'win32', (p) => files.has(p))).toBe(
+      'C:\\Git\\usr\\bin\\gh.exe'
+    )
+    expect(resolveWindowsCommand('gh', env, 'win32', () => false)).toBe('gh')
   })
 })

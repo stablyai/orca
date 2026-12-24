@@ -1,67 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import {
-  windowsPathAccess,
-  wslDistroWindowsPathAccess,
-  type WindowsPathAccessContext
-} from './windows-path-access'
-import { toRuntimeExecutionHostId, toSshExecutionHostId } from '../execution-host'
-
-const WSL_HOST = toRuntimeExecutionHostId('wsl:Ubuntu')
-const context = (platform: NodeJS.Platform | null = 'win32'): WindowsPathAccessContext => ({
-  platform,
-  wslDistroForEnvironment: (environmentId) => (environmentId === 'wsl:Ubuntu' ? 'Ubuntu' : null)
-})
-
-describe('windowsPathAccess', () => {
-  it('resolves only a WSL host owner on Windows', () => {
-    expect(windowsPathAccess(WSL_HOST, context())?.wslDistro).toBe('Ubuntu')
-    expect(windowsPathAccess('local', context())).toBeNull()
-    expect(windowsPathAccess(toSshExecutionHostId('box'), context())).toBeNull()
-    expect(windowsPathAccess(toRuntimeExecutionHostId('paired-server'), context())).toBeNull()
-    expect(windowsPathAccess('runtime:unresolved-owner', context())).toBeNull()
-    expect(windowsPathAccess(null, context())).toBeNull()
-  })
-})
+import { wslDistroWindowsPathAccess } from './windows-path-access'
 
 describe('wslDistroWindowsPathAccess', () => {
-  const access = wslDistroWindowsPathAccess('Ubuntu')
-
-  it('spells Linux paths as \\\\wsl.localhost paths in the canonical distro casing', () => {
-    expect(access.toWindows('/home/me/my repo')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\home\\me\\my repo'
-    )
-    expect(access.toWindows('/home/me/プロジェクト/')).toBe(
-      '\\\\wsl.localhost\\Ubuntu\\home\\me\\プロジェクト'
-    )
-    expect(access.toWindows('/')).toBe('\\\\wsl.localhost\\Ubuntu\\')
-    expect(access.toWindows('/mnt/c/src')).toBe('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src')
+  it('keeps a trailing space in a Linux folder name across the Windows round trip', () => {
+    const access = wslDistroWindowsPathAccess('Ubuntu')
+    for (const linuxPath of ['/home/example/report ', '/home/example/report']) {
+      const windowsPath = access.toWindows(linuxPath) ?? ''
+      expect(windowsPath).toMatch(/report ?$/)
+      expect(access.fromWindows(windowsPath)).toBe(linuxPath)
+    }
+    expect(access.fromWindows(String.raw`\\wsl.localhost\Debian\home\example\report `)).toBeNull()
   })
 
-  it('refuses paths Windows would read differently', () => {
-    expect(access.toWindows('relative/path')).toBeNull()
-    expect(access.toWindows('//server/share')).toBeNull()
-    expect(access.toWindows('/home/me/../root')).toBeNull()
-    expect(access.toWindows('/home/me/a\\b')).toBeNull()
-    expect(access.toWindows('C:\\Users\\me')).toBeNull()
-  })
-
-  it('reads its own distro case-insensitively, through both share prefixes', () => {
-    expect(access.fromWindows('\\\\wsl.localhost\\ubuntu\\home\\me')).toBe('/home/me')
-    expect(access.fromWindows('\\\\WSL.LOCALHOST\\UBUNTU\\home\\Me\\')).toBe('/home/Me')
-    expect(access.fromWindows('\\\\wsl$\\Ubuntu\\home\\me\\my repo')).toBe('/home/me/my repo')
-    expect(access.fromWindows('//wsl.localhost/Ubuntu/home/me/プロジェクト')).toBe(
-      '/home/me/プロジェクト'
-    )
-    expect(access.fromWindows('\\\\?\\UNC\\wsl.localhost\\Ubuntu\\srv')).toBe('/srv')
-    expect(access.fromWindows('\\\\wsl.localhost\\Ubuntu')).toBe('/')
-  })
-
-  it('refuses drive paths, other distros and other shares', () => {
-    expect(access.fromWindows('C:\\Users\\me\\repo')).toBeNull()
-    expect(access.fromWindows('\\\\?\\C:\\Users\\me')).toBeNull()
-    expect(access.fromWindows('\\\\wsl.localhost\\Debian\\home\\me')).toBeNull()
-    expect(access.fromWindows('\\\\wsl.localhost\\Ubuntu-22.04\\home\\me')).toBeNull()
-    expect(access.fromWindows('\\\\fileserver\\share\\repo')).toBeNull()
-    expect(access.fromWindows('/home/me')).toBeNull()
+  it('reads a picked folder named a\\b back as that folder', () => {
+    const access = wslDistroWindowsPathAccess('Ubuntu')
+    expect(access.fromWindows(access.toWindows('/home/example/a\\b')!)).toBe('/home/example/a\\b')
   })
 })

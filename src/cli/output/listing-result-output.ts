@@ -4,6 +4,7 @@ import type {
   RuntimeWorktreePsSummary,
   RuntimeWorktreeRecord
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { OmittedHostScopeSelector } from '../hosts/omitted-host-scope-selectors'
 import type { WorkspaceAnnotation } from '../workspaces/workspace-address'
 import { printResult } from './command-result-output'
 
@@ -12,13 +13,16 @@ type ListingKey =
   | keyof RuntimeWorktreeAgentRow
   | keyof RuntimeWorktreeRecord
   | keyof WorkspaceAnnotation
+  | keyof OmittedHostScopeSelector
 
-// Absence of these means an older host or an unevaluated field, and agents are told to test `address` for null.
+// Null here is an answer; absence means an older host or a field nobody evaluated.
 const MEANINGFUL_NULL_KEYS: ReadonlySet<string> = new Set<ListingKey>([
   'agentWait',
+  'botLatestRequest',
   'workspaceLineage',
   'crossStoreLineage',
-  'address'
+  'address',
+  'selector'
 ])
 
 function omitListingNulls(key: string, value: unknown): unknown {

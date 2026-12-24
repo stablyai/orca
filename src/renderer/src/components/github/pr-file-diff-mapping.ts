@@ -1,9 +1,10 @@
+import { isPRFileViewed } from './pr-file-content-size'
 import {
   MAX_RENDERED_DIFF_COMBINED_CHARACTERS,
   MAX_RENDERED_DIFF_LINES_PER_SIDE,
   getLargeDiffRenderLimit,
   type LargeDiffRenderLimit
-} from '../../../../shared/large-diff-render-limit'
+} from '../../../../shared/source-control/diff/large-diff-render-limit'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type {
   GitBranchChangeEntry,
@@ -40,6 +41,21 @@ export function mapPRFileStatus(status: GitHubPRFile['status']): GitBranchChange
 
 export function getPRFileSectionKey(path: string): string {
   return `combined-commit:${path}`
+}
+
+export function indexPRFiles(files: readonly GitHubPRFile[]): {
+  fileByPath: Map<string, GitHubPRFile>
+  viewedSectionKeys: Set<string>
+} {
+  const fileByPath = new Map<string, GitHubPRFile>()
+  const viewedSectionKeys = new Set<string>()
+  for (const file of files) {
+    fileByPath.set(file.path, file)
+    if (isPRFileViewed(file)) {
+      viewedSectionKeys.add(getPRFileSectionKey(file.path))
+    }
+  }
+  return { fileByPath, viewedSectionKeys }
 }
 
 export function gitHubPRFileToBranchEntry(file: GitHubPRFile): GitBranchChangeEntry {

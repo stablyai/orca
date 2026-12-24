@@ -3,7 +3,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { suspendEphemeralVmRuntime } from './runtime-service'
 import { disconnectRuntimeOwnedSshTarget } from './runtime-ssh'
-import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm-recipe-context'
+import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
 import {
   EphemeralVmFailureError,
   pickEphemeralVmFailureCode
@@ -14,11 +14,21 @@ export async function suspendEphemeralVmWorkspace(
   workspaceId: string
 ): Promise<void> {
   const userDataPath = app.getPath('userData')
-  const runtime = findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const runtime = readRuntime()
   if (!runtime) {
     return
   }
-  const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const latest = readRuntime()
+  if (
+    !latest ||
+    latest.id !== runtime.id ||
+    latest.status === 'cleaned' ||
+    latest.cleanupStatus === 'succeeded'
+  ) {
+    return
+  }
   const result = await suspendEphemeralVmRuntime({
     userDataPath,
     repoPath: recipeContext.repoPath,

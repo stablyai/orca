@@ -10,7 +10,17 @@ import { createUnservedSshRowTransport } from './unserved-ssh-pane-connect'
 import { createLegacyRelayBridgeTransport } from '../../pty-transport/legacy-relay/legacy-relay-bridge-transport'
 import { legacyRelayBridgePtyIdForPane } from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import { installPanePredictiveEcho } from '../predictive-echo/pane-predictive-echo-controller'
+import type { PtyTransport, IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
+import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+
+export type PaneTransportBootstrap = {
+  legacyRelayBridgePtyId: string | null
+  terminalTheme: ConnectPanePtySession['pane']['terminal']['options']['theme']
+  terminalColorQueryReplies: IpcPtyTransportOptions['terminalColorQueryReplies']
+  agentLaunchPreferences: AgentLaunchPreferences | undefined
+  transportOptions: IpcPtyTransportOptions
+}
 
 /** COMPAT(legacy-relay-bridge, revisit 2027-01-15): a pane an older Orca's relay still runs. */
 function withLegacyRelayBridge(session: ConnectPanePtySession, inner: PtyTransport): PtyTransport {
@@ -61,4 +71,5 @@ export function installPaneTransport(session: ConnectPanePtySession): void {
               )
             )
           : createIpcPtyTransport(session.transportOptions)
+  installPanePredictiveEcho(session)
 }

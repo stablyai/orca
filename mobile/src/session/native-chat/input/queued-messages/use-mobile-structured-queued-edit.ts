@@ -1,4 +1,5 @@
-import type { QueuedEditLeaseLoss } from '../../../../../../src/shared/queued-message-edit-lease'
+import type { QueuedEditLeaseLoss } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-lease'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { createMobileQueuedEdit } from './mobile-queued-message-edit-open'
 import {
   useCallback,
@@ -11,13 +12,13 @@ import {
 } from 'react'
 import type { AgentSessionQueuedMessageUpdateResult } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { agentSessionSendBodyFingerprint } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { queuedMessageWithEdit } from '../../../../../../src/shared/queued-message-edit'
+import { queuedMessageWithEdit } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   mobileQueuedEditValueKey,
   snapshotMobileQueuedEditInputs
 } from './mobile-queued-message-edit-value'
 import { settleMobileQueuedEdit } from './mobile-queued-message-edit-outcome'
-import { queuedEditPublicationKey } from '../../../../../../src/shared/queued-message-edit-publication'
+import { queuedEditPublicationKey } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-publication'
 import { startMobileQueuedEditLease } from './mobile-queued-message-edit-lease'
 import {
   useMobileNativeChatDraftInputs,
@@ -118,7 +119,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
         close(edit, true)
         return false
       } else if (outcome === 'refused' && result?.status === 'accepted') {
-        onSendError("This message can't be edited.")
+        onSendError(translate('chat.queuedMessages.cannotEdit', "This message can't be edited."))
       }
       if (active.current === edit) {
         render(edit)

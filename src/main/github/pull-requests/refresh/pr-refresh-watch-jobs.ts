@@ -10,7 +10,7 @@ import {
   reviewRefreshIntervalMs,
   scaleReviewRefreshInterval,
   type PRAutoRefreshCadence
-} from '../../../../shared/review-refresh-policy'
+} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'
 import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 
@@ -94,12 +94,6 @@ export function prWatchPlanDueAt(plan: Exclude<PRWatchPlan, { kind: 'failure' }>
   }
   const interval = reviewRefreshIntervalMs(plan.pr, prWatchCadence())
   return interval === null ? null : plan.at + interval
-}
-
-/** A watch's next read: the background cadence, or none once the PR has settled. */
-export function prWatchNextDueAt(outcome: PRRefreshOutcome): number | null {
-  const plan = prWatchReadPlan(outcome)
-  return plan && prWatchPlanDueAt(plan)
 }
 
 /** A new watch keeps the earliest due time; a read from elsewhere only defers a queued one. The

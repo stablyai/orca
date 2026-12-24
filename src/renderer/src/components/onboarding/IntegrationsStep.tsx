@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { ExternalLink, Github, Terminal } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { LinearApiKeyDialog } from '@/components/linear-api-key-dialog'
-import { useAppStore } from '@/store/index'
-import { IntegrationStatusPill } from '@/components/integration-status-pill'
+import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
+import type { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { IntegrationStatusPill } from '@/components/integrations/presentation/integration-status-pill'
 import { cn } from '@/lib/class-names'
 import { OnboardingInlineCommandTerminal } from './OnboardingInlineCommandTerminal'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
 
 type GitHubSetupState = 'checking' | 'connected' | 'not-installed' | 'not-authenticated'
 
@@ -27,9 +29,9 @@ function getGitHubSetupState(
 export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const { compact = false } = props
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
 
   const state: GitHubSetupState = preflightStatusLoading
     ? 'checking'
@@ -132,8 +134,8 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
 export function LinearRow(props: { compact?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const { compact = false } = props
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
+  const linearStatus = useAppStoreKey('linearStatus')
+  const checkLinearConnection = appStoreActions.checkLinearConnection
 
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -236,7 +238,7 @@ const CAPABILITIES = [
 
 export function IntegrationsStep(): React.JSX.Element {
   const t = useTranslate()
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
 
   useEffect(() => {
     void refreshPreflightStatus()

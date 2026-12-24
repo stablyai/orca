@@ -2,7 +2,7 @@ import type { AppState } from '@/store/types'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
@@ -52,6 +52,8 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],
       repoMap: args.repoMap,
+      // Only the occurrence plan is read, so no row needs every host's registration.
+      repos: [...args.repoMap.values()],
       prGroupOf: createSidebarPRGroupReader(args.repoMap, args.prCache),
       workspaceStatuses: args.workspaceStatuses,
       projectOrderBy: 'manual',

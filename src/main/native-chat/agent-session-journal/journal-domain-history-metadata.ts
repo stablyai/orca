@@ -1,6 +1,6 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { isAgentSessionContextClear } from '../../../shared/agent-session/agent-session-context-clear'
+import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   namedSubagents,
@@ -22,6 +22,7 @@ export type JournalDomainHistoryMetadata = {
   /** Client-form bytes when they differ from the stored payload; null reads the stored length. */
   wireBytes: number | null
   wireJson: string | null
+  wireBlob: Buffer | null
   detailJson: string | null
 }
 
@@ -29,7 +30,8 @@ export type JournalDomainHistoryMetadata = {
 export function journalDomainHistoryMetadata(
   item: AgentJournalRenderItem,
   payloadJson?: string,
-  displayed = item
+  displayed = item,
+  payloadSource?: 'serializedItem'
 ): JournalDomainHistoryMetadata {
   const root = isRootAgentJournalItem(item)
   const block = item.body.kind === 'message' ? subagentItemBlock(item.body) : null
@@ -41,7 +43,7 @@ export function journalDomainHistoryMetadata(
     turnMarker: Number(
       readAgentJournalTurn(item.body) !== null || isAgentSessionContextClear(item.body)
     ),
-    ...journalDomainItemWire(item, payloadJson, displayed)
+    ...journalDomainItemWire(item, payloadJson, displayed, payloadSource)
   }
 }
 

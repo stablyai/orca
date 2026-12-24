@@ -1,10 +1,13 @@
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
+import { endClaudeStreams } from './claude-open-stream-endings'
 import { claudeResultEndedStepEarly, claudeResultOutcome } from '../turns/claude-result-outcome'
 import { writeClaudeStopReadings } from '../../claude-stop-readings'
 import { journalClaudeGoal } from '../../claude-goal-journaling'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
 import { claudeCommandEnd } from '../turns/claude-command-turn'
+import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import {
@@ -81,7 +84,7 @@ export function journalClaudeResult(
   // A Stop changes only an unaborted error's reading; the writer decides it at its position.
   const stopCheck =
     turnId !== null && claudeResultOutcome(message) !== claudeResultOutcome(message, true)
-      ? { turnId, endedAt: observedAt }
+      ? { turnId, endedAt: observedAt, failure: true as const }
       : null
   // Retry owed prompt cancellations before a command result can return.
   if (settlesTurn) {
@@ -92,20 +95,38 @@ export function journalClaudeResult(
   if (command && !commandResult) {
     return
   }
+  // Orca interrupted the retries of a rejected credential, so the cut-short result is that failure.
+  const authRetry =
+    settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId, message) : null
   if (
     settlesTurn &&
     !command &&
-    message.is_error !== true &&
+    !authRetry &&
     claudeResultEndedStepEarly(message) &&
     steerAwaitingEcho()
   ) {
     // The steer continues this open turn, so only the cut-off step's streamed output ends here.
+    assistantFailures.clearRootAuthFailure(turnId)
     corrections.abandon()
-    streamedText.finishRoot({ completedAt: observedAt })
-    streamedBlocks.clearScope(String(message.session_id), null)
-    streamedThinking.finishRoot(String(message.session_id), observedAt)
+    endClaudeStreams(
+      streamedThinking,
+      streamedText,
+      streamedBlocks,
+      String(message.session_id),
+      observedAt
+    )
     turn.holdForSteer(claudeTurnEndForResult(message, observedAt))
     return
+  }
+  if (settlesTurn && !command) {
+    const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, turnId)
+    if (reclassifiedAuth) {
+      sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {
+        turnScope: endedTurnScope,
+        lifecycle: true
+      })
+    }
+    writeClaudeAutoCompactionFailure(sink, turn, message)
   }
   const failure = claudeResultFailure(message)
   // A command's quota cause needs its own failed verdict, not only a failed envelope.
@@ -113,17 +134,35 @@ export function journalClaudeResult(
     command &&
     commandResult?.end.outcome === 'failure' &&
     (command.failed !== null || failure !== null)
-      ? { ...command.failed, rejections: command.rejections }
+      ? { ...command.failed }
       : undefined
   const usageLimit = settlesTurn
-    ? usageLimits.result(message, !command && failure !== null, usageEvidence, compactionFailure)
+    ? usageLimits.result(
+        message,
+        observedAt,
+        !command && failure !== null,
+        usageEvidence,
+        compactionFailure,
+        turn.usageLimitAttempt
+      )
     : null
-  // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
-  // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.
-  const notice = compactionFailure && message.api_error_status !== 403 ? command?.notice : null
-  const terminalFailure = notice || usageLimit
+  // A sign-in or model notice from the hidden reply outranks quota, as on an ordinary send.
+  // Non-401 denials, external-auth errors, and upstream api_errors leave the failure to the result.
+  const notice = compactionFailure
+    ? assistantFailures.commandNotice(command?.notice ?? null, message)
+    : null
+  // A retry that got through before the interrupt landed is no failure.
+  const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
+  const terminalFailure =
+    notice || usageLimit || (authFailure && !authFailure.shown ? authFailure.row : null)
   if (command && commandResult?.row && !terminalFailure) {
-    sink.appendItem(command.resultIdentity, commandResult.row, { turnScope: endedTurnScope })
+    const identity =
+      commandResult.end.outcome === 'success' && command.compacted
+        ? command.compacted
+        : command.resultIdentity
+    sink.appendItem(identity, commandResult.row, {
+      turnScope: endedTurnScope
+    })
   } else if (command && commandResult?.row && stopCheck) {
     // Stopped, the command's own result row stands in for the failure.
     const { resultIdentity: identity } = command
@@ -144,12 +183,14 @@ export function journalClaudeResult(
     writeClaudeTerminalFailure(sink, endedTurnIdentity, terminalFailure, stopCheck)
   }
   if (settlesTurn) {
-    turn.suppressReopenOnFailure(message.is_error === true)
+    turn.suppressReopenOnFailure(message.is_error === true || authFailure !== null)
     corrections.abandon()
     streamedText.finish({ completedAt: observedAt })
+    const end = claudeTurnEndForResult(message, observedAt)
     context.settle(
       message,
-      commandResult?.end ?? claudeTurnEndForResult(message, observedAt),
+      commandResult?.end ??
+        (authFailure ? { ...end, state: 'completed', outcome: 'failure' } : end),
       stopCheck && !commandResult
         ? { check: stopCheck, end: claudeTurnEndForResult(message, observedAt, true) }
         : undefined
@@ -191,7 +232,7 @@ export function journalClaudeResult(
     providerFallback.append(
       kind,
       message,
-      usageLimit ?? failure?.text,
+      usageLimit ?? failure?.display,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn
@@ -207,4 +248,21 @@ export function journalClaudeResult(
         : undefined
     )
   }
+}
+
+export function settleClaudeIdle(
+  { turn, sink }: Pick<ClaudeResultJournalContext, 'turn' | 'sink'>,
+  at: number
+): void {
+  const { admitted, refusal } = turn.usageLimitEvidence ?? {}
+  const identity = turn.identity
+  if (
+    !turn.command &&
+    identity &&
+    refusal &&
+    !structuralValuesEqualIgnoringUndefined(admitted, refusal.failure.usageLimit ?? {})
+  ) {
+    writeClaudeTerminalFailure(sink, identity, refusal)
+  }
+  turn.settle({ state: 'completed', completedAt: at })
 }

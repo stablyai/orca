@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ArrowDown, ArrowUp, Braces, LoaderCircle, UndoDot } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,12 +7,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { detectLanguage } from '../../../../shared/editor-language/editor-language-detect'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { wslNotRunningRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   createCommentCodeContextExpansionState,
   resolveCommentCodeContextExpansionState,
   updateCommentCodeContextExpansionState,
   type CommentCodeContextLineUpdate
-} from '@/components/comment-code-context-state'
+} from '@/components/github/comment-code-context-state'
 import { getPrCommentCodeContext } from '@/components/github/pr-comment-code-context'
 import { getPRFileContentsRenderLimit } from '@/components/github/pr-file-diff-mapping'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -39,6 +41,7 @@ export type LoadPRFileContents = (args: {
   file: GitHubPRFile
   headSha: string
   baseSha: string
+  wakeWslDistro?: boolean
 }) => Promise<GitHubPRFileContents>
 
 export function CommentCodeContext({
@@ -67,6 +70,10 @@ export function CommentCodeContext({
   const t = useTranslate()
   const [contents, setContents] = useState<GitHubPRFileContents | null>(null)
   const [error, setError] = useState(false)
+  // A stopped WSL distro's refusal; its Retry is a user act that may start the distro (E9).
+  const [wslRefusal, setWslRefusal] = useState<string | null>(null)
+  const [retryNonce, setRetryNonce] = useState(0)
+  const wakeOnNextLoad = useRef(false)
   const [contextExpansionState, setContextExpansionState] = useState(() =>
     createCommentCodeContextExpansionState(comment.id)
   )
@@ -80,6 +87,9 @@ export function CommentCodeContext({
   useEffect(() => {
     setContents(null)
     setError(false)
+    setWslRefusal(null)
+    const wakeWslDistro = wakeOnNextLoad.current
+    wakeOnNextLoad.current = false
     if (!repoPath || !file || !headSha || !baseSha || !line || file.isBinary) {
       return
     }
@@ -92,16 +102,22 @@ export function CommentCodeContext({
       prRepo,
       file,
       headSha,
-      baseSha
+      baseSha,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     })
       .then((result) => {
         if (!cancelled) {
           setContents(result)
         }
       })
-      .catch(() => {
+      .catch((loadError: unknown) => {
         if (!cancelled) {
           setError(true)
+          setWslRefusal(
+            wslNotRunningRefusalDistro(loadError) === null
+              ? null
+              : (readIpcErrorDetail(loadError) ?? null)
+          )
         }
       })
     return () => {
@@ -117,6 +133,7 @@ export function CommentCodeContext({
     prRepo,
     repoId,
     repoPath,
+    retryNonce,
     sourceContext
   ])
 
@@ -151,6 +168,24 @@ export function CommentCodeContext({
     [comment.id]
   )
 
+  if (wslRefusal) {
+    return (
+      <div className="mb-3 flex items-center gap-2 rounded-md border border-border/40 bg-muted/20 px-3 py-2 text-[12px] text-muted-foreground">
+        <span className="min-w-0 flex-1">{wslRefusal}</span>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => {
+            wakeOnNextLoad.current = true
+            setRetryNonce((value) => value + 1)
+          }}
+        >
+          {t('common.retry', 'Retry')}
+        </Button>
+      </div>
+    )
+  }
+
   if (!comment.path || !line || !file || file.isBinary || error) {
     return null
   }
@@ -168,7 +203,9 @@ export function CommentCodeContext({
     return null
   }
 
-  const source = contents.modified || contents.original
+  // Why: LEFT threads count lines of the removed (original) text.
+  const source =
+    comment.side === 'LEFT' ? contents.original : contents.modified || contents.original
   const codeContext = getPrCommentCodeContext({
     source,
     line,

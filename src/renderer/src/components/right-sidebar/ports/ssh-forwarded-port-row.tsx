@@ -9,12 +9,16 @@ import {
 } from '@/lib/workspace-ports/workspace-port-urls'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyPortText } from './copy-port-text'
+import { removePortForward, type PortForwardOwner } from './port-forward-owner'
 
 export function SshForwardedPortRow({
+  owner,
   entry,
   onEdit,
   onOpenInBrowser
 }: {
+  owner: PortForwardOwner
   entry: PortForwardEntry
   onEdit: () => void
   onOpenInBrowser: (event?: React.MouseEvent<HTMLButtonElement>) => void
@@ -27,15 +31,15 @@ export function SshForwardedPortRow({
   const handleRemove = useCallback(async () => {
     setRemoving(true)
     try {
-      await window.api.ssh.removePortForward({ id: entry.id })
+      await removePortForward(owner, entry.id)
     } catch {}
     if (mountedRef.current) {
       setRemoving(false)
     }
-  }, [entry.id, mountedRef])
+  }, [entry.id, mountedRef, owner])
 
   const handleCopy = useCallback(() => {
-    void window.api.ui.writeClipboardText(forwardedAddress)
+    void copyPortText(forwardedAddress)
   }, [forwardedAddress])
 
   const handleOpenBrowser = useCallback(

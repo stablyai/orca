@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import type {
   CreateStackedHostedReviewInput,
@@ -127,7 +127,7 @@ export async function prepareGitHubStackedPullRequest(
   }
   const base = normalizeHostedReviewBaseRef(input.base).trim()
   const head = input.head ? normalizeHostedReviewHeadRef(input.head).trim() : ''
-  if (!base || !head || base.toLowerCase() === head.toLowerCase()) {
+  if (!base || !head || base === head) {
     return stackedReviewFailure('stack_same_parent')
   }
 

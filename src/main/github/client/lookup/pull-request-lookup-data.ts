@@ -24,6 +24,7 @@ import {
 import { ownerRepoFromPullRequestUrl, sameOwnerRepo } from '../github-exec-scope'
 import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
 export type PullRequestLookupData = {
+  id?: string
   number: number
   title: string
   state: string
@@ -38,6 +39,7 @@ export type PullRequestLookupData = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  viewerCanMerge?: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   baseRefName?: string
@@ -59,6 +61,7 @@ export type PullRequestLookupPolicy = {
 }
 
 export type RestPullRequest = {
+  node_id?: string
   number: number
   title: string
   state: string
@@ -103,6 +106,8 @@ export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
   checkPageLimit?: number
   /** A CI-line watch's own PR repository: lookups read only it, never another remote by number. */
   exactRepository?: GitHubOwnerRepo
+  /** Saved URL of the linked PR; its repository is read even when no git remote names it. */
+  linkedPRUrl?: string
 }
 
 export function mapRestPRMergeable(pr: RestPullRequest): PRMergeableState {
@@ -139,6 +144,7 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
         }
       : undefined
   return {
+    ...(typeof pr.node_id === 'string' && pr.node_id ? { id: pr.node_id } : {}),
     number: pr.number,
     title: pr.title,
     state: pr.merged_at ? 'MERGED' : pr.state,

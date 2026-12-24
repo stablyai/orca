@@ -1,6 +1,6 @@
 import { OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-terminal-hydration'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { getLoadedHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-query-reply-policy'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
@@ -33,7 +33,10 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
 
   /** Headless and phone replies share the per-agent reply policy desktop applies in its renderer. */
   shouldForwardTerminalQueryReply(ptyId: string, reply: string): boolean {
-    return shouldForwardHeadlessTerminalQueryReply(this.ptysById.get(ptyId)?.launchAgent, reply)
+    return shouldForwardHeadlessTerminalQueryReply(
+      this.ptysById.get(ptyId)?.launchAgent ?? this.getPaneAgentForTuiIdle(ptyId),
+      reply
+    )
   }
 
   /** Create runtime emulators with query forwarding and ConPTY DA1 override for seed, hydration and live bytes; daemon emulators use another factory. */
@@ -43,10 +46,14 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
   ): RuntimeHeadlessTerminal {
     let state: RuntimeHeadlessTerminal | null = null
     const pathFlavor = this.pathFlavorForPty(this.ptysById.get(ptyId))
+    // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
+    const providerOwnsScrollback =
+      this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
+    const HeadlessEmulator = getLoadedHeadlessEmulator()
     const emulator = new HeadlessEmulator({
       cols: dims.cols,
       rows: dims.rows,
-      scrollback: this.headlessTerminalScrollbackRows,
+      scrollback: providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows,
       pathFlavor,
       remotePosixFileUriAuthority:
         !!this.ptysById.get(ptyId)?.connectionId && pathFlavor !== 'win32',
@@ -79,6 +86,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
       emulator,
       outputSequence: 0,
       writeChain: Promise.resolve(),
+      providerOwnsScrollback,
       ownership: new PtyShellOwnershipMirror(async () => {
         const controller = this.ptyController
         const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
@@ -100,7 +108,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     return state
   }
 
-  /** Idempotently retrofit ConPTY DA1 when spawn metadata arrives after live bytes created the emulator (terminal-query-authority.md). */
+  /** Idempotently retrofit ConPTY DA1 when spawn metadata arrives after live bytes created the emulator. */
   protected ensureNativeWindowsConptyDa1Override(ptyId: string): void {
     if (isNativeWindowsConptyPty(ptyId)) {
       this.headlessTerminals.get(ptyId)?.emulator.installConptyPrimaryDeviceAttributesOverride()

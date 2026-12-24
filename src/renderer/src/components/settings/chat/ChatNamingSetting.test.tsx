@@ -1,163 +1,238 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../../shared/constants'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { ChatNamingSetting } from './ChatNamingSetting'
-import { startTransition, StrictMode, Suspense } from 'react'
 
-import { useAppStore } from '@/store/index'
-import '../__fixtures__/settings-persistence-test-fixture'
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
+import { ChatNamingSetting } from './ChatNamingSetting'
+
+const { mockState, rpcCallMock } = vi.hoisted(() => {
+  const mockState = {
+    settingsSearchQuery: '',
+    runtimeEnvironments: [
+      { id: 'ssh-berlin', name: 'Berlin SSH' },
+      { id: 'wsl-ubuntu', name: 'Ubuntu', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } }
+    ]
+  }
+  return { mockState, rpcCallMock: vi.fn() }
+})
+
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => mockState)
+}))
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
+  useRuntimeHostStatusSelector: () => true
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (...args: unknown[]) => rpcCallMock(...args)
+}))
+vi.mock('../source-control/SourceControlActionRecipeRow', () => ({
+  SourceControlActionRecipeRow: (props: {
+    selectedAgent: string | null
+    remoteEnvironmentId?: string
+    onAgentChange: (actionId: string, value: string) => void
+  }) => (
+    <div
+      data-testid="chat-name-recipe"
+      data-selected-agent={props.selectedAgent ?? ''}
+      data-remote-env={props.remoteEnvironmentId ?? ''}
+    >
+      <button type="button" onClick={() => props.onAgentChange('conversationName', 'codex')}>
+        Pick Codex
+      </button>
+    </div>
+  )
+}))
 
 afterEach(() => {
   cleanup()
-  vi.restoreAllMocks()
-})
-beforeEach(() => {
-  useAppStore.setState({ settingsSearchQuery: '' })
-  vi.clearAllMocks()
+  rpcCallMock.mockReset()
 })
 
-function renderSetting(overrides: Partial<GlobalSettings> = {}, expand = true) {
-  const settings = { ...getDefaultSettings('/tmp'), ...overrides }
-  useAppStore.setState({ settings })
-  const updateSettings = vi.fn()
-  const onDirtyChange = vi.fn()
-  const writeSourceControlAiSettings = vi.fn(async (patch: SourceControlAiSettingsPatch) => {
-    const current = normalizeSourceControlAiSettings(
-      settings.sourceControlAi,
-      settings.commitMessageAi
-    )
-    const resolved = typeof patch === 'function' ? patch(current) : patch
-    settings.sourceControlAi = { ...current, ...resolved }
-  })
-  const element = () => (
-    <ChatNamingSetting
-      settings={settings}
-      updateSettings={updateSettings}
-      writeSourceControlAiSettings={writeSourceControlAiSettings}
-      onDirtyChange={onDirtyChange}
-    />
-  )
-  const view = render(element())
-  if (expand && screen.queryByRole('button', { name: 'Advanced' })) {
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-  }
-  return { ...view, element, settings, updateSettings, writeSourceControlAiSettings, onDirtyChange }
-}
+const baseSettings = () => getDefaultSettings('/tmp/fixture-home')
 
-function changeTemplate(value: string): void {
-  const input = screen.getByText('Command template').nextElementSibling
-  if (!(input instanceof HTMLTextAreaElement)) {
-    throw new Error('Command template textarea is missing')
-  }
-  fireEvent.change(input, { target: { value } })
-}
-
-describe('Chat names setting', () => {
-  it('preserves edits made while a recipe save is pending', async () => {
-    const { settings, element, rerender, writeSourceControlAiSettings, onDirtyChange } =
-      renderSetting()
-    let finishWrite: (() => void) | undefined
-    const pendingWrite = new Promise<void>((resolve) => {
-      finishWrite = resolve
-    })
-    writeSourceControlAiSettings.mockImplementationOnce(async (patch) => {
-      await pendingWrite
-      const current = normalizeSourceControlAiSettings(
-        settings.sourceControlAi,
-        settings.commitMessageAi
-      )
-      const resolved = typeof patch === 'function' ? patch(current) : patch
-      settings.sourceControlAi = { ...current, ...resolved }
-    })
-    changeTemplate('First save')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    changeTemplate('Later edits')
-    finishWrite?.()
-    await waitFor(() =>
-      expect(settings.sourceControlAi?.actions?.conversationName?.commandInputTemplate).toBe(
-        'First save'
-      )
-    )
-    rerender(element())
-    expect(screen.getByDisplayValue('Later edits')).toBeTruthy()
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
-    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false)
-  })
-
-  it('does not clear a new draft guard when an unmounted recipe finishes saving', async () => {
-    const { unmount, element, writeSourceControlAiSettings, onDirtyChange } = renderSetting()
-    let finishWrite = (): void => {}
-    writeSourceControlAiSettings.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finishWrite = resolve
-        })
-    )
-    changeTemplate('Saved after leaving')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    unmount()
-    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
-    render(<StrictMode>{element()}</StrictMode>)
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-    changeTemplate('New draft')
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
-    onDirtyChange.mockClear()
-    await act(async () => finishWrite())
-    expect(onDirtyChange).not.toHaveBeenCalled()
-    expect(screen.getByDisplayValue('New draft')).toBeTruthy()
-  })
-
-  it('keeps a pending save owned by its committed callback during an unfinished render', async () => {
-    const settings = getDefaultSettings('/tmp')
-    const committedDirty = vi.fn()
-    const speculativeDirty = vi.fn()
-    const suspendAttempt = vi.fn()
-    const suspended = new Promise<void>(() => {})
-    let finishWrite = (): void => {}
-    const writeSourceControlAiSettings = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishWrite = resolve
-        })
-    )
-    function RenderGate({ blocked }: { blocked: boolean }) {
-      if (blocked) {
-        suspendAttempt()
-        throw suspended
+describe('ChatNamingSetting host scope', () => {
+  it('reads and updates nativeChatAutoName, antigravityChatNaming, and chatNaming on a selected remote host without mutating local settings', async () => {
+    let remoteSettings = {
+      nativeChatAutoName: true,
+      antigravityChatNaming: false,
+      hostSettingWrites: ['nativeChatAutoName', 'antigravityChatNaming'],
+      chatNaming: {
+        recipe: { commandInputTemplate: '{basePrompt}' },
+        customAgentCommand: ''
       }
-      return null
     }
-    const element = (blocked: boolean) => (
-      <Suspense fallback={<span>Settings loading</span>}>
-        <ChatNamingSetting
-          settings={settings}
-          updateSettings={vi.fn()}
-          writeSourceControlAiSettings={writeSourceControlAiSettings}
-          onDirtyChange={blocked ? speculativeDirty : committedDirty}
-        />
-        <RenderGate blocked={blocked} />
-      </Suspense>
+    rpcCallMock.mockImplementation(
+      (_target: unknown, method: string, params?: Record<string, unknown>) => {
+        if (method === 'settings.get') {
+          return Promise.resolve({ settings: remoteSettings })
+        }
+        if (method === 'settings.update') {
+          remoteSettings = {
+            ...remoteSettings,
+            ...params,
+            ...(params?.chatNaming && typeof params.chatNaming === 'object'
+              ? {
+                  chatNaming: {
+                    ...remoteSettings.chatNaming,
+                    ...params.chatNaming
+                  }
+                }
+              : {})
+          }
+          return Promise.resolve({ settings: remoteSettings })
+        }
+        throw new Error(`Unexpected RPC method: ${method}`)
+      }
     )
-    const { rerender, unmount } = render(element(false))
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-    changeTemplate('Committed save')
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await act(async () => {
-      startTransition(() => rerender(element(true)))
+    const updateLocalSettings = vi.fn()
+    const writeLocalSourceControlAi = vi.fn(async () => {})
+
+    render(
+      <ChatNamingSetting
+        settings={{ ...baseSettings(), nativeChatAutoName: false, antigravityChatNaming: true }}
+        updateSettings={updateLocalSettings}
+        writeSourceControlAiSettings={writeLocalSourceControlAi}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'ssh-berlin' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    const autoToggle = await waitFor(() => {
+      const el = screen.getByRole('switch', { name: 'Name chats automatically' })
+      expect(el.hasAttribute('disabled')).toBe(false)
+      return el
     })
-    expect(suspendAttempt).toHaveBeenCalled()
-    expect(screen.queryByText('Settings loading')).toBeNull()
-    committedDirty.mockClear()
-    await act(async () => finishWrite())
-    expect(committedDirty).toHaveBeenLastCalledWith(false)
-    expect(speculativeDirty).not.toHaveBeenCalled()
-    unmount()
-    expect(committedDirty).toHaveBeenLastCalledWith(false)
-    expect(speculativeDirty).not.toHaveBeenCalled()
+    expect(autoToggle.getAttribute('aria-checked')).toBe('true')
+
+    const agyToggle = await waitFor(() => {
+      const el = screen.getByRole('switch', { name: 'Generate chat titles with Antigravity' })
+      expect(el.hasAttribute('disabled')).toBe(false)
+      return el
+    })
+    expect(agyToggle.getAttribute('aria-checked')).toBe('false')
+
+    fireEvent.click(agyToggle)
+    await waitFor(() => {
+      expect(rpcCallMock).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'ssh-berlin' },
+        'settings.update',
+        { antigravityChatNaming: true },
+        expect.objectContaining({ timeoutMs: 15_000 })
+      )
+    })
+
+    // Disclosure follows the remote host's nativeChatAutoName (true), even though local is false.
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    const recipeRow = await waitFor(() => screen.getByTestId('chat-name-recipe'))
+    expect(recipeRow.getAttribute('data-remote-env')).toBe('ssh-berlin')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick Codex' }))
+    await waitFor(() => {
+      expect(rpcCallMock).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'ssh-berlin' },
+        'settings.update',
+        {
+          chatNaming: {
+            recipe: { agentId: 'codex' }
+          }
+        },
+        expect.objectContaining({ timeoutMs: 15_000 })
+      )
+    })
+    expect(updateLocalSettings).not.toHaveBeenCalled()
+    expect(writeLocalSourceControlAi).not.toHaveBeenCalled()
+
+    fireEvent.click(autoToggle)
+    await waitFor(() => {
+      expect(rpcCallMock).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'ssh-berlin' },
+        'settings.update',
+        { nativeChatAutoName: false },
+        expect.objectContaining({ timeoutMs: 15_000 })
+      )
+    })
+    expect(autoToggle.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('disables switches and shows unsupported notes when an older remote host omits naming settings', async () => {
+    rpcCallMock.mockResolvedValue({ settings: { nativeChatAutoName: true } })
+
+    render(
+      <ChatNamingSetting
+        settings={baseSettings()}
+        updateSettings={vi.fn()}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'ssh-berlin' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    const agyToggle = await waitFor(() => {
+      const el = screen.getByRole('switch', { name: 'Generate chat titles with Antigravity' })
+      expect(el.hasAttribute('disabled')).toBe(true)
+      return el
+    })
+    expect(agyToggle.getAttribute('aria-checked')).toBe('false')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    await waitFor(() => {
+      expect(
+        screen.getAllByText('Update Orca on Berlin SSH to change this setting there.').length
+      ).toBeGreaterThanOrEqual(2)
+    })
+    expect(screen.queryByTestId('chat-name-recipe')).toBeNull()
+  })
+
+  it('shows a WSL host following this computer, read-only and without asking the host', () => {
+    render(
+      <ChatNamingSetting
+        settings={{ ...baseSettings(), nativeChatAutoName: true, antigravityChatNaming: true }}
+        updateSettings={vi.fn()}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'wsl-ubuntu' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    const toggle = screen.getByRole('switch', { name: 'Name chats automatically' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(toggle.hasAttribute('disabled')).toBe(true)
+    const agyToggle = screen.getByRole('switch', { name: 'Generate chat titles with Antigravity' })
+    expect(agyToggle.getAttribute('aria-checked')).toBe('true')
+    expect(agyToggle.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    expect(screen.queryByTestId('chat-name-recipe')).toBeNull()
+    expect(rpcCallMock).not.toHaveBeenCalled()
+  })
+
+  it('updates local settings and shows local naming recipe controls when scoped to this machine', () => {
+    const updateLocalSettings = vi.fn()
+
+    render(
+      <ChatNamingSetting
+        settings={{ ...baseSettings(), nativeChatAutoName: true }}
+        updateSettings={updateLocalSettings}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+        forceVisible
+      />
+    )
+
+    expect(screen.getByText('Generate chat titles with Antigravity')).toBeDefined()
+    fireEvent.click(screen.getByRole('switch', { name: 'Name chats automatically' }))
+    expect(updateLocalSettings).toHaveBeenCalledWith({ nativeChatAutoName: false })
+    fireEvent.click(screen.getByRole('switch', { name: 'Generate chat titles with Antigravity' }))
+    expect(updateLocalSettings).toHaveBeenCalledWith({ antigravityChatNaming: true })
+    expect(rpcCallMock).not.toHaveBeenCalled()
   })
 })

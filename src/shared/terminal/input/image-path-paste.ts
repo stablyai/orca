@@ -1,4 +1,4 @@
-import { isWindowsAbsolutePathLike } from '../../cross-platform-path'
+import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { IMAGE_FILE_EXTENSIONS } from '../../file-preview/image-mime-types'
 import { shellEscapePath } from '../../shell/launch/shell-path-quoting'
 import { isWslUncPath } from '../../file-access/wsl-paths'
@@ -6,7 +6,10 @@ import { isWslUncPath } from '../../file-access/wsl-paths'
 type TerminalTargetShell = 'posix' | 'windows'
 
 // Terminal TUIs recognize bracketed file-path pastes as image attachments, matching clipboard screenshots (#2842).
-const IMAGE_DROP_EXTENSIONS = new Set(IMAGE_FILE_EXTENSIONS)
+// Why: Claude does not take .jfif as an image paste, so its unseparated paste frames would glue paths together.
+const IMAGE_DROP_EXTENSIONS = new Set(
+  IMAGE_FILE_EXTENSIONS.filter((extension) => extension !== '.jfif')
+)
 // Why: an ASCII space is unsafe because Codex shlex-splits a raw spaced path into several tokens.
 const POSIX_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#\\]/
 const WINDOWS_RAW_IMAGE_DROP_UNSAFE_RE = /[ "'`$;&|<>(){}[\]*?!#^%]/

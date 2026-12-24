@@ -1,245 +1,147 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Badge } from '@/components/ui/badge'
-import { Activity, Terminal } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
-import { ResourcePtyPanel } from './pty/ResourcePtyPanel'
-import React from 'react'
+import React, { useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
-import { DaemonActionDialog } from '../../shared/useDaemonActions'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { useTranslate } from '@/i18n/use-translate'
+import type { ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
-import {
-  renderDaemonUnreachableBanner,
-  renderResourceUsagePopoverHeader,
-  renderResourceUsageSummary,
-  renderSessionsOnlyErrorBanner
-} from './popover/resource-usage-popover-summary'
-import {
-  renderResourceUsagePopoverBody,
-  renderResourceUsagePopoverFooter
-} from './popover/resource-usage-popover-body'
-import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
-import { WorkspaceSpaceCompactPanel } from '../workspace-storage/WorkspaceSpaceCompactPanel'
 
-export function ResourceUsageStatusSegment({
-  iconOnly
-}: {
-  compact?: boolean
-  iconOnly: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const controller = useResourceUsageStatusController()
-  const {
-    open,
-    setOpen,
-    sortOption,
-    setSortOption,
-    collapsedRepos,
-    collapsedWorktrees,
-    appCollapsed,
-    setAppCollapsed,
-    activeWorktreeId,
-    killConfirm,
-    setKillConfirm,
-    killing,
-    setPopoverBodyNode,
-    daemonActions,
-    resourceSnapshot,
-    runtimeHostNotices,
-    spaceScanReady,
-    recordFeatureInteraction,
-    unifiedRepos,
-    orphanCount,
-    triggerSessionCount,
-    memoryMetricCopy,
-    commitMetricCopy,
-    totalMemory,
-    totalCpu,
-    memBadgeLabel,
-    commitToneClass,
-    commitBadgeLabel,
-    daemonUnreachable,
-    sessionsOnlyError,
-    resourceManagerTooltipLines,
-    resourceManagerAriaLabel,
-    toggleRepo,
-    toggleWorktree,
-    navigateToWorktree,
-    navigateToTab,
-    deleteWorktree,
-    handleOpenWorkspaceCleanup,
-    handleKillSession,
-    handleKillOrphans,
-    runKillConfirmed,
-    openSpaceResults
-  } = controller
+// The popover's tabs and confirmations load on the trigger's first hover or focus, so the closed segment stays light.
+const loadPanel = () => import('./popover/ResourceUsagePopoverPanel')
+const Panel = lazyWithPreload(
+  () => loadPanel().then((module) => ({ default: module.ResourceUsagePopoverPanel })),
+  { reloadKey: 'resource-usage-popover-panel' }
+)
+const Dialogs = lazyWithPreload(
+  () => loadPanel().then((module) => ({ default: module.ResourceUsageDialogs })),
+  { reloadKey: 'resource-usage-popover-panel' }
+)
+const preloadPanel = (): void => {
+  Panel.preload()
+  Dialogs.preload()
+}
 
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) {
-          recordFeatureInteraction('resource-manager')
-        }
-        setOpen(nextOpen)
-      }}
-    >
-      {renderResourceUsageStatusTrigger(
-        {
-          daemonUnreachable,
-          resourceManagerAriaLabel,
-          spaceScanReady,
-          iconOnly,
-          commitToneClass,
-          memBadgeLabel,
-          triggerSessionCount,
-          orphanCount,
-          resourceManagerTooltipLines
-        },
-        t
-      )}
+export const ResourceUsageStatusSegment = React.memo(
+  function ResourceUsageStatusSegment(): React.JSX.Element {
+    const t = useTranslate()
+    const controller = useResourceUsageStatusController()
+    const popoverRef = useRef<HTMLDivElement>(null)
+    const [endAllConfirmation, setEndAllConfirmation] =
+      useState<ResourcePtyEndAllConfirmation | null>(null)
+    const {
+      open,
+      setOpen,
+      killConfirm,
+      spaceScanReady,
+      recordFeatureInteraction,
+      orphanCount,
+      triggerSessionCount,
+      commitToneClass,
+      daemonUnreachable,
+      resourceManagerTooltipLines,
+      resourceManagerAriaLabel,
+      takeChatOpenedClose
+    } = controller
+    // Mounted from the first open on, so a confirmation's close animation and focus return run.
+    const [dialogsMounted, setDialogsMounted] = useState(open)
+    const [dialogsResetKey, setDialogsResetKey] = useState(0)
+    if (open && !dialogsMounted) {
+      setDialogsMounted(true)
+    }
 
-      <PopoverContent
-        side="top"
-        align="end"
-        sideOffset={8}
-        {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-        className="flex h-[min(40rem,var(--radix-popover-content-available-height))] w-[26rem] max-w-[calc(100vw-2rem)] flex-col"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        // Why: activating a tab focuses xterm's DOM node; Radix would read that as focus-outside and close. Outside-click and Escape still close.
-        onFocusOutside={(event) => event.preventDefault()}
-        onInteractOutside={(event) => {
-          if (killConfirm) {
-            event.preventDefault()
+    return (
+      <Popover
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen) {
+            takeChatOpenedClose()
+            recordFeatureInteraction('resource-manager')
+            setDialogsResetKey((key) => key + 1)
           }
+          setOpen(nextOpen)
         }}
       >
-        {renderResourceUsagePopoverHeader(
+        {renderResourceUsageStatusTrigger(
           {
-            daemonActions,
-            onRefresh:
-              controller.selectedTab === 'ptys'
-                ? () => void controller.localPtyInventory.refreshSessions()
-                : controller.refreshResources
+            daemonUnreachable,
+            resourceManagerAriaLabel,
+            spaceScanReady,
+            commitToneClass,
+            triggerSessionCount,
+            orphanCount,
+            resourceManagerTooltipLines,
+            onIntent: preloadPanel
           },
           t
         )}
-        <Tabs
-          value={controller.selectedTab}
-          onValueChange={controller.setSelectedTab}
-          className="min-h-0 flex-1"
+
+        <PopoverContent
+          ref={popoverRef}
+          side="top"
+          align="end"
+          sideOffset={8}
+          {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+          className="flex h-[min(40rem,var(--radix-popover-content-available-height))] w-[26rem] max-w-[calc(100vw-2rem)] flex-col"
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            if (takeChatOpenedClose()) {
+              event.preventDefault()
+            }
+          }}
+          // Why: activating a tab focuses xterm's DOM node; Radix would read that as focus-outside and close. Outside-click and Escape still close.
+          onFocusOutside={(event) => event.preventDefault()}
+          onInteractOutside={(event) => {
+            if (killConfirm || endAllConfirmation) {
+              event.preventDefault()
+            }
+          }}
         >
-          <div className="shrink-0 px-3 pt-1 pb-1">
-            <TabsList variant="line" size="sm">
-              <TabsTrigger value="resources">
-                <Activity aria-hidden="true" className="size-3" />
-                {t('resourceManager.resources', 'Resources')}
-              </TabsTrigger>
-              <TabsTrigger value="ptys">
-                <Terminal aria-hidden="true" className="size-3" />
-                {t('resourceManager.ptys', 'PTYs')}
-                {controller.localPtyInventory.observedAt !== null && (
-                  <Badge variant="secondary">
-                    {controller.localPtyInventory.sessionInventory.count}
-                  </Badge>
-                )}
-              </TabsTrigger>
-            </TabsList>
-          </div>
-          <TabsContent
-            value="resources"
-            className="flex min-h-0 flex-col data-[state=inactive]:hidden"
+          <RecoverableRenderErrorBoundary
+            boundaryId="status-bar.resource-usage-panel"
+            surface="overlay"
+            compact
+            className="flex-1"
+            onReset={() => setDialogsResetKey((key) => key + 1)}
           >
-            {controller.actionError && (
-              <p role="alert" className="px-3 py-2 text-xs text-destructive">
-                {controller.actionError}
-              </p>
-            )}
-            {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
-            {!daemonUnreachable && sessionsOnlyError && renderSessionsOnlyErrorBanner(t)}
-            {resourceSnapshot && (
-              <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
-                {renderResourceUsageSummary(
-                  {
-                    totalCpu,
-                    totalMemory,
-                    memoryMetricCopy,
-                    commitBadgeLabel,
-                    commitMetricCopy,
-                    commitToneClass,
-                    orphanCount
-                  },
-                  t
-                )}
-              </div>
-            )}
-            {renderResourceUsagePopoverBody(
-              {
-                setPopoverBodyNode,
-                unifiedRepos,
-                resourceSnapshot,
-                sortOption,
-                setSortOption,
-                memoryMetricCopy,
-                collapsedRepos,
-                toggleRepo,
-                collapsedWorktrees,
-                activeWorktreeId,
-                toggleWorktree,
-                navigateToWorktree,
-                navigateToTab,
-                deleteWorktree,
-                handleKillSession,
-                appCollapsed,
-                setAppCollapsed,
-                daemonUnreachable,
-                runtimeHostNotices
-              },
-              t
-            )}
-            {renderResourceUsagePopoverFooter(
-              {
-                handleOpenWorkspaceCleanup,
-                orphanCount,
-                handleKillOrphans
-              },
-              t
-            )}
-            <WorkspaceSpaceCompactPanel onOpenFullPage={openSpaceResults} />
-          </TabsContent>
-          <TabsContent value="ptys" className="min-h-0 data-[state=inactive]:hidden">
-            <ResourcePtyPanel
-              active={controller.ptyViewActive}
-              inventory={controller.localPtyInventory}
-              actions={controller.ptyActions}
-              bindings={controller.resourceSessionBindings}
-              worktrees={controller.allWorktrees}
-              repos={controller.repos}
-              projectGroups={controller.projectGroups}
-              runtimePaneTitlesByTabId={controller.runtimePaneTitlesByTabId}
-              onNavigate={navigateToTab}
+            <Panel.WithFallback
+              fallback={
+                <div className="flex flex-1 flex-col">
+                  <div className="flex items-center gap-1.5 border-b border-border/60 px-2.5 py-2">
+                    <div className="h-5 w-16 rounded bg-muted/60" />
+                    <div className="h-5 w-12 rounded bg-muted/40" />
+                    <div className="h-5 w-14 rounded bg-muted/40" />
+                  </div>
+                  <div className="flex flex-1 items-center justify-center text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                  </div>
+                </div>
+              }
+              controller={controller}
+              onConfirmEndAll={setEndAllConfirmation}
             />
-          </TabsContent>
-        </Tabs>
-      </PopoverContent>
-      {/* Why: hoisted to a sibling of PopoverContent — nested, the Dialog unmounts with the popover mid-interaction and the kill-confirm flow disappears. */}
-      {renderResourceUsageKillDialog(
-        {
-          killConfirm,
-          setKillConfirm,
-          killing,
-          runKillConfirmed
-        },
-        t
-      )}
-      <DaemonActionDialog
-        api={daemonActions}
-        extraDescription={t(
-          'resourceManager.localDaemonScope',
-          'This affects terminals on this computer.'
-        )}
-      />
-    </Popover>
-  )
-}
+          </RecoverableRenderErrorBoundary>
+        </PopoverContent>
+        {/* Why: hoisted to a sibling of PopoverContent — nested, the Dialog unmounts with the popover mid-interaction and the kill-confirm flow disappears. */}
+        {dialogsMounted ? (
+          <RecoverableRenderErrorBoundary
+            boundaryId="status-bar.resource-usage-dialogs"
+            surface="overlay"
+            resetKey={dialogsResetKey}
+            fallback={() => null}
+          >
+            <Dialogs.WithFallback
+              fallback={null}
+              controller={controller}
+              endAllConfirmation={endAllConfirmation}
+              setEndAllConfirmation={setEndAllConfirmation}
+              popoverRef={popoverRef}
+            />
+          </RecoverableRenderErrorBoundary>
+        ) : null}
+      </Popover>
+    )
+  }
+)

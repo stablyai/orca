@@ -1,5 +1,8 @@
 import { EmulatorError, emulatorErrorCodedMessage } from '../emulator-errors'
-import { emulatorCodedMessage, emulatorFailureText } from '../../../shared/emulator-failure-copy'
+import {
+  emulatorCodedMessage,
+  emulatorFailureText
+} from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorSessionInfo } from '../emulator-types'
 import type {
   BackendAvailability,
@@ -39,7 +42,7 @@ import {
 } from '../android/android-stream-session-starter'
 import { AndroidStreamController } from '../android/android-stream-controller'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
-import { ANDROID_AVD_BOOT_TIMEOUT_MS } from '../../../shared/emulator-attach-timeouts'
+import { ANDROID_AVD_BOOT_TIMEOUT_MS } from '../../../shared/emulator/emulator-attach-timeouts'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 
 export type AndroidEmulatorBackendOptions = {
@@ -186,7 +189,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   async shutdownDevice(deviceId: string): Promise<void> {
     const sdk = this.requireSdk()
     const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
     ensureAdbOk(await this.runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
   }
 
@@ -207,8 +209,8 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     await this.input.gesture(deviceId, points)
   }
 
-  async type(deviceId: string, text: string): Promise<void> {
-    await this.input.type(deviceId, text)
+  async type(deviceId: string, text: string, paste = false): Promise<void> {
+    await this.input.type(deviceId, text, paste)
   }
 
   async button(deviceId: string, name: string): Promise<void> {
@@ -217,7 +219,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
     const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
     await androidRotate(this.runner, this.requireSdk(), serial, orientation)
   }
 

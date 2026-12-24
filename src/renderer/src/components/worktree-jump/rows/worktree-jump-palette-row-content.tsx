@@ -1,5 +1,7 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import React from 'react'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
+import { Button } from '@/components/ui/button'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { PaletteHostBadge } from '@/components/cmd-j/palette-host-badge'
@@ -287,16 +289,31 @@ export function PaletteState({
   subtitle: string
 }): React.JSX.Element {
   return (
-    <div className="px-5 py-8 text-center">
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>
+    <div className="flex items-center justify-center px-5 py-9 text-center">
+      <div>
+        <p className="text-sm font-medium leading-5 text-muted-foreground">{title}</p>
+        {subtitle ? <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p> : null}
+      </div>
     </div>
   )
 }
 
-export function FooterKey({ children }: { children: React.ReactNode }): React.JSX.Element {
+export function FooterKey({
+  children,
+  compact = false
+}: {
+  children: React.ReactNode
+  compact?: boolean
+}): React.JSX.Element {
   return (
-    <span className="rounded-full border border-border/60 bg-muted/35 px-2 py-0.5 text-[10px] font-medium text-foreground/85">
+    <span
+      className={cn(
+        'border border-border/60 bg-muted/35 font-medium text-foreground/85',
+        compact
+          ? 'inline-flex h-[17px] min-w-[16px] items-center justify-center rounded-[4px] px-[3.5px] text-[9.5px] leading-none'
+          : 'rounded-full px-2 py-0.5 text-[10px]'
+      )}
+    >
       {children}
     </span>
   )
@@ -347,4 +364,35 @@ export function getPaletteSupportingTextLabel(
     case 'automation':
       return t('worktreeJumpPalette.matchLabel.automationItem', 'Automation')
   }
+}
+
+export function PaletteRetryButton({
+  source,
+  onRetry
+}: {
+  source: 'settings' | 'tasks' | 'wait'
+  onRetry: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={
+        source === 'wait'
+          ? t('worktreeJumpPalette.waitForSettings', 'Wait again for settings')
+          : source === 'settings'
+            ? t('worktreeJumpPalette.retrySettings', 'Retry settings')
+            : t('worktreeJumpPalette.retryTasks', 'Retry tasks')
+      }
+      onKeyDown={handlePaletteButtonKeyDown}
+      onClick={onRetry}
+    >
+      {source === 'wait'
+        ? t('worktreeJumpPalette.waitAgain', 'Wait again')
+        : source === 'settings'
+          ? t('common.retry', 'Retry')
+          : t('worktreeJumpPalette.taskSearchRetry', 'Retry')}
+    </Button>
+  )
 }

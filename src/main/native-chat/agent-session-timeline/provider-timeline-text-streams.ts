@@ -2,10 +2,7 @@
 // Flush text at event barriers or coalescing windows. Recheck turn settlement on every write,
 // retaining stopped keys until their boundary so trailing deltas cannot escape into thread messages.
 
-import type {
-  AgentJournalRenderItem,
-  AgentJournalProducerLinkage
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   createAgentSessionDeltaCoalescer,
   type AgentSessionDeltaCoalescerDeps
@@ -22,8 +19,13 @@ import type {
   ProviderTimelineTextItem
 } from './provider-timeline-event'
 import {
+  createProviderTimelineStream,
+  noteProviderTimelineQueued,
   providerTimelineLiveText,
-  providerTimelineTextBody,
+  providerTimelineHasLiveText,
+  providerTimelineCloseSaves,
+  providerTimelineFlushSaves,
+  providerTimelineTextResolution,
   type ProviderTimelineStream
 } from './provider-timeline-text-stream'
 import { splitProviderTimelineTextBlocks } from './provider-timeline-text-blocks'
@@ -55,7 +57,8 @@ export class ProviderTimelineTextStreams {
       emit: (id, text) => this.flushOnWindow(id, text)
     })
     this.releaseLiveText = deps.sink.bindLiveText?.({
-      read: (epoch) => this.liveText(epoch),
+      read: (epoch, readers) => this.liveText(epoch, readers?.takes),
+      has: (epoch) => providerTimelineHasLiveText(this.byId.values(), epoch, this.coalescer.has),
       flush: () => this.flush()
     })
   }
@@ -104,7 +107,7 @@ export class ProviderTimelineTextStreams {
     const thread = input.join?.thread ?? null
     const named = 'id' in input.item
     const key = 'id' in input.item ? providerKey(input.item.id) : rows.minted('s', input.serial)
-    return {
+    return createProviderTimelineStream({
       id: `s${input.serial}`,
       key: this.key(input.item, input.join),
       row: rows.item('item', key, thread),
@@ -112,14 +115,8 @@ export class ProviderTimelineTextStreams {
       scopeItemIds: providerTimelineScopeItemIds(this.deps.context, input.join),
       named,
       channel: input.channel,
-      producer: input.producer,
-      committed: null,
-      queuedLength: 0,
-      savedAt: 0,
-      pending: 0,
-      closing: false,
-      stoppedIn: null
-    }
+      producer: input.producer
+    })
   }
 
   continues(
@@ -146,15 +143,20 @@ export class ProviderTimelineTextStreams {
     })
   }
 
-  /** Flush preceding text before the event’s own writes. */
-  planFlush(plan: ProviderTimelinePlan, except?: ProviderTimelineStream): void {
+  /** Flush preceding text before the event’s own writes; closing streams fold any appended tail. */
+  planFlush(
+    plan: ProviderTimelinePlan,
+    except?: ProviderTimelineStream,
+    closing?: (stream: ProviderTimelineStream) => boolean
+  ): void {
     for (const stream of this.byId.values()) {
-      if (stream.closing) {
+      if (stream.closing || stream === except) {
         continue
       }
       const snapshot = this.coalescer.snapshot(stream.id)
-      if (snapshot && stream !== except && snapshot.text.length !== stream.queuedLength) {
-        this.planText(plan, stream, snapshot.text)
+      const final = closing?.(stream) === true
+      if (snapshot && providerTimelineFlushSaves(stream, snapshot.text.length, final)) {
+        this.planText(plan, stream, snapshot.text, false, final)
       }
     }
   }
@@ -198,11 +200,11 @@ export class ProviderTimelineTextStreams {
   planClose(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, finalText?: string): void {
     if (finalText === undefined) {
       const owed = this.coalescer.snapshot(stream.id)
-      if (owed && owed.text.length !== stream.queuedLength) {
-        this.planText(plan, stream, owed.text)
+      if (owed && providerTimelineCloseSaves(stream, owed.text.length)) {
+        this.planText(plan, stream, owed.text, false, true)
       }
     } else {
-      this.planText(plan, stream, finalText, true)
+      this.planText(plan, stream, finalText, true, true)
     }
     this.planRelease(plan, (each) => each === stream)
   }
@@ -259,9 +261,9 @@ export class ProviderTimelineTextStreams {
     return admission?.accepted !== false || admission.reason !== 'backpressure'
   }
 
-  private liveText(epoch: string): AgentJournalRenderItem[] {
+  private liveText(epoch: string, takes?: (itemId: string) => boolean) {
     return [...this.byId.values()].flatMap((stream) =>
-      providerTimelineLiveText(stream, epoch, this.coalescer.snapshot(stream.id))
+      providerTimelineLiveText(stream, epoch, () => this.coalescer.snapshot(stream.id), takes)
     )
   }
 
@@ -269,23 +271,22 @@ export class ProviderTimelineTextStreams {
     plan: ProviderTimelinePlan,
     stream: ProviderTimelineStream,
     text: string,
-    providerFinal = false
+    providerFinal = false,
+    final = false
   ): void {
     const empty = providerFinal ? text.length === 0 : text.trim().length === 0
     if (stream.queuedLength === 0 && empty) {
       plan.onAdmitted(() => this.coalescer.markFlushed(stream.id))
       return
     }
-    const body = providerTimelineTextBody(stream, text)
+    const resolution = providerTimelineTextResolution(stream, text, final)
     plan.item(
       {
-        reservedBytes: estimateStructuredAgentSessionItemBytes(stream.row.identity, body),
-        resolution: {
-          kind: 'text-snapshot',
-          identity: stream.row.identity,
-          body,
-          scopeItemIds: stream.scopeItemIds
-        },
+        reservedBytes: estimateStructuredAgentSessionItemBytes(
+          stream.row.identity,
+          resolution.body
+        ),
+        resolution,
         options: { ...stream.producer, turnScope: stream.scope }
       },
       false,
@@ -308,10 +309,7 @@ export class ProviderTimelineTextStreams {
         }
       }
     )
-    plan.onAdmitted(() => {
-      stream.queuedLength = text.length
-      stream.pending += 1
-    })
+    plan.onAdmitted(() => noteProviderTimelineQueued(stream, text.length, final))
     plan.onPublished(() => {
       this.deps.sink.publishLiveText?.()
     })

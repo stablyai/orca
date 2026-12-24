@@ -1,21 +1,24 @@
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import React from 'react'
 import { Button } from '@/components/ui/button'
-import { DetachedHeadBadge } from '@/components/DetachedHeadBadge'
+import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import {
   getChecksPanelReviewState,
+  checksPanelDivergedTwins,
   checksPanelOperationLabel,
   shouldShowChecksPanelPublishBranchAction
 } from './checks-panel-empty-state'
 import { openChecksPanelHostedReviewUrl } from '../review-actions/checks-panel-hosted-review-click-routing'
+import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { ChecksPanelBranchActionButtons } from './checks-panel-branch-action-buttons'
 import { isRateLimitRefresh } from '../review-state/checks-panel-review-state-model'
 import { isMacPlatform } from '../../../terminal-pane/links/terminal-link-open-hints'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { ChecksPanelEmptyContentModel } from './empty-content-props'
-import { useNow } from '@/hooks/use-now'
+import { useNow } from '@/lib/window-activity/use-now'
 
 export function ChecksPanelEmptyContent({
   model
@@ -56,6 +59,10 @@ export function ChecksPanelEmptyContent({
     handlePublishBranch,
     handleRefresh,
     handleSyncBranch,
+    handlePullBranch,
+    handleForcePushBranch,
+    isPullingBranch,
+    isForcePushingBranch,
     hardRefreshError,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
@@ -70,6 +77,7 @@ export function ChecksPanelEmptyContent({
     linkedPR,
     linkedReviewNumber,
     manualRefreshError,
+    orcaRebase,
     panelContextKey,
     prAiGenerationEnabled,
     prBase,
@@ -207,7 +215,14 @@ export function ChecksPanelEmptyContent({
         refresh: emptyRefreshInput,
         gitStatusPhase: emptyGitStatusPhase,
         hasUpstream: publishActionRemoteStatus?.hasUpstream,
-        hasCurrentBranch: Boolean(branch)
+        hasCurrentBranch: Boolean(branch),
+        requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(publishActionRemoteStatus),
+        divergedTwins: checksPanelDivergedTwins(
+          publishActionRemoteStatus,
+          orcaRebase,
+          branch,
+          activeWorktree.pushTarget
+        )
       },
       t
     )
@@ -240,10 +255,15 @@ export function ChecksPanelEmptyContent({
     const reviewShowOpenReview =
       reviewState.recovery.includes('open_review') && Boolean(reviewState.openReviewUrl)
     const reviewShowSyncBranch = reviewState.workflowAction === 'sync_branch'
+    const reviewShowPullBranch = reviewState.workflowAction === 'pull_branch'
+    // Pull path keeps Force Push as the outline alternative.
+    const reviewShowForcePushBranch =
+      reviewState.workflowAction === 'force_push_branch' || reviewShowPullBranch
     // Keep recovery actions independent so preserved composers still expose Retry after transient failures.
     const reviewShowActionRow =
       canPublishBranch ||
       reviewShowSyncBranch ||
+      reviewShowForcePushBranch ||
       (reviewShowOpenReview && Boolean(reviewState.openReviewUrl)) ||
       reviewShowRetryOrRefresh
     return (
@@ -320,28 +340,21 @@ export function ChecksPanelEmptyContent({
         ) : null}
         {!operationInProgress && reviewShowActionRow && (
           <div className="mt-3 flex flex-wrap gap-2">
-            {canPublishBranch && (
-              <Button
-                size="xs"
-                disabled={isPublishingBranch || isRemoteOperationActive}
-                onClick={handlePublishBranch}
-              >
-                {isPublishingBranch
-                  ? t('auto.components.right.sidebar.ChecksPanel.fdb27637f2', 'Publishing…')
-                  : t('auto.components.right.sidebar.ChecksPanel.6633c7a1fb', 'Publish Branch')}
-              </Button>
-            )}
-            {reviewShowSyncBranch && (
-              <Button
-                size="xs"
-                disabled={isSyncingBranch || isRemoteOperationActive}
-                onClick={() => void handleSyncBranch()}
-              >
-                {isSyncingBranch
-                  ? t('auto.components.right.sidebar.ChecksPanel.sync.pending', 'Syncing…')
-                  : t('auto.components.right.sidebar.ChecksPanel.sync.branch', 'Sync Branch')}
-              </Button>
-            )}
+            <ChecksPanelBranchActionButtons
+              canPublishBranch={canPublishBranch}
+              reviewShowSyncBranch={reviewShowSyncBranch}
+              reviewShowPullBranch={reviewShowPullBranch}
+              reviewShowForcePushBranch={reviewShowForcePushBranch}
+              isPublishingBranch={isPublishingBranch}
+              isSyncingBranch={isSyncingBranch}
+              isPullingBranch={isPullingBranch}
+              isForcePushingBranch={isForcePushingBranch}
+              isRemoteOperationActive={isRemoteOperationActive}
+              onPublish={handlePublishBranch}
+              onSync={handleSyncBranch}
+              onPull={handlePullBranch}
+              onForcePush={handleForcePushBranch}
+            />
             {reviewShowOpenReview && reviewState.openReviewUrl ? (
               <Button
                 size="xs"

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../../shared/execution-host'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
@@ -28,7 +31,7 @@ export function useAddRepoWslHostPaths({
   prefilledServerPath: string | null
   clearPrefilledServerPath: () => void
 } {
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   // Why a ref: every write is paired with setServerPath or setStep, which re-render the dialog.
   const prefilledServerPathRef = useRef<string | null>(null)
   const clearPrefilledServerPath = useCallback(() => {

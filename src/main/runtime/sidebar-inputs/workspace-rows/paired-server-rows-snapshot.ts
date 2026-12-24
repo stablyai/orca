@@ -1,5 +1,8 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
-import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   normalizePairedServerRow,
   type PairedServerRowsSnapshot
@@ -16,7 +19,7 @@ export function pairedServerRowsSnapshot(
     (listing
       ? describePairedServerHosts({
           ...listing,
-          hostLabelOverrides: hostLabelOverrides
+          hostLabelOverrides
         })
       : []
     ).map(({ environmentId, label, health, compatibility, pairedDeviceId, installationId }) => [
@@ -31,7 +34,7 @@ export function pairedServerRowsSnapshot(
     ])
   )
   return {
-    revision: revision,
+    revision,
     servers: [...servers].map((entry) => {
       const hostId = toRuntimeExecutionHostId(entry.environmentId)
       return {

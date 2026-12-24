@@ -36,7 +36,7 @@ import {
   matchesWebSessionIntentOwner
 } from '../identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-session-snapshot'
-import { isServerFrameDrawnWorkspace } from '../frame-drawn-server-workspace-set'
+import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
 import { userTabCloseParams } from '../closing/web-session-user-tab-close-params'
 
@@ -194,7 +194,7 @@ async function callWebRuntimeSessionTabMethod(
     return 'failed'
   }
 
-  // Switch point: frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
+  // Frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
   const frameDrawn = isServerFrameDrawnWorkspace(environmentId, args.worktreeId)
   const immediateHostTabId = toHostSessionTabId(args.tabId)
   // The host's id for this tab; a frame-drawn close that never arrived is held under it for replay.
@@ -206,10 +206,10 @@ async function callWebRuntimeSessionTabMethod(
   }
 
   try {
-    const { resolveHostSessionTabIdForWebSessionTab } = await import('../tracking-mappings')
-    const state = useAppStore.getState()
+    const { resolveHostSessionTabIdForWebSessionTab } =
+      await import('../identity/tracking-mappings')
     const hostTabId =
-      resolveHostSessionTabIdForWebSessionTab(state, {
+      resolveHostSessionTabIdForWebSessionTab({
         environmentId,
         worktreeId: args.worktreeId,
         tabId: args.tabId
