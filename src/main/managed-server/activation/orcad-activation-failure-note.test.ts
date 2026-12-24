@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
@@ -147,6 +148,44 @@ describe('a fence left by this desktop failed activation', () => {
       () => 'held'
     )
     expect(await busyReason(slot)).not.toContain('last activation')
+  })
+
+  // The quoted command alone is longer than the note (#77563).
+  it('keeps what a failed remote command printed, not the command', () => {
+    const output = 'mkdir: /srv/orca: Permission denied'
+    const launch = `orcad_sd=${'x'.repeat(5_000)}`
+    expect(shortOrcadActivationFailureReason(sshCommandExitError(launch, 1, '', output))).toBe(
+      `A remote command failed (exit 1): ${output}`
+    )
+    expect(shortOrcadActivationFailureReason(sshCommandExitError('true', 1, ''))).toBe(
+      'Command "true" failed (exit 1):'
+    )
+  })
+
+  // OpenSSH 10 prints this for a server without post-quantum key exchange, ahead of the host's stderr.
+  it('skips the warnings system SSH prints before the host error', () => {
+    const output = [
+      '** WARNING: connection is not using a post-quantum key exchange algorithm.',
+      '** The server may need to be upgraded. See https://openssh.com/pq.html',
+      'mkdir: /srv/orca: Permission denied'
+    ].join('\n')
+    expect(shortOrcadActivationFailureReason(sshCommandExitError('launch', 1, '', output))).toBe(
+      'A remote command failed (exit 1): mkdir: /srv/orca: Permission denied'
+    )
+  })
+
+  it('escapes control characters the host printed', () => {
+    const output = 'mkdir: \u001b[2J\u001b]0;title\u0007: Permission denied'
+    expect(shortOrcadActivationFailureReason(sshCommandExitError('launch', 1, '', output))).toBe(
+      'A remote command failed (exit 1): mkdir: \\x1b[2J\\x1b]0;title\\x07: Permission denied'
+    )
+  })
+
+  it('redacts a private key that ends the output', () => {
+    const output = ['-----BEGIN OPENSSH PRIVATE KEY-----', 'c2VjcmV0LWtleS1ib2R5'].join('\n')
+    expect(
+      shortOrcadActivationFailureReason(sshCommandExitError('launch', 1, '', output))
+    ).not.toContain('c2VjcmV0LWtleS1ib2R5')
   })
 
   it('keeps only a short, redacted first line', () => {
