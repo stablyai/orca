@@ -155,12 +155,15 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
   'emulator attach': {
+    share: '--share                Attach even when another worktree is using the device',
     split: '--split                Open the emulator tab in its own split'
   },
   'emulator kill': {
+    force: '--force                Stop it for other worktrees attached to it too',
     'close-tab': '--close-tab            Also close the emulator tab'
   },
   'emulator shutdown': {
+    force: '--force                Shut it down even while other worktrees are attached to it',
     'close-tab': '--close-tab            Also close the emulator tab'
   },
   'emulator close-tab': {

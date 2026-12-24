@@ -1,5 +1,6 @@
 import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import type { HeldEmulatorDevice } from '../../emulator/emulator-device-occupancy'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
@@ -27,6 +28,9 @@ export type RuntimeEmulatorAttachParams = {
   focus?: boolean
   userInitiated?: boolean
   split?: EmulatorSplitRequest
+  /** Refuse a device another workspace is attached to or attaching. Needs `worktree`: without it the
+   *  holder may be the caller itself. */
+  exclusive?: boolean
 }
 type Result = {
   attached: boolean
@@ -106,6 +110,7 @@ export class RuntimeEmulatorAttach {
         )
       }
     }
+    let held: HeldEmulatorDevice | undefined
     let selectedDevice: ListedDevice | undefined
     const remember = () => {
       if (
@@ -144,7 +149,11 @@ export class RuntimeEmulatorAttach {
         }
         const active = await bridge.getReusableActiveForWorktree(worktreeId)
         assertCurrent()
-        if (active) {
+        const shared =
+          params.exclusive &&
+          active &&
+          bridge.isDeviceOccupiedByOther(worktreeId, active.deviceUdid)
+        if (active && !shared) {
           notify(worktreeId, active, params.focus)
           return { attached: true, info: active }
         }
@@ -197,9 +206,9 @@ export class RuntimeEmulatorAttach {
         if (!selectedDevice || selectedDevice.isAvailable === false) {
           return { attached: false, selectionRequired: selectedDevice ? 'unavailable' : 'missing' }
         }
-      } else {
+      } else if (!device) {
         const listAllDevices = async () => (await listAll()).filter(ofBackend)
-        device ??= await resolveDefaultAttachDevice(
+        const preferred = await resolveDefaultAttachDevice(
           { listAllDevices },
           {
             current: worktreeId ? bridge.getActiveForWorktree(worktreeId)?.deviceUdid : undefined,
@@ -211,6 +220,15 @@ export class RuntimeEmulatorAttach {
             isOccupied: (candidate) => bridge.isDeviceOccupiedByOther(worktreeId, candidate)
           }
         )
+        device = preferred
+        if (params.exclusive && worktreeId) {
+          const devices = await listAllDevices()
+          const listedPreferred = devices.find((item) => namesDevice(item, preferred))
+          if (listedPreferred) {
+            held = await bridge.occupancy.holdFirstFree(devices, listedPreferred, worktreeId)
+            device = held.device
+          }
+        }
       }
       if (!device) {
         throw new EmulatorError(
@@ -219,6 +237,11 @@ export class RuntimeEmulatorAttach {
         )
       }
       if (worktreeId) {
+        if (params.exclusive) {
+          held ??= await bridge.occupancy.holdDevice(device, worktreeId, true)
+          device = held.device
+          assertCurrent()
+        }
         const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
         assertCurrent()
         if (reusable) {
@@ -226,6 +249,9 @@ export class RuntimeEmulatorAttach {
           notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
+        // Held even when sharing is fine, so an exclusive attach sees this one while it starts.
+        held ??= await bridge.occupancy.holdDevice(device, worktreeId, false)
+        device = held.device
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
         if (!params.device && switching && !ofBackend(switching)) {
@@ -266,6 +292,7 @@ export class RuntimeEmulatorAttach {
       }
       return { attached: true, info }
     } finally {
+      held?.release()
       if (ticket && this.pendingByWorkspace.get(params.worktree) === ticket) {
         this.pendingByWorkspace.delete(params.worktree)
       }

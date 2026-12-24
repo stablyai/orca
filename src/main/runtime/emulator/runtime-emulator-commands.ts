@@ -1,3 +1,4 @@
+import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import {
   normalizeEmulatorKeyName,
@@ -19,6 +20,11 @@ import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
 import type { EmulatorTabRow } from '../../../shared/emulator/emulator-tab-contracts'
 import { RuntimeEmulatorTabCommands } from './runtime-emulator-tab-commands'
 import {
+  stopEmulatorDevice,
+  type EmulatorStopParams,
+  type EmulatorStopResult
+} from './runtime-emulator-stop'
+import {
   notifyEmulatorAutoAttach,
   notifyEmulatorPaneFocus,
   notifyEmulatorSessionEnded
@@ -37,6 +43,7 @@ export type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host
 export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private readonly attachCommands: RuntimeEmulatorAttach
   private readonly tabCommands: RuntimeEmulatorTabCommands
+  private watchedBridge: EmulatorBridge | null = null
   constructor(host: RuntimeEmulatorCommandHost) {
     super(host)
     this.tabCommands = new RuntimeEmulatorTabCommands(host)
@@ -50,6 +57,15 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
         }
       }
     )
+  }
+
+  protected override requireEmulatorBridge(): EmulatorBridge {
+    const bridge = super.requireEmulatorBridge()
+    if (bridge !== this.watchedBridge) {
+      this.watchedBridge = bridge
+      bridge.onSessionGone((ended) => notifyEmulatorSessionEnded(this.host, ended, true))
+    }
+    return bridge
   }
 
   // RPC must serialize result; undefined would omit it and fail CLI schema validation.
@@ -250,35 +266,17 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     )
   }
 
-  async emulatorKill(params: {
-    device?: string
-    emulator?: string
-    worktree?: string
-    closeTab?: boolean
-  }): Promise<{ ok: true; deviceUdid: string; closedTabs?: string[] }> {
-    const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
-    const device = params.device ?? params.emulator
-    if (params.closeTab) {
-      this.tabCommands.assertNonePinned(await bridge.worktreesUsing({ device, worktreeId }))
-    }
-    const ended = await bridge.kill(device, worktreeId)
-    notifyEmulatorSessionEnded(this.host, ended, false)
-    return {
-      ok: true,
-      deviceUdid: ended.deviceUdid,
-      ...(await this.tabCommands.closeEnded(params, ended))
-    }
+  async emulatorKill(
+    params: EmulatorStopParams & { worktree?: string }
+  ): Promise<EmulatorStopResult> {
+    return this.stopDevice('kill', params, await this.resolveCleanupWorktreeId(params.worktree))
   }
 
   async emulatorShutdown(
-    params: {
-      device?: string
-      emulator?: string
+    params: EmulatorStopParams & {
       worktree?: string
       managedOnly?: boolean
       activeDevice?: string
-      closeTab?: boolean
     },
     options?: { callerWindowKey?: string }
   ): Promise<{ ok: true; deviceUdid?: string; closedTabs?: string[] }> {
@@ -295,17 +293,16 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
       const shutdownUdid = await bridge.shutdownActiveManagedForWorktree(worktreeId)
       return { ok: true, deviceUdid: shutdownUdid ?? undefined }
     }
-    const device = params.device ?? params.emulator
-    if (params.closeTab) {
-      this.tabCommands.assertNonePinned(await bridge.worktreesUsing({ device, worktreeId }))
-    }
-    const ended = await bridge.shutdown(device, worktreeId)
-    notifyEmulatorSessionEnded(this.host, ended, true)
-    return {
-      ok: true,
-      deviceUdid: ended.deviceUdid,
-      ...(await this.tabCommands.closeEnded(params, ended))
-    }
+    return this.stopDevice('shutdown', params, worktreeId)
+  }
+
+  private stopDevice(
+    action: 'kill' | 'shutdown',
+    params: EmulatorStopParams,
+    worktreeId: string | undefined
+  ): Promise<EmulatorStopResult> {
+    const bridge = this.requireEmulatorBridge()
+    return stopEmulatorDevice(this.host, bridge, this.tabCommands, action, params, worktreeId)
   }
 
   async emulatorListTabs(params: { worktree?: string } = {}): Promise<{ tabs: EmulatorTabRow[] }> {

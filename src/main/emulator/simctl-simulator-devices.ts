@@ -130,6 +130,12 @@ export function selectSimulatorDevice(
   return best
 }
 
+/** Null when simctl fails: that proves nothing about which simulators stopped. */
+export async function listRunningSimulatorUdids(): Promise<string[] | null> {
+  const devices = await listSimulatorDevices().catch(() => null)
+  return devices?.flatMap((device) => (device.state === 'Shutdown' ? [] : [device.udid])) ?? null
+}
+
 export async function resolveSimulatorUdid(
   deviceOrName: string,
   serveSimExecutable: ServeSimExecutable

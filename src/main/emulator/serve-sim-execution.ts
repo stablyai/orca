@@ -216,7 +216,24 @@ export function persistentMissingFramebufferError(
   )
 }
 
-export async function execServeSimCommand(
+let lastHelperStart: Promise<unknown> = Promise.resolve()
+
+export function execServeSimCommand(
+  executable: ServeSimExecutable,
+  args: string[],
+  options?: { json?: boolean; timeoutMs?: number }
+): Promise<unknown> {
+  const run = (): Promise<unknown> => runServeSimCommand(executable, args, options)
+  if (args[0] !== '--detach') {
+    return run()
+  }
+  // One at a time: two helpers starting together pick the same free port, and one exits.
+  const started = lastHelperStart.then(run)
+  lastHelperStart = started.catch(() => {})
+  return started
+}
+
+async function runServeSimCommand(
   executable: ServeSimExecutable,
   args: string[],
   options?: { json?: boolean; timeoutMs?: number }

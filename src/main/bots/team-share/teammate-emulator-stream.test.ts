@@ -66,6 +66,8 @@ async function simulatorOnTheHost(r: Awaited<ReturnType<typeof rig>>) {
       { id: 'SIM-1', name: 'iPhone 16', backend: 'ios', state: 'booted', isAvailable: true }
     ],
     isDeviceOccupiedByOther: () => false,
+    onSessionGone: () => {},
+    occupancy: { holdDevice: async (device: string) => ({ device, release: () => {} }) },
     stopActiveForSwitch: async () => null,
     acquireHelperForDevice: async () => ({ info, release: async () => {} }),
     registerActiveEmulator: (worktreeId: string, session: EmulatorSessionInfo) =>

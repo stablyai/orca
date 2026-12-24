@@ -8,6 +8,7 @@ import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-type
 import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
+import { EmulatorDeviceOccupancy } from './emulator-device-occupancy'
 import { EmulatorSessionRegistry } from './emulator-session-registry'
 import { EmulatorStartLeaseRegistry } from './emulator-start-lease-registry'
 import { listAvailableEmulatorDevices } from './emulator-device-inventory'
@@ -28,6 +29,11 @@ export type EmulatorEndedSession = { deviceUdid: string; worktreeIds: string[] }
 export class EmulatorBridge {
   private readonly sessionRegistry = new EmulatorSessionRegistry()
   private readonly startLeases = new EmulatorStartLeaseRegistry()
+  readonly occupancy = new EmulatorDeviceOccupancy({
+    attachedTo: (deviceId) => this.sessionRegistry.worktreesOf(deviceId),
+    dropGoneSessions: () => this.hasLiveManagedSessions(),
+    backendForDevice: (device) => this.backendForDevice(device)
+  })
   // Sync after teardown would rewrite a layout restore already put back.
   private tearingDown = false
   private readonly backends: EmulatorBackend[]
@@ -42,6 +48,10 @@ export class EmulatorBridge {
     this.androidBackend = new AndroidEmulatorBackend()
     // Register all backends so explicit targets reach their own host-support errors.
     this.backends = [this.iosBackend, this.androidBackend]
+  }
+
+  onSessionGone(listener: (ended: EmulatorEndedSession) => void): void {
+    this.sessionRegistry.onSessionGone = listener
   }
 
   listBackends = (): EmulatorBackend[] => this.backends
@@ -289,10 +299,10 @@ export class EmulatorBridge {
     )
   }
 
-  /** The worktrees whose session `kill` or `shutdown` on this target would end. */
-  async worktreesUsing(opts: EmulatorTargetOpts): Promise<string[]> {
+  /** The device `kill` or `shutdown` would stop, and the worktrees attached to or attaching it. */
+  async targetInUse(opts: EmulatorTargetOpts): Promise<{ udid: string; worktreeIds: string[] }> {
     const { udid } = await this.resolveTargetUdid(opts)
-    return this.sessionRegistry.worktreesOf(udid)
+    return { udid, worktreeIds: await this.occupancy.holdersOf(udid) }
   }
 
   private async resolveTargetUdid(

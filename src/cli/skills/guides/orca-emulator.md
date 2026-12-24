@@ -88,6 +88,11 @@ and retry.
 - `--worktree all` drops worktree scoping on every verb, not only on listing, so a mutating
   command passed `all` runs unscoped. Use it only for listing.
 
+`attach` fails with `emulator_device_in_use` when another worktree is attached to that device, or is
+attaching it. Name no device to get a free one, or pass `--share` only when both worktrees are meant
+to drive the same one. This is checked when you attach and is not a lock: a user can still open the
+device in another worktree's emulator pane.
+
 ## Constraints
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. In portrait, tap an
@@ -115,6 +120,8 @@ and retry.
   `attach` booted it for you, and `kill` if it was already `booted`: someone else may be using it.
 - Do not end with `kill` on a device you booted. Orca loses track of it, so closing the pane or
   quitting Orca no longer shuts it down and it keeps using memory.
+- While other worktrees share the device, `kill` only detaches yours and `shutdown` is refused with
+  `emulator_device_in_use`. Do not pass `--force`: it stops the device for them too.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
 - While Xcode's Device Hub is running, the simulator drops Orca's touch and keyboard input, so
   `tap`, `type`, `key`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts

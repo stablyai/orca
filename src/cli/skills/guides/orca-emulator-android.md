@@ -107,6 +107,11 @@ commands target it. Pass a selector only to override that or reach a second devi
 - `ORCA emulator devices` is global and lists every backend; the other verbs route to the
   backend that owns the resolved device.
 
+`attach` fails with `emulator_device_in_use` when another worktree is attached to that device, or is
+attaching it. Name no device to get a free one, or pass `--share` only when both worktrees are meant
+to drive the same one. This is checked when you attach and is not a lock: a user can still open the
+device in another worktree's emulator pane.
+
 ## Constraints
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Orca scales them
@@ -129,6 +134,8 @@ commands target it. Pass a selector only to override that or reach a second devi
   Also use `kill` for a physical device, which `shutdown` cannot power off.
 - Do not end with `kill` on an emulator you booted. Closing the pane then no longer shuts it down,
   so it keeps using memory until Orca quits.
+- While other worktrees share the device, `kill` only detaches yours and `shutdown` is refused with
+  `emulator_device_in_use`. Do not pass `--force`: it stops the device for them too.
 
 ## Examples
 

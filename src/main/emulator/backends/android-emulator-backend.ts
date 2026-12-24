@@ -26,7 +26,9 @@ import {
 import {
   findRunningSerial,
   listAndroidDevices,
-  listConfirmedAdbSerials
+  listConfirmedAdbDevices,
+  listConfirmedAdbSerials,
+  resolveRunningAvdNames
 } from '../android/android-device-inventory'
 import {
   captureAndroidLogcat,
@@ -49,6 +51,7 @@ import {
 import { AndroidStreamController } from '../android/android-stream-controller'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
 import { ANDROID_AVD_BOOT_TIMEOUT_MS } from '../../../shared/emulator/emulator-attach-timeouts'
+import type { EmulatorAttachTarget } from '../emulator-device-occupancy'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 
 export type AndroidEmulatorBackendOptions = {
@@ -152,6 +155,15 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
       'emulator_device_not_found',
       emulatorFailureText('androidDeviceNotRunning', { device: deviceOrName })
     )
+  }
+
+  // Starts by the name given, because a serial can belong to another AVD by the time it is used.
+  async resolveAttachTarget(deviceOrName: string): Promise<EmulatorAttachTarget> {
+    const sdk = this.requireSdk()
+    const devices = (await listConfirmedAdbDevices(this.runner, sdk)) ?? []
+    const names = await resolveRunningAvdNames(this.runner, sdk, devices)
+    const ids = [...names].find((serialAndName) => serialAndName.includes(deviceOrName))
+    return { device: deviceOrName, ids: ids ?? [deviceOrName] }
   }
 
   async startSession(

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AndroidEmulatorBackend } from '../../emulator/backends/android-emulator-backend'
 import { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
@@ -22,7 +23,8 @@ const sim = vi.hoisted(() => ({
 
 vi.mock('../../emulator/simctl-simulator-devices', async (importOriginal) => ({
   ...(await importOriginal<typeof SimctlSimulatorDevices>()),
-  resolveSimulatorUdid: async (device: string) => device,
+  resolveSimulatorUdid: async (device: string) => device.replace('iPhone ', 'SIM-'),
+  listRunningSimulatorUdids: async () => [...sim.booted],
   ensureSimulatorBooted: async (udid: string) => {
     if (sim.booted.has(udid)) {
       return false
@@ -97,6 +99,7 @@ function agentWorkspace(reusable: boolean, late = false) {
       ]
     },
     isDeviceOccupiedByOther: () => false,
+    occupancy: { holdDevice: async (device: string) => ({ device, release: () => {} }) },
     stopActiveForSwitch: async (worktreeId: string) => void stopped.push(worktreeId),
     acquireHelperForDevice: async () => {
       throw new Error('no device should start')
@@ -266,7 +269,7 @@ describe('ending an iOS simulator session', () => {
     const commands = new RuntimeEmulatorCommands(host)
 
     try {
-      await commands.emulatorShutdown({ device: 'SIM-A', worktree: 'wt3' })
+      await commands.emulatorShutdown({ device: 'SIM-A', worktree: 'wt3', force: true })
       await commands.emulatorKill({ worktree: 'wt3' })
     } finally {
       setRuntimeDesktopSurface(null)
@@ -290,6 +293,166 @@ describe('ending an iOS simulator session', () => {
 
     expect(sim.stoppedHelpers).toEqual(['SIM-A'])
     expect(sim.poweredOff).toEqual([])
+  })
+})
+
+describe('an exclusive emulator attach', () => {
+  const inUse = { code: 'emulator_device_in_use' }
+  const listed = (ids: string[]) =>
+    ids.map((id) => ({
+      id,
+      name: id.replace('SIM-', 'iPhone '),
+      backend: 'ios' as const,
+      state: sim.booted.has(id) ? ('booted' as const) : ('shutdown' as const),
+      detail: 'iOS 26',
+      isAvailable: true
+    }))
+  beforeEach(() => {
+    sim.bootPolled = Promise.resolve()
+    sim.poweredOff = []
+    sim.stoppedHelpers = []
+  })
+
+  it('refuses a device another workspace holds, also one the caller already shares', async () => {
+    const { attach, bridge } = iosHost(['SIM-A', 'SIM-B'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    await attach.attach({ worktree: 'wt2', device: 'SIM-B' })
+    await attach.attach({ worktree: 'wt3', device: 'SIM-A' })
+
+    for (const worktree of ['wt2', 'wt3']) {
+      await expect(
+        attach.attach({ worktree, device: 'iPhone A', exclusive: true })
+      ).rejects.toMatchObject(inUse)
+    }
+
+    expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-A')
+    expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe('SIM-B')
+    expect(sim.stoppedHelpers).toEqual([])
+  })
+
+  it('takes over a simulator that was shut down outside Orca', async () => {
+    const { attach, bridge } = iosHost(['SIM-A'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+    sim.booted.delete('SIM-A')
+
+    await attach.attach({ worktree: 'wt2', device: 'SIM-A', exclusive: true })
+
+    expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe('SIM-A')
+    expect(bridge.getActiveForWorktree('wt1')).toBeNull()
+  })
+
+  it('leaves the loser of a race between a name and a UDID its previous session', async () => {
+    const bootPolled = Promise.withResolvers<void>()
+    const { attach, bridge } = iosHost(['SIM-B'])
+    await attach.attach({ worktree: 'wt2', device: 'SIM-B' })
+    sim.bootPolled = bootPolled.promise
+
+    const winner = attach.attach({ worktree: 'wt1', device: 'iPhone A', exclusive: true })
+    await vi.waitFor(() => expect(sim.booted.has('SIM-A')).toBe(true))
+    await expect(
+      attach.attach({ worktree: 'wt2', device: 'SIM-A', exclusive: true })
+    ).rejects.toMatchObject(inUse)
+    bootPolled.resolve()
+    await winner
+
+    expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-A')
+    expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe('SIM-B')
+    expect(sim.stoppedHelpers).toEqual([])
+  })
+
+  it('gives workspaces that name no device a booted one, then a shut down one, then refuses', async () => {
+    const { attach, bridge } = iosHost(['SIM-A', 'SIM-B'])
+    vi.spyOn(bridge, 'listAllDevices').mockImplementation(async () =>
+      listed(['SIM-C', 'SIM-A', 'SIM-B'])
+    )
+
+    const attached = await Promise.all(
+      ['wt1', 'wt2'].map((worktree) => attach.attach({ worktree, exclusive: true }))
+    )
+    expect(attached.map(({ info }) => info?.deviceUdid).sort()).toEqual(['SIM-A', 'SIM-B'])
+
+    await attach.attach({ worktree: 'wt3', exclusive: true })
+    expect(bridge.getActiveForWorktree('wt3')?.deviceUdid).toBe('SIM-C')
+    await expect(attach.attach({ worktree: 'wt4', exclusive: true })).rejects.toMatchObject(inUse)
+  })
+
+  it('does not refuse a caller that names no workspace', async () => {
+    const { attach } = iosHost(['SIM-A'])
+    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
+
+    await expect(attach.attach({ device: 'SIM-A', exclusive: true })).resolves.toMatchObject({
+      attached: true
+    })
+  })
+
+  it('sees an Android emulator as one device by serial and AVD name, and starts it as named', async () => {
+    const android = new AndroidEmulatorBackend({
+      sdk: { adb: 'adb', emulator: null, sdkRoot: null },
+      runner: async (_program, args) => ({
+        code: 0,
+        stderr: '',
+        stdout: args.includes('avd')
+          ? 'Pixel\nOK\n'
+          : 'List of devices attached\nemulator-5554\tdevice\n'
+      })
+    })
+
+    expect(await android.resolveAttachTarget('Pixel')).toEqual({
+      device: 'Pixel',
+      ids: ['emulator-5554', 'Pixel']
+    })
+    expect((await android.resolveAttachTarget('emulator-5554')).ids).toContain('Pixel')
+  })
+})
+
+describe('stopping a simulator other workspaces share', () => {
+  function commandsFor({ attach, bridge }: ReturnType<typeof iosHost>) {
+    const share = (worktree: string) => attach.attach({ worktree, device: 'SIM-A' })
+    const commands = new RuntimeEmulatorCommands({
+      getEmulatorBridge: () => bridge,
+      resolveEmulatorWorkspaceId: async (selector) => selector,
+      resolveEmulatorCleanupWorkspaceId: async (selector) => selector,
+      getAuthoritativeWindowId: () => 1,
+      getSettings: () => ({})
+    })
+    return { bridge, share, commands }
+  }
+  beforeEach(() => {
+    sim.poweredOff = []
+    sim.stoppedHelpers = []
+  })
+
+  it('detaches one workspace per kill and stops the helper with the last', async () => {
+    const { bridge, share, commands } = commandsFor(iosHost(['SIM-A']))
+    await share('wt1')
+    await share('wt2')
+
+    await expect(commands.emulatorKill({ worktree: 'wt3', device: 'SIM-A' })).rejects.toMatchObject(
+      { code: 'emulator_device_in_use' }
+    )
+    await commands.emulatorKill({ worktree: 'wt1' })
+    expect(sim.stoppedHelpers).toEqual([])
+    expect(bridge.getActiveForWorktree('wt1')).toBeNull()
+    expect(bridge.getActiveForWorktree('wt2')?.deviceUdid).toBe('SIM-A')
+
+    await commands.emulatorKill({ worktree: 'wt2' })
+    expect(sim.stoppedHelpers).toEqual(['SIM-A'])
+  })
+
+  it('refuses a shutdown while another workspace is attached, unless forced', async () => {
+    const { bridge, share, commands } = commandsFor(iosHost(['SIM-A']))
+    await share('wt1')
+    await share('wt2')
+
+    await expect(commands.emulatorShutdown({ worktree: 'wt1' })).rejects.toMatchObject({
+      code: 'emulator_device_in_use'
+    })
+    expect(sim.poweredOff).toEqual([])
+    expect(bridge.getActiveForWorktree('wt1')?.deviceUdid).toBe('SIM-A')
+
+    await commands.emulatorShutdown({ worktree: 'wt1', force: true })
+    expect(sim.poweredOff).toEqual(['SIM-A'])
+    expect(bridge.getActiveForWorktree('wt2')).toBeNull()
   })
 })
 

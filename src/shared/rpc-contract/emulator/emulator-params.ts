@@ -208,6 +208,8 @@ export const AttachParams = lazyZodSchema(() =>
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
     focus: z.boolean().optional(),
+    /** Fail with emulator_device_in_use when another workspace is attached to the device. */
+    exclusive: z.boolean().optional(),
     /** Open the emulator tab in its own split; a tab that is already open stays where it is. */
     split: z
       .object({
@@ -225,8 +227,10 @@ export const KillParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional(),
-    /** Also close the emulator tabs of the workspaces using the device; refused if one is pinned. */
-    closeTab: z.boolean().optional()
+    /** Also close the emulator tabs of the workspaces it ends; refused if one is pinned. */
+    closeTab: z.boolean().optional(),
+    /** Stop the device even while other workspaces are attached to it. */
+    force: z.boolean().optional()
   })
 )
 
