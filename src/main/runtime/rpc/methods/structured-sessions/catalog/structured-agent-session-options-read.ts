@@ -177,6 +177,8 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         // Showing a chat's models must not boot its stopped distro; null reads as uninspectable.
         const readable = async (folder: string | null): Promise<string | null> =>
           record && folder && (await blockedWslDistroForPath(folder)) ? null : folder
+        const inTime = (folder: Promise<string | null>): Promise<string | null> =>
+          withTimeout(folder.then(readable), Math.max(0, deadline - Date.now()), null)
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
           ...params,
@@ -186,19 +188,15 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             ctx.clientKind === undefined ||
             ctx.clientCapabilities?.includes(AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY) ===
               true,
-          ...(waits && resolving ? { deadline } : {}),
+          ...(waits && (resolving || launchDirectory) ? { deadline } : {}),
           ...(launchDirectory
-            ? { workspacePath: await readable(launchDirectory) }
+            ? { workspacePath: await inTime(Promise.resolve(launchDirectory)) }
             : !resolving
               ? {}
               : {
                   // Past the read's own budget, a stalled mount reads as a workspace this host
                   // can't inspect: no default and no exact listing.
-                  workspacePath: later
-                    ? null
-                    : await readable(
-                        await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
-                      )
+                  workspacePath: later ? null : await inTime(resolving)
                 })
         }
         const follows = later && resolving && !params.savedOnly
@@ -206,13 +204,11 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           // The listing for the folder it resolves to starts once it does, inside this read's own
           // budget and retirement; the answer says so, so the picker follows with a waiting read.
           const operation = catalog.captureRead({ ...request, deadline })
-          void withTimeout(resolving, Math.max(0, deadline - Date.now()), null).then(
-            (workspacePath) => {
-              if (workspacePath && operation.current()) {
-                void catalog.demand({ ...request, workspacePath, deadline, operation })
-              }
+          void inTime(resolving).then((workspacePath) => {
+            if (workspacePath && operation.current()) {
+              void catalog.demand({ ...request, workspacePath, deadline, operation })
             }
-          )
+          })
         }
         // A floating read lists the folder it resolves to (above), never the unresolved one.
         const demands = !waits && !params.savedOnly && !follows
