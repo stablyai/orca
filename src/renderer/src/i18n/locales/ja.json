@@ -25980,6 +25980,23 @@
       "web": {
         "pairFromTerminal": "スマートフォンをこのサーバーとペアリングするには、ターミナルを開いて `orca pair --mobile` を実行してください。"
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} をインストールしました",
+        "addedToPhotos": "{{name}} を写真に追加しました",
+        "savedToDownloads": "{{name}} をダウンロードに保存しました",
+        "adding": "{{device}} に追加しています…",
+        "addingFile": "{{name}} を追加しています…",
+        "addingFileOfMany": "{{name}} を追加しています… ({{position}}/{{total}})",
+        "unknownSource": "これらのファイルを追加するには、ファイルエクスプローラーからドラッグしてください。",
+        "serverCannotReceive": "このデバイスを実行しているコンピューターにファイルをコピーできませんでした。SSH ホスト上のワークスペースには対応していません。",
+        "otherComputer": "これらのファイルはこのデバイスとは別のコンピューターにあるため、追加できません。",
+        "addedCount": "{{count}} 個のファイルを追加しました",
+        "addedCount_one": "{{count}} 個のファイルを追加しました",
+        "addedCount_other": "{{count}} 個のファイルを追加しました",
+        "moreFailures": "…他 {{count}} 件"
+      }
     }
   },
   "dashboardPopout": {
@@ -30879,7 +30896,14 @@
       "scrcpyDownloadFailed": "scrcpy サーバーをダウンロードできませんでした: {{detail}}",
       "scrcpyServerInvalid": "ダウンロードした scrcpy サーバーは無効または不完全でした。",
       "simulatorNotResponding": "シミュレーターが応答しなくなりました（simctl {{command}} がタイムアウトしました）。シミュレーターを再起動してから、もう一度お試しください。",
-      "noAppForUrl": "このデバイスには、このリンクを開けるアプリがありません。"
+      "noAppForUrl": "このデバイスには、このリンクを開けるアプリがありません。",
+      "foldersUnsupported": "フォルダはデバイスに追加できません。",
+      "uninstallableFile": "{{extension}} ファイルはここにインストールできません。",
+      "androidAppOnIos": "Android アプリは iOS Simulator では実行できません。",
+      "iosAppOnAndroid": "iOS アプリは Android エミュレータでは実行できません。",
+      "droppedFileMissing": "ファイルが見つかりません。",
+      "noFilesStorage": "このシミュレータにはファイル用のストレージがありません。",
+      "mediaScanFailed": "{{name}} を保存しましたが、メディアスキャンに失敗したため、写真に表示されない可能性があります。"
     },
     "pane": {
       "listDevicesFailed": "エミュレータのデバイス一覧を取得できませんでした。",

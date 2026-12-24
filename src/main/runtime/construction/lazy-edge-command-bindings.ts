@@ -46,6 +46,7 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorListSimulators',
   'emulatorAvailability',
   'emulatorListDevices',
+  'emulatorAddFile',
   'emulatorInstall',
   'emulatorLaunch',
   'emulatorPermissions',

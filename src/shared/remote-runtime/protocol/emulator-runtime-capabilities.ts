@@ -11,11 +11,14 @@ export const EMULATOR_KEY_CAPABILITY = 'emulator.key.v1' as const
 export const EMULATOR_AX_FRAME_TAP_CAPABILITY = 'emulator.ax-frame-tap.v1' as const
 /** emulator.openUrl, emulator.screenshot, and the `shake` button. */
 export const EMULATOR_DEVICE_ACTIONS_CAPABILITY = 'emulator.device-actions.v1' as const
+/** emulator.addFile exists, so a dropped file is worth uploading. */
+export const EMULATOR_ADD_FILE_CAPABILITY = 'emulator.add-file.v1' as const
 export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_OPENING_PREFERENCES_CAPABILITY,
   EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY,
   EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY,
   EMULATOR_KEY_CAPABILITY,
   EMULATOR_AX_FRAME_TAP_CAPABILITY,
-  EMULATOR_DEVICE_ACTIONS_CAPABILITY
+  EMULATOR_DEVICE_ACTIONS_CAPABILITY,
+  EMULATOR_ADD_FILE_CAPABILITY
 ] as const
