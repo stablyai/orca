@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import type { TiptapEditorHTMLElement } from '@tiptap/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GitHubMarkdownComposer } from './GitHubMarkdownComposer'
 
@@ -15,13 +16,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function pasteText(text: string, plain: boolean) {
+async function pasteText(text: string, plain: boolean, value = '', selectFrom = 0) {
   const onChange = vi.fn<(value: string) => void>()
   const { container } = render(
-    <GitHubMarkdownComposer value="" onChange={onChange} placeholder="Comment" />
+    <GitHubMarkdownComposer value={value} onChange={onChange} placeholder="Comment" />
   )
   await act(async () => {})
-  const editor = container.querySelector('.ProseMirror')!
+  const editor = container.querySelector<TiptapEditorHTMLElement>('.ProseMirror')!
+  if (selectFrom > 0) {
+    act(() => {
+      editor.editor?.commands.setTextSelection({ from: selectFrom, to: Infinity })
+    })
+  }
   fireEvent.keyDown(editor, { key: 'v', keyCode: 86, shiftKey: plain })
   fireEvent.paste(editor, {
     clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [] }
@@ -99,4 +105,12 @@ it.each([
   ['a quote that starts with a list', '> - a\n> - b\n\nmy reply', '> - a\n> - b\n\nmy reply']
 ])('loses no text when pasting %s', async (_name, text, expected) => {
   expect(await pasteText(text, false)).toBe(expected)
+})
+
+it('keeps a pasted table when the selection runs from a table cell to the text below', async () => {
+  const table = '| A | B |\n| --- | --- |\n| 1 | 2 |'
+  const firstCell = 4
+  expect(
+    await pasteText(`intro\n\n${table}\n\nend`, false, `${table}\n\nold text`, firstCell)
+  ).toContain('intro<br>\\| A \\| B \\|<br>\\| --- \\| --- \\|<br>\\| 1 \\| 2 \\|<br>end')
 })

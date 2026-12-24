@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { Slice, type Fragment, type Node, type ResolvedPos } from '@tiptap/pm/model'
-import { isInTable } from '@tiptap/pm/tables'
+import { cellAround } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -172,7 +172,8 @@ function parsePastedMarkdown(
   }
   const { schema, selection } = editor.view.state
   const { $from, $to } = selection
-  if (isInTable(editor.view.state) || $from.marks().some((mark) => mark.type.spec.code)) {
+  // A cell cannot hold blocks, and the paste goes in at $from, wherever the selection ends.
+  if (cellAround($from) || $from.marks().some((mark) => mark.type.spec.code)) {
     return null
   }
   let content: Fragment
