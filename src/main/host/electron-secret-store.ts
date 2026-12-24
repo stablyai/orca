@@ -26,6 +26,12 @@ const darwinAsyncProtection: AsyncSecretProtectionAdapter = {
     }
     const opened = await guardedSafeStorage.decryptStringStrictAsync(cipher)
     return opened.result
+  },
+  describeRefusal(): string {
+    const withheld = safeStorageWithheldReason()
+    return withheld === null
+      ? `macOS has not let Orca read "${app.getName()} Safe Storage" from the keychain. In Keychain Access, allow Orca under that item's Access Control, then restart Orca. Do not delete the item: Orca cannot open what it already saved without it.`
+      : `The OS keychain is unavailable for this run (${withheld}).`
   }
 }
 
