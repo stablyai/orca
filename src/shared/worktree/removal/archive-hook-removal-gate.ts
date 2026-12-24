@@ -18,7 +18,7 @@ export const ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX = 'Archive hook failed for workt
 export const ARCHIVE_HOOK_OVERRIDE_HINT =
   'Nothing was stopped, deleted or deregistered. Fix the hook and retry, or delete anyway with an explicit waiver — "Delete Anyway" in the app, or --allow-failed-archive-hook on the CLI.'
 
-/** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable; both block removal. Use the UnstoppedPtyVerdict vocabulary (docs/reference/ssh-execution-boundary.md). */
+/** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable; both block removal. Use the UnstoppedPtyVerdict vocabulary (docs/agents-md-refs/ssh-execution-boundary.md). */
 export type ArchiveHookOutcome = 'exited' | 'unverifiable'
 
 export type ArchiveHookFailure = {

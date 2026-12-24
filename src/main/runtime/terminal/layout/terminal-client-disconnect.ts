@@ -52,7 +52,7 @@ export abstract class OrcaRuntimeWithOnClientDisconnected extends OrcaRuntimeWit
       }
 
       const cur = this.layouts.get(ptyId)
-      // Indefinite hold retains phone dimensions until explicit Restore (docs/mobile-fit-hold.md).
+      // Indefinite hold retains phone dimensions until explicit Restore.
       if (this.remoteDesktopFloor.hasViewers(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
         void this.applyRemoteDesktopLayout(ptyId, this.getAutoRestoreFitMs() != null)
