@@ -15,6 +15,7 @@ import {
   temporaryDirectories,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { MAILBOX_REPO } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-layout-store.test-fixture'
 import { failWorkerStartWithReceipt } from '../../rpc/methods/orchestration/worker/start/worker-start-receipt'
 import { seedReadyWorker } from './worker-in-place-replacement.test-fixture'
 
@@ -107,6 +108,34 @@ it('keeps a worker whose terminal someone closed out of the dock', async () => {
   runtime.markPtyStopRequested(PTY_ID)
   await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
   expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
+})
+
+it('keeps a closed worker out of the dock when its agent ends before its terminal', async () => {
+  const { db, runtime, id } = await start()
+  runtime.markPtyStopRequested(PTY_ID)
+  // Claude's end hook arrives while the close is still ending the shell.
+  runtime.observeWorkerAgentExit(PANE_KEY)
+  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
+  expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
+})
+
+it('shows the failure of a worker stopped because its worktree was removed outside Orca', async () => {
+  const { db, runtime, id } = await start()
+  const stopAndWait = vi.fn(async (ptyId: string) => {
+    runtime.markPtyStopRequested(ptyId)
+    await runtime.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
+      cause: { kind: 'operator_close' },
+      hostExitConfirmed: true
+    })
+    return true
+  })
+  Object.assign(runtime['ptyController']!, { stopAndWait })
+  Object.assign(runtime, {
+    listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
+  })
+  await runtime.teardownMissingManagedWorktreeTerminals(MAILBOX_REPO.id, [WORKTREE_ID], null)
+  expect(stopAndWait).toHaveBeenCalledOnce()
+  expectShownFailure(db, id)
 })
 
 it.each([

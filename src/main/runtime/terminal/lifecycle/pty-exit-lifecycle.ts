@@ -15,7 +15,7 @@ import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 
-import { isReplacedIntentionalStop, workerExitCause } from '../stop/terminal-intentional-stops'
+import { isReplacedIntentionalStop } from '../stop/terminal-intentional-stops'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -267,7 +267,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         pty.disconnectedAt = Date.now()
         pty.lastExitCode = exitCode
         pty.lastExitCause = exitCause
-        pty.lastExitReplaced = isReplacedIntentionalStop(intentionalStops)
+        pty.lastExitUnasked = this.stoppedUnasked(intentionalStops, pty)
         // Same-id replacements must earn live idle evidence before delivery; retain status only for display.
         pty.lastAgentStatusObservedLive = false
         this.resolvePtyExitWaiters(pty, ptyId)
@@ -318,9 +318,9 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       exitedSurfaces.push({ handle, paneKey: closedPane?.paneKey ?? this.paneOfPty(pty).paneKey })
     }
     const isLocalPty = pty?.connectionId == null
-    const workerCause = workerExitCause(intentionalStops, exitCause, observedCause, exitCode)
+    const cause = this.workerExitCause(pty, intentionalStops, exitCause, observedCause, exitCode)
     for (const surface of preservesAbnormalSshSurface ? [] : exitedSurfaces) {
-      this.failActiveDispatchOnExit(surface.handle, surface.paneKey, workerCause, lastOutput, {
+      this.failActiveDispatchOnExit(surface.handle, surface.paneKey, cause, lastOutput, {
         paneRespawning: options.paneRespawning === true && isLocalPty,
         replacedWithResume: intentionalStops.includes('replaced-resume') && isLocalPty,
         processDeathCertified,

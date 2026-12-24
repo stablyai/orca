@@ -13,15 +13,15 @@ type ReadonlyTerminalStateRecord = {
   connected: boolean
   lastExitCode: number | null
   lastExitCause?: TerminalExitCause | null
-  lastExitReplaced?: boolean
+  lastExitUnasked?: boolean
 }
 
-/** The exit cause a readiness wait reports: a stop Orca made to replace the terminal names none. */
+/** The exit cause a readiness wait reports: a stop Orca made unasked names none. */
 function readinessExitCause(
   pty: ReadonlyTerminalStateRecord
 ): TerminalExitCause | null | undefined {
   const cause = pty.lastExitCause
-  return cause && pty.lastExitReplaced && isDeliberateTerminalExit(cause) ? null : cause
+  return cause && pty.lastExitUnasked && isDeliberateTerminalExit(cause) ? null : cause
 }
 
 export function buildPtyTerminalWaitExitError(pty: ReadonlyTerminalStateRecord): Error {
