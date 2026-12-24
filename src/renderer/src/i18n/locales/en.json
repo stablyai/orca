@@ -10512,6 +10512,7 @@
           "running": "Running",
           "idle": "Idle"
         },
+        "projectMovedOrderFailed": "Project moved out of the group, but its order could not be saved.",
         "projectOrderSaveFailed": "Could not save the complete project order",
         "hostSection": {
           "localWindows": "Local Windows",

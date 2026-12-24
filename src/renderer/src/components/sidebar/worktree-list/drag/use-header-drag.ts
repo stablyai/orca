@@ -205,7 +205,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
         if (!moved || !rebalance) {
           return moved
         }
-        return saveRootOrder(rebalance, onScrollIntent)
+        return (await saveRootOrder(rebalance, onScrollIntent).catch(() => false)) || 'moved'
       })
     },
     [preview, onScrollIntent]

@@ -52,5 +52,10 @@ it('round-trips local placement without rewriting the native group or a paired S
     sidebarRepos({ ...state, projectGroups: [{ ...target, executionHostId: 'runtime:other' }] })[0]
   ).toBe(repo)
   expect(repo.projectGroupId).toBe('native')
-  expect(sidebarRepos({ ...state, projectGroups: [target] })[0].projectGroupId).toBe('demo')
+  expect(
+    sidebarRepos({
+      ...state,
+      projectGroups: [target, { ...target, executionHostId: 'runtime:other' }]
+    })[0].projectGroupId
+  ).toBe('demo')
 })

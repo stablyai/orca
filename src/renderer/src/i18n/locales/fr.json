@@ -10221,6 +10221,7 @@
           "running": "En cours",
           "idle": "Inactif"
         },
+        "projectMovedOrderFailed": "Le projet a quitté le groupe, mais son ordre n’a pas pu être enregistré.",
         "projectOrderSaveFailed": "Impossible d'enregistrer l'ordre complet des projets",
         "hostSection": {
           "localWindows": "Windows local",

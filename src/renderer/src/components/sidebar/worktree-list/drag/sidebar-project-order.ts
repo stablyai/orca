@@ -28,7 +28,7 @@ type Drop =
       ranks: ReadonlyMap<string, { tabOrder: number; ownerHostId?: ExecutionHostId | null }>
     }
   | { kind: 'root'; drop: RootProjectDrop }
-type Preview = (drop: Drop, save: () => Promise<boolean>) => void
+type Preview = (drop: Drop, save: () => Promise<boolean | 'moved'>) => void
 
 export const ProjectOrderPreview = createContext<Preview>((_drop, save) => void save())
 
@@ -92,7 +92,14 @@ export function useSidebarProjectOrder() {
       startTransition(async () => {
         show(drop)
         const saved = await save().catch(() => false)
-        if (!saved && (drop.kind !== 'repo' || drop.rebalance)) {
+        if (saved === 'moved') {
+          toast.warning(
+            translate(
+              'auto.components.sidebar.projectMovedOrderFailed',
+              'Project moved out of the group, but its order could not be saved.'
+            )
+          )
+        } else if (!saved && drop.kind !== 'repo') {
           toast.error(
             translate(
               'auto.components.sidebar.projectOrderSaveFailed',

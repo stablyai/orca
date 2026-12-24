@@ -9343,6 +9343,7 @@
           "running": "실행 중",
           "idle": "유휴"
         },
+        "projectMovedOrderFailed": "프로젝트를 그룹 밖으로 이동했지만 순서를 저장하지 못했습니다.",
         "projectOrderSaveFailed": "프로젝트 순서 전체를 저장하지 못했습니다",
         "hostSection": {
           "localWindows": "로컬 Windows",

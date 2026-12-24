@@ -16626,6 +16626,7 @@
           "running": "Em execução",
           "idle": "Ocioso"
         },
+        "projectMovedOrderFailed": "O projeto saiu do grupo, mas não foi possível salvar a ordem.",
         "projectOrderSaveFailed": "Não foi possível salvar a ordem completa dos projetos",
         "hostSection": {
           "localWindows": "Windows local",

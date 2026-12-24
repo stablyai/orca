@@ -9343,6 +9343,7 @@
           "running": "実行中",
           "idle": "アイドル"
         },
+        "projectMovedOrderFailed": "プロジェクトをグループから移動しましたが、順序を保存できませんでした。",
         "projectOrderSaveFailed": "プロジェクトの並び順をすべて保存できませんでした",
         "hostSection": {
           "localWindows": "この Windows",

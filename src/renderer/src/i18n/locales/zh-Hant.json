@@ -10478,6 +10478,7 @@
           "running": "執行中",
           "idle": "閒置"
         },
+        "projectMovedOrderFailed": "專案已移出群組，但無法儲存排序。",
         "projectOrderSaveFailed": "無法儲存完整的專案排序",
         "hostSection": {
           "localWindows": "本機 Windows",

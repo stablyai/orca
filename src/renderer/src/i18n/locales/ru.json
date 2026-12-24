@@ -10965,6 +10965,7 @@
           "running": "Работает",
           "idle": "Бездействует"
         },
+        "projectMovedOrderFailed": "Проект перемещён из группы, но сохранить порядок не удалось.",
         "projectOrderSaveFailed": "Не удалось сохранить порядок всех проектов",
         "hostSection": {
           "localWindows": "Локальный Windows",

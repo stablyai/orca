@@ -9565,6 +9565,7 @@
           "running": "En ejecución",
           "idle": "Inactivo"
         },
+        "projectMovedOrderFailed": "El proyecto salió del grupo, pero no se pudo guardar el orden.",
         "projectOrderSaveFailed": "No se pudo guardar el orden completo de los proyectos",
         "hostSection": {
           "localWindows": "Windows local",

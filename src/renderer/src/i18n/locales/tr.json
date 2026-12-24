@@ -10465,6 +10465,7 @@
           "showMore_one": "{{count}} satır daha göster",
           "showMore_other": "{{count}} satır daha göster"
         },
+        "projectMovedOrderFailed": "Proje gruptan çıkarıldı ancak sıralama kaydedilemedi.",
         "projectOrderSaveFailed": "Proje sırasının tamamı kaydedilemedi",
         "workspaceKanbanStatusLane": {
           "newWorkspaceInStatus": "{{status}} durumunda yeni çalışma alanı"

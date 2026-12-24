@@ -73,7 +73,7 @@ export function normalizeProjectGroupMembershipOverrides(
   return [...entries.values()]
 }
 
-// Project only the sidebar view. A missing or ambiguous destination leaves the original row intact.
+// Project only the sidebar view. A missing destination leaves the original row intact.
 export function sidebarRepos(state: {
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
@@ -83,9 +83,9 @@ export function sidebarRepos(state: {
   if (!overrides?.length) {
     return repos
   }
-  const owners = new Map<string, ExecutionHostId | null>()
+  const owners = new Set<string>()
   for (const group of projectGroups) {
-    owners.set(group.id, owners.has(group.id) ? null : getRepoExecutionHostId(group))
+    owners.add(key(getRepoExecutionHostId(group), group.id))
   }
   const byRow = new Map(
     overrides.map((entry) => [key(entry.hostId, entry.repoId, entry.connectionId), entry])
@@ -94,7 +94,10 @@ export function sidebarRepos(state: {
     const entry = byRow.get(
       key(getRepoExecutionHostId(repo), repo.id, getRepoSshConnectionId(repo))
     )
-    if (!entry || (entry.groupId && owners.get(entry.groupId) !== entry.groupHostId)) {
+    if (
+      !entry ||
+      (entry.groupId && (!entry.groupHostId || !owners.has(key(entry.groupHostId, entry.groupId))))
+    ) {
       return repo
     }
     return { ...repo, projectGroupId: entry.groupId, projectGroupOrder: entry.order }

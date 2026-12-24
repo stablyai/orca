@@ -1,3 +1,4 @@
+import { persistedUIValuesEqual } from '../../../../shared/collections/persisted-ui-equality'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
@@ -137,6 +138,13 @@ export function createProjectMove(
         try {
           await writeMemberships(clear).catch(() => writeMemberships(clear))
         } catch (error) {
+          if (
+            !get().projectGroupMembershipOverrides.some((entry) =>
+              persistedUIValuesEqual(entry, previous)
+            )
+          ) {
+            return true
+          }
           console.warn('Native project move confirmed, sidebar placement retained', error)
           if (options?.errorFeedback !== 'silent') {
             toast.warning(

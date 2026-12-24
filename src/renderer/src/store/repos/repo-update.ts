@@ -195,18 +195,18 @@ export function createRepoUpdateActions(
               const matchesOwner = ownerHasExplicitHost
                 ? repoMatchesHostIdentity(r, projectId, ownerHostId)
                 : repoMatchesHostIdentity(r, projectId, ownerHostId) || r === ownerRepo
-              if (!matchesOwner) {
+              if (
+                !matchesOwner ||
+                (options?.expectedRepo && !isSameRepoTarget(r, options.expectedRepo))
+              ) {
                 return r
               }
               if (sourceOwner && !s.githubSourceCollections?.owns(sourceOwner)) {
                 return r
               }
               if (updatedRepo) {
-                return (
-                  s.githubSourceCollections?.adopt(
-                    adoptFromEndpoint(target, { kind: 'repo', row: updatedRepo })
-                  ) ?? adoptFromEndpoint(target, { kind: 'repo', row: updatedRepo })
-                )
+                const row = adoptFromEndpoint(target, { kind: 'repo', row: updatedRepo })
+                return s.githubSourceCollections?.adopt(row) ?? row
               }
               let mergedRepo: Repo = r
               const {

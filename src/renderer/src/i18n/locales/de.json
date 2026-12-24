@@ -10449,6 +10449,7 @@
           "running": "Läuft",
           "idle": "Inaktiv"
         },
+        "projectMovedOrderFailed": "Das Projekt wurde aus der Gruppe verschoben, aber die Reihenfolge konnte nicht gespeichert werden.",
         "projectOrderSaveFailed": "Die vollständige Projektreihenfolge konnte nicht gespeichert werden",
         "hostSection": {
           "localWindows": "Lokaler Windows",

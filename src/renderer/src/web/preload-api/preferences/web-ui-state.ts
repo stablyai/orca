@@ -185,7 +185,7 @@ export function readLocalWebUIState<T>(
   }
   const project: ProjectLocalWebUIState = (stored) =>
     mergeWebUIState(
-      { ...base, projectGroupMembershipOverrides: stored.projectGroupMembershipOverrides },
+      { ...base, projectGroupMembershipOverrides: readPlacements(stored) },
       {
         ...stored,
         rightSidebarOpen:
@@ -197,14 +197,28 @@ export function readLocalWebUIState<T>(
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }
 
+// Keep placement writes independent of host hydration and ordinary UI preference saves.
+const placementKey = `${UI_STORAGE_KEY}.projectGroups`
+
+function readPlacements(legacy: Partial<PersistedUIState>) {
+  return (
+    readJson<Partial<PersistedUIState>>(placementKey, {}).projectGroupMembershipOverrides ??
+    legacy.projectGroupMembershipOverrides
+  )
+}
+
 export async function saveSidebarMemberships({ expected, entries }: MembershipWrite) {
-  const ui = readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {})
-  const current = normalizeProjectGroupMembershipOverrides(ui.projectGroupMembershipOverrides)
-  if (!persistedUIValuesEqual(current, expected)) {
-    return { saved: false, entries: current }
+  const save = () => {
+    const current = normalizeProjectGroupMembershipOverrides(
+      readPlacements(readJson(UI_STORAGE_KEY, {}))
+    )
+    if (!persistedUIValuesEqual(current, expected)) {
+      return { saved: false, entries: current }
+    }
+    writeJson(placementKey, { projectGroupMembershipOverrides: entries })
+    return { saved: true, entries }
   }
-  writeJson(UI_STORAGE_KEY, { ...ui, projectGroupMembershipOverrides: entries })
-  return { saved: true, entries }
+  return navigator.locks ? navigator.locks.request(placementKey, save) : save()
 }
 
 export function writeLocalWebUIState(base: PersistedUIState, updates: Partial<PersistedUIState>) {
