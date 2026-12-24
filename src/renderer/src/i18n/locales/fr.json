@@ -1083,6 +1083,7 @@
         "description": "Partagez le profil Par défaut ou isolez les connexions et le stockage par dépôt ou espace de travail."
       },
       "extensions": {
+        "teamDisabled": "Votre équipe a désactivé les extensions du navigateur.",
         "sourceUnpacked": "Non empaquetée",
         "sourceWebStore": "Chrome Web Store",
         "options": "Options",
@@ -1240,6 +1241,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "Votre équipe a désactivé l’accès complet. Les agents configurés pour ce mode demanderont une approbation à la place.",
       "codexTerminalServerIsolation": {
         "title": "Serveur distinct par terminal Codex",
         "description": "Les nouveaux terminaux suivent leur état et se ferment indépendamment. Désactivez pour utiliser la vue d’ensemble des agents de Codex."
@@ -1770,6 +1772,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "Votre équipe a désactivé « {{configured}} ». Le bot démarre donc en mode « {{mode}} ».",
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
       "pictureCurrent": "Image actuelle",
       "agent": "Agent",
@@ -2036,7 +2039,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost désigne l’ordinateur de ce bot.",
           "headers": "En-têtes",
-          "authHint": "Si le serveur exige une connexion via le navigateur, le bouton « Se connecter » apparaît après sa vérification native.",
+          "authHint": "Si une connexion via le navigateur est nécessaire, « Se connecter » apparaît une fois qu’Orca a vérifié le serveur.",
           "executable": "Exécutable",
           "commandPlaceholder": "npx",
           "args": "Arguments",
@@ -2056,7 +2059,7 @@
           "disclosure": "Modifier les détails",
           "nameTaken": "Un outil nommé {{name}} existe déjà. Choisissez un autre nom.",
           "useName": "Utiliser {{name}}",
-          "commandWarning": "La commande s'exécute dans le dossier personnel de ce bot sur cet ordinateur. L'ajout ou l'enregistrement peut la lancer pendant la vérification native. N'ajoutez que des logiciels de confiance.",
+          "commandWarning": "La commande s’exécute dans le dossier personnel de ce bot sur cet ordinateur. Orca peut aussi exécuter cette commande pour tester l’outil lorsque vous l’ajoutez ou l’enregistrez. N’ajoutez que des logiciels de confiance.",
           "cancel": "Annuler",
           "saving": "Enregistrement…",
           "save": "Enregistrer les modifications",
@@ -2075,7 +2078,7 @@
           "unconfirmed": "Non confirmé",
           "checkAgain": "Revérifier",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "La commande s'exécute dans le dossier personnel de ce bot sur {{host}}. L'ajout ou l'enregistrement peut la lancer pendant la vérification native. N'ajoutez que des logiciels de confiance.",
+          "commandWarningOnHost": "La commande s’exécute dans le dossier personnel de ce bot sur {{host}}. Orca peut aussi exécuter cette commande pour tester l’outil lorsque vous l’ajoutez ou l’enregistrez. N’ajoutez que des logiciels de confiance.",
           "hideValue": "Masquer la valeur",
           "showValue": "Afficher la valeur"
         },
@@ -2199,6 +2202,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Modifier le fichier",
+        "unreadable": "Orca ne peut pas lire ce fichier et conserve donc les paramètres précédents.",
+        "unwritable": "Orca ne peut pas enregistrer les modifications dans ce fichier.",
+        "pending": "Les modifications apportées ici sont conservées sur cet ordinateur.",
+        "invalid": "Paramètres non appliqués en raison de valeurs incorrectes : {{keys}}",
+        "ignored": "Impossible de définir ces paramètres depuis ce fichier : {{keys}}",
+        "openFailed": "Impossible d’ouvrir settings.json",
+        "title": "Fichier de paramètres",
+        "description": "Vous pouvez synchroniser ce fichier de préférences ou le conserver avec vos fichiers de configuration cachés (dotfiles). Il ne contient ni comptes, ni dossiers, ni commandes.",
+        "repeated": "La clé {{key}} apparaît de nouveau à la ligne {{line}}.",
+        "mistake": "Vérifiez le JSON autour de la ligne {{line}}."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -2232,6 +2248,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "fichiers de configuration cachés",
+          "sync": "synchroniser",
+          "backup": "sauvegarde",
           "claude": "Claude",
           "auto_save": "enregistrement automatique",
           "source": "source",
@@ -2711,6 +2730,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "Votre équipe a désactivé le partage de skills.",
       "hostReadFailed": "Impossible de charger les paramètres de publication de compétences depuis {{host}}.",
       "hostUnsupported": "{{host}} a besoin d’une version plus récente d’Orca pour partager des compétences. Mettez à jour Orca sur {{host}}."
     },
@@ -16983,6 +17003,10 @@
             "a1f2c8d901": "Affichage"
           },
           "SourceControl": {
+            "memberPushSkipped": "Le commit a été créé en local. Une autre opération est en cours. Faites un push une fois celle-ci terminée.",
+            "memberReviewChanged": "Le dépôt a changé. Actualisez la vue et vérifiez les modifications avant de réessayer.",
+            "incompleteTaskIndex": "Le contrôle de code source ne peut pas afficher toutes les modifications. Réduisez le nombre de modifications et actualisez la vue avant de créer le commit.",
+            "createPrIntentReviewStaged": "Vérifiez les modifications indexées, puis réessayez « Créer une PR ».",
             "1406954883": "Effacer toutes les notes...",
             "conflictsSection": "Conflits",
             "cc05b2d088": "Ouvrir dans l'explorateur de fichiers",
@@ -25914,7 +25938,7 @@
         "markNewMessagesSearchUnread": "non lu",
         "followUpBehaviorShortcutCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. {{shortcut}} inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
         "sendShortcutTitle": "Envoyer les messages avec",
-        "sendShortcutCopy": "Choisissez {{shortcut}} pour ajouter des lignes avec Entrée.",
+        "sendShortcutCopy": "Choisissez {{shortcut}} ou {{shiftShortcut}} pour ajouter des lignes avec Entrée.",
         "sendShortcutSearchNewLine": "nouvelle ligne",
         "sendShortcutSearchShortcut": "raccourci clavier",
         "followUpBehaviorCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
@@ -26057,6 +26081,7 @@
           "excellent": "Excellente"
         },
         "models": {
+          "teamLocalOnly": "Votre équipe a désactivé les modèles de reconnaissance vocale dans le cloud et la correction par IA.",
           "retired": "N’est plus proposé. Supprimez-le pour libérer de l’espace.",
           "sendsToOpenAi": "Envoie votre audio à OpenAI.",
           "openAiCompatibleLabel": "Compatible OpenAI",
@@ -28095,6 +28120,8 @@
       "savedBranchRecipeGlobal": "Recette de nom de branche enregistrée comme valeur par défaut globale."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Définissez une branche amont ou choisissez explicitement la destination du push. Actualisez ensuite la vue et vérifiez la branche distante.",
+      "forcePushDestinationChanged": "La destination du push a changé. Actualisez la vue et vérifiez la branche distante.",
       "trackingIncomplete": "Le push a réussi. Vérifiez la configuration de la branche distante suivie avant le prochain push.",
       "submodule": {
         "namedRemoteChanged": "Le sous-module « {{name}} » a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",

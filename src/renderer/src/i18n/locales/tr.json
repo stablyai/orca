@@ -1517,6 +1517,7 @@
         "worktreeProfileLabel": "Çalışma alanı: {{name}}"
       },
       "extensions": {
+        "teamDisabled": "Ekibiniz tarayıcı eklentilerini kapattı.",
         "sourceUnpacked": "Paketlenmemiş",
         "sourceWebStore": "Chrome Web Store",
         "options": "Seçenekler",
@@ -1671,6 +1672,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "Ekibiniz tam erişimi kapattı. Tam erişime ayarlanmış ajanlar bunun yerine onay ister.",
       "permissionsTitle": "İzinler",
       "permissionsChoiceExplanation": "Ajanların sormadan yapabileceklerini belirleyin. Aşağıda ajanlara özel ayarlar yapabilirsiniz.",
       "permissionEachOwn": "Her ajanın kendi ayarları",
@@ -2173,6 +2175,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "Dosyayı düzenle",
+        "unreadable": "Orca bu dosyayı okuyamadığı için önceki ayarlarınızı kullanmaya devam ediyor.",
+        "unwritable": "Orca değişiklikleri bu dosyaya kaydedemiyor.",
+        "pending": "Burada yaptığınız değişiklikler bu bilgisayarda saklanır.",
+        "invalid": "Değerleri geçersiz olduğu için uygulanmayan ayarlar: {{keys}}",
+        "ignored": "Bu dosyadan belirlenemeyen ayarlar: {{keys}}",
+        "openFailed": "settings.json açılamadı",
+        "title": "Ayarlar dosyası",
+        "description": "Tercihlerinizi içeren dosyayı eşitleyebilir veya gizli yapılandırma dosyalarınızla (dotfiles) birlikte saklayabilirsiniz. Dosya hesapları, klasörleri ve komutları içermez.",
+        "repeated": "{{key}} anahtarı {{line}} numaralı satırda tekrar belirtilmiş.",
+        "mistake": "{{line}} numaralı satırın çevresindeki JSON kodunu kontrol edin."
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "Windsurf",
@@ -2183,6 +2198,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "gizli yapılandırma dosyaları",
+          "sync": "eşitleme",
+          "backup": "yedekleme",
           "source": "kaynak",
           "root": "kök",
           "custom": "özel",
@@ -2335,6 +2353,7 @@
       "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "Ekibiniz “{{configured}}” modunu kapattığı için bot “{{mode}}” modunda başlar.",
       "tidyUp": {
         "readChats_one": "{{count}} sohbet okundu",
         "readChats_other": "{{count}} sohbet okundu",
@@ -2554,7 +2573,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Akış destekli HTTP · localhost bu botun çalıştığı bilgisayarı ifade eder.",
           "headers": "Üstbilgiler",
-          "authHint": "Sunucu tarayıcıda oturum açmanızı gerektiriyorsa, yerel kontrolün ardından “Oturum aç” düğmesi görünür.",
+          "authHint": "Tarayıcıda oturum açmanız gerekiyorsa Orca sunucuyu kontrol ettikten sonra “Oturum aç” düğmesi görünür.",
           "executable": "Çalıştırılabilir dosya",
           "commandPlaceholder": "npx",
           "args": "Bağımsız değişkenler",
@@ -2574,7 +2593,7 @@
           "disclosure": "Ayrıntıları düzenle",
           "nameTaken": "{{name}} adlı bir araç zaten var. Başka bir ad seçin.",
           "useName": "{{name}} öğesini kullan",
-          "commandWarning": "Komut, bu bilgisayarda botun kendi klasöründe çalışır. Aracı eklediğinizde veya kaydettiğinizde yerel kontrol sırasında komut çalıştırılabilir. Yalnızca güvendiğiniz yazılımları ekleyin.",
+          "commandWarning": "Komut bu bilgisayarda botun ana klasöründe çalışır. Aracı eklediğinizde veya kaydettiğinizde Orca aracı test etmek için bu komutu da çalıştırabilir. Yalnızca güvendiğiniz yazılımları ekleyin.",
           "cancel": "İptal",
           "saving": "Kaydediliyor…",
           "save": "Değişiklikleri kaydet",
@@ -2593,7 +2612,7 @@
           "unconfirmed": "Onaylanmadı",
           "checkAgain": "Yeniden kontrol et",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "Komut, {{host}} üzerinde bu botun ana klasöründe çalışır. Eklemek veya kaydetmek, yerel kontrol sırasında onu başlatabilir. Yalnızca güvendiğiniz yazılımları ekleyin.",
+          "commandWarningOnHost": "Komut {{host}} üzerinde bu botun ana klasöründe çalışır. Aracı eklediğinizde veya kaydettiğinizde Orca aracı test etmek için bu komutu da çalıştırabilir. Yalnızca güvendiğiniz yazılımları ekleyin.",
           "hideValue": "Değeri gizle",
           "showValue": "Değeri göster"
         },
@@ -3097,6 +3116,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "Ekibiniz beceri paylaşımını kapattı.",
       "hostReadFailed": "{{host}} üzerindeki beceri yayımlama ayarları yüklenemedi.",
       "hostUnsupported": "{{host}} üzerinde beceri paylaşmak için daha yeni bir Orca gerekiyor. {{host}} üzerinde Orca’yı güncelleyin."
     },
@@ -17175,6 +17195,10 @@
             "a1f2c8d901": "Görüntüle"
           },
           "SourceControl": {
+            "memberPushSkipped": "Yerel commit oluşturuldu. Başka bir işlem sürüyor. İşlem bitince push yapın.",
+            "memberReviewChanged": "Repo değişti. Yeniden denemeden önce görünümü yenileyip değişiklikleri gözden geçirin.",
+            "incompleteTaskIndex": "Kaynak Kontrolü tüm değişiklikleri gösteremiyor. Commit yapmadan önce değişikliklerin kapsamını daraltıp görünümü yenileyin.",
+            "createPrIntentReviewStaged": "Stage edilen değişiklikleri gözden geçirin, ardından “PR Oluştur” seçeneğini yeniden deneyin.",
             "1406954883": "Tüm notları temizle...",
             "conflictsSection": "Conflict'ler",
             "cc05b2d088": "Dosya Gezgini'nde Aç",
@@ -25916,7 +25940,7 @@
         "inlineVisualsToggleLabel": "Yanıtlardaki görselleri aç/kapat",
         "followUpBehaviorShortcutCopy": "Mesajları ve görselleri tur bitene kadar bekletin. {{shortcut}}, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",
         "sendShortcutTitle": "Mesaj gönderme tuşu",
-        "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} seçeneğini belirleyin.",
+        "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} veya {{shiftShortcut}} seçeneğini belirleyin.",
         "sendShortcutSearchNewLine": "yeni satır",
         "sendShortcutSearchShortcut": "klavye kısayolu",
         "followUpBehaviorCopy": "Mesajları ve görselleri tur bitene kadar bekletin. Cmd/Ctrl+Enter, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",
@@ -26038,6 +26062,7 @@
           "excellent": "Mükemmel"
         },
         "models": {
+          "teamLocalOnly": "Ekibiniz bulut tabanlı konuşma tanıma modellerini ve yapay zekâ ile düzeltmeyi kapattı.",
           "retired": "Artık sunulmuyor. Yer açmak için silin.",
           "sendsToOpenAi": "Sesinizi OpenAI'ye gönderir.",
           "openAiCompatibleLabel": "OpenAI uyumlu",
@@ -27606,6 +27631,8 @@
       "savedBranchRecipeGlobal": "Branch adı tarifi genel varsayılan olarak kaydedildi."
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "Bir upstream branch belirleyin veya push hedefini açıkça seçin. Ardından görünümü yenileyip remote branch'i inceleyin.",
+      "forcePushDestinationChanged": "Push hedefi değişti. Görünümü yenileyip remote branch'i inceleyin.",
       "trackingIncomplete": "Gönderme başarılı. Tekrar göndermeden önce bu dalın uzak dal izleme ayarlarını kontrol edin.",
       "submodule": {
         "namedRemoteChanged": "Alt modül '{{name}}' için remote'da değişiklikler var. Alt modülün içinde pull yapın, ardından tekrar deneyin.",

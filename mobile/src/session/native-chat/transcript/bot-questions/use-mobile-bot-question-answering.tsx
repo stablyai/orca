@@ -76,7 +76,8 @@ export function useMobileBotQuestionAnswering(
     agent,
     draftKey,
     inputRef,
-    hasAttachments
+    hasAttachments,
+    dictating
   }: {
     /** The chat on screen: another one's question never takes this one's words. */
     scope: string
@@ -85,6 +86,8 @@ export function useMobileBotQuestionAnswering(
     draftKey: string | null
     inputRef: RefObject<TextInputInstance | null> | undefined
     hasAttachments: boolean
+    /** Words on their way to the box: it stays the answer's until they are in. */
+    dictating: boolean
   },
   /** The message box is on screen; a prompt can stand in its place. */
   boxShown: boolean
@@ -125,7 +128,7 @@ export function useMobileBotQuestionAnswering(
   const attempt = useRef<Attempt | null>(null)
   const settled = answering !== null && live.read && live.kind !== 'open' && !sending
   const answers = live.kind === 'answered' ? live.answers : null
-  if (settled && !typing) {
+  if (settled && !typing && !dictating) {
     setHeld(null)
     setError(null)
   }
