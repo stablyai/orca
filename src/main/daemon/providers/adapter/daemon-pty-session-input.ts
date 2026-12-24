@@ -132,7 +132,7 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       this.sessionsAwaitingDaemonRecovery.add(id)
       // A live connection needs only this session back; a running respawn already reconnects the rest.
       if (this.client.isConnected()) {
-        this.emitWriteUnavailable(id)
+        this.emitWriteUnavailable({ id })
       } else if (!this.respawnPromise) {
         this.reconnectAfterWriteFailure()
       }
