@@ -12,6 +12,7 @@ export type DashboardAgentRow = {
   /** Title rows only: the live runtime pane slot whose title built the row; legacy `tabId:N` status keys name it. */
   runtimePaneId?: number
   entry: AgentStatusEntry
+  retainedParentPaneKey?: string
   tab: TerminalTab
   agentType: AgentType
   rowSource?: 'live' | 'subagent'

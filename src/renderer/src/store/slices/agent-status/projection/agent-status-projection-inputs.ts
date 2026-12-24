@@ -19,6 +19,7 @@ export type AgentStatusProjectionInputs = Pick<
   | 'terminalLayoutsByTabId'
   | 'paneForegroundAgentByPaneKey'
   | 'runtimeAgentOrchestrationByPaneKey'
+  | 'retainedTerminalParents'
   | 'migrationUnsupportedByPtyId'
   | 'agentSenderPublicationsByHost'
   | 'acknowledgedAgentsByPaneKey'
@@ -45,6 +46,7 @@ export function captureAgentStatusProjectionInputs(state: AppState): AgentStatus
     terminalLayoutsByTabId: state.terminalLayoutsByTabId,
     paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
     runtimeAgentOrchestrationByPaneKey: state.runtimeAgentOrchestrationByPaneKey,
+    retainedTerminalParents: state.retainedTerminalParents,
     migrationUnsupportedByPtyId: state.migrationUnsupportedByPtyId,
     agentSenderPublicationsByHost: state.agentSenderPublicationsByHost,
     acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,

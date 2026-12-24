@@ -27,6 +27,16 @@ import { settleAttentionRemovedBy } from '../../workspace-attention/attention-re
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { terminalInputActivityStoreFor } from '../../../keyed-subscriptions/terminal-input-activity-store'
 
+function dropRetainedLinks(parents: Record<string, string>, panes: ReadonlySet<string>) {
+  const removed = new Set<string>()
+  for (const [child, parent] of Object.entries(parents)) {
+    if (panes.has(child) || panes.has(parent)) {
+      removed.add(child)
+    }
+  }
+  return removePaneKeys(parents, removed)
+}
+
 export function createAgentStatusAuthorityActions(
   runtime: AgentStatusRuntime
 ): Pick<
@@ -70,6 +80,10 @@ export function createAgentStatusAuthorityActions(
           hadLive = retiredLivePaneKeys.length > 0
           return {
             agentStatusByPaneKey: removePaneKeys(s.agentStatusByPaneKey, retiredPaneKeySet),
+            retainedTerminalParents: dropRetainedLinks(
+              s.retainedTerminalParents,
+              retiredPaneKeySet
+            ),
             agentConversationsByPaneKey: removePaneKeys(
               s.agentConversationsByPaneKey,
               retiredPaneKeySet
@@ -210,6 +224,10 @@ export function createAgentStatusAuthorityActions(
             s.runtimeAgentOrchestrationByPaneKey,
             from,
             to
+          ),
+          retainedTerminalParents: dropRetainedLinks(
+            s.retainedTerminalParents,
+            new Set([from, to])
           ),
           remoteAgentOrchestrationByHost: editRemoteHostRecords(
             s.remoteAgentOrchestrationByHost,

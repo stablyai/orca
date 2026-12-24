@@ -14,6 +14,7 @@ const DEFAULT_CACHE_TTL_MS = 1_000
 export class AgentOrchestrationGraphRevision {
   private revision = 0
   private published: Contexts = {}
+  private retainedTerminalParents: Record<string, string> | undefined
   private hasPublished = false
   private dirty = true
   private builtAt = -Infinity
@@ -23,7 +24,10 @@ export class AgentOrchestrationGraphRevision {
   private readonly readInputs?: (invalidate: () => void) => OrchestrationReplyInputs
 
   constructor(
-    private readonly projection: Pick<RuntimeAgentOrchestrationProjection, 'buildByPaneKey'>,
+    private readonly projection: Pick<
+      RuntimeAgentOrchestrationProjection,
+      'buildByPaneKey' | 'retainedParents'
+    >,
     options: {
       cacheTtlMs?: number
       now?: () => number
@@ -52,10 +56,16 @@ export class AgentOrchestrationGraphRevision {
       currentTime - this.builtAt >= this.cacheTtlMs
     ) {
       const next = this.projection.buildByPaneKey()
+      const parents = this.projection.retainedParents(next)
       const contexts = next ?? {}
-      if (this.revision === 0 || !isDeepStrictEqual(contexts, this.published)) {
+      if (
+        this.revision === 0 ||
+        !isDeepStrictEqual(contexts, this.published) ||
+        !isDeepStrictEqual(parents, this.retainedTerminalParents)
+      ) {
         this.revision++
         this.published = contexts
+        this.retainedTerminalParents = parents
       }
       this.hasPublished = next !== undefined
       this.dirty = false
@@ -74,11 +84,19 @@ export class AgentOrchestrationGraphRevision {
   since(base: number | undefined): {
     agentOrchestrationRevision: number
     agentOrchestrationByPaneKey?: Contexts
+    retainedTerminalParents?: Record<string, string>
   } {
     this.refresh()
-    return base === this.revision || !this.hasPublished
-      ? { agentOrchestrationRevision: this.revision }
-      : { agentOrchestrationRevision: this.revision, agentOrchestrationByPaneKey: this.published }
+    if (base === this.revision) {
+      return { agentOrchestrationRevision: this.revision }
+    }
+    return {
+      agentOrchestrationRevision: this.revision,
+      ...(this.hasPublished ? { agentOrchestrationByPaneKey: this.published } : {}),
+      ...(this.retainedTerminalParents
+        ? { retainedTerminalParents: this.retainedTerminalParents }
+        : {})
+    }
   }
 }
 

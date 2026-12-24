@@ -1,4 +1,5 @@
 import type { OrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
+import { retainedTerminalParents } from './retained-terminal-parents'
 import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
 import { orchestrationProjectionFacts } from './orchestration-projection-facts'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -183,6 +184,10 @@ export class RuntimeAgentOrchestrationProjection {
       }
     }
     return contexts
+  }
+
+  retainedParents(contexts: Record<string, AgentStatusOrchestrationContext> | undefined) {
+    return retainedTerminalParents(this.deps, contexts)
   }
 
   getForPaneKey(paneKey: string): AgentStatusOrchestrationContext | undefined {

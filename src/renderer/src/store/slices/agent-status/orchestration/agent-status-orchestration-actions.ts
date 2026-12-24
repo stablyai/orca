@@ -5,6 +5,7 @@ import {
   orchestrationProducer
 } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
@@ -42,7 +43,8 @@ export function createAgentStatusOrchestrationActions(
   return {
     setRuntimeAgentOrchestrationByPaneKey: (
       entries: Record<string, AgentStatusOrchestrationContext>,
-      producerHost = LOCAL_EXECUTION_HOST_ID
+      producerHost = LOCAL_EXECUTION_HOST_ID,
+      retainedTerminalParents = {}
     ) => {
       const generatedTitleUpdates: AgentStatusEntry[] = []
       set((s, changedPaneKeys) => {
@@ -113,11 +115,13 @@ export function createAgentStatusOrchestrationActions(
           }
         }
 
-        if (!runtimeMapChanged && !liveChanged) {
+        const parentsChanged = local && !equal(s.retainedTerminalParents, retainedTerminalParents)
+        if (!runtimeMapChanged && !liveChanged && !parentsChanged) {
           return s
         }
 
         return {
+          ...(parentsChanged ? { retainedTerminalParents } : {}),
           ...(runtimeMapChanged
             ? local
               ? { runtimeAgentOrchestrationByPaneKey: reconciled }
