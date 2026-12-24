@@ -274,6 +274,33 @@ describe('backend desktop-state IPC registration and main UI chrome bridge', () 
     }
   }
 
+  it('serializes distinct server edits and publishes the committed IDs to both callers', async () => {
+    const h = setupHarness()
+    const main = makeWindow(10, 'main', MAIN_WINDOW_KEY)
+    const peer = makeWindow(20, 'workspace', 'ws-peer')
+    try {
+      h.store.updateSettings({ pairedRuntimeDirectServerIds: ['existing'], theme: 'dark' })
+      const edit = (caller: typeof main, environmentId: string, direct: boolean) =>
+        h.invoke('settings:set-paired-runtime-direct', caller.event, { environmentId, direct })
+      await Promise.all([edit(main, 'a', true), edit(peer, 'b', true)])
+      await edit(main, 'existing', false)
+      const saved = await h.invoke('settings:get', peer.event)
+      expect(saved).toMatchObject({ pairedRuntimeDirectServerIds: ['a', 'b'], theme: 'dark' })
+      for (const caller of [main, peer]) {
+        const publications = caller.webContents.send.mock.calls
+          .filter(([channel]) => channel === 'settings:changed')
+          .map(([, patch]) => patch)
+        expect(publications).toEqual([
+          { pairedRuntimeDirectServerIds: ['existing', 'a'] },
+          { pairedRuntimeDirectServerIds: ['existing', 'a', 'b'] },
+          { pairedRuntimeDirectServerIds: ['a', 'b'] }
+        ])
+      }
+    } finally {
+      h.dispose()
+    }
+  })
+
   it('round-trips session, settings, cache, ui, and onboarding through BackendCoreIpcHost with zero Store on main', async () => {
     const h = setupHarness()
     const mainWin = makeWindow(10, 'main', MAIN_WINDOW_KEY)

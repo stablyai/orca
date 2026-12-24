@@ -20,6 +20,7 @@ export const BACKEND_SETTINGS_IPC_INVOKE_CHANNELS = [
   'settings:get',
   'settings:set',
   'settings:file-status',
+  'settings:set-paired-runtime-direct',
   'settings:set-perf-notice-off',
   'settings:update-pr-bot-author-override',
   'settings:set-active-runtime-environment-preference'

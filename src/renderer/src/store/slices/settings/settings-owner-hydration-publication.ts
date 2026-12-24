@@ -16,6 +16,35 @@ const ownerVisibilityDefaultsHydrationByStore = new WeakMap<SettingsStateGetter,
 let settingsPublicationGeneration = 0
 let ownerSettingsHydrationGeneration = 0
 
+// A per-server broadcast can arrive while an older full settings snapshot is in flight.
+function keepPublishedDirectRoutes(
+  before: GlobalSettings | null,
+  current: GlobalSettings | null,
+  snapshot: GlobalSettings
+): GlobalSettings {
+  return current && current.pairedRuntimeDirectServerIds !== before?.pairedRuntimeDirectServerIds
+    ? { ...snapshot, pairedRuntimeDirectServerIds: current.pairedRuntimeDirectServerIds }
+    : snapshot
+}
+
+export function settingsPublisher(
+  set: SettingsStateSetter,
+  before: GlobalSettings | null,
+  updates: Partial<GlobalSettings> = {}
+): (update: (state: AppState) => Partial<AppState>) => void {
+  return (update) =>
+    set((state) => {
+      const patch = update(state)
+      if (!patch.settings || 'pairedRuntimeDirectServerIds' in updates) {
+        return patch
+      }
+      return {
+        ...patch,
+        settings: keepPublishedDirectRoutes(before, state.settings, patch.settings)
+      }
+    })
+}
+
 function mergeOwnerDefaultsIntoCurrentSettings(
   current: GlobalSettings | null,
   hydrated: GlobalSettings
@@ -88,6 +117,7 @@ export async function fetchSettingsWithOwnerHydration(args: {
   set: SettingsStateSetter
   get: SettingsStateGetter
 }): Promise<void> {
+  const before = args.get().settings
   const shouldPublishSettings = createSettingsPublicationFence()
   const settleOwnerHydration = registerPendingOwnerWorktreeVisibilityDefaultsHydration(args.get)
   let ownerHydrationStarted = false
@@ -97,7 +127,7 @@ export async function fetchSettingsWithOwnerHydration(args: {
       return
     }
     const ownerVisibilityDefaultsHydration = startOwnerWorktreeVisibilityDefaultsHydration({
-      settings: localSettings,
+      settings: keepPublishedDirectRoutes(before, args.get().settings, localSettings),
       deferPublication: args.options?.deferOwnerWorktreeVisibilityDefaults === true,
       shouldPublish: createOwnerSettingsHydrationFence(),
       set: args.set,

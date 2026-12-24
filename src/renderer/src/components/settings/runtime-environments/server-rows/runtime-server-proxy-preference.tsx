@@ -1,16 +1,9 @@
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Checkbox } from '../../../ui/checkbox'
 import { Label } from '../../../ui/label'
-import { createDirectRouteWriter } from './direct-route-writer'
-
-const setDirectRoute = createDirectRouteWriter(
-  async () => (await window.api.settings.get()).pairedRuntimeDirectServerIds ?? [],
-  (ids) => appStoreActions.updateSettingsOrThrow({ pairedRuntimeDirectServerIds: ids })
-)
 
 export function RuntimeServerProxyPreference({
   environmentId
@@ -33,7 +26,8 @@ export function RuntimeServerProxyPreference({
           disabled={saving}
           onCheckedChange={(checked) => {
             setSaving(true)
-            void setDirectRoute(environmentId, checked === true)
+            void window.api.settings
+              .setPairedRuntimeDirect({ environmentId, direct: checked === true })
               .catch(() => {
                 toast.error(
                   t(

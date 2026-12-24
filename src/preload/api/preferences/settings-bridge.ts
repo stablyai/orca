@@ -27,6 +27,9 @@ export const settingsApi = {
 
   set: (args: Record<string, unknown>) => ipcRenderer.invoke('settings:set', args),
 
+  setPairedRuntimeDirect: (args: { environmentId: string; direct: boolean }) =>
+    ipcRenderer.invoke('settings:set-paired-runtime-direct', args),
+
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
 

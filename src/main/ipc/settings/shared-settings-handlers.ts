@@ -14,6 +14,7 @@ import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/ma
 import type { Store } from '../../persistence/loading-store/store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
+import { updatedDirectServerIds } from './network-settings-sanitization'
 
 type SettledSettingsReader = {
   pendingRailSaves: Set<Promise<GlobalSettings>>
@@ -49,6 +50,14 @@ export function registerSharedSettingsHandlers(
     await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
     return readSettledSettings()
   })
+
+  registrar.handle(
+    'settings:set-paired-runtime-direct',
+    (_event, args: { environmentId: string; direct: boolean }) => {
+      const ids = updatedDirectServerIds(store.getSettings().pairedRuntimeDirectServerIds, args)
+      store.updateSettings({ pairedRuntimeDirectServerIds: ids }, { notifyListeners: true })
+    }
+  )
 
   registrar.handle(
     'settings:set-perf-notice-off',
