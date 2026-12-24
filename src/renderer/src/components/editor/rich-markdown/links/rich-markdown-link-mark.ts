@@ -6,6 +6,7 @@ import {
   type PasteRuleMatch
 } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
+import type { MarkType } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
 import {
@@ -13,7 +14,7 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
-import { keepTypingMarks } from '../schema/rich-markdown-emphasis-shortcuts'
+import { correctMarkInputRule } from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -54,20 +55,31 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
 }
 
-function staysText({ state, range, match }: Parameters<InputRule['handler']>[0]): boolean {
-  // These targets and labels do not read back as typed.
-  if (/^\[\s|\]\(.*(?:[\\<`]|\[\[)/.test(match[0])) {
+// Labels and targets that do not read back as typed: an indented or math label, an escape, HTML, code or a doc link.
+const UNSTABLE_LINK_SOURCE = /^\[(?:\s|[^\]]*\$[^\]]*\$)|\]\(.*(?:[\\<`]|\[\[)/
+const INDEXED_VALUE = /(?:[\p{Script=Latin}\d$)\]]_*|\?\.)$/u
+
+function staysText(
+  { state, range, match }: Parameters<InputRule['handler']>[0],
+  type: MarkType
+): boolean {
+  if (UNSTABLE_LINK_SOURCE.test(match[0])) {
     return true
   }
-  const before = state.doc.resolve(range.from).nodeBefore
-  if (!before) {
-    // A space after such a label would start a list, heading or quote and drop the link.
-    return /^\[(?:[-+*>]|#+|\d+\.)\]/.test(match[0])
+  const labelEnd = range.from + match[0].indexOf('](')
+  let targetRuns = 0
+  state.doc.nodesBetween(labelEnd, range.to, (node) => {
+    targetRuns += node.isText ? 1 : 0
+  })
+  // Formatting inside the address already removed characters from it, and a link in the label would be replaced.
+  if (targetRuns > 1 || state.doc.rangeHasMark(range.from, labelEnd, type)) {
+    return true
   }
   // Text like `handlers[0](event)` is code, unless a link or a full address shows otherwise.
+  const before = state.doc.resolve(range.from).nodeBefore
   return (
-    /[a-z\d$)\]]_*$/i.test(before.text ?? '') &&
-    !before.marks.some((mark) => mark.type.name === 'link') &&
+    INDEXED_VALUE.test(before?.text ?? '') &&
+    !type.isInSet(before!.marks) &&
     !/^[a-z]+:/i.test(match.data?.href)
   )
 }
@@ -112,6 +124,20 @@ export const RichMarkdownLink = Link.extend({
     return [
       ...(this.parent?.() ?? []),
       new Plugin({
+        key: new PluginKey('richMarkdownLinkBeforeBlockRules'),
+        props: {
+          // Typing `[1](url). ` would otherwise start a list and drop the link with its marker.
+          handleTextInput: (view, from, _to, text, insert) => {
+            const lineStart = view.state.doc.resolve(from).start()
+            if (!/^[\s-]$/.test(text) || !view.state.doc.rangeHasMark(lineStart, from, type)) {
+              return false
+            }
+            view.dispatch(insert())
+            return true
+          }
+        }
+      }),
+      new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {
           // Pasting a url over selected text links it, so example.com still turns the selection into a link.
@@ -142,8 +168,8 @@ export const RichMarkdownLink = Link.extend({
     )
     return markdownRules().map((rule) => {
       const { handler } = rule
-      rule.handler = (props) => (staysText(props) ? null : handler(props))
-      return keepTypingMarks(rule, this.type)
+      rule.handler = (props) => (staysText(props, this.type) ? null : handler(props))
+      return correctMarkInputRule(rule, this.type)
     })
   },
   addPasteRules() {
