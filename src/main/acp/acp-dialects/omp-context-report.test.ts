@@ -38,8 +38,8 @@ it('reads the categories up to the savings lines, with the unused rows under the
       { name: 'System context', tokens: 884 },
       { name: 'Instruction files', tokens: 61 },
       { name: 'Messages', tokens: 12808 },
-      { name: 'Autocompact buffer', tokens: 30000 },
-      { name: 'Free space', tokens: 147500 }
+      { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 30000 },
+      { id: 'free_space', name: 'Free space', tokens: 147500 }
     ]
   })
 })
@@ -54,8 +54,8 @@ it('reads a report whose bars are colored', () => {
       { name: 'System tools', tokens: 8372 },
       { name: 'System context', tokens: 329 },
       { name: 'Messages', tokens: 14941 },
-      { name: 'Autocompact buffer', tokens: 30000 },
-      { name: 'Free space', tokens: 139500 }
+      { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 30000 },
+      { id: 'free_space', name: 'Free space', tokens: 139500 }
     ]
   })
 })

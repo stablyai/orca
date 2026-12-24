@@ -25,6 +25,7 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
@@ -38,13 +39,13 @@ import {
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
-export { acpProcessEnvironment } from './acp-launch-invocation'
-export type {
-  AcpLaunchInvocation,
-  AcpLaunchInvocationDeps,
-  AcpLaunchSettings,
-  AcpStructuredLaunch,
-  AcpStructuredLaunchPartDeps
+export {
+  acpProcessEnvironment,
+  type AcpLaunchInvocation,
+  type AcpLaunchInvocationDeps,
+  type AcpLaunchSettings,
+  type AcpStructuredLaunch,
+  type AcpStructuredLaunchPartDeps
 } from './acp-launch-invocation'
 import {
   acpLaunchSettingsKey,
@@ -57,7 +58,7 @@ import {
 } from './acp-launch-invocation'
 
 /** Resolve chats and probes consistently; optionally refresh once after a missing-program lookup. */
-const resolveAcpLaunchInvocation = (
+export const resolveAcpLaunchInvocation = (
   spec: contract.AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
@@ -68,7 +69,6 @@ const resolveAcpLaunchInvocation = (
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
     deps.operation
   )
-export { resolveAcpLaunchInvocation }
 
 async function readAcpLaunchInvocation(
   agentSpec: contract.AcpLaunchSpec,
@@ -84,6 +84,7 @@ async function readAcpLaunchInvocation(
     overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
   )
   const env = overlayEnvironmentVariables(acctEnv, deps.resolveRouteEnv?.(), process.platform)
+  inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
   const settingsKey = commandSettings ? acpLaunchSettingsKey(baseSpec.agent, commandSettings) : null
   const isSettingsCurrent =
@@ -105,6 +106,7 @@ async function readAcpLaunchInvocation(
     authEnv,
     spec.env
   )
+  inheritWindowsDiscoveryPath(env, resolved.env)
   const kept =
     deps.chat !== undefined &&
     acpSpecRelays(spec) &&
@@ -122,12 +124,14 @@ async function readAcpLaunchInvocation(
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
   const defaultEnv = commandSettings?.agentDefaultEnv?.[spec.agent]
-  const optional = {
+  const baseInvocation = {
+    ...invocation,
+    ...resolved,
     ...(defaultEnv ? { defaultEnv } : {}),
     ...(auth ? { antigravityChatAuth: auth } : {}),
-    ...(isSettingsCurrent ? { isSettingsCurrent } : {})
+    ...(isSettingsCurrent ? { isSettingsCurrent } : {}),
+    spec
   }
-  const baseInvocation = { ...invocation, ...resolved, ...optional, spec }
   const authSnapshot = spec.captureAuthSnapshot?.(baseInvocation)
   return authSnapshot ? { ...baseInvocation, authSnapshot } : baseInvocation
 }
@@ -140,11 +144,12 @@ export function acpStructuredLaunchPart(
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
     const accountHome = movedHome ?? record.accountHome
-    const invocation = await resolveAcpLaunchInvocation(agentSpec, accountHome, {
+    const { spec: launchSpec, ...launchRoute } = routedAcpSessionLaunch(basis, agentSpec)
+    const invocation = await resolveAcpLaunchInvocation(launchSpec, accountHome, {
       chat: identity.sessionId,
       resolveEnvironment: basis.baseEnvironment,
       resolveLaunchEnv: () => basis.launchEnv(),
-      ...routedAcpSessionLaunch(basis),
+      ...launchRoute,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
@@ -152,17 +157,9 @@ export function acpStructuredLaunchPart(
       ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
       dataDirectory: deps.dataDirectory
     })
-    const {
-      env,
-      envToDelete,
-      command,
-      prefixArgs,
-      defaultEnv,
-      spec,
-      antigravityChatAuth,
-      version
-    } = invocation
-    noteManagedServerUse(spec.agent, spec.managedRuntime, version)
+    const { env, envToDelete, command, prefixArgs, defaultEnv, spec } = invocation
+    const { antigravityChatAuth } = invocation
+    noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
     const linked = await basis.linkedSkills()
@@ -211,6 +208,7 @@ export function acpStructuredLaunchPart(
       deps,
       {
         sessionId: identity.sessionId,
+        fullAccess,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
@@ -224,7 +222,8 @@ export function acpStructuredLaunchPart(
     const withInstructions = overlayLaunchEnvironment(
       afterSkill,
       process.platform,
-      instructions?.env
+      instructions?.env,
+      fullAccess ? spec.fullAccessEnv : undefined
     )
     const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
       agent: spec.agent,

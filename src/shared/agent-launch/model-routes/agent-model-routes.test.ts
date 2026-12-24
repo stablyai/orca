@@ -64,14 +64,23 @@ describe('agent model routes', () => {
     ).toEqual({ claude: '/opt/local-agent claude qwen4-35b-a3b-4bit' })
     expect(withAgentModelRouteCommand(settings, 'claude', 'opus')).toBe(settings)
     expect(withAgentModelRouteCommand(settings, 'hermes', 'qwen4-35b-a3b-4bit')).toBe(settings)
-    expect(launchModelFromArgs('--verbose --model qwen4-35b-a3b-4bit')).toBe('qwen4-35b-a3b-4bit')
+    expect(launchModelFromArgs('claude', '--verbose --model qwen4-35b-a3b-4bit', 'posix')).toBe(
+      'qwen4-35b-a3b-4bit'
+    )
   })
 
   it("refuses a chat moving between endpoints, not among one source's models", () => {
+    expect(launchModelFromArgs('codex', '-m routed', 'posix')).toBe('routed')
+    expect(
+      launchModelFromArgs('claude', '--append-system-prompt "Use -m routed"', 'posix')
+    ).toBeUndefined()
     expect(crossesAgentModelRoute(settings, 'claude', 'qwen4-35b-a3b-4bit', 'opus')).toBe(true)
     expect(crossesAgentModelRoute(settings, 'claude', 'opus', 'qwen4-35b-a3b-4bit')).toBe(true)
     expect(crossesAgentModelRoute(settings, 'claude', 'opus', 'sonnet')).toBe(false)
     expect(crossesAgentModelRoute(settings, 'claude', undefined, 'qwen4-35b-a3b-4bit')).toBe(false)
+    expect(
+      crossesAgentModelRoute(settings, 'claude', undefined, 'qwen4-35b-a3b-4bit', null)
+    ).toBe(true)
     const twoModels = routesFromLiveModels([
       { source, models: [{ id: 'qwen4-35b-a3b-4bit' }, { id: 'qwen4-35b-uncensored' }] }
     ])

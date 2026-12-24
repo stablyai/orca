@@ -1,4 +1,6 @@
 import { isTuiAgent } from '../catalog/tui-agent-config'
+import { analyzeChoiceArgs } from '../choices/agent-choice-args-analysis'
+import type { AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { agentModelRouteNames, type AgentModelRouteLiveModel } from './agent-model-route-labels'
 
@@ -245,7 +247,7 @@ export function crossesAgentModelRoute(
   to: string | null | undefined,
   launchedEndpoint?: string | null
 ): boolean {
-  if (!from || from === to) {
+  if (launchedEndpoint === undefined && (!from || from === to)) {
     return false
   }
   const fromEndpoint =
@@ -256,9 +258,18 @@ export function crossesAgentModelRoute(
 }
 
 /** The model a terminal launch names: its chosen option, else a `--model` or `-m` in its arguments. */
-export function launchModelFromArgs(args: string | null | undefined): string | undefined {
-  const match = /(?:^|\s)(?:--model|-m)(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(args ?? '')
-  return match ? (match[1] ?? match[2] ?? match[3]) : undefined
+export function launchModelFromArgs(
+  agent: TuiAgent,
+  args: string | null | undefined,
+  shell: AgentStartupShell
+): string | undefined {
+  if (!args) {
+    return undefined
+  }
+  const values = analyzeChoiceArgs(agent, args, [shell]).occurrences.filter(
+    (entry) => entry.key === 'model' && entry.source
+  )
+  return values.length === 1 ? values[0].value : undefined
 }
 
 export {

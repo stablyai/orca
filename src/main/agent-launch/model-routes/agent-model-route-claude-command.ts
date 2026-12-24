@@ -1,7 +1,7 @@
+import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
   agentModelRoute,
-  agentModelRouteEndpoint,
   routedSessionCommandSettings,
   routedSessionLaunch
 } from '../../../shared/agent-launch/model-routes/agent-model-routes'
@@ -12,7 +12,6 @@ import {
   type StructuredAgentCommandSettings
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { ClaudeEnvDeps } from '../../claude/structured/launch/claude-structured-child-env'
-import { recordSessionRouteEndpoint } from './agent-model-route-store'
 
 type ResolveCommand = (options?: {
   pathEnv?: string | null
@@ -22,17 +21,14 @@ type ResolveCommand = (options?: {
 
 type RoutedBasis = Parameters<
   typeof routedSessionCommandSettings<StructuredAgentCommandSettings>
->[0] & { record: { sessionId?: string } }
+>[0]
 
-/** Returns the route env for a chat's saved model, if any, and records the launched route endpoint. */
+/** Returns the route env for a chat's saved model. */
 export function routedAgentEnv(
   agent: TuiAgent,
   basis: RoutedBasis
 ): Record<string, string> | undefined {
   const route = agentModelRoute(basis.commandSettings(), agent, basis.record.options?.model)
-  if (basis.record.sessionId) {
-    recordSessionRouteEndpoint(basis.record.sessionId, agentModelRouteEndpoint(route))
-  }
   return route?.env
 }
 
@@ -50,9 +46,6 @@ export function routedAgentCommand<R extends ResolveCommand | undefined>(
   resolveCommand: R
 ): { resolveCommand?: ResolveCommand } {
   const route = agentModelRoute(basis.commandSettings(), agent, basis.record.options?.model)
-  if (basis.record.sessionId) {
-    recordSessionRouteEndpoint(basis.record.sessionId, agentModelRouteEndpoint(route))
-  }
   if (route) {
     const settings = routedSessionCommandSettings(basis)
     return {
@@ -70,15 +63,12 @@ export function routedClaudeCommand(
   return routedAgentCommand('claude', basis, resolveCommand)
 }
 
-/** ACP launch route settings/env + recording the session's launched route endpoint. */
-export function routedAcpSessionLaunch(basis: RoutedBasis) {
-  if (basis.record.sessionId) {
-    const route = agentModelRoute(
-      basis.commandSettings(),
-      basis.record.provider,
-      basis.record.options?.model
-    )
-    recordSessionRouteEndpoint(basis.record.sessionId, agentModelRouteEndpoint(route))
-  }
-  return routedSessionLaunch(basis)
+export function routedAcpSessionLaunch(basis: RoutedBasis, spec: AcpLaunchSpec) {
+  const route = agentModelRoute(
+    basis.commandSettings(),
+    basis.record.provider,
+    basis.record.options?.model
+  )
+  const { ignoreAgentCommandSetting: _ignored, ...explicitRouteSpec } = spec
+  return { spec: route ? explicitRouteSpec : spec, ...routedSessionLaunch(basis) }
 }

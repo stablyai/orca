@@ -25,8 +25,17 @@ export function useWorkspaceCleanupAgentStopGate(): WorkspaceCleanupAgentStopGat
 
   const approve = useCallback<WorkspaceCleanupAgentStopGate['approve']>(
     (candidates, unverifiedCandidate) => {
-      // Why: the scan snapshot can be minutes old; an agent may have started since.
-      const agentEvidence = getWorkspaceCleanupAgentEvidence(useAppStore.getState(), candidates)
+      // A scan can see another host for this ID that the catalog does not yet list.
+      const state = useAppStore.getState()
+      const ids = new Set(candidates.map((candidate) => candidate.worktreeId))
+      const selected = new Set(candidates.map(getWorkspaceCleanupCandidateIdentity))
+      const siblings = state.workspaceCleanupScan?.candidates.filter(
+        (row) => ids.has(row.worktreeId) && !selected.has(getWorkspaceCleanupCandidateIdentity(row))
+      )
+      const agentEvidence = getWorkspaceCleanupAgentEvidence(
+        state,
+        siblings?.length ? [...candidates, ...siblings] : candidates
+      )
       const approvedIdentities = new Set(
         request && isSameAction(request, unverifiedCandidate)
           ? request.candidates.map(getWorkspaceCleanupCandidateIdentity)

@@ -3,7 +3,7 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Tab } from '../tab-groups/tab-types'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../terminal-tab-types'
-import { pickStoredFields } from './stored-record-fields'
+import { pickStoredFields, setSafeProp } from './stored-record-fields'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import type { DesktopLayoutView, LayoutContentFacts } from './workspace-layout-beside'
 import type {
@@ -104,21 +104,9 @@ export function saveTabBarEntry(
     color: tab.color,
     sortOrder: placement.sortOrder,
     createdAt: tab.createdAt,
-    ...pickStoredFields(tab, ['isPreview', 'agentSessionAgent']),
+    ...pickStoredFields(tab, ['isPreview', 'agentSessionAgent', 'sourceControlOwnerHostId']),
     ...(lastFocusedAt !== undefined ? { lastFocusedAt } : {})
   }
-}
-
-function byLeaf<T>(
-  leafIds: readonly string[],
-  value: (leafId: string) => T | undefined
-): Record<string, T> {
-  return Object.fromEntries(
-    leafIds.flatMap((leafId) => {
-      const entry = value(leafId)
-      return entry === undefined ? [] : [[leafId, entry]]
-    })
-  )
 }
 
 /** A focused or expanded pane that no longer exists falls back as today's writer does. */
@@ -136,7 +124,36 @@ export function saveTerminalLayout(
   const selection = scope.view.panes[tab.entityId]
   const activeLeafId = selection?.activeLeafId
   const expandedLeafId = selection?.expandedLeafId
-  const layout: TerminalLayoutSnapshot = {
+  // Bindings persist even when empty. The other maps appear only with their first value.
+  const ptyIdsByLeafId: Record<string, string> = {}
+  let buffersByLeafId: TerminalLayoutSnapshot['buffersByLeafId']
+  let scrollbackRefsByLeafId: TerminalLayoutSnapshot['scrollbackRefsByLeafId']
+  let titlesByLeafId: TerminalLayoutSnapshot['titlesByLeafId']
+  let lastGridsByLeafId: TerminalLayoutSnapshot['lastGridsByLeafId']
+  for (const leafId of leafIds) {
+    const leaf = leaves[leafId]
+    const scrollback = facts.scrollback[leafId]
+    if (leaf?.ptyId !== undefined) {
+      setSafeProp(ptyIdsByLeafId, leafId, leaf.ptyId)
+    }
+    if (scrollback?.buffer !== undefined) {
+      buffersByLeafId ??= {}
+      setSafeProp(buffersByLeafId, leafId, scrollback.buffer)
+    }
+    if (scrollback?.scrollbackRef !== undefined) {
+      scrollbackRefsByLeafId ??= {}
+      setSafeProp(scrollbackRefsByLeafId, leafId, scrollback.scrollbackRef)
+    }
+    if (leaf?.title !== undefined) {
+      titlesByLeafId ??= {}
+      setSafeProp(titlesByLeafId, leafId, leaf.title)
+    }
+    if (leaf?.lastGrid !== undefined) {
+      lastGridsByLeafId ??= {}
+      setSafeProp(lastGridsByLeafId, leafId, leaf.lastGrid)
+    }
+  }
+  return {
     root: panes.root,
     activeLeafId:
       activeLeafId !== undefined && (activeLeafId === null || leafIds.includes(activeLeafId))
@@ -144,22 +161,10 @@ export function saveTerminalLayout(
         : (leafIds[0] ?? null),
     expandedLeafId: expandedLeafId && leafIds.includes(expandedLeafId) ? expandedLeafId : null,
     ...pickStoredFields(panes, ['chatLeafId']),
-    ptyIdsByLeafId: byLeaf(leafIds, (leafId) => leaves[leafId]?.ptyId),
-    buffersByLeafId: byLeaf(leafIds, (leafId) => facts.scrollback[leafId]?.buffer),
-    scrollbackRefsByLeafId: byLeaf(leafIds, (leafId) => facts.scrollback[leafId]?.scrollbackRef),
-    titlesByLeafId: byLeaf(leafIds, (leafId) => leaves[leafId]?.title),
-    lastGridsByLeafId: byLeaf(leafIds, (leafId) => leaves[leafId]?.lastGrid)
+    ptyIdsByLeafId,
+    ...(buffersByLeafId ? { buffersByLeafId } : {}),
+    ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
+    ...(titlesByLeafId ? { titlesByLeafId } : {}),
+    ...(lastGridsByLeafId ? { lastGridsByLeafId } : {})
   }
-  // Today's writers always write the bindings, even empty, and the other maps only when filled.
-  for (const field of [
-    'buffersByLeafId',
-    'scrollbackRefsByLeafId',
-    'titlesByLeafId',
-    'lastGridsByLeafId'
-  ] as const) {
-    if (Object.keys(layout[field] ?? {}).length === 0) {
-      delete layout[field]
-    }
-  }
-  return layout
 }

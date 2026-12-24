@@ -1,3 +1,4 @@
+import { retireSessionRouteEndpoint } from '../../../agent-launch/model-routes/agent-model-route-store'
 // First-hand writer death evidence ends the child record in finally. Attempt/report every bookkeeping step;
 // expected changes presentation, never whether the dead child remains recorded.
 
@@ -168,8 +169,14 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   // A kept agent handed back to the daemon unopened runs on: nothing of it ended or is settled.
   if (!record || record.lease.handoffStage !== null || takeProviderRelayHandedBack(sessionId)) {
     endChild()
+    if (!record) {
+      retireSessionRouteEndpoint(sessionId)
+    }
     await wakeQueuedDelivery()
     return
+  }
+  if (!exitedDuringStartup && (!expected || exit.outcomeLost || child.outcomeLost)) {
+    context.providerDisconnected?.(sessionId)
   }
   let settlement: StructuredAgentSessionExitSettlement | null = null
   try {
@@ -290,6 +297,9 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       cleanIdleEvict
     )
     endChild()
+    if (released && session.child === null) {
+      retireSessionRouteEndpoint(sessionId)
+    }
     if (released && session.child === null && context.onChildEnded) {
       await context
         .onChildEnded(sessionId)

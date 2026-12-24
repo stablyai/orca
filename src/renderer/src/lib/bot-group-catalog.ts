@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
@@ -10,6 +10,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -20,15 +21,32 @@ import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activat
 import {
   isTabOwnedByThisWindow,
   selectInOwnerWindow,
+  splitWindowsElsewhere,
   workspaceRefForRenderer
 } from './workspace/ownership/window-ownership-client'
 import type { AppState } from '../store/types'
-import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
+import {
+  selectActiveTabForWorktree,
+  selectFrontTab
+} from '../store/slices/tabs/active-tab-selection'
 
 /** The tab of one room in the group: the original room's, or a thread's. */
-function roomTab(state: AppState, group: Pick<BotGroup, 'folderWorkspaceId'>, roomId: string) {
+export function roomTab(
+  state: AppState,
+  group: Pick<BotGroup, 'folderWorkspaceId'>,
+  roomId: string
+) {
   return state.unifiedTabsByWorktree[folderWorkspaceKey(group.folderWorkspaceId)]?.find(
     (tab) => tab.contentType === 'room' && tab.entityId === roomId
+  )
+}
+
+export function roomTabIsElsewhere(
+  group: Pick<BotGroup, 'folderWorkspaceId' | 'hostId'>,
+  tabId: string
+): boolean {
+  return splitWindowsElsewhere(folderWorkspaceKey(group.folderWorkspaceId), group.hostId).some(
+    (entry) => entry.tabIds.includes(tabId)
   )
 }
 
@@ -47,12 +65,40 @@ function showRoomTab(workspace: string, tabId: string, executionHostId?: Executi
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Opens the group's home and focuses one room's tab there, the original room's unless a thread is
- *  named, adding the tab the first time. */
-export async function openBotGroup(group: BotGroup, threadId?: string): Promise<void> {
+/** Restores the group's last local thread when returning, or opens the requested room. */
+export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string | null> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
-  await openBotGroupRoom(group, threadId ?? group.id, botGroupRoomLabel(group, threadId))
+  const state = useAppStore.getState()
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  // Activation can change the remembered tab, so resolve the destination before opening the home.
+  const front = threadId === undefined ? selectActiveTabForWorktree(state, workspace) : null
+  const frontThreadId =
+    front?.contentType === 'room' &&
+    front !== selectFrontTab(state) &&
+    !roomTabIsElsewhere(group, front.id)
+      ? findBotGroupRoom([group], front.entityId)?.threadId
+      : undefined
+  const roomId = threadId ?? frontThreadId ?? group.id
+  const current =
+    front && frontThreadId
+      ? () => {
+          const tab = selectActiveTabForWorktree(useAppStore.getState(), workspace)
+          return (
+            tab?.id === front.id &&
+            tab.contentType === 'room' &&
+            tab.entityId === roomId &&
+            !roomTabIsElsewhere(group, tab.id)
+          )
+        }
+      : undefined
+  const opened = await openBotGroupRoom(
+    group,
+    roomId,
+    botGroupRoomLabel(group, roomId === group.id ? undefined : roomId),
+    current
+  )
+  return opened ? roomId : null
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -86,7 +132,8 @@ export async function openBotGroupRoom(
   roomId: string,
   label: string,
   current?: () => boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  completion: 'submitted' | 'shown' = 'submitted'
 ): Promise<boolean> {
   try {
     await waitForPromiseWithSignal(
@@ -150,11 +197,19 @@ export async function openBotGroupRoom(
         ...newGroupSplitOf(state, workspace, groupId, tabId)
       },
       facts: { label },
-      shown: (shownId) => showRoomTab(workspace, shownId, group.hostId),
-      drawHere: () => drawHere(tabId)
+      shown: (shownId) => {
+        if (!signal?.aborted) {
+          showRoomTab(workspace, shownId, group.hostId)
+        }
+      },
+      drawHere: () => (signal?.aborted ? null : drawHere(tabId))
     })
     if (sent) {
-      return true
+      if (completion === 'submitted') {
+        return true
+      }
+      const pending = new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
+      return (await waitForPromiseWithSignal(pending, signal)) !== null
     }
   }
   showRoomTab(workspace, drawHere(), group.hostId)
