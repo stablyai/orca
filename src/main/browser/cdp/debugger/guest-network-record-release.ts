@@ -1,3 +1,6 @@
+import type { WebContents } from 'electron'
+import { sendGuestCdpCommand } from './guest-cdp-command'
+
 /** About 3.5 KB each: Chromium keeps one record per request until the page navigates or Network is disabled. */
 export const MAX_RETAINED_NETWORK_REQUESTS = 20_000
 
@@ -15,39 +18,40 @@ const STATELESS_NETWORK_COMMAND =
 /** Buffer limits only evict bodies, so a long-lived polling page grows its renderer without bound. */
 export class GuestNetworkRecordRelease {
   private readonly sessions = new Map<string, NetworkSession>()
+  private unanswered = 0
 
   constructor(private readonly send: SendCommand) {}
 
+  /** State changes only when Chromium accepts a command; nothing is released while one is unanswered. */
   noteCommand(
     method: string,
     params: Record<string, unknown>,
     sent: Promise<unknown>,
     sessionId = ''
   ): void {
-    if (!method.startsWith('Network.') || STATELESS_NETWORK_COMMAND.test(method)) {
+    if (STATELESS_NETWORK_COMMAND.test(method)) {
       return
     }
-    const session = this.sessions.get(sessionId)
-    if (method === 'Network.disable') {
-      this.sessions.delete(sessionId)
-    } else if (session && method !== 'Network.enable') {
-      session.pinned = true
-    } else {
-      // Only accepted commands: a refused enable must not be replayed, nor a made-up session kept.
-      const accepted =
-        method === 'Network.enable' ? { enableParams: params } : { pinned: true as const }
-      void sent.then(
-        () =>
-          this.sessions.set(sessionId, {
-            enableParams: {},
-            requests: 0,
-            pinned: false,
-            ...this.sessions.get(sessionId),
-            ...accepted
-          }),
-        () => {}
-      )
-    }
+    this.unanswered++
+    void sent.then(
+      () => {
+        this.unanswered--
+        if (method === 'Network.disable') {
+          this.sessions.delete(sessionId)
+          return
+        }
+        const session = this.sessions.get(sessionId)
+        const enabling = method === 'Network.enable'
+        this.sessions.set(sessionId, {
+          enableParams: enabling ? params : (session?.enableParams ?? {}),
+          requests: session?.requests ?? 0,
+          pinned: !enabling || (session?.pinned ?? false)
+        })
+      },
+      () => {
+        this.unanswered--
+      }
+    )
   }
 
   noteEvent(method: string, params: Record<string, unknown> | undefined, sessionId = ''): void {
@@ -55,11 +59,20 @@ export class GuestNetworkRecordRelease {
       this.sessions.delete(params.sessionId)
       return
     }
-    if (method !== 'Network.requestWillBeSent') {
+    const session = this.sessions.get(sessionId)
+    if (!session) {
       return
     }
-    const session = this.sessions.get(sessionId)
-    if (!session || session.pinned || ++session.requests < MAX_RETAINED_NETWORK_REQUESTS) {
+    if (method === 'Page.frameNavigated' && isMainFrame(params?.frame)) {
+      session.requests = 0
+      return
+    }
+    if (
+      method !== 'Network.requestWillBeSent' ||
+      ++session.requests < MAX_RETAINED_NETWORK_REQUESTS ||
+      session.pinned ||
+      this.unanswered > 0
+    ) {
       return
     }
     session.requests = 0
@@ -68,8 +81,46 @@ export class GuestNetworkRecordRelease {
     void this.send('Network.disable', {}, target).catch(() => {})
     void this.send('Network.enable', session.enableParams, target).catch(() => {})
   }
+}
 
-  clear(): void {
-    this.sessions.clear()
+function isMainFrame(frame: unknown): boolean {
+  return typeof frame === 'object' && frame !== null && !('parentId' in frame && frame.parentId)
+}
+
+// Per native attachment, not per proxy: a screencast can keep the debugger attached across proxies.
+const attachments = new WeakMap<WebContents, GuestNetworkRecordRelease>()
+
+/** Tracks one command an agent sent, on the debugger attachment it was sent through. */
+export function noteGuestNetworkCommand(
+  guest: WebContents,
+  method: string,
+  params: Record<string, unknown>,
+  sent: Promise<unknown>,
+  sessionId?: string
+): void {
+  if (!method.startsWith('Network.') || guest.isDestroyed() || !guest.debugger.isAttached()) {
+    return
   }
+  const records = attachments.get(guest) ?? trackAttachment(guest)
+  records.noteCommand(method, params, sent, sessionId)
+}
+
+function trackAttachment(guest: WebContents): GuestNetworkRecordRelease {
+  const dbg = guest.debugger
+  const records = new GuestNetworkRecordRelease((method, params, sessionId) =>
+    sendGuestCdpCommand(guest, method, params, sessionId, { fromDebugger: true })
+  )
+  const onMessage = (
+    _event: unknown,
+    method: string,
+    params: Record<string, unknown>,
+    sessionId?: string
+  ): void => records.noteEvent(method, params, sessionId)
+  attachments.set(guest, records)
+  dbg.on('message', onMessage)
+  dbg.once('detach', () => {
+    attachments.delete(guest)
+    dbg.removeListener('message', onMessage)
+  })
+  return records
 }
