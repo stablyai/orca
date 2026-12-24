@@ -16,16 +16,17 @@ export function createWrappedTerminalHttpLinkProvider(
 ): ILinkProvider {
   return {
     provideLinks(bufferLineNumber, callback) {
+      const links: ILink[] = []
       for (const logicalLine of buildTerminalHttpLogicalLines(
         terminal.buffer.active,
         bufferLineNumber
       )) {
         const hardWrapped = hasHardWrappedRows(logicalLine)
         // Why: of the soft rows, xterm's web-links addon only misses links that CJK prose cuts.
-        if (hardWrapped ? !joinHardWraps : !/[^ -~]/.test(logicalLine.text)) {
+        if (hardWrapped ? !joinHardWraps || links.length > 0 : !/[^ -~]/.test(logicalLine.text)) {
           continue
         }
-        const links = extractTerminalHttpLinks(logicalLine.text).flatMap((parsed): ILink[] => {
+        for (const parsed of extractTerminalHttpLinks(logicalLine.text)) {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           if (
             !range ||
@@ -39,7 +40,7 @@ export function createWrappedTerminalHttpLinkProvider(
               parsed.endIndex
             )
           ) {
-            return []
+            continue
           }
           const rowRange = rangeForParsedLinkOnRow(
             logicalLine,
@@ -48,7 +49,7 @@ export function createWrappedTerminalHttpLinkProvider(
             bufferLineNumber
           )
           if (!rowRange) {
-            return []
+            continue
           }
           const link = {
             text: parsed.url,
@@ -71,14 +72,10 @@ export function createWrappedTerminalHttpLinkProvider(
                 parsed.endIndex
               )
           }
-          return [link]
-        })
-        if (links.length > 0) {
-          callback(links)
-          return
+          links.push(link)
         }
       }
-      callback(undefined)
+      callback(links.length > 0 ? links : undefined)
     }
   }
 }

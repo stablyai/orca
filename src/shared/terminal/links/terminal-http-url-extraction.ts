@@ -61,7 +61,11 @@ function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTe
     ) {
       continue
     }
-    const text = lineText.slice(startIndex, rawEndIndex)
+    // Why trim before the split: xterm's web-links addon also judges the prose cut without that punctuation.
+    const text = lineText.slice(
+      startIndex,
+      trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
+    )
     // Why test first: only non-ASCII text can hold CJK prose, and splitting is the slower check.
     const pieces = /[^ -~]/.test(text) ? splitAtProseUrlTerminators(text) : [text]
     let pieceEnd = startIndex
