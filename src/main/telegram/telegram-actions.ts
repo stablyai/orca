@@ -3,10 +3,11 @@ import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-type
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
-import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
+import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
+import { handleTelegramRead } from './telegram-action-read-download'
 import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
@@ -267,8 +268,8 @@ export const telegramChatActions: LocalChatActions = {
       ...(!available
         ? { unavailableReason: 'Telegram connection is starting, offline, or unclaimed.' }
         : {}),
-      verbs: ['find', 'post'],
-      restrictions: ['no history', 'find lists owner & seen Who can ask']
+      verbs: ['find', 'read', 'post'],
+      restrictions: ['read: --download only (no history)', 'find lists owner & seen Who can ask']
     }
   },
   async act({ verb, ref, args }, context) {
@@ -279,11 +280,13 @@ export const telegramChatActions: LocalChatActions = {
     if (aborted) {
       return aborted
     }
-    if (!host) {
-      return fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
+    if (verb === 'read') {
+      return handleTelegramRead(host, ref, args, context)
     }
-    if (verb !== 'find' && verb !== 'post') {
-      return fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
+    if (!host || (verb !== 'find' && verb !== 'post')) {
+      return !host
+        ? fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
+        : fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
     }
     const listed = listDestinations(host, context.bot, args.workspace)
     if (typeof listed === 'string') {

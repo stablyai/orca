@@ -12,6 +12,7 @@ import { getBrowserHostLeaseRegistry } from '../../../runtime/browser-host/lease
 import { getBrowserHostRequestRegistry } from '../../../runtime/browser-host/leases/browser-host-request-registry'
 import { setRuntimeBrowserCommandsFactory } from '../../../runtime/browser/installation/runtime-browser-commands-factory'
 import { RuntimeBrowserTabCreation } from '../../../runtime/browser/tabs/browser-tab-creation'
+import { runInRemoteCliBrowserScope } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { orcadClientPageCommand } from '../orcad-client-page-commands'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
@@ -256,9 +257,10 @@ describe('headless Electron offscreen shared-audience placement', () => {
       emit: () => {}
     })
 
+    const lookup = Promise.withResolvers<typeof WORKSPACE>()
     const creation = new RuntimeBrowserTabCreation(
       {
-        resolveBrowserWorkspace: async () => WORKSPACE,
+        resolveBrowserWorkspace: () => lookup.promise,
         getBrowserHostLeaseRegistry: () => leases,
         getBrowserHostRequestRegistry: () => requests,
         isSharedBrowserWorkspace: async () => false,
@@ -295,6 +297,17 @@ describe('headless Electron offscreen shared-audience placement', () => {
         notifyRendererNavigation: () => {}
       }
     )
+
+    const attachment = new AbortController()
+    const pending = runInRemoteCliBrowserScope(
+      WORKSPACE.id,
+      () => creation.browserTabCreate({ worktree: WORKSPACE.id, placement: { kind: 'server' } }),
+      attachment.signal
+    )
+    attachment.abort()
+    lookup.resolve(WORKSPACE)
+    await expect(pending).rejects.toMatchObject({ code: 'desktop_browser_bridge_unavailable' })
+    expect(offscreenCreated).toEqual([])
 
     const result = await creation.browserTabCreate({
       url: 'http://localhost:3000/shared',

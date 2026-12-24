@@ -23,7 +23,7 @@ import { CellSeatLog, type CellSeat, type CellSeatChange, type CellSeatFeedPage 
 import { isRelayDatabaseTransientError } from '../database/database.js'
 import { printableCloseReason } from './control-close-reason-text.js'
 import { ControlRenewalBatch } from '../control-leases/control-renewal-batch.js'
-import { RelayStoreError, type RelayCredentialStore, type CredentialReservation } from '../credentials/credential-store.js'
+import { INVITE_BUSY, RelayStoreError, type RelayCredentialStore, type CredentialReservation } from '../credentials/credential-store.js'
 import { HostCloseReasonMemory } from './host-close-reason-memory.js'
 import { MemoryResumeConfirmations } from '../credentials/memory-resume-confirmations.js'
 import { PhoneConnectionLog, type PhoneDatabaseCause } from '../observability/phone-connection-log.js'
@@ -1079,10 +1079,13 @@ export class HostSessionRegistry {
     }
     markStage('assignment')
     const reservation = await this.store.reserveCredential(hostId, credential)
-    if (!reservation) {
+    if (reservation === null || reservation === INVITE_BUSY) {
       capacityReservation?.release()
       this.observer.recordAuth(false)
-      this.rejectClient(socket, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL)
+      this.rejectClient(
+        socket,
+        reservation === INVITE_BUSY ? RELAY_CLOSE_CODE.LIMIT_EXCEEDED : RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
+      )
       return null
     }
     return reservation

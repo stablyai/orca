@@ -60,10 +60,10 @@ it("keeps the report's reset over the text's", () => {
 it('isolates foreign updates, keeps simultaneous account windows and credits, and resets on replacement', () => {
   const limits = new CodexUsageLimits(() => NOW, true)
   const fiveHours = { provider: 'codex', scope: 'window', minutes: 300, resetsAt: NOW + 60_000 }
-  const week = { provider: 'codex', scope: 'window', minutes: 10080, resetsAt: NOW + 120_000 }
+  const week = { provider: 'codex', scope: 'window', minutes: 10079, resetsAt: NOW + 120_000 }
   report(limits, {
     limitId: 'codex',
-    primary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: week.resetsAt / 1000 },
+    primary: { usedPercent: 100, windowDurationMins: 10079, resetsAt: week.resetsAt / 1000 },
     secondary: { usedPercent: 100, windowDurationMins: 300, resetsAt: fiveHours.resetsAt / 1000 }
   })
   report(limits, {
@@ -82,17 +82,23 @@ it('isolates foreign updates, keeps simultaneous account windows and credits, an
   expect(usageLimitOf(limits)).toBeUndefined()
 })
 
-it.each(['free', 'go'])('keeps exact monthly and missing duration fallback on %s', (planType) => {
-  const limits = new CodexUsageLimits(() => NOW, false)
-  for (const windowDurationMins of [43200, undefined]) {
-    report(limits, { planType, primary: { usedPercent: 100, windowDurationMins } })
-    expect(usageLimitOf(limits)).toEqual({
-      blockers: [{ provider: 'codex', scope: 'window', minutes: 43200 }]
-    })
+it.each(['free', 'go'])(
+  'preserves a short month and defaults a missing duration on %s',
+  (planType) => {
+    const limits = new CodexUsageLimits(() => NOW, false)
+    for (const [windowDurationMins, minutes] of [
+      [40260, 40260],
+      [undefined, 43200]
+    ]) {
+      report(limits, { planType, primary: { usedPercent: 100, windowDurationMins } })
+      expect(usageLimitOf(limits)).toEqual({
+        blockers: [{ provider: 'codex', scope: 'window', minutes }]
+      })
+    }
+    report(limits, { primary: { usedPercent: 100, windowDurationMins: 0 } })
+    expect(usageLimitOf(limits)).toEqual({})
   }
-  report(limits, { primary: { usedPercent: 100, windowDurationMins: 0 } })
-  expect(usageLimitOf(limits)).toEqual({})
-})
+)
 
 it('skips a spent window that already reset', () => {
   const weekly = new Date(2026, 10, 25, 9, 0).getTime()

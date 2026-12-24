@@ -1,4 +1,4 @@
-import type { MessageType } from '../orchestration-records'
+import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
@@ -7,6 +7,7 @@ export type UndeliveredInboxOptions = {
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
+  afterSequence?: number
   limit?: number
 }
 
@@ -40,6 +41,10 @@ export function undeliveredInboxQuery(
     conditions.push(`id NOT IN (${options.excludeIds.map(() => '?').join(',')})`)
     params.push(...options.excludeIds)
   }
+  if (options?.afterSequence !== undefined) {
+    conditions.push('sequence > ?')
+    params.push(options.afterSequence)
+  }
   const limitSql = options?.limit === undefined ? '' : ' LIMIT ?'
   if (options?.limit !== undefined) {
     params.push(Math.max(1, Math.floor(options.limit)))
@@ -60,4 +65,24 @@ export function selectUndeliveredUnreadMessageIds(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects only the messages.id TEXT column.
   const rows = db.db.prepare(`SELECT id ${query.sql}`).all(...query.params) as { id: string }[]
   return rows.map((row) => row.id)
+}
+
+/** What decides whose mail a message is. */
+export type MailOwnershipRow = Pick<
+  MessageRow,
+  'id' | 'sequence' | 'thread_id' | 'from_handle' | 'reply_to'
+>
+
+/** Selects mail for an ownership decision, without the bodies of mail its owner may hold. */
+export function selectUndeliveredMailOwnership(
+  db: OrchestrationDb,
+  toHandle: string,
+  types?: MessageType[],
+  options?: UndeliveredInboxOptions
+): MailOwnershipRow[] {
+  const query = undeliveredInboxQuery(toHandle, types, options)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects exactly the MailOwnershipRow columns.
+  return db.db
+    .prepare(`SELECT id, sequence, thread_id, from_handle, reply_to ${query.sql}`)
+    .all(...query.params) as MailOwnershipRow[]
 }

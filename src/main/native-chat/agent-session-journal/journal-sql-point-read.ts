@@ -44,6 +44,7 @@ import {
   readJournalDomainAcpHistoryItems,
   readJournalDomainAcpHistoryRows
 } from './journal-domain-acp-history'
+import { readJournalDomainAcpBackgroundTasks } from './journal-domain-acp-background-tasks'
 
 export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
@@ -166,6 +167,11 @@ function read(
       return {
         kind: 'acp-history-items',
         ...readJournalDomainAcpHistoryItems(scope, operation.itemIds)
+      }
+    case 'acp-background-tasks':
+      return {
+        kind: 'acp-background-tasks',
+        items: readJournalDomainAcpBackgroundTasks(scope, operation)
       }
     case 'generation':
       return { kind: 'generation', generation: readJournalGeneration(scope, operation.input) }

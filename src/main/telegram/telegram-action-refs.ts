@@ -172,7 +172,7 @@ export function mapTelegramActionError(
 
 export type TelegramActionHost = Pick<
   TelegramHostService,
-  'getClient' | 'getCredential' | 'stateStore'
+  'getClient' | 'getCredential' | 'stateStore' | 'recentContext'
 >
 
 const isTelegramHost = (v: unknown): v is TelegramActionHost =>
@@ -180,7 +180,8 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   v !== null &&
   'getClient' in v &&
   'getCredential' in v &&
-  'stateStore' in v
+  'stateStore' in v &&
+  'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
   resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)

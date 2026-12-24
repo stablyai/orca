@@ -530,7 +530,7 @@ describe('deferred ACP permission mode lifecycle', () => {
         get running() {
           return running
         },
-        holdsSteers: false,
+        holdsSteers: () => false,
         interruptForPermissionTransition: () => {
           // User picks a stricter mode while waiting for the turn to settle.
           void applyAcpPermissionModeWithDeferral(fake.session, 'ask', { timeoutMs: 5_000 }, hooks)

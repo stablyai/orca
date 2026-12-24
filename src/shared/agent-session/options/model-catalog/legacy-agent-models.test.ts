@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { parseClaudeModelList } from './claude-model-list-probe'
+import { claudeModelListing } from './claude-model-list.test-fixture'
 import { modelPickerSections } from './legacy-agent-models'
 import {
   searchAgentPickerModels,
@@ -22,6 +24,23 @@ const CODEX_MODELS = [
 ] as const
 
 describe('modelPickerSections', () => {
+  it('compares Claude releases across ID formats without promoting redirected aliases', () => {
+    const models = parseClaudeModelList(
+      claudeModelListing([
+        { value: 'claude-3-5-sonnet-20241022' },
+        { value: 'claude-sonnet-5' },
+        { value: 'claude-opus-5', resolvedModel: 'claude-opus-5' },
+        { value: 'claude-opus-5-5', resolvedModel: 'claude-opus-5' }
+      ])
+    )
+    const { rows, legacy } = modelPickerSections({ agent: 'claude', models, expanded: true })
+    expect(rows.map((row) => row.id)).toEqual(['claude-sonnet-5', 'claude-opus-5'])
+    expect(legacy?.rows.map((row) => row.id)).toEqual([
+      'claude-3-5-sonnet-20241022',
+      'claude-opus-5-5'
+    ])
+  })
+
   it('hides covered aliases unless current, folds legacy rows while browsing, and expands them on demand', () => {
     const collapsed = modelPickerSections({
       agent: 'claude',
