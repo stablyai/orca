@@ -30,6 +30,8 @@ type OpenRequest = {
 
 export class AcpStructuredPrompts {
   private readonly open = new Map<string, OpenRequest>()
+  private pendingChecks = 0
+  private onSettled: (() => void) | null = null
   private _withdrawalGeneration = 0
 
   constructor(
@@ -40,6 +42,30 @@ export class AcpStructuredPrompts {
 
   get size(): number {
     return this.open.size
+  }
+
+  get hasPendingRequests(): boolean {
+    return this.open.size > 0 || this.pendingChecks > 0
+  }
+
+  setOnSettled(listener: (() => void) | null): void {
+    this.onSettled = listener
+  }
+
+  /** Tracks an async permission check running before a request opens a card or replies directly. */
+  beginPending(): () => void {
+    this.pendingChecks += 1
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      this.pendingChecks -= 1
+      if (!this.hasPendingRequests) {
+        this.onSettled?.()
+      }
+    }
   }
 
   /** Advances on every Stop, prompt-end withdrawal, or clear so pre-await requests cannot outlive it. */
@@ -103,11 +129,16 @@ export class AcpStructuredPrompts {
         claimed: false,
         withdrawing: false,
         settle: (reply) => {
+          let settled = false
           if (this.open.get(key) === entry) {
             this.open.delete(key)
             this.lane()?.agentTurn.awaitRequests(this.open.size > 0)
+            settled = !this.hasPendingRequests
           }
           resolve(reply)
+          if (settled) {
+            this.onSettled?.()
+          }
         }
       }
       this.open.set(key, entry)
@@ -207,9 +238,13 @@ export class AcpStructuredPrompts {
   }
 
   clear(): void {
+    const hadOpen = this.open.size > 0
     this._withdrawalGeneration += 1
     this.open.clear()
     this.lane()?.agentTurn.awaitRequests(false)
+    if (hadOpen && !this.hasPendingRequests) {
+      this.onSettled?.()
+    }
   }
 
   private find(itemId: string): OpenRequest | null {

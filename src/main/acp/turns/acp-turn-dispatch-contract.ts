@@ -61,6 +61,10 @@ export type AcpStructuredTurnsDeps = {
   onCancelTimeout?: (reason: string) => void
   /** Called once after a model reply step settles into background-wait so queued follow-ups can drain. */
   onQueueBoundary?: () => void
+  /** True while an interactive permission/question request is open or awaiting async approval checks. */
+  hasPendingRequests?: () => boolean
+  /** Notifies turns when all pending interactive requests have settled. */
+  bindPendingRequestsSettled?: (listener: () => void) => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
 }

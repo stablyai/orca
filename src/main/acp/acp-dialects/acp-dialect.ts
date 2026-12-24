@@ -23,10 +23,7 @@ import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
-import type {
-  StructuredAgentListedSelection,
-  StructuredAgentSwitchedEffort
-} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type * as StructuredDef from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
@@ -268,6 +265,9 @@ export type AcpDialect = AcpDialectBase & {
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
+  /** Classifies a transient concurrent `session/prompt` refusal so the send stays queued until
+   *  the running prompt can accept it again (`waiting`) or finishes (`cancelling`). */
+  deferPromptSteer?(error: AcpAgentError): 'waiting' | 'cancelling' | undefined
   /** An advertised /steer command answers independently of the running prompt. */
   steerCommand?: { receipt: (text: string) => string }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
@@ -340,8 +340,8 @@ export type AcpDialect = AcpDialectBase & {
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
-  listedSelection?: StructuredAgentListedSelection
-  switchedEffort?: StructuredAgentSwitchedEffort
+  listedSelection?: StructuredDef.StructuredAgentListedSelection
+  switchedEffort?: StructuredDef.StructuredAgentSwitchedEffort
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Requests that name no session; they belong to the chat's own. */
