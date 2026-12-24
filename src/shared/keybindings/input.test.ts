@@ -106,3 +106,28 @@ it('records and matches macOS Shift+digit chords whose key is the shifted symbol
     false
   )
 })
+
+it('leaves a letter typed with Option to the text unless the user bound that chord', () => {
+  const optionZ = (key: string) => ({ key, code: 'KeyZ', altKey: true })
+  const wraps = (key: string, platform: NodeJS.Platform) =>
+    keybindingMatchesAction('editor.toggleWordWrap', optionZ(key), platform)
+  // Polish, Polish with Caps Lock, Latvian.
+  expect(['ż', 'Ż', 'ž'].map((key) => wraps(key, 'darwin'))).toEqual([false, false, false])
+  // US, Swedish, Russian, German, a dead key, Korean.
+  expect(['Ω', '÷', 'ђ', '¥', 'Dead', 'z'].map((key) => wraps(key, 'darwin'))).toEqual([
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ])
+  expect([wraps('z', 'linux'), wraps('z', 'win32'), wraps('ż', 'linux')]).toEqual([
+    true,
+    true,
+    true
+  ])
+  const optionO = { key: 'ø', code: 'KeyO', altKey: true }
+  const ownBinding = { 'editor.toggleWordWrap': ['Alt+O'] }
+  expect(keybindingMatchesAction('editor.toggleWordWrap', optionO, 'darwin', ownBinding)).toBe(true)
+})
