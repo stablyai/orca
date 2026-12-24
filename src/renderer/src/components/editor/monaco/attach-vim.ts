@@ -1,5 +1,49 @@
 import type { editor } from 'monaco-editor'
 import { StatusBar, VimMode } from 'monaco-vim'
+import { normalizeVimInsertEscape } from './vim-insert-escape'
+
+// monaco-vim attaches the CodeMirror Vim API at runtime but doesn't type it.
+type VimApi = {
+  map: (lhs: string, rhs: string, context?: string) => void
+  unmap: (lhs: string, context?: string) => boolean | undefined
+}
+function isVimApi(value: unknown): value is VimApi {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'map' in value &&
+    typeof value.map === 'function' &&
+    'unmap' in value &&
+    typeof value.unmap === 'function'
+  )
+}
+
+function getVimApi(): VimApi {
+  const api: unknown = 'Vim' in VimMode ? VimMode.Vim : undefined
+  if (!isVimApi(api)) {
+    throw new Error('monaco-vim no longer exposes the Vim mapping API')
+  }
+  return api
+}
+
+// The keymap is module-global, so every editor shares one mapping.
+let mappedInsertEscape = ''
+
+export function setVimInsertEscape(value: string | undefined): void {
+  const next = normalizeVimInsertEscape(value) ?? ''
+  if (next === mappedInsertEscape) {
+    return
+  }
+  const vimApi = getVimApi()
+  // Map first so a throwing map leaves the previous binding and its record intact.
+  if (next) {
+    vimApi.map(next, '<Esc>', 'insert')
+  }
+  if (mappedInsertEscape) {
+    vimApi.unmap(mappedInsertEscape, 'insert')
+  }
+  mappedInsertEscape = next
+}
 
 export function attachVim(
   editor: editor.IStandaloneCodeEditor,

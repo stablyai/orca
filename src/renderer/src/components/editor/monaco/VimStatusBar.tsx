@@ -19,6 +19,7 @@ export function VimStatusBar({
   const registerEditor = useContext(EditableMonacoContext)?.registerEditor
   useImperativeHandle(registerEditor, () => editor, [editor])
   const enabled = useAppStoreKey('settings', (settings) => settings?.editorKeybindings === 'vim')
+  const insertEscape = useAppStoreKey('settings', (settings) => settings?.vimInsertEscape ?? '')
   const statusRef = useRef<HTMLDivElement>(null)
   const save = useEffectEvent(() => {
     const model = editor.getModel()
@@ -46,6 +47,15 @@ export function VimStatusBar({
       detach?.()
     }
   }, [editor, enabled])
+
+  useLayoutEffect(() => {
+    if (!enabled) {
+      return
+    }
+    void loadVim()
+      .then(({ setVimInsertEscape }) => setVimInsertEscape(insertEscape))
+      .catch((error) => console.error('Failed to apply Vim insert escape', error))
+  }, [enabled, insertEscape])
 
   return enabled ? (
     <div
