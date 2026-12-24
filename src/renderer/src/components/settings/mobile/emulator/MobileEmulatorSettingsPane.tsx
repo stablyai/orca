@@ -265,6 +265,23 @@ export function MobileEmulatorSettingsPane({
               }
             />
           </div>
+
+          {getShortcutPlatform() === 'darwin' && !isWebClientLocation() ? (
+            <div id={MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard}>
+              <SettingsSwitchRow
+                label={t('emulator.iosClipboard.label', 'Copy from iOS Simulator to this computer')}
+                description={t(
+                  'emulator.iosClipboard.description',
+                  'Sync copied simulator text to this computer for newly opened simulators.'
+                )}
+                checked={settings.mobileEmulatorIosClipboardSync === true}
+                disabled={!enabled}
+                onChange={(checked) =>
+                  void updateSettings({ mobileEmulatorIosClipboardSync: checked })
+                }
+              />
+            </div>
+          ) : null}
         </SearchableSetting>
       </SettingsGroup>
 

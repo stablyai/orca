@@ -9,6 +9,7 @@ export const MOBILE_EMULATOR_SETTING_ANCHORS = {
   opening: 'mobile-emulator-opening',
   agentControl: 'mobile-emulator-agent-control',
   androidClipboard: 'mobile-emulator-android-clipboard',
+  iosClipboard: 'mobile-emulator-ios-clipboard',
   iosBootCommand: 'mobile-emulator-ios-boot-command'
 } as const
 
@@ -111,6 +112,22 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
   // Only the Mac app renders the row, so nothing else may offer it in search.
   ...(getShortcutPlatform() === 'darwin' && !isWebClientLocation()
     ? [
+        {
+          targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard,
+          title: translate(
+            'emulator.iosClipboard.label',
+            'Copy from iOS Simulator to this computer'
+          ),
+          description: translate(
+            'emulator.iosClipboard.searchDescription',
+            "Put text copied on an iOS simulator on this computer's clipboard."
+          ),
+          keywords: searchKeywords([
+            ['emulator.clipboard.keywordClipboard', 'clipboard'],
+            ['emulator.clipboard.keywordCopy', 'copy'],
+            ['emulator.iosClipboard.keywordIos', 'ios simulator']
+          ])
+        },
         {
           targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.iosBootCommand,
           title: translate('emulator.boot.iosCommand', 'iOS Simulator boot command'),
