@@ -11,6 +11,7 @@ import {
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
 } from '../../../src/shared/plugins/frames/plugin-panel-shell-placeholders'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../../src/shared/plugins/frames/plugin-panel-design-tokens'
 import {
   PLUGIN_PROTOCOL_VERSION,
@@ -98,11 +99,7 @@ export function MobilePluginPanelFrame({
           .current(message.method, message.params)
           .then(
             (outcome) => pluginOutcomeResponse(id, outcome),
-            (error: unknown) =>
-              pluginFailure(
-                id,
-                pluginError('action_failed', error instanceof Error ? error.message : String(error))
-              )
+            (error: unknown) => pluginFailure(id, pluginError('action_failed', errorMessage(error)))
           )
           .then((response) => {
             if (inFlight.delete(id)) {
