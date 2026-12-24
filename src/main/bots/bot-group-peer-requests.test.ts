@@ -79,16 +79,16 @@ function room() {
       replyTo: original.id,
       payload: botAnswerPayload(db, original)
     })
-  const wake = (...batch: MessageRow[]) => {
+  const deliver = (to: string, ...batch: MessageRow[]) => {
     const from = structuredMailSource({
       db,
-      mailboxHandle: mailbox,
+      mailboxHandle: batch[0]!.to_handle,
       dispatchId: null,
       batch,
       senderSnapshot: () => ({ name: null, agent: null })
     })
     groups.reserveMailTurn({
-      sessionId: session('A'),
+      sessionId: session(to),
       operationId: `wake-${batch[0]!.id}`,
       dispatchId: null,
       expectedRuntimeFence: 1,
@@ -96,12 +96,13 @@ function room() {
       body: { kind: 'message', role: 'user', blocks: [], from }
     })
   }
+  const wake = (...batch: MessageRow[]) => deliver('A', ...batch)
   const lines = () => groups.store.messages('room').slice(1)
   const draft = ask('B', 'Draft ready?')
   const review = ask('C', 'Review done?')
   tellSender(runtime, db, draft, 'unanswered', 'ended')
   const notice = db.getThreadMessagesFor(draft.id, mailbox)[0]!
-  return { wake, notice, draft, review, reply, ask, lines }
+  return { deliver, wake, notice, draft, review, reply, ask, lines }
 }
 
 it('keeps the notice neutral and credits late and repeated answers on distinct requests', () => {
@@ -132,4 +133,22 @@ it('credits a second reply in the same exchange', () => {
   wake(first)
   wake(reply(reply(first)))
   expect(lines().map((line) => line.answeredBy?.name)).toEqual(['C', 'C'])
+})
+
+it('links a read to the requests it has answers to, not to one that only sent a notice', () => {
+  const { deliver, wake, notice, draft, review, reply, ask, lines } = room()
+  const threaded = ask('C', 'Follow-up?', draft.id)
+  deliver('B', draft)
+  deliver('C', review)
+  deliver('C', threaded)
+  const [, reviewed, followedUp] = lines()
+  wake(notice)
+  wake(reply(review), notice, reply(threaded))
+  expect(lines().map((line) => line.answeredLines)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    [reviewed!.id, followedUp!.id]
+  ])
 })

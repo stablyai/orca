@@ -61,6 +61,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     /** Steered into a turn an earlier post opened and keeps: that post holds the reply, so this
      *  one shows no turn of its own once the turn stops working. */
     openerKeepsTurn: z.literal(true).optional().catch(undefined),
+    /** Beside `openerKeepsTurn` on a member's mail: the operation whose words follow it there. */
+    keptBy: z.string().optional().catch(undefined),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */
@@ -146,6 +148,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
       .optional(),
     /** The member whose reply this follow-up turn reads, on the asker's own mail turn. */
     answeredBy: z.object({ id: z.string(), name: z.string() }).optional(),
+    /** The request lines whose replies this mail turn carried, by line id. */
+    answeredLines: z.array(z.string()).optional().catch(undefined),
     /** Legacy, read only: the hand-off count older builds saved on a person's post. */
     handoffs: z.number().int().nonnegative().optional(),
     /** Woken by an `@Name` in the requester's reply. */

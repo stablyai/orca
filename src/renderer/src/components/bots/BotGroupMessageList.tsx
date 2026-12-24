@@ -2,7 +2,11 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react
 import { elementScroll } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import {
+  botGroupFoldedRowIndex,
+  type BotGroupFoldedRow
+} from '../../../../shared/bots/bot-group-peer-exchange'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
 import { measureNativeChatRowElement } from '../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
@@ -13,6 +17,7 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
+import { BotGroupExchangeRowsContext } from './BotGroupPeerExchange'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
@@ -21,7 +26,6 @@ import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
-type TimelineMessage = BotGroupMessage & { detached?: true }
 type BotGroupReadingAnchor =
   | { atEnd: true }
   | { atEnd: false; messageId: string; offsetInRow: number }
@@ -52,7 +56,7 @@ export function BotGroupMessageList({
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
-  messages: readonly TimelineMessage[]
+  messages: readonly BotGroupFoldedRow[]
   hostId: BotGroup['hostId']
   groupId: string
   threadId: string | undefined
@@ -204,8 +208,9 @@ export function BotGroupMessageList({
     if (!saved || saved.atEnd) {
       return
     }
-    const index = messages.findIndex((message) => message.id === saved.messageId)
-    if (index === -1) {
+    const index = botGroupFoldedRowIndex(messages, saved.messageId)
+    const row = messages[index]
+    if (!row) {
       return
     }
     const offset = virtualizer.getOffsetForIndex(index, 'start')
@@ -213,11 +218,13 @@ export function BotGroupMessageList({
       return
     }
     leaveEnd()
-    restoredAnchorKeyRef.current = saved.messageId
-    const target = Math.max(0, offset[0] + saved.offsetInRow)
+    restoredAnchorKeyRef.current = row.id
+    // A row read before its exchange folded lands on the answer it folded into.
+    const offsetInRow = row.id === saved.messageId ? saved.offsetInRow : 0
+    const target = Math.max(0, offset[0] + offsetInRow)
     element.scrollTop = target
     programmaticScrollMarks.mark(element.scrollTop)
-    latestAnchorRef.current = saved
+    latestAnchorRef.current = { atEnd: false, messageId: row.id, offsetInRow }
   }, [
     attachedScrollElement,
     isVisible,
@@ -237,75 +244,83 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  const renderRow = (message: BotGroupFoldedRow): React.ReactNode => (
+    <>
+      {message.detached ? null : ownerRows.has(message.id) ? (
+        <MessageRow
+          message={ownerRows.get(message.id)!}
+          expandSignal={false}
+          structuredAttachments
+          runtimeContext={roomContext?.runtimeContext ?? null}
+          onScrollMessageToTop={scrollMessageToTop}
+        />
+      ) : message.fromItems && message.turns.length === 1 ? null : (
+        <BotGroupPeerRequestLine message={message} />
+      )}
+      {message.turns.map((turn) => (
+        <BotGroupTurn
+          key={turn.operationId}
+          hostId={hostId}
+          groupId={groupId}
+          threadId={threadId}
+          turn={turn}
+          line={message.fromItems && message.turns.length === 1 ? message : undefined}
+          detached={message.detached}
+          exchange={message.exchanges?.get(turn.operationId)}
+          tabId={tabId}
+          isVisible={isVisible}
+          files={fileContexts.get(turn.botId) ?? null}
+          roomLinks={roomLinks}
+          roomRows={roomRows}
+          session={sessions.get(turn.sessionId)}
+          onStop={onStop}
+          onReply={onReply}
+          scrollMessageToTop={scrollMessageToTop}
+        />
+      ))}
+      {message.remoteAsks?.map((ask) => (
+        <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
+      ))}
+      {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
+    </>
+  )
 
   return (
-    <div ref={sizerRef} data-bot-group-window className="relative w-full">
-      {virtualItems.map((item, position) => {
-        const message = messages[item.index]
-        if (!message) {
-          return null
-        }
-        const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
-        return (
-          <Fragment key={item.key}>
-            <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
-            <div data-index={item.index} ref={measureRow} className="w-full">
-              <div
-                className={
-                  item.index < messages.length - 1
-                    ? 'space-y-5 pb-6 empty:hidden'
-                    : 'space-y-5 empty:hidden'
-                }
-              >
-                {message.detached ? null : ownerRows.has(message.id) ? (
-                  <MessageRow
-                    message={ownerRows.get(message.id)!}
-                    expandSignal={false}
-                    structuredAttachments
-                    runtimeContext={roomContext?.runtimeContext ?? null}
-                    onScrollMessageToTop={scrollMessageToTop}
-                  />
-                ) : message.fromItems && message.turns.length === 1 ? null : (
-                  <BotGroupPeerRequestLine message={message} />
-                )}
-                {message.turns.map((turn) => (
-                  <BotGroupTurn
-                    key={turn.operationId}
-                    hostId={hostId}
-                    groupId={groupId}
-                    threadId={threadId}
-                    turn={turn}
-                    line={message.fromItems && message.turns.length === 1 ? message : undefined}
-                    detached={message.detached}
-                    tabId={tabId}
-                    isVisible={isVisible}
-                    files={fileContexts.get(turn.botId) ?? null}
-                    roomLinks={roomLinks}
-                    roomRows={roomRows}
-                    session={sessions.get(turn.sessionId)}
-                    onStop={onStop}
-                    onReply={onReply}
-                    scrollMessageToTop={scrollMessageToTop}
-                  />
-                ))}
-                {message.remoteAsks?.map((ask) => (
-                  <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
-                ))}
-                {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
+    <BotGroupExchangeRowsContext value={{ renderRow, findActive }}>
+      <div ref={sizerRef} data-bot-group-window className="relative w-full">
+        {virtualItems.map((item, position) => {
+          const message = messages[item.index]
+          if (!message) {
+            return null
+          }
+          const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
+          return (
+            <Fragment key={item.key}>
+              <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
+              <div data-index={item.index} ref={measureRow} className="w-full">
+                <div
+                  className={
+                    item.index < messages.length - 1
+                      ? 'space-y-5 pb-6 empty:hidden'
+                      : 'space-y-5 empty:hidden'
+                  }
+                >
+                  {renderRow(message)}
+                </div>
               </div>
-            </div>
-          </Fragment>
-        )
-      })}
-      <div
-        aria-hidden
-        style={{
-          height: Math.max(
-            0,
-            totalSize - ((virtualItems.at(-1)?.end ?? scrollMargin) - scrollMargin)
+            </Fragment>
           )
-        }}
-      />
-    </div>
+        })}
+        <div
+          aria-hidden
+          style={{
+            height: Math.max(
+              0,
+              totalSize - ((virtualItems.at(-1)?.end ?? scrollMargin) - scrollMargin)
+            )
+          }}
+        />
+      </div>
+    </BotGroupExchangeRowsContext>
   )
 }

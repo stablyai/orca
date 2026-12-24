@@ -42,6 +42,7 @@ export function useBotTranscriptFollow({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const [marks] = useState(createProgrammaticScrollMarks)
+  const [following, setFollowing] = useState(true)
   const scrollTo = useCallback(
     (offset: number) => {
       const element = scrollRef.current
@@ -110,7 +111,8 @@ export function useBotTranscriptFollow({
       },
       [marks, preserveReaderOnViewportResize]
     ),
-    reconcileReaderScroll: noop
+    reconcileReaderScroll: noop,
+    onFollowingChange: setFollowing
   })
   const toolRunScroll = useNativeChatToolRunScroll(
     scrollRef,
@@ -174,6 +176,7 @@ export function useBotTranscriptFollow({
     scrollerProps: { ...reader.scrollerProps, onScroll },
     toolRunScroll,
     showJump: scroll.showJump,
+    following,
     jumpToLatest: scroll.scrollToBottom,
     repinIfFollowing: scroll.repinIfFollowing,
     isFollowingEnd: scroll.isFollowingEnd,

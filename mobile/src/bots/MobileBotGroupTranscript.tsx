@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -20,6 +20,7 @@ import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-tran
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotGroupReaderContext } from './mobile-bot-group-reader-context'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -63,8 +64,29 @@ export function MobileBotGroupTranscript({
   const t = useMobileTranslation()
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const hasItems = Boolean(data?.messages.length)
-  const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
+  const [following, setFollowing] = useState(true)
+  const tail = useMobileNativeChatTailFollow({
+    scopeKey: roomId,
+    hasItems,
+    onFollowingChange: setFollowing
+  })
+  const { releaseFollow } = tail
+  const { isFollowing } = tail.pageListProps
+  // An open discussion holds the follow. Once none is open, a reader back at the end is followed
+  // to it again, if the first one opened had stopped that.
+  const held = useRef({ open: 0, resumes: false })
+  const holdTail = useCallback(() => {
+    held.current.open += 1
+    held.current.resumes ||= isFollowing()
+    releaseFollow()
+    return () => {
+      held.current.open -= 1
+    }
+  }, [isFollowing, releaseFollow])
+  const reader = useMemo(() => ({ away: !following, holdTail }), [following, holdTail])
   const attach = tail.listProps.ref
+  // Where the view last was, to place its end again when the room grows without a scroll.
+  const view = useRef({ offset: 0, height: 0 })
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
   const noteReader = () => {
@@ -125,16 +147,39 @@ export function MobileBotGroupTranscript({
             keyboardShouldPersistTaps="handled"
             style={styles.grow}
             contentContainerStyle={styles.transcript}
-            onContentSizeChange={tail.pinToTailAfterContentResize}
-            onLayout={tail.pinToTail}
-            onScroll={(event) =>
-              Platform.OS === 'web'
-                ? tail.pageListProps.onEndDistance(
-                    distanceFromTail(event.nativeEvent),
-                    Date.now() - readerAt.current < READER_SCROLL_MS
-                  )
-                : tail.recordScrollMetrics(event.nativeEvent)
-            }
+            onContentSizeChange={(width, height) => {
+              tail.pinToTailAfterContentResize(width, height)
+              // A discussion opened by hand pushes the end away under a reader who stays put.
+              if (!isFollowing()) {
+                const { offset, height: shown } = view.current
+                const fromEnd = height - offset - shown
+                const { open, resumes } = held.current
+                tail.pageListProps.onEndDistance(fromEnd, resumes && open === 0 && fromEnd <= 1)
+              }
+              if (isFollowing()) {
+                held.current.resumes = false
+              }
+            }}
+            onLayout={(event) => {
+              view.current.height = event.nativeEvent.layout.height
+              tail.pinToTail(event)
+            }}
+            onScroll={({ nativeEvent }) => {
+              view.current = {
+                offset: nativeEvent.contentOffset.y,
+                height: nativeEvent.layoutMeasurement.height
+              }
+              if (Platform.OS === 'web') {
+                const byReader = Date.now() - readerAt.current < READER_SCROLL_MS
+                // A fling runs on after the touch, and only a followed end scrolls the page itself.
+                if (byReader && !isFollowing()) {
+                  noteReader()
+                }
+                tail.pageListProps.onEndDistance(distanceFromTail(nativeEvent), byReader)
+              } else {
+                tail.recordScrollMetrics(nativeEvent)
+              }
+            }}
             onTouchMove={noteReader}
             onScrollBeginDrag={tail.beginUserScroll}
             onScrollEndDrag={tail.endUserDrag}
@@ -149,7 +194,9 @@ export function MobileBotGroupTranscript({
                 </Text>
               </Pressable>
             ) : null}
-            {renderedPosts}
+            <MobileBotGroupReaderContext value={reader}>
+              {renderedPosts}
+            </MobileBotGroupReaderContext>
           </ScrollView>
         </MobileNativeChatPinchZoom>
         <MobileNativeChatFloatingControls

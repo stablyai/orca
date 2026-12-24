@@ -88,8 +88,10 @@ export function useMobileNativeChatTailFollow(args: {
   scopeKey: string
   /** The agent's turn runs; a pinned send holds the view until it settles. */
   turnLive?: boolean
+  /** Following the tail started or stopped, including a move too small to show the jump control. */
+  onFollowingChange?: (following: boolean) => void
 }): MobileNativeChatTailFollow {
-  const { hasItems, scopeKey, turnLive = false } = args
+  const { hasItems, scopeKey, turnLive = false, onFollowingChange } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   const [showJumpToTail, setShowJumpToTail] = useState(false)
   // Event handlers read intent at event time, before a re-render lands.
@@ -112,8 +114,9 @@ export function useMobileNativeChatTailFollow(args: {
       }
       followingRef.current = next
       syncJumpToTail()
+      onFollowingChange?.(next)
     },
-    [syncJumpToTail]
+    [onFollowingChange, syncJumpToTail]
   )
   const pinned = useMobileNativeChatPinnedTurn(
     turnLive,
