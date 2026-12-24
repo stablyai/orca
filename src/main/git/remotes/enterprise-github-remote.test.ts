@@ -73,6 +73,42 @@ describe('Enterprise web links', () => {
     )
   })
 
+  it('answers every private remote from one complete sign-in read', async () => {
+    git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
+    git('remote', 'add', 'origin', 'https://github.example.com/Org/Repo.git')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    const sha = git('rev-parse', 'HEAD').trim()
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce({
+        stdout:
+          'github.example.com\n  ✓ Logged in to github.example.com account developer (keyring)',
+        stderr: ''
+      })
+      .mockRejectedValue(new Error('gh was read again'))
+
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
+      `https://github.example.com/Org/Repo/blob/${sha}/file.ts#L1`
+    )
+  })
+
+  // gh exits nonzero whenever any one account's token expired, so a partial read can be permanent.
+  it('links a later SSH remote on its web port when another account expired', async () => {
+    git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
+    git('remote', 'add', 'origin', 'git@github.example.com:Org/Repo.git')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    const sha = git('rev-parse', 'HEAD').trim()
+    ghExecFileAsyncMock.mockRejectedValue({
+      stderr:
+        'github.example.com:8443\n  ✓ Logged in to github.example.com:8443 account developer (keyring)'
+    })
+
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
+      `https://github.example.com:8443/Org/Repo/blob/${sha}/file.ts#L1`
+    )
+  })
+
   it('preserves the authenticated web port instead of the SSH transport port', async () => {
     ghExecFileAsyncMock.mockResolvedValue({
       stdout:

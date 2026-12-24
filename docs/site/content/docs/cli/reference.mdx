@@ -323,6 +323,20 @@ orca bot chats close <chat-id>... --bot <name> --json # history stays
 orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
 ```
 
+To locate the calling chat in a specific bot's chat list, run this read-only command on the bot's host:
+
+```bash
+orca bot chats --bot "Review" --json
+```
+
+Check `result.bot` for the selected bot's name. In `result.chats`, look for the one row with `self: true`. The CLI passes the session ID from its environment, and the host matches it to the chat's root so the chat stays identifiable across `/clear`.
+
+- `home: true` and `homeOf: "owner"` identify the owner's Home Chat. A teammate's Home Chat has an account object in `homeOf`.
+- A worker started by the bot doesn't become its Home Chat. Current versions leave Orca workers out of this list, so a worker normally has no row with `self: true`. An older host may still list one as a non-home row, so that row alone doesn't tell you whether the caller is a worker or a side chat.
+- No matching row doesn't prove the caller is a worker. An unrelated shell with no session context has none either.
+
+Use this for routing only. A child process can inherit the same session context. Neither the selected bot nor a matching row proves who invoked the CLI. If the lookup fails, the match is missing or ambiguous, or an older host omits `homeOf`, treat the caller's role as unknown. For an owner-only action, require independent authorization or decline the action.
+
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
 ## Chats

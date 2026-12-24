@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   fitDeviceFrameToPane,
+  resolveMirroredDisplayGeometry,
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
   type EmulatorDeviceVisualOrientation,
@@ -33,6 +34,7 @@ import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
 import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../../lib/window-activity/use-window-stream-visibility'
+import { createHeldTouchWheelGuard } from '../input/held-touch-wheel-guard'
 import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
 
 type EmulatorDeviceFrameProps = {
@@ -97,11 +99,14 @@ export function EmulatorDeviceFrame({
   const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
   const { connected, reportedOrientation, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
-    () => resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),
-    [reportedOrientation, streamSize, visualOrientation]
+    () =>
+      scrcpyDeviceId
+        ? resolveMirroredDisplayGeometry(streamSize, visualOrientation)
+        : resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),
+    [reportedOrientation, scrcpyDeviceId, streamSize, visualOrientation]
   )
   // serve-sim takes touches in raw panel coordinates, so input undoes the picture's turn.
-  const inputRotation = scrcpyDeviceId ? 0 : visualStreamGeometry.streamRotation
+  const inputRotation = visualStreamGeometry.streamRotation
   const {
     enableKeyboardCapture,
     handleBlur,
@@ -131,6 +136,7 @@ export function EmulatorDeviceFrame({
     [onGesture]
   )
 
+  const [dropsWheelForHeldTouch] = useState(createHeldTouchWheelGuard)
   const { cancel: cancelWheelGesture, queue: queueWheelGesture } =
     useEmulatorWheelGesture(sendTouch)
   useEffect(cancelWheelGesture, [cancelWheelGesture, canInteract, connected, inputRotation, wsUrl])
@@ -304,9 +310,12 @@ export function EmulatorDeviceFrame({
         return
       }
       event.preventDefault()
+      if (dropsWheelForHeldTouch(activePointerIdRef.current !== null, event.timeStamp)) {
+        return
+      }
       queueWheelGesture(delta)
     },
-    [canInteract, inputRotation, queueWheelGesture, visualStreamGeometry]
+    [canInteract, dropsWheelForHeldTouch, inputRotation, queueWheelGesture, visualStreamGeometry]
   )
 
   const handleStreamSize = useCallback((size: NonNullable<StreamSize>) => {
@@ -327,7 +336,7 @@ export function EmulatorDeviceFrame({
   // Park inactive tabs and hidden windows to avoid frame IPC/decode churn, including over SSH, without detaching sessions.
   const showStream = isActive && isLive && windowVisibleForStream && Boolean(previewUrl)
   const streamAspectRatio = streamSize ? streamSize.width / streamSize.height : 9 / 19
-  // Physical orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
+  // An iOS simulator's orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
   const screenAspectRatio = visualStreamGeometry.aspectRatio
   const frameKind = useMemo(
     () => resolveDeviceFrameKind(deviceName, streamAspectRatio),

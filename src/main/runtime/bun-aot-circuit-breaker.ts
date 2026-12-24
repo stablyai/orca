@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import { bunAotDaemonKind } from './bun-aot-helper-session-health'
 import {
   recordBunAotChildPreReadyFault,
   recordBunAotFallback,
@@ -125,12 +126,14 @@ export function classifyDaemonBunAotFailure(error: unknown): {
 
 export function recordClassifiedDaemonBunAotFallback(
   error: unknown,
-  attemptStartedAt: number
+  attemptStartedAt: number,
+  entryPath: string
 ): void {
   const classified = classifyDaemonBunAotFailure(error)
   recordBunAotFallback('daemon', classified.reason, {
     elapsedMs: performance.now() - attemptStartedAt,
-    exitCode: classified.exitCode
+    exitCode: classified.exitCode,
+    daemonKind: bunAotDaemonKind(entryPath)
   })
 }
 

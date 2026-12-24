@@ -199,7 +199,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   ): Promise<void> {
     const sdk = this.requireSdk()
     const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
     if (
       !/^emulator-\d+$/.test(serial) ||
       (options?.onlyIfBootedByOrca && !this.launchedAvds.has(serial))
@@ -237,7 +236,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
     const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
     await androidRotate(this.runner, this.requireSdk(), serial, orientation)
   }
 
