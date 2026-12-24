@@ -36273,5 +36273,13 @@
     "noticeSettingsLink": "設定 › Agent",
     "turnOff": "オフにする",
     "gotIt": "了解"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "クローンはリポジトリの保存先マシンで非対話モード（BatchMode=yes）で実行されます。このコンピューターではなく、保存先マシンの SSH キーとエージェントを使用します。",
+      "sshPassphrase": "パスフレーズで保護されたキーは、そのマシンで入力を求めることができません。そのマシンのエージェントにキーを読み込んで（ssh-add）、再試行してください。",
+      "untrustedHostKey": "そのマシンでは、このホストキーはまだ信頼されていません。そのマシンのシェルから一度接続して、known_hosts に記録してください。",
+      "httpsSignIn": "このクローンではサインインを求めることができないため、Git には、クローンを実行するマシンに保存されたこのホスト用の認証情報が必要です（GitHub の場合は gh auth login でサインインしてから、gh auth setup-git を実行してください）。複数のアカウントが保存されている場合は、使用するアカウントを URL に指定してください: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }
