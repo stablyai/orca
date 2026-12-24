@@ -9,7 +9,10 @@ import {
   isCursorLauncherExecutable,
   isVsCodeLauncherExecutable
 } from '../../shared/editor/launch/remote-ssh-editor-launcher'
-import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  expandLeadingHome,
+  resolveCliCommand
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -21,6 +24,7 @@ import {
   resolveColocatedJetBrainsGuiExecutable
 } from './jetbrains-windows-gui-launchers'
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
+import { waitForEditorStart } from './external-editor-start'
 import {
   getCmdExePath,
   getSpawnArgsForWindows
@@ -138,6 +142,10 @@ function resolveEditorCliCommand(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string {
+  const expanded = expandLeadingHome(command, platform)
+  if (expanded !== command) {
+    return expanded
+  }
   const resolved = resolveCliCommand(command, { platform })
   return resolved === command
     ? (findBundledEditorCli(command, platform, fileExists) ?? command)
@@ -288,29 +296,6 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
 }
 
 export async function launchExternalEditor(launchSpec: ExternalEditorLaunchSpec): Promise<void> {
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = startExternalEditorProcess(launchSpec)
-    let settled = false
-    function cleanup(): void {
-      child.off('error', onError)
-      child.off('spawn', onSpawn)
-    }
-    function settle(callback: () => void): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      callback()
-    }
-    function onError(error: Error): void {
-      settle(() => rejectPromise(error))
-    }
-    function onSpawn(): void {
-      child.unref()
-      settle(resolvePromise)
-    }
-    child.once('error', onError)
-    child.once('spawn', onSpawn)
-  })
+  const child = startExternalEditorProcess(launchSpec)
+  await waitForEditorStart(child, launchSpec.kind === 'shell' && process.platform !== 'win32')
 }

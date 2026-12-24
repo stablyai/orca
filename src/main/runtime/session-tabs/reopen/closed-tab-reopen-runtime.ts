@@ -15,6 +15,7 @@ import type { WorkspaceLayoutReads } from '../../terminal/surface/workspace-layo
 import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
 import { runtimeBrowserCommandsFactorySupportsEngineCapability } from '../../browser/installation/runtime-browser-commands-factory'
 import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { ClosedTabReopenStack } from './closed-tab-reopen-stack'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
@@ -65,10 +66,21 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   /** A user's committed pane close retires the conversation it ended. A PTY-less close (host
    *  cleanup, a withdrawn launch) ends none; sleep and restart stop on purpose and keep theirs. */
   protected readonly layoutFollowUps: WindowLayoutCommandFollowUps = {
+    isPaneReplacing: (...args) => this.isPaneReplacing(...args),
+    pendingPaneMove: (...args) => this.pendingPaneMove(...args),
     onUserPaneClose: (close, { stoppedPtys }) => {
       const pty = stoppedPtys?.[0]
       if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length === 0) {
         this.retireUserClosedPaneResumeFn?.(paneKeyOf(close.tabId, close.leafId))
+      }
+    },
+    onTabNamed: (tabId, title) => {
+      const panes = startedMainTerminalSurfaces(this)?.panesOfTab(tabId) ?? []
+      // Only a sole pane takes the tab's name; split panes keep their own launch titles and renames.
+      const ptyId = panes.length === 1 ? panes[0]?.ptyId : null
+      const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+      if (pty?.manualTitle !== undefined) {
+        pty.manualTitle = title
       }
     }
   }

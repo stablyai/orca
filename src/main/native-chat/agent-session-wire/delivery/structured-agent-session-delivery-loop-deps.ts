@@ -3,6 +3,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
+import type { StructuredAgentSessionEvictedBy } from '../termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -55,7 +56,10 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   clearProviderHandoff?: (sessionId: string) => Promise<void>
   onMessageAdmitted?: (message: AdmittedMessage) => void
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
-  stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
+  stopPermissionTransitionChild?: (
+    sessionId: string,
+    evictedBy: StructuredAgentSessionEvictedBy
+  ) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but

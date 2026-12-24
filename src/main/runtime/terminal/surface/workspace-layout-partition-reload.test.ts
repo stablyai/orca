@@ -18,12 +18,16 @@ import {
 import * as WorkspaceLayoutLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { publishWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
+  addTerminal,
   fleet,
   key,
   leaf
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { tieWorkspaces } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import {
+  hasPendingSessionPatchDeltaFor,
+  invalidateCachedSessionRefs
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
 import {
   MAX_PARTIAL_RELOAD_DELTA_CHAIN,
@@ -35,6 +39,7 @@ beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
 })
 afterEach(() => {
+  invalidateCachedSessionRefs(LOCAL_EXECUTION_HOST_ID)
   vi.unstubAllEnvs()
 })
 
@@ -252,6 +257,12 @@ it('keeps partial reload and session patch delta chains bounded after writes pas
     title: 'Step 42'
   }).session!
   expect(hasPendingSessionPatchDeltaFor(step41)).toBe(false)
+  // A larger cached partition forces the small session to build its own temporary index.
+  const large = fleet()
+  for (let i = 100; i < 170; i++) {
+    addTerminal(large, key(i), `t${i}`, [leaf(i + 1000)])
+  }
+  expect(tieWorkspaces([large], [key(3)], [], LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
   expect(hasPendingSessionPatchDeltaFor(step42)).toBe(true)
   expect(tieWorkspaces([step42], [key(4)], [], LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
   expect(hasPendingSessionPatchDeltaFor(step42)).toBe(false)

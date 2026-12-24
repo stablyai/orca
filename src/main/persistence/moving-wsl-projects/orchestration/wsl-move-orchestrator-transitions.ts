@@ -99,7 +99,9 @@ export function wslMoveOrchestratorTimerDelay(
     return Math.max(0, state.nextCheckAt - now)
   }
   return state.kind === 'deferred'
-    ? (WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[state.rechecks] ?? null)
+    ? WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS[
+        Math.min(state.rechecks, WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS.length - 1)
+      ]
     : null
 }
 
@@ -150,7 +152,7 @@ function outcomeRecord(
         ? settledDone(record, now)
         : withWslMoveOrchestratorState(record, { kind: 'idle' }, now)
     case 'deferred': {
-      // Only timer re-checks spend the series; a wake or the user starts it again.
+      // Only timer re-checks lengthen the wait; a wake or the user starts it short again.
       const rechecks =
         context.trigger === 'timer' && record.state.kind === 'deferred'
           ? record.state.rechecks + 1

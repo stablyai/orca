@@ -12,7 +12,7 @@ export const getWorktreeCardStyleEntry = createLocalizedCatalog((): SettingsSear
   ),
   description: translate(
     'auto.components.settings.experimental.search.worktreeCardStyle.description',
-    'Choose how workspace cards look in the sidebar.'
+    'How workspace cards look.'
   ),
   // Why: Appearance is long, so Cmd-J needs the row anchor to land on it.
   targetSectionId: WORKTREE_CARD_STYLE_SETTING_ID,

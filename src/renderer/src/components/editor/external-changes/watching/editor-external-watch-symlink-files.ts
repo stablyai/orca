@@ -25,6 +25,8 @@ type LinkEntry = {
 export class SymlinkedTabFiles {
   /** Per tab id. A tab whose file turns out not to be a link leaves this map. */
   private readonly links = new Map<string, LinkEntry>()
+  /** Per tab id: checked local tabs whose file was no link. An event at the file may have made it one. */
+  private readonly plainFiles = new Map<string, LinkEntry>()
   /** Tab ids already checked, so a store update that opens no tab costs one lookup per tab. */
   private readonly checkedTabIds = new Set<string>()
   /** Links queued for main this pass, per root, so a restore of many tabs authorizes each root once. */
@@ -77,7 +79,9 @@ export class SymlinkedTabFiles {
   /** For a local watch: adds a copy of each create or update on a link's target under the link's path, so the link's tab reloads. */
   withLinkEvents(payload: FsChangedPayload, runtimeEnvironmentId: string | null): FsChangedPayload {
     if (
-      this.links.size === 0 ||
+      (this.links.size === 0 &&
+        (this.plainFiles.size === 0 ||
+          payload.events.every((event) => event.kind === 'overflow'))) ||
       runtimeEnvironmentId !== null ||
       payload.connectionId !== undefined
     ) {
@@ -146,6 +150,15 @@ export class SymlinkedTabFiles {
         this.resolve(tabId, linkPath, rootPath)
       }
     }
+    if (changedPaths.size === 0) {
+      return
+    }
+    // Why: `ln -sf` or a move that leaves a link behind turns an open file into a link; its tab must follow the target too.
+    for (const [tabId, { linkPath, linkKey, rootPath }] of this.plainFiles) {
+      if (changedPaths.has(linkKey)) {
+        this.resolve(tabId, linkPath, rootPath)
+      }
+    }
   }
 
   private resolve(tabId: string, linkPath: string, rootPath: string): void {
@@ -159,6 +172,7 @@ export class SymlinkedTabFiles {
       targetKey: undefined,
       wasWatched
     }
+    this.plainFiles.delete(tabId)
     this.links.set(tabId, entry)
     if (this.pendingByRoot.size === 0) {
       queueMicrotask(() => this.sendPending())
@@ -189,6 +203,7 @@ export class SymlinkedTabFiles {
               entry.targetKey = normalizeRuntimePathForComparison(target)
             } else {
               this.links.delete(tabId)
+              this.plainFiles.set(tabId, entry)
             }
             if (entry.wasWatched || this.watchesTab(tabId)) {
               changed = true
@@ -208,6 +223,7 @@ export class SymlinkedTabFiles {
       if (!openIds.has(tabId)) {
         this.checkedTabIds.delete(tabId)
         this.links.delete(tabId)
+        this.plainFiles.delete(tabId)
       }
     }
   }
