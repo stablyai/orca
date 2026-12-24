@@ -23,7 +23,6 @@ import {
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import type { SectionRowsArgs } from './sidebar-list-model'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
@@ -106,7 +105,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const { repos, worktrees, repoMap, defaultHostId } = args
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
-  const { setWorkspaceHostOrder } = appStoreActions
+  const showProjectGroups = useAppStoreKey('showProjectGroups')
 
   // Why: manual header order is bound to state.repos; Recent/Smart derive order from the sorted worktree stream.
   const allRepoIds = useMemo(() => repos.map((r) => r.id), [repos])
@@ -153,6 +152,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     () =>
       planSidebarRows({
         groupBy: args.groupBy,
+        showProjectGroups,
         sortBy: args.sortBy,
         worktrees,
         repoMap,
@@ -184,6 +184,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       }),
     [
       args.groupBy,
+      showProjectGroups,
       args.sortBy,
       worktrees,
       repos,
@@ -244,10 +245,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         : effectiveCollapsedGroups,
     [effectiveCollapsedGroups, hostScopedGroups, hostSectionsMayDraw]
   )
-  const rows: Row[] = useMemo(
-    () => rowPlan.render(rowCollapsedGroups),
-    [rowPlan, rowCollapsedGroups]
-  )
+  const rows = useMemo(() => rowPlan.render(rowCollapsedGroups), [rowPlan, rowCollapsedGroups])
   const orderedHostOptions = useMemo(
     () => orderHostSectionOptions(hostOptions, workspaceHostOrder),
     [hostOptions, workspaceHostOrder]
@@ -255,14 +253,14 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const [hostDragActive, setHostDragActive] = useState(false)
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
-      setWorkspaceHostOrder(
+      appStoreActions.setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
           orderedHostOptions.map((host) => host.id)
         )
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [orderedHostOptions, workspaceHostOrder]
   )
   const sectionRows = useMemo(() => {
     const sectioned = addHostSectionRows({

@@ -1,10 +1,29 @@
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   getProjectGroupHeaderKey,
+  isProjectGroupHeaderKey,
+  isProjectSectionGroupKey,
   PROJECTS_SECTION_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+
+export function projectHeaderRevealChange(
+  rowKey: string,
+  groupBy: WorktreeGroupBy,
+  showProjectGroups: boolean
+): 'repo' | 'show-groups' | null {
+  if (isProjectGroupHeaderKey(rowKey)) {
+    if (!showProjectGroups) {
+      return 'show-groups'
+    }
+    if (groupBy === 'none') {
+      return null
+    }
+  }
+  return isProjectSectionGroupKey(rowKey) && groupBy !== 'repo' ? 'repo' : null
+}
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
   if (!rowKey.startsWith('project:')) {

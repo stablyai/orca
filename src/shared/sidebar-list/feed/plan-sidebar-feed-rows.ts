@@ -60,6 +60,7 @@ import {
 /** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
 export type SidebarFeedView = {
   groupBy: WorktreeGroupBy
+  showProjectGroups?: boolean
   sortBy: SortBy
   projectOrderBy: ProjectOrderBy
   collapsedGroups: ReadonlySet<string>
@@ -262,6 +263,7 @@ export function planSidebarFeedRows(
   const plan = planSidebarRows({
     groupBy,
     sortBy: view.sortBy,
+    showProjectGroups: view.showProjectGroups,
     worktrees: visibleWorktrees,
     repoMap,
     repos,

@@ -23,12 +23,9 @@ export function commitProjectHeaderDragDrop(
     onCommitProjectGroupOrder: (project: Repo, projectGroupId: string | null, order: number) => void
   }
 ): void {
-  if (args.session.rootProjectHeaderKeys) {
-    args.onCommitRootProjectOrder?.(
-      args.session.rootProjectHeaderKeys,
-      `repo:${args.session.repo.id}`,
-      args.sidebarDropIndex
-    )
+  const rootKeys = args.session.rootProjectHeaderKeys
+  if (rootKeys && args.usesProjectGroupOrdering) {
+    args.onCommitRootProjectOrder?.(rootKeys, `repo:${args.session.repo.id}`, args.sidebarDropIndex)
     return
   }
   const draggedRepo = args.liveRepos.find((repo) => isSameRepoRow(repo, args.session.repo))
@@ -37,7 +34,12 @@ export function commitProjectHeaderDragDrop(
     return
   }
 
-  const sidebarRepoHeaderIds = args.session.sidebarRepoHeaderIds
+  // With group headers hidden, the root list contains projects from every group.
+  if (rootKeys?.some((key) => !key.startsWith('repo:'))) {
+    return
+  }
+  const sidebarRepoHeaderIds =
+    rootKeys?.map((key) => key.slice('repo:'.length)) ?? args.session.sidebarRepoHeaderIds
   const sourceIndex = sidebarRepoHeaderIds.indexOf(draggedRepo.id)
   // Both slots beside the dragged header are no-ops; do not compact paired-host occurrences.
   if (

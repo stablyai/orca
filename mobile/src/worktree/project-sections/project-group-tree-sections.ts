@@ -116,7 +116,7 @@ export function planProjectGroupTree<S extends object>(args: {
     {
       entries: args.entries,
       projectGroups: args.catalog.projectGroups,
-      folderCountByGroupId: new Map(
+      directWorkspaceCounts: new Map(
         [...args.folderRowsByGroupId].map(([groupId, rows]) => [
           groupId,
           rows.filter((row) => row.workspaceKind === 'folder-workspace').length

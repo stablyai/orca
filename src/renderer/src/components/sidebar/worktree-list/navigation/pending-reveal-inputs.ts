@@ -1,6 +1,6 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
+import { getSidebarRowRevealAncestorKeys, projectHeaderRevealChange } from './reveal-ancestors'
 import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -61,6 +61,7 @@ export type PendingSidebarRevealArgs = {
   collapsedGroups: Set<string>
   toggleGroup: (key: string) => void
   groupBy: WorktreeGroupBy
+  showProjectGroups?: boolean
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
   prCache: AppState['prCache'] | null
@@ -88,6 +89,7 @@ export function expandGroupsForWorktreeReveal(
     args.projectGroups,
     {
       groupBy: args.groupBy,
+      occurrencePlan: args.occurrencePlan,
       pinnedDisplayPolicy: args.pinnedDisplayPolicy,
       workspaceStatuses: args.workspaceStatuses,
       defaultHostId: args.defaultHostId,
@@ -233,7 +235,7 @@ export function preparePendingSidebarRowReveal(
   request: PendingSidebarRowReveal
 ): boolean {
   const isProjectHeaderTarget = isProjectSectionGroupKey(request.rowKey)
-  if (isProjectHeaderTarget && args.groupBy !== 'repo') {
+  if (projectHeaderRevealChange(request.rowKey, args.groupBy, args.showProjectGroups ?? true)) {
     return false
   }
 
@@ -249,7 +251,7 @@ export function preparePendingSidebarRowReveal(
   for (const groupKey of getSidebarRowRevealAncestorKeys({
     rowKey: request.rowKey,
     repoMap: args.repoMap,
-    projectGroups: args.projectGroups,
+    projectGroups: args.showProjectGroups === false ? [] : args.projectGroups,
     projectGrouping: args.projectGrouping
   })) {
     if (args.collapsedGroups.has(groupKey)) {

@@ -6,6 +6,7 @@ import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
   PendingCreationRef,
+  RepoOfWorktree,
   SidebarPRGroupReader,
   WorktreeGroupBy
 } from '../row-types'
@@ -20,7 +21,7 @@ import type { getProjectGroupOccurrencePaths } from './project-group-sections'
 import type { ProjectGroupingIndex } from './project-section-grouping'
 import { orderMainWorktreeFirst } from './section-order'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
-import { buildOrderedGroups } from './worktree-grouping'
+import { buildOrderedGroups, groupWorkspacesByProjectGroup } from './worktree-grouping'
 
 export type SidebarOccurrenceSection = WorktreeOccurrenceSection<Worktree> & {
   group: WorktreeGroupEntry
@@ -35,6 +36,7 @@ export function buildSidebarOccurrenceSections(args: {
   folders: ReturnType<typeof getSidebarFolderOccurrences>
   lineageChildren: ReadonlyMap<string, readonly Worktree[]>
   repoMap: Map<string, Repo>
+  repoOf: RepoOfWorktree
   prGroupOf: SidebarPRGroupReader
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectIndex: ProjectGroupingIndex | null
@@ -74,9 +76,12 @@ export function buildSidebarOccurrenceSections(args: {
       : null
   // Rows under a folder still count in their own projects; only their display moves.
   const naturalWorktrees = folders.projectRows(natural, folderBound?.bound)
+  const groupWorkspaces = groupBy === 'none' && projectGroupPaths.size > 0
   const groups: OrderedGroupEntry[] =
     groupBy === 'none'
-      ? [[ALL_GROUP_KEY, { label: '', items: naturalWorktrees, repoIds: new Set() }]]
+      ? groupWorkspaces
+        ? []
+        : [[ALL_GROUP_KEY, { label: '', items: naturalWorktrees, repoIds: new Set() }]]
       : buildOrderedGroups({
           groupBy,
           naturalWorktrees,
@@ -122,6 +127,17 @@ export function buildSidebarOccurrenceSections(args: {
       revealPath: { key, parent: revealPath }
     })
   }
-  const folderLaneSections = getFolderLaneSections(folderBound, projectGroupPaths)
+  if (groupWorkspaces) {
+    for (const [revealPath, items] of groupWorkspacesByProjectGroup(args)) {
+      sections.push({
+        key: revealPath.key,
+        group: { label: '', items, repoIds: new Set() },
+        items,
+        revealPath
+      })
+    }
+    return sections
+  }
+  const folderLaneSections = getFolderLaneSections(folderBound, projectGroupPaths, folders.isFolder)
   return folderLaneSections.length > 0 ? [...sections, ...folderLaneSections] : sections
 }

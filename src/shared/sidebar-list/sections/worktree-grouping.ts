@@ -14,11 +14,14 @@ import {
 import { PR_GROUP_ORDER, getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from './project-section-grouping'
+import { getProjectGroupHeaderKey } from './group-keys'
+import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import { orderProjectSections } from './project-section-order'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
   PendingCreationRef,
+  RepoOfWorktree,
   SidebarPRGroupReader,
   WorktreeGroupBy
 } from '../row-types'
@@ -146,4 +149,25 @@ export function buildOrderedGroups(args: {
     }
   }
   return orderedGroups
+}
+
+export function groupWorkspacesByProjectGroup(args: {
+  natural: readonly Worktree[]
+  displayRootByIdentity: ReadonlyMap<string, Worktree>
+  folders: { pairByIdentity: ReadonlyMap<string, RenderableFolderWorkspace> }
+  repoOf: RepoOfWorktree
+  projectGroupPaths: ReadonlyMap<string, OccurrenceSectionPath>
+}): Map<OccurrenceSectionPath, Worktree[]> {
+  const ungrouped = { key: getProjectGroupHeaderKey(null) }
+  const groups = new Map<OccurrenceSectionPath, Worktree[]>()
+  for (const row of args.natural) {
+    const root = args.displayRootByIdentity.get(getWorktreeHostIdentity(row)) ?? row
+    const folder = args.folders.pairByIdentity.get(getWorktreeHostIdentity(root))
+    const id = folder?.projectGroup.id ?? args.repoOf(root)?.projectGroupId
+    const path = (id ? args.projectGroupPaths.get(id) : undefined) ?? ungrouped
+    const items = groups.get(path) ?? []
+    items.push(row)
+    groups.set(path, items)
+  }
+  return groups
 }
