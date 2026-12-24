@@ -273,7 +273,9 @@ function convertFootnotes(list: Element, walk: Walk): Nodes[] {
 }
 
 function convertTable(table: Element, walk: Walk): Nodes[] {
-  const rows = [...table.querySelectorAll('tr')].filter((row) => walk.range.intersectsNode(row))
+  const rows = [...table.querySelectorAll('tr')].filter(
+    (row) => row.closest('table') === table && walk.range.intersectsNode(row)
+  )
   const children = rows
     // Cells outside the selection stay as empty ones, so the rest keep their columns.
     .map((row) =>

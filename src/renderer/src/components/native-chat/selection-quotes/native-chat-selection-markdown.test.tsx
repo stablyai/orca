@@ -195,6 +195,15 @@ describe('nativeChatRangeMarkdown', () => {
     expect(copyAll(root)).toContain(image)
   })
 
+  it('does not read the rows of a table nested in a closed disclosure', () => {
+    const root = draw(
+      '<table><tr><td>shown<details><summary>Closed</summary><table><tr><td><img src="https://example.com/hidden.png" alt="hidden"></td></tr></table></details></td></tr><tr><td>last</td></tr></table>'
+    )
+    expect(root.querySelectorAll('table')).toHaveLength(2)
+    expect(copyAll(root)).toContain('shown')
+    expect(copyAll(root)).not.toContain('hidden')
+  })
+
   it('gives footnotes back as references and definitions', () => {
     const source =
       'One[^1] two[^my_note] one[^1]\n\n[^1]: First *note*.\n\n[^my_note]: Second.\n\n    More.'
