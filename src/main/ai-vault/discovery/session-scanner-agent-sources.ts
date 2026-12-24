@@ -23,11 +23,6 @@ import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
-import {
-  doubaoAgentModeDir,
-  isDoubaoExportFile,
-  isDoubaoSessionDirectory
-} from '../scanners/doubao/session-scanner-doubao-paths'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
 import { DSH_AGENT_SOURCE } from '../scanners/dsh/session-scanner-dsh-source'
@@ -129,14 +124,6 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     extensions: ['.jsonl'],
     // Nested subagent transcripts are not independent top-level conversations.
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
-  },
-  doubao: {
-    // Doubao keeps no transcript of its own; Orca writes one export per session folder under
-    // `<cli home>/agent_mode/<account>/workspace/.sessions/<id>/orca-export.jsonl`.
-    rootDirs: () => [doubaoAgentModeDir()],
-    extensions: ['.jsonl'],
-    directoryPredicate: isDoubaoSessionDirectory,
-    filePredicate: isDoubaoExportFile
   },
   codex: {
     rootDirs: (options, wslHomeDirs) => {

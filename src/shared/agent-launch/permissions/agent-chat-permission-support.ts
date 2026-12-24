@@ -101,7 +101,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   muse: ACP_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
   'qoder-cn': ACP_CHAT_PERMISSION_MODES,
-  doubao: ACP_CHAT_PERMISSION_MODES
+  // Doubao's own modes: Ask when risky approves routine tools and still asks before risky commands.
+  doubao: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES
 }
 
 // Built once so a caller comparing supports by identity sees one per agent, as with the full table.

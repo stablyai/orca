@@ -165,7 +165,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
   'qoder-cn': null,
-  // Doubao's ACP reports no skills, and Orca knows none of its skill folders.
+  // Doubao reports the skills it loads (`<workspace>/.agents/skills`, `.doubao/skills`) as commands;
+  // Orca knows no Doubao-owned folder to scan before a session starts.
   doubao: null
 }
 

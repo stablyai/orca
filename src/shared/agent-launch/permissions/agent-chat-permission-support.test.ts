@@ -37,7 +37,7 @@ const FALLBACKS: Partial<
   muse: { 'accept-edits': 'ask', auto: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
   'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' },
-  doubao: { 'accept-edits': 'ask', auto: 'ask' }
+  doubao: { 'accept-edits': 'ask' }
 }
 
 describe('savedChatPermissionMode', () => {

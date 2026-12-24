@@ -84,9 +84,6 @@ type AcpInstructionsLaunchInput = (input: {
   env: Readonly<Record<string, string>>
   /** The folder the agent runs in, on this host. */
   cwd: string
-  /** True when `cwd` is an empty folder of this run's own (a tool-free run), removed when it ends,
-   *  so nothing else reads what a delivery writes there. */
-  ownRunFolder?: boolean
   /** The launched program's version; null when its check could not tell. */
   version: string | null
 }) => Promise<AcpInstructionsLaunch | null>
@@ -362,7 +359,6 @@ export async function acpLaunchInstructions(
     fullAccess?: boolean
     env: Readonly<Record<string, string>>
     cwd: string
-    ownRunFolder?: boolean
     version?: string | null
   }
 ): Promise<AcpInstructionsLaunch | null> {
@@ -375,7 +371,6 @@ export async function acpLaunchInstructions(
     fullAccess: input.fullAccess,
     env: input.env,
     cwd: input.cwd,
-    ownRunFolder: input.ownRunFolder,
     file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),
     folder: (path, content) =>
       writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),

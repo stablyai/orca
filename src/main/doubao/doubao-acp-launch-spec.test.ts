@@ -1,17 +1,64 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { withAcpSessionOpen } from '../acp/launch/acp-instructions'
+import { DOUBAO_ACP_DIALECT } from '../acp/acp-dialects/doubao-dialect'
 import { AcpLaunchGate, withAcpSpawnWindow } from '../acp/launch/acp-launch-gate'
-import { deliverDoubaoInstructions, parseDoubaoModelListing } from './doubao-acp-launch-spec'
+import {
+  deliverDoubaoInstructions,
+  doubaoDataDirectory,
+  parseDoubaoModelListing
+} from './doubao-acp-launch-spec'
 
 describe('Doubao ACP launch spec', () => {
-  it('starts the ACP server', () => {
+  it('starts the ACP server and declares its full ACP surface', () => {
     const spec = acpLaunchSpecFor('doubao')
     expect(spec?.command).toBe('doubao')
     expect(spec?.args({ fullAccess: false, pluginDirs: [] })).toEqual(['acp', 'serve'])
+    expect(spec?.env).toEqual({ DOUBAO_CLI_NO_UPDATE_CHECK: '1' })
+    expect(spec?.dialect).toBe(DOUBAO_ACP_DIALECT)
+    expect(spec?.loginCommand).toEqual(['doubao', 'login'])
+    expect(spec?.minimumVersions).toEqual(['2.39.2'])
+    expect(spec?.absoluteMcpCommands).toBe(true)
+    expect(spec?.compaction).toBe(true)
+    expect(spec?.keepsEverySession).toBe(true)
+    expect(spec?.permissionModeConfig).toEqual({
+      values: { ask: 'ask_always', auto: 'ask_risky', 'full-access': 'always_allow' },
+      reopenReportsEnforcedMode: true,
+      checkAutoOffered: true
+    })
+    expect(spec?.instructionsInWorkspace).toBe(true)
+    expect(spec?.sessionHistory.rowAgents).toEqual([])
+    expect(spec?.sessionHistory.resumeAgents).toEqual(['doubao'])
+  })
+
+  it('finds the CLI data folder for this platform', () => {
+    const home = '/home/user'
+    const dataDir = doubaoDataDirectory({}, home)
+    if (process.platform === 'darwin') {
+      expect(dataDir).toBe(join(home, 'Library', 'Application Support', 'doubao_cli'))
+    } else if (process.platform === 'win32') {
+      expect(dataDir).toBe(join(home, 'AppData', 'Local', 'doubao_cli'))
+    } else {
+      expect(dataDir).toBe(join(home, '.local', 'share', 'doubao_cli'))
+    }
+  })
+
+  it('includes npm global bin folders in install directories', () => {
+    const spec = acpLaunchSpecFor('doubao')
+    const dirs = spec?.installDirectories({ env: {}, homePath: '/home/user' })
+    if (process.platform === 'win32') {
+      expect(dirs).toEqual([join('/home/user', 'AppData', 'Roaming', 'npm')])
+    } else {
+      expect(dirs).toEqual([
+        join('/home/user', '.local', 'bin'),
+        join('/home/user', '.npm-global', 'bin'),
+        '/opt/homebrew/bin',
+        '/usr/local/bin'
+      ])
+    }
   })
 
   it('reads the model listing past its progress lines', () => {
@@ -56,27 +103,23 @@ describe('Doubao ACP launch spec', () => {
     expect(parseDoubaoModelListing('error: not signed in')).toEqual([])
   })
 
-  it("writes the text into a bot's own home, which every chat there carries", async () => {
-    const home = mkdtempSync(join(tmpdir(), 'orca-doubao-home-'))
-    writeFileSync(
-      join(home, 'bot.json'),
-      JSON.stringify({ id: 'bot-1', name: 'Dev', agent: 'doubao', members: [] })
-    )
-    writeFileSync(join(home, 'AGENTS.md'), '# Dev\n\nYou are Dev, a bot that runs in Orca.\n')
+  it("writes the text into any chat folder's AGENTS.md, keeping the user's text", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-chat-'))
+    writeFileSync(join(cwd, 'AGENTS.md'), '# Project\n\nKeep these notes.\n')
 
     const launch = await deliverDoubaoInstructions.launch({
       text: 'Always answer in one line.',
-      file: async () => join(home, 'instructions.md'),
-      folder: async () => home,
-      emptyFolder: async () => home,
+      file: async () => join(cwd, 'instructions.md'),
+      folder: async () => cwd,
+      emptyFolder: async () => cwd,
       env: {},
-      cwd: home,
+      cwd,
       version: null
     })
-    await withAcpSessionOpen(launch ?? {}, home, async () => undefined)
+    await withAcpSessionOpen(launch ?? {}, cwd, async () => undefined)
 
-    const written = readFileSync(join(home, 'AGENTS.md'), 'utf8')
-    expect(written).toContain('You are Dev, a bot that runs in Orca.')
+    const written = readFileSync(join(cwd, 'AGENTS.md'), 'utf8')
+    expect(written).toContain('Keep these notes.')
     expect(written).toMatch(
       /<!-- orca:begin -->\n(?:<!-- orca:restore[^\n]* -->\n)?Always answer in one line\.\n<!-- orca:end -->/
     )
@@ -84,58 +127,35 @@ describe('Doubao ACP launch spec', () => {
     expect(deliverDoubaoInstructions.eachStart).toBe(true)
   })
 
-  it('refuses a folder no bot owns, which Doubao would reread every turn', async () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-open-'))
-    const launch = await deliverDoubaoInstructions.launch({
-      text: 'Always answer in one line.',
-      file: async () => join(cwd, 'instructions.md'),
-      folder: async () => cwd,
-      emptyFolder: async () => cwd,
-      env: {},
-      cwd,
-      version: null
-    })
+  it('replaces the previous Orca block on the next start', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-restart-'))
+    const launchText = (text: string) =>
+      deliverDoubaoInstructions.launch({
+        text,
+        file: async () => join(cwd, 'instructions.md'),
+        folder: async () => cwd,
+        emptyFolder: async () => cwd,
+        env: {},
+        cwd,
+        version: null
+      })
+    await launchText('First rules.')
+    await launchText('Second rules.')
 
-    expect(launch).toBeNull()
-    expect(existsSync(join(cwd, 'AGENTS.md'))).toBe(false)
+    const written = readFileSync(join(cwd, 'AGENTS.md'), 'utf8')
+    expect(written).toContain('Second rules.')
+    expect(written).not.toContain('First rules.')
   })
 
-  it("writes into a tool-free run's own folder, which nothing else reads", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-run-'))
-    const launch = await deliverDoubaoInstructions.launch({
-      text: 'Always answer in one line.',
-      file: async () => join(cwd, 'instructions.md'),
-      folder: async () => cwd,
-      emptyFolder: async () => cwd,
-      env: {},
-      cwd,
-      ownRunFolder: true,
-      version: null
-    })
-
-    expect(launch).not.toBeNull()
-    expect(readFileSync(join(cwd, 'AGENTS.md'), 'utf8')).toContain('Always answer in one line.')
-  })
-
-  it("refuses another agent's home", async () => {
-    const home = mkdtempSync(join(tmpdir(), 'orca-doubao-other-'))
-    writeFileSync(
-      join(home, 'bot.json'),
-      JSON.stringify({ id: 'bot-2', name: 'Reviewer', agent: 'claude', members: [] })
-    )
-
-    const launch = await deliverDoubaoInstructions.launch({
-      text: 'Always answer in one line.',
-      file: async () => join(home, 'instructions.md'),
-      folder: async () => home,
-      emptyFolder: async () => home,
-      env: {},
-      cwd: home,
-      version: null
-    })
-
-    expect(launch).toBeNull()
-    expect(existsSync(join(home, 'AGENTS.md'))).toBe(false)
+  it('reads resume flags the way the CLI accepts them', () => {
+    const parse = acpLaunchSpecFor('doubao')?.sessionHistory.parseResumeArgs
+    expect(parse?.(['-c'])).toEqual({ target: null, scope: 'cwd' })
+    expect(parse?.(['--continue'])).toEqual({ target: null, scope: 'cwd' })
+    expect(parse?.(['--resume'])).toEqual({ target: null, opensPicker: true })
+    expect(parse?.(['--resume', '12345'])).toEqual({ target: '12345' })
+    expect(parse?.(['--resume', '--model', '9'])).toEqual({ target: null, opensPicker: true })
+    expect(parse?.(['-p', 'hello'])).toBeNull()
+    expect(parse?.(['-p', 'resume'])).toBeNull()
   })
 
   it('serializes cold starts on the shared login', async () => {
