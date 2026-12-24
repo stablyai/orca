@@ -5,7 +5,11 @@ import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_LARK_METHODS } from '../runtime/rpc/methods/bots-lark'
 import { larkChatActions } from './lark-actions'
 import { LarkApiError } from './lark-http-transport'
-import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
+import {
+  invalidateLarkDirectory,
+  listLarkCandidatePeople,
+  listLarkDirectory
+} from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_ID = 'cli_a1b2c3d4e5f60099'
@@ -126,6 +130,53 @@ describe('listLarkCandidatePeople', () => {
       const cached = await listLarkCandidatePeople(host, APP_ID, OWN_APPS, 'daniel', 3_000)
       expect(cached.people).toEqual([{ openId: 'ou_daniel', name: 'Daniel Cho' }])
       expect(listChatsCalls).toBe(2)
+    } finally {
+      store.close()
+    }
+  })
+
+  it('keeps the groups and people already read when a later chat page fails, and retries', async () => {
+    let secondPageFails = true
+    let memberCalls = 0
+    const { host, store } = makeHost({
+      listChats: async ({ pageToken } = {}) => {
+        if (!pageToken) {
+          return { items: [{ chatId: 'oc_1', name: 'Ops' }], hasMore: true, pageToken: 'p2' }
+        }
+        if (secondPageFails) {
+          throw new Error('temporary 503')
+        }
+        return { items: [{ chatId: 'oc_2', name: 'Launch' }], hasMore: false }
+      },
+      listChatMembers: async (chatId) => {
+        memberCalls += 1
+        return { items: [{ openId: `ou_${chatId}`, name: `In ${chatId}` }], hasMore: false }
+      }
+    })
+    try {
+      expect(await listLarkDirectory(host, APP_ID, OWN_APPS, '', 1_000)).toEqual({
+        people: [{ openId: 'ou_oc_1', name: 'In oc_1' }],
+        groups: [{ chatId: 'oc_1', name: 'Ops' }],
+        groupsComplete: false,
+        groupsCutShort: true,
+        complete: false
+      })
+      expect(memberCalls).toBe(1)
+
+      secondPageFails = false
+      expect(await listLarkDirectory(host, APP_ID, OWN_APPS, '', 1_001)).toEqual({
+        people: [
+          { openId: 'ou_oc_1', name: 'In oc_1' },
+          { openId: 'ou_oc_2', name: 'In oc_2' }
+        ],
+        groups: [
+          { chatId: 'oc_1', name: 'Ops' },
+          { chatId: 'oc_2', name: 'Launch' }
+        ],
+        groupsComplete: true,
+        groupsCutShort: false,
+        complete: true
+      })
     } finally {
       store.close()
     }
