@@ -16,6 +16,7 @@ import {
   holdBrowserAttachmentFiles,
   releaseBrowserAttachmentFiles
 } from './browser-attachment-files'
+import { holdBrowserDrop } from './browser-folder-drop'
 
 export type OsFileDropSequence = { deliveryTail: Promise<void> }
 
@@ -54,6 +55,8 @@ type OsFileDropOwnerOptions<Destination> = {
       sequence: OsFileDropSequence
       /** Web destinations that upload bytes receive held-file tokens because browser drops have no local paths. */
       acceptsBrowserFiles?: boolean
+      /** With acceptsBrowserFiles, walks dropped folders into held trees instead of treating them as files. */
+      acceptsBrowserFolders?: boolean
       /** Replaces root liveness for paths; preparation failures still reach onDrop. */
       isDestinationLive?: (context: OsFileDropContext<Destination>) => boolean
       onDrop: (
@@ -188,6 +191,10 @@ export function useOsFileDropOwner<Destination = undefined>(
         // The web fallback proxy fabricates methods absent from the concrete namespace.
         const getPathForFile = fs && 'getPathForFile' in fs ? fs.getPathForFile : undefined
         if (!getPathForFile) {
+          if (currentOptions.acceptsBrowserFiles && currentOptions.acceptsBrowserFolders) {
+            queueDelivery(holdBrowserDrop(event.dataTransfer))
+            return
+          }
           queueDelivery(
             currentOptions.acceptsBrowserFiles
               ? {

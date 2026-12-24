@@ -216,6 +216,7 @@ export function useFileExplorerImport({
     consumer: 'main-reader',
     sequence,
     acceptsBrowserFiles: isWebClientLocation(),
+    acceptsBrowserFolders: true,
     canAccept: (event) => resolveDropDir(event) !== null,
     captureDestination: (event) => captureDestination(resolveDropDir(event)),
     onDrop: (prepared, { destination }) => importPrepared(prepared, destination)

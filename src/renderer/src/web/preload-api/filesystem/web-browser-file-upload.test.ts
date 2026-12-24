@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   filesFromBrowserDrop,
-  holdBrowserAttachmentFiles
+  holdBrowserAttachmentFiles,
+  holdBrowserFolder
 } from '@/lib/files/drop/browser-attachment-files'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { FILE_BYTES_WRITE_CHUNK_BYTES } from '../../../../../shared/file-write/file-bytes-write'
@@ -127,5 +128,59 @@ describe('web browser file upload', () => {
 
     expect(sources[0]).toMatchObject({ status: 'failed' })
     expect(mocks.callEnvironmentEnvelope).not.toHaveBeenCalled()
+  })
+
+  it('stages a held folder as a tree and streams a nested file by its entry path', async () => {
+    const nested = new File(['nested bytes'], 'a.csv', { lastModified: 7 })
+    const token = holdBrowserFolder({
+      name: 'project',
+      entries: [
+        { relativePath: 'data', kind: 'directory' },
+        { relativePath: 'data/a.csv', kind: 'file', file: nested }
+      ],
+      files: new Map([['data/a.csv', nested]])
+    })
+
+    const { sources } = await stageBrowserFilesForRuntimeUpload({ sourcePaths: [token] })
+    const source = sources[0]!
+    if (source.status !== 'staged') {
+      throw new Error('expected a staged folder')
+    }
+    expect(source.kind).toBe('directory')
+    expect(source.entries.map((entry) => `${entry.kind}:${entry.relativePath}`)).toEqual([
+      'directory:',
+      'directory:data',
+      'file:data/a.csv'
+    ])
+
+    const fileEntry = source.entries[2]
+    if (fileEntry?.kind !== 'file') {
+      throw new Error('expected a staged file entry')
+    }
+    const { relativePath: _, kind: __, ...expected } = fileEntry
+    await uploadBrowserFileToRuntime({
+      environmentId: 'env-1',
+      sourceRootPath: token,
+      entryRelativePath: 'data/a.csv',
+      expected,
+      worktree: 'id:wt-1',
+      relativePath: 'project/data/.upload.tmp'
+    })
+    const sent = mocks.callEnvironmentEnvelope.mock.calls.map(([, , chunk]) => chunk)
+    expect(sent).toHaveLength(1)
+    expect(new TextDecoder().decode(decodeBase64Bytes(sent[0]!.contentBase64))).toBe('nested bytes')
+  })
+
+  it('fails a folder whose walk recorded an error', async () => {
+    const token = holdBrowserFolder({
+      name: 'deep',
+      entries: [],
+      files: new Map(),
+      error: 'too deep'
+    })
+
+    const { sources } = await stageBrowserFilesForRuntimeUpload({ sourcePaths: [token] })
+
+    expect(sources[0]).toEqual({ sourcePath: token, status: 'failed', reason: 'too deep' })
   })
 })

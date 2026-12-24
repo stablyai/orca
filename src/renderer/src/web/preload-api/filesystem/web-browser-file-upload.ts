@@ -2,20 +2,60 @@ import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   isBrowserAttachmentFileToken,
   isBrowserDirectoryFile,
-  readBrowserAttachmentFile
+  readBrowserAttachmentFile,
+  readBrowserFolder,
+  type BrowserFolder
 } from '@/lib/files/drop/browser-attachment-files'
 import { describeRemoteImportBudgetExcess } from '../../../../../shared/file-import/remote-import-limits'
 import { FILE_BYTES_WRITE_CHUNK_BYTES } from '../../../../../shared/file-write/file-bytes-write'
 import type {
   RuntimeUploadFileStreamRequest,
   StageRuntimeUploadResult,
+  StagedRuntimeUploadEntry,
   StagedRuntimeUploadSource
 } from '../../../../../shared/file-import/runtime-upload-staging-contract'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 
 const UPLOAD_CHUNK_TIMEOUT_MS = 30_000
 
-/** Browser drops carry held File tokens instead of paths; each one stages as a single file. */
+function fileIdentity(file: File) {
+  // Browsers expose no inode or device; zero disables those identity checks.
+  return { byteLength: file.size, inode: 0, deviceId: 0, modifiedAtMs: file.lastModified }
+}
+
+function stageBrowserFolder(
+  sourcePath: string,
+  folder: BrowserFolder,
+  totalBytesBefore: number
+): { source: StagedRuntimeUploadSource; byteLength: number } {
+  if (folder.error) {
+    return { source: { sourcePath, status: 'failed', reason: folder.error }, byteLength: 0 }
+  }
+  const entries: StagedRuntimeUploadEntry[] = [{ relativePath: '', kind: 'directory' }]
+  let byteLength = 0
+  for (const entry of folder.entries) {
+    if (entry.kind === 'directory') {
+      entries.push(entry)
+      continue
+    }
+    byteLength += entry.file.size
+    const overBudget = describeRemoteImportBudgetExcess(
+      `${folder.name}/${entry.relativePath}`,
+      entry.file.size,
+      totalBytesBefore + byteLength
+    )
+    if (overBudget) {
+      return { source: { sourcePath, status: 'failed', reason: overBudget }, byteLength: 0 }
+    }
+    entries.push({ relativePath: entry.relativePath, kind: 'file', ...fileIdentity(entry.file) })
+  }
+  return {
+    source: { sourcePath, status: 'staged', name: folder.name, kind: 'directory', entries },
+    byteLength
+  }
+}
+
+/** Browser drops carry held tokens instead of paths: a File stages as one file, a walked folder as a tree. */
 export function stageBrowserFilesForRuntimeUpload(args: {
   sourcePaths: string[]
 }): Promise<StageRuntimeUploadResult> {
@@ -25,11 +65,17 @@ export function stageBrowserFilesForRuntimeUpload(args: {
       if (!isBrowserAttachmentFileToken(sourcePath)) {
         return { sourcePath, status: 'skipped', reason: 'unsupported' }
       }
+      const folder = readBrowserFolder(sourcePath)
+      if (folder) {
+        const staged = stageBrowserFolder(sourcePath, folder, totalBytes)
+        totalBytes += staged.byteLength
+        return staged.source
+      }
       const file = readBrowserAttachmentFile(sourcePath)
       if (!file) {
         return { sourcePath, status: 'skipped', reason: 'missing' }
       }
-      // Folder contents are not readable from a plain drop, and a backslash would become a path separator on the host.
+      // A folder dropped where folders are not walked arrives as an empty File, and a backslash would become a path separator on the host.
       if (isBrowserDirectoryFile(file) || file.name.includes('\\')) {
         return { sourcePath, status: 'skipped', reason: 'unsupported' }
       }
@@ -47,27 +93,24 @@ export function stageBrowserFilesForRuntimeUpload(args: {
         status: 'staged',
         name: file.name,
         kind: 'file',
-        entries: [
-          {
-            relativePath: '',
-            kind: 'file',
-            byteLength: file.size,
-            // Browsers expose no inode or device; zero disables those identity checks.
-            inode: 0,
-            deviceId: 0,
-            modifiedAtMs: file.lastModified
-          }
-        ]
+        entries: [{ relativePath: '', kind: 'file', ...fileIdentity(file) }]
       }
     })
   })
+}
+
+function heldUploadFile(request: RuntimeUploadFileStreamRequest): File | null {
+  if (!request.entryRelativePath) {
+    return readBrowserAttachmentFile(request.sourceRootPath)
+  }
+  return readBrowserFolder(request.sourceRootPath)?.files.get(request.entryRelativePath) ?? null
 }
 
 /** Streams a held browser File to the host's temp path one slice at a time, like main does for disk files. */
 export async function uploadBrowserFileToRuntime(
   request: RuntimeUploadFileStreamRequest
 ): Promise<{ byteLength: number }> {
-  const file = request.entryRelativePath ? null : readBrowserAttachmentFile(request.sourceRootPath)
+  const file = heldUploadFile(request)
   if (!file) {
     throw new Error('The dropped file is no longer available; drop it again')
   }
