@@ -105,7 +105,7 @@ export function note(id: string, body = `Sample note ${id}`, worktreeId: string 
   }
 }
 
-function worktree(diffComments: DiffComment[]): Worktree {
+export function worktree(diffComments: DiffComment[]): Worktree {
   return {
     id: WT,
     repoId: REPO,
@@ -143,6 +143,44 @@ export function createStore(notes: DiffComment[]) {
   store.setState({ repos: [repo], worktreesByRepo: { [REPO]: [worktree(notes)] } })
   return store
 }
+
+export function detectedWorktree(diffComments: DiffComment[]) {
+  return {
+    ...worktree(diffComments),
+    ownership: 'external' as const,
+    selectedCheckout: false,
+    visible: false
+  }
+}
+
+export function createDetectedStore(notes: DiffComment[]) {
+  host.notes = notes
+  const repo: Repo = {
+    id: REPO,
+    path: '/work/repo',
+    displayName: 'repo',
+    badgeColor: '#000',
+    addedAt: 0,
+    executionHostId: 'local'
+  }
+  const store = createTestStore()
+  store.setState({
+    repos: [repo],
+    worktreesByRepo: { [REPO]: [] },
+    detectedWorktreesByRepo: {
+      [REPO]: {
+        repoId: REPO,
+        authoritative: true,
+        source: 'git',
+        worktrees: [detectedWorktree(notes)]
+      }
+    }
+  })
+  return store
+}
+
+export const hiddenShown = (store: ReturnType<typeof createDetectedStore>): DiffComment[] =>
+  store.getState().detectedWorktreesByRepo[REPO].worktrees[0]?.diffComments ?? []
 
 export const shown = (store: ReturnType<typeof createStore>): DiffComment[] =>
   store.getState().getDiffComments(WT)

@@ -10,10 +10,17 @@ import {
   resolveRecordOwner,
   resolveSourceCopy
 } from '@/lib/workspace/ownership/workspace-copy-owner'
-import { findIndexedWorktreeRows } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  findIndexedDetectedWorktrees,
+  findIndexedWorktreeRows
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '../../workspaces/catalog/workspace-record-fields'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 const EMPTY_DIFF_COMMENTS = Object.freeze([]) as unknown as DiffComment[]
 export { EMPTY_DIFF_COMMENTS }
@@ -44,15 +51,23 @@ export function findCopyRows(
   authority: HostAuthority
 ): Worktree[] {
   const key = authorityKey(authority)
-  const rows = findIndexedWorktreeRows(
-    selectWorktreesByRepo(state),
-    getRepoIdFromWorktreeId(worktreeId),
-    worktreeId
+  const matches = (rows: readonly Worktree[]): Worktree[] =>
+    rows.filter((row) => {
+      const own = resolveRecordOwner(state, row)
+      return own.kind === 'resolved' && authorityKey(own.owner) === key
+    })
+  // Why the visible listing first: a hidden external checkout has a row only in the detected listing.
+  const visible = matches(
+    findIndexedWorktreeRows(
+      selectWorktreesByRepo(state),
+      getRepoIdFromWorktreeId(worktreeId),
+      worktreeId
+    )
   )
-  return rows.filter((row) => {
-    const own = resolveRecordOwner(state, row)
-    return own.kind === 'resolved' && authorityKey(own.owner) === key
-  })
+  if (visible.length > 0) {
+    return visible
+  }
+  return matches(findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId))
 }
 
 /** Notes of the copy's rows; undefined while it is not listed. */
@@ -83,4 +98,37 @@ export function selectWorktreeDiffCommentsOrEmpty(
   worktreeId: string | null | undefined
 ): DiffComment[] {
   return selectWorktreeDiffComments(state, worktreeId) ?? EMPTY_DIFF_COMMENTS
+}
+
+// Why: the same notes can live on a visible row or on a hidden external checkout's detected row.
+export function patchCopyRows(
+  state: AppState,
+  worktreeId: string,
+  rows: readonly Worktree[],
+  diffComments: DiffComment[] | undefined
+): Pick<AppState, 'worktreesByRepo'> | Pick<AppState, 'detectedWorktreesByRepo'> | null {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const known = selectWorktreesByRepo(state)[repoId]
+  if (known && rows.some((row) => known.includes(row))) {
+    const nextList: Worktree[] = known.map((row) =>
+      rows.includes(row) ? { ...row, diffComments } : row
+    )
+    return {
+      worktreesByRepo: replaceRecordEntries(selectWorktreesByRepo(state), [[repoId, nextList]])
+    }
+  }
+  const detectedWorktrees = selectDetectedWorktreesByRepo(state)
+  const detected = detectedWorktrees[repoId]
+  const matched = detected?.worktrees.filter((row) => rows.includes(row))
+  if (!detected || !matched || matched.length === 0) {
+    return null
+  }
+  const nextWorktrees = detected.worktrees.map((row) =>
+    matched.includes(row) ? { ...row, diffComments } : row
+  )
+  return {
+    detectedWorktreesByRepo: replaceRecordEntries(detectedWorktrees, [
+      [repoId, { ...detected, worktrees: nextWorktrees }]
+    ])
+  }
 }
