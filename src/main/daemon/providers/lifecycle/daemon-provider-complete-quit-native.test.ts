@@ -162,6 +162,7 @@ it('reports an unconfirmed quit after the daemon endpoint closes but its PID is 
   }
 }, 30_000)
 
+// The real exit wait runs its full five seconds before the final identity check.
 it('confirms the quit when another process takes the daemon PID during the exit wait', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-reused-pid-'))
   const runtimeDir = daemonRuntimeDirFor(profile)
@@ -184,9 +185,9 @@ it('confirms the quit when another process takes the daemon PID during the exit 
       socketPath: getDaemonSocketPath(runtimeDir),
       tokenPath: getDaemonTokenPath(runtimeDir)
     })
-    // ast-grep-ignore: test-no-wall-clock -- The exit wait polls a real process.
     await stopLocalTerminalDaemonsForCompleteQuit(
       profile,
+      // ast-grep-ignore: test-no-wall-clock -- The exit wait polls a real process.
       Date.now() + WILL_QUIT_TEARDOWN_DEADLINE_MS,
       observed
     )
