@@ -19,7 +19,11 @@ const TITLE_SCRUB_RE = new RegExp(
 
 // Marks a list number ("1. ", "1) ", "1\u3001"), not a version or file name such as "1.5" or "1.md".
 const LIST_NUMBER_END_SOURCE = String.raw`(?:\.(?![\p{Ll}\p{N}/\\])|[)\u3001])\s*`
-const LEADING_LIST_NUMBER_RE = new RegExp(String.raw`^\s*(\d{1,2})${LIST_NUMBER_END_SOURCE}`, 'u')
+// An all-caps word right after the dot is a file extension or version ("1.MD", "3.X"), not a list item.
+const LEADING_LIST_NUMBER_RE = new RegExp(
+  String.raw`^\s*(\d{1,2})(?!\.\p{Lu}+(?!\p{L}))${LIST_NUMBER_END_SOURCE}`,
+  'u'
+)
 
 const LEADING_FILLER_PATTERNS: RegExp[] = [
   /^(?:can|could|would)\s+you(?:\s+please)?\s+/i,
