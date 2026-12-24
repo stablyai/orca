@@ -279,7 +279,10 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       tabs,
       parentTabId,
       tab.isPinned === true,
-      opts.afterDesktopTabId
+      opts.afterDesktopTabId,
+      existingSurface || afterTabId
+        ? undefined
+        : this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId]
     )
     const next: RuntimeMobileSessionTabsSnapshot = {
       worktree: worktreeId,

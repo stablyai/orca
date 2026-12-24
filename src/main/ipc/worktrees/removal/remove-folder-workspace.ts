@@ -11,7 +11,7 @@ import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentat
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
-import { getLocalPtyProvider } from '../../pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'

@@ -7,7 +7,11 @@ import type { WorktreeTerminalProvisioningHost } from './runtime-worktree-termin
 import type { WorktreeStartupReadinessHost } from './runtime-worktree-startup-readiness'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import { awaitedChatTabCommand } from '../../terminal/launch/awaited-agent-tab-placement'
+import type {
+  RuntimeLayoutApplyRun,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
 import {
   navigationTargetsHost,
   type RuntimeNavigationTarget
@@ -15,6 +19,29 @@ import {
 
 export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends OrcaRuntimeWithActivateManagedWorktree {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+  protected abstract applyRoutedLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: RuntimeLayoutApplyRun
+  ): Promise<LayoutApplyReply>
+
+  /** Main's chat queue and a client's own open both pass here; the marker lasts until a chat opens. */
+  protected async applyPlacingAwaitedChat(
+    command: WindowLayoutCommand,
+    run?: RuntimeLayoutApplyRun
+  ): Promise<LayoutApplyReply> {
+    if (
+      command.type !== 'openAgentSessionTab' ||
+      !this.workspacesAwaitingAgentTab.has(command.workspace)
+    ) {
+      return this.applyRoutedLayoutCommand(command, run)
+    }
+    const saved = this.getWorkspaceSessionForWorktree(command.workspace)
+    const reply = await this.applyRoutedLayoutCommand(awaitedChatTabCommand(command, saved), run)
+    if (reply.ok) {
+      this.workspacesAwaitingAgentTab.delete(command.workspace)
+    }
+    return reply
+  }
 
   abstract splitTerminal(
     handle: string,
@@ -73,7 +100,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
             title
           })
         )
-        // The window draws the title from main's frame; a headless phone still reads its snapshot (L238).
+        // The window draws the title from main's frame; a headless phone still reads its snapshot.
         if (ok && !this.hasAuthoritativeWindow()) {
           this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
             title,
@@ -104,6 +131,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
         })
         return applied(reply) && reply.ok ? (reply.result.createdTabs ?? []) : null
       },
+      expectAgentTab: (worktreeId) => this.workspacesAwaitingAgentTab.add(worktreeId),
       getPtyId: (handle) => this.getTerminalPtyIdForHandle(handle) ?? undefined,
       recordSetupCompletionToken: (ptyId, token) =>
         this.setupCompletionTokenByPtyId.set(ptyId, token)
@@ -153,7 +181,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
       import('../../../workspaces/execution-host/project-runtime-git-options')
     ])
     const gitOptions = getWorktreeCreatePrefetchGitOptions(store, repo)
-    // Speculative: a client's composer opening is no act on the repo's WSL distro (E9).
+    // Speculative: a client's composer opening is no act on the repo's WSL distro.
     if (await blockedWslDistroForPath(repo.path, gitOptions.wslDistro)) {
       return
     }

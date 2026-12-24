@@ -83,7 +83,7 @@ export async function ensureBrowserExtensionNamespacesRegistered(): Promise<void
   await namespaceLoadPromise
 }
 
-/** Wave 2+ adds an API by registering here and listing it in the preload's API surface. */
+/** Add an API by registering it here and listing it in the preload's API surface. */
 export function registerBrowserExtensionNamespace(
   name: string,
   namespace: BrowserExtensionNamespace

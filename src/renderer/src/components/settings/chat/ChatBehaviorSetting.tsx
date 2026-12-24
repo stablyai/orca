@@ -25,6 +25,7 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { NativeChatAgentAutoRestartSetting } from './NativeChatAgentAutoRestartSetting'
+import { ChatSwitchSetting } from './ChatSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
@@ -77,6 +78,7 @@ export function ChatBehaviorSetting({
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
+    entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
@@ -93,6 +95,7 @@ export function ChatBehaviorSetting({
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
+  const linksBareGitHubReferences = settings.nativeChatLinkBareGitHubReferences !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
@@ -265,34 +268,18 @@ export function ChatBehaviorSetting({
           />
         </SearchableSetting>
       ) : null}
-      <SearchableSetting
-        {...entries.scrollToLatestOnSend}
-        id={entries.scrollToLatestOnSend.targetSectionId}
+      <ChatSwitchSetting
+        entry={entries.scrollToLatestOnSend}
+        checked={scrollToLatestOnSend}
+        onToggle={() => updateSettings({ nativeChatScrollToLatestOnSend: !scrollToLatestOnSend })}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.scrollToLatestOnSend.title}
-          description={entries.scrollToLatestOnSend.description}
-          checked={scrollToLatestOnSend}
-          ariaLabel={entries.scrollToLatestOnSend.title}
-          onChange={() => updateSettings({ nativeChatScrollToLatestOnSend: !scrollToLatestOnSend })}
-        />
-      </SearchableSetting>
-      <SearchableSetting
-        {...entries.markNewMessages}
-        id={entries.markNewMessages.targetSectionId}
+      />
+      <ChatSwitchSetting
+        entry={entries.markNewMessages}
+        checked={markNewMessages}
+        onToggle={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.markNewMessages.title}
-          description={entries.markNewMessages.description}
-          checked={markNewMessages}
-          ariaLabel={entries.markNewMessages.title}
-          onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
-        />
-      </SearchableSetting>
+      />
       <SearchableSetting
         {...entries.linkPreviews}
         id={entries.linkPreviews.targetSectionId}
@@ -311,6 +298,22 @@ export function ChatBehaviorSetting({
         />
       </SearchableSetting>
       <SearchableSetting
+        {...entries.bareGitHubReferences}
+        id={entries.bareGitHubReferences.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.bareGitHubReferences.title}
+          description={entries.bareGitHubReferences.description}
+          checked={linksBareGitHubReferences}
+          ariaLabel={entries.bareGitHubReferences.title}
+          onChange={() =>
+            updateSettings({ nativeChatLinkBareGitHubReferences: !linksBareGitHubReferences })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
         {...entries.composerSpellcheck}
         id={entries.composerSpellcheck.targetSectionId}
         forceVisible={forceVisible}
@@ -326,20 +329,12 @@ export function ChatBehaviorSetting({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.composerMarkdown}
-        id={entries.composerMarkdown.targetSectionId}
+      <ChatSwitchSetting
+        entry={entries.composerMarkdown}
+        checked={composerMarkdownEnabled}
+        onToggle={() => updateSettings({ nativeChatComposerMarkdown: !composerMarkdownEnabled })}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.composerMarkdown.title}
-          description={entries.composerMarkdown.description}
-          checked={composerMarkdownEnabled}
-          ariaLabel={entries.composerMarkdown.title}
-          onChange={() => updateSettings({ nativeChatComposerMarkdown: !composerMarkdownEnabled })}
-        />
-      </SearchableSetting>
+      />
       <SearchableSetting
         {...entries.composerDetails}
         id={entries.composerDetails.targetSectionId}

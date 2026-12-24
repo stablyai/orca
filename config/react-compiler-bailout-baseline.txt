@@ -248,7 +248,6 @@
 1 src/renderer/src/components/pull-request-page/files/combined-diff-viewer.tsx
 1 src/renderer/src/components/pull-request-page/mentions/textarea.tsx
 1 src/renderer/src/components/pull-request-page/page/surface.tsx
-1 src/renderer/src/components/pull-request-page/reviewers/panel.tsx
 1 src/renderer/src/components/repo/RepoCombobox.tsx
 1 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-activity-items.ts
 2 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing.ts
@@ -265,7 +264,7 @@
 3 src/renderer/src/components/right-sidebar/checks-panel/panel/use-checks-panel-controller-state.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/presentation/check-run-time.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-list-state.tsx
-2 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-panel-entry-refresh-and-title-actions.tsx
+1 src/renderer/src/components/right-sidebar/checks-panel/refresh/use-checks-panel-entry-refresh-and-title-actions.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-check-and-review-actions.tsx
 1 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-composer-state.tsx
 2 src/renderer/src/components/right-sidebar/checks-panel/review-actions/use-checks-panel-create-review.tsx
@@ -284,7 +283,6 @@
 1 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/HostedReviewActions.tsx
 6 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-hosted-review-actions.ts
 2 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-ready-hosted-review-action.ts
-1 src/renderer/src/components/right-sidebar/ports/host-scoped-ports-panel.tsx
 1 src/renderer/src/components/right-sidebar/source-control/ai/text-generation-dialog.tsx
 2 src/renderer/src/components/right-sidebar/source-control/commit/recovery-notice.tsx
 2 src/renderer/src/components/right-sidebar/source-control/listing/use-file-projection.ts

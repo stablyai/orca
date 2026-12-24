@@ -5,6 +5,7 @@ import { CodexSharedServerBanner } from '../provider-notices/codex-server-isolat
 import { ClaudeOldTerminalBanner } from '../provider-notices/claude-account-shell/ClaudeOldTerminalBanner'
 import { ClaudeDiffPanelNoticeBanner } from '../provider-notices/claude-diff-panel/ClaudeDiffPanelNoticeBanner'
 import { NewerDaemonHoldBanner } from '../session-restore/newer-daemon/NewerDaemonHoldBanner'
+import { ManualRecoveryBanner } from '../render-health/recovery/ManualRecoveryBanner'
 import { WorkerAutoCloseBanner } from '../worker-lifetime/WorkerAutoCloseBanner'
 import { TerminalAgentExitBanner } from '../agent-exit/TerminalAgentExitBanner'
 import { WslDistroStoppedHoldCard } from '../session-restore/wsl-distro/WslDistroStoppedHoldCard'
@@ -38,6 +39,11 @@ export function TerminalPaneCodexRestartPortals({
           <>
             <NewerDaemonHoldBanner
               key={`newer-daemon-hold-${pane.id}-${ptyId}`}
+              tabId={tabId}
+              leafId={pane.leafId}
+            />
+            <ManualRecoveryBanner
+              key={`manual-recovery-${pane.id}`}
               tabId={tabId}
               leafId={pane.leafId}
             />
