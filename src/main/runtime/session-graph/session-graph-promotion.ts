@@ -70,7 +70,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   /** A report changed what main-owned rows show (session-tabs-inventory.ts). */
   protected abstract mainOwnedViewReported(workspaces: Iterable<string>): void
 
-  /** Layout-owner builds: main, not a window frame, writes this workspace's rows. */
+  /** Whether main, not a window frame, writes this workspace's rows. */
   protected abstract mainWritesSessionRows(worktreeId: string): boolean
 
   /** mainWritesSessionRows (and mainDecidesLiveness) read once for a loop over many workspaces. */

@@ -47,7 +47,7 @@ export function openLinkedFileInEditor(
 ) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
-  // Why on shown: a layout-owner build draws a new view only with main's frame.
+  // Why on shown: a new view is drawn only with main's frame.
   const reveal = (shown: EditorOpenResult | null): void => {
     if (!shown) {
       return

@@ -285,7 +285,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     )
   }
 
-  /** Layout-owner build: what a view's attach finds once any start of the pane settled. */
+  /** What a view's attach finds once any start of the pane settled. */
   async settledPaneForAttach(pane: { worktreeId: string; tabId: string; leafId: string }): Promise<{
     ptyId: string | null | undefined
     consumed: boolean
@@ -303,7 +303,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     }
   }
 
-  /** Layout-owner build: whether an attached view's terminal still runs (it may exit while registering). */
+  /** Whether an attached view's terminal still runs (it may exit while registering). */
   isAttachedTerminalLive(ptyId: string): boolean {
     return this.ptysById.get(ptyId)?.connected === true
   }
