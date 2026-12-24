@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +13,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
+import { collectBotItemInlineImageMatches } from '../../../../../shared/bots/bot-item-inline-images'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
 import {
   createBotItemSendingCueHook,
@@ -21,7 +22,12 @@ import {
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
-import { BotItemCommentImages } from './BotItemCommentImages'
+import { useNativeChatStagedScopePaths } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import {
+  BotItemCommentImages,
+  renderBotItemCommentMarkdownImage,
+  useBotItemCommentImageGallery
+} from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
@@ -91,7 +97,7 @@ export function BotItemCommentCard({
   const { event, replyTo } = entry
   const waiting = entry.waiting === true
   const [unfolded, setUnfolded] = useState(false)
-  const images = botItemCommentImages(event.data)
+  const images = useMemo(() => botItemCommentImages(event.data), [event.data])
   const shape = botItemQuestionShape(event.data)
   const total = shape.decisions.length
   const sent = quickReplies?.sent?.get(event.id)
@@ -142,6 +148,39 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
+  const stagedScope = notice ? botItemCommentDraftScope(bot, item.uid) : undefined
+  const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
+  const inlineMatches = useMemo(
+    () => collectBotItemInlineImageMatches(words, images, stagedPaths),
+    [images, stagedPaths, words]
+  )
+  const imageGallery = useBotItemCommentImageGallery(
+    inlineMatches.galleryImages,
+    stagedScope,
+    !folded
+  )
+  const renderClampedImage = useCallback(
+    (imageProps: { src?: string; alt?: string }, collapsed: boolean) =>
+      renderBotItemCommentMarkdownImage({
+        ...imageProps,
+        images,
+        gallery: imageGallery.handle,
+        stagedPaths,
+        collapsed: folded || collapsed
+      }),
+    [folded, imageGallery.handle, images, stagedPaths]
+  )
+  const renderExpandedImage = useCallback(
+    (imageProps: { src?: string; alt?: string }) =>
+      renderBotItemCommentMarkdownImage({
+        ...imageProps,
+        images,
+        gallery: imageGallery.handle,
+        stagedPaths,
+        collapsed: folded
+      }),
+    [folded, imageGallery.handle, images, stagedPaths]
+  )
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
@@ -233,10 +272,17 @@ export function BotItemCommentCard({
       <div ref={body} className={folded ? 'hidden' : undefined}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            <BotItemClampedText
+              text={words}
+              clampClassName="max-h-[57px]"
+              variant="underlined"
+              hasDeferredInlineImages={inlineMatches.hasInlineImages}
+              renderImage={renderClampedImage}
+            />
           ) : (
             <BotItemMarkdown
               text={words}
+              renderImage={renderExpandedImage}
               // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
               // lists widen their own start padding.
               className={
@@ -247,10 +293,14 @@ export function BotItemCommentCard({
             />
           )
         ) : null}
-        <BotItemCommentImages
-          images={images}
-          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
-        />
+        {!folded ? (
+          <BotItemCommentImages
+            images={inlineMatches.unreferencedImages}
+            stagedScope={stagedScope}
+            gallery={imageGallery.handle}
+          />
+        ) : null}
+        {!folded ? imageGallery.viewerElement : null}
         {notice ? (
           <NativeChatTextAttachmentScope
             enabled

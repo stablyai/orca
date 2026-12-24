@@ -30,16 +30,31 @@ import {
   useBotItemCommentHostImages,
   useWebCommentImageGridVisible
 } from './use-bot-item-comment-images'
-const SHOWN = 5
+
+export const MOBILE_BOT_ITEM_IMAGES_SHOWN = 5
 const GAP = 6
 const ONE_MAX_HEIGHT = 220
 const BLANK_IMAGE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
-type CommentImage = {
+export type MobileCommentImage = {
   path: string
   caption: string | null
   label: string
+}
+
+export function toMobileCommentImages(
+  commentImages: readonly BotItemCommentImage[],
+  attachedImageLabel: string
+): MobileCommentImage[] {
+  return commentImages.map(({ path, name }): MobileCommentImage => {
+    const caption = isNativeChatPastedImagePath(name) ? null : name
+    return {
+      path,
+      caption,
+      label: caption ?? attachedImageLabel
+    }
+  })
 }
 
 function Tile({
@@ -49,13 +64,13 @@ function Tile({
   height,
   onOpen
 }: {
-  image: CommentImage
+  image: MobileCommentImage
   uri: string | null | undefined
   width: number
   height: number | null
   onOpen: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(mobileBotItemCommentAttachmentStyles)
   const t = useMobileTranslation()
   const [aspect, setAspect] = useState<number | null>(null)
   // One image keeps its own shape, up to the card's width and 220 pt tall.
@@ -99,13 +114,13 @@ function Tile({
   )
 }
 
-function Viewer({
+export function MobileCommentImageViewer({
   images,
   index,
   fresh,
   onIndex
 }: {
-  images: readonly CommentImage[]
+  images: readonly MobileCommentImage[]
   index: number
   fresh: string | null | undefined
   onIndex: (index: number | null) => void
@@ -152,6 +167,86 @@ export type MobileBotItemAttachmentSource = {
   onOpenFile?: (path: string) => void
 }
 
+export function MobileCommentImageGrid({
+  images,
+  uris,
+  inChat,
+  width,
+  onWidth,
+  gridRef,
+  all,
+  onToggleAll,
+  onOpenPath
+}: {
+  images: readonly MobileCommentImage[]
+  uris: Record<string, string | null>
+  inChat: boolean
+  width: number
+  onWidth: (width: number) => void
+  gridRef?: (node: HostInstance | null) => void
+  all: boolean
+  onToggleAll: (nextAll: boolean) => void
+  onOpenPath: (path: string, index: number) => void
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(mobileBotItemCommentAttachmentStyles)
+  const t = useMobileTranslation()
+  if (images.length === 0) {
+    return null
+  }
+  const folded = images.length > MOBILE_BOT_ITEM_IMAGES_SHOWN + 1 && !all
+  const shown = folded ? images.slice(0, MOBILE_BOT_ITEM_IMAGES_SHOWN) : images
+  const columns = images.length === 1 ? 1 : images.length === 2 ? 2 : 3
+  const cell = width > 0 ? (width - GAP * (columns - 1)) / columns : 0
+  const height = columns === 1 ? null : columns === 2 ? (cell * 3) / 4 : cell
+  return (
+    <View
+      ref={gridRef}
+      style={[styles.grid, !inChat && styles.gridBelowText]}
+      onLayout={(event: LayoutChangeEvent) => onWidth(event.nativeEvent.layout.width)}
+    >
+      {cell > 0
+        ? shown.map((image, index) => (
+            <View
+              key={image.path}
+              style={[{ width: cell }, inChat && columns === 1 && styles.tileEnd]}
+            >
+              <Tile
+                image={image}
+                uri={uris[image.path]}
+                width={cell}
+                height={height}
+                onOpen={() => onOpenPath(image.path, index)}
+              />
+              {!inChat && columns < 3 && image.caption ? (
+                <Text style={styles.caption} numberOfLines={1}>
+                  {image.caption}
+                </Text>
+              ) : null}
+            </View>
+          ))
+        : null}
+      {cell > 0 && images.length > MOBILE_BOT_ITEM_IMAGES_SHOWN + 1 ? (
+        <Pressable
+          onPress={() => onToggleAll(folded)}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.tile,
+            styles.placeholder,
+            { width: cell, height: cell },
+            pressed && { opacity: feedback.pressedOpacity }
+          ]}
+        >
+          <Text style={styles.more}>
+            {folded
+              ? `+${images.length - MOBILE_BOT_ITEM_IMAGES_SHOWN}`
+              : t('bots.items.comment.showLess', 'Show less')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
 /** A comment's images, fitted to the card or right-aligned above its chat bubble. */
 export function MobileBotItemCommentImages({
   images: commentImages,
@@ -165,16 +260,9 @@ export function MobileBotItemCommentImages({
   /** False while offscreen: skips host reads and drops retained base64 URIs until visible again. */
   visible?: boolean
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const images = commentImages.map(({ path, name }): CommentImage => {
-    const caption = isNativeChatPastedImagePath(name) ? null : name
-    return {
-      path,
-      caption,
-      label: caption ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
-    }
-  })
+  const attachedImageLabel = t('chat.nativeChatProse.attachedImage', 'Attached image')
+  const images = toMobileCommentImages(commentImages, attachedImageLabel)
   const [gridNode, setGridNode] = useState<HostInstance | null>(null)
   const webVisible = useWebCommentImageGridVisible(gridNode)
   const visible = visibleProp && webVisible
@@ -185,11 +273,8 @@ export function MobileBotItemCommentImages({
   if (viewing !== activeViewing) {
     setViewing(activeViewing)
   }
-  const folded = images.length > SHOWN + 1 && !all
-  const shown = folded ? images.slice(0, SHOWN) : images
-  const columns = images.length === 1 ? 1 : images.length === 2 ? 2 : 3
-  const cell = width > 0 ? (width - GAP * (columns - 1)) / columns : 0
-  const height = columns === 1 ? null : columns === 2 ? (cell * 3) / 4 : cell
+  const folded = images.length > MOBILE_BOT_ITEM_IMAGES_SHOWN + 1 && !all
+  const shown = folded ? images.slice(0, MOBILE_BOT_ITEM_IMAGES_SHOWN) : images
   const viewerPaths =
     activeViewing !== null
       ? [activeViewing - 1, activeViewing, activeViewing + 1].flatMap(
@@ -197,7 +282,7 @@ export function MobileBotItemCommentImages({
         )
       : []
   const retainedPaths = [
-    ...(visible && cell > 0 ? shown.map((image) => image.path) : []),
+    ...(visible && width > 0 ? shown.map((image) => image.path) : []),
     ...viewerPaths
   ].filter(Boolean)
   const uris = useBotItemCommentHostImages(source, retainedPaths, viewerPaths, activeViewing)
@@ -206,51 +291,19 @@ export function MobileBotItemCommentImages({
   }
   return (
     <>
-      <View
-        ref={Platform.OS === 'web' ? setGridNode : undefined}
-        style={[styles.grid, !inChat && styles.gridBelowText]}
-        onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
-      >
-        {cell > 0
-          ? shown.map((image, index) => (
-              <View
-                key={image.path}
-                style={[{ width: cell }, inChat && columns === 1 && styles.tileEnd]}
-              >
-                <Tile
-                  image={image}
-                  uri={uris[image.path]}
-                  width={cell}
-                  height={height}
-                  onOpen={() => setViewing(index)}
-                />
-                {!inChat && columns < 3 && image.caption ? (
-                  <Text style={styles.caption} numberOfLines={1}>
-                    {image.caption}
-                  </Text>
-                ) : null}
-              </View>
-            ))
-          : null}
-        {cell > 0 && images.length > SHOWN + 1 ? (
-          <Pressable
-            onPress={() => setAll(folded)}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.tile,
-              styles.placeholder,
-              { width: cell, height: cell },
-              pressed && { opacity: feedback.pressedOpacity }
-            ]}
-          >
-            <Text style={styles.more}>
-              {folded ? `+${images.length - SHOWN}` : t('bots.items.comment.showLess', 'Show less')}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <MobileCommentImageGrid
+        images={images}
+        uris={uris}
+        inChat={inChat}
+        width={width}
+        onWidth={setWidth}
+        gridRef={Platform.OS === 'web' ? setGridNode : undefined}
+        all={all}
+        onToggleAll={setAll}
+        onOpenPath={(_path, index) => setViewing(index)}
+      />
       {activeViewing !== null ? (
-        <Viewer
+        <MobileCommentImageViewer
           images={images}
           index={activeViewing}
           fresh={uris[images[activeViewing]!.path]}
@@ -258,6 +311,51 @@ export function MobileBotItemCommentImages({
         />
       ) : null}
     </>
+  )
+}
+
+export function MobileCommentFileLinks({
+  files,
+  onOpenFile,
+  fontScale
+}: {
+  files: readonly string[]
+  onOpenFile?: (path: string) => void
+  fontScale: number
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(mobileBotItemCommentAttachmentStyles)
+  const t = useMobileTranslation()
+  if (files.length === 0) {
+    return null
+  }
+  const scaledFileName =
+    fontScale !== 1
+      ? {
+          fontSize: type.body.fontSize * fontScale,
+          lineHeight: type.body.lineHeight * fontScale
+        }
+      : null
+  return (
+    <View style={styles.files}>
+      {files.map((path) => {
+        const name = chatTextAttachmentName(
+          path,
+          t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+        )
+        return (
+          <Text
+            key={path}
+            onPress={onOpenFile ? () => onOpenFile(path) : undefined}
+            accessibilityRole="link"
+            accessibilityLabel={name}
+            style={scaledFileName ? [styles.fileName, scaledFileName] : styles.fileName}
+            numberOfLines={1}
+          >
+            {name}
+          </Text>
+        )
+      })}
+    </View>
   )
 }
 
@@ -273,19 +371,10 @@ export function MobileBotItemCommentAttachments({
   fontScale?: number
   children?: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const images = botItemCommentImages(data)
+  const images = useMemo(() => botItemCommentImages(data), [data])
   const { files } = botItemCommentFiles(typeof data.text === 'string' ? data.text : '')
   // Store paths read from the attachment store, which needs no workspace.
   const imageSource = useMemo(() => (client ? { client, worktreeId: '' } : null), [client])
-  const scaledFileName =
-    fontScale !== 1
-      ? {
-          fontSize: type.body.fontSize * fontScale,
-          lineHeight: type.body.lineHeight * fontScale
-        }
-      : null
   if (images.length === 0 && files.length === 0) {
     return children
   }
@@ -293,33 +382,12 @@ export function MobileBotItemCommentAttachments({
     <View>
       {children}
       <MobileBotItemCommentImages images={images} source={imageSource} />
-      {files.length > 0 ? (
-        <View style={styles.files}>
-          {files.map((path) => {
-            const name = chatTextAttachmentName(
-              path,
-              t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
-            )
-            return (
-              <Text
-                key={path}
-                onPress={onOpenFile ? () => onOpenFile(path) : undefined}
-                accessibilityRole="link"
-                accessibilityLabel={name}
-                style={scaledFileName ? [styles.fileName, scaledFileName] : styles.fileName}
-                numberOfLines={1}
-              >
-                {name}
-              </Text>
-            )
-          })}
-        </View>
-      ) : null}
+      <MobileCommentFileLinks files={files} onOpenFile={onOpenFile} fontScale={fontScale} />
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+export const mobileBotItemCommentAttachmentStyles = themedStyleSheet((colors) => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   gridBelowText: { marginTop: spacing.xs },
   tileEnd: { alignItems: 'flex-end' },

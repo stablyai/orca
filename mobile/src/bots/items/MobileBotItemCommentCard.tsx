@@ -29,9 +29,9 @@ import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   mobileBotItemCommentWords,
-  MobileBotItemCommentAttachments,
   type MobileBotItemAttachmentSource
 } from './MobileBotItemCommentAttachments'
+import { MobileBotItemInlineCommentAttachments } from './MobileBotItemInlineCommentAttachments'
 import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotItemProse } from './bot-item-prose-scale'
@@ -160,20 +160,23 @@ export function MobileBotItemCommentCard({
         {replyTo ? (
           <MobileBotItemReplyQuote text={replyTo.text} onShowQuestion={onShowQuestion ?? null} />
         ) : null}
-        <MobileBotItemCommentAttachments
+        <MobileBotItemInlineCommentAttachments
           data={event.data}
+          text={text}
           {...attachments}
           fontScale={prose.fontScale}
-        >
-          {text.trim() ? (
-            <MobileNativeChatMarkdown
-              content={text}
-              rangeSelectable={INLINE_TEXT_SELECTION}
-              textScale={prose.textScale}
-              lineSpacing={prose.lineSpacing}
-            />
-          ) : null}
-        </MobileBotItemCommentAttachments>
+          renderBody={(renderImage) =>
+            text.trim() ? (
+              <MobileNativeChatMarkdown
+                content={text}
+                rangeSelectable={INLINE_TEXT_SELECTION}
+                textScale={prose.textScale}
+                lineSpacing={prose.lineSpacing}
+                renderImage={renderImage}
+              />
+            ) : null
+          }
+        />
         {shape.decisions.length > 0 ? (
           <MobileBotItemQuestionLines
             shape={shape}
