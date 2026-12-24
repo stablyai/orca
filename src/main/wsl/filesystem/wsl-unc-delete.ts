@@ -5,6 +5,7 @@ import { wslExeFailure, wslExeProcessSpec } from '../execution/wsl-exe-process'
 import { runAsWslUserAct } from './wsl-unc-access-gate'
 import {
   containedBatchDeleteCommand,
+  LAST_TARGET_ABSENT,
   rejectionFromWslDeleteStderr,
   type WslContainedDeleteTarget,
   type WslDeleteRejection
@@ -52,7 +53,8 @@ export async function tryDeleteWslUncPaths(
     recursive: boolean
     approvedRoots: readonly string[]
     witnessOnly?: boolean
-  }[]
+  }[],
+  onLastTargetAbsent?: () => void
 ): Promise<boolean> {
   const targets = items.map((item) => ({ ...item, target: parseWslPath(item.path) }))
   const first = targets.find((item) => item.target !== null)?.target
@@ -77,17 +79,22 @@ export async function tryDeleteWslUncPaths(
       'Refusing WSL delete outside approved roots'
     )
   }
-  await runAsWslUserAct(first.distro, () => runWslDelete(first.distro, command))
+  const stderr = await runAsWslUserAct(first.distro, () => runWslDelete(first.distro, command))
+  // Witnesses only authorize the batch. Its last removal is the session, after any companions.
+  if (stderr.split(/\r?\n/).includes(LAST_TARGET_ABSENT)) {
+    onLastTargetAbsent?.()
+  }
   return true
 }
 
-async function runWslDelete(distro: string, command: string[]): Promise<void> {
+async function runWslDelete(distro: string, command: string[]): Promise<string> {
   // Allow large-tree deletion time while bounding a wedged wsl.exe; the process spec supplies a stable host cwd.
   const result = await runProcess(wslExeProcessSpec(buildWslExecArgs(distro, command), 30000))
   const failure = wslExeFailure(result)
   if (failure) {
     throw wslDeleteError(failure, result.stderr)
   }
+  return result.stderr
 }
 
 function wslDeleteError(failure: string, stderr: string): Error {

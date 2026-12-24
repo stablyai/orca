@@ -32,7 +32,8 @@ export type OpenCodeHostSessionDeleteArgs = {
 
 /** Delete one OpenCode row through `opencode session delete`, pointing it at this row's store. */
 export async function deleteHostOpenCodeSession(
-  args: OpenCodeHostSessionDeleteArgs
+  args: OpenCodeHostSessionDeleteArgs,
+  onAlreadyAbsent?: () => void
 ): Promise<AiVaultDeleteSessionResult> {
   const { agent } = args
   if (normalizeExecutionHostId(args.executionHostId) !== LOCAL_EXECUTION_HOST_ID) {
@@ -51,8 +52,9 @@ export async function deleteHostOpenCodeSession(
   if ('error' in target) {
     return { outcome: 'failed', agent, error: target.error }
   }
-  // A store removed since the scan is already deleted; the row only needs its caches cleared.
+  // A store removed since the scan is already deleted; reconcile without claiming a removal.
   if (target.missing) {
+    onAlreadyAbsent?.()
     return { outcome: 'deleted' }
   }
 
@@ -61,7 +63,10 @@ export async function deleteHostOpenCodeSession(
     sessionId: targetRow.sessionId,
     ...(target.wslDistro ? { wslDistro: target.wslDistro } : {})
   })
-  if (result.outcome === 'deleted' || result.outcome === 'not-found') {
+  if (result.outcome === 'not-found') {
+    onAlreadyAbsent?.()
+  }
+  if (result.outcome !== 'failed') {
     return { outcome: 'deleted' }
   }
   console.warn('[ai-vault] OpenCode session delete failed:', result.error)

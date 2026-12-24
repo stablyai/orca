@@ -126,6 +126,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'workspaceSpace:progress',
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
+  'aiVault:localSessionDeleted',
   'gh:prRefreshEvent',
   'gh:workItemMutated',
   'agentStatus:set',

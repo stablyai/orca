@@ -1,13 +1,10 @@
 import type { ChildProcess } from 'node:child_process'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import * as state from './session-scanner-service-client-state'
-import type { AiVaultServiceScanListener } from './session-scanner-service-request-deadline'
 import type { AiVaultServiceReadyWaiter } from './session-scanner-service-ready-waiter'
+import * as deadlines from './session-scanner-service-request-deadline'
 import { AiVaultServiceRestartPolicy } from './session-scanner-service-restart-policy'
-import type {
-  AiVaultSessionSearchInit,
-  AiVaultServiceRequestBody
-} from './session-scanner-service-protocol'
+import type * as protocol from './session-scanner-service-protocol'
 import { forwardWslDistroNotesToChild } from './session-scanner-service-wsl-notes'
 import { AiVaultServiceOutOfMemoryRecovery } from './session-scanner-service-oom-recovery'
 import {
@@ -16,14 +13,13 @@ import {
 } from './session-scanner-service-idle-policy'
 import * as lifecycle from './session-scanner-service-child-lifecycle'
 
+type PendingCall = state.AiVaultServicePendingCall
+
 export class AiVaultScannerServiceClient {
   private child: ChildProcess | null = null
   private readyWaiter: AiVaultServiceReadyWaiter | null = null
-  private readonly active = new Map<
-    state.AiVaultServicePendingCall['lane'],
-    state.AiVaultServicePendingCall
-  >()
-  private readonly queue: state.AiVaultServicePendingCall[] = []
+  private readonly active = new Map<PendingCall['lane'], PendingCall>()
+  private readonly queue: PendingCall[] = []
   private readonly invalidations = new state.AiVaultServiceInvalidations()
   private readonly deferredInvalidations = new AiVaultServiceDeferredInvalidations()
   private nextId = 1
@@ -35,12 +31,18 @@ export class AiVaultScannerServiceClient {
 
   private readonly stopForwardingWslNotes = forwardWslDistroNotesToChild(() => this.child)
 
-  constructor(private readonly options: state.AiVaultServiceClientOptions) {}
+  constructor(
+    private readonly options: state.AiVaultServiceClientOptions<AiVaultScannerServiceClient>
+  ) {}
+
+  private get pendingCallCount(): number {
+    return this.queue.length + this.active.size + this.outOfMemory.heldCallCount
+  }
 
   request<T>(
-    body: AiVaultServiceRequestBody,
+    body: protocol.AiVaultServiceRequestBody,
     signal?: AbortSignal,
-    scanListener?: AiVaultServiceScanListener
+    scanListener?: deadlines.AiVaultServiceScanListener
   ): Promise<T> {
     if (this.disposed) {
       return Promise.reject(new Error('AI Vault service client was disposed.'))
@@ -59,9 +61,6 @@ export class AiVaultScannerServiceClient {
     if (body.operation === 'searchReconcile' || body.operation === 'searchClear') {
       this.sessionSearch.markUnsettled()
     }
-    if (this.queue.length + this.active.size >= state.AI_VAULT_SERVICE_MAX_CALLS) {
-      return Promise.reject(new Error('AI Vault service queue is full.'))
-    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers choose T as the result value of the operation they send.
     return lifecycle.buildAiVaultServicePendingRequest({
       id: this.nextId++,
@@ -69,23 +68,19 @@ export class AiVaultScannerServiceClient {
       signal,
       scanListener,
       queue: this.queue,
-      onCancel: (aborted) =>
-        state.cancelAiVaultServiceCall(aborted, {
-          queue: this.queue,
-          active: this.active,
-          child: this.child,
-          pump: () => this.pump(),
-          onFault: (error) => this.onFault(error)
-        }),
-      onEnqueued: () => {
-        this.sessionSearch.noteInteractiveActivity()
-        this.idleRetirement.clear()
-        this.pump()
-      }
+      active: this.active,
+      child: () => this.child,
+      pendingOwn: this.pendingCallCount,
+      pendingPeer: this.options.peer?.()?.pendingCallCount ?? 0,
+      transient: this.options.transient,
+      pump: () => this.pump(),
+      onFault: (error) => this.onFault(error),
+      sessionSearch: this.sessionSearch,
+      idleRetirement: this.idleRetirement
     }) as Promise<T>
   }
 
-  updateSessionSearch(init: AiVaultSessionSearchInit): void {
+  updateSessionSearch(init: protocol.AiVaultSessionSearchInit): void {
     if (this.disposed) {
       return
     }
@@ -142,26 +137,37 @@ export class AiVaultScannerServiceClient {
     this.outOfMemory.rejectAll(error)
     this.invalidations.rejectAll(error)
     this.retireChild()
+    this.options.peer?.()?.pump()
   }
 
   private pump(): void {
-    if (this.restartPolicy.restartScheduled || this.outOfMemory.pendingVerdict) {
+    const peer = this.options.peer?.()
+    const [history, sidebar] = this.options.transient ? [peer, this] : [this, peer]
+    const turn = deadlines.scanTurn(history?.active, sidebar?.queue)
+    const waiting = peer?.queue.length ? peer : undefined
+    turn(this.pumpLocal, waiting?.pumpLocal, this.options.transient)
+  }
+
+  private yieldScan(): void {
+    const { active, queue, child, onDeadline } = this
+    deadlines.yieldSidebarScan(active, queue, child, () => this.nextId++, onDeadline)
+  }
+
+  private pumpLocal = (): void => {
+    if (this.disposed || this.restartPolicy.restartScheduled || this.outOfMemory.pendingVerdict) {
       return
     }
+    const peer = this.options.peer?.()
     lifecycle.pumpAiVaultServiceLanes({
       active: this.active,
       queue: this.queue,
       ensureChild: () => this.ensureChild(),
       onDeadline: this.onDeadline,
-      onStartFailure: (call, error) => {
-        state.requeueOrRejectAiVaultServiceStart(
-          call,
-          this.queue,
-          error,
-          !this.disposed && this.restartPolicy.restartScheduled
-        )
-        this.pump()
-      }
+      scanDraining: this.outOfMemory.scanDraining || !!peer?.outOfMemory.scanDraining,
+      peerActive: peer?.active,
+      interruptPeer: peer?.options.transient ? () => peer.yieldScan() : undefined,
+      retryStart: () => !this.disposed && this.restartPolicy.restartScheduled,
+      pump: () => this.pump()
     })
     this.startSessionSearchChild()
     this.scheduleIdleIfNeeded()
@@ -188,11 +194,8 @@ export class AiVaultScannerServiceClient {
           : this.ensureChild()
       )
     }
-    if (this.child && !this.readyWaiter) {
-      return Promise.resolve(this.child)
-    }
-    if (this.readyWaiter) {
-      return this.readyWaiter.promise
+    if (this.child) {
+      return this.readyWaiter?.promise ?? Promise.resolve(this.child)
     }
     const startError = this.restartPolicy.startError()
     if (startError) {

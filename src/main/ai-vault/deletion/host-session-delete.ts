@@ -37,7 +37,7 @@ export {
 } from './ai-vault-remote-delete-registry'
 
 /** A paired client's delete: never trust its host stamp, only this host's own files. */
-export function deleteAiVaultSessionForRemoteClient(
+export async function deleteAiVaultSessionForRemoteClient(
   args: Omit<AiVaultDeleteSessionArgs, 'executionHostId'>
 ): Promise<AiVaultDeleteSessionResult> {
   return deleteHostAiVaultSession(
@@ -55,22 +55,32 @@ export async function deleteHostAiVaultSession(
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const agent = args?.agent as AiVaultAgent
   const filePath = args?.filePath ?? ''
+  let changed = true
+  const onAlreadyAbsent = (): void => {
+    changed = false
+  }
   const result =
     agent === 'codex'
-      ? await deleteHostCodexSession({
-          filePath,
-          sessionId: args?.sessionId,
-          executionHostId: args?.executionHostId,
-          wslHomeDirs
-        })
-      : isAiVaultDatabaseRowAgent(agent)
-        ? await deleteHostOpenCodeSession({
-            agent,
+      ? await deleteHostCodexSession(
+          {
             filePath,
             sessionId: args?.sessionId,
             executionHostId: args?.executionHostId,
             wslHomeDirs
-          })
+          },
+          onAlreadyAbsent
+        )
+      : isAiVaultDatabaseRowAgent(agent)
+        ? await deleteHostOpenCodeSession(
+            {
+              agent,
+              filePath,
+              sessionId: args?.sessionId,
+              executionHostId: args?.executionHostId,
+              wslHomeDirs
+            },
+            onAlreadyAbsent
+          )
         : await deleteAiVaultSessionFile(
             {
               agent,
@@ -79,20 +89,15 @@ export async function deleteHostAiVaultSession(
               executionHostId: args?.executionHostId,
               wslHomeDirs
             },
-            deps.removePath
+            deps.removePath,
+            onAlreadyAbsent
           )
 
   if (result.outcome === 'deleted') {
-    const cachePaths = deletedCachePaths(agent, filePath, args?.sessionId)
-    // Invalidate desktop, shared runtime/mobile and raw-path parse caches to prevent resurrection.
-    deps.invalidateMultiHostListCache?.()
-    invalidateAiVaultSessionListCache()
-    // Use the scanner's raw key; path normalization could miss its parse-cache entry.
-    cachePaths.forEach(invalidateSessionParseCacheEntry)
-    await (deps.invalidateBackgroundCache ?? invalidateAiVaultBackgroundCache)(cachePaths).catch(
-      (error) => {
-        console.warn('[ai-vault] background cache invalidation failed:', error)
-      }
+    await invalidateDeletedAiVaultSessionPaths(
+      deletedCachePaths(agent, filePath, args?.sessionId),
+      deps,
+      changed
     )
   }
 
@@ -122,9 +127,10 @@ export async function deleteHostAiVaultSessionsPermanently(
     filePath: string
   }) => Promise<boolean> = async () => true,
   signal?: AbortSignal
-): Promise<{ deleted: number; failed: number; freedBytes: number }> {
+): Promise<{ deleted: number; failed: number; freedBytes: number; alreadyAbsent?: number }> {
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const deletedPaths: string[] = []
+  let absent = 0
   let deleted = 0
   let failed = 0
   let freedBytes = 0
@@ -141,24 +147,38 @@ export async function deleteHostAiVaultSessionsPermanently(
       if (signal?.aborted) {
         break
       }
-      if (!(await shouldDelete(target))) {
-        continue
-      }
+      let alreadyAbsent = false
       const result = await deleteAiVaultSessionFile(
         { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
-        removeAndMeasure
+        removeAndMeasure,
+        () => {
+          alreadyAbsent = true
+        },
+        async () => !signal?.aborted && (await shouldDelete(target)) && !signal?.aborted
       )
+      if (result === null) {
+        continue
+      }
       if (result.outcome === 'deleted') {
-        deleted += 1
+        // Cleanup reports drive a second refresh path. Count only actual transcript removals.
+        if (alreadyAbsent) {
+          absent += 1
+        } else {
+          deleted += 1
+        }
         deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
       } else {
         failed += 1
       }
     }
   } finally {
-    await invalidateDeletedAiVaultSessionPaths(deletedPaths)
+    await invalidateDeletedAiVaultSessionPaths(
+      deletedPaths,
+      getRemoteAiVaultSessionDeleteDeps(),
+      deleted > 0
+    )
   }
-  return { deleted, failed, freedBytes }
+  return { deleted, failed, freedBytes, ...(absent ? { alreadyAbsent: absent } : {}) }
 }
 
 function deletedCachePaths(
@@ -175,24 +195,42 @@ function deletedCachePaths(
   return sibling ? [filePath, sibling] : [filePath]
 }
 
-/** After a permanent delete: every list and parse cache, so deleted rows cannot resurrect. */
+/** Notify all windows once per deletion batch, including partial progress before cancellation. */
 export async function invalidateDeletedAiVaultSessionPaths(
-  deletedPaths: readonly string[]
+  deletedPaths: readonly string[],
+  deps: HostAiVaultSessionDeleteDeps = getRemoteAiVaultSessionDeleteDeps(),
+  changed = true
 ): Promise<void> {
   if (deletedPaths.length === 0) {
     return
   }
-  const remoteDeleteDeps = getRemoteAiVaultSessionDeleteDeps()
-  remoteDeleteDeps.invalidateMultiHostListCache?.()
+  await invalidateHostSessionCaches(deletedPaths, deps)
+  try {
+    if (changed) {
+      deps.onLocalSessionDeleted?.()
+    } else {
+      deps.onLocalSessionDeleted?.('already-absent')
+    }
+  } catch (error) {
+    console.warn('[ai-vault] could not notify desktop of session deletion', error)
+  }
+}
+
+async function invalidateHostSessionCaches(
+  paths: readonly string[],
+  deps: HostAiVaultSessionDeleteDeps
+): Promise<void> {
+  deps.invalidateMultiHostListCache?.()
   invalidateAiVaultSessionListCache()
-  for (const path of deletedPaths) {
+  // Use the scanner's raw keys; path normalization could miss a parse-cache entry.
+  for (const path of paths) {
     invalidateSessionParseCacheEntry(path)
   }
-  await (remoteDeleteDeps.invalidateBackgroundCache ?? invalidateAiVaultBackgroundCache)([
-    ...deletedPaths
-  ]).catch((error) => {
-    console.warn('[ai-vault] background cache invalidation failed:', error)
-  })
+  await (deps.invalidateBackgroundCache ?? invalidateAiVaultBackgroundCache)([...paths]).catch(
+    (error) => {
+      console.warn('[ai-vault] background cache invalidation failed:', error)
+    }
+  )
 }
 
 export async function prepareAntigravitySlotTerminalResume(

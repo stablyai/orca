@@ -13,6 +13,7 @@ import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   AiVaultDeleteSessionArgs,
+  AiVaultLocalSessionChange,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
@@ -174,6 +175,10 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:getFirstUserPrompt', args),
   deleteSession: (args: AiVaultDeleteSessionArgs): Promise<AiVaultDeleteSessionResult> =>
     ipcRenderer.invoke('aiVault:deleteSession', args),
+  onLocalSessionDeleted: (callback: AiVaultLocalSessionChange): (() => void) =>
+    subscribeToIpc('aiVault:localSessionDeleted', (_event, reason: unknown) =>
+      callback(reason === 'already-absent' ? reason : undefined)
+    ),
   onWindowFocused: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('aiVault:windowFocused', listener)

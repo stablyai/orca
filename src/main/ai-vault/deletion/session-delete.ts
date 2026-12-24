@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type {
   AiVaultDeleteSessionResult,
   AiVaultSessionDeleteRemoval,
@@ -20,19 +21,39 @@ import {
   validateAiVaultSessionDeleteTarget,
   type ValidateAiVaultSessionDeleteTargetArgs
 } from './session-delete-target'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { getAiVaultWslHomeDirs } from '../discovery/ai-vault-scan-roots'
 import { tryDeleteWslUncPaths, WslDeleteValidationError } from '../../wsl/filesystem/wsl-unc-delete'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 
 /** Desktop moves to Trash; a plain-Node host has none, so it removes permanently after the user confirmed. */
 export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) => Promise<void>
 
+const deletionTurns = new Map<string, Promise<void>>()
+
 // Remove companions first so partial failure leaves the transcript visible for retry.
+export function deleteAiVaultSessionFile(
+  args: ValidateAiVaultSessionDeleteTargetArgs,
+  removePath: AiVaultSessionPathRemover,
+  onAlreadyAbsent?: () => void
+): Promise<AiVaultDeleteSessionResult>
+export function deleteAiVaultSessionFile(
+  args: ValidateAiVaultSessionDeleteTargetArgs,
+  removePath: AiVaultSessionPathRemover,
+  onAlreadyAbsent: () => void,
+  shouldDelete: () => Promise<boolean>
+): Promise<AiVaultDeleteSessionResult | null>
 export async function deleteAiVaultSessionFile(
   args: ValidateAiVaultSessionDeleteTargetArgs,
-  removePath: AiVaultSessionPathRemover
-): Promise<AiVaultDeleteSessionResult> {
+  removePath: AiVaultSessionPathRemover,
+  onAlreadyAbsent?: () => void,
+  shouldDelete?: () => Promise<boolean>
+): Promise<AiVaultDeleteSessionResult | null> {
   const validation = validateAiVaultSessionDeleteTarget(args)
   if (!validation.allowed) {
+    if (shouldDelete && !(await shouldDelete())) {
+      return null
+    }
     return { outcome: 'rejected', agent: validation.agent, reason: validation.reason }
   }
   const slotDir =
@@ -40,17 +61,45 @@ export async function deleteAiVaultSessionFile(
     agyPaths.isAntigravitySessionSlotTranscriptPath(validation.resolvedPath)
       ? agyPaths.antigravityHomeDirFromTranscriptPath(validation.resolvedPath)
       : null
-  return slotDir
-    ? withAntigravitySlotTurn(slotDir, () =>
-        executeAiVaultSessionDelete(validation, removePath, slotDir)
-      )
-    : executeAiVaultSessionDelete(validation, removePath, null)
+  const run = async (): Promise<AiVaultDeleteSessionResult | null> => {
+    // Cleanup eligibility may change while another request is moving this session to Trash.
+    if (shouldDelete && !(await shouldDelete())) {
+      return null
+    }
+    // Profiles and allowed roots can change while waiting for the turn or eligibility check.
+    const current = validateAiVaultSessionDeleteTarget(
+      isWslUncPath(validation.resolvedPath)
+        ? { ...args, wslHomeDirs: await getAiVaultWslHomeDirs() }
+        : args
+    )
+    if (!current.allowed) {
+      return { outcome: 'rejected', agent: current.agent, reason: current.reason }
+    }
+    if (
+      current.agent !== validation.agent ||
+      current.resolvedPath !== validation.resolvedPath ||
+      current.removals.at(-1)?.path !== validation.removals.at(-1)?.path
+    ) {
+      return { outcome: 'rejected', agent: validation.agent, reason: 'path-outside-known-roots' }
+    }
+    return executeAiVaultSessionDelete(current, removePath, slotDir, onAlreadyAbsent)
+  }
+  if (slotDir) {
+    return withAntigravitySlotTurn(slotDir, run)
+  }
+  // Concurrent retries must inspect the primary again after its previous removal, including
+  // directory-backed transcripts reached through different files in the same conversation.
+  const primary = validation.removals.at(-1)?.path ?? validation.resolvedPath
+  // Claude profiles may link their projects directories to a common history.
+  const key = validation.agent === 'claude' ? basename(primary).toLowerCase() : primary
+  return runKeyedSerializedOperation(deletionTurns, normalizeRuntimePathForComparison(key), run)
 }
 
 async function executeAiVaultSessionDelete(
   validation: Extract<ReturnType<typeof validateAiVaultSessionDeleteTarget>, { allowed: true }>,
   removePath: AiVaultSessionPathRemover,
-  slotDir: string | null
+  slotDir: string | null,
+  onAlreadyAbsent?: () => void
 ): Promise<AiVaultDeleteSessionResult> {
   const { agent, removals, witnesses } = validation
 
@@ -90,7 +139,7 @@ async function executeAiVaultSessionDelete(
         witnessOnly: true
       }))
     ]
-    if (await tryDeleteWslUncPaths(wslItems)) {
+    if (await tryDeleteWslUncPaths(wslItems, onAlreadyAbsent)) {
       return { outcome: 'deleted' }
     }
 
@@ -115,14 +164,21 @@ async function executeAiVaultSessionDelete(
     if (convId && (await isAntigravityConversationOwnedOrUnknown(convId, dataDir))) {
       return { outcome: 'rejected', agent, reason: 'session-in-use' }
     }
+    // The delete plan puts the transcript (or its owning directory) after its companions.
+    const primary = removals.at(-1)
+    let removed = false
     for (const removal of ready) {
       try {
         await removePath(removal)
+        removed = removal === primary
       } catch (error) {
         if (!isENOENT(error)) {
           throw error
         }
       }
+    }
+    if (!removed) {
+      onAlreadyAbsent?.()
     }
     return { outcome: 'deleted' }
   } catch (error) {

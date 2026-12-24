@@ -1,7 +1,12 @@
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { prepareAntigravitySlotTerminalResume } from '../ai-vault/deletion/host-session-delete'
+import {
+  configureRemoteAiVaultSessionDelete,
+  getRemoteAiVaultSessionDeleteDeps
+} from '../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as appEnv from '../../shared/app-lifecycle/app-environment'
 import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import * as slotLookup from './antigravity-session-slot-lookup'
@@ -82,11 +87,39 @@ describe('cleared isolated-slot Antigravity resume & import', () => {
           sessionId,
           isConversationOwned
         })
-      expect([await term('no'), await term(id, owned), await term(id)]).toEqual([
-        false,
-        false,
-        true
-      ])
+      expect([await term('no'), await term(id, owned)]).toEqual([false, false])
+      const before = getRemoteAiVaultSessionDeleteDeps()
+      const events: string[] = []
+      vi.stubEnv('HOME', userHome)
+      vi.stubEnv('USERPROFILE', userHome)
+      configureRemoteAiVaultSessionDelete({
+        ...before,
+        invalidateBackgroundCache: async (paths) => {
+          events.push(...paths)
+        },
+        onLocalSessionDeleted: () => {
+          events.push('migrated')
+        }
+      })
+      try {
+        const resume = () =>
+          prepareAntigravitySlotTerminalResume({
+            agent: 'antigravity',
+            filePath,
+            sessionId: id,
+            fork: false
+          })
+        await resume()
+        await resume()
+        expect(events).toEqual([
+          filePath,
+          join(logsOf(adopted.slotDir), 'transcript.jsonl'),
+          'migrated'
+        ])
+      } finally {
+        configureRemoteAiVaultSessionDelete(before)
+        vi.unstubAllEnvs()
+      }
       expect(await readFile(dbOf(canonical), 'utf8')).toBe('cleared-db')
       await expect(lstat(dbOf(adopted.slotDir))).rejects.toMatchObject({ code: 'ENOENT' })
     } finally {

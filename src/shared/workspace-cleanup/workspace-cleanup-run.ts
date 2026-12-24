@@ -83,6 +83,8 @@ export type WorkspaceCleanupRun = {
   /** Chat history of deleted workspaces this run deleted; absent when the setting was off or on older hosts. */
   chatHistory?: {
     deleted: number
+    /** Validated targets already gone at removal time. History may still list them. */
+    alreadyAbsent?: number
     failed: number
     freedBytes: number
     codexReconciliation?: WorkspaceCleanupCodexReconciliationSummary

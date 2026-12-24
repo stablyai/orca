@@ -1,6 +1,7 @@
 import { posix } from 'node:path'
 import type { WslUncPathInfo as WslPathInfo } from '../../../shared/file-access/wsl-paths'
 
+export const LAST_TARGET_ABSENT = 'ORCA_WSL_DELETE_LAST_ABSENT'
 const REJECTION_PREFIX = 'ORCA_WSL_DELETE_REJECT:'
 
 export type WslDeleteRejection = 'path-outside-known-roots' | 'unexpected-target-kind'
@@ -9,6 +10,9 @@ export const WSL_CONTAINED_DELETE_SCRIPT = String.raw`
 export LC_ALL=C
 reject() { printf '${REJECTION_PREFIX}%s\n' "$1" >&2; exit 65; }
 missing_entry() { [ -x . ] || reject inspection; [ ! -e "./$1" ] && [ ! -L "./$1" ]; }
+remove_leaf() {
+  if [ "$expected_kind" = directory ]; then rm -r -- "$leaf_path"; else rm -- "$leaf_path"; fi
+}
 run_pass() {
   mode=$1; shift
   found_any=0
@@ -24,6 +28,7 @@ run_pass() {
       shift "$rel_count"
       continue
     fi
+    last_absent=1
     cd -P -- / || reject inspection
     skip=0
     while [ "$root_count" -gt 0 ]; do
@@ -84,12 +89,15 @@ run_pass() {
     else
       found_any=1
       if [ "$mode" = delete ]; then
-        flag=-f; [ "$expected_kind" = directory ] && flag=-rf
-        rm "$flag" -- "$leaf_path" || exit 1
+        # A concurrent delete can win after stat. Do not let rm -f turn that into a second removal.
+        if remove_leaf </dev/null; then last_absent=0; else missing_entry "$leaf" || exit 1; fi
       fi
     fi
     exec 3<&-
   done
+  if [ "$mode" = delete ] && [ "$last_absent" = 1 ]; then
+    printf '\n%s\n' '${LAST_TARGET_ABSENT}' >&2
+  fi
   if [ "$mode" = check ] && [ "$found_any" -eq 1 ] && [ "$witness_seen" -eq 1 ] && [ "$witness_found" -eq 0 ]; then
     reject kind
   fi
