@@ -1,4 +1,5 @@
 import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
+import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from '../../../browser/agent-browser/session-lifecycle/agent-browser-cleanup-options'
 import { runExternalChromiumWithinBudget } from './external-chromium-command-budget'
 import { BrowserError } from '../../../browser/browser-error'
 import { unconfirmedAgentBrowserReply } from '../../../browser/agent-browser/protocol/agent-browser-offline'
@@ -33,11 +34,11 @@ export class ExternalChromiumIntercepts {
     this.last = undefined
     const restart = () => agentBrowserError('The browser helper restarted. Retry the command.')
     let dispatched = false
-    const run = async (commands: string[][]) => {
+    const run = async (commands: string[][], until = deadline) => {
       dispatched = false
       let firstStep = 0
       const steps = await runExternalChromiumWithinBudget(
-        deadline,
+        until,
         'Browser interception',
         (options) =>
           session.runSteps(commands, {
@@ -83,7 +84,7 @@ export class ExternalChromiumIntercepts {
       await apply(
         'route',
         unique,
-        run,
+        (commands) => run(commands, deadline - AGENT_BROWSER_CLEANUP_TIMEOUT_MS),
         agentBrowserError,
         remember,
         previous && previous.targetId === targetId
@@ -102,7 +103,8 @@ export class ExternalChromiumIntercepts {
       }
       if (inherited || (await rollback().catch(() => true))) {
         const failure = error instanceof BrowserError ? error : agentBrowserError(String(error))
-        const hint = ' Some patterns may still be active. Run orca intercept disable to clear them.'
+        const hint =
+          ' Some patterns may still be active. orca intercept disable clears all rules across tabs, including earlier rules.'
         throw new BrowserError(failure.code, failure.message + hint, failure.data)
       }
       throw error

@@ -15,7 +15,10 @@ export class InstalledRoutes extends Map<string, number> {
   confirmed(pattern: string): boolean {
     const stamp = this.get(pattern)
     if (stamp !== undefined && stamp !== this.generation) {
-      throw new BrowserError('browser_error', 'Uncertain route. Run orca intercept disable.')
+      throw new BrowserError(
+        'browser_error',
+        'Uncertain route. orca intercept disable clears all rules across tabs.'
+      )
     }
     return stamp !== undefined
   }
