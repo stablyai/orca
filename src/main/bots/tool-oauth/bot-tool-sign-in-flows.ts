@@ -8,7 +8,7 @@ import {
   type BotToolSignInProgress
 } from '../../../shared/bot-tool-sign-in'
 import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
-import { commitBotToolOAuth, readBotToolSignIn } from '../bot-tool-credentials'
+import { commitBotToolOAuth, readBotToolOAuth } from '../bot-tool-credentials'
 import { onBotToolCredentialEnded } from '../bot-tool-credential-ended'
 import { serveLoopbackCallback } from '../../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackReceivedPage } from '../../orca-profiles/cloud-auth/profile-cloud-callback-page'
@@ -17,15 +17,12 @@ import {
   BotToolSignInError,
   inTransaction,
   keyOf,
+  requireSignInKeyring,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import {
-  beginBotToolSignIn,
-  signInToStart,
-  type BotToolSignInAttempt
-} from './bot-tool-oauth-sign-in'
+import { beginBotToolSignIn, type BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import { botToolSignInOutcomePage } from './bot-tool-sign-in-callback-page'
 import { getBotToolSignInBrowser, setBotToolSignInBrowser } from './bot-tool-sign-in-browser-slot'
 
@@ -158,6 +155,7 @@ export async function beginFlowSignIn(
   begun: { url: string; grant: number },
   redirectUri: string
 ): Promise<BotToolSignInAttempt> {
+  requireSignInKeyring()
   const { signal } = flow.controller
   const attempt = await beginBotToolSignIn(key, { redirectUri, signal }).catch(
     async (error: unknown) => {
@@ -274,7 +272,10 @@ export async function connectBotToolSignIn(
   if (!open) {
     throw new BotToolSignInError('desktop-only')
   }
-  const entry = signInToStart(readBotToolSignIn(key.folder, key.credentialId))
+  const entry = readBotToolOAuth(key.folder, key.credentialId)
+  if (!entry) {
+    throw new BotToolSignInError('no-tool')
+  }
   const flow = claimBotToolSignIn(key)
   const attempt = await serveFlowSignIn(key, flow, entry, (begun, query) =>
     completeFlowSignIn(flow, begun, query)
