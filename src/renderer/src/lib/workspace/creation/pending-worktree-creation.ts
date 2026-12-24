@@ -25,6 +25,7 @@ import type {
   WorkspaceRunContext
 } from '../../../../../shared/work-items/task-source-context'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
+import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
@@ -94,6 +95,8 @@ export type WorktreeCreationRequest = {
   agent: TuiAgent | null
   /** Renderer-owned route decision captured at submit time and reused on retry. */
   agentLaunchRoute?: AgentLaunchRoute
+  /** The surface the user picked for `agent`; absent for a default launch. */
+  requestedSurface?: AgentLaunchSurface
   /** Both surfaces are available. Leave the agent launch to the window until checkout finishes. */
   canSwitchToChat?: boolean
   launchInputs?: ReturnType<typeof agentPickerLaunchInputs>

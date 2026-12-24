@@ -6,12 +6,14 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   Repo,
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
+import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
 import { getRepoHeaderCreateState } from './repo-header-create-state'
 import {
@@ -115,6 +117,10 @@ export function RepoHeaderMenuScope({
   const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>): void => {
     event.preventDefault()
     event.stopPropagation()
+    // Why: right-clicks on the open menu bubble here through its portal and would move it onto another project.
+    if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
+      return
+    }
     const isKeyboardTrigger = event.clientX === 0 && event.clientY === 0
     if (isKeyboardTrigger) {
       requestOpen(null)
@@ -332,6 +338,7 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
             className={REPO_HEADER_ACTION_BUTTON_CLASS}
             data-repo-header-action=""
             aria-label={createState?.ariaLabel ?? fallbackLabel}
+            {...keepPaneFocusPressProps}
             onKeyDown={stopRepoHeaderKeyboardToggle}
             onPointerDown={handleRepoHeaderActionPointerDown}
             onClick={(event) => {

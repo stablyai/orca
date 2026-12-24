@@ -136,7 +136,7 @@ function WorktreeCardAgentsBody({
   )
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
-  const now = useNow(30_000)
+  const now = useNow(30_000, !compact)
   const context = useMemo(
     () => ({
       worktreeId,
@@ -291,7 +291,6 @@ const AgentBranch = React.memo(function AgentBranch({
   const common = {
     agent: row,
     showModel: context.showAgentModels,
-    now: context.now,
     isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),
     onActivate: context.onActivate,
     childAgentCount: hasChildren ? children.keys.length : undefined,
@@ -328,6 +327,7 @@ const AgentBranch = React.memo(function AgentBranch({
       ) : (
         <DashboardAgentRow
           {...common}
+          now={context.now}
           onDismiss={context.onDismiss}
           stateDotSize="sm"
           hideExpand

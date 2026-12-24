@@ -1,58 +1,32 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
-import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
 import type * as HostQueryPersistence from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { useMobileTasksSelection } from '../item-detail/github-task-identity'
 import { useMobileTasksGithubReplyMergeActions } from '../item-detail/use-mobile-tasks-github-reply-merge-actions'
 import { useMobileTasksGitlabGithubStatusActions } from '../item-detail/use-mobile-tasks-gitlab-github-status-actions'
-import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
+import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksProjectFileMergeActions } from '../project-board/use-mobile-tasks-project-file-merge-actions'
 import { useMobileTasksMutation } from '../project-board/use-mobile-tasks-workspace-and-project-state'
+import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
 import { taskListKey } from '../screen-state/task-query-storage'
 import { forYouSections } from './task-entries'
+import {
+  createStateAwareSyncRpc,
+  GITHUB_REPO,
+  makeGitHubRecord,
+  NOOP,
+  type StateAwareSyncHarnessOptions
+} from './task-stream-state-aware-sync.test-fixture'
 import type { TasksTab, TaskState } from './task-view'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useMobileTasksTaskListLoading } from './use-mobile-tasks-task-list-loading'
 import { useTaskStreams } from './use-task-streams'
 
-vi.mock('react-native', () => ({}))
-vi.mock('../../platform/haptics/haptics', () => ({
-  triggerError: () => {},
-  triggerSuccess: () => {}
-}))
-vi.mock('../../query/host-query-persistence', async (importOriginal) => ({
-  ...(await importOriginal<typeof HostQueryPersistence>()),
-  restoreStoredHostQueries: async () => {}
-}))
-
-const NOOP = () => {}
 const DISCONNECTED_JIRA = { connected: false, sites: [], selection: null, credentialError: null }
-const GITHUB_REPO: RepoSummary = {
-  id: 'repo-1',
-  displayName: 'app',
-  path: '/work/app',
-  kind: 'git'
-}
-
-type GitHubTestRecord = {
-  id: string
-  type: 'issue' | 'pr'
-  number: number
-  title: string
-  state: 'open' | 'closed' | 'merged'
-  url: string
-  labels: string[]
-  updatedAt: string
-  author: string
-  assignedToMe: boolean
-  reviewRequested?: boolean
-}
-
 const STATIC_HARNESS_STUBS = {
   activeGitHubProjectHost: 'github.com',
   beginFileLoad: () => ({ canPublish: () => false, finish: NOOP }),
@@ -85,7 +59,6 @@ const STATIC_HARNESS_STUBS = {
   setExpandedPrFilePath: NOOP,
   setGithubCountedTotalPages: NOOP,
   setGithubProjectTable: NOOP,
-  setGithubRepoSources: NOOP,
   setGithubSourceErrors: NOOP,
   setGithubSourceFallbacks: NOOP,
   setItemAddAssigneesDraft: NOOP,
@@ -111,8 +84,15 @@ const STATIC_HARNESS_STUBS = {
   gitlabMissing: false
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
+vi.mock('react-native', () => ({}))
+vi.mock('../../platform/haptics/haptics', () => ({
+  triggerError: () => {},
+  triggerSuccess: () => {}
+}))
+vi.mock('../../query/host-query-persistence', async (importOriginal) => ({
+  ...(await importOriginal<typeof HostQueryPersistence>()),
+  restoreStoredHostQueries: async () => {}
+}))
 
 const tick = async () => {
   await act(async () => {
@@ -120,243 +100,28 @@ const tick = async () => {
   })
 }
 
-const makeGitHubRecord = (
-  number: number,
-  state: 'open' | 'closed' | 'merged',
-  overrides: Partial<GitHubTestRecord> = {}
-): GitHubTestRecord => {
-  const type = overrides.type ?? 'issue'
-  return {
-    id: `${type}:${number}`,
-    type,
-    number,
-    title: `Item #${number}`,
-    state,
-    url: `https://github.com/acme/app/${type === 'pr' ? 'pull' : 'issues'}/${number}`,
-    labels: [],
-    updatedAt: '2026-12-20T00:00:00Z',
-    author: 'alice',
-    assignedToMe: false,
-    ...overrides
-  }
-}
-
-function createStateAwareSyncHarness(options?: {
-  deferGitHubUpdate?: 'before-commit' | 'after-commit'
-  deferGitHubMerge?: 'after-commit'
-  deferGitLabUpdate?: 'after-commit'
-  includeGitLab?: boolean
-  extraRecords?: GitHubTestRecord[]
-}) {
-  const sent: { method: string; params: Record<string, unknown> | undefined }[] = []
-  let holdGitHubBatch = false
-  const pendingGitHubBatch: (() => void)[] = []
-  let holdGitHubList = false
-  const pendingGitHubList: (() => void)[] = []
-  const githubRecords: GitHubTestRecord[] = [
-    makeGitHubRecord(42, 'open', { title: 'Fix mobile sync', labels: ['bug'], assignedToMe: true }),
-    makeGitHubRecord(99, 'closed', {
-      title: 'Previously closed issue',
-      labels: ['bug'],
-      updatedAt: '2026-12-19T00:00:00Z',
-      assignedToMe: true
-    }),
-    makeGitHubRecord(7, 'open', {
-      type: 'pr',
-      title: 'Ship task sync',
-      updatedAt: '2026-12-20T01:00:00Z',
-      reviewRequested: true
-    }),
-    ...(options?.extraRecords ?? [])
-  ]
-  let gitlabIssueState: 'opened' | 'closed' = 'opened'
-  let pendingGitHubUpdate: (() => void) | null = null
-  let pendingGitHubMerge: (() => void) | null = null
-  let pendingGitLabUpdate: (() => void) | null = null
-
-  const queryGitHub = (query: string) =>
-    githubRecords.filter(
-      (r) =>
-        (!query.includes('is:issue') || r.type === 'issue') &&
-        (!query.includes('is:pr') || r.type === 'pr') &&
-        (!query.includes('is:open') || r.state === 'open') &&
-        (!query.includes('is:closed') || r.state === 'closed') &&
-        (!query.includes('is:merged') || r.state === 'merged') &&
-        (!query.includes('label:bug') || r.labels.includes('bug')) &&
-        (!query.includes('assignee:@me') || r.assignedToMe) &&
-        (!query.includes('review-requested:@me') || Boolean(r.reviewRequested)) &&
-        (!query.includes('author:@me') || r.type === 'pr')
-    )
-
-  const client: RpcClient = {
-    sendRequest: async (method, params): Promise<RpcResponse> => {
-      const record = isRecord(params) ? params : undefined
-      sent.push({ method, params: record })
-      const id = String(sent.length)
-      if (method === 'status.get') {
-        return {
-          id,
-          ok: true,
-          result: {
-            runtimeId: 'runtime-1',
-            hostDescriptor: { installationId: 'install-1' },
-            capabilities: [GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY]
-          }
-        }
-      }
-      if (method === 'github.listWorkItemsBatch') {
-        if (holdGitHubBatch) {
-          await new Promise<void>((resolve) => {
-            pendingGitHubBatch.push(resolve)
-          })
-        }
-        const queries = Array.isArray(record?.queries)
-          ? record.queries.filter((q): q is string => typeof q === 'string')
-          : []
-        return {
-          id,
-          ok: true,
-          result: { results: queries.map((query) => ({ items: queryGitHub(query) })) }
-        }
-      }
-      if (method === 'github.listWorkItems') {
-        if (holdGitHubList) {
-          await new Promise<void>((resolve) => {
-            pendingGitHubList.push(resolve)
-          })
-        }
-        const query = typeof record?.query === 'string' ? record.query : ''
-        return { id, ok: true, result: { items: queryGitHub(query) } }
-      }
-      if (method === 'github.countWorkItems') {
-        return { id, ok: true, result: 1 }
-      }
-      if (method === 'github.updateIssue') {
-        const applyUpdate = () => {
-          const number = typeof record?.number === 'number' ? record.number : -1
-          const updates = isRecord(record?.updates) ? record.updates : {}
-          const target = githubRecords.find(
-            (item) => item.type === 'issue' && item.number === number
-          )
-          if (target) {
-            if (updates.state === 'closed' || updates.state === 'open') {
-              target.state = updates.state
-            }
-            if (typeof updates.title === 'string') {
-              target.title = updates.title
-            }
-          }
-        }
-        if (options?.deferGitHubUpdate === 'after-commit') {
-          applyUpdate()
-          await new Promise<void>((resolve) => {
-            pendingGitHubUpdate = resolve
-          })
-        } else if (options?.deferGitHubUpdate === 'before-commit') {
-          await new Promise<void>((resolve) => {
-            pendingGitHubUpdate = resolve
-          })
-          applyUpdate()
-        } else {
-          applyUpdate()
-        }
-        return { id, ok: true, result: { ok: true } }
-      }
-      if (method === 'github.mergePR') {
-        const prNumber = typeof record?.prNumber === 'number' ? record.prNumber : -1
-        const target = githubRecords.find((item) => item.type === 'pr' && item.number === prNumber)
-        if (target) {
-          target.state = 'merged'
-        }
-        if (options?.deferGitHubMerge === 'after-commit') {
-          await new Promise<void>((resolve) => {
-            pendingGitHubMerge = resolve
-          })
-        }
-        return { id, ok: true, result: { ok: true } }
-      }
-      if (method === 'gitlab.listWorkItems') {
-        const matches = record?.state === gitlabIssueState
-        return {
-          id,
-          ok: true,
-          result: {
-            items: matches
-              ? [
-                  {
-                    id: 'gl-1',
-                    type: 'issue',
-                    number: 11,
-                    title: 'GitLab cross-tab issue',
-                    state: gitlabIssueState,
-                    url: 'https://gitlab.com/acme/app/-/issues/11',
-                    labels: [],
-                    updatedAt: '2026-12-20T00:00:00Z',
-                    author: 'alice'
-                  }
-                ]
-              : []
-          }
-        }
-      }
-      if (method === 'gitlab.todos') {
-        return {
-          id,
-          ok: true,
-          result:
-            gitlabIssueState === 'opened'
-              ? [
-                  {
-                    id: 77,
-                    actionName: 'assigned',
-                    targetType: 'Issue',
-                    targetIid: 11,
-                    targetTitle: 'GitLab cross-tab issue',
-                    targetUrl: 'https://gitlab.com/acme/app/-/issues/11',
-                    projectPath: 'acme/app',
-                    updatedAt: '2026-12-20T00:00:00Z'
-                  }
-                ]
-              : []
-        }
-      }
-      if (method === 'gitlab.updateIssue') {
-        const updates = isRecord(record?.updates) ? record.updates : {}
-        if (updates.state === 'closed' || updates.state === 'opened') {
-          gitlabIssueState = updates.state
-        }
-        if (options?.deferGitLabUpdate === 'after-commit') {
-          await new Promise<void>((resolve) => {
-            pendingGitLabUpdate = resolve
-          })
-        }
-        return { id, ok: true, result: { ok: true } }
-      }
-      return { id, ok: true, result: null }
-    },
-    subscribe: () => NOOP,
-    updateTerminalSubscriptionViewport: NOOP,
-    getState: () => 'connected',
-    getGeneration: () => 1,
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => 0,
-    onStateChange: () => NOOP,
-    notifyForeground: NOOP,
-    close: NOOP
-  }
+function createStateAwareSyncHarness(options?: StateAwareSyncHarnessOptions) {
+  const rpc = createStateAwareSyncRpc(options)
+  const { client, repos, sent } = rpc
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const repos = [GITHUB_REPO]
-  const selectedRepoIds = new Set([GITHUB_REPO.id])
+  const initialSelectedRepoIds = options?.initialSelectedRepoIds ?? [GITHUB_REPO.id]
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => repos
   let latest!: ReturnType<typeof useHarness>
   let setTabState!: (tab: TasksTab, state?: TaskState, customQuery?: string | null) => void
+  let setRepoSelectionState!: (repoIds: string[]) => void
 
   function useHarness() {
     const [tasksView, setTasksView] = useState<TasksTab>('for-you')
     const [taskState, setTaskState] = useState<TaskState>('open')
     const [customQuery, setCustomQuery] = useState<string | null>(null)
+    const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(
+      () => new Set(initialSelectedRepoIds)
+    )
+    const [githubRepoSources, setGithubRepoSources] = useState<Record<string, GitHubRepoSources>>(
+      {}
+    )
     const [items, setItems] = useState<TaskItem[]>([])
     const [githubPages, setGithubPages] = useState<Extract<TaskItem, { provider: 'github' }>[][]>(
       []
@@ -376,7 +141,17 @@ function createStateAwareSyncHarness(options?: {
       setTaskState(state)
       setCustomQuery(queryOverride)
     }
+    setRepoSelectionState = (repoIds) => {
+      setSelectedRepoIds(new Set(repoIds))
+    }
 
+    const effectiveRepoKey = [...reconcileRepoSelection(repos, [...selectedRepoIds])]
+      .sort()
+      .join('\n')
+    const effectiveRepoIds = useMemo(
+      () => new Set(effectiveRepoKey ? effectiveRepoKey.split('\n') : []),
+      [effectiveRepoKey]
+    )
     const githubKind = tasksView === 'prs' ? ('prs' as const) : ('issues' as const)
     const appliedQuery =
       customQuery ??
@@ -390,9 +165,10 @@ function createStateAwareSyncHarness(options?: {
       client,
       clientRef,
       defaultLinearTeamSelectionRef,
-      effectiveRepoIds: selectedRepoIds,
+      effectiveRepoIds,
       githubKind,
       githubPages,
+      githubRepoSources,
       items,
       jiraAccountBindingRef,
       jiraStatusRequestIdRef,
@@ -400,12 +176,14 @@ function createStateAwareSyncHarness(options?: {
       loading,
       refreshing,
       repoListEnsureLoaded,
+      repos,
       resetGitHubItemsState: () => setGithubPages([]),
       selectedLinearTeamIds,
       selectedRepoIds,
       serverRepoList: repos,
       setError,
       setGithubPages,
+      setGithubRepoSources,
       setItems,
       setLoading,
       setRefreshing,
@@ -517,39 +295,36 @@ function createStateAwareSyncHarness(options?: {
       const sections = forYouSections(latest.streamRows, '')
       return [...sections.review, ...sections.mine, ...sections.assigned].map((item) => item.title)
     },
-    cachedListItems: (kind: 'issues' | 'prs', query: string) =>
+    cachedListItems: (kind: 'issues' | 'prs', query: string, repoKey: string = GITHUB_REPO.id) =>
       queryClient.getQueryData<{ items: TaskItem[] }>(
-        taskListKey('host-1', { provider: 'github', kind, query, repos: GITHUB_REPO.id })
+        taskListKey('host-1', { provider: 'github', kind, query, repos: repoKey })
       )?.items,
-    setHoldGitHubBatch: (hold: boolean) => {
-      holdGitHubBatch = hold
+    switchRepos: async (repoIds: string[], tab?: TasksTab, state?: TaskState) => {
+      act(() => {
+        setRepoSelectionState(repoIds)
+        if (tab) {
+          setTabState(tab, state ?? 'open', null)
+        }
+      })
+      await flush()
+      if ((tab ?? latest.tasksView) !== 'for-you') {
+        await act(async () => {
+          await latest.loadTasks()
+        })
+      }
+      await flush()
     },
-    releaseGitHubBatch: () => releaseAll(pendingGitHubBatch, () => (holdGitHubBatch = false)),
-    setHoldGitHubList: (hold: boolean) => {
-      holdGitHubList = hold
-    },
-    releaseGitHubList: () => releaseAll(pendingGitHubList, () => (holdGitHubList = false)),
+    setHoldGitHubBatch: rpc.setHoldGitHubBatch,
+    releaseGitHubBatch: () =>
+      releaseAll(rpc.pendingGitHubBatch, () => rpc.setHoldGitHubBatch(false)),
+    setHoldGitHubList: rpc.setHoldGitHubList,
+    releaseGitHubList: () => releaseAll(rpc.pendingGitHubList, () => rpc.setHoldGitHubList(false)),
     setTabOnly: (tab: TasksTab, state: TaskState = 'open', queryOverride: string | null = null) => {
       act(() => setTabState(tab, state, queryOverride))
     },
-    resolveGitHubUpdate: () =>
-      resolveDeferred(() => {
-        const fn = pendingGitHubUpdate
-        pendingGitHubUpdate = null
-        return fn
-      }),
-    resolveGitHubMerge: () =>
-      resolveDeferred(() => {
-        const fn = pendingGitHubMerge
-        pendingGitHubMerge = null
-        return fn
-      }),
-    resolveGitLabUpdate: () =>
-      resolveDeferred(() => {
-        const fn = pendingGitLabUpdate
-        pendingGitLabUpdate = null
-        return fn
-      }),
+    resolveGitHubUpdate: () => resolveDeferred(rpc.takeGitHubUpdate),
+    resolveGitHubMerge: () => resolveDeferred(rpc.takeGitHubMerge),
+    resolveGitLabUpdate: () => resolveDeferred(rpc.takeGitLabUpdate),
     switchTab: async (
       tab: TasksTab,
       state: TaskState = 'open',
@@ -846,6 +621,255 @@ describe('state-aware late mutation sync (STA-32889)', () => {
       expect(hasGitLabNumber(harness.streamItems(), 11)).toBe(true)
       await harness.flush()
       expect(hasGitLabNumber(harness.streamItems(), 11)).toBe(true)
+    } finally {
+      harness.unmount()
+      harness.queryClient.clear()
+    }
+  })
+})
+
+describe('cross-project late mutation sync (STA-32937)', () => {
+  const REPO_A: RepoSummary = {
+    id: 'repo-a',
+    displayName: 'project-a',
+    path: '/work/project-a',
+    kind: 'git',
+    upstream: { owner: 'acme', repo: 'project-a' }
+  }
+  const REPO_B: RepoSummary = {
+    id: 'repo-b',
+    displayName: 'project-b',
+    path: '/work/project-b',
+    kind: 'git',
+    upstream: { owner: 'acme', repo: 'project-b' }
+  }
+
+  it('skips reloading another project and preserves loaded pages when a slow save finishes', async () => {
+    const harness = createStateAwareSyncHarness({
+      deferGitHubUpdate: 'after-commit',
+      repos: [REPO_A, REPO_B],
+      initialSelectedRepoIds: [REPO_A.id],
+      pageSize: 1,
+      recordsByRepoId: {
+        [REPO_A.id]: [
+          makeGitHubRecord(42, 'open', {
+            title: 'Project A issue',
+            url: 'https://github.com/acme/project-a/issues/42'
+          })
+        ],
+        [REPO_B.id]: [
+          makeGitHubRecord(101, 'open', {
+            title: 'Project B page 1',
+            url: 'https://github.com/acme/project-b/issues/101',
+            updatedAt: '2026-12-20T02:00:00Z'
+          }),
+          makeGitHubRecord(102, 'open', {
+            title: 'Project B page 2',
+            url: 'https://github.com/acme/project-b/issues/102',
+            updatedAt: '2026-12-20T01:00:00Z'
+          }),
+          makeGitHubRecord(201, 'closed', {
+            title: 'Project B closed issue',
+            url: 'https://github.com/acme/project-b/issues/201',
+            updatedAt: '2026-12-19T00:00:00Z'
+          })
+        ]
+      }
+    })
+    try {
+      harness.mount()
+      await harness.flush()
+
+      await harness.switchTab('issues', 'open')
+      const projectAIssue = requireGitHubItem(harness.model().items, 42)
+      act(() => harness.model().setActionItem(projectAIssue))
+      const closePromise = await harness.startMutation(() =>
+        harness.model().toggleGitHubStatus(projectAIssue)
+      )
+
+      // Switch to only project B and load page 2 before project A's close finishes.
+      await harness.switchRepos([REPO_B.id], 'issues', 'open')
+      expect(hasGitHubNumber(harness.model().items, 101)).toBe(true)
+      expect(hasGitHubNumber(harness.model().items, 102)).toBe(false)
+      const page2 = await harness
+        .model()
+        .fetchGitHubItemsPage(harness.model().client!, [REPO_B], 1, () => true)
+      act(() => {
+        harness.model().setGithubPages((pages) => [...pages, page2.items])
+        harness.model().setItems((current) => [...current, ...page2.items])
+      })
+      expect(harness.model().githubPages).toHaveLength(2)
+      expect(hasGitHubNumber(harness.model().items, 102)).toBe(true)
+
+      harness.sent.length = 0
+      await harness.resolveGitHubUpdate()
+      await harness.finishMutation(closePromise)
+      await harness.flush()
+
+      expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(false)
+      expect(harness.sent.some((call) => call.method === 'github.countWorkItems')).toBe(false)
+      expect(harness.model().githubPages).toHaveLength(2)
+      expect(hasGitHubNumber(harness.model().items, 101)).toBe(true)
+      expect(hasGitHubNumber(harness.model().items, 102)).toBe(true)
+      expect(
+        hasGitHubNumber(harness.cachedListItems('issues', 'is:issue is:open', REPO_A.id), 42)
+      ).toBe(false)
+
+      // Switching to project B Closed while reopening project A's issue also skips reloading project B.
+      await harness.switchRepos([REPO_A.id], 'issues', 'closed')
+      const closedA = requireGitHubItem(harness.model().items, 42)
+      act(() => harness.model().setActionItem(closedA))
+      const reopenPromise = await harness.startMutation(() =>
+        harness.model().toggleGitHubStatus(closedA)
+      )
+      await harness.switchRepos([REPO_B.id], 'issues', 'closed')
+      harness.sent.length = 0
+      await harness.resolveGitHubUpdate()
+      await harness.finishMutation(reopenPromise)
+      await harness.flush()
+      expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(false)
+      expect(hasGitHubNumber(harness.model().items, 201)).toBe(true)
+
+      // Metadata edits on project A while switched to project B also skip reloading project B.
+      await harness.switchRepos([REPO_A.id], 'issues', 'open')
+      const openA = requireGitHubItem(harness.model().items, 42)
+      act(() => harness.model().setActionItem(openA))
+      const metaPromise = await harness.startMutation(() =>
+        harness.model().updateGitHubIssueMetadata(openA, { title: 'Renamed in A' })
+      )
+      await harness.switchRepos([REPO_B.id], 'issues', 'open')
+      act(() => {
+        harness.model().setGithubPages((pages) => [...pages, page2.items])
+        harness.model().setItems((current) => [...current, ...page2.items])
+      })
+      harness.sent.length = 0
+      await harness.resolveGitHubUpdate()
+      await harness.finishMutation(metaPromise)
+      await harness.flush()
+      expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(false)
+      expect(harness.model().githubPages).toHaveLength(2)
+      expect(hasGitHubNumber(harness.model().items, 102)).toBe(true)
+    } finally {
+      harness.unmount()
+      harness.queryClient.clear()
+    }
+  })
+
+  it('still reloads a superset selection and matches case-insensitive / fork-upstream repos accurately', async () => {
+    const REPO_TWIN: RepoSummary = {
+      id: 'repo-twin',
+      displayName: 'core-twin',
+      path: '/work/core-twin',
+      kind: 'git',
+      upstream: { owner: 'Acme', repo: 'Core' }
+    }
+    const REPO_FORK: RepoSummary = {
+      id: 'repo-fork',
+      displayName: 'fork',
+      path: '/work/fork',
+      kind: 'git',
+      upstream: { owner: 'Acme', repo: 'Core' }
+    }
+    const REPO_UPSTREAM: RepoSummary = {
+      id: 'repo-upstream',
+      displayName: 'core',
+      path: '/work/core',
+      kind: 'git',
+      upstream: { owner: 'acme', repo: 'core' }
+    }
+    const harness = createStateAwareSyncHarness({
+      deferGitHubUpdate: 'before-commit',
+      repos: [REPO_A, REPO_B, REPO_TWIN, REPO_FORK, REPO_UPSTREAM],
+      initialSelectedRepoIds: [REPO_A.id],
+      recordsByRepoId: {
+        [REPO_A.id]: [
+          makeGitHubRecord(42, 'open', {
+            title: 'Project A issue',
+            url: 'https://github.com/acme/project-a/issues/42'
+          })
+        ],
+        [REPO_B.id]: [
+          makeGitHubRecord(101, 'open', {
+            title: 'Project B issue',
+            url: 'https://github.com/acme/project-b/issues/101'
+          })
+        ],
+        [REPO_TWIN.id]: [
+          makeGitHubRecord(55, 'open', {
+            title: 'Upstream issue via twin',
+            url: 'https://github.com/Acme/Core/issues/55'
+          })
+        ],
+        [REPO_FORK.id]: [
+          makeGitHubRecord(66, 'open', {
+            title: 'Fork origin issue',
+            url: 'https://github.com/alice/core/issues/66'
+          })
+        ],
+        [REPO_UPSTREAM.id]: [
+          makeGitHubRecord(55, 'open', {
+            title: 'Upstream issue via upstream',
+            url: 'https://github.com/acme/core/issues/55'
+          })
+        ]
+      },
+      sourcesByRepoId: {
+        [REPO_FORK.id]: {
+          issues: { owner: 'alice', repo: 'core' },
+          prs: { owner: 'acme', repo: 'core' },
+          upstreamCandidate: { owner: 'acme', repo: 'core' }
+        },
+        [REPO_UPSTREAM.id]: {
+          issues: { owner: 'acme', repo: 'core' },
+          prs: { owner: 'acme', repo: 'core' },
+          upstreamCandidate: null
+        }
+      }
+    })
+    try {
+      harness.mount()
+      await harness.flush()
+
+      // 1. Superset [REPO_A, REPO_B] Closed still reloads when REPO_A's close finishes after switch.
+      await harness.switchTab('issues', 'open')
+      const issueA = requireGitHubItem(harness.model().items, 42)
+      act(() => harness.model().setActionItem(issueA))
+      const closeAPromise = await harness.startMutation(() =>
+        harness.model().toggleGitHubStatus(issueA)
+      )
+      await harness.switchRepos([REPO_A.id, REPO_B.id], 'issues', 'closed')
+      expect(hasGitHubNumber(harness.model().items, 42)).toBe(false)
+      await harness.resolveGitHubUpdate()
+      await harness.finishMutation(closeAPromise)
+      await harness.flush()
+      expect(hasGitHubNumber(harness.model().items, 42)).toBe(true)
+
+      // 2. Closing an Acme/Core issue from REPO_TWIN reloads REPO_UPSTREAM Closed (case-insensitive match).
+      await harness.switchRepos([REPO_TWIN.id], 'issues', 'open')
+      const twinIssue = requireGitHubItem(harness.model().items, 55)
+      act(() => harness.model().setActionItem(twinIssue))
+      const closeTwinPromise = await harness.startMutation(() =>
+        harness.model().toggleGitHubStatus(twinIssue)
+      )
+      await harness.switchRepos([REPO_UPSTREAM.id], 'issues', 'closed')
+      expect(hasGitHubNumber(harness.model().items, 55)).toBe(false)
+      await harness.resolveGitHubUpdate()
+      await harness.finishMutation(closeTwinPromise)
+      await harness.flush()
+      expect(hasGitHubNumber(harness.model().items, 55)).toBe(true)
+
+      // 3. Reopening acme/core#55 from REPO_UPSTREAM skips REPO_FORK Issues when REPO_FORK reads origin (alice/core).
+      const closedUpstream = requireGitHubItem(harness.model().items, 55)
+      act(() => harness.model().setActionItem(closedUpstream))
+      const reopenUpstreamPromise = await harness.startMutation(() =>
+        harness.model().toggleGitHubStatus(closedUpstream)
+      )
+      await harness.switchRepos([REPO_FORK.id], 'issues', 'open')
+      harness.sent.length = 0
+      await harness.resolveGitHubUpdate()
+      await harness.finishMutation(reopenUpstreamPromise)
+      await harness.flush()
+      expect(harness.sent.some((call) => call.method === 'github.listWorkItems')).toBe(false)
     } finally {
       harness.unmount()
       harness.queryClient.clear()
