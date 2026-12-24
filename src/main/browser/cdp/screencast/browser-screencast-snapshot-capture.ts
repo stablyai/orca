@@ -14,11 +14,8 @@ import type {
   BrowserScreencastOptions,
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
-import {
-  positiveInteger,
-  scaleSnapshotToFit,
-  screencastScreenshotClip
-} from './browser-screencast-viewport-fit'
+import { captureScreencastCdpScreenshot } from './browser-screencast-cdp-screenshot'
+import { positiveInteger, scaleSnapshotToFit } from './browser-screencast-viewport-fit'
 import {
   captureScreencastNativePageImage,
   hasActiveScreencastOffscreenCapture
@@ -258,28 +255,20 @@ export function createBrowserScreencastSnapshotCapture(
         if (cleanOptions?.deadlineAt !== undefined && Date.now() >= cleanOptions.deadlineAt) {
           return false
         }
-        const clip = screencastScreenshotClip(viewportWidth, viewportHeight, options)
-        const screenshotParams = {
-          format: options.format,
-          ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
-          ...(clip ? { clip } : {}),
-          captureBeyondViewport: false
-        }
         // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
-        const result = await runDebuggerCommandWithTimeout('Page.captureScreenshot', () =>
-          holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
-            captureOffscreenPage(webContents, () =>
-              dbg.sendCommand('Page.captureScreenshot', screenshotParams)
-            )
+        const data = await captureScreencastCdpScreenshot(options, (method, params) =>
+          runDebuggerCommandWithTimeout(method, () =>
+            method === 'Page.captureScreenshot'
+              ? holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
+                  captureOffscreenPage(webContents, () => dbg.sendCommand(method, params))
+                )
+              : dbg.sendCommand(method, params)
           )
         )
         const bailedAfterCdp = bailIfStale()
         if (bailedAfterCdp !== null) {
           return bailedAfterCdp
         }
-        const payload =
-          result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
-        const data = typeof payload.data === 'string' ? payload.data : null
         if (!data) {
           return false
         }
