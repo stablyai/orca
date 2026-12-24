@@ -10,7 +10,13 @@ import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemet
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
+import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { claudeHookService } from '../../claude/hook-service'
+import { CLAUDE_HOOK_SETTINGS, getManagedScriptPath } from '../../claude/hooks/hook-settings'
+import {
+  checkWindowsClaudeHookExecutable,
+  type WindowsClaudeHookHelperState
+} from '../../claude/hooks/windows-hook-files'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -31,6 +37,7 @@ import { zcodeHookService } from '../../zcode/hook-service'
 export type ManagedAgentHookInstallOptions = {
   userInitiated?: boolean
   cliVersion?: string
+  windowsNativeHook?: WindowsClaudeHookHelperState
   /** Re-checked by installers that await before writing, so a mid-install disable wins. */
   shouldContinue?: () => boolean
   /** The agents' launch settings, for an agent whose Arguments pick where it runs. */
@@ -66,7 +73,14 @@ export type ManagedAgentHookStatusReader = readonly [
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
-  ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
+  [
+    'claude',
+    (options) =>
+      claudeHookService.install({
+        claudeVersion: options?.cliVersion,
+        windowsNativeHook: options?.windowsNativeHook
+      })
+  ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
@@ -180,6 +194,28 @@ export function selectedInstallers(options: {
   }
   const allowed = new Set(options.agents)
   return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
+}
+
+export function probeClaudeHookOptions(
+  agent: HookInstallAgent,
+  executablePath: string | undefined,
+  helperProbeWaitMs?: number
+): Promise<Pick<ManagedAgentHookInstallOptions, 'cliVersion' | 'windowsNativeHook'>> | undefined {
+  if (agent !== 'claude') {
+    return undefined
+  }
+  return Promise.all([
+    executablePath ? probeClaudeCliVersion(executablePath) : null,
+    process.platform === 'win32'
+      ? checkWindowsClaudeHookExecutable(
+          getManagedScriptPath(CLAUDE_HOOK_SETTINGS),
+          helperProbeWaitMs
+        )
+      : undefined
+  ]).then(([cliVersion, windowsNativeHook]) => ({
+    ...(cliVersion ? { cliVersion } : {}),
+    ...(windowsNativeHook ? { windowsNativeHook } : {})
+  }))
 }
 
 export async function runInstaller(

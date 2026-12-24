@@ -61,7 +61,8 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_attempt',
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
-  'automatic_account_switching_setting_changed'
+  'automatic_account_switching_setting_changed',
+  'windows_claude_hook_helper_checked'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */

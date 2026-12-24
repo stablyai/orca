@@ -2,6 +2,7 @@ import type { BrowserExtensionsBannerAssignment } from '../browser/extensions/br
 import type { AgentDashboardSurface } from './schemas/telemetry-agent-dashboard-event-schemas'
 import type { MilestoneInstallCohort } from './schemas/telemetry-protected-milestone-schemas'
 import type { AgentKind } from './schemas/telemetry-property-schemas'
+import type { WindowsClaudeHookHelperCheckResult } from './schemas/telemetry-daemon-runtime-event-schemas'
 
 export const TELEMETRY_INSTALL_ID_MAX_LENGTH = 64
 
@@ -70,4 +71,6 @@ export type TelemetrySettings = {
     firstAgentInteractionDay?: number
     meaningfulActivityDay?: number
   }
+  /** Last Windows Claude hook helper check result sent; suppresses repeat ok sends across starts. */
+  windowsClaudeHookHelperResult?: WindowsClaudeHookHelperCheckResult
 }

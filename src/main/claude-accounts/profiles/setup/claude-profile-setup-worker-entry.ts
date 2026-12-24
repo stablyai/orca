@@ -22,7 +22,11 @@ void provisionClaudeAccountProfile({
   userConfigDir: job.userConfigDir,
   installHooks: job.hooks
     ? ({ configDir }) =>
-        new ClaudeHookService().install({ configDir, claudeVersion: job.claudeVersion })
+        new ClaudeHookService().install({
+          configDir,
+          claudeVersion: job.claudeVersion,
+          windowsNativeHook: job.windowsNativeHook
+        })
     : null
 })
   .then(

@@ -56,8 +56,10 @@ export {
   agentHookInstallFailedSchema,
   agentHookUnattributedSchema,
   agentHookTransportBlockedSchema,
+  windowsClaudeHookHelperCheckedSchema,
   type RuntimeRpcStartErrorClass,
-  type HookInstallAgent
+  type HookInstallAgent,
+  type WindowsClaudeHookHelperCheckResult
 } from './telemetry-daemon-runtime-event-schemas'
 
 // Where the daemon came from; `code_identity` is #21826's unlinked-executable theory under measurement.

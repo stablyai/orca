@@ -34,6 +34,7 @@ async function installIfCliAppeared(
     await installManagedAgentHooks(getSettings(), {
       agents: [agent],
       shouldHydrateShellPath,
+      helperProbeWaitMs: 250,
       onInstallError: recordManagedHookInstallFailure,
       shouldContinue: (candidate) => isAgentStatusHooksEnabledForAgent(getSettings(), candidate)
     })

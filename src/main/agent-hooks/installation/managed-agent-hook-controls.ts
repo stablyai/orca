@@ -18,17 +18,8 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
-import {
-  MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
-  selectedInstallers,
-  runInstaller,
-  MANAGED_AGENT_HOOK_REMOVERS,
-  MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
-  MANAGED_AGENT_HOOK_STATUS_READERS,
-  type ManagedAgentHookScriptRefreshOptions
-} from './managed-agent-hook-registry'
+import * as hookRegistry from './managed-agent-hook-registry'
 import {
   pluginAgents,
   installPluginAgents,
@@ -49,6 +40,7 @@ type InstallOptions = {
   /** Set only for an explicit user action, never for startup reconciliation. */
   userInitiated?: boolean
   shouldHydrateShellPath?: boolean
+  helperProbeWaitMs?: number
   onInstallError?: (agent: AgentHookTarget, error: unknown) => void
   birthProof?: boolean
   shouldContinue?: (agent: AgentHookWriteTarget) => boolean
@@ -84,7 +76,7 @@ export function serializeManagedAgentHookWork<T>(
 }
 
 type RefreshOptions = Pick<InstallOptions, 'agents' | 'shouldContinue'> &
-  ManagedAgentHookScriptRefreshOptions
+  hookRegistry.ManagedAgentHookScriptRefreshOptions
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
 export function refreshManagedAgentHookScripts(
@@ -111,7 +103,7 @@ async function refreshScripts(
   settings: ManagedHookSettings
 ): Promise<void> {
   const allowed = options.agents ? new Set(options.agents) : null
-  for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
+  for (const [agent, refresh] of hookRegistry.MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
     if (
       (allowed !== null && !allowed.has(agent)) ||
       !eligibleForInstall(settings, options, agent)
@@ -140,7 +132,9 @@ async function installHooks(
   await refreshScripts(options, settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const admitted = readAgentHookAdmissionPhase(settings) !== null
-  const requested = selectedInstallers({ agents: options.agents?.filter(isManagedAgentHookTarget) })
+  const requested = hookRegistry.selectedInstallers({
+    agents: options.agents?.filter(isManagedAgentHookTarget)
+  })
   const installers = admitted
     ? requested.filter(
         ([agent]) => disabled.has(agent) || eligibleForInstall(settings, options, agent)
@@ -205,17 +199,19 @@ async function installHooks(
       )
       continue
     }
-    const cliVersion =
-      agent === 'claude' && presence?.executablePath
-        ? await probeClaudeCliVersion(presence.executablePath)
-        : null
+    const claude = hookRegistry.probeClaudeHookOptions(
+      agent,
+      presence?.executablePath,
+      options.helperProbeWaitMs
+    )
+    const claudeOptions = claude ? await claude : undefined
     if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }
     results.push(
-      await runInstaller(entry, options.onInstallError, {
+      await hookRegistry.runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
-        ...(cliVersion ? { cliVersion } : {}),
+        ...claudeOptions,
         ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
         ...(settings ? { launchSettings: settings } : {})
       })
@@ -237,7 +233,7 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
-  for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
+  for (const [agent, remove] of hookRegistry.MANAGED_AGENT_HOOK_REMOVERS) {
     if (allowed !== null && !allowed.has(agent)) {
       continue
     }
@@ -255,7 +251,7 @@ export async function removeManagedAgentHooksAsync(
 ): Promise<AgentHookInstallStatus[]> {
   const allowed = options.agents ? new Set(options.agents) : null
   return await Promise.all(
-    MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
+    hookRegistry.MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
       ([agent]) => allowed === null || allowed.has(agent)
     ).map(async ([agent, remove]) => {
       try {
@@ -271,8 +267,8 @@ export async function getManagedAgentHookStatuses(
   agents?: readonly string[]
 ): Promise<AgentHookInstallStatus[]> {
   const readers = agents
-    ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
-    : MANAGED_AGENT_HOOK_STATUS_READERS
+    ? hookRegistry.MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
+    : hookRegistry.MANAGED_AGENT_HOOK_STATUS_READERS
   return await Promise.all(
     readers.map(async ([agent, getStatus]) => {
       try {

@@ -56,12 +56,7 @@ import {
   runtimeRpcStartFailedSchema,
   settingsChangedSchema
 } from './schemas/telemetry-daemon-event-schemas'
-import {
-  codexServerLaunchedSchema,
-  codexServerStartedSchema,
-  codexSharedServerProblemSchema,
-  rustNativeDaemonLaunchSchema
-} from './schemas/telemetry-daemon-runtime-event-schemas'
+import * as daemonRuntimeSchemas from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
   bunAotRuntimeLifecycleSchema
@@ -197,9 +192,10 @@ export const eventSchemas = {
   agent_hook_install_failed: agentHookInstallFailedSchema,
   agent_hook_unattributed: agentHookUnattributedSchema,
   agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  windows_claude_hook_helper_checked: daemonRuntimeSchemas.windowsClaudeHookHelperCheckedSchema,
 
   daemon_start_failed: daemonStartFailedSchema,
-  rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  rust_native_daemon_launch: daemonRuntimeSchemas.rustNativeDaemonLaunchSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
@@ -216,9 +212,9 @@ export const eventSchemas = {
   profile_state_authority_selected: profileStateAuthoritySelectedSchema,
 
   codex_trust_grant: codexTrustGrantSchema,
-  codex_server_launched: codexServerLaunchedSchema,
-  codex_server_started: codexServerStartedSchema,
-  codex_shared_server_problem: codexSharedServerProblemSchema,
+  codex_server_launched: daemonRuntimeSchemas.codexServerLaunchedSchema,
+  codex_server_started: daemonRuntimeSchemas.codexServerStartedSchema,
+  codex_shared_server_problem: daemonRuntimeSchemas.codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,

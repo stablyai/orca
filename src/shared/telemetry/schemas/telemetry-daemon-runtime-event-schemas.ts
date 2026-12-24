@@ -268,6 +268,25 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
 
+export const WINDOWS_CLAUDE_HOOK_HELPER_CHECK_RESULTS = [
+  'ok',
+  'unavailable',
+  'missing',
+  'denied',
+  'invalid_image',
+  'spawn_error',
+  'timeout',
+  'signal',
+  'nonzero_exit',
+  'bad_reply'
+] as const
+export type WindowsClaudeHookHelperCheckResult =
+  (typeof WINDOWS_CLAUDE_HOOK_HELPER_CHECK_RESULTS)[number]
+
+export const windowsClaudeHookHelperCheckedSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(WINDOWS_CLAUDE_HOOK_HELPER_CHECK_RESULTS) }).strict()
+)
+
 // Tracks Rust native daemon launches and Node fallback reasons so Node fallbacks can be retired safely.
 export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
   z
