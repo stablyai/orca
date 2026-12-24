@@ -31,7 +31,9 @@ import {
   batchDispatchReports,
   readPrints
 } from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
+import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -72,21 +74,23 @@ const IN_PLACE: {
     queryBotOrchestrationRows(connection, args.worktreeIds),
   dispatchesCreatedByAny: (connection, args) =>
     listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
-  dispatchWorkerListing: (connection, args) =>
-    readDispatchWorkerListing(connection, args.dispatchIds, args.now),
+  dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
       structuredHandlesToFetch: args.structuredHandles,
       compactTasks: true
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  serverOwnedWorkerRows: (connection, args) =>
+    readServerOwnedWorkerRows(connection, args.dispatchIds),
   workerAttentionInputs: (connection, args) =>
     readWorkerAttentionInputs(connection, args.dispatchIds),
   linkedWorkerPrints: (connection, args) => readPrints(connection, args.kept),
   linkedWorkerReportsAndReasons: (connection, args) => ({
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
-  })
+  }),
+  inboxReply: readInboxReply
 }
 
 /** The file a connection reads; empty for an in-memory database. */
