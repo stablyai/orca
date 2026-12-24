@@ -180,11 +180,11 @@ Click any element in Orca's browser to copy its HTML, styles, and selector, then
 <tr>
 <td width="50%" valign="middle">
 
-### GitHub &amp; Linear, Native
+### GitHub, Linear &amp; Jira, Native
 
-See your GitHub and Linear tasks in one place, and start a workspace for each when you're ready to build.
+See your GitHub, Linear and Jira tasks in one place, and start a workspace for each when you're ready to build.
 
-[Docs →](https://orca.dev/docs/review/linear)
+[Linear docs →](https://orca.dev/docs/review/linear) · [Jira docs →](https://orca.dev/docs/review/jira)
 
 </td>
 <td width="50%">

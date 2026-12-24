@@ -169,7 +169,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree.'
+        'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree. Run `orca worktree ps --environment <host> --json` and pass --worktree id:<worktreeId>.'
       )
     }
     // An empty --command/--shell from an unset variable must fail: the host would run nothing or its default shell.

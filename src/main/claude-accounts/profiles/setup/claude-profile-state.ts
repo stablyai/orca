@@ -3,6 +3,7 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
+import { withoutCopiedServers } from './claude-profile-copied-servers'
 
 // Unknown state belongs to the profile; only deliberate user configuration is shared.
 const SHARED_CONFIG_KEYS = [
@@ -128,7 +129,11 @@ export function selectUnattendedClaudeState(
   }
 }
 
-function mergeProjects(current: unknown, source: Record<string, unknown>): unknown {
+function mergeProjects(
+  current: unknown,
+  source: Record<string, unknown>,
+  copiedServers: Record<string, unknown>
+): unknown {
   if (current !== undefined && !isPlainRecord(current)) {
     return current
   }
@@ -140,7 +145,12 @@ function mergeProjects(current: unknown, source: Record<string, unknown>): unkno
         ...own,
         ...entry,
         ...(isPlainRecord(entry.mcpServers)
-          ? { mcpServers: mergeSharedServers(own?.mcpServers, entry.mcpServers) }
+          ? {
+              mcpServers: {
+                ...withoutCopiedServers(own?.mcpServers, copiedServers[path]),
+                ...mergeSharedServers(own?.mcpServers, entry.mcpServers)
+              }
+            }
           : {}),
         ...(own?.hasTrustDialogAccepted === true ? { hasTrustDialogAccepted: true } : {})
       }
@@ -170,7 +180,8 @@ function mergeRejectedApiKeys(current: unknown, source: Record<string, unknown>)
 
 export function mergeClaudeProfileState(
   current: Record<string, unknown>,
-  shared: Record<string, unknown>
+  shared: Record<string, unknown>,
+  copiedServers: Record<string, unknown>
 ): Record<string, unknown> {
   const config = { ...current }
   for (const [key, value] of Object.entries(shared)) {
@@ -186,7 +197,7 @@ export function mergeClaudeProfileState(
     } else if (key === 'customApiKeyResponses' && isPlainRecord(value)) {
       config[key] = mergeRejectedApiKeys(current[key], value)
     } else if (key === 'projects' && isPlainRecord(value)) {
-      config[key] = mergeProjects(current[key], value)
+      config[key] = mergeProjects(current[key], value, copiedServers)
     } else if (key === 'env' && isPlainRecord(value)) {
       config.env = { ...value, ...privateClaudeEnv(current.env) }
     } else if (key === 'mcpServers' && isPlainRecord(current[key]) && isPlainRecord(value)) {

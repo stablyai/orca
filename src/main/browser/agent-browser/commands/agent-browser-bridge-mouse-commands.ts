@@ -1,4 +1,4 @@
-import { AgentBrowserDevice, applyAgentViewport } from './agent-browser-viewport'
+import { parseAgentDevice, applyAgentViewport } from './agent-browser-viewport'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
 import {
@@ -14,7 +14,7 @@ import {
 } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { isCrossSiteFrameUnderPointer } from '../../cdp/input/cross-site-frame-pointer-route'
-import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
+import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointer-commands'
@@ -265,24 +265,24 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
 
   async setDevice(name: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      const result = await this.execAgentBrowser(sessionName, ['set', 'device', name])
+      const run = () => this.execAgentBrowser(sessionName, ['set', 'device', name])
+      const session = this.sessions.get(sessionName)
+      if (!session) {
+        throw this.createPageUnavailableError(sessionName)
+      }
+      await this.connectDeviceSession(sessionName, session)
+      const { result, metrics, identity } = await session.proxy.withDevicePreset(run)
       const wc = this.requireTargetWebContents(target)
-      // agent-browser sets only metrics and user agent; without touch the page still reports pointer: fine.
-      const mobile =
-        typeof result === 'object' &&
-        result !== null &&
-        'mobile' in result &&
-        result.mobile === true
-      await sendGuestCdpCommand(
-        wc,
-        'Emulation.setTouchEmulationEnabled',
-        touchEmulationParams(mobile)
-      )
-      const device = AgentBrowserDevice.safeParse(result)
-      if (device.success) {
+      const size = metrics ?? result
+      const mobile = !!size && typeof size === 'object' && 'mobile' in size && size.mobile === true
+      if (!metrics) {
+        await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))
+      }
+      const device = parseAgentDevice(size, !!metrics)
+      if (device) {
         // Held across loads like `viewport`, but the page keeps the device's own user agent.
-        const override = { ...device.data, mobile }
-        const options = { hold: true, keepUserAgent: true }
+        const override = { ...device, mobile }
+        const options = { hold: true, device: { live: !metrics, identity } }
         await applyAgentViewport(this.browserManager, wc, target, override, options)
       }
       return result
