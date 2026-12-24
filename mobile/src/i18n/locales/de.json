@@ -1214,8 +1214,6 @@
         "template": "Vorlage",
         "dismiss": "Verwerfen",
         "notSent": "Das konnte nicht an den Bot gesendet werden. Erneut versuchen.",
-        "notNow": "Nicht jetzt",
-        "heading": "Neuer Bot",
         "runsOn": "Läuft mit {{agent}}",
         "runsOnLike": "Läuft mit {{agent}}, wie {{bot}}",
         "asksFor": "Fordert {{agent}} an",
@@ -1245,7 +1243,6 @@
         "noCalls": "Noch keine Aufrufe",
         "lastCall": "Letzter Aufruf {{ago}}",
         "copied": "Kopiert",
-        "copyUrl": "URL kopieren",
         "copyFailed": "Erneut kopieren"
       },
       "memory": {
@@ -1256,9 +1253,6 @@
         "openMemory": "Gedächtnis öffnen"
       },
       "google": {
-        "receipt": {
-          "change": "Ändern"
-        },
         "path": {
           "title": "Wie sollen wir es einrichten?",
           "doIt": "Für mich erledigen",
@@ -1351,26 +1345,9 @@
         "adminRequest": "Bitte markiere diese Google-App in der Admin-Konsole als „Vertrauenswürdig“ (Sicherheit › API-Steuerung › Zugriff von Drittanbieter-Apps verwalten): {{clientId}}"
       },
       "importDone": {
-        "heading": "Import abgeschlossen",
         "title": "{{name}} wurde aus {{app}} übernommen",
-        "open": "Öffnen",
-        "stayed": "In {{app}} verblieben: {{things}}. In {{app}} wurde nichts geändert.",
         "unchanged": "In {{app}} wurde nichts geändert.",
-        "paused": "Automatisierungen sind pausiert, damit nichts doppelt läuft. Aktiviere sie wieder, sobald der alte Bot in {{app}} ausgeschaltet ist.",
         "soulOnComputer": "Öffne Seele und Gedächtnis in Orca auf deinem Computer."
-      },
-      "importPlan": {
-        "comes": "Wird übernommen",
-        "changed": "Wird mit Änderungen übernommen",
-        "already": "Bereits vorhanden",
-        "stays": "Bleibt in {{app}}",
-        "fromAgain": "Erneut aus {{app}}",
-        "from": "Aus {{app}}",
-        "selected": "{{chosen}} von {{total}} ausgewählt · Schlüssel und Anmeldedaten werden nie kopiert",
-        "importOne": "1 Element importieren",
-        "importMany": "{{count}} Elemente importieren",
-        "askedOne": "Import von 1 Element angefordert",
-        "askedMany": "Import von {{count}} Elementen angefordert"
       },
       "composio": {
         "setUpTitle": "{{app}} braucht eine einmalige Einrichtung in Composio",
@@ -1401,19 +1378,11 @@
         "browse": "Weitere Apps durchsuchen"
       },
       "webhookSetup": {
-        "heading": "Webhook einrichten",
-        "on": "Ein",
-        "hint": "Diese URL in deinem Dienst als Ziel eintragen",
-        "gettingUrl": "URL wird abgerufen…",
-        "keyAndSecret": "Schlüssel und Signatur-Secret",
         "headerKey": "Header-Schlüssel",
         "copy": "Kopieren",
         "signingSecret": "Signatur-Secret",
-        "noSecret": "Keines",
         "sampleCall": "Beispielaufruf",
-        "sampleNote": "Startet einen echten Lauf",
-        "send": "Senden",
-        "copiedReceipt": "✓ URL kopiert"
+        "send": "Senden"
       }
     },
     "eventRow": {
@@ -7493,16 +7462,7 @@
       "footer": "Nur Lesezugriff. Jedes Umsehen nutzt den Tarif deines Agenten."
     },
     "connectorOffer": {
-      "connected": "Verbunden",
       "paused": "Pausiert, bis {{host}} bei Orca angemeldet ist.",
-      "onComputer": "Stelle die Verbindung in Orca auf deinem Computer über die Karte in diesem Chat her.",
-      "addGitHubAccess": "Füge in Orca auf deinem Computer über die Karte in diesem Chat Repositorys oder Organisationen hinzu.",
-      "addWorkspace": "Füge in Orca auf deinem Computer über die Karte in diesem Chat einen weiteren Workspace hinzu.",
-      "slack": "Chatte mit dem Bot aus Slack-Kanälen und Direktnachrichten.",
-      "google": "Lass den Bot in deinem Gmail, Kalender und Drive arbeiten und starte Automatisierungen bei neuen E-Mails.",
-      "linear": "Gib dem Bot Issues, indem du ihn @erwähnst oder zuweist, und starte Automatisierungen bei Linear-Ereignissen.",
-      "github": "Gib dem Bot Arbeit, indem du ihn @erwähnst, und starte Automatisierungen bei GitHub-Ereignissen.",
-      "heading": "Dienst verbinden",
       "connect": "{{service}} verbinden"
     },
     "groups": {

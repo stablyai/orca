@@ -1,8 +1,8 @@
-// The ::orca-webhook card: the hook's URL, masked, with Copy fetching the key-bearing one from the bot's host. Only in the hook's own
+// The ::orca-webhook card: a webhook to point a service at. Copy fetches the key-bearing link from the bot's host. Only in the hook's own
 // bot's chats; anywhere else, the line that says where the URL is. Rotating stays in Settings.
 import { useContext, useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
-import { Copy, Webhook } from 'lucide-react-native'
+import { View } from 'react-native'
+import { Webhook } from 'lucide-react-native'
 import {
   webhookCardShows,
   webhookStatusFact,
@@ -17,20 +17,23 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { useNow } from '../../../../hooks/use-now'
 import { commentRelativeTime } from '../../../../source-control/review/pull-request/comments/pr-comment-relative-time'
-import { typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
+import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
+import {
+  MobileNativeChatCard,
+  mobileNativeChatSavedForLater,
+  type MobileNativeChatCardProps
+} from '../kit/MobileNativeChatCard'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 import { mobileWebhookCardSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { webhookCardRead } from './mobile-bot-card-operations'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
-import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-
-const URL_KEY_MASK = '••••••••'
 
 type HookRead =
   | { status: 'loading' }
@@ -72,19 +75,14 @@ export function MobileBotWebhookCard({
   directive: NativeChatBotCardValues['webhook']
   fontScale?: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const toolStyles = useThemedStyles(toolStylesSheet)
   const t = useMobileTranslation()
   const say = mobileWebhookCardSay(t)
   const host = useMobileBotCardHost()
   const client = host?.client ?? null
   const chatBotId = useContext(MobileNativeChatBotIdentityContext)?.botId ?? null
   const clipboard = useClipboardWriter()
-  // "Last call 4m ago" moves on while the card is open.
-  const now = useNow(60_000)
   const [read, setRead] = useState<HookRead>({ status: 'loading' })
-  const [copy, setCopy] = useState<'idle' | 'busy' | 'copied' | 'failed'>('idle')
+  const [copy, setCopy] = useState<MobileWebhookCopy>('idle')
   useEffect(() => {
     if (!client) {
       return
@@ -113,23 +111,45 @@ export function MobileBotWebhookCard({
   const hook = read.status === 'ready' ? read.hook : null
   const hookBot = useHostBotById(hook?.botId ?? '')
   const shows = webhookCardShows(read.status, chatBotId, hook?.botId ?? null)
-  const text = [styles.line, scaledType(typography.bodySize, fontScale)]
-  if (shows === 'failed' || shows === 'elsewhere' || !hook) {
-    if (shows === 'loading') {
-      return (
-        <MobileBotCardFrame
-          avatar={<Webhook size={14} color={colors.textMuted} />}
-          title={say('title')}
-          fontScale={fontScale}
-        />
-      )
-    }
+  if (shows === 'loading') {
     return (
-      <Text style={text}>
-        {webhookCardFallbackText(
+      <MobileNativeChatStatusCard
+        icon={Webhook}
+        tone="neutral"
+        title={say('title')}
+        fontScale={fontScale}
+      />
+    )
+  }
+  if (shows === 'failed' || shows === 'elsewhere' || !hook) {
+    // Only where the URL is, never the URL: the host's whole line is read out with it.
+    return (
+      <View
+        accessible
+        accessibilityLabel={webhookCardFallbackText(
           hook && hookBot ? { automationName: hook.automationName, botName: hookBot.name } : null
         )}
-      </Text>
+      >
+        <MobileNativeChatStatusCard
+          icon={Webhook}
+          tone="neutral"
+          title={
+            hook
+              ? t('chat.botCards.webhook.named', 'Webhook “{{name}}”', {
+                  name: hook.automationName
+                })
+              : say('title')
+          }
+          meta={
+            hook && hookBot
+              ? t('chat.botCards.webhook.urlInSettings', 'In {{bot}}’s settings, under Webhooks', {
+                  bot: hookBot.name
+                })
+              : t('chat.botCards.webhook.urlOnComputer', 'Copy its URL from Orca on a computer')
+          }
+          fontScale={fontScale}
+        />
+      </View>
     )
   }
   // The shown URL is masked; Copy carries the key, as on the computer.
@@ -144,41 +164,104 @@ export function MobileBotWebhookCard({
     )
   }
   return (
-    <MobileBotCardFrame
-      avatar={<Webhook size={14} color={colors.textMuted} />}
-      heading={say('starts', { automation: hook.automationName })}
-      title={say('title')}
-      meta={
-        <MobileBotCardMeta fontScale={fontScale}>
-          {mobileWebhookStatus(webhookStatusFact(hook), now, t)}
-        </MobileBotCardMeta>
-      }
+    <MobileWebhookReadyCard
+      name={hook.automationName}
+      fact={webhookStatusFact(hook)}
+      copy={copy}
+      onCopy={copyUrl}
       fontScale={fontScale}
       testID={`bot-webhook-card:${directive.hookId}`}
-    >
-      <View style={toolStyles.codeBox}>
-        <Text selectable style={[toolStyles.codeText, scaledType(typography.metaSize, fontScale)]}>
-          {`${hook.url}/${URL_KEY_MASK}`}
-        </Text>
-      </View>
-      <MobileBotCardActions>
-        <MobileNativeChatNoticePill
-          label={
-            copy === 'copied'
-              ? t('chat.botCards.webhook.copied', 'Copied')
-              : copy === 'failed'
-                ? t('chat.botCards.webhook.copyFailed', 'Retry copy')
-                : t('chat.botCards.webhook.copyUrl', 'Copy URL')
-          }
-          Icon={Copy}
-          disabled={copy === 'busy'}
-          onPress={copyUrl}
-        />
-      </MobileBotCardActions>
-    </MobileBotCardFrame>
+    />
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  line: { color: colors.textPrimary }
-}))
+export type MobileWebhookCopy = 'idle' | 'busy' | 'copied' | 'failed'
+
+/** A webhook to point a service at: a card until the service first calls, then a line. */
+export function MobileWebhookReadyCard({
+  name,
+  fact,
+  copy,
+  waiting = false,
+  onCopy,
+  onOpen,
+  problem,
+  fontScale,
+  testID
+}: {
+  name: string
+  /** Null until the hook is read. */
+  fact: WebhookStatusFact | null
+  copy: MobileWebhookCopy
+  /** The link isn't there to copy yet. */
+  waiting?: boolean
+  onCopy: () => void
+  onOpen?: () => void
+  problem?: MobileNativeChatCardProps['problem']
+  fontScale: number
+  testID?: string
+}): React.JSX.Element {
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  // "Last call 4m ago" moves on while the line is open.
+  const now = useNow(60_000, fact?.kind === 'lastCall')
+  const mark = (size: number, color: string) => (
+    <Webhook size={size} color={color} strokeWidth={2} />
+  )
+  const status =
+    fact === null || fact.kind === 'pending' || fact.kind === 'noCalls'
+      ? null
+      : mobileWebhookStatus(fact, now, t)
+  const copyLabel =
+    copy === 'copied'
+      ? t('chat.botCards.webhook.copied', 'Copied')
+      : copy === 'failed'
+        ? t('chat.botCards.webhook.copyFailed', 'Retry copy')
+        : t('chat.card.copyLink', 'Copy link')
+  return (
+    <MobileNativeChatCard
+      icon={mark(CHAT_CARD_ICON, colors.textPrimary)}
+      title={waiting ? name : t('chat.botCards.webhook.ready', '{{name}} is ready', { name })}
+      text={
+        waiting
+          ? t('chat.botCards.webhook.gettingLink', 'Getting its link…')
+          : t('chat.botCards.webhook.pasteLink', 'Paste its link into the service that calls it.')
+      }
+      problem={problem}
+      later={{
+        label: mobileNativeChatSavedForLater(t, name),
+        icon: mark(NOTIFICATION_MARK, colors.textMuted),
+        // Folded, a refusal would go unseen.
+        disabled: copy === 'busy'
+      }}
+      onOpen={onOpen}
+      // Copied, the rest happens in the other service.
+      quiet={copy === 'copied'}
+      actions={[
+        {
+          label: copyLabel,
+          accessibilityLabel: t('chat.card.copyLink', 'Copy link'),
+          pending: copy === 'busy',
+          disabled: waiting,
+          onPress: onCopy
+        }
+      ]}
+      settled={
+        status ? (
+          <MobileNativeChatNotificationRow
+            leading={mark(NOTIFICATION_MARK, colors.textMuted)}
+            title={name}
+            preview={status}
+            warning={typeof problem?.text === 'string' ? problem.text : null}
+            action={{ label: copyLabel, onPress: onCopy }}
+            onPress={onOpen}
+            fontScale={fontScale}
+            testID={testID}
+          />
+        ) : null
+      }
+      fontScale={fontScale}
+      testID={testID}
+    />
+  )
+}

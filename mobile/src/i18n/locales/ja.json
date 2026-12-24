@@ -1211,8 +1211,6 @@
         "template": "テンプレート",
         "dismiss": "閉じる",
         "notSent": "ボットに送信できませんでした。もう一度お試しください。",
-        "notNow": "後で",
-        "heading": "新規ボット",
         "runsOn": "{{agent}} で実行",
         "runsOnLike": "{{bot}} と同じく {{agent}} で実行",
         "asksFor": "{{agent}} を要求",
@@ -1240,7 +1238,6 @@
         "noCalls": "まだ呼び出しはありません",
         "lastCall": "最後の呼び出し {{ago}}",
         "copied": "コピーしました",
-        "copyUrl": "URL をコピー",
         "copyFailed": "コピーを再試行"
       },
       "memory": {
@@ -1251,9 +1248,6 @@
         "openMemory": "メモリーを開く"
       },
       "google": {
-        "receipt": {
-          "change": "変更"
-        },
         "path": {
           "title": "どのようにセットアップしますか？",
           "doIt": "代わりにやってもらう",
@@ -1346,26 +1340,9 @@
         "adminRequest": "管理コンソール（セキュリティ › API の制御 › サードパーティ製アプリのアクセスを管理）で、この Google アプリを「信頼できる」に設定してください: {{clientId}}"
       },
       "importDone": {
-        "heading": "インポート完了",
         "title": "{{name}} を {{app}} からインポートしました",
-        "open": "開く",
-        "stayed": "{{app}} に残したもの: {{things}}。{{app}} では何も変更されていません。",
         "unchanged": "{{app}} では何も変更されていません。",
-        "paused": "二重に実行されないよう、オートメーションは一時停止しています。{{app}} で古いボットをオフにしてから、オートメーションをオンにしてください。",
         "soulOnComputer": "ソウルとメモリーはコンピュータの Orca で開いてください。"
-      },
-      "importPlan": {
-        "comes": "インポートする項目",
-        "changed": "変更してインポートする項目",
-        "already": "すでにある項目",
-        "stays": "{{app}} に残る項目",
-        "fromAgain": "{{app}} から（再度）",
-        "from": "{{app}} から",
-        "selected": "{{total}} 件中 {{chosen}} 件を選択 · キーとログイン情報はコピーされません",
-        "importOne": "1 件をインポート",
-        "importMany": "{{count}} 件をインポート",
-        "askedOne": "1 件のインポートを依頼しました",
-        "askedMany": "{{count}} 件のインポートを依頼しました"
       },
       "composio": {
         "setUpTitle": "{{app}} には Composio での 1 回限りのセットアップが必要です",
@@ -1396,19 +1373,11 @@
         "browse": "その他のアプリを見る"
       },
       "webhookSetup": {
-        "heading": "Webhook を設定",
-        "on": "オン",
-        "hint": "サービスの送信先をこの URL に設定してください",
-        "gettingUrl": "URL を取得中…",
-        "keyAndSecret": "キーと署名シークレット",
         "headerKey": "ヘッダーキー",
         "copy": "コピー",
         "signingSecret": "署名シークレット",
-        "noSecret": "なし",
         "sampleCall": "サンプル呼び出し",
-        "sampleNote": "実際の実行が始まります",
-        "send": "送信",
-        "copiedReceipt": "✓ URL をコピーしました"
+        "send": "送信"
       }
     },
     "eventRow": {
@@ -7487,16 +7456,7 @@
       "footer": "読み取り専用です。見回りのたびに Agent のプランを使います。"
     },
     "connectorOffer": {
-      "connected": "接続済み",
       "paused": "{{host}} で Orca にサインインするまで一時停止中です。",
-      "onComputer": "コンピュータの Orca で、このチャットのカードから接続してください。",
-      "addGitHubAccess": "コンピュータの Orca で、このチャットのカードからリポジトリまたは組織を追加してください。",
-      "addWorkspace": "コンピュータの Orca で、このチャットのカードから別のワークスペースを追加してください。",
-      "slack": "Slack のチャンネルやダイレクトメッセージからボットとチャットできます。",
-      "google": "Gmail、カレンダー、Drive でボットに作業させ、新着メールでオートメーションを開始します。",
-      "linear": "@メンションまたは割り当てでボットに Issue を任せ、Linear のイベントでオートメーションを開始します。",
-      "github": "@メンションでボットに作業を任せ、GitHub のイベントでオートメーションを開始します。",
-      "heading": "サービスを接続",
       "connect": "{{service}} に接続"
     },
     "groups": {
