@@ -64,3 +64,26 @@ export function useAiVaultSessionDisplayTitle(
       }
     : { title: terminalTabTitle || savedTerminalName || session.title, forked: false }
 }
+
+/** The row's shown name read at call time, matching this hook for an action that runs after the row's render. */
+export function aiVaultSessionDisplayTitleNow(
+  session: AiVaultSession,
+  originalPane?: AiVaultOriginalPaneTarget | null
+): string {
+  const state = useAppStore.getState()
+  if (session.structuredSession) {
+    return session.title
+  }
+  const terminalTabTitle =
+    originalPane &&
+    getKnownExecutionHostIdForWorktree(state, originalPane.worktreeId) === session.executionHostId
+      ? state.tabsByWorktree[originalPane.worktreeId]
+          ?.find((tab) => tab.id === originalPane.tabId)
+          ?.customTitle?.trim()
+      : undefined
+  return (
+    terminalTabTitle ||
+    getSavedTerminalSessionName(session.executionHostId, session.agent, session.sessionId) ||
+    session.title
+  )
+}
