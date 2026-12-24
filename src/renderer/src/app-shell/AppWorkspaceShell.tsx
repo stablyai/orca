@@ -171,6 +171,12 @@ export function AppWorkspaceShell(props: {
   // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
   // never cross the card edge; the rounded card starts cleanly below the header row.
   const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
+  // Sidebar open + status bar hidden: bottom/right get the 6px frame inset, so inset the top too instead of flush y=0.
+  const insetCardTop =
+    leftListOpen &&
+    !cardBelowHeader &&
+    layout.statusBarShown === false &&
+    layout.activeView !== 'settings'
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
   const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
@@ -240,6 +246,7 @@ export function AppWorkspaceShell(props: {
                 data-workspace-shell-content=""
                 data-shell-card-inset-left={insetCardLeft ? '' : undefined}
                 data-shell-card-below-header={cardBelowHeader ? '' : undefined}
+                data-shell-card-inset-top={insetCardTop ? '' : undefined}
                 data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
                 data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}
                 data-shell-card-page={layout.terminalWorkbenchVisible ? undefined : ''}
@@ -251,18 +258,11 @@ export function AppWorkspaceShell(props: {
                 ) : null}
                 {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
                 <div className="relative flex flex-1 min-w-0 min-h-0 overflow-clip">
-                  {/* Match the open sidebar header’s alignment to prevent toggle jitter. */}
+                  {/* Use the window edge and account for the open header's bottom border. */}
                   {showsFloatingRightSidebarToggle(layout) && (
                     <div
                       data-window-controls-inset=""
-                      className="absolute top-0 z-10 flex h-(--app-header-height) items-center"
-                      style={
-                        {
-                          // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
-                          right: 'var(--window-controls-width)',
-                          WebkitAppRegion: 'no-drag'
-                        } as React.CSSProperties
-                      }
+                      className="fixed top-0 right-(--window-controls-width) z-10 flex h-(--app-header-height) items-center pb-px right-sidebar-header-no-drag"
                     >
                       <RightSidebarToggle />
                     </div>
