@@ -180,6 +180,55 @@ describe('scanOpenCodeUsageDatabases', () => {
     ])
   })
 
+  it('counts a session on the days and models its messages used, whatever touched it last', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const noon = (day: number) => new Date(2026, 2, day, 12).getTime()
+    const message = (day: number, model: string, cost: number, input: number) => ({
+      sessionId: 'ses_long',
+      timeCreated: noon(day),
+      rawData: JSON.stringify({
+        model: { id: model, providerID: 'anthropic' },
+        cost,
+        tokens: { input }
+      })
+    })
+    const session = { id: 'ses_long', directory: worktreePath, timeCreated: noon(2) }
+    writeOpenCodeUsageDatabase(join(root, 'data', 'opencode', 'opencode.db'), {
+      generation: 'migrated',
+      legacySessions: [{ ...session, cost: 6.5, tokensInput: 600 }],
+      v2Sessions: [{ ...session, cost: 14.75, tokensInput: 1010, timeUpdated: noon(9) }],
+      assistantMessages: [
+        message(2, 'claude-sonnet-4-5', 6.5, 600),
+        message(3, 'claude-sonnet-4-5', 8, 400),
+        message(5, 'claude-haiku-4-5', 0.25, 10)
+      ]
+    })
+
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(
+      result.dailyAggregates.map((row) => [
+        row.day,
+        row.model,
+        row.estimatedCostUsd,
+        row.inputTokens
+      ])
+    ).toEqual([
+      ['2026-03-02', 'anthropic/claude-sonnet-4-5', 6.5, 600],
+      ['2026-03-03', 'anthropic/claude-sonnet-4-5', 8, 400],
+      ['2026-03-05', 'anthropic/claude-haiku-4-5', 0.25, 10]
+    ])
+    expect(
+      result.sessions.map((row) => [row.sessionId, row.estimatedCostUsd, row.totalInputTokens])
+    ).toEqual([['ses_long', 14.75, 1010]])
+  })
+
   it('rereads a database whose new usage is still only in its WAL', async () => {
     const worktreePath = join(root, 'repo', 'wt-1')
     mkdirSync(worktreePath, { recursive: true })
