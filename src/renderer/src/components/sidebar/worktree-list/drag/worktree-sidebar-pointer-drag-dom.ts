@@ -99,15 +99,20 @@ export function updateSidebarDragPreviewPosition(args: {
 
 export function createSidebarDragPreview(args: {
   sourceRow: HTMLElement
+  /** The part of the row to show, when the row is wider than what it draws. */
+  card?: HTMLElement | null
   pointerX: number
   pointerY: number
   draggedCount: number
 }): SidebarDragPreview {
-  const rect = args.sourceRow.getBoundingClientRect()
+  const source = args.card ?? args.sourceRow
+  const row = args.sourceRow.getBoundingClientRect()
+  const rect = source.getBoundingClientRect()
   const preview = document.createElement('div')
-  const clone = cloneSidebarDragSource(args.sourceRow)
-  const offsetX = Math.min(Math.max(args.pointerX - rect.left, 0), rect.width)
-  const offsetY = Math.min(Math.max(args.pointerY - rect.top, 0), rect.height)
+  const clone = cloneSidebarDragSource(source)
+  // Kept within the row, not the card: it can be grabbed beside its card.
+  const offsetX = Math.min(Math.max(args.pointerX, row.left), row.right) - rect.left
+  const offsetY = Math.min(Math.max(args.pointerY, row.top), row.bottom) - rect.top
 
   preview.setAttribute(POINTER_DRAG_PREVIEW_ATTR, 'true')
   preview.setAttribute('aria-hidden', 'true')

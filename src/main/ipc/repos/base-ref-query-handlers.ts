@@ -60,7 +60,12 @@ export function registerBaseRefQueryHandlers(
       }
       if (blocked && args.wakeWslDistro !== true) {
         broadcastWhenWslDistroRunning?.(blocked.distro, `base-ref-default:${repo.id}`)
-        return { defaultBaseRef: null, remoteCount: 0, refusedWslDistro: blocked.distro }
+        return {
+          defaultBaseRef: null,
+          remoteCount: 0,
+          refusedWslDistro: blocked.distro,
+          refusedWslDistroState: blocked.state
+        }
       }
       const [defaultBaseRef, remoteCount] = await guardWslUncPathAccess(
         repo.path,
