@@ -592,4 +592,104 @@ describe('lark action review guards', () => {
     })
     expect(client.sendMessage).toHaveBeenCalledTimes(1)
   })
+
+  it('refuses chat, thread, and message refs into an open_id waking owner DM once dmChatId is known, while allowing other chats and unknown dmChatId', async () => {
+    const ownerWaking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:open_id:ou_owner` },
+      place: 'your Feishu / Lark DM',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, context, stateStore } = makeRig({ wakingTarget: ownerWaking })
+    stateStore.recordSeenPerson(APP_ID, 'ou_owner', 'Owner', 1_700_000_000_000, 'oc_owner_dm')
+
+    // Direct chat ref targeting the owner's recorded DM chat -> refused.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_owner_dm`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+
+    // Thread ref directly naming the owner's DM chat -> refused.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_owner_dm:omt_dm1`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+
+    // Spoofed chatId on a thread ref whose root actually sits in the owner's DM -> refused.
+    client.listMessages.mockResolvedValueOnce({
+      items: [{ messageId: 'om_dm_root', chatId: 'oc_owner_dm', msgType: 'text' }],
+      hasMore: false
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_spoofed:omt_dm2`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+
+    // Direct message ref naming the owner's DM chat -> refused.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_owner_dm::om_dm1`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+
+    // Spoofed chatId on a message ref whose actual chatId from Lark is the owner's DM -> refused.
+    client.authedGet.mockResolvedValueOnce({
+      data: {
+        items: [{ message_id: 'om_dm2', chat_id: 'oc_owner_dm', msg_type: 'text' }]
+      }
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_spoofed::om_dm2`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+
+    // Direct user ref for the waking owner remains refused.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:user:ou_owner`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.sendMessage).not.toHaveBeenCalled()
+    expect(client.replyMessage).not.toHaveBeenCalled()
+
+    // Different group chat and different user remain allowed.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other_group`, args: { text: 'ok group' } },
+        context
+      )
+    ).toMatchObject({ ok: true })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:user:ou_other`, args: { text: 'ok user' } },
+        context
+      )
+    ).toMatchObject({ ok: true })
+
+    // When owner's dmChatId is unknown, chat refs are not fail-closed (they may be legitimate groups),
+    // while direct user ref for the waking owner is still refused.
+    const unknownDm = makeRig({ wakingTarget: ownerWaking })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other_group`, args: { text: 'ok unknown dm' } },
+        unknownDm.context
+      )
+    ).toMatchObject({ ok: true })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:user:ou_owner`, args: { text: 'dup' } },
+        unknownDm.context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+  })
 })

@@ -28,20 +28,32 @@ export async function checkNotLarkWaking(
   if (parsed.appId !== dest.appId && dest.kind === 'user') {
     return null
   }
-  if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId)) {
+  const wakingOwner = parseLarkOwnerOpenIdContainer(parsed.containerId)
+  if (wakingOwner && dest.kind === 'user') {
+    return dest.openId === wakingOwner
+      ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
+      : null
+  }
+  const ownerDmChatId = wakingOwner
+    ? host.stateStore
+        .listSeenPeople(parsed.appId)
+        .find((person) => person.openId === wakingOwner && person.dmChatId)?.dmChatId
+    : undefined
+  // Without a recorded dmChatId, chat/thread/message refs may target legitimate groups, so do not fail closed.
+  if (wakingOwner && !ownerDmChatId) {
+    return null
+  }
+  const wakingContainerId = ownerDmChatId ?? parsed.containerId
+  if (matchesParsedWaking(dest, wakingContainerId, host.stateStore, parsed.appId)) {
     return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
   }
-  const wakingThread = host.stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
-  const wakingIsThread = Boolean(wakingThread) || parsed.containerId.startsWith('omt_')
+  const wakingThread = host.stateStore.findThread(parsed.appId, { threadId: wakingContainerId })
+  const wakingIsThread = Boolean(wakingThread) || wakingContainerId.startsWith('omt_')
   // Waking 1:1 DM (non-thread chat_id): compare against the DM sender open_id recorded by LarkRouter; fail closed if unknown.
-  if (
-    dest.kind === 'user' &&
-    !wakingIsThread &&
-    !parseLarkOwnerOpenIdContainer(parsed.containerId)
-  ) {
+  if (dest.kind === 'user' && !wakingIsThread) {
     const dmPeer = host.stateStore
       .listSeenPeople(parsed.appId)
-      .find((p) => p.dmChatId === parsed.containerId)
+      .find((p) => p.dmChatId === wakingContainerId)
     if (!dmPeer) {
       return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
     }
@@ -49,16 +61,12 @@ export async function checkNotLarkWaking(
       ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
       : null
   }
-  if (
-    dest.kind === 'thread' &&
-    !wakingIsThread &&
-    !parseLarkOwnerOpenIdContainer(parsed.containerId)
-  ) {
+  if (dest.kind === 'thread' && !wakingIsThread) {
     const known =
       host.stateStore.findThread(dest.appId, { threadId: dest.threadId }) ??
       host.stateStore.findThread(parsed.appId, { threadId: dest.threadId })
     if (known?.chatId) {
-      return known.chatId === parsed.containerId
+      return known.chatId === wakingContainerId
         ? { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
         : null
     }
@@ -74,7 +82,7 @@ export async function checkNotLarkWaking(
     if (!rootMsg?.chatId) {
       return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
     }
-    if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId, rootMsg)) {
+    if (matchesParsedWaking(dest, wakingContainerId, host.stateStore, parsed.appId, rootMsg)) {
       return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
     }
   }
@@ -84,7 +92,7 @@ export async function checkNotLarkWaking(
     if (!msg) {
       return { ok: false, refusal: 'refused', message: WAKING_VERIFY_REFUSAL }
     }
-    if (matchesParsedWaking(dest, parsed.containerId, host.stateStore, parsed.appId, msg)) {
+    if (matchesParsedWaking(dest, wakingContainerId, host.stateStore, parsed.appId, msg)) {
       return { ok: false, refusal: 'use_reply', message: USE_REPLY_REFUSAL }
     }
   }
