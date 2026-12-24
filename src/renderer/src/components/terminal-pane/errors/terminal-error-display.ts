@@ -1,4 +1,5 @@
 import { unwrapHostRefusalIpcLines } from './terminal-error-ipc-unwrap'
+import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
 import {
@@ -9,6 +10,10 @@ import { agentLaunchErrorText } from '../launch-outcome/agent-launch-pane-notice
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
+import {
+  localizeWslDistroMissingText,
+  type WslDistroMissingContext
+} from '../../../runtime/hosts/wsl/wsl-distro-missing-copy'
 import {
   describeSshSignInRequiredTerminalError,
   isSshSignInRequiredTerminalError
@@ -67,9 +72,18 @@ const SOURCE_RESTORE_REQUIRED = tokenPattern(
 // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
 const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
 
+export type TerminalPaneErrorCode = 'ssh-connect-failed'
+export type TerminalPaneErrorOptions = {
+  code?: TerminalPaneErrorCode
+}
+
 /** A single error line the SSH reconnect banner already covers — hide instead of stacking under/over it. */
-export function isSshReconnectOwnedTerminalError(error: string): boolean {
+export function isSshReconnectOwnedTerminalError(
+  error: string,
+  code?: TerminalPaneErrorCode
+): boolean {
   return (
+    code === 'ssh-connect-failed' ||
     error.startsWith(SSH_CONNECT_FAILURE_PREFIX) ||
     error.startsWith(SSH_PREFIX) ||
     error.includes(SSH_RELAY_LOST_MARKER)
@@ -77,7 +91,13 @@ export function isSshReconnectOwnedTerminalError(error: string): boolean {
 }
 
 // Error messages are newline-joined for display, so keep unrelated lines regardless of order.
-export function stripSshReconnectOwnedErrorLines(error: string): string | null {
+export function stripSshReconnectOwnedErrorLines(
+  error: string,
+  code?: TerminalPaneErrorCode
+): string | null {
+  if (code === 'ssh-connect-failed') {
+    return null
+  }
   const kept = error
     .split('\n')
     .filter((line) => !isSshReconnectOwnedTerminalError(line))
@@ -116,6 +136,11 @@ export function isPaneOwnerUnverifiedError(error: string): boolean {
   return lines.length > 0 && lines.every((line) => line.includes(PANE_OWNER_UNVERIFIED_MARKER))
 }
 
+/** Held while a daemon this host never asked may still run the pane; quitting Orca releases it. */
+export function isPaneOwnerUnaskedDaemonError(error: string): boolean {
+  return error.includes(PANE_OWNER_UNASKED_DAEMON_ERROR)
+}
+
 /** Owner errors a reattach can recover from: the saved session is kept, and Retry asks again. */
 export function isPaneOwnerRecoveryError(error: string): boolean {
   const lines = error.split('\n').filter((line) => line.length > 0)
@@ -151,13 +176,18 @@ export function isFolderWorkspacePathOnlyError(error: string): boolean {
 export function humanizeTerminalError(
   error: string,
   agentId?: string | null,
-  t: Translate = translate
+  t: Translate = translate,
+  wslDistroMissing: WslDistroMissingContext = {}
 ): string {
   if (isSshSignInRequiredTerminalError(error)) {
     return describeSshSignInRequiredTerminalError(error, t)
   }
   // Hosts send a held start as its code (older) or English sentence (newer); either reads in the user's language.
-  const unwrapped = localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t)
+  const unwrapped = localizeWslDistroMissingText(
+    localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t),
+    t,
+    wslDistroMissing
+  )
   let humanized = humanizeFolderWorkspacePathErrors(
     localizeTerminalSpawnHints(agentLaunchErrorText(unwrapped, agentId, t) ?? unwrapped, t)
   )
@@ -171,7 +201,14 @@ export function humanizeTerminalError(
           'auto.components.terminal.pane.TerminalErrorToast.ownerUnknown',
           "Orca couldn't verify this terminal's owner."
         )
-    humanized = humanized.replaceAll(PANE_OWNER_UNVERIFIED_MARKER, () => explanation)
+    humanized = humanized
+      .replaceAll(PANE_OWNER_UNASKED_DAEMON_ERROR, () =>
+        t(
+          'auto.components.terminal.pane.TerminalErrorToast.ownerUnaskedDaemon',
+          "An older terminal service may still be running this terminal, so Orca didn't start a second copy. Quit and reopen Orca to try reconnecting it."
+        )
+      )
+      .replaceAll(PANE_OWNER_UNVERIFIED_MARKER, () => explanation)
   }
   humanized = humanized.replaceAll(PANE_OWNER_CHANGED_MARKER, () =>
     t(

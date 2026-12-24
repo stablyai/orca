@@ -46,10 +46,7 @@ export function BotsTipItemView({
         </h2>
         <div className="bt-vsub">
           <span className="bt-vstatus">
-            <BotItemStatusIcon
-              status={time >= p.safariResumed ? 'working' : 'needs_you'}
-              live={time >= p.safariResumed}
-            />
+            <BotItemStatusIcon status={time >= p.safariResumed ? 'working' : 'needs_you'} />
             {time >= p.safariResumed
               ? t('featureTips.botsTeammate.inProgress', 'In progress')
               : t('featureTips.botsTeammate.needsYou', 'Needs you')}
@@ -128,7 +125,7 @@ export function BotsTipItemView({
             <Grow shown={cueOn(time, p.safariResumed)}>
               <div className="bt-act">
                 <span className="bt-act-icon">
-                  <BotItemStatusIcon status="working" live />
+                  <BotItemStatusIcon status="working" />
                 </span>
                 <span>
                   <Strong

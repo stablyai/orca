@@ -8,16 +8,18 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { TerminalQuickCommandScopeField } from './TerminalQuickCommandScopeField'
+import type { RepoMarkRepo } from '@/components/repo/RepoMark'
 
 type TerminalQuickCommandAdvancedSectionProps = {
   disabled: boolean
-  repos: readonly Pick<Repo, 'id' | 'displayName' | 'path' | 'badgeColor'>[]
+  repos: readonly (RepoMarkRepo & Pick<Repo, 'path'>)[]
   advancedOpen: boolean
   selectedScope: ReturnType<typeof getTerminalQuickCommandScope>
   selectedRepo: Pick<Repo, 'id' | 'displayName' | 'path' | 'badgeColor'> | null
   selectedRepoId: string
   selectedRepoMissing: boolean
   showFilePlaceholders: boolean
+  selectedFolderName: string | undefined
   lastRepoScopeIdRef: MutableRefObject<string | null>
   setAdvancedOpen: Dispatch<SetStateAction<boolean>>
   setDraft: Dispatch<SetStateAction<TerminalQuickCommand>>
@@ -57,6 +59,7 @@ export function TerminalQuickCommandAdvancedSection({
   selectedRepoId,
   selectedRepoMissing,
   showFilePlaceholders,
+  selectedFolderName,
   lastRepoScopeIdRef,
   setAdvancedOpen,
   setDraft
@@ -86,12 +89,17 @@ export function TerminalQuickCommandAdvancedSection({
             · {scopeSummary}
           </span>
         ) : null}
-        <ChevronDown className={cn('size-4 transition-transform', advancedOpen && 'rotate-180')} />
+        <ChevronDown
+          className={cn(
+            'size-4 transition-transform motion-reduce:transition-none',
+            advancedOpen && 'rotate-180'
+          )}
+        />
       </Button>
 
       <div
         className={cn(
-          'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out',
+          'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
           advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
         )}
         aria-hidden={!advancedOpen}
@@ -100,7 +108,7 @@ export function TerminalQuickCommandAdvancedSection({
         <div className="min-h-0">
           <div
             className={cn(
-              'space-y-4 px-1 pt-1 pb-1 transition-[opacity,transform] duration-150 ease-out',
+              'space-y-4 px-1 pt-1 pb-1 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
               advancedOpen
                 ? 'translate-y-0 opacity-100 delay-200'
                 : '-translate-y-1 opacity-0 delay-0'
@@ -112,6 +120,7 @@ export function TerminalQuickCommandAdvancedSection({
               selectedScope={selectedScope}
               selectedRepoId={selectedRepoId}
               selectedRepoMissing={selectedRepoMissing}
+              selectedFolderName={selectedFolderName}
               lastRepoScopeId={lastRepoScopeIdRef.current}
               rememberRepoScopeId={(repoId) => {
                 lastRepoScopeIdRef.current = repoId

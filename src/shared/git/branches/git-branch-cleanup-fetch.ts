@@ -42,7 +42,7 @@ export function sourceRefsForTarget(
     }
     const capture = matchRefPattern(destination, target)
     if (capture !== null) {
-      const resolved = source.replace('*', capture)
+      const resolved = source.replace('*', () => capture)
       if (!resolved.includes('*')) {
         sources.add(resolved)
       }
@@ -72,6 +72,9 @@ export async function refreshBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   targetRefs: readonly string[]
 ): Promise<string[]> {
+  if (targetRefs.length === 0) {
+    return []
+  }
   let remotes: string[]
   try {
     remotes = (await runGit(['remote'])).stdout

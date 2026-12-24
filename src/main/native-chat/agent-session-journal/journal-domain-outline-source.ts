@@ -18,6 +18,7 @@ import type {
   NativeChatBlock,
   NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type JournalOutlineSource = {
   item: AgentJournalRenderItem
@@ -34,7 +35,7 @@ function outlineBlocks(blocks: readonly NativeChatBlock[]): NativeChatBlock[] {
         return [
           {
             type: 'text',
-            text: block.text.trimStart().slice(0, 320),
+            text: sliceAtCodeUnitLimit(block.text.trimStart(), 320),
             ...(block.contextClear ? { contextClear: block.contextClear } : {}),
             ...(block.failure?.kind === 'providerRetrying' ? { failure: block.failure } : {})
           }
@@ -53,8 +54,24 @@ function outlineBlocks(blocks: readonly NativeChatBlock[]): NativeChatBlock[] {
   })
 }
 
+/** Keep outline source only for root rows that participate in conversation outline projection. */
+export function isJournalDomainOutlineItem(item: AgentJournalRenderItem): boolean {
+  if (!isRootAgentJournalItem(item)) {
+    return false
+  }
+  const { body } = item
+  return (
+    body.kind === 'turn' ||
+    body.kind === 'status' ||
+    (body.kind === 'message' && (body.role === 'user' || body.role === 'assistant'))
+  )
+}
+
 /** Classify originals once, before clipping: noise and tool-only rows must not become prompts. */
 export function journalDomainOutlineSource(item: AgentJournalRenderItem): string | null {
+  if (!isJournalDomainOutlineItem(item)) {
+    return null
+  }
   const { body, ...placement } = item
   const turn = readAgentJournalTurn(body)
   const compact: AgentJournalRenderItem = {

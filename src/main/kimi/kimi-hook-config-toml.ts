@@ -1,13 +1,14 @@
 // Preserve user TOML while managing marker blocks and positively recognized Orca hook tables.
 
+import { parseTomlSingleLineStringValue } from '../codex/configuration/toml/config-toml-line-scan'
 import { MANAGED_HOOK_TIMEOUT_SECONDS } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { isLoadableToml } from '../agent-hooks/installation/configuration/loadable-toml'
 import {
   findManagedTomlBlocks,
   findRecognizedManagedTables,
   stripManagedTomlRegions,
   type ManagedTomlMarkers,
-  type ManagedTomlRegion,
-  type RecognizedManagedTable
+  type ManagedTomlRegion
 } from '../agent-hooks/installation/configuration/managed-toml-ownership'
 
 export const KIMI_HOOK_EVENTS = [
@@ -22,65 +23,61 @@ export const KIMI_HOOK_EVENTS = [
   'Interrupt'
 ] as const
 
-const MARKERS: ManagedTomlMarkers = {
+export const KIMI_MANAGED_HOOK_MARKERS: ManagedTomlMarkers = {
   startMarker: '# >>> orca-managed-kimi-hooks (managed by Orca; do not edit) >>>',
   endMarker: '# <<< orca-managed-kimi-hooks <<<'
 }
+const MARKERS = KIMI_MANAGED_HOOK_MARKERS
 const HOOK_TABLE_HEADER = '[[hooks]]'
 
 export type ManagedCommandMatcher = (command: string | undefined) => boolean
 
-// Command paths confer ownership even with extra keys; unknown multiline extents fail closed to preserve user bytes.
+type ManagedHook = { event: string | null; removable: boolean }
+
+// Multiline values and gaps prevent a safe splice, but the command can still identify a live hook.
 function matchManagedHookTable(
-  lines: readonly string[],
+  lines: readonly (string | null)[],
   index: number,
   isManagedCommand: ManagedCommandMatcher
-): { lineCount: number; value: string | null } | null {
-  if (lines[index].trim() !== HOOK_TABLE_HEADER) {
+): { lineCount: number; value: ManagedHook } | null {
+  if (lines[index]?.trim() !== HOOK_TABLE_HEADER) {
     return null
   }
   const pairs = new Map<string, string>()
-  let cursor = index + 1
-  while (cursor < lines.length) {
-    const line = lines[cursor].trim()
-    // A blank, the next table header or a comment (the end marker included)
-    // ends the table's key run.
-    if (line === '' || line.startsWith('[') || line.startsWith('#')) {
+  let end = index + 1
+  let removable = true
+  for (let cursor = end; cursor < lines.length; cursor++) {
+    const line = lines[cursor]?.trim()
+    if (line === undefined) {
+      removable = false
+      end = cursor + 1
+      continue
+    }
+    if (line.startsWith('[')) {
       break
+    }
+    if (line === '' || line.startsWith('#')) {
+      continue
     }
     const pair = line.match(/^([A-Za-z_][\w-]*)\s*=\s*(.*)$/)
     if (!pair || pairs.has(pair[1])) {
       return null
     }
-    pairs.set(pair[1], pair[2].trim())
-    cursor++
-  }
-  // TOML gaps do not end tables; later keys make this partial run unsafe to splice.
-  if (keysFollowGap(lines, cursor)) {
-    return null
-  }
-  // Raw (still-escaped) literal; createManagedCommandMatcher normalizes separators itself.
-  const command = readTomlString(pairs.get('command'))
-  if (!isManagedCommand(command)) {
-    return null
-  }
-  return { lineCount: cursor - index, value: readEventName(pairs.get('event')) }
-}
-
-function keysFollowGap(lines: readonly string[], from: number): boolean {
-  for (let cursor = from; cursor < lines.length; cursor++) {
-    const line = lines[cursor].trim()
-    if (line === '' || line.startsWith('#')) {
-      continue
+    if (cursor !== end) {
+      removable = false
     }
-    return !line.startsWith('[')
+    pairs.set(pair[1], pair[2].trim())
+    end = cursor + 1
   }
-  return false
+  if (!isManagedCommand(readTomlString(pairs.get('command')))) {
+    return null
+  }
+  return { lineCount: end - index, value: { event: readEventName(pairs.get('event')), removable } }
 }
 
 // Basic or literal TOML string, ignoring any inline comment after it.
 function readTomlString(value: string | undefined): string | undefined {
-  return value?.match(/^"((?:[^"\\]|\\.)*)"/)?.[1] ?? value?.match(/^'([^']*)'/)?.[1]
+  return value === undefined ? undefined : parseTomlSingleLineStringValue(value, 0)?.value
 }
 
 // Unreadable command-owned events must report partial, not absent; raw text cannot match a known event.
@@ -91,24 +88,48 @@ function readEventName(value: string | undefined): string | null {
   return readTomlString(value) ?? value.trim() ?? null
 }
 
-function recognizeManagedTables(
-  configText: string,
-  isManagedCommand: ManagedCommandMatcher
-): RecognizedManagedTable<string | null>[] {
-  return findRecognizedManagedTables(configText, (lines, index) =>
-    matchManagedHookTable(lines, index, isManagedCommand)
-  )
+type KimiHookInspection = {
+  events: Set<string>
+  present: boolean
+  complete: boolean
+  unsafe: boolean
+  regions: ManagedTomlRegion[]
 }
 
-// Own matched marker pairs and positively recognized tables wherever edits moved them.
-function findOwnedRegions(
+export function inspectManagedKimiHooks(
   configText: string,
   isManagedCommand: ManagedCommandMatcher
-): ManagedTomlRegion[] {
-  return [
-    ...findManagedTomlBlocks(configText, MARKERS),
-    ...recognizeManagedTables(configText, isManagedCommand)
-  ]
+): KimiHookInspection {
+  const { tables, complete } = findRecognizedManagedTables(configText, (lines, index) =>
+    matchManagedHookTable(lines, index, isManagedCommand)
+  )
+  const blocks = findManagedTomlBlocks(configText, MARKERS)
+  const regions: ManagedTomlRegion[] = [...blocks]
+  const events = new Set<string>()
+  let unsafe = false
+  let index = 0
+  for (const table of tables) {
+    if (table.value.event) {
+      events.add(table.value.event)
+    }
+    if (table.value.removable) {
+      regions.push(table)
+      continue
+    }
+    // A complete marker pair owns the whole table even after hand edits.
+    while (index < blocks.length && blocks[index].endOffset <= table.startOffset) {
+      index++
+    }
+    const block = blocks[index]
+    if (
+      !block?.terminated ||
+      block.startOffset > table.startOffset ||
+      block.endOffset < table.endOffset
+    ) {
+      unsafe = true
+    }
+  }
+  return { events, present: tables.length > 0, complete, unsafe, regions }
 }
 
 // Escape Windows fallback paths for TOML basic strings.
@@ -143,48 +164,49 @@ function detectEol(configText: string): string {
   return configText.includes('\r\n') ? '\r\n' : '\n'
 }
 
+/**
+ * Text to write, or null to leave the file alone. installed is false when Orca's [[hooks]] would make
+ * Kimi reject the file (e.g. beside an inline `hooks = [...]`); the text then only drops Orca's own regions.
+ */
 export function applyManagedKimiHooks(
   configText: string,
   command: string,
   isManagedCommand: ManagedCommandMatcher
-): string {
+): { text: string; installed: boolean } | null {
   const eol = detectEol(configText)
-  const withoutManaged = stripManagedTomlRegions(
-    configText,
-    findOwnedRegions(configText, isManagedCommand)
-  ).text.replace(/\s+$/, '')
+  const inspection = inspectManagedKimiHooks(configText, isManagedCommand)
+  if (inspection.unsafe || !inspection.complete) {
+    return null
+  }
+  const removed = stripKimiHooks(configText, inspection.regions)
+  const withoutManaged = removed.text.replace(/\s+$/, '')
   const block = buildManagedKimiHooksBlock(command, eol)
-  return withoutManaged.length > 0
-    ? `${withoutManaged}${eol}${eol}${block}${eol}`
-    : `${block}${eol}`
+  const next =
+    withoutManaged.length > 0 ? `${withoutManaged}${eol}${eol}${block}${eol}` : `${block}${eol}`
+  // A config already broken for other reasons still gets the block, as before, so hooks work once fixed.
+  if (isLoadableToml(next) || !isLoadableToml(withoutManaged)) {
+    return { text: next, installed: true }
+  }
+  // Older installs appended a block beside an inline hooks array (#49505); dropping it lets Kimi load again.
+  return removed.changed ? { text: removed.text, installed: false } : null
 }
 
 export function removeManagedKimiHooks(
   configText: string,
   isManagedCommand: ManagedCommandMatcher
 ): { text: string; changed: boolean } {
-  const stripped = stripManagedTomlRegions(
-    configText,
-    findOwnedRegions(configText, isManagedCommand)
-  )
+  return stripKimiHooks(configText, inspectManagedKimiHooks(configText, isManagedCommand).regions)
+}
+
+function stripKimiHooks(
+  configText: string,
+  regions: readonly ManagedTomlRegion[]
+): { text: string; changed: boolean } {
+  const stripped = stripManagedTomlRegions(configText, regions)
   if (!stripped.changed) {
     return { text: configText, changed: false }
   }
   const eol = detectEol(configText)
   const trimmed = stripped.text.replace(/\s+$/, '')
   return { text: trimmed.length > 0 ? `${trimmed}${eol}` : '', changed: true }
-}
-
-// Count managed tables outside markers too: they still emit events and must not appear uninstalled.
-export function readManagedKimiHookEvents(
-  configText: string,
-  isManagedCommand: ManagedCommandMatcher
-): Set<string> {
-  const events = new Set<string>()
-  for (const table of recognizeManagedTables(configText, isManagedCommand)) {
-    if (table.value) {
-      events.add(table.value)
-    }
-  }
-  return events
 }

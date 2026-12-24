@@ -2,11 +2,13 @@ import type { NativeChatRestartStore } from './native-chat-restart-runtime-store
 import { RESTART_READ_RETRY_DELAYS_MS } from './native-chat-remote-restart-offer'
 import { requestNativeChatResumeOnRestartDialog } from '../dialogs/native-chat-resume-on-restart-dialog'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { markNativeChatLaunchResumeDecided } from './native-chat-launch-resume-decision'
 import { launchResumeSessionIds } from '../tree/native-chat-resume-on-restart-grouping'
 import { useEffect, useSyncExternalStore } from 'react'
 import { createNativeChatRestartStore } from './native-chat-restart-runtime-store'
 import { readRestartHostLaunchTaken } from './native-chat-restart-host-offer'
+import { useLocalStructuredChatsInUse } from '../../../runtime/native-chat/local-sessions/local-structured-chats'
 
 export const localNativeChatRestartStore = createNativeChatRestartStore({ kind: 'local' })
 export const {
@@ -23,7 +25,7 @@ export const {
 
 export function useNativeChatRestartOffer(enabled: boolean, store = localNativeChatRestartStore) {
   // Launch reads the resume preference once, so it waits until settings have loaded.
-  const settingsLoaded = useAppStore((state) => state.settings !== null)
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   useEffect(() => {
     if (enabled && settingsLoaded && store.target.kind === 'local') {
       if (launch == null) {
@@ -53,6 +55,30 @@ export function useNativeChatRestartRun(store = localNativeChatRestartStore) {
 }
 
 let launch: Promise<void> | undefined
+
+let terminalWorkersOffered = false
+const offeredListeners = new Set<() => void>()
+const subscribeOffered = (listener: () => void) => {
+  offeredListeners.add(listener)
+  return () => offeredListeners.delete(listener)
+}
+const readOffered = () => terminalWorkersOffered
+
+/** A terminal worker a reboot or daemon crash took waits on a person: show it with the cut chats,
+ *  whether or not this window uses chats. */
+export function noteTerminalWorkerRestartOffers(): void {
+  if (!terminalWorkersOffered) {
+    terminalWorkersOffered = true
+    offeredListeners.forEach((listener) => listener())
+  }
+  void localNativeChatRestartStore.reopenNativeChatRestartOffer()
+}
+
+/** This machine's restart offer is shown when chats are in use or a terminal worker was offered. */
+export function useLocalRestartOffersEnabled(): boolean {
+  const chats = useLocalStructuredChatsInUse()
+  return useSyncExternalStore(subscribeOffered, readOffered, readOffered) || chats
+}
 
 export async function loadNativeChatLaunchOffer(
   store: Pick<
@@ -102,5 +128,7 @@ export async function loadNativeChatLaunchOffer(
 
 export function _resetNativeChatRestartOffer(): void {
   launch = undefined
+  terminalWorkersOffered = false
+  offeredListeners.clear()
   localNativeChatRestartStore._resetNativeChatRestartOffer()
 }

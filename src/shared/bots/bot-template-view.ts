@@ -1,10 +1,13 @@
 import { BOT_NAME_MAX_LENGTH } from '../bot-types'
+import { botFolderName } from './bot-folder-name'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import {
   BOT_CONNECTOR_NAMES,
   BOT_TEMPLATE_CATEGORIES,
   BOT_TEMPLATES,
   type BotTemplate,
   type BotTemplateCategory,
+  type BotTemplateSchedule,
   type BotTemplateSkill
 } from './bot-templates'
 
@@ -42,26 +45,51 @@ export function botTemplateEventParts(name: string): { trigger: string; action: 
   return { trigger: name.slice(0, at), action: action[0]?.toUpperCase() + action.slice(1) }
 }
 
-/** Whether a template matches a search: its name, line, category, connectors and skills. */
-export function botTemplateMatches(
+export type BotTemplateMatch = {
+  showConnectors?: boolean
+  schedule?: BotTemplateSchedule
+}
+
+/** Include the matching schedule or apps so the list can explain otherwise hidden matches. */
+export function botTemplateMatch(
   template: BotTemplate,
   query: string,
-  categoryLabel: (category: BotTemplateCategory) => string
-): boolean {
+  categoryLabel: (category: BotTemplateCategory) => string,
+  // Why: translated pages still find a template by the words they show, and by its English.
+  shownText: (english: string) => string = (english) => english
+): BotTemplateMatch | null {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) {
-    return true
+    return {}
   }
+  const apps = template.connectors.map((kind) => BOT_CONNECTOR_NAMES[kind].toLowerCase())
   const text = [
     template.name,
     template.line,
+    shownText(template.name),
+    shownText(template.line),
     categoryLabel(template.category),
-    ...template.connectors.map((kind) => BOT_CONNECTOR_NAMES[kind]),
+    ...apps,
     ...template.skills
   ]
     .join(' ')
     .toLowerCase()
-  return words.every((word) => text.includes(word))
+  const showConnectors = words.some(
+    (word) => word.length >= 3 && apps.some((app) => app.includes(word))
+  )
+  const remaining = words.filter((word) => !text.includes(word))
+  if (!remaining.length) {
+    return { showConnectors }
+  }
+  const schedule = template.schedules.find(({ when, what }) => {
+    const timing = [when, what, shownText(when), shownText(what)].join(' ').toLowerCase()
+    return remaining.every((word) => timing.includes(word))
+  })
+  return schedule ? { schedule, showConnectors } : null
+}
+
+export function botTemplateMatches(...args: Parameters<typeof botTemplateMatch>): boolean {
+  return botTemplateMatch(...args) !== null
 }
 
 /** The catalog in its category order, each category with the templates the search kept. */
@@ -84,9 +112,26 @@ export function freeBotName(name: string, taken: readonly string[]): string {
   }
   for (let index = 2; ; index++) {
     // Kept within the name limit, so a long name still makes a bot.
-    const candidate = `${name.slice(0, BOT_NAME_MAX_LENGTH - ` ${index}`.length)} ${index}`
+    const candidate = `${sliceAtCodeUnitLimit(name, BOT_NAME_MAX_LENGTH - ` ${index}`.length)} ${index}`
     if (!used.has(candidate.toLowerCase())) {
       return candidate
     }
   }
+}
+
+/** The folder for a new bot. A template's bot still under the name the template proposed (`shownName`,
+ *  in the client's language, numbered as freeBotName numbers it) is filed under the template's English
+ *  name, so a translated name doesn't leave it in `bot`; any other name files under itself. */
+export function templateBotFolderName(
+  botName: string,
+  template: Pick<BotTemplate, 'name'> | null,
+  shownName: string | undefined
+): string {
+  const numbering =
+    shownName && botName.startsWith(shownName) ? botName.slice(shownName.length) : null
+  return botFolderName(
+    template && numbering !== null && /^( \d+)?$/.test(numbering)
+      ? template.name + numbering
+      : botName
+  )
 }

@@ -27,7 +27,11 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { inflightPRRequests, prRequestGenerations } from '../requests/request-coordination'
 import { getRuntimeRepoTarget } from '../repositories/repository-routing'
 import { isWslHostOffForForge, withForgeHostOffSkip } from '../repositories/wsl-host-off-forge'
-import { cachedPRCandidateFields } from './pr-refresh-cached-candidate-fields'
+import {
+  cachedPRCandidateFields,
+  prReadRpcOptions,
+  refetchPRByBranch
+} from './pr-refresh-cached-candidate-fields'
 import { lookupPRForBranchOverIpc } from './pr-for-branch-ipc-fallback'
 import { setGitHubPRResultCaches, shouldPreserveExistingPRForFallbackMiss } from './pr-result-cache'
 import { findWorktreeById, isStaleExactLinkedPRLookup } from '../refresh/worktree-refresh'
@@ -124,11 +128,13 @@ export function startPullRequestLookup(args: {
                   }
                 : {}),
               ...(options?.userRefresh === true ? { userRefresh: true } : {}),
+              // As the IPC path: only a manual read may start the host's stopped WSL distro (E9).
+              ...((options?.reason ?? 'manual') === 'manual' ? { wakeWslDistro: true } : {}),
               ...(fallbackPRNumber !== null
                 ? { fallbackPRNumber, acceptMergedFallbackPR: fallbackPRSource !== null }
                 : {})
             },
-            { timeoutMs: 30_000, signal: options?.signal, ...checkContract.sourceRpcOptions }
+            { ...prReadRpcOptions(options), ...checkContract.sourceRpcOptions }
           ).then((result) =>
             isPRRevalidationOnly(result) ? result : normalizeGitHubPRForBranchOutcome(result)
           )
@@ -259,16 +265,7 @@ export function startPullRequestLookup(args: {
             true
           )
           // Re-resolve by branch now so Checks recover this refresh instead of serving the stale linked PR.
-          void get()
-            .fetchPRForBranch(repoPath, branch, {
-              force: true,
-              repoId,
-              repoOwnerExecutionHostId: executionHostId,
-              worktreeId: options.worktreeId,
-              reason: options.reason,
-              ...(options.userRefresh === true ? { userRefresh: true } : {})
-            })
-            .catch((err) => console.warn('Branch-scoped PR refetch skipped:', err))
+          refetchPRByBranch(get(), repoPath, branch, options, { repoId, executionHostId })
         }
       }
       if (

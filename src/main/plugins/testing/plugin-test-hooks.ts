@@ -10,6 +10,7 @@ import { posix, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
 import { isPluginWorkerSourcePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { resolvePluginModuleSpecifier } from '../panels/frame-serving/plugin-frame-module-resolution'
 import { formatPluginTranspileFailure } from '../panels/source-transpilation/plugin-source-transpile-failure'
 import { transpilePluginSource } from '../panels/source-transpilation/plugin-source-transpiler'
@@ -60,7 +61,7 @@ const isFile = (path: string): boolean => existsSync(path) && statSync(path).isF
 /** The manifest's worker `main`, as a file URL; null when the plugin has none. */
 function workerEntryUrl(): string | null {
   try {
-    const manifest: unknown = JSON.parse(
+    const manifest = parseJsonWithoutByteOrderMark(
       readFileSync(`${pluginRoot}${sep}orca-plugin.json`, 'utf8')
     )
     const main =
@@ -97,7 +98,7 @@ async function resolveWorkerImport(
       throw error
     }
     const target = new URL(specifier, context.parentURL)
-    const found = pluginModuleCandidatePaths(target.pathname.replace(/\/$/, ''))
+    const found = pluginModuleCandidatePaths(target.pathname)
       .map((candidate) => Object.assign(new URL(target.href), { pathname: candidate }))
       .find((url) => pluginRelativePath(url.href) !== null && isFile(fileURLToPath(url)))
     if (!found) {
@@ -141,9 +142,11 @@ export async function resolve(
   if (resolution.kind === 'keep') {
     return nextResolve(specifier, context)
   }
-  const target = posix.join(posix.dirname(from), decodeURIComponent(resolution.specifier))
+  const [pathPart] = resolution.specifier.split(/[?#]/, 1)
+  const suffix = resolution.specifier.slice(pathPart.length)
+  const target = posix.join(posix.dirname(from), decodeURIComponent(pathPart))
   return {
-    url: pathToFileURL(`${pluginRoot}${sep}${target.split(posix.sep).join(sep)}`).href,
+    url: pathToFileURL(`${pluginRoot}${sep}${target.split(posix.sep).join(sep)}`).href + suffix,
     shortCircuit: true
   }
 }

@@ -12,9 +12,12 @@ import {
   type TerminalWorktreeRetentionCandidate
 } from '../../terminal-pane/parking/retention/terminal-hidden-worktree-retention'
 import { getTerminalParkingPolicyOverrides } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
+import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
 import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import { getHeldTerminalPrewarmWorktrees } from '../worktree-prewarm/terminal-worktree-prewarm'
+import { isTerminalActivationSpawnSettled } from '../../terminal-pane/parking/retention/settled-activation-spawn'
+import { useAppStore } from '../../../store/index'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
 export type TerminalParkingPassCandidates = ReturnType<typeof collectTerminalParkingPassCandidates>
@@ -30,6 +33,18 @@ type CandidateOwner = {
   budgetSnapshot: TerminalWorktreeRetentionCandidate[]
 }
 const owners = new WeakMap<object, CandidateOwner>()
+
+export function scheduleColdParkRecheckTimer(
+  parkingTimers: Map<string, number>,
+  worktreeId: string,
+  delayMs: number
+): void {
+  const timer = window.setTimeout(() => {
+    parkingTimers.delete(worktreeId)
+    invalidateTerminalParkingInputs(worktreeId)
+  }, delayMs)
+  parkingTimers.set(worktreeId, timer)
+}
 
 /** Keep eligibility local; the real cross-workspace budget ranks cached metadata, never rechecks unrelated PTYs. */
 export function collectTerminalParkingPassCandidates(
@@ -73,6 +88,9 @@ export function collectTerminalParkingPassCandidates(
     pairedRuntimeParkingEnvironmentIds
   }
   const parkingTimers = terminalWorktreeParkingTimersRef.current
+  const storeState = useAppStore.getState()
+  const isActivationSpawnSettled = (tabId: string) =>
+    isTerminalActivationSpawnSettled(storeState, tabId)
   const keepWarmWorktreeIds = getHeldTerminalPrewarmWorktrees()
   for (const worktreeId of dirty) {
     const timer = parkingTimers.get(worktreeId)
@@ -137,6 +155,7 @@ export function collectTerminalParkingPassCandidates(
         parkingEnabled: terminalParkingEnabled,
         nowMs,
         restorePolicy,
+        isActivationSpawnSettled,
         ...(overrides.coldParkDelayMs !== undefined
           ? { coldParkDelayMs: overrides.coldParkDelayMs }
           : {})

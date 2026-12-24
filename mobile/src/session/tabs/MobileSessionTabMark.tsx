@@ -1,20 +1,22 @@
 import { useState } from 'react'
 import { Image } from 'react-native'
 import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
+import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileSessionTabRow } from './mobile-session-tab-rows'
 
-/** The tab's agent icon, else the page's favicon, else an icon for what kind of tab it is. */
+/** The bot's avatar for its Home chat, else the tab's agent icon, else the page's favicon, else the tab kind's icon. */
 export function MobileSessionTabMark({
   row,
   size
 }: {
-  row: Pick<MobileSessionTabRow, 'tab' | 'agentId'>
+  row: Pick<MobileSessionTabRow, 'tab' | 'agentId' | 'botAvatar'>
   size: number
 }) {
-  useMobileColorScheme()
+  if (row.botAvatar) {
+    return <MobileBotAvatar avatar={row.botAvatar} size={size} />
+  }
   if (row.agentId) {
     return <MobileAgentIcon agentId={row.agentId} size={size} />
   }
@@ -32,6 +34,7 @@ function MobileSessionTabKindIcon({
   type: MobileSessionTabRow['tab']['type']
   size: number
 }) {
+  const colors = useMobileColors()
   const Icon =
     type === 'browser'
       ? Globe

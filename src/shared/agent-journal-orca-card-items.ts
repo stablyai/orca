@@ -10,6 +10,7 @@ import type { BotOwnTool } from './bot-tools'
 import type { WaitEnding } from './automation-once'
 import type { AutomationRunMessage } from './automations/automation-run-message'
 import type { BotRequestAsker } from './bots/bot-acts-for'
+import type { AgentSessionRefusalReference } from './agent-session/failures/agent-session-wire-refusals'
 import type { AgentJournalBotItemNoteItem } from './bots/bot-item-note'
 
 export type { AgentJournalAgentHandoffItem, AgentJournalBotItemNoteItem }
@@ -35,8 +36,8 @@ export type AgentJournalAutomationSavedItem = {
 export type AgentJournalToolAddedItem = {
   kind: 'tool-added'
   botId: string
-  /** As added; its sign-in is read live, so none is stored. */
-  tool: Omit<BotOwnTool, 'signIn'>
+  /** As added; its sign-in and key are read live, so neither is stored. */
+  tool: Omit<BotOwnTool, 'signIn' | 'keyMissing'>
   addedAt: number
 }
 
@@ -56,6 +57,8 @@ export type AgentJournalAutomationRunNotStartedItem = {
   actsFor: BotRequestAsker[]
   /** The send's own error, verbatim. */
   error: string
+  /** Why its chat was refused, so each reader words it from its side; older readers show `error`. */
+  refusal?: AgentSessionRefusalReference
   text: string
   at: number
 }

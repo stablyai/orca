@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
 import type {
   AutomationWorkspaceProvenance,
@@ -28,12 +29,18 @@ export type RemoveWorktreeArgs = {
   /** Explicit failed-archive waiver; skipArchive bypasses execution, and force grants neither permission. */
   allowFailedArchiveHook?: boolean
   snapshotPruneBatchId?: string
+  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
+  requireMissingCheckout?: boolean
 }
 
 export type DetectedWorktreeRequestArgs = { repoId: string } | ListDetectedWorktreesArgs
 
-export const NullableWorkspaceLinkedItemSchema = WorkspaceLinkedItemSchema.nullable()
-export const NullableTaskSourceContextSchema = TaskSourceContextSchema.nullable()
+export const NullableWorkspaceLinkedItemSchema = lazyZodSchema(() =>
+  WorkspaceLinkedItemSchema.nullable()
+)
+export const NullableTaskSourceContextSchema = lazyZodSchema(() =>
+  TaskSourceContextSchema.nullable()
+)
 
 export function normalizeLinkedWorkItemFields<
   T extends {

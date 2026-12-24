@@ -6,13 +6,18 @@ import {
   BrowserClientPageRendererRequest,
   type BrowserClientPageRendererIdentity as RendererPageIdentity,
   type BrowserClientPageRendererReply as RendererReply,
-  type BrowserClientPageRendererRequest as RendererRequest
+  type BrowserClientPageRendererRequest as RendererRequest,
+  type BrowserClientPageRetiredGuest
 } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type { BrowserClientPageRenderer } from './browser-client-page-renderer-contract'
 import {
+  clearPendingEntry,
+  findRendererStateByEndpoint,
+  hasLiveRendererBridge,
   readCurrentRendererFrame,
   readRendererReplyRequestId,
   rendererReplyMatchesRequest,
+  selectLiveRendererBridge,
   type BrowserClientPageRendererEndpoint,
   type BrowserClientPageRendererFrame,
   type BrowserClientPageRendererReplyEvent
@@ -29,6 +34,7 @@ type BrowserClientPageRendererTransport = {
 }
 
 type RendererState = {
+  readonly rendererId: number
   endpoint: BrowserClientPageRendererEndpoint
   frame: BrowserClientPageRendererFrame
   bridge: BrowserClientPageRenderer | null
@@ -55,7 +61,8 @@ export class BrowserClientPageRendererBridgeRegistry {
   private readonly timeoutMs: number
   private readonly createRequestId: () => string
   private readonly pending = new Map<string, PendingRequest>()
-  private current: RendererState | null = null
+  private readonly renderers = new Map<number, RendererState>()
+  private primaryRendererId: number | null = null
   private disposed = false
 
   constructor(
@@ -80,49 +87,66 @@ export class BrowserClientPageRendererBridgeRegistry {
     options.transport.onReply(this.onReply)
   }
 
-  attachRenderer(endpoint: BrowserClientPageRendererEndpoint): BrowserClientPageRenderer {
-    const frame = this.assertEndpoint(endpoint)
+  attachRenderer(
+    endpoint: BrowserClientPageRendererEndpoint,
+    options: { primary?: boolean; ifUnattached?: boolean } = {}
+  ): BrowserClientPageRenderer {
+    const frame = readCurrentRendererFrame(endpoint)
+    if (!Number.isInteger(endpoint.id) || endpoint.id <= 0 || !frame) {
+      throw new Error('browser_client_page_renderer_unavailable')
+    }
+    const rendererId = endpoint.id
     if (this.disposed) {
       throw new Error('browser_client_page_renderer_registry_disposed')
     }
-    const previous = this.current
-    if (previous) {
-      this.current = null
-      this.rejectRendererPending(previous, 'browser_client_page_renderer_replaced')
+    const existing = this.renderers.get(rendererId)
+    if (
+      options.ifUnattached &&
+      existing?.bridge &&
+      existing.endpoint === endpoint &&
+      this.isCurrent(existing)
+    ) {
+      if (options.primary) {
+        this.primaryRendererId = rendererId
+      }
+      return existing.bridge
     }
-    const state: RendererState = { endpoint, frame, bridge: null }
-    const bridge = Object.freeze({
-      rendererWebContentsId: endpoint.id,
+    if (existing) {
+      this.renderers.delete(rendererId)
+      this.rejectRendererPending(existing, 'browser_client_page_renderer_replaced')
+    }
+    const state: RendererState = { rendererId, endpoint, frame, bridge: null }
+    state.bridge = Object.freeze({
+      rendererWebContentsId: rendererId,
       isCurrent: () => this.isCurrent(state),
-      mountPage: (page: RendererPageIdentity, signal: AbortSignal) =>
-        this.mountPage(state, page, signal),
-      rekeyPage: (
-        previous: RendererPageIdentity,
-        next: RendererPageIdentity,
-        signal: AbortSignal
-      ) => this.rekeyPage(state, previous, next, signal),
-      retirePage: (page: RendererPageIdentity) => this.retirePage(state, page)
+      mountPage: (page, signal, metadataRevision) =>
+        this.mountPage(state, page, signal, metadataRevision),
+      rekeyPage: (previous, next, signal) => this.rekeyPage(state, previous, next, signal),
+      retirePage: (page) => this.retirePage(state, page)
     })
-    state.bridge = bridge
-    this.current = state
-    return bridge
+    this.renderers.set(rendererId, state)
+    if (options.primary !== false) {
+      this.primaryRendererId = rendererId
+    }
+    return state.bridge
   }
 
-  selectRenderer = (): BrowserClientPageRenderer => {
-    const state = this.current
-    const bridge = state?.bridge
-    if (!state || !bridge || !this.isCurrent(state)) {
-      throw new Error('browser_client_page_renderer_unavailable')
-    }
-    return bridge
+  hasCurrentRenderer(id?: number): boolean {
+    return hasLiveRendererBridge(this.renderers, (s) => this.isCurrent(s), id)
   }
+
+  selectRenderer = (id?: number): BrowserClientPageRenderer =>
+    selectLiveRendererBridge(this.renderers, this.primaryRendererId, (s) => this.isCurrent(s), id)
 
   retireRenderer(endpoint: BrowserClientPageRendererEndpoint): boolean {
-    const state = this.current
-    if (!state || state.endpoint !== endpoint) {
+    const state = findRendererStateByEndpoint(this.renderers, endpoint)
+    if (!state) {
       return false
     }
-    this.current = null
+    this.renderers.delete(state.rendererId)
+    if (this.primaryRendererId === state.rendererId) {
+      this.primaryRendererId = null
+    }
     this.rejectRendererPending(state, 'browser_client_page_renderer_retired')
     return true
   }
@@ -132,9 +156,10 @@ export class BrowserClientPageRendererBridgeRegistry {
       return
     }
     this.disposed = true
-    const state = this.current
-    this.current = null
-    if (state) {
+    const states = [...this.renderers.values()]
+    this.renderers.clear()
+    this.primaryRendererId = null
+    for (const state of states) {
       this.rejectRendererPending(state, 'browser_client_page_renderer_registry_disposed')
     }
     this.options.transport.offReply(this.onReply)
@@ -143,10 +168,12 @@ export class BrowserClientPageRendererBridgeRegistry {
   private async mountPage(
     state: RendererState,
     candidate: RendererPageIdentity,
-    signal: AbortSignal
+    signal: AbortSignal,
+    metadataRevision?: number
   ): Promise<{ webContentsId: number }> {
     const page = BrowserClientPageRendererIdentity.parse(candidate)
-    const reply = await this.request(state, { type: 'mountPage', page }, signal)
+    const rev = metadataRevision && metadataRevision > 0 ? { metadataRevision } : {}
+    const reply = await this.request(state, { type: 'mountPage', page, ...rev }, signal)
     if (reply.type !== 'mounted') {
       throw new Error(
         reply.type === 'failed' ? reply.errorCode : 'browser_client_page_mount_failed'
@@ -155,7 +182,10 @@ export class BrowserClientPageRendererBridgeRegistry {
     return { webContentsId: reply.webContentsId }
   }
 
-  private async retirePage(state: RendererState, candidate: RendererPageIdentity): Promise<void> {
+  private async retirePage(
+    state: RendererState,
+    candidate: RendererPageIdentity
+  ): Promise<BrowserClientPageRetiredGuest | undefined> {
     const page = BrowserClientPageRendererIdentity.parse(candidate)
     const reply = await this.request(state, { type: 'retirePage', page }, null)
     if (reply.type !== 'retired') {
@@ -163,6 +193,7 @@ export class BrowserClientPageRendererBridgeRegistry {
         reply.type === 'failed' ? reply.errorCode : 'browser_client_page_retirement_failed'
       )
     }
+    return reply.guest
   }
 
   private async rekeyPage(
@@ -259,7 +290,7 @@ export class BrowserClientPageRendererBridgeRegistry {
       this.rejectPending(requestId, 'browser_client_page_renderer_reply_invalid')
       return
     }
-    this.settlePending(pending)
+    clearPendingEntry(this.pending, pending)
     pending.resolve(parsed.data)
   }
 
@@ -276,36 +307,15 @@ export class BrowserClientPageRendererBridgeRegistry {
     if (!pending) {
       return
     }
-    this.settlePending(pending)
+    clearPendingEntry(this.pending, pending)
     pending.reject(new Error(code, cause === undefined ? undefined : { cause }))
-  }
-
-  private settlePending(pending: PendingRequest): void {
-    if (this.pending.get(pending.request.requestId) !== pending) {
-      return
-    }
-    this.pending.delete(pending.request.requestId)
-    clearTimeout(pending.timer)
-    if (pending.signal && pending.onAbort) {
-      pending.signal.removeEventListener('abort', pending.onAbort)
-    }
   }
 
   private isCurrent(state: RendererState): boolean {
     return (
       !this.disposed &&
-      this.current === state &&
+      this.renderers.get(state.rendererId) === state &&
       readCurrentRendererFrame(state.endpoint) === state.frame
     )
-  }
-
-  private assertEndpoint(
-    endpoint: BrowserClientPageRendererEndpoint
-  ): BrowserClientPageRendererFrame {
-    const frame = readCurrentRendererFrame(endpoint)
-    if (!Number.isInteger(endpoint.id) || endpoint.id <= 0 || !frame) {
-      throw new Error('browser_client_page_renderer_unavailable')
-    }
-    return frame
   }
 }

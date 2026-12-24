@@ -2,10 +2,11 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { Duplex } from 'node:stream'
 import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { wrapRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-command-wrapper'
+import { prepareRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-command-wrapper'
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
+import { terminateSystemSsh } from './system-ssh-termination'
 
 type SystemSshProcess = {
   stdin: NodeJS.WritableStream
@@ -32,7 +33,7 @@ export function spawnSystemSsh(
   target: SshTarget,
   options?: SystemSshBuildArgsOptions
 ): SystemSshProcess {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use FIDO2 keys or ControlMaster.'
@@ -42,7 +43,8 @@ export function spawnSystemSsh(
   const args = buildSshArgs(target, options)
   const proc = spawn(sshPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
   })
 
   return wrapChildProcess(proc)
@@ -53,24 +55,22 @@ export function spawnSystemSshCommand(
   command: string,
   options?: SystemSshCommandOptions
 ): SystemSshCommandChannel {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use ProxyUseFdpass, FIDO2 keys, or ControlMaster.'
     )
   }
 
-  const remoteCommand =
-    options?.wrapCommand === false
-      ? command
-      : wrapRemoteCommandForPosixShell(command, { compress: options?.compressCommand === true })
-  const proc = spawn(sshPath, [...buildSshArgs(target, options), remoteCommand], {
+  const prepared = prepareRemoteCommandForPosixShell(command, options)
+  const proc = spawn(sshPath, [...buildSshArgs(target, options), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
   })
-  const channel = wrapCommandProcess(proc)
+  const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)
   if (options?.closeStdin) {
-    channel.stdin.end()
+    proc.stdin!.end(prepared.stdinPayload)
   }
   return channel
 }
@@ -94,7 +94,10 @@ function wrapChildProcess(proc: ChildProcess): SystemSshProcess {
   }
 }
 
-function wrapCommandProcess(proc: ChildProcess): SystemSshCommandChannel {
+function wrapCommandProcess(
+  proc: ChildProcess,
+  ignoreStdinErrors: boolean
+): SystemSshCommandChannel {
   const duplex = new Duplex({
     read() {
       proc.stdout?.resume()
@@ -121,11 +124,7 @@ function wrapCommandProcess(proc: ChildProcess): SystemSshCommandChannel {
   mutableChannel._process = proc
   mutableChannel.close = () => {
     mutableChannel._closeRequested = true
-    try {
-      proc.kill('SIGTERM')
-    } catch {
-      // Process may already be dead
-    }
+    terminateSystemSsh(proc)
   }
 
   const cleanupProcessListeners = (): void => {
@@ -169,7 +168,8 @@ function wrapCommandProcess(proc: ChildProcess): SystemSshCommandChannel {
   proc.on('exit', onExit)
   proc.on('close', onClose)
   proc.on('error', onProcessError)
-  proc.stdin!.on('error', onStreamError)
+  // An early SSH exit owns the diagnostic; a broken pipe writing our script must not mask it.
+  proc.stdin!.on('error', ignoreStdinErrors ? () => {} : onStreamError)
   proc.stdout!.on('error', onStreamError)
 
   return channel

@@ -5,19 +5,26 @@ import type { ConnectionState } from '../../../transport/connection/connection-s
 import { useMobileStructuredSessionLaunchDirectory } from '../agent-session/use-mobile-structured-session-host-execution'
 import type { MobileNativeChatController } from '../mobile-native-chat-controller-contract'
 import type { MobileNativeChatImageSource } from '../visual/mobile-native-chat-image-preview'
+import { useCachedKnownWorkspaceRoots } from '../../tabs/use-cached-host-worktrees'
 import { useMobileNativeChatMarkdownLinks } from './use-mobile-native-chat-markdown-links'
 
 /** A chat's file wiring: `@` picks, transcript links and taps, all read from the folder the host
  *  runs it in. Files stay addressed from the workspace, as desktop's path base does. */
 export function useMobileNativeChatFiles({
   controller,
+  hostId,
+  executionHost,
   worktreePath,
+  worktreeHostId,
   imageSource,
   connState,
   onOpenFile
 }: {
   controller: MobileNativeChatController
+  hostId?: string
+  executionHost?: string
   worktreePath: string | null
+  worktreeHostId?: string | null
   imageSource: MobileNativeChatImageSource | undefined
   connState: ConnectionState
   onOpenFile: (pathText: string, cwd?: string) => void
@@ -43,12 +50,22 @@ export function useMobileNativeChatFiles({
     }),
     [filePaths, onNeedFiles, pathBase, worktreePath]
   )
+  const knownWorkspaceRoots = useCachedKnownWorkspaceRoots({
+    hostId,
+    executionHost,
+    worktreeHostId,
+    client: imageSource?.client ?? null,
+    connState,
+    enabled: controller.showNativeChat && worktreePath !== null
+  })
   const markdownLinks = useMobileNativeChatMarkdownLinks({
     enabled: controller.showNativeChat,
     client: imageSource?.client ?? null,
     connState,
     worktreeId: imageSource?.worktreeId ?? '',
     worktreePath,
+    worktreeHostId,
+    knownWorkspaceRoots,
     pathBase,
     isWorking: controller.nativeChatTurnActive
   })

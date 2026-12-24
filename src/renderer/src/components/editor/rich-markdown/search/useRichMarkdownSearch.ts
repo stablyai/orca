@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isMarkdownPreviewFindShortcut,
   isMarkdownPreviewReplaceShortcut
 } from '../../markdown-preview/search/markdown-preview-search'
-import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '../../../../lib/text-search/text-match-ranges'
+import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '../../../../../../shared/text-search/text-match-ranges'
 import {
   createRichMarkdownSearchPlugin,
   findRichMarkdownSearchMatches,
@@ -27,7 +27,7 @@ export function useRichMarkdownSearch({
   scrollContainerRef: RefObject<HTMLDivElement | null>
 }) {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const findMatches = useMemo(
     () =>

@@ -73,10 +73,8 @@ export function resolveConflict(
       if (!entry) {
         throw new Error(`${filePath} is no longer in conflict. Refresh to see its current state.`)
       }
-      // The UI's own rule on the live conflict (no git rm for a both-modified file), plus a present file to keep:
-      // the shared status ignores worktree presence for both-modified/added, where git add would stage a deletion.
-      const keepsMissingFile = resolution !== 'keep_deletion' && record?.split(' ')[6] === '000000'
-      if (!getConflictResolutions(entry).includes(resolution) || keepsMissingFile) {
+      // The UI's own rule on the live conflict: a file missing from disk only offers keep_deletion.
+      if (!getConflictResolutions(entry).includes(resolution)) {
         throw new Error(
           `${filePath} has changed since this list loaded. Refresh to see its current state.`
         )

@@ -1,9 +1,23 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { toast } from 'sonner'
+
+import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewLinkKey } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
 import { openGitHubPRLinkModal } from '../../hosted-review/provider-actions/github-pr-link-modal'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { useUnlinkGitHubPullRequest } from './use-unlink-github-pull-request'
 
 type RefreshLinkedGitHubPullRequest = (linkedPRNumber: number) => Promise<void>
+
+// GitHub unlinks through useUnlinkGitHubPullRequest, which also records the suppression.
+const NON_GITHUB_REVIEW_LINK_KEY: Record<HostedReviewProvider, HostedReviewLinkKey | null> = {
+  github: null,
+  gitlab: 'linkedGitLabMR',
+  bitbucket: 'linkedBitbucketPR',
+  'azure-devops': 'linkedAzureDevOpsPR',
+  gitea: 'linkedGiteaPR',
+  unsupported: null
+}
 
 export function useChecksPanelReviewLinkActions(
   model: ChecksPanelCheckAndReviewActionsInput,
@@ -15,7 +29,6 @@ export function useChecksPanelReviewLinkActions(
     activeWorktreeId,
     branch,
     fetchHostedReviewForBranch,
-    linkedGitLabMR,
     linkedPR,
     localExecutionScope,
     openModal,
@@ -51,29 +64,37 @@ export function useChecksPanelReviewLinkActions(
     updateWorktreeMeta
   })
 
-  const handleUnlinkReview = useCallback(() => {
+  const unlinkKey = activeReview ? NON_GITHUB_REVIEW_LINK_KEY[activeReview.provider] : null
+  const canUnlinkReview =
+    activeReview?.provider === 'github' ||
+    (unlinkKey !== null && activeWorktree?.[unlinkKey] != null)
+
+  const handleUnlinkReview = useCallback(async () => {
     if (!activeWorktreeId || !activeWorktree || !activeReview) {
       return
     }
     reviewLinkActionGenerationRef.current += 1
     if (activeReview.provider === 'github') {
-      void unlinkGitHubPullRequest()
+      await unlinkGitHubPullRequest()
       return
     }
-    if (linkedGitLabMR === null) {
+    if (unlinkKey === null || activeWorktree[unlinkKey] == null) {
       return
     }
-    void updateWorktreeMeta(
+    const result = await updateWorktreeMeta(
       activeWorktreeId,
-      { linkedGitLabMR: null },
+      { [unlinkKey]: null },
       { executionHostId: activeWorktree.hostId }
     )
+    if (!result.ok) {
+      toast.error(result.error)
+    }
   }, [
     activeReview,
     activeWorktree,
     activeWorktreeId,
-    linkedGitLabMR,
     unlinkGitHubPullRequest,
+    unlinkKey,
     updateWorktreeMeta
   ])
 
@@ -179,5 +200,10 @@ export function useChecksPanelReviewLinkActions(
     openLinkPullRequestModal(suppressedGitHubPR)
   }, [linkedPR, openLinkPullRequestModal, suppressedGitHubPR])
 
-  return { handleUnlinkReview, handleLinkAnotherReview, handleLinkSuppressedPullRequest }
+  return {
+    canUnlinkReview,
+    handleUnlinkReview,
+    handleLinkAnotherReview,
+    handleLinkSuppressedPullRequest
+  }
 }

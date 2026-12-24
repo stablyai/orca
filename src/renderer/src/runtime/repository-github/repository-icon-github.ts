@@ -31,7 +31,8 @@ function resolveRepositoryIdentityLive(
     ? callRuntimeRpc<GitHubRepositoryIdentity | null>(
         runtimeTarget,
         method,
-        { repo: repo.id },
+        // Only the user's avatar pick resolves this, so the owning host may start its distro.
+        { repo: repo.id, wakeWslDistro: true },
         { timeoutMs: 30_000 }
       )
     : localCall({ repoPath: repo.path, repoId: repo.id })
@@ -50,8 +51,9 @@ function resolveRepositorySlugLive(
   runtimeTarget: RuntimeClientTarget,
   repo: Repo
 ): Promise<GitHubRepositoryIdentity | null> {
+  // Only the user's avatar pick reaches this, so it may start a stopped WSL distro.
   return resolveRepositoryIdentityLive(runtimeTarget, repo, 'github.repoSlug', (args) =>
-    window.api.gh.repoSlug(args)
+    window.api.gh.repoSlug({ ...args, wakeWslDistro: true })
   )
 }
 
@@ -93,6 +95,9 @@ function sameRepoIcon(a: RepoIcon | null | undefined, b: RepoIcon | null | undef
   }
   if (a.type === 'emoji' && b.type === 'emoji') {
     return a.emoji === b.emoji
+  }
+  if (a.type === 'letters' && b.type === 'letters') {
+    return a.text === b.text
   }
   return a.type === 'lucide' && b.type === 'lucide' && a.name === b.name
 }

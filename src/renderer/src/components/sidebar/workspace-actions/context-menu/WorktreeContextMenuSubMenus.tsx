@@ -20,6 +20,8 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { getProjectGroupMoveTargets } from '../../../../../../shared/project/groups/project-group-move-targets'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
   getWorktreeParentPickerLabel,
@@ -43,6 +45,12 @@ export function WorktreeCopySubMenu({ model }: { model: WorktreeContextMenuModel
           <Copy className="size-3.5" />
           {t('auto.components.sidebar.WorktreeContextMenu.copyNameOption', 'Worktree Name')}
         </DropdownMenuItem>
+        {model.worktree.firstAgentMessageRenameError ? (
+          <DropdownMenuItem onSelect={model.handleCopyRenameError} disabled={model.isDeleting}>
+            <Copy className="size-3.5" />
+            {t('auto.components.sidebar.WorktreeContextMenu.copyAutoNameError', 'Auto-Name Error')}
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )
@@ -51,6 +59,16 @@ export function WorktreeCopySubMenu({ model }: { model: WorktreeContextMenuModel
 export function WorktreeLineageSubMenu({ model }: { model: WorktreeContextMenuModel }) {
   const t = useTranslate()
   const { isDeleting, validParentWorktreeId, hasParentLink } = model
+  // Parenting is a git worktree concept; a folder workspace is only ever a parent.
+  const offersParentPicker = !model.folderWorkspaceId && !(model.repo && isFolderRepo(model.repo))
+  if (
+    !model.canCreateChildWorktree &&
+    !offersParentPicker &&
+    !validParentWorktreeId &&
+    !hasParentLink
+  ) {
+    return null
+  }
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={isDeleting}>
@@ -67,16 +85,18 @@ export function WorktreeLineageSubMenu({ model }: { model: WorktreeContextMenuMo
             )}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem
-          onSelect={model.handleOpenParentPicker}
-          disabled={isWorktreeParentPickerDisabled({
-            isDeleting,
-            eligibleParentCount: model.eligibleParentCount
-          })}
-        >
-          <FolderTree className="size-3.5" />
-          {getWorktreeParentPickerLabel(validParentWorktreeId, t)}
-        </DropdownMenuItem>
+        {offersParentPicker ? (
+          <DropdownMenuItem
+            onSelect={model.handleOpenParentPicker}
+            disabled={isWorktreeParentPickerDisabled({
+              isDeleting,
+              eligibleParentCount: model.eligibleParentCount
+            })}
+          >
+            <FolderTree className="size-3.5" />
+            {getWorktreeParentPickerLabel(validParentWorktreeId, t)}
+          </DropdownMenuItem>
+        ) : null}
         {validParentWorktreeId ? (
           <DropdownMenuItem onSelect={model.handleOpenParent} disabled={isDeleting}>
             <Workflow className="size-3.5" />
@@ -102,13 +122,14 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
   if (!repo) {
     return null
   }
+  const moveChoices = getProjectGroupMoveTargets(projectGroups, repo)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={isDeleting}>
         <Folders className="size-3.5" />
         {t('auto.components.sidebar.WorktreeContextMenu.projectGroupSubmenu', 'Project Group')}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent>
+      <DropdownMenuSubContent scrollable>
         <DropdownMenuItem onSelect={model.handleCreateGroupFromRepo} disabled={isDeleting}>
           <FolderPlus className="size-3.5" />
           {t('auto.components.sidebar.WorktreeContextMenu.503ec0f8e6', 'New group from project')}
@@ -119,7 +140,7 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
             {t('auto.components.sidebar.WorktreeContextMenu.d35dfeae58', 'Remove from group')}
           </DropdownMenuItem>
         ) : null}
-        {projectGroups.length > 0 ? (
+        {moveChoices.length > 0 ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>
@@ -129,7 +150,7 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
               value={repo.projectGroupId ?? ''}
               onValueChange={model.handleMoveProjectToGroup}
             >
-              {projectGroups.map((group) => (
+              {moveChoices.map((group) => (
                 <DropdownMenuRadioItem
                   key={group.id}
                   value={group.id}

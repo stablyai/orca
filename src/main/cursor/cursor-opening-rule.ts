@@ -1,20 +1,12 @@
 // Cursor's ACP server takes no system prompt, `_meta` or plugin rules; it reads the folder's
-// `.cursor/rules` when `session/new` runs and keeps them with the session, reopens included
-// (checked live on 2026.06.02 and 2026.11.19). So the rule exists only while a session opens.
+// `.cursor/rules` once per process, at its first `session/new` or `session/load`, and keeps them
+// for that process only (read from the 2026.09.28 bundle). So the rule exists only while a session
+// opens, and every open places it.
 
 import { createHash, randomUUID } from 'node:crypto'
-import {
-  lstat,
-  mkdir,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  rmdir,
-  stat,
-  writeFile
-} from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 /** Older launches wrote this fixed name; it is never written or removed now, since its author is unknowable. */
 export const CURSOR_OPENING_RULE_FILE = 'orca-standing-instructions.mdc'
@@ -29,9 +21,9 @@ const LEFTOVER_AGE_MS = 10 * 60_000
 const opening = new Map<string, Promise<void>>()
 
 async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
+  return lstat(path).then(
     () => true,
-    () => false
+    (error: unknown) => !isDefinitiveAbsence(error)
   )
 }
 
@@ -86,11 +78,14 @@ export async function placeCursorOpeningRule(
   const rulesDir = join(cursorDir, 'rules')
   const bytes = `---\ndescription: Orca's standing instructions for this chat\nalwaysApply: true\n---\n${text}\n`
   const path = join(rulesDir, `orca-standing-instructions-${bytesHash(bytes)}-${randomUUID()}.mdc`)
+  const made: string[] = []
   try {
-    const made = [
-      ...((await exists(cursorDir)) ? [] : [cursorDir]),
-      ...((await exists(rulesDir)) ? [] : [rulesDir])
-    ]
+    if (!(await exists(cursorDir))) {
+      made.push(cursorDir)
+    }
+    if (!(await exists(rulesDir))) {
+      made.push(rulesDir)
+    }
     await mkdir(rulesDir, { recursive: true })
     await sweepLeftoverRules(rulesDir)
     // Exclusive: never replaces a file, so nothing the user has is overwritten.
@@ -111,6 +106,9 @@ export async function placeCursorOpeningRule(
     // Unless the exclusive create found a file there, the name is this launch's alone.
     if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
       await rm(path, { force: true }).catch(() => undefined)
+    }
+    for (const dir of made.toReversed()) {
+      await rmdir(dir).catch(() => undefined)
     }
     releaseFolder()
     throw error
