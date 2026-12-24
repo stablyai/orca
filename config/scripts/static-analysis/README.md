@@ -1,0 +1,96 @@
+# Static-analysis ratchets
+
+A **ratchet** blocks new uses of a pattern we are removing. The uses that already exist are
+grandfathered in a `config/*-baseline.txt` list, and that list may only shrink:
+
+- a new or extra use fails: fix the code, don't raise the baseline;
+- a use you removed also fails until you prune it, so it cannot come back.
+
+Count lists hold `<count> <file> [# why]`; entry lists hold one item per line. Both ignore `#` lines.
+Shared code is in [`ratchet-baseline.mjs`](ratchet-baseline/ratchet-baseline.mjs).
+
+## Run and prune
+
+```sh
+pnpm check:ratchets                          # every ratchet CI's ratchets job runs
+pnpm check:ratchets <name>                   # one: `max-lines` runs check-max-lines-ratchet.mjs
+pnpm check:ratchets <name> --prune           # drop what you fixed, then commit the list
+```
+
+`--prune` never adds an allowance. In count lists it also carries a renamed file's row to its new path.
+
+CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
+workflow step or `package.json` script.
+
+## Strict checks
+
+When a list reaches zero, delete it and call `runStrictCheck` so any violation fails. These have no
+list and no `--prune`:
+
+| Check                                                                                                    | Forbids                                                                                                  |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [`bot-card-field-reader`](ratchets/native-chat/check-bot-card-field-reader-ratchet.mjs)                  | reading a chat card field directly instead of through the shared card readers                            |
+| [`e2e-typecheck`](../typecheck/e2e-admission/check-e2e-typecheck-ratchet.mjs)                            | type errors under `tests/`                                                                               |
+| [`memo-translate-subscription`](ratchets/renderer-state/check-memo-translate-subscription-ratchet.mjs)   | a memoized component that would keep the old language after a switch                                     |
+| [`mobile-react-compiler-hazard`](ratchets/react-compiler/check-mobile-react-compiler-hazard-ratchet.mjs) | mobile code React Compiler would run differently                                                         |
+| [`react-compiler-compat`](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs) (hazards)     | renderer code React Compiler would run differently, outside `config/react-compiler-uncompiled-files.txt` |
+| [`render-path-translate`](ratchets/renderer-state/check-render-path-translate-ratchet.mjs)               | `translate()` or `getIntlLocale()` during render                                                         |
+| [`ts-nocheck`](ratchets/source-budget/check-ts-nocheck-ratchet.mjs)                                      | the `@ts-nocheck` header                                                                                 |
+
+## Lists
+
+Each list is `config/<list>-baseline.txt`.
+
+| List                                                                  | Keeps down                                                                                                | Script                                                                         |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `daemon-blocking-call`                                                | blocking calls in the terminal daemon, PTY and orcad code                                                 | [script](ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs)    |
+| `direct-link-open`                                                    | web links that skip the user's link setting                                                               | [script](ratchets/renderer-state/check-direct-link-open-ratchet.mjs)           |
+| `flaky-test-pattern`                                                  | sleeps, wall-clock reads and other flaky-test patterns (checked by `lint:ast-grep-gates`)                 | [script](ratchets/test-quality/check-flaky-test-pattern-ratchet.mjs)           |
+| `focus-setting-read`                                                  | renderer routing by the focused server instead of the row's owner                                         | [script](ratchets/renderer-state/check-focus-read-ratchet.mjs)                 |
+| `host-list-render`                                                    | unbounded host lists, which crash with thousands of SSH hosts                                             | [script](ratchets/renderer-state/check-host-list-render-ratchet.mjs)           |
+| `id-only-store-write`                                                 | store writes by bare id, which can edit another host's copy                                               | [script](ratchets/renderer-state/check-id-only-store-write-ratchet.mjs)        |
+| `legacy-relay-compat-tags`, `legacy-relay-importers`                  | code outside the legacy SSH relay folder that its retirement must edit                                    | [script](process-boundaries/check-legacy-relay-fence-ratchet.mjs)              |
+| `main-blocking-atomics`, `-compression`, `-crypto`, `-ipc`, `-sqlite` | synchronous calls of each kind on an event loop                                                           | [script](ratchets/runtime-lifecycle/check-main-blocking-api-ratchet.mjs)       |
+| `main-blocking-helper`                                                | event-loop calls to helpers that block inside                                                             | [script](ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs)    |
+| `main-layout-writer`, `renderer-layout-writer`                        | workspace layout writes outside the runtime                                                               | [script](ratchets/renderer-state/check-layout-writer-ratchets.mjs)             |
+| `main-sync-fs`                                                        | synchronous file calls on an event loop                                                                   | [script](ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs)            |
+| `main-sync-spawn`                                                     | synchronous process launches, which freeze every window (own CI step)                                     | [script](process-boundaries/check-main-sync-spawn-ratchet.mjs)                 |
+| `max-lines`                                                           | files that bypass the size limit                                                                          | [script](ratchets/source-budget/check-max-lines-ratchet.mjs)                   |
+| `path-literal`                                                        | `src/...` paths in config and tests, and docs named in `src` comments, that no longer exist               | [script](ratchets/source-budget/check-path-literal-ratchet.mjs)                |
+| `person-workspace-key-check`                                          | hand-routed checks for a teammate's workspace; each row needs a why                                       | [script](ratchets/renderer-state/check-person-workspace-key-check-ratchet.mjs) |
+| `process-host-direct-import`                                          | `child_process` imports outside `@orca/process-host` (not a `-ratchet` script; delete stale rows by hand) | [script](process-boundaries/check-process-host-imports.mjs)                    |
+| `raw-tab-list-read`                                                   | reads that mix one person's tabs with another's; each row needs a why                                     | [script](ratchets/runtime-lifecycle/check-raw-tab-list-read-ratchet.mjs)       |
+| `react-compiler-bailout`                                              | components React Compiler skips; `--update` rewrites it after a compiler bump                             | [script](ratchets/react-compiler/check-react-compiler-compat-ratchet.mjs)      |
+| `recurring-timer`                                                     | `setInterval` calls                                                                                       | [script](ratchets/runtime-lifecycle/check-recurring-timer-ratchet.mjs)         |
+| `repo-host-read`                                                      | host lookups through a repo row's legacy `connectionId`                                                   | [script](ratchets/renderer-state/check-repo-host-read-ratchet.mjs)             |
+| `unproven-pty-retirement`                                             | terminals dropped without proof that they exited                                                          | [script](ratchets/runtime-lifecycle/check-unproven-pty-retirement-ratchet.mjs) |
+| `vague-module-name`                                                   | files named helpers, utils or misc                                                                        | [script](ratchets/source-budget/check-vague-module-name-ratchet.mjs)           |
+| `whole-hot-map-selector`                                              | components that re-render on every change to a fleet-wide map                                             | [script](ratchets/renderer-state/check-whole-hot-map-selector-ratchet.mjs)     |
+| `whole-workspace-map-walk`                                            | walks over tab maps that would include a teammate's workspace                                             | [script](ratchets/renderer-state/check-whole-workspace-map-walk-ratchet.mjs)   |
+| `workspace-record-read`                                               | raw workspace record reads outside the selectors                                                          | [script](ratchets/renderer-state/check-workspace-record-read-ratchet.mjs)      |
+| `worktree-id-composer`                                                | hand-built worktree ids                                                                                   | [script](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)       |
+| `zod-prefer-lazy`                                                     | schemas built at startup even when never used                                                             | [script](ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs)              |
+
+## Function length
+
+Not a ratchet, so it has no list. The changed-code check
+([script](../preflight/changed-checks/function-length-growth.mjs)) compares the change with its base and
+fails when a function over 200 code lines is new or grew by more than 25. Splitting, shrinking, renaming,
+moving or restoring one passes. Tests, fixtures and generated files are skipped.
+
+## Class chains and upward imports
+
+Also part of the changed-code check, with no list. A change fails when it
+
+- makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
+  in `src/main` and `src/shared`;
+- makes a layer import more modules of the layer above ([script](../preflight/changed-checks/upward-import-growth.mjs)):
+  renderer `lib/`, `store/`, `hooks/` or `runtime/` importing `components/` (except `components/ui/`), or
+  `src/main/runtime` importing `src/main/ipc`.
+
+If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
+above the import.
+
+These checks and function length fail only pull requests opened from the date in
+[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs). Older ones and local runs get
+warnings.

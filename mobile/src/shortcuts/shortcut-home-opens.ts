@@ -1,5 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
-import { botHomeWorktreeId } from '../bots/host-bots-read'
+import { botHomeWorktreeId } from '../bots/core/host-bots-read'
 import { hostParamMatches } from '../navigation/host-stack-route-match'
 import { readWorkspaceRouteExecutionHost } from '../navigation/route-param-reader'
 import { workspaceOnScreen } from '../notifications/delivery-policy/notification-viewing-policy'

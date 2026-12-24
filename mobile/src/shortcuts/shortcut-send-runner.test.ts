@@ -44,8 +44,8 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { mutateStoredHosts } from '../host-catalog/host-list-mutation-queue'
-import { publishHostBots } from '../bots/host-bot-store'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import { publishHostBots } from '../bots/core/host-bot-store'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
@@ -582,7 +582,7 @@ async function relaunch() {
   const [runner, pending, bots] = await Promise.all([
     import('./shortcut-send-runner'),
     import('./pending-shortcut-sends'),
-    import('../bots/host-bot-store')
+    import('../bots/core/host-bot-store')
   ])
   return {
     start: runner.startShortcutSendRunner,

@@ -1,6 +1,10 @@
 import { AppState } from 'react-native'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
-import { allListedHostBots, readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
+import {
+  allListedHostBots,
+  readAllListedHostBots,
+  subscribeHostBots
+} from '../bots/core/host-bot-store'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import { loadConnectedHostBots, type ConnectedHosts } from './load-connected-host-bots'
 import {

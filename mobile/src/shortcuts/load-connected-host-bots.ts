@@ -1,5 +1,9 @@
-import { allListedHostBots, readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
-import { hostBotsKey, readHostBots } from '../bots/host-bots-read'
+import {
+  allListedHostBots,
+  readAllListedHostBots,
+  subscribeHostBots
+} from '../bots/core/host-bot-store'
+import { hostBotsKey, readHostBots } from '../bots/core/host-bots-read'
 import { hostReadClient } from '../query/host-read-client'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'

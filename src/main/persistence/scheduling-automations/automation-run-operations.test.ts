@@ -2,12 +2,19 @@ import { expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import {
+  getDefaultPersistedState,
+  getDefaultWorkspaceSession
+} from '../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  hostWorktreeTarget
+} from '../../../shared/worktree/host-qualified-identity'
 import {
   createAutomationRun,
   snapshotAutomationRunWorkspaceDisplayName,
@@ -41,6 +48,31 @@ const automation: Automation = {
   createdAt: slot,
   updatedAt: slot
 }
+
+const makeLegacyRun = (overrides: Partial<AutomationRun> & { id: string }): AutomationRun => ({
+  automationId: 'a-local',
+  runContext: null,
+  sourceContext: null,
+  title: 'Run 1',
+  scheduledFor: slot,
+  status: 'completed',
+  trigger: 'scheduled',
+  workspaceId: 'r1::/repo',
+  workspaceDisplayName: 'Original',
+  sessionKind: 'terminal',
+  chatSessionId: null,
+  terminalSessionId: null,
+  terminalPaneKey: null,
+  terminalPtyId: null,
+  outputSnapshot: null,
+  precheckResult: null,
+  usage: null,
+  error: null,
+  startedAt: slot,
+  dispatchedAt: slot,
+  createdAt: slot,
+  ...overrides
+})
 
 it('keeps a scheduled run distinct from a Run Now row at the same timestamp', () => {
   const operations: AutomationRunOperations = {
@@ -114,31 +146,6 @@ it('uses automation host evidence before twin fallback when snapshotting legacy 
       runContext: null
     }
   ]
-
-  const makeLegacyRun = (overrides: Partial<AutomationRun> & { id: string }): AutomationRun => ({
-    automationId: 'a-local',
-    runContext: null,
-    sourceContext: null,
-    title: 'Run 1',
-    scheduledFor: slot,
-    status: 'completed',
-    trigger: 'scheduled',
-    workspaceId: 'r1::/repo',
-    workspaceDisplayName: 'Original',
-    sessionKind: 'terminal',
-    chatSessionId: null,
-    terminalSessionId: null,
-    terminalPaneKey: null,
-    terminalPtyId: null,
-    outputSnapshot: null,
-    precheckResult: null,
-    usage: null,
-    error: null,
-    startedAt: slot,
-    dispatchedAt: slot,
-    createdAt: slot,
-    ...overrides
-  })
 
   state.automationRuns = [
     makeLegacyRun({ id: 'local-twin', automationId: 'a-local' }),
@@ -215,4 +222,399 @@ it('uses automation host evidence before twin fallback when snapshotting legacy 
   expect(nameOf('orphaned-local')).toBe('Original')
   expect(nameOf('runtime-ssh')).toBe('Runtime Name')
   expect(nameOf('folder-ws')).toBe('Renamed Folder')
+})
+
+it('snapshots legacy hostless runs when another host shares the project but not the workspace', () => {
+  const sshHostId = toSshExecutionHostId('ssh-1')
+  const state = getDefaultPersistedState('/home/test')
+  const localRepo: Repo = {
+    id: 'r1',
+    path: '/Users/alice/app',
+    displayName: 'App',
+    badgeColor: '#000',
+    addedAt: slot
+  }
+  const sshRepo: Repo = {
+    id: 'r1',
+    path: '/home/alice/app',
+    displayName: 'App',
+    badgeColor: '#000',
+    addedAt: slot,
+    connectionId: 'ssh-1',
+    executionHostId: sshHostId
+  }
+  state.repos = [localRepo, sshRepo]
+
+  const localOnlyWt = 'r1::/Users/alice/app-wt1'
+  const localRoot = 'r1::/Users/alice/app'
+  const metaTwinWt = 'r1::/shared/wt-meta-twin'
+  const sessionTwinWt = 'r1::/shared/wt-session-twin'
+  const sshOnlyWt = 'r1::/home/alice/ssh-only-wt'
+
+  const baseWorktreeMeta = {
+    comment: '',
+    isUnread: false,
+    sortOrder: slot,
+    lastActivityAt: slot,
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isPinned: false
+  }
+  state.worktreeMetaByIdentity = {
+    'wt2:ssh%3Assh-1:inst-1': {
+      ...baseWorktreeMeta,
+      instanceId: 'inst-1',
+      displayName: 'SSH Twin',
+      hostId: sshHostId
+    },
+    'wt2:local:inst-2': {
+      ...baseWorktreeMeta,
+      instanceId: 'inst-2',
+      displayName: 'Local Twin',
+      hostId: LOCAL_EXECUTION_HOST_ID
+    }
+  }
+  state.worktreeIdentityAliases = {
+    [composeWorktreeHostIdentity(sshHostId, metaTwinWt)]: ['wt2:ssh%3Assh-1:inst-1'],
+    [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, metaTwinWt)]: ['wt2:local:inst-2']
+  }
+  state.workspaceSessionsByHostId = {
+    [sshHostId]: {
+      ...getDefaultWorkspaceSession(),
+      defaultTerminalTabsAppliedByWorktreeId: { [sessionTwinWt]: true }
+    }
+  }
+  state.workspaceSession = {
+    ...getDefaultWorkspaceSession(),
+    activeWorktreeId: sshOnlyWt,
+    activeWorkspaceExecutionHostId: sshHostId,
+    lastVisitedAtByWorktreeId: {
+      [composeWorktreeHostIdentity(sshHostId, sshOnlyWt)]: slot
+    }
+  }
+  state.automations = [
+    {
+      ...automation,
+      id: 'a-local-wt',
+      projectId: 'r1',
+      workspaceId: localOnlyWt,
+      runContext: null
+    },
+    {
+      ...automation,
+      id: 'a-local-root',
+      projectId: 'r1',
+      workspaceId: localRoot,
+      runContext: null
+    },
+    {
+      ...automation,
+      id: 'a-meta-twin',
+      projectId: 'r1',
+      workspaceId: metaTwinWt,
+      runContext: null
+    },
+    {
+      ...automation,
+      id: 'a-session-twin',
+      projectId: 'r1',
+      workspaceId: sessionTwinWt,
+      runContext: null
+    }
+  ]
+
+  state.automationRuns = [
+    makeLegacyRun({
+      id: 'local-wt-with-auto',
+      automationId: 'a-local-wt',
+      workspaceId: localOnlyWt
+    }),
+    makeLegacyRun({
+      id: 'local-wt-deleted-auto',
+      automationId: 'deleted',
+      workspaceId: localOnlyWt
+    }),
+    makeLegacyRun({ id: 'local-root', automationId: 'a-local-root', workspaceId: localRoot }),
+    makeLegacyRun({ id: 'meta-twin-local', automationId: 'a-meta-twin', workspaceId: metaTwinWt }),
+    makeLegacyRun({ id: 'meta-twin-deleted', automationId: 'deleted', workspaceId: metaTwinWt }),
+    makeLegacyRun({
+      id: 'session-twin',
+      automationId: 'a-session-twin',
+      workspaceId: sessionTwinWt
+    }),
+    makeLegacyRun({ id: 'ssh-only-wt', automationId: 'deleted', workspaceId: sshOnlyWt })
+  ]
+
+  const operations: AutomationRunOperations = {
+    state,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: localOnlyWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Renamed Local Worktree'
+    )
+  ).toBe(2)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: localRoot, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Renamed Local Root'
+    )
+  ).toBe(1)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: metaTwinWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Local Overwrite Blocked'
+    )
+  ).toBe(0)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: metaTwinWt, hostId: sshHostId }),
+      'SSH Overwrite Blocked'
+    )
+  ).toBe(0)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: sessionTwinWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Session Twin Blocked'
+    )
+  ).toBe(0)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: sshOnlyWt, hostId: sshHostId }),
+      'Renamed SSH Worktree'
+    )
+  ).toBe(1)
+
+  const nameOf = (id: string) =>
+    state.automationRuns.find((run) => run.id === id)?.workspaceDisplayName
+
+  expect(nameOf('local-wt-with-auto')).toBe('Renamed Local Worktree')
+  expect(nameOf('local-wt-deleted-auto')).toBe('Renamed Local Worktree')
+  expect(nameOf('local-root')).toBe('Renamed Local Root')
+  expect(nameOf('meta-twin-local')).toBe('Original')
+  expect(nameOf('meta-twin-deleted')).toBe('Original')
+  expect(nameOf('session-twin')).toBe('Original')
+  expect(nameOf('ssh-only-wt')).toBe('Renamed SSH Worktree')
+})
+
+it('handles environment close intents, alias anomalies, path normalization, and host encoding in workspace twin detection', () => {
+  const sshHostId = toSshExecutionHostId('ssh-1')
+  const runtimeRawHostId = 'runtime:wsl:ubuntu' as const
+  const runtimeEncodedHostId = toRuntimeExecutionHostId('wsl:ubuntu')
+  const state = getDefaultPersistedState('/home/test')
+  const localRepo: Repo = {
+    id: 'r1',
+    path: 'C:\\repo',
+    displayName: 'Repo',
+    badgeColor: '#000',
+    addedAt: slot
+  }
+  const sshRepo: Repo = {
+    id: 'r1',
+    path: '/srv/repo',
+    displayName: 'Repo',
+    badgeColor: '#000',
+    addedAt: slot,
+    connectionId: 'ssh-1',
+    executionHostId: sshHostId
+  }
+  const sshOnlyRepo: Repo = {
+    id: 'r-ssh',
+    path: '/srv/ssh-only',
+    displayName: 'SSH Only',
+    badgeColor: '#000',
+    addedAt: slot,
+    connectionId: 'ssh-1',
+    executionHostId: sshHostId
+  }
+  state.repos = [localRepo, sshRepo, sshOnlyRepo]
+
+  const closeIntentWt = 'r1::/shared/wt-close-intent'
+  const unhydratedAliasWt = 'r1::/shared/wt-unhydrated-alias'
+  const worktreePrefixedWt = 'r1::/shared/wt-prefixed'
+  const winDriveRoot = 'r1::c:/repo'
+  const folderInstanceWt = 'r1::/srv/repo::workspace:11111111-1111-4111-8111-111111111111'
+  const unstampedLocalMetaWt = 'r1::/shared/wt-legacy-meta'
+  const unstampedSshOnlyMetaWt = 'r-ssh::/srv/ssh-only-wt'
+  const copiedFocusWt = 'r1::/local/wt-copied-focus'
+
+  const baseWorktreeMeta = {
+    comment: '',
+    isUnread: false,
+    sortOrder: slot,
+    lastActivityAt: slot,
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isPinned: false
+  }
+  state.worktreeMeta = {
+    [unstampedLocalMetaWt]: { ...baseWorktreeMeta, displayName: 'Legacy Local' },
+    [unstampedSshOnlyMetaWt]: { ...baseWorktreeMeta, displayName: 'Legacy SSH Only' }
+  }
+  state.worktreeIdentityAliases = {
+    [composeWorktreeHostIdentity(sshHostId, unhydratedAliasWt)]: ['wt2:ssh%3Assh-1:missing']
+  }
+  state.automations = [
+    {
+      ...automation,
+      id: 'a-ssh-prefixed',
+      projectId: 'r1',
+      executionTargetType: 'ssh',
+      executionTargetId: 'ssh-1',
+      schedulerOwner: 'ssh_bridge',
+      workspaceId: `worktree:${worktreePrefixedWt}`,
+      runContext: null
+    }
+  ]
+  state.workspaceSession = {
+    ...getDefaultWorkspaceSession(),
+    clientHostedBrowserCloseIntentsByEnvironment: {
+      'wsl:ubuntu': [
+        {
+          browserPageId: 'p1',
+          worktreeId: closeIntentWt,
+          closedAt: slot
+        }
+      ]
+    }
+  }
+  state.workspaceSessionsByHostId = {
+    [sshHostId]: {
+      ...getDefaultWorkspaceSession(),
+      activeWorktreeId: copiedFocusWt,
+      activeWorkspaceExecutionHostId: null
+    }
+  }
+
+  state.automationRuns = [
+    makeLegacyRun({ id: 'close-intent', automationId: 'deleted', workspaceId: closeIntentWt }),
+    makeLegacyRun({
+      id: 'unhydrated-alias',
+      automationId: 'deleted',
+      workspaceId: unhydratedAliasWt
+    }),
+    makeLegacyRun({
+      id: 'worktree-prefixed',
+      automationId: 'deleted',
+      workspaceId: worktreePrefixedWt
+    }),
+    makeLegacyRun({ id: 'win-drive-root', automationId: 'deleted', workspaceId: winDriveRoot }),
+    makeLegacyRun({
+      id: 'folder-instance',
+      automationId: 'deleted',
+      workspaceId: folderInstanceWt
+    }),
+    makeLegacyRun({
+      id: 'unstamped-local-meta',
+      automationId: 'deleted',
+      workspaceId: unstampedLocalMetaWt
+    }),
+    makeLegacyRun({
+      id: 'unstamped-ssh-only-meta',
+      automationId: 'deleted',
+      workspaceId: unstampedSshOnlyMetaWt
+    }),
+    makeLegacyRun({ id: 'copied-focus', automationId: 'deleted', workspaceId: copiedFocusWt })
+  ]
+
+  const operations: AutomationRunOperations = {
+    state,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+
+  // Runtime close intent in local workspaceSession blocks local, but does not self-block the owning runtime host (even with raw vs percent-encoded hostId).
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: closeIntentWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Blocked Local'
+    )
+  ).toBe(0)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: closeIntentWt, hostId: runtimeRawHostId }),
+      'Runtime Close Intent Renamed'
+    )
+  ).toBe(1)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: closeIntentWt, hostId: runtimeEncodedHostId }),
+      'Runtime Encoded Renamed'
+    )
+  ).toBe(1)
+
+  // Unhydrated other-host alias and worktree:-prefixed automation both block local.
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: unhydratedAliasWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Blocked Unhydrated'
+    )
+  ).toBe(0)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: worktreePrefixedWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Blocked Prefixed'
+    )
+  ).toBe(0)
+
+  // Windows path casing/separator matches local root C:\repo; folder workspace instance UUID stays distinct from /srv/repo root.
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: winDriveRoot, hostId: sshHostId }),
+      'Blocked Win Root'
+    )
+  ).toBe(0)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: folderInstanceWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Renamed Folder Instance'
+    )
+  ).toBe(1)
+
+  // Legacy unstamped worktreeMeta blocks SSH only when local also owns the repo, not for an SSH-only repo.
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: unstampedLocalMetaWt, hostId: sshHostId }),
+      'Blocked Legacy Local'
+    )
+  ).toBe(0)
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: unstampedSshOnlyMetaWt, hostId: sshHostId }),
+      'Renamed SSH Only'
+    )
+  ).toBe(1)
+
+  // Unstamped global activeWorktreeId on a non-local partition does not block local.
+  expect(
+    snapshotAutomationRunWorkspaceDisplayName(
+      operations,
+      hostWorktreeTarget({ id: copiedFocusWt, hostId: LOCAL_EXECUTION_HOST_ID }),
+      'Renamed Copied Focus'
+    )
+  ).toBe(1)
 })

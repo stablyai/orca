@@ -18,7 +18,7 @@ import { structuredAgentSessionBlocksTooLarge } from '../../../src/shared/rpc-co
 import { lastWrittenHostProfiles } from '../host-catalog/host-list-mutation-queue'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import type { StoredHostProfile } from '../host-catalog/host-profile'
-import { openBotHomeChat } from '../bots/host-bots-read'
+import { openBotHomeChat } from '../bots/core/host-bots-read'
 import { translate } from '../i18n/mobile-i18n'
 import { readHostStatusReply } from '../query/host-status-query'
 import { mobileAgentSessionWriteNoticeText } from '../session/native-chat/agent-session/agent-session-write-notice-copy'

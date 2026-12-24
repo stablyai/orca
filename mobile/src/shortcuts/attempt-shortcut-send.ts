@@ -3,8 +3,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { readAllListedHostBots, subscribeHostBots } from '../bots/core/host-bot-store'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   deliverShortcutSend,

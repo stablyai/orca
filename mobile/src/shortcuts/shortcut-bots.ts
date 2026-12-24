@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { parseBotAvatar } from '../../../src/shared/bot-avatar'
 import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import type { StoredHostProfile } from '../host-catalog/host-profile'
 
 // The shape OrcaShortcutsStore.swift decodes; a field Swift reads as optional is omitted, never null.

@@ -25,11 +25,15 @@ import {
   ENVIRONMENT_ID,
   NEW_GUID,
   NEW_KEY,
+  OLD_GUID,
   OLD_KEY,
   replacedDistroConnectRig,
   seedOldDistroHost
 } from '../../wsl/host-lifecycle/wsl-host-replaced-distro.test-support'
 import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { HostRepoCatalogSnapshot } from '#shared/execution-host/host-repo-catalog-snapshot'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store-operations'
+import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
 import { wslMoveOrchestratorStorePath } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
@@ -107,6 +111,7 @@ function driverReading(
 }
 
 const row = repo('repo-1', wslMoverPaths('source').at('/home/dev/repo-1'))
+let catalogs: Record<string, HostRepoCatalogSnapshot> = {}
 const store: Parameters<typeof releaseWslMovesForNewHostNow>[0] = {
   getRepos: () => [row],
   getFolderWorkspaces: () => [],
@@ -114,7 +119,11 @@ const store: Parameters<typeof releaseWslMovesForNewHostNow>[0] = {
   updateAutomations: () => [],
   advanceAutomationNextRuns: () => 0,
   flushPendingOrThrowAsync: async () => {},
-  setHostRepoCatalogSnapshot: () => {}
+  getHostRepoCatalogSnapshots: () => catalogs,
+  setHostRepoCatalogSnapshot: (id, snapshot) => {
+    const { [id]: _previous, ...others } = catalogs
+    catalogs = snapshot ? { ...others, [id]: snapshot } : others
+  }
 }
 
 describe('Move to host on a replaced distro that runs but is not connected', () => {
@@ -127,6 +136,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   afterEach(async () => {
     wiring.service = null
     wiring.foldersAsked = []
+    catalogs = {}
     resetWslMoveDesktopRewriteStoresForTests()
     await removeTempDirs([userDataPath])
   })
@@ -189,6 +199,48 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
       outcome: 'ready',
       plan: { repoIds: ['repo-1'] }
     })
+  })
+
+  /** The host answers the window, through the saved environment as the window's call resolves it. */
+  function hostAnswers(method: 'repo.list' | 'folderWorkspace.list', id: string) {
+    const environment = listEnvironments(userDataPath).find((entry) => entry.id === ENVIRONMENT_ID)!
+    const result =
+      method === 'repo.list'
+        ? { repos: [{ id, path: `/home/dev/${id}`, displayName: id }] }
+        : { folderWorkspaces: [{ id, folderPath: `/srv/${id}` }] }
+    recordHostRepoCatalogAnswer(store, environment, method, {
+      id: '1',
+      ok: true,
+      result,
+      _meta: { runtimeId: 'host' }
+    })
+  }
+
+  // STA-31146: with the host stopped before its next answer, the saved list is all that names them.
+  it('keeps only what the accepted distro itself answered', async () => {
+    const holding = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
+    hostAnswers('repo.list', 'old-distro-project')
+    hostAnswers('folderWorkspace.list', 'old-distro-folder')
+    const rig = replacedDistroConnectRig(userDataPath, { registry: NEW_GUID, server: 'restored' })
+    await rig.connect({ acceptReplacedDistro: true })
+    hostAnswers('repo.list', 'host-only-project')
+
+    await expect(moveToHost('restored', holding).result).resolves.toMatchObject({ kind: 'held' })
+
+    expect(catalogs[ENVIRONMENT_ID]?.repos.map(({ id }) => id)).toEqual(['host-only-project'])
+    expect(catalogs[ENVIRONMENT_ID]?.folderWorkspaces).toBeUndefined()
+
+    hostAnswers('folderWorkspace.list', 'host-only-folder')
+    await moveToHost('restored', holding).result
+    expect(catalogs[ENVIRONMENT_ID]?.repos.map(({ id }) => id)).toEqual(['host-only-project'])
+    expect(catalogs[ENVIRONMENT_ID]?.folderWorkspaces?.map(({ id }) => id)).toEqual([
+      'host-only-folder'
+    ])
+
+    const stale = { runtimeId: 'host', distroId: OLD_GUID, at: '2026-12-01T00:00:00.000Z' }
+    catalogs = { [ENVIRONMENT_ID]: { repos: [], reposAnswered: stale } }
+    await moveToHost('restored', holding).result
+    expect(catalogs).toEqual({})
   })
 
   it('never boots a stopped distro: the Move reads it unreachable', async () => {

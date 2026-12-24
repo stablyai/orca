@@ -44,8 +44,12 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { evictUnwatchedHostBots, forgetHostBots, publishHostBots } from '../bots/host-bot-store'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import {
+  evictUnwatchedHostBots,
+  forgetHostBots,
+  publishHostBots
+} from '../bots/core/host-bot-store'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { loadConnectedHostBots } from './load-connected-host-bots'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'

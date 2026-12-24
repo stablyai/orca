@@ -170,6 +170,36 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(mail.runtime.notifyMessageArrived).toHaveBeenCalledTimes(2)
   })
 
+  it('allows a status after a worker ask to its bot was answered', async () => {
+    const { uid } = items.add(
+      {
+        ownerBotId: 'docs',
+        chatId: DOCS_CHAT,
+        source: { kind: 'thread', title: null },
+        title: 'Ship the fix',
+        status: 'working',
+        links: []
+      },
+      { kind: 'bot', botId: 'docs', chatId: DOCS_CHAT }
+    )
+    mail.bots[0]!.chatSessionId = RANGER_CHAT
+    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'b' })
+    // The same message shape a worker's send stores.
+    mail.db.db
+      .prepare(
+        'UPDATE bot_requests SET record = json_patch(record, \'{"fromWorker":true}\') WHERE message_id = ?'
+      )
+      .run(asked.message.id)
+    const status = { to: 'bot:Ranger', type: 'status', subject: 'PR is ready', body: 'done' }
+    await expect(mail.sent(DOCS_CHAT, status)).rejects.toMatchObject({ code: 'bot_ask_waiting' })
+    await mail.reply(DOCS_CHAT, { id: asked.message.id, body: 'answer' })
+
+    const receipt = await mail.sent(DOCS_CHAT, status)
+    expect(receipt.recorded).toBeDefined()
+    expect(comments(uid)).toHaveLength(1)
+    expect(messageCount()).toEqual({ n: 2 })
+  })
+
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')
     const asked = await mail.sent(RANGER_CHAT, {
@@ -292,6 +322,30 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(messageCount()).toEqual({ n: 3 })
   })
 
+  it('requires a reply to a sibling question to the Run this chat coordinates, and wakes the asker', async () => {
+    const { uid } = addItem('Fix the install docs')
+    const run = mail.db.createRun({
+      objective: 'Review the docs',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: caller(RANGER_THREAD).orcaSessionId
+    })
+    const asked = await mail.sent(RANGER_CHAT, {
+      to: `run:${run.id}`,
+      type: 'question',
+      body: 'Are the docs ready?'
+    })
+    const id = asked.message.id
+    await expect(
+      mail.send(RANGER_THREAD, { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'Ready' })
+    ).rejects.toThrow(`reply --id ${id}`)
+    expect(comments(uid)).toHaveLength(0)
+
+    await mail.reply(RANGER_THREAD, { id, body: 'The docs are ready' })
+    expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(1)
+    expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The docs are ready' })
+  })
+
   it("does not suggest the new coordinator's question to the chat that handed over its Run", async () => {
     const { uid } = addItem('Fix the install docs')
     const oldCoordinator = caller(RANGER_THREAD).orcaSessionId
@@ -314,6 +368,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(comments(uid)).toHaveLength(1)
     expect(messageCount()).toEqual({ n: 1 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(0)
+
+    await expect(
+      mail.send(RANGER_THIRD_CHAT, { to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' })
+    ).rejects.toThrow(`reply --id ${asked.message.id}`)
   })
 
   it("keeps status passive after the sibling question's item is canceled", async () => {

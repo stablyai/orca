@@ -7,8 +7,8 @@ import type {
   DashboardCard,
   DashboardCardSubagent
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { DashboardAgentRow } from '../rows/dashboard-agent-row'
-import { dashboardCardParentPaneKey } from '../rows/agent-row-lineage'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
 import { lastEnteredDoneAt } from '../rows/agent-finished-timestamp'
 import { dashboardRowBucketProjection, readAgentRowTurnRecords } from '../rows/dashboard-row-bucket'
 import { resolveDashboardCardTerminalInput } from './dashboard-card-terminal-input'
@@ -122,7 +122,7 @@ export function buildDashboardSnapshotCard(args: {
     workspaceStatusColor: context?.workspaceStatus.color,
     hasReview: context ? context.hasReview || context.review !== undefined : undefined,
     review: context?.review,
-    subagents: subagents,
+    subagents,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
     lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
     startedAt: row.startedAt,

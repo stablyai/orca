@@ -1,4 +1,4 @@
-import { subscribeHostBots } from '../bots/host-bot-store'
+import { subscribeHostBots } from '../bots/core/host-bot-store'
 import {
   attemptShortcutSend,
   listedBotsOf,

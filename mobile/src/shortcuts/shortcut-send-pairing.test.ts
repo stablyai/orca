@@ -5,7 +5,7 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
-import type { PhoneBot } from '../bots/host-bots-operations'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { shortcutBotSnapshotSchema, type ShortcutBot } from './shortcut-bots'
@@ -89,7 +89,7 @@ async function launch({ answers = true, readsSends = true } = {}) {
   vi.resetModules()
   const hosts = await import('../host-catalog/host-store')
   const { recoverMobileRelayPairing } = await import('../pairing/mobile-relay-pairing-recovery')
-  const { publishHostBots } = await import('../bots/host-bot-store')
+  const { publishHostBots } = await import('../bots/core/host-bot-store')
   const { refreshShortcutSends } = await import('./pending-shortcut-sends')
   const { startShortcutBotSnapshot } = await import('./shortcut-bot-snapshot')
   const { startShortcutSendRunner } = await import('./shortcut-send-runner')
