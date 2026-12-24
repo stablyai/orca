@@ -302,21 +302,21 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      { admit, keepPersonInputAfter, evictedBy }: StructuredAgentSessionHostCloseOptions = {}
+      options: StructuredAgentSessionHostCloseOptions = {}
     ) => {
-      if (!admit) {
+      if (!options.admit) {
         cutClosingStructuredAgentSession(host, sessionId)
       }
       return serialize(sessionId, async () => {
-        if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+        if (options.admit) {
+          await admitClosingStructuredAgentSession(host, sessionId, options.admit, options)
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
         await holdStopClose(sessionId, () =>
-          stopClosedChat(host.context(), sessionId, cause, evictedBy)
+          stopClosedChat(host.context(), sessionId, cause, options.evictedBy)
         )
       })
     }

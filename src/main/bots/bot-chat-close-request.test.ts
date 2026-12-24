@@ -213,13 +213,34 @@ describe('orca bot chats close', () => {
     expect(place(TASK_CHAT)).toBe('tab')
   })
 
-  it('closes a chat a restart left unloaded', async () => {
+  it.each([true, false])('closes an idle chat after restart (loaded %s)', async (loaded) => {
     const { r, close, place } = await setup()
     await r.host.close(TASK_CHAT, 'evict')
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
+    if (loaded) {
+      await r.host.conversation(TASK_CHAT)
+    }
     expect(await close([TASK_CHAT])).toEqual(['closed'])
     expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('keeps a restarted chat open if its owner record disappears during the input read', async () => {
+    const { r, close, place } = await setup()
+    await r.host.close(TASK_CHAT, 'evict')
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    await r.host.conversation(TASK_CHAT)
+    const reads = r.journal(TASK_CHAT).reads
+    const input = reads.input
+    vi.spyOn(reads, 'input').mockImplementationOnce((request) => {
+      vi.spyOn(r.store, 'getConversation').mockReturnValueOnce(null)
+      return input(request)
+    })
+    expect(await close([TASK_CHAT])).toEqual([
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
   })
 
   it("closes another of the owner's bots' chats, and never across to or from a teammate", async () => {
