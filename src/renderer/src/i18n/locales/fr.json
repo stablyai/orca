@@ -18926,6 +18926,7 @@
           "description": "Il sera déconnecté d’Orca et ne pourra plus ouvrir vos ordinateurs.",
           "remove": "Retirer",
           "removedHere": "Retiré de cet ordinateur",
+          "signOutUnsaved": "Orca n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Orca continuera d’essayer, mais seulement jusqu’à ce que vous quittiez Orca.",
           "stillSignedIn": "Orca n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Orca continuera d’essayer.",
           "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
           "removed": "Téléphone retiré",
@@ -31454,6 +31455,7 @@
       "scrcpyDownloadFailed": "Impossible de télécharger le serveur scrcpy : {{detail}}",
       "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué.",
       "simulatorNotResponding": "Le simulateur ne répond plus (délai dépassé pour simctl {{command}}). Redémarrez le simulateur, puis réessayez.",
+      "simulatorChanged": "Cet espace de travail n’utilise plus ce simulateur, rien n’a donc été modifié. Réessayez sur le simulateur actuel.",
       "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien.",
       "foldersUnsupported": "Les dossiers ne peuvent pas être ajoutés à un appareil.",
       "uninstallableFile": "Les fichiers {{extension}} ne peuvent pas être installés ici.",
@@ -31540,6 +31542,21 @@
       "recent": "Liens récents",
       "clearRecent": "Effacer",
       "invalid": "Saisissez un lien complet sans espaces, comme https://example.com ou myapp://path."
+    },
+    "keyboard": {
+      "menu": "Clavier",
+      "failed": "Impossible de modifier le clavier du simulateur.",
+      "sendEscape": "Envoyer Échap",
+      "toggleSoftware": "Afficher ou masquer le clavier virtuel",
+      "simulateHardware": "Simuler un clavier physique",
+      "capture": "Capture du clavier"
+    },
+    "frame": {
+      "label": "Cadre de l'appareil",
+      "match": "Selon l'appareil",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Sans cadre"
     }
   },
   "ephemeralVm": {

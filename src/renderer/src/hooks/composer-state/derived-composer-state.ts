@@ -24,7 +24,7 @@ import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-ho
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
-import { getSuggestedCreatureName } from '@/components/sidebar/workspace-creation/naming/worktree-name-suggestions'
+import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
 import { useTranslate } from '@/i18n/use-translate'
 const EMPTY_SPARSE_PRESETS: SparsePreset[] = []
 

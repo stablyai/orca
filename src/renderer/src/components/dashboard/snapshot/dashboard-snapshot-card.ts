@@ -8,7 +8,7 @@ import type {
   DashboardCardSubagent
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { dashboardCardParentPaneKey } from '../rows/agent-row-lineage'
+import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
 import { lastEnteredDoneAt } from '../rows/agent-finished-timestamp'
 import { dashboardRowBucketProjection, readAgentRowTurnRecords } from '../rows/dashboard-row-bucket'
 import { resolveDashboardCardTerminalInput } from './dashboard-card-terminal-input'

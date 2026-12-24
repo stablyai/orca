@@ -18,7 +18,7 @@ import {
 } from '../../ssh/targets/ssh-target-registry'
 import { setCurrentRuntime, setPersistedStore } from './ssh-ipc-context'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SshOperation } from '../../ssh/application/ssh-application-requests'
 import { composeWorktreeId } from '../../../shared/worktree/id'

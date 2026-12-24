@@ -25,7 +25,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     clearBuffer: () => {},
     // Likewise terminal.resetInputModes.
     resetInputModes: () => {},
-    kill: () => Promise.resolve(),
+    kill: async () => false as const,
     sleepAdmitted: () => Promise.resolve({ admitted: true, terminalHandle: null }),
     killFenced: () => Promise.resolve({ outcome: 'refused', reason: 'unsupported' }),
     ackColdRestore: () => {},

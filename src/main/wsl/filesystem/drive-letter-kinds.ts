@@ -1,4 +1,5 @@
 // Classifies drive letters for the runtime ask without reading any drive: its device type plus the registry's saved mapping.
+import { wslMappedDriveLetterForCheck } from './wsl-mapped-drive-last-known-read'
 import { runProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import {
@@ -188,7 +189,7 @@ export function settleDriveConnection(
 
 /**
  * At most one PowerShell run at a time, only for letters not settled within `maxAgeMs`, or (with
- * `settledSince`) not settled since then: callers asking together share one run. C: is never asked.
+ * `settledSince`) not settled since then: callers asking together share one run. Skip C: only when it is the system drive.
  */
 export async function classifyDriveLetters(
   requested: readonly string[],
@@ -196,8 +197,9 @@ export async function classifyDriveLetters(
   maxAgeMs = Number.POSITIVE_INFINITY,
   settledSince = Number.NEGATIVE_INFINITY
 ): Promise<DriveLetterKind[]> {
+  const classifyC = wslMappedDriveLetterForCheck('C:') !== null
   const letters = [...new Set(requested.map((letter) => letter.toUpperCase()))].filter(
-    (letter) => LETTER.test(letter) && letter !== 'C'
+    (letter) => LETTER.test(letter) && (letter !== 'C' || classifyC)
   )
   const unsettled = (): string[] =>
     letters.filter((letter) => {
