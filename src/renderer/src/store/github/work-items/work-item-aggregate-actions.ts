@@ -148,7 +148,7 @@ export const createWorkItemAggregateActions = (
             return undefined
           }
           errorTypes.push(...getWorkItemPageErrorTypes(envelope.errors))
-          // Page-N errors bypass initial-fetch banners; log them to expose silent truncation (design §6).
+          // Page-N errors bypass initial-fetch banners; log them to expose silent truncation.
           if (envelope.errors?.issues) {
             console.warn(
               `[workItems] next page ${r.repoId} issues-side partial failure:`,

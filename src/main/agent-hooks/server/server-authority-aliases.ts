@@ -285,7 +285,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
         Object.freeze({ ...authorityObservation, paneKey: toPaneKey, tabId })
       )
     }
-    move(this.promptSentDedupeByPaneKey)
+    this.promptSentTelemetry.move(from, toPaneKey)
     this.clearAssistantMessageRetry(from)
     if (from !== toPaneKey) {
       if (previousStatus && transferredStatus) {

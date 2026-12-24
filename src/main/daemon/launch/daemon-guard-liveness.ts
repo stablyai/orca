@@ -4,16 +4,14 @@ import {
   type DaemonPidOwner
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import * as incarnationEvidence from '../endpoint/identity/daemon-incarnation-evidence'
-import {
-  hasErrorCode,
-  readProcessCommandLine
-} from '../endpoint/identity/daemon-process-inspection'
+import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { assertNoLiveGuardBeforeSpawn } from './daemon-preflight-guard'
 import { isTargetDaemonProcessExited } from './daemon-process-exit-probe'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 /** `unverifiable` delays a launch; only `live` (this exact incarnation, proven by argv and start time) vetoes it. */
 export type DaemonGuardLiveness = 'exited' | 'live' | 'unverifiable'
@@ -140,7 +138,7 @@ async function isPidFileMissing(pidPath: string): Promise<boolean> {
     await readFile(pidPath, 'utf8')
     return false
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
 }
 

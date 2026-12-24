@@ -46,6 +46,7 @@ export type AgentChildWorkObservationFields = {
   providerTiming?: AgentChildWorkProviderTiming
   parentChildWorkId?: AgentChildWorkId
   residency?: AgentChildWorkResidency
+  startUnsaved?: true
   /** Clamp observedAt to the child evidence window; settled/idle/unverifiable states cannot retain operations. */
   operation?: AgentChildWorkOperation
   lastMessage?: string
