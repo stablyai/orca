@@ -133,6 +133,7 @@ export function SessionForkPicker({
         ref={inputRef}
         variant="picker"
         iconClassName="ml-1"
+        wrapperClassName="shrink-0"
         value={query}
         onValueChange={setQuery}
         placeholder={t('sessionFork.search', 'Search sessions or paste an id')}

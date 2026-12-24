@@ -93,7 +93,7 @@ export function SessionForkMenuItem({
         ref={card}
         variant="picker"
         collisionPadding={8}
-        className="w-112 max-w-(--radix-dropdown-menu-content-available-width)"
+        className="flex max-h-(--radix-dropdown-menu-content-available-height) w-112 max-w-(--radix-dropdown-menu-content-available-width) flex-col"
         onFocus={(event) => {
           if (event.target === event.currentTarget) {
             search.current?.focus()
