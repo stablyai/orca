@@ -155,6 +155,18 @@ describe('nativeChatRangeMarkdown', () => {
     expect(copy(root, 'Before', 'After')).toBe(`Before\n\n${source}\n\nAfter`)
   })
 
+  it('copies a diagram once when Find shows its source under it', () => {
+    const source = '```mermaid\ngraph TD\n  A --> B\n```'
+    const root = draw(`Before\n\n${source}\n\nAfter`)
+    // The drawn diagram needs a real browser, so stand in for it above its source.
+    const diagram = document.createElement('div')
+    diagram.setAttribute('data-mermaid-source', 'graph TD\n  A --> B')
+    diagram.innerHTML = '<svg></svg>'
+    root.querySelector('[data-native-chat-code-block]')!.before(diagram)
+    expect(copy(root, 'Before', 'After')).toBe(`Before\n\n${source}\n\nAfter`)
+    expect(copy(root, 'graph', 'B')).toBe(source)
+  })
+
   it('restores callouts and authored file links', () => {
     expect(copyAll(draw('> [!NOTE]\n> Careful'))).toBe('> [!NOTE]\n> Careful')
     expect(copyAll(draw('See [config](file:///repo/a.ts#L3)'))).toContain('](/repo/a.ts:3)')

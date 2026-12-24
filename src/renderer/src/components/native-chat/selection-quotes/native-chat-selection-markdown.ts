@@ -204,6 +204,14 @@ function convertCodeBlock(node: Element, walk: Walk): Nodes[] {
   // An open HTML preview hides the source it was drawn from.
   const source = content.hasAttribute('hidden') ? content.textContent : rawText(content, walk)
   const value = source.replace(/\n$/, '')
+  // Find shows a matching diagram's source under the diagram, which already gave that source.
+  const diagram = node.previousElementSibling
+  if (
+    diagram?.getAttribute('data-mermaid-source') === value.trimEnd() &&
+    walk.range.intersectsNode(diagram)
+  ) {
+    return []
+  }
   return value ? [{ type: 'code', lang: content.getAttribute('data-fence-language'), value }] : []
 }
 
