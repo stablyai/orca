@@ -78,16 +78,17 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
     ) => stage((batch) => batch.revise(mutation, expected), 1),
     pushGroup(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
       const group = HistoryCatchUpGroup.prepare(entries)
+      const { size, bytes } = HistoryCatchUpGroup.measure(group)
       const prepared = entries instanceof HistoryCatchUpGroup
       if (
         prepared &&
-        (staged + group.entries.length > HISTORY_CATCH_UP_MAX_IMPORT_ROWS ||
-          total() + group.bytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES)
+        (staged + size > HISTORY_CATCH_UP_MAX_IMPORT_ROWS ||
+          total() + bytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES)
       ) {
         throw new Error('history-import-full')
       }
-      if (group.entries.length) {
-        stage((batch) => batch.pushGroup(group), group.entries.length, prepared)
+      if (size) {
+        stage((batch) => batch.pushGroup(group), size, prepared)
       }
       return batches.length - 1
     },

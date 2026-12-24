@@ -55,6 +55,34 @@ function prepareHistoryEntry(entry: HistoryCatchUpBatchEntry) {
   return { key, serialized, expected, expectedText, cost }
 }
 
+type MeasuredEntry = Omit<ReturnType<typeof prepareHistoryEntry>, 'key'> & { key: string | null }
+type GroupState = { entries: MeasuredEntry[]; bytes: number; compacted: boolean }
+
+// Only the batcher can reach the serialized rows and their measured costs.
+const groups = new WeakMap<HistoryCatchUpGroup, GroupState>()
+
+function groupState(group: HistoryCatchUpGroup): GroupState {
+  const state = groups.get(group)
+  if (!state) {
+    throw new Error('invalid history group')
+  }
+  return state
+}
+
+function stageEntry(group: GroupState, prepared: MeasuredEntry) {
+  if (
+    group.entries.length >= HISTORY_CATCH_UP_MAX_OPERATIONS ||
+    group.bytes + prepared.cost + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES > HISTORY_CATCH_UP_MAX_BYTES
+  ) {
+    throw new Error('too-large')
+  }
+  if (prepared.expected) {
+    Object.freeze(prepared.expected)
+  }
+  group.bytes += prepared.cost
+  group.entries.push(prepared)
+}
+
 /** Measure as rows are projected. A group can roll over to the next batch without encoding twice. */
 export class HistoryCatchUpGroup {
   static prepare(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
@@ -71,38 +99,25 @@ export class HistoryCatchUpGroup {
     return group
   }
 
-  readonly entries: (Omit<ReturnType<typeof prepareHistoryEntry>, 'key'> & {
-    key: string | null
-  })[] = []
-  bytes = 0
-  compacted = false
+  constructor() {
+    groups.set(this, { entries: [], bytes: 0, compacted: false })
+  }
+
+  static measure(group: HistoryCatchUpGroup) {
+    const { entries, bytes } = groupState(group)
+    return { size: entries.length, bytes }
+  }
 
   append(entry: HistoryCatchUpBatchEntry) {
-    this.stage(prepareHistoryEntry(entry))
-    this.compacted ||= importsCompaction(entry.mutation, entry.expected)
+    const group = groupState(this)
+    stageEntry(group, prepareHistoryEntry(entry))
+    group.compacted ||= importsCompaction(entry.mutation, entry.expected)
   }
 
   expectItem(key: string, guard: Omit<ExpectedHistoryItem, 'key'>) {
     const expected = { ...guard, key }
     const serialized = JSON.stringify(expected)
-    this.stage({ key: null, serialized, expected, ...measure(serialized) })
-  }
-
-  private stage(prepared: HistoryCatchUpGroup['entries'][number]) {
-    if (
-      this.entries.length >= HISTORY_CATCH_UP_MAX_OPERATIONS ||
-      this.bytes + prepared.cost + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES >
-        HISTORY_CATCH_UP_MAX_BYTES
-    ) {
-      throw new Error('too-large')
-    }
-    // The guard must keep matching the bytes we measured, even after a producer hands off the group.
-    if (prepared.expected) {
-      Object.freeze(prepared.expected)
-      Object.freeze(prepared)
-    }
-    this.bytes += prepared.cost
-    this.entries.push(prepared)
+    stageEntry(groupState(this), { key: null, serialized, expected, ...measure(serialized) })
   }
 }
 
@@ -172,7 +187,7 @@ export function createHistoryCatchUpBatch() {
     },
     /** Stage entries together so an interrupted multi-batch import never splits required pairs. */
     pushGroup(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
-      const group = HistoryCatchUpGroup.prepare(entries)
+      const group = groupState(HistoryCatchUpGroup.prepare(entries))
       if (!fits(group.entries.length, group.bytes)) {
         throw new Error('too-large')
       }
