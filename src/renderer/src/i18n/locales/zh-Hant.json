@@ -28717,6 +28717,7 @@
   "fileSearch": {
     "failed": "搜尋失敗。再試一次。",
     "filters": {
+      "textOnlyNote": "篩選條件和比對選項只適用於「文字」結果，不適用於「檔案」結果。",
       "toggle": "顯示或隱藏搜尋詳細設定",
       "active": "已啟用 {{count}} 個",
       "includeSummary": "包含：{{patterns}}",
