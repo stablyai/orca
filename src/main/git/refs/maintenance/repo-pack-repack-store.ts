@@ -43,10 +43,6 @@ export function markRepoPackRepackActive(commonDir: string): () => void {
   }
 }
 
-export function clearActiveRepoPackRepacks(): void {
-  activeRepackStores.clear()
-}
-
 /**
  * True when `path` is not on a Windows drive letter subject to WSL classification, or its latest
  * mapping classification succeeded (`lookup === 'read'`) and is fresh without opening the drive.

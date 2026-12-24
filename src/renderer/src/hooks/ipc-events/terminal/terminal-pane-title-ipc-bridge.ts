@@ -1,6 +1,5 @@
 import { SET_TERMINAL_PANE_TITLE_EVENT } from '@/constants/terminal'
 import type { SetTerminalPaneTitleDetail } from '@/constants/terminal'
-import '../../../components/terminal-pane/layout/terminal-layout-leaf-traversal'
 import {
   collectLayoutLeafIdsInOrder,
   resolveRootlessTerminalLayoutLeafId

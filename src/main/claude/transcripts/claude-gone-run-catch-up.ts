@@ -166,7 +166,7 @@ export async function catchUpClaudeGoneRun(
       claudeConfigDir: found.home,
       transcriptPath: found.filePath,
       ...(cwd ? { cwd } : {}),
-      sink: createAtRestHistorySink(journal, record.currentFence),
+      sink: createAtRestHistorySink(input),
       timeoutMs: IMPORT_MS,
       assertCurrent,
       signal,
