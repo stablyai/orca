@@ -30914,7 +30914,12 @@
       "gpuAvd": "AVD-Einstellung",
       "androidGpuSearch": "Festlegen, ob virtuelle Android-Geräte auf der Host-GPU gerendert werden.",
       "keywordGpu": "gpu",
-      "keywordRenderer": "renderer"
+      "keywordRenderer": "renderer",
+      "iosCommand": "iOS Simulator-Startbefehl",
+      "iosCommandDescription": "Wird auf diesem Mac anstelle von `xcrun simctl boot` ausgeführt, mit der UDID des Simulators als letztem Argument. Verwende vollständige Pfade; Shell-Syntax wird nicht unterstützt. Schlägt der Befehl fehl, zeigt Orca den Fehler an und startet den Simulator nicht. Agenten und gekoppelte Geräte, die einen Simulator öffnen, können ihn auslösen. Bewahre das Skript daher außerhalb von Arbeitsbereichen auf, die Agenten bearbeiten können.",
+      "iosCommandSearch": "iOS-Simulatoren unter macOS mit einem eigenen Befehl starten.",
+      "keywordBoot": "starten",
+      "keywordScript": "skript"
     },
     "iosClipboard": {
       "label": "Vom iOS Simulator auf diesen Computer kopieren",
@@ -30964,13 +30969,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Kein Rahmen"
-    },
-    "boot": {
-      "iosCommand": "iOS Simulator-Startbefehl",
-      "iosCommandDescription": "Wird auf diesem Mac anstelle von `xcrun simctl boot` ausgeführt, mit der UDID des Simulators als letztem Argument. Verwende vollständige Pfade; Shell-Syntax wird nicht unterstützt. Schlägt der Befehl fehl, zeigt Orca den Fehler an und startet den Simulator nicht. Agenten und gekoppelte Geräte, die einen Simulator öffnen, können ihn auslösen. Bewahre das Skript daher außerhalb von Arbeitsbereichen auf, die Agenten bearbeiten können.",
-      "iosCommandSearch": "iOS-Simulatoren unter macOS mit einem eigenen Befehl starten.",
-      "keywordBoot": "starten",
-      "keywordScript": "skript"
     }
   },
   "ephemeralVm": {

@@ -30821,7 +30821,12 @@
       "gpuAvd": "AVD ayarı",
       "androidGpuSearch": "Android sanal cihazlarının ana makine GPU'sunda işlenip işlenmeyeceğini seçin.",
       "keywordGpu": "gpu",
-      "keywordRenderer": "işleyici"
+      "keywordRenderer": "işleyici",
+      "iosCommand": "iOS Simulator başlatma komutu",
+      "iosCommandDescription": "Bu Mac'te `xcrun simctl boot` yerine, son bağımsız değişken olarak simülatörün UDID'siyle çalışır. Tam yollar kullanın; kabuk söz dizimi desteklenmez. Başarısız olursa Orca hatayı gösterir ve simülatörü başlatmaz. Simülatör açan ajanlar ve eşleştirilmiş cihazlar bu komutu tetikleyebilir; bu yüzden betiği ajanların düzenleyebildiği çalışma alanlarının dışında tutun.",
+      "iosCommandSearch": "macOS'te iOS simülatörlerini kendi komutunuzla başlatın.",
+      "keywordBoot": "başlat",
+      "keywordScript": "betik"
     },
     "iosClipboard": {
       "label": "iOS Simulator'dan bu bilgisayara kopyala",
@@ -30871,13 +30876,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Çerçeve yok"
-    },
-    "boot": {
-      "iosCommand": "iOS Simulator başlatma komutu",
-      "iosCommandDescription": "Bu Mac'te `xcrun simctl boot` yerine, son bağımsız değişken olarak simülatörün UDID'siyle çalışır. Tam yollar kullanın; kabuk söz dizimi desteklenmez. Başarısız olursa Orca hatayı gösterir ve simülatörü başlatmaz. Simülatör açan ajanlar ve eşleştirilmiş cihazlar bu komutu tetikleyebilir; bu yüzden betiği ajanların düzenleyebildiği çalışma alanlarının dışında tutun.",
-      "iosCommandSearch": "macOS'te iOS simülatörlerini kendi komutunuzla başlatın.",
-      "keywordBoot": "başlat",
-      "keywordScript": "betik"
     }
   },
   "ephemeralVm": {

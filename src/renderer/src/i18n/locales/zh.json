@@ -30979,7 +30979,12 @@
       "gpuAvd": "AVD 设置",
       "androidGpuSearch": "选择是否使用主机 GPU 渲染 Android 虚拟设备。",
       "keywordGpu": "gpu",
-      "keywordRenderer": "渲染器"
+      "keywordRenderer": "渲染器",
+      "iosCommand": "iOS Simulator 启动命令",
+      "iosCommandDescription": "在此 Mac 上代替 `xcrun simctl boot` 运行，并将模拟器的 UDID 作为最后一个参数。请使用完整路径；不支持 shell 语法。如果失败，Orca 会显示错误，且不会启动模拟器。打开模拟器的智能体和已配对设备都能触发此命令，因此请将脚本放在智能体可编辑的工作区之外。",
+      "iosCommandSearch": "在 macOS 上使用自定义命令启动 iOS 模拟器",
+      "keywordBoot": "启动",
+      "keywordScript": "脚本"
     },
     "iosClipboard": {
       "label": "从 iOS Simulator 复制到此计算机",
@@ -31029,13 +31034,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "无边框"
-    },
-    "boot": {
-      "iosCommand": "iOS Simulator 启动命令",
-      "iosCommandDescription": "在此 Mac 上代替 `xcrun simctl boot` 运行，并将模拟器的 UDID 作为最后一个参数。请使用完整路径；不支持 shell 语法。如果失败，Orca 会显示错误，且不会启动模拟器。打开模拟器的智能体和已配对设备都能触发此命令，因此请将脚本放在智能体可编辑的工作区之外。",
-      "iosCommandSearch": "在 macOS 上使用自定义命令启动 iOS 模拟器",
-      "keywordBoot": "启动",
-      "keywordScript": "脚本"
     }
   },
   "ephemeralVm": {

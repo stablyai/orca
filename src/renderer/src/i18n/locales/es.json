@@ -31543,7 +31543,12 @@
       "gpuAvd": "Configuración del AVD",
       "androidGpuSearch": "Elige si los dispositivos virtuales Android se renderizan en la GPU del host.",
       "keywordGpu": "gpu",
-      "keywordRenderer": "renderizador"
+      "keywordRenderer": "renderizador",
+      "iosCommand": "Comando de arranque del iOS Simulator",
+      "iosCommandDescription": "Se ejecuta en este Mac en lugar de `xcrun simctl boot`, con el UDID del simulador como último argumento. Usa rutas completas; no se admite sintaxis de shell. Si falla, Orca muestra su error y no arranca el simulador. Los agentes y los dispositivos emparejados que abren un simulador pueden activarlo, así que guarda el script fuera de los espacios de trabajo que los agentes puedan editar.",
+      "iosCommandSearch": "Arranca simuladores de iOS con tu propio comando en macOS.",
+      "keywordBoot": "arrancar",
+      "keywordScript": "script"
     },
     "iosClipboard": {
       "label": "Copiar del iOS Simulator a este equipo",
@@ -31593,13 +31598,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Sin marco"
-    },
-    "boot": {
-      "iosCommand": "Comando de arranque del iOS Simulator",
-      "iosCommandDescription": "Se ejecuta en este Mac en lugar de `xcrun simctl boot`, con el UDID del simulador como último argumento. Usa rutas completas; no se admite sintaxis de shell. Si falla, Orca muestra su error y no arranca el simulador. Los agentes y los dispositivos emparejados que abren un simulador pueden activarlo, así que guarda el script fuera de los espacios de trabajo que los agentes puedan editar.",
-      "iosCommandSearch": "Arranca simuladores de iOS con tu propio comando en macOS.",
-      "keywordBoot": "arrancar",
-      "keywordScript": "script"
     }
   },
   "ephemeralVm": {

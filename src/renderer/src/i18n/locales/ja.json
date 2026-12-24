@@ -30948,7 +30948,12 @@
       "gpuAvd": "AVD の設定",
       "androidGpuSearch": "Android 仮想デバイスをホスト GPU でレンダリングするかどうかを選びます。",
       "keywordGpu": "gpu",
-      "keywordRenderer": "レンダラー"
+      "keywordRenderer": "レンダラー",
+      "iosCommand": "iOS Simulator の起動コマンド",
+      "iosCommandDescription": "この Mac で `xcrun simctl boot` の代わりに実行され、最後の引数としてシミュレータの UDID が渡されます。フルパスを使ってください。シェル構文には対応していません。失敗した場合、Orca はエラーを表示し、シミュレータを起動しません。 シミュレータを開く Agent やペアリング済みデバイスもこのコマンドを実行できるため、スクリプトは Agent が編集できるワークスペースの外に置いてください。",
+      "iosCommandSearch": "macOS で独自のコマンドを使って iOS シミュレータを起動します。",
+      "keywordBoot": "起動",
+      "keywordScript": "スクリプト"
     },
     "iosClipboard": {
       "label": "iOS Simulator からこのコンピューターにコピー",
@@ -30998,13 +31003,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "フレームなし"
-    },
-    "boot": {
-      "iosCommand": "iOS Simulator の起動コマンド",
-      "iosCommandDescription": "この Mac で `xcrun simctl boot` の代わりに実行され、最後の引数としてシミュレータの UDID が渡されます。フルパスを使ってください。シェル構文には対応していません。失敗した場合、Orca はエラーを表示し、シミュレータを起動しません。 シミュレータを開く Agent やペアリング済みデバイスもこのコマンドを実行できるため、スクリプトは Agent が編集できるワークスペースの外に置いてください。",
-      "iosCommandSearch": "macOS で独自のコマンドを使って iOS シミュレータを起動します。",
-      "keywordBoot": "起動",
-      "keywordScript": "スクリプト"
     }
   },
   "ephemeralVm": {

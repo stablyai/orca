@@ -31543,7 +31543,12 @@
       "gpuAvd": "Réglage de l'AVD",
       "androidGpuSearch": "Choisissez si les appareils virtuels Android utilisent le GPU de l'hôte pour le rendu.",
       "keywordGpu": "gpu",
-      "keywordRenderer": "rendu"
+      "keywordRenderer": "rendu",
+      "iosCommand": "Commande de démarrage de l'iOS Simulator",
+      "iosCommandDescription": "S'exécute sur ce Mac à la place de `xcrun simctl boot`, avec l'UDID du simulateur comme dernier argument. Utilisez des chemins complets ; la syntaxe shell n'est pas prise en charge. En cas d'échec, Orca affiche l'erreur et ne démarre pas le simulateur. Les agents et les appareils associés qui ouvrent un simulateur peuvent la déclencher ; conservez donc le script en dehors des espaces de travail que les agents peuvent modifier.",
+      "iosCommandSearch": "Démarrez les simulateurs iOS avec votre propre commande sous macOS.",
+      "keywordBoot": "démarrer",
+      "keywordScript": "script"
     },
     "iosClipboard": {
       "label": "Copier de l'iOS Simulator vers cet ordinateur",
@@ -31593,13 +31598,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "Sans cadre"
-    },
-    "boot": {
-      "iosCommand": "Commande de démarrage de l'iOS Simulator",
-      "iosCommandDescription": "S'exécute sur ce Mac à la place de `xcrun simctl boot`, avec l'UDID du simulateur comme dernier argument. Utilisez des chemins complets ; la syntaxe shell n'est pas prise en charge. En cas d'échec, Orca affiche l'erreur et ne démarre pas le simulateur. Les agents et les appareils associés qui ouvrent un simulateur peuvent la déclencher ; conservez donc le script en dehors des espaces de travail que les agents peuvent modifier.",
-      "iosCommandSearch": "Démarrez les simulateurs iOS avec votre propre commande sous macOS.",
-      "keywordBoot": "démarrer",
-      "keywordScript": "script"
     }
   },
   "ephemeralVm": {

@@ -31073,7 +31073,12 @@
       "gpuAvd": "AVD 設定",
       "androidGpuSearch": "選擇是否使用主機 GPU 轉譯 Android 虛擬裝置。",
       "keywordGpu": "gpu",
-      "keywordRenderer": "轉譯器"
+      "keywordRenderer": "轉譯器",
+      "iosCommand": "iOS Simulator 開機指令",
+      "iosCommandDescription": "在此 Mac 上取代 `xcrun simctl boot` 執行，並以模擬器的 UDID 作為最後一個引數。請使用完整路徑；不支援 shell 語法。若失敗，Orca 會顯示錯誤，且不會啟動模擬器。開啟模擬器的代理程式和已配對裝置都能觸發此指令，因此請將指令碼放在代理程式可編輯的工作區之外。",
+      "iosCommandSearch": "在 macOS 上使用自訂指令啟動 iOS 模擬器。",
+      "keywordBoot": "開機",
+      "keywordScript": "指令碼"
     },
     "iosClipboard": {
       "label": "從 iOS Simulator 複製到此電腦",
@@ -31123,13 +31128,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "無外框"
-    },
-    "boot": {
-      "iosCommand": "iOS Simulator 開機指令",
-      "iosCommandDescription": "在此 Mac 上取代 `xcrun simctl boot` 執行，並以模擬器的 UDID 作為最後一個引數。請使用完整路徑；不支援 shell 語法。若失敗，Orca 會顯示錯誤，且不會啟動模擬器。開啟模擬器的代理程式和已配對裝置都能觸發此指令，因此請將指令碼放在代理程式可編輯的工作區之外。",
-      "iosCommandSearch": "在 macOS 上使用自訂指令啟動 iOS 模擬器。",
-      "keywordBoot": "開機",
-      "keywordScript": "指令碼"
     }
   },
   "ephemeralVm": {

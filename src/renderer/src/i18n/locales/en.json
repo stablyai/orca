@@ -31207,7 +31207,12 @@
       "gpuAvd": "AVD setting",
       "androidGpuSearch": "Choose whether Android virtual devices render on the host GPU.",
       "keywordGpu": "gpu",
-      "keywordRenderer": "renderer"
+      "keywordRenderer": "renderer",
+      "iosCommand": "iOS Simulator boot command",
+      "iosCommandDescription": "Runs on this Mac instead of `xcrun simctl boot`, with the simulator’s UDID as the last argument. Use full paths; shell syntax isn’t supported. If it fails, Orca shows its error and doesn’t boot the simulator. Agents and paired devices that open a simulator can trigger it, so keep the script outside workspaces that agents can edit.",
+      "iosCommandSearch": "Boot iOS simulators with your own command on macOS.",
+      "keywordBoot": "boot",
+      "keywordScript": "script"
     },
     "control": {
       "updateServer": "Update Orca on {{host}} to use this.",
@@ -31251,13 +31256,6 @@
       "ios": "iOS",
       "android": "Android",
       "none": "No frame"
-    },
-    "boot": {
-      "iosCommand": "iOS Simulator boot command",
-      "iosCommandDescription": "Runs on this Mac instead of `xcrun simctl boot`, with the simulator’s UDID as the last argument. Use full paths; shell syntax isn’t supported. If it fails, Orca shows its error and doesn’t boot the simulator. Agents and paired devices that open a simulator can trigger it, so keep the script outside workspaces that agents can edit.",
-      "iosCommandSearch": "Boot iOS simulators with your own command on macOS.",
-      "keywordBoot": "boot",
-      "keywordScript": "script"
     }
   },
   "ephemeralVm": {
