@@ -33083,7 +33083,7 @@
       },
       "admin": {
         "ask": "請求管理員核准",
-        "asked": "已向你的 Slack 管理員發出請求。",
+        "asked": "已通知你的 Slack 管理員。",
         "check": "重新檢查",
         "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。"
       }

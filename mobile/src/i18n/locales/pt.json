@@ -9821,7 +9821,7 @@
       },
       "admin": {
         "ask": "Pedir ao admin",
-        "asked": "O pedido foi enviado ao seu admin do Slack.",
+        "asked": "Seu admin do Slack foi notificado.",
         "check": "Verificar novamente",
         "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
       }

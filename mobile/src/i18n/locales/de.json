@@ -9613,7 +9613,7 @@
       },
       "admin": {
         "ask": "Admin fragen",
-        "asked": "Dein Slack-Admin wurde gefragt.",
+        "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
       }

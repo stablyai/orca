@@ -7563,7 +7563,7 @@
       },
       "admin": {
         "ask": "Yöneticinize sorun",
-        "asked": "Slack yöneticinize soruldu.",
+        "asked": "Slack yöneticiniz bilgilendirildi.",
         "check": "Yeniden kontrol et",
         "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
       }

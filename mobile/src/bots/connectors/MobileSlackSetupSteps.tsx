@@ -196,7 +196,7 @@ export function SlackAdminStep(props: {
       t('bots.slack.admin.ask', 'Ask your admin')
     ],
     requested: [
-      t('bots.slack.admin.asked', 'Your Slack admin has been asked.'),
+      t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
       t('bots.slack.admin.check', 'Check again')
     ],
     denied: [

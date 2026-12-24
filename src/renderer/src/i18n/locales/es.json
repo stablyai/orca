@@ -33814,7 +33814,7 @@
       },
       "admin": {
         "ask": "Pedir al administrador",
-        "asked": "Se envió la solicitud a tu administrador de Slack.",
+        "asked": "Se notificó a tu administrador de Slack.",
         "check": "Verificar de nuevo",
         "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo."
       }
