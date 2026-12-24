@@ -2,6 +2,7 @@
 // states only, from in-memory rows and orchestrator records, the cached journal scan, saved host
 // catalogs, and one capped record read. No registry read, no host call, no distro wake (E9).
 import type { Store } from '../persistence/loading-store/store'
+import { getPersistedWorktreeOwnerId } from '../persistence/restoring-sessions/session-worktree-ownership'
 import { isLocalWslMoveRow } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { scanWslMoveCutovers } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import { readWslMovedChatRecordFile } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record'
@@ -148,10 +149,12 @@ function driveWorkspacesWithTabs(cutovers: readonly Readonly<WslMoveCutover>[]):
       session?.openFilesByWorktree,
       session?.browserTabsByWorktree
     ]) {
-      for (const [worktreeId, tabs] of Object.entries(tabsByWorktree ?? {})) {
-        const worktree = splitWorktreeId(worktreeId)
+      for (const [key, tabs] of Object.entries(tabsByWorktree ?? {})) {
+        const worktreeId = getPersistedWorktreeOwnerId(key)
+        const worktree = worktreeId ? splitWorktreeId(worktreeId) : null
         if (
           tabs.length > 0 &&
+          worktreeId &&
           worktree &&
           repoIds.has(worktree.repoId) &&
           isDrivePath(worktree.worktreePath)

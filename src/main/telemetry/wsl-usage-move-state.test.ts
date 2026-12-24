@@ -83,7 +83,12 @@ it('counts retained local rows by why they stay, and moves before and after comm
 it('counts each Windows-drive workspace a committed move sent under its Windows path', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wsl-usage-move-state-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-  const seed = (distro: string, phase: WslMoveCutoverPhase, paths: string[], released = false) => {
+  const seed = (
+    distro: string,
+    phase: WslMoveCutoverPhase,
+    paths: string[],
+    { released = false, keysOf = (id: string) => [id] } = {}
+  ) => {
     const repoId = `repo-${distro}`
     const ids = paths.map((path) => `${repoId}::${path}`)
     const { dormantState } = rewriteOrcadMigrationPayloadPaths(
@@ -96,7 +101,12 @@ it('counts each Windows-drive workspace a committed move sent under its Windows 
           workspaceSession: {
             ...getDefaultWorkspaceSession(),
             tabsByWorktree: Object.fromEntries(
-              ids.map((id, index) => [id, [terminalTab(`tab-${index}`, id, null, null)]])
+              ids.flatMap((id, index) =>
+                keysOf(id).map((key, form) => [
+                  key,
+                  [terminalTab(`tab-${index}-${form}`, id, null, null)]
+                ])
+              )
             )
           }
         }
@@ -119,13 +129,15 @@ it('counts each Windows-drive workspace a committed move sent under its Windows 
       })
     }
   }
-  seed('Ubuntu', 'retained', [
-    'C:\\trees\\wt',
-    '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt',
-    '/mnt/c/trees/carried'
-  ])
+  // Saved keys come in both forms; one workspace under both still counts once.
+  seed(
+    'Ubuntu',
+    'retained',
+    ['C:\\trees\\wt', '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt', '/mnt/c/trees/carried'],
+    { keysOf: (id) => [id, `worktree:${id}`] }
+  )
   seed('Debian', 'quiesced', ['C:\\a', 'C:\\b', 'C:\\c', 'C:\\d'])
-  seed('Arch', 'retained', ['C:\\a', 'C:\\b', 'C:\\c', 'C:\\d'], true)
+  seed('Arch', 'retained', ['C:\\a', 'C:\\b', 'C:\\c', 'C:\\d'], { released: true })
   const store = {
     getRepos: () => [],
     getFolderWorkspaces: () => [],
@@ -135,7 +147,7 @@ it('counts each Windows-drive workspace a committed move sent under its Windows 
   const count = async () =>
     (await gatherWslUsageMoveState(store, dir, [])).moved_drive_workspaces_with_tabs
   expect(await count()).toBe('1')
-  seed('Fedora', 'destination-committed', ['C:\\a', 'D:/b'])
+  seed('Fedora', 'destination-committed', ['D:/b'], { keysOf: (id) => [`worktree:${id}`] })
   expect(await count()).toBe('2-5')
 })
 
