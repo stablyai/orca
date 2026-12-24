@@ -27,7 +27,7 @@ export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
     argsInSessionFolder: (_folder, args) => [...args, '--no-session-log']
   },
   keepsEverySession: true,
-  // Muse reads the folder's rules at session/new and session/load.
+  // Muse reads the folder's rules only at session/new and session/load.
   instructions: { eachStart: true, launch: deliverMuseBotInstructions },
   instructionsInWorkspace: true,
   transcriptImport: null,
