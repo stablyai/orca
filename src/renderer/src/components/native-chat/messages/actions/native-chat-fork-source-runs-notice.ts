@@ -10,14 +10,15 @@ export async function noticeNativeChatForkSourceRuns(
   sourceSessionId: string
 ): Promise<void> {
   // Older hosts don't have this read; the fork itself worked, so nothing is said.
-  const { runIds } = await callRuntimeRpc<OrchestrationSessionActiveRunsResult>(
+  const source = await callRuntimeRpc<OrchestrationSessionActiveRunsResult>(
     target,
     'orchestration.sessionActiveRuns',
     { sessionId: sourceSessionId }
-  ).catch((): OrchestrationSessionActiveRunsResult => ({ runIds: [] }))
-  if (runIds.length === 0) {
+  ).catch(() => null)
+  if (!source || source.runIds.length === 0) {
     return
   }
+  const { runIds, cliCommand } = source
   toast.info(
     translate(
       'components.native-chat.fork.sourceRuns',
@@ -30,7 +31,7 @@ export async function noticeNativeChatForkSourceRuns(
         'Worker questions and reports for {{runs}} stay there. To coordinate from the fork instead, ask it to run {{command}}. The fork then releases any other Run it coordinates.',
         {
           runs: runIds.join(', '),
-          command: `orca orchestration run-use --id ${runIds.length === 1 ? runIds[0] : '<run_id>'}`
+          command: `${cliCommand} orchestration run-use --id ${runIds.length === 1 ? runIds[0] : '<run_id>'}`
         }
       ),
       duration: Infinity

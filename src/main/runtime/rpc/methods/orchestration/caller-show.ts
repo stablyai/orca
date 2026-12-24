@@ -15,6 +15,7 @@ import {
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { activeRunIds } from '../../../orchestration/db/runs/active-runs'
+import { localOrchestrationCliCommand } from '../../../orchestration/workers/launch/orchestration-cli-command'
 import {
   resolveOrcaSessionParty,
   type OrchestrationSessionParty
@@ -140,7 +141,8 @@ export const ORCHESTRATION_CALLER_METHODS = [
         runIds: activeRunIds(
           db,
           bound.map((run) => run.id)
-        )
+        ),
+        cliCommand: localOrchestrationCliCommand()
       }
     }
   }),
