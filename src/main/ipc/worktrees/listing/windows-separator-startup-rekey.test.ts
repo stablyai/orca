@@ -98,6 +98,29 @@ it('leaves an upgraded folder main checkout under repo.path, as its listing keys
   expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('renamed-main')
 })
 
+// Listings spell a drive worktree of a repo inside a distro `C:\…` (translateWslOutputPath).
+it.each([
+  ['kept', backslashId],
+  ['moved back after an older version re-keyed it', forwardId]
+])('keeps a distro repo’s drive worktree under its listed id: %s', async (_name, savedId) => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app' }))
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    activeWorktreeId: savedId,
+    tabsByWorktree: { [savedId]: tabs(savedId, 2) }
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  const session = store.getWorkspaceSession()
+  expect(Object.keys(session.tabsByWorktree)).toEqual([backslashId])
+  expect(session.tabsByWorktree[backslashId]).toHaveLength(2)
+  expect(session.activeWorktreeId).toBe(backslashId)
+})
+
 // A folder project's id is its repo.path; no Git listing will ever spell it `C:/`.
 it('never re-keys a folder project or its folder workspaces', async () => {
   const written = createStore()
