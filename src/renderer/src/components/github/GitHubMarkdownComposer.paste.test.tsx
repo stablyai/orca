@@ -109,14 +109,15 @@ it.each([
   ],
   [
     'numbered steps inside a bullet of a numbered list',
-    '1. a\n   - b\n     1. c\n     2. d\n   - e\n2. f',
-    '1. a\n   - b\n     1. c\n     2. d\n   - e\n2. f'
+    '1. **a**\n   - b\n     1. c\n2. [x] d',
+    '1\\. **a**\n\n   \\- b\n\n     1. c\n\n2\\. [x] d'
   ],
   [
     'numbered lines of a code block in a numbered list',
     '1. a\n   ```\n   1. x\n   ```\n2. b',
-    '1. a\n   ```\n   1. x\n   ```\n2. b'
+    '1\\. a\n\n   \\`\\`\\`\n\n   1\\. x\n\n   \\`\\`\\`\n\n2\\. b'
   ],
+  ['a tab-indented line of a task', '- [ ] a\n\tnote', '\\- \\[ \\] a\n\n\tnote'],
   ['a quote that starts with a list', '> - a\n> - b\n\nmy reply', '> - a\n> - b\n\nmy reply']
 ])('loses no text when pasting %s', async (_name, text, expected) => {
   expect(await pasteText(text, false)).toBe(expected)

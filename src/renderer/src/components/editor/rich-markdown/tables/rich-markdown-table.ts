@@ -100,11 +100,6 @@ const RichMarkdownTable = Table.extend({
             // Upstream tests only two lines, but splits the entire remaining document.
             const prefix = secondEnd === -1 ? source : source.slice(0, secondEnd)
             return typeof tokenizer.start === 'function' ? tokenizer.start(prefix) : -1
-          },
-          tokenize(source, tokens, lexer) {
-            // Upstream splits up to the next blank line, for every block, before it tests the separator.
-            const secondLine = source.split('\n', 2)[1]
-            return secondLine?.includes('|') ? tokenizer.tokenize(source, tokens, lexer) : undefined
           }
         }
       : tokenizer

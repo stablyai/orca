@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
+import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 import { Slice, type Fragment, type Node, type ResolvedPos } from '@tiptap/pm/model'
 import { cellAround } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
@@ -20,6 +21,12 @@ import { splitTableCells } from '../../../../shared/markdown/markdown-plain-text
 // A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
 const MARKDOWN =
   /^ {0,3}(?:[-*] |\d{1,9}[.)] |#{1,6} |> |```|~~~|\||<details\b)|-:? *\| *:?-|\]\([^\s()]/m
+const NUMBERED_LINE = new RegExp(`^\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)]\\s`)
+// Ends where a numbered line starts to be inside: past the bullet, or level with the fence, which may
+// both open on a numbered line.
+const NESTED_BLOCK = new RegExp(
+  `^\\s*(?:(?:${ORDERED_LIST_MARKER_PATTERN})[.)]\\s+)?(?:[-+*](?=\\s)|(?=\`\`\`|~~~))`
+)
 // The editor would turn the + lines of a diff into - lines.
 const PLUS_LINE = /^\+/m
 
@@ -112,8 +119,36 @@ function wouldRewrite(source: string): boolean {
   )
 }
 
-/** Whether the reader drops text of a table: cells beyond the header's, or the line below the table. */
-function losesTableCells(token: unknown): boolean {
+/** Mitigation: Tiptap's numbered-list tokenizer moves a numbered line out of a nested bullet or fence. */
+function movesNumberedLine(list: string): boolean {
+  let blockIndent = Infinity
+  for (const line of list.split('\n')) {
+    const isNumbered = NUMBERED_LINE.test(line)
+    if (isNumbered && line.length - line.trimStart().length >= blockIndent) {
+      return true
+    }
+    const nestedIndent = NESTED_BLOCK.exec(line)?.[0].length ?? Infinity
+    blockIndent = isNumbered ? nestedIndent : Math.min(blockIndent, nestedIndent)
+  }
+  return false
+}
+
+/** Mitigation: Tiptap's task tokenizer cuts two characters off a nested line, even if one is not a space. */
+function cutsTaskText(list: string): boolean {
+  let itemIndent = Infinity
+  return list.split('\n').some((line) => {
+    if (line.trim() === '') {
+      return false
+    }
+    const indent = line.length - line.trimStart().length
+    itemIndent = Math.min(itemIndent, indent)
+    return indent === itemIndent + 1
+  })
+}
+
+/** Whether the reader drops text of a table (cells beyond the header's, or the line below it) or of
+ *  a task, or moves a line of a numbered list. */
+function misreadsBlock(token: unknown): boolean {
   if (typeof token !== 'object' || token === null) {
     return false
   }
@@ -126,8 +161,17 @@ function losesTableCells(token: unknown): boolean {
       rows.length > keptRows || rows.some((row) => splitTableCells(row.trim()).length > columns)
     )
   }
+  if ('raw' in token) {
+    const raw = String(token.raw)
+    if ('ordered' in token && token.ordered && movesNumberedLine(raw)) {
+      return true
+    }
+    if ('type' in token && token.type === 'taskList' && cutsTaskText(raw)) {
+      return true
+    }
+  }
   // Task lists and <details> keep their blocks under names of their own.
-  return Object.values(token).some(losesTableCells)
+  return Object.values(token).some(misreadsBlock)
 }
 
 /** GitHub removes tags it does not know, so `<branch>` must stay text; known tags stay raw HTML. */
@@ -179,7 +223,7 @@ function parsePastedMarkdown(
   let content: Fragment
   try {
     const encoded = encodeRawMarkdownHtmlForRichEditor(source, codec)
-    if (source.includes('|') && losesTableCells(new codec.marked.Lexer().blockTokens(encoded))) {
+    if (misreadsBlock(new codec.marked.Lexer().blockTokens(encoded))) {
       return null
     }
     const parsed = showUnknownTags(editor.markdown.parse(encoded))
