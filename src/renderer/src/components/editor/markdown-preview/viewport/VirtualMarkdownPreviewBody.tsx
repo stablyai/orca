@@ -7,7 +7,7 @@ import {
   useState,
   type RefObject
 } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { Components } from 'react-markdown'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { useTranslate } from '@/i18n/use-translate'
@@ -111,6 +111,10 @@ export function VirtualMarkdownPreviewBody({
     (index: number) => markdownPreviewScrollAnchorKey(document.blocks[index]),
     [document]
   )
+  const rangeExtractor = useCallback(
+    (range: Range) => markdownPreviewViewportIndices(range, pinnedAnnotationIndex),
+    [pinnedAnnotationIndex]
+  )
   const layout = useMarkdownPreviewBodyLayout(virtualBodyRef, rootRef)
   const minimumRowHeight = markdownPreviewMinimumRowHeight(layout.height)
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
@@ -123,7 +127,7 @@ export function VirtualMarkdownPreviewBody({
       scrollMarkdownPreviewVirtualizer(offset, options, instance, scrollMarks),
     scrollMargin: layout.margin,
     overscan: MARKDOWN_PREVIEW_OVERSCAN,
-    rangeExtractor: (range) => markdownPreviewViewportIndices(range, pinnedAnnotationIndex)
+    rangeExtractor
   })
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = shouldAdjustMarkdownPreviewRowScroll
   useLayoutEffect(() => {

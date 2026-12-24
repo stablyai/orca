@@ -6,12 +6,14 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { ProviderIcon } from './provider-usage-panel'
+import { formatCompactExtraUsage } from './format-compact-extra-usage'
+import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
   getUsageWindowSections,
+  isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
@@ -26,6 +28,8 @@ import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
 import { DetailMetric } from './usage-roster-metrics'
+import { formatBlockedUsageReason } from './usage-blocked-reason'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
@@ -58,13 +62,15 @@ export function UsageRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
+  const showSpend = isSpendWithoutLimit(p.extraUsage)
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && !isCompact
-  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t) : null
+  const blocked = showDetails ? getBlockedUsageWindows(p) : null
+  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t, blocked) : null
   const poolContext = showDetails
     ? {
         poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
@@ -163,6 +169,11 @@ export function UsageRow({
                 {soonestReset}
               </span>
             ) : null}
+            {showSpend ? (
+              <span className="ml-auto shrink-0 text-[12px] font-medium tabular-nums">
+                {formatCompactExtraUsage(p.extraUsage, t)}
+              </span>
+            ) : null}
             {action ? <span className="ml-auto shrink-0">{action}</span> : null}
           </>
         ) : (
@@ -183,13 +194,17 @@ export function UsageRow({
         <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
+            const blocker = blocked?.get(section.window)
+            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
+            const reason = formatBlockedUsageReason(p, blocker, now, t)
             return (
               <DetailMetric
                 key={section.label}
                 section={section}
                 label={label}
                 display={display}
-                title={formatScopedUsageTitle(p, { ...section, label }, display, t)}
+                title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
+                blocked={blocker !== undefined}
               />
             )
           })}

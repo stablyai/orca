@@ -35,32 +35,32 @@ function hasRetainedTerminalFrame(terminalContainer: Element): boolean {
   return true
 }
 
-/** True when each group's visible terminal in a hidden workspace still holds a painted frame, so switching to it stays hot. */
-export function hasRetainedWorkspaceTerminalFrames(worktreeId: string): boolean {
+/** Only a complete set of retained group frames can skip hidden layout. */
+export function getRetainedWorkspaceTerminalSurfaces(worktreeId: string): Element[] | null {
   const surface = [...document.querySelectorAll<HTMLElement>('[data-workspace-surface-id]')].find(
     (candidate) => candidate.getAttribute('data-workspace-surface-id') === worktreeId
   )
   if (!surface) {
-    return false
+    return null
   }
   const state = useAppStore.getState()
   const groups = state.groupsByWorktree[worktreeId] ?? []
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
-  return (
-    groups.length > 0 &&
-    groups.every((group) => {
-      const tab = tabs.find((candidate) => candidate.id === group.activeTabId)
-      if (tab?.contentType !== 'terminal') {
-        return false
-      }
-      const container = surface.querySelector(
-        `[data-terminal-tab-id="${CSS.escape(tab.entityId)}"]`
-      )
-      return (
-        container instanceof HTMLElement &&
-        container.dataset.terminalChatView !== 'true' &&
-        hasRetainedTerminalFrame(container)
-      )
-    })
-  )
+  const surfaces: Element[] = []
+  for (const group of groups) {
+    const tab = tabs.find((candidate) => candidate.id === group.activeTabId)
+    if (tab?.contentType !== 'terminal') {
+      return null
+    }
+    const container = surface.querySelector(`[data-terminal-tab-id="${CSS.escape(tab.entityId)}"]`)
+    if (
+      !(container instanceof HTMLElement) ||
+      container.dataset.terminalChatView === 'true' ||
+      !hasRetainedTerminalFrame(container)
+    ) {
+      return null
+    }
+    surfaces.push(container)
+  }
+  return surfaces.length ? surfaces : null
 }

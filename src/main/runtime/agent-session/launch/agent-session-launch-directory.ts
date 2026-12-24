@@ -7,6 +7,8 @@ import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-reco
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
 export function agentSessionLaunchFolderMissing(
@@ -50,7 +52,15 @@ export async function resolveAgentSessionLaunchDirectory(
     }
     return pinned
   }
-  const resolved = await deps.resolveWorkspacePath(record.location.workspaceId)
+  const { workspaceId, executionHostId } = record.location
+  const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
+    // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
+    throw error instanceof Error &&
+      error.message === WORKSPACE_SELECTOR_NOT_FOUND &&
+      getStructuredAgentSessionHost()?.deps.isWorkspaceGone?.(workspaceId, executionHostId) === true
+      ? agentSessionLaunchFolderMissing(workspaceId)
+      : error
+  })
   const shouldPin =
     record.launchDirectory === undefined &&
     (isFloatingWorkspaceId(record.location.workspaceId) ||
