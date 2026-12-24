@@ -27487,7 +27487,8 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
       "matchOption": "Línea {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Ejecutar en terminal"
   },
   "sparsePreset": {
     "nameRequired": "El nombre es obligatorio.",
@@ -28697,7 +28698,8 @@
       "runHere": "Ejecutar de inmediato en la terminal actual.",
       "insertHere": "Insertar en la terminal actual y esperar a que presiones Enter.",
       "newTabRun": "La barra de pestañas siempre ejecuta este comando en una terminal nueva."
-    }
+    },
+    "shellOverrideRequired": "Este servidor de Orca no puede ejecutar un comando en la shell solicitada. Actualiza el servidor y vuelve a intentarlo."
   },
   "quickOpen": {
     "moreMatchesAvailable": "Puede haber más coincidencias disponibles. Refina tu búsqueda para acotar los resultados.",

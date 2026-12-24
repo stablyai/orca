@@ -28467,7 +28467,8 @@
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, développé",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} correspondances, développé",
       "matchOption": "Ligne {{line}} : {{preview}}"
-    }
+    },
+    "runInTerminal": "Exécuter dans le terminal"
   },
   "sparsePreset": {
     "nameRequired": "Le nom est obligatoire.",
@@ -29114,7 +29115,8 @@
       "runHere": "Exécuter immédiatement dans le terminal actuel.",
       "insertHere": "Insérer dans le terminal actuel et attendre que vous appuyiez sur Entrée.",
       "newTabRun": "Depuis la barre d’onglets, cette commande s’exécute toujours dans un nouveau terminal."
-    }
+    },
+    "shellOverrideRequired": "Ce serveur Orca ne peut pas exécuter de commande dans le shell demandé. Mettez à jour le serveur et réessayez."
   },
   "fileSearch": {
     "failed": "La recherche a échoué. Essayer à nouveau.",

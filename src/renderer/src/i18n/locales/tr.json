@@ -28136,7 +28136,8 @@
       "runHere": "Geçerli terminalde hemen çalıştır.",
       "insertHere": "Geçerli terminale ekle ve Enter tuşuna basılmasını bekle.",
       "newTabRun": "Sekme çubuğu bu komutu her zaman yeni bir terminalde çalıştırır."
-    }
+    },
+    "shellOverrideRequired": "Bu Orca sunucusu, istenen kabukta komut çalıştıramıyor. Sunucuyu güncelleyip tekrar deneyin."
   },
   "fileExplorer": {
     "root": {
@@ -28182,7 +28183,8 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} eşleşme, genişletildi",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} eşleşme, genişletildi",
       "matchOption": "Satır {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Terminal'de Çalıştır"
   },
   "sparsePreset": {
     "name": "Ad",

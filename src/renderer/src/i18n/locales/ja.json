@@ -27925,7 +27925,8 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}、{{folder}}、{{count}} 件一致、折りたたみ中",
       "fileOptionExpanded_one": "{{name}}、{{count}} 件一致、展開中",
       "fileOptionExpandedWithFolder_one": "{{name}}、{{folder}}、{{count}} 件一致、展開中"
-    }
+    },
+    "runInTerminal": "ターミナルで実行"
   },
   "sparsePreset": {
     "nameRequired": "名前を入力してください。",
@@ -28555,7 +28556,8 @@
       "runHere": "現在のターミナルですぐに実行します。",
       "insertHere": "現在のターミナルに挿入し、Enter キーが押されるまで待ちます。",
       "newTabRun": "タブバーからは必ず新しいターミナルでこのコマンドを実行します。"
-    }
+    },
+    "shellOverrideRequired": "この Orca サーバーでは、指定されたシェルでコマンドを実行できません。サーバーを更新してから、もう一度お試しください。"
   },
   "fileSearch": {
     "failed": "検索失敗。もう一度お試しください",

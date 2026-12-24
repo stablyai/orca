@@ -28133,7 +28133,8 @@
       "runHere": "Sofort im aktuellen Terminal ausführen.",
       "insertHere": "Im aktuellen Terminal einfügen und auf Enter warten.",
       "newTabRun": "Über die Tab-Leiste wird dieser Befehl immer in einem neuen Terminal ausgeführt."
-    }
+    },
+    "shellOverrideRequired": "Dieser Orca-Server kann keinen Befehl in der gewünschten Shell ausführen. Aktualisiere den Server und versuche es erneut."
   },
   "fileExplorer": {
     "root": {
@@ -28179,7 +28180,8 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} Treffer, ausgeklappt",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} Treffer, ausgeklappt",
       "matchOption": "Zeile {{line}}: {{preview}}"
-    }
+    },
+    "runInTerminal": "Im Terminal ausführen"
   },
   "sparsePreset": {
     "name": "Name",
