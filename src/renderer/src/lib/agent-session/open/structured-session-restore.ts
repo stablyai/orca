@@ -31,7 +31,7 @@ import {
   layoutFramePositionKey
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
-import { isServerFrameDrawnWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { frameDrawnServerWorkspaceIds } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
 
@@ -167,7 +167,7 @@ type AgentSessionRevealReply =
   | { ok: true; sessionId: string; workspaceId: string; agent: string; frameSeq?: number }
   | { ok: false; refusal: { code?: string; message?: string; details?: unknown } }
 
-/** Where the host's layout frames draw the workspace, only the reply's frame can add the tab. */
+/** Where the host's layout frames draw the workspace in this window, only the reply's frame can add the tab. */
 async function waitForRevealedTabFrame(
   host: RuntimeClientTarget,
   worktreeId: string,
@@ -176,7 +176,7 @@ async function waitForRevealedTabFrame(
 ): Promise<void> {
   const drawnByFrames =
     host.kind === 'environment'
-      ? isServerFrameDrawnWorkspace(host.environmentId, worktreeId)
+      ? frameDrawnServerWorkspaceIds(host.environmentId)?.has(worktreeId)
       : framesDrawWorkspace(useAppStore.getState())(worktreeId)
   if (!drawnByFrames) {
     return
