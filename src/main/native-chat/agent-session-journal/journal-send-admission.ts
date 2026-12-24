@@ -13,7 +13,7 @@ export type JournalSendAdmission = {
   deliveryMode: 'queue' | 'steer'
   queueOnly?: true
   /** Nobody chose a model for this message: queued, it runs on the chat's model at delivery. */
-  followsChatModel?: true
+  followsChatModel?: boolean
   continuationOfTurnItemId?: string
   continuationMode?: 'usage-limit' | 'failed-turn'
   expectedContinuationLaunch?: JournalContinuationLaunch
