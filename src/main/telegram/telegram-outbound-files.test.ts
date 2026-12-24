@@ -274,6 +274,59 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     }
   })
 
+  it('bounds the refusal reason to one short line without the bot token', async () => {
+    const extId = telegramConversationExternalId({
+      telegramBotId: TG_BOT_ID,
+      chatId: 50010,
+      kind: 'dm'
+    })
+    const docPath = join(dir, 'summary.pdf')
+    writeFileSync(docPath, '%PDF-1.4 sample')
+    server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+      status: 400,
+      errorCode: 400,
+      description: `Bad Request: no\r\n\nroute /bot${FAKE_TOKEN}/ ${'x'.repeat(5_000)}`
+    })
+
+    const res = await makeRpc(extId)({ files: [docPath] })
+    expect(res).toMatchObject({
+      ok: false,
+      error: {
+        code: 'connector_refused',
+        message: `Telegram refused summary.pdf: no route /bot[REDACTED]/ ${'x'.repeat(174)}… Nothing was posted.`
+      }
+    })
+    expect(server.recordedCalls.map((c) => c.method)).toEqual(['sendDocument'])
+  })
+
+  it('reports a file that vanished before the upload as unreadable, not refused by Telegram', async () => {
+    const extId = telegramConversationExternalId({
+      telegramBotId: TG_BOT_ID,
+      chatId: 50010,
+      kind: 'dm'
+    })
+    const docPath = join(dir, 'summary.pdf')
+    writeFileSync(docPath, '%PDF-1.4 sample')
+    const laterPath = join(dir, 'later.pdf')
+    writeFileSync(laterPath, '%PDF-1.4 sample')
+    const addMessageToThread = stateStore.addMessageToThread.bind(stateStore)
+    stateStore.addMessageToThread = (...args) => {
+      rmSync(laterPath)
+      return addMessageToThread(...args)
+    }
+
+    const res = await makeRpc(extId)({ files: [docPath, laterPath] })
+    expect(res).toMatchObject({
+      ok: false,
+      error: {
+        code: 'connector_invalid_request',
+        message:
+          "Can't send later.pdf: the file couldn't be read. Already posted: summary.pdf; send only the rest."
+      }
+    })
+    expect(server.recordedCalls.map((c) => c.method)).toEqual(['sendDocument'])
+  })
+
   it('refuses >50 MB and empty files upfront without sending any HTTP request', async () => {
     const extId = telegramConversationExternalId({
       telegramBotId: TG_BOT_ID,

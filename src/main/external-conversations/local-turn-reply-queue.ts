@@ -15,6 +15,7 @@ import {
   type SlackMirrorTurn
 } from './external-conversation-turn-ends'
 import { conversationPane } from './external-conversation-types'
+import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 import { localReplyAccount, localTurnReplyEntry } from './local-connector-replies'
 
 const RETRY_BASE_MS = 1_000
@@ -91,7 +92,7 @@ export class LocalTurnReplyQueue {
       return false
     }
     try {
-      if (await journal.enqueueFilled(entry)) {
+      if (await enqueueLocalFilledReply(journal, entry)) {
         if (!this.disposed) {
           this.deps.onSaved?.()
         }
@@ -148,7 +149,7 @@ export class LocalTurnReplyQueue {
       }
       let saved = false
       try {
-        saved = await journal.enqueueFilled(head.entry)
+        saved = await enqueueLocalFilledReply(journal, head.entry)
       } catch (error) {
         console.warn('[connector] could not save local turn reply; will retry', error)
       }

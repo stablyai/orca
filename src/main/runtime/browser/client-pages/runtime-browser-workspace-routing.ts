@@ -142,16 +142,17 @@ export abstract class OrcaRuntimeWithBrowserWorkspaceRouting extends OrcaRuntime
     })
   }
 
-  /** On orcad, sends this host's CLI browser commands to the desktop that opted in to serve them. */
+  /** On orcad, sends this host's CLI browser commands to the requesting desktop that opted in to serve them. */
   routeDesktopBrowserBridgeRpc(
     method: string,
     params: unknown,
-    context: Pick<RpcContext, 'caller' | 'signal'>
+    context: Pick<RpcContext, 'caller' | 'signal' | 'orchestrationCompatibilityEvidence'>
   ): Promise<DesktopBrowserBridgeRoute> {
     return routeDesktopBrowserBridgeRpc({
       method,
       params,
       caller: context.caller,
+      requester: context.orchestrationCompatibilityEvidence,
       signal: context.signal,
       hostEnabled: isDesktopBrowserBridgeHostEnabled(),
       registry: getDesktopBrowserBridgeRegistry(this),
