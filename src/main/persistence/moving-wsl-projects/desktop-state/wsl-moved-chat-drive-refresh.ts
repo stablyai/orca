@@ -40,6 +40,17 @@ export async function wslMovedChatLaunchFolder(
   return driveStillLeadsTo(path, sharePath, driveLetterShareThisSession(letter)) ? path : sharePath
 }
 
+/** `folder`, pinned by a chat of this workspace, or its place on the recorded share by the same rule. */
+export function wslMovedChatPinnedFolder(workspaceId: string, folder: string): string {
+  const sharePath = wslMovedChatSource(workspaceId, folder)?.sharePath
+  if (!sharePath || sharePath === folder) {
+    return folder
+  }
+  return driveStillLeadsTo(folder, sharePath, driveLetterShareThisSession(folder[0]))
+    ? folder
+    : sharePath
+}
+
 /**
  * The folder a moved project's chat continues in, where its row can't say: the row is gone, or the
  * drive letter it names leads elsewhere, or this session has no answer for it (a saved one is no

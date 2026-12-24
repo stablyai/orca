@@ -5,7 +5,6 @@ import {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { isChatFolder } from '../records/agent-session-passive-read-folder'
-import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
@@ -36,7 +35,7 @@ export async function resolveAgentSessionLaunchDirectory(
   deps: AgentSessionLaunchDirectoryDeps,
   record: AgentSessionRecord
 ): Promise<string> {
-  const pinned = agentSessionPinnedLaunchDirectory(record)
+  const pinned = record.launchDirectory
   const { workspaceId, executionHostId } = record.location
   const movedFolder =
     executionHostId === LOCAL_EXECUTION_HOST_ID

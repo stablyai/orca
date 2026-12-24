@@ -15,6 +15,7 @@ import {
   seedRecordedWslMove
 } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
+import { agentSessionPinnedLaunchDirectory } from '../../agent-session/records/agent-session-record-launch-directory'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
 import * as driveKinds from '../../../wsl/filesystem/drive-letter-kinds'
 import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
@@ -150,6 +151,24 @@ describe.each([
     windowsSays(share)
     await expect(resume()).resolves.toBe(expected)
   })
+
+  it.each([
+    ['still names its share', Z_SHARE, 'Z:\\repo-1\\app'],
+    ['leads elsewhere', '\\\\wsl.localhost\\Debian\\home\\dev', `${UBUNTU_FOLDER}\\app`],
+    ['was not looked up this session', null, `${UBUNTU_FOLDER}\\app`]
+  ])(
+    'reads a pinned sub-folder in its own distro when the letter %s',
+    async (_l, share, folder) => {
+      const { workspaceId } = await movedThroughDrive(kind, row)
+      windowsSays(share)
+      const record = agentSessionRecordFixture({
+        sessionId: 'chat',
+        location: { workspaceId },
+        launchDirectory: 'Z:\\repo-1\\app'
+      })
+      expect(agentSessionPinnedLaunchDirectory(record)).toBe(folder)
+    }
+  )
 
   it('resumes a chat pinned to a sub-folder in its own distro once the letter leads elsewhere', async () => {
     const { resume } = await movedThroughDrive(kind, row)
