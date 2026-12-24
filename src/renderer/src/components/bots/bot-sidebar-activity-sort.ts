@@ -14,25 +14,29 @@ export const NO_BOT_AGENT_ACTIVITY: ReadonlyMap<string, number> = new Map()
 
 /** Latest real agent/chat evidence timestamp per `(hostId, worktreeId)` so daemon-restart folder stamps don't scramble bot order. */
 export const createBotAgentActivitySelector = () =>
-  createAgentStatusEpochSelector((state: AppState): ReadonlyMap<string, number> => {
-    const latestByHome = new Map<string, number>()
-    for (const status of state.agentStatusByPaneKey.values()) {
-      if (!status.worktreeId) {
-        continue
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusEpoch' | 'agentStatusByPaneKey'>
+    ): ReadonlyMap<string, number> => {
+      const latestByHome = new Map<string, number>()
+      for (const status of state.agentStatusByPaneKey.values()) {
+        if (!status.worktreeId) {
+          continue
+        }
+        const at = status.evidenceObservedAt ?? status.turnEndedAt ?? status.updatedAt
+        if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) {
+          continue
+        }
+        const hostId = getConnectionExecutionHostId(status.connectionId)
+        const key = `${hostId}\0${status.worktreeId}`
+        const prev = latestByHome.get(key) ?? 0
+        if (at > prev) {
+          latestByHome.set(key, at)
+        }
       }
-      const at = status.evidenceObservedAt ?? status.turnEndedAt ?? status.updatedAt
-      if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) {
-        continue
-      }
-      const hostId = getConnectionExecutionHostId(status.connectionId)
-      const key = `${hostId}\0${status.worktreeId}`
-      const prev = latestByHome.get(key) ?? 0
-      if (at > prev) {
-        latestByHome.set(key, at)
-      }
+      return latestByHome
     }
-    return latestByHome
-  })
+  )
 
 /** When bots span multiple machines and none have a saved manual drag order, default manual to smart. */
 export function resolveEffectiveBotSortBy(

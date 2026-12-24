@@ -2,6 +2,7 @@ import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
 import { foldBotStatus, type BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
@@ -37,15 +38,14 @@ export function workersByHome(
   const homes = new Map(
     rows.flatMap((row) => (hostOf(row) === executionHost ? [[row.worktreeId, row]] : []))
   )
+  const execution = parseExecutionHostId(executionHost)
   const stores =
     ownInstallationId && executionHost === LOCAL_EXECUTION_HOST_ID
       ? { ownInstallationId, servers: [] }
-      : ownInstallationId && executionHost.startsWith('runtime:')
+      : ownInstallationId && execution?.kind === 'runtime'
         ? {
             ownInstallationId: '',
-            servers: [
-              { hostId: executionHost as `runtime:${string}`, installationId: ownInstallationId }
-            ]
+            servers: [{ hostId: execution.id, installationId: ownInstallationId }]
           }
         : undefined
   const lineageOf = lazyHostBotLineage(

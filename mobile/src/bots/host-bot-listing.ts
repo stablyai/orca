@@ -64,6 +64,7 @@ export type ListedHostBots = {
   accessRequests?: readonly ConnectorAccessRequest[]
   /** Each bot's own side chats, by bot id, for its row's line; absent from an older host. */
   ownChats?: Readonly<Record<string, readonly BotRowLineChat[]>>
+  lastChatActivityAt?: Readonly<Record<string, number>>
   /** Each bot's work that is someone else's, which its status leaves out; absent from an older host. */
   othersWork?: Readonly<Record<string, BotOthersWork>>
   /** Absent when the host takes a new bot from this phone. */
@@ -116,6 +117,9 @@ export function mergeHostBotListing(
   const threadFacts = {
     ...(kept && !threads && kept.links ? { links: kept.links } : {}),
     ...(keepOwnWork && kept.ownChats ? { ownChats: kept.ownChats } : {}),
+    ...(keepOwnWork && kept.lastChatActivityAt
+      ? { lastChatActivityAt: kept.lastChatActivityAt }
+      : {}),
     ...(keepOwnWork && kept.othersWork ? { othersWork: kept.othersWork } : {})
   }
   return { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }

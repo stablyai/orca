@@ -1,3 +1,4 @@
+import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
 import {
@@ -17,7 +18,30 @@ import { mergeMultiHostBotListings } from './host-bot-multi-host'
 import { hostBotsKey } from './host-bots-read'
 import { phoneBotSchema, type PhoneBot } from './host-bots-operations'
 
-const t = ((_key: string, fallback?: string) => fallback ?? _key) as Translate
+const t: Translate = (_key, fallback) => fallback
+
+function agentRow(
+  paneKey: string,
+  agentType: RuntimeWorktreeAgentRow['agentType'],
+  stateStartedAt: number,
+  state: RuntimeWorktreeAgentRow['state'] = 'done'
+): RuntimeWorktreeAgentRow {
+  return {
+    paneKey,
+    parentPaneKey: null,
+    agentType,
+    state,
+    stateStartedAt,
+    updatedAt: stateStartedAt,
+    prompt: '',
+    taskTitle: null,
+    displayName: null,
+    lastAssistantMessage: null,
+    toolName: null,
+    toolInput: null,
+    interrupted: false
+  }
+}
 
 const makeBot = (id: string, name: string, createdAt = 100): PhoneBot =>
   phoneBotSchema.parse({
@@ -298,10 +322,8 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
         }
       },
       now: 1000,
-      t: ((_key: string, fallback?: string, params?: Record<string, unknown>) =>
-        (fallback ?? _key).replace(/\{\{(\w+)\}\}/g, (_, k) =>
-          String(params?.[k] ?? '')
-        )) as Translate
+      t: (_key, fallback, params) =>
+        fallback.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params?.[key] ?? ''))
     })
 
     // Relayed orca-ha bot with 2 working workers sorts above idle Mac bot with newer createdAt/activityAt
@@ -350,29 +372,22 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
     const rows: Worktree[] = [
       {
         ...makeHomeRow('central', 'Central Command', LOCAL_EXECUTION_HOST_ID, now - 3 * hour),
-        agents: [{ paneKey: 'p-c', agent: 'claude', stateStartedAt: now - 34 * min } as never]
+        agents: [agentRow('p-c', 'claude', now - 34 * min)]
       },
       {
         ...makeHomeRow('working', 'Local Hermes', LOCAL_EXECUTION_HOST_ID, now - 3 * min),
         sidebarStatus: 'working',
         unread: false,
-        agents: [
-          {
-            paneKey: 'p-w',
-            agent: 'hermes',
-            state: 'working',
-            stateStartedAt: now - 3 * min
-          } as never
-        ]
+        agents: [agentRow('p-w', 'hermes', now - 3 * min, 'working')]
       },
       {
         ...makeHomeRow('daw', 'DAW Coordinator', haHostId, now - 11 * min),
-        agents: [{ paneKey: 'p-d', agent: 'claude', stateStartedAt: now - 7 * 24 * hour } as never]
+        agents: [agentRow('p-d', 'claude', now - 7 * 24 * hour)]
       },
       {
         ...makeHomeRow('stale-unread', 'Hermes', haHostId, now - 10 * min),
         unread: true,
-        agents: [{ paneKey: 'p-s', agent: 'hermes', stateStartedAt: now - 7 * hour } as never]
+        agents: [agentRow('p-s', 'hermes', now - 7 * hour)]
       }
     ]
 

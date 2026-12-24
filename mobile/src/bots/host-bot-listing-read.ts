@@ -79,6 +79,9 @@ export async function readHostBotListing(
     ...(unseen?.kind === 'answered' ? { unseen: unseen.value.unseen } : {}),
     ...(threadLinks?.kind === 'answered' ? { links: threadLinks.value } : {}),
     ...(ownChats?.kind === 'answered' ? { ownChats: ownChats.value.chats } : {}),
+    ...(ownChats?.kind === 'answered' && ownChats.value.lastChatActivityAt
+      ? { lastChatActivityAt: ownChats.value.lastChatActivityAt }
+      : {}),
     ...(ownChats?.kind === 'answered' && ownChats.value.othersWork
       ? { othersWork: ownChats.value.othersWork }
       : {}),

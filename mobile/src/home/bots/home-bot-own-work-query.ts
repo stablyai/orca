@@ -41,13 +41,7 @@ export const homeBotOwnWorkQuery = defineHostQuery<
       if (read.kind !== 'answered') {
         return null
       }
-      const { chats, othersWork } = read.value
-      const lastChatActivityAt =
-        'lastChatActivityAt' in read.value &&
-        read.value.lastChatActivityAt &&
-        typeof read.value.lastChatActivityAt === 'object'
-          ? (read.value.lastChatActivityAt as Readonly<Record<string, number>>)
-          : undefined
+      const { chats, othersWork, lastChatActivityAt } = read.value
       return {
         chats,
         ...(othersWork ? { othersWork } : {}),

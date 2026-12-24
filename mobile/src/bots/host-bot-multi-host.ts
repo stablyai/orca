@@ -32,19 +32,13 @@ export function withFallbackBotFolderHomes(
   }
   const present = new Set(folderHomes.map((home) => home.id))
   const extra: BotFolderHomeEntry[] = []
-  const lastChatByBot =
-    'lastChatActivityAt' in listing &&
-    listing.lastChatActivityAt &&
-    typeof listing.lastChatActivityAt === 'object'
-      ? (listing.lastChatActivityAt as Readonly<Record<string, number>>)
-      : undefined
   for (const bot of listing.bots) {
     if (present.has(bot.folderWorkspaceId)) {
       continue
     }
     present.add(bot.folderWorkspaceId)
     const activityAt = Math.max(
-      lastChatByBot?.[bot.id] ?? 0,
+      listing.lastChatActivityAt?.[bot.id] ?? 0,
       typeof bot.createdAt === 'number' ? bot.createdAt : 0
     )
     const row: Worktree = {
@@ -224,8 +218,7 @@ export function resolveEffectiveHostBotView(
       hostsWithBots.add(listing.hostId)
     }
     const hasOrder = (item: object) =>
-      'sidebarOrder' in item &&
-      typeof (item as { sidebarOrder?: unknown }).sidebarOrder === 'number'
+      'sidebarOrder' in item && typeof item.sidebarOrder === 'number'
     if (listing.bots.some(hasOrder) || (listing.groups ?? []).some(hasOrder)) {
       return view
     }
