@@ -42,27 +42,3 @@ export function keepSavedToolTiming(
     }
   }
 }
-
-export function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: true }>(
-  resolution: T,
-  saved: AgentJournalItemBody | undefined
-): T {
-  const { body } = resolution
-  if (!resolution.keepsSavedCall || saved?.kind !== 'tool-call' || body.kind !== 'tool-call') {
-    return resolution
-  }
-  const output = body.output ?? saved.output
-  // Its name is a fallback, but a given input stands.
-  const input = body.input ?? saved.input
-  const images = body.outputImagePaths ?? saved.outputImagePaths
-  const mcpApp = body.mcpApp ?? saved.mcpApp
-  const merged = {
-    ...body,
-    name: saved.name,
-    input,
-    ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {}),
-    ...(mcpApp ? { mcpApp } : {})
-  }
-  return { ...resolution, body: merged }
-}

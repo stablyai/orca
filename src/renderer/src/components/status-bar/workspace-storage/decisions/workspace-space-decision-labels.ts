@@ -9,7 +9,7 @@ function formatActiveAgents(count: number, t: Translate = translate): string {
   return t(
     'auto.components.status.bar.workspaceSpaceDecision.activeAgents',
     '{{count}} active agents',
-    { count: count, defaultValue_one: '{{count}} active agent' }
+    { count, defaultValue_one: '{{count}} active agent' }
   )
 }
 

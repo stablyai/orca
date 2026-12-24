@@ -102,17 +102,19 @@ export function handleAgentCompletionInspectionResult(args: {
     remoteInspection.knownAuthorityGenerations.add(admitted.authorityGeneration)
     if (admitted.verdict === 'exited') {
       const exited = state.lastForegroundAgent
-      if (exited && state.hasAgentRunEvidence) {
-        if (options.shouldSuppressConfirmedProcessExitCompletion?.(exited) !== true) {
-          dispatchCompletion('process-exit', exited.processName, {
-            terminalIdleConfirmed: true,
-            completionIdentity: {
-              source: 'process-exit',
-              identity: `${exited.agent}:${exited.processName}`,
-              agentIdentity: exited.agent
-            }
-          })
-        }
+      if (
+        exited &&
+        state.hasAgentRunEvidence &&
+        options.shouldSuppressConfirmedProcessExitCompletion?.(exited) !== true
+      ) {
+        dispatchCompletion('process-exit', exited.processName, {
+          terminalIdleConfirmed: true,
+          completionIdentity: {
+            source: 'process-exit',
+            identity: `${exited.agent}:${exited.processName}`,
+            agentIdentity: exited.agent
+          }
+        })
       }
       state.lastForegroundAgent = null
       clearAgentRunEvidence()

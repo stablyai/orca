@@ -251,11 +251,13 @@ export function splitByWorkspaceOf(
         }
       }
     }
+    const mayHaveRoom = !layout || layout.tabs.some((tab) => tab.kind === 'room')
     split[ws] = [...byWindow].map(([windowKey, { tabIds, agentSessionIds, browserPageIds }]) => ({
       windowKey,
       tabIds,
       ...(agentSessionIds.length > 0 ? { agentSessionIds } : {}),
-      ...(browserPageIds.length > 0 ? { browserPageIds } : {})
+      ...(browserPageIds.length > 0 ? { browserPageIds } : {}),
+      ...(mayHaveRoom ? { mayHaveRoom } : {})
     }))
   }
   return split

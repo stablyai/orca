@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { keepSavedToolTiming, withSavedCall } from './journal-tool-row-revision'
+import { keepSavedToolTiming } from './journal-tool-row-revision'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
@@ -34,6 +34,7 @@ import {
 } from '../../agent-session-timeline/agent-journal-turn-failure-revision'
 import { resolveClaudeBackgroundTaskIdentity } from '../../../claude/background-tasks/claude-background-task-identity'
 import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
+import { nativeChatToolSavedImages } from '../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import {
   resolveCodexGoalIdentity,
@@ -262,6 +263,29 @@ function resolveTimelineItem(
     case 'guarded-item':
       return resolveJournalGuardedItem(view, resolution, placement)
   }
+}
+
+function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: true }>(
+  resolution: T,
+  saved: AgentJournalItemBody | undefined
+): T {
+  const { body } = resolution
+  if (!resolution.keepsSavedCall || saved?.kind !== 'tool-call' || body.kind !== 'tool-call') {
+    return resolution
+  }
+  const { outputImagePaths, readImagePaths = outputImagePaths, ...given } = body
+  // Its name is a fallback, but a given input stands.
+  const call = { ...given, name: saved.name, input: body.input ?? saved.input }
+  const images = readImagePaths ?? saved.readImagePaths ?? saved.outputImagePaths
+  const output = body.output ?? saved.output
+  const mcpApp = body.mcpApp ?? saved.mcpApp
+  const merged = {
+    ...call,
+    ...(output ? { output } : {}),
+    ...nativeChatToolSavedImages(call, images),
+    ...(mcpApp ? { mcpApp } : {})
+  }
+  return { ...resolution, body: merged }
 }
 
 export function resolveJournalGuardedItem(
