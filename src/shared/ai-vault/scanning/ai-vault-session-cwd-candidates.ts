@@ -76,8 +76,7 @@ export function hasAmbiguousSessionOwner<
   session: AiVaultSession,
   best: T,
   matches: readonly T[],
-  remainders: ReadonlyMap<T, number>,
-  paneOwnerWorkspaceId?: string | null
+  remainders: ReadonlyMap<T, number>
 ): boolean {
   if (
     parseWslUncPath(best.path) &&
@@ -87,7 +86,6 @@ export function hasAmbiguousSessionOwner<
   }
   return (
     best.status === 'active' &&
-    !paneOwnerWorkspaceId &&
     matches.some(
       (other) =>
         other.status === 'active' &&

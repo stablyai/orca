@@ -24,8 +24,8 @@ it.each([
     })
 
     const live = resolve(session, 'folder:b')
-    expect(live?.worktreeId).toBe('folder:b')
-    expect(live?.ambiguousOwner).toBeUndefined()
+    expect(live).toMatchObject({ worktreeId: 'folder:b', ambiguousOwner: true })
+    expect(canJumpToAiVaultSessionWorktree(live)).toBe(true)
     const closed = resolve(session)
     expect(closed).toMatchObject({ worktreeId: 'folder:a', ambiguousOwner: true })
     expect(canJumpToAiVaultSessionWorktree(closed)).toBe(true)
@@ -53,7 +53,7 @@ it.each([
     const closed = resolve(session)
     expect(closed).toMatchObject({ worktreeId: 'folder:a', path: '/home/u/app' })
     expect(closed?.ambiguousOwner).toBe(true)
-    expect(resolve(session, 'folder:a')?.ambiguousOwner).toBeUndefined()
+    expect(resolve(session, 'folder:a')?.ambiguousOwner).toBe(true)
     expect(resolve(session, 'folder:b')).toMatchObject({
       worktreeId: 'folder:a',
       ambiguousOwner: true

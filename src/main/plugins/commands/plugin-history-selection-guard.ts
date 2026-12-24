@@ -5,8 +5,12 @@ import {
   type AiVaultAgent,
   type AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultPriorWorktreePaths } from '../../../shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
 import { aiVaultWorkspaceScopeRoot } from '../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
-import { resolveAiVaultSessionWorktreeInfo } from '../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import {
+  resolveAiVaultSessionWorktreeInfo,
+  type AiVaultSessionOwnerWorkspace
+} from '../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import { aiVaultSessionLogFilePath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -16,7 +20,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { historySelectionToken } from '../../ai-vault/listing/ai-vault-history-source'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import {
-  attachAiVaultScopeCwdAliases,
+  sessionWithWorkspaceAliases,
   resolveAiVaultScopeRealPaths
 } from '../../ai-vault/scope/session-scope-real-paths'
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
@@ -106,6 +110,10 @@ export function historySelectionGuard(
   return { assertCurrent, verifySource }
 }
 
+function workspaceRoots(workspace: AiVaultSessionOwnerWorkspace): string[] {
+  return [aiVaultWorkspaceScopeRoot(workspace), ...aiVaultPriorWorktreePaths(workspace)]
+}
+
 async function prepareOwnerCheck(
   workspaces: PluginServiceOptions['historyWorkspaces'],
   workspaceId: string
@@ -114,28 +122,34 @@ async function prepareOwnerCheck(
     unavailable()
   }
   const current = await workspaces.prepare()
-  const selected = current().filter(
-    ({ id }) => pluginAgentWorkspaceListId(workspaces.identities, id, null) === workspaceId
-  )
-  if (selected.length !== 1) {
-    unavailable()
+  const selected = (worktrees: readonly AiVaultSessionOwnerWorkspace[]) => {
+    const matches = worktrees.filter(
+      ({ id }) => pluginAgentWorkspaceListId(workspaces.identities, id, null) === workspaceId
+    )
+    if (matches.length !== 1 || matches[0].isArchived) {
+      unavailable()
+    }
+    return matches[0]
   }
-  const root = aiVaultWorkspaceScopeRoot(selected[0])
-  const scope = await resolveAiVaultScopeRealPaths([root])
+  const initial = current()
+  const root = aiVaultWorkspaceScopeRoot(selected(initial))
+  const roots = new Set(initial.flatMap(workspaceRoots))
+  const scope = await resolveAiVaultScopeRealPaths([...roots])
   return (row: AiVaultSession) => {
     const worktrees = current()
-    const [session] = attachAiVaultScopeCwdAliases(
-      { sessions: [row], issues: [], scannedAt: row.modifiedAt },
-      scope
-    ).sessions
+    const workspace = selected(worktrees)
+    // The alias table is valid only for the roots checked before reading the row.
+    const liveRoots = new Set(worktrees.flatMap(workspaceRoots))
+    if (liveRoots.size !== roots.size || [...liveRoots].some((path) => !roots.has(path))) {
+      unavailable()
+    }
+    const session = sessionWithWorkspaceAliases(row, scope)
     const owner = resolveAiVaultSessionWorktreeInfo({ session, worktrees, activeWorktreeId: null })
-    const workspace = worktrees.find(({ id }) => id === owner?.worktreeId)
     if (
       owner?.status !== 'active' ||
       owner.ambiguousOwner ||
-      !workspace ||
-      aiVaultWorkspaceScopeRoot(workspace) !== root ||
-      pluginAgentWorkspaceListId(workspaces.identities, workspace.id, null) !== workspaceId
+      owner.worktreeId !== workspace.id ||
+      aiVaultWorkspaceScopeRoot(workspace) !== root
     ) {
       unavailable()
     }

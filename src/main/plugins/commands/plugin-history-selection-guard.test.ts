@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -106,7 +106,10 @@ it('requires a unique current owner for a workspace even when the Cline row ID i
     await mkdir(join(dir, 'task'))
     const sourcePath = join(dir, 'task', 'task.json')
     const project = { id: 'folder:a', repoId: '', displayName: 'A', path: join(dir, 'a') }
-    const nested = { ...project, id: 'folder:b', path: join(project.path, 'b') }
+    const child = join(project.path, 'b')
+    await mkdir(child, { recursive: true })
+    const nested = { ...project, id: 'folder:b', path: join(dir, 'nested-link') }
+    await symlink(child, nested.path, process.platform === 'win32' ? 'junction' : 'dir')
     const worktrees = [project, nested]
     const selected = selection('cline', sourcePath, 'task')
     const guard = historySelectionGuard(
@@ -116,11 +119,13 @@ it('requires a unique current owner for a workspace even when the Cline row ID i
     const save = (cwd: string) => writeFile(sourcePath, JSON.stringify({ session_id: 'task', cwd }))
     await save(project.path)
     await guard.verifySource()
-    await save(nested.path)
+    await save(await realpath(child))
     await expect(guard.verifySource()).rejects.toThrow(/no longer current/)
     await historySelectionGuard(selected).verifySource()
     await save(project.path)
-    worktrees.push({ ...project, id: 'folder:alias' })
+    const alias = join(dir, 'alias')
+    await symlink(project.path, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    worktrees.push({ ...project, id: 'folder:alias', path: alias })
     await expect(guard.verifySource()).rejects.toThrow(/no longer current/)
   } finally {
     await rm(dir, { recursive: true, force: true })

@@ -132,7 +132,7 @@ function resolveWorktreeInfoFromCandidates(
   }
 
   const info = worktreeInfoFromCandidate(best, paneOwnerWorkspaceId)
-  if (hasAmbiguousSessionOwner(session, best, matches, remainders, paneOwnerWorkspaceId)) {
+  if (hasAmbiguousSessionOwner(session, best, matches, remainders)) {
     info.ambiguousOwner = true
   }
   return info

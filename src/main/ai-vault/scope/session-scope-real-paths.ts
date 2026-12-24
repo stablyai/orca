@@ -76,6 +76,36 @@ export function attachAiVaultScopeCwdAliases(
   return changed ? { ...result, sessions } : result
 }
 
+// A selected row can record a linked root or its real spelling. Only resolve registered roots.
+export function sessionWithWorkspaceAliases(
+  session: AiVaultSession,
+  scope: AiVaultScopeRealPaths
+): AiVaultSession {
+  const { cwd, filePath } = session
+  if (
+    !scope.links.length ||
+    !cwd ||
+    !isAbsolute(cwd) ||
+    sessionFileExecutionNamespace(filePath) !== 'native'
+  ) {
+    return session
+  }
+  let physical = cwd
+  let closest = Infinity
+  for (const { scopePath, realPath } of scope.links) {
+    const suffix = relativePathInsideRoot(scopePath, cwd)
+    if (suffix !== null && suffix.length < closest) {
+      physical = suffix ? join(realPath, suffix) : realPath
+      closest = suffix.length
+    }
+  }
+  const aliases = scopeAliasesFor(physical, scope.links)
+  if (physical !== cwd) {
+    aliases.push(physical)
+  }
+  return aliases.length ? { ...session, cwdAliases: aliases } : session
+}
+
 function scopeAliasesFor(cwd: string, links: readonly AiVaultScopeLink[]): string[] {
   const aliases: string[] = []
   for (const { scopePath, realPath } of links) {
