@@ -23,6 +23,7 @@ import { TELEGRAM_COMMAND_SPECS } from './telegram'
 import { GOOGLE_COMMAND_SPECS } from './google'
 import { GOOGLE_READ_COMMAND_SPECS } from './google-read'
 import { GOOGLE_FILES_COMMAND_SPECS } from './google-files'
+import { GOOGLE_DRIVE_COLLABORATION_COMMAND_SPECS } from './google-drive-collaboration'
 import { GOOGLE_WRITE_COMMAND_SPECS } from './google-write'
 import { BOT_COMMAND_SPECS } from './bot'
 import { BOT_POST_COMMAND_SPECS } from './bot-post'
@@ -82,6 +83,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...GOOGLE_COMMAND_SPECS,
   ...GOOGLE_READ_COMMAND_SPECS,
   ...GOOGLE_FILES_COMMAND_SPECS,
+  ...GOOGLE_DRIVE_COLLABORATION_COMMAND_SPECS,
   ...GOOGLE_WRITE_COMMAND_SPECS,
   ...BOT_COMMAND_SPECS,
   ...BOT_POST_COMMAND_SPECS,
