@@ -1,3 +1,4 @@
+import type { MobileFilePreviewSource } from './mobile-file-preview-request'
 import { useCallback } from 'react'
 import { useFocusEffect, useNavigation } from 'expo-router'
 import { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
@@ -11,15 +12,16 @@ export type MobileFilePreviewShare = {
 
 export function useMobileFilePreviewShare(
   scope: string | null,
-  worktreeId: string | undefined,
-  name: string,
-  relativePath: string
+  source: MobileFilePreviewSource | null,
+  name: string
 ): MobileFilePreviewShare | null {
-  const sharing = useMobileFileExplorerShare(scope, relativePath ? (worktreeId ?? '') : '')
+  const artifact = source?.source === 'terminalArtifact' ? source : undefined
+  const path = source?.source === 'worktree' ? source.relativePath : artifact?.absolutePath
+  const sharing = useMobileFileExplorerShare(scope, source?.worktreeId ?? '')
   const cancel = sharing?.cancel
   const navigation = useNavigation()
   useFocusEffect(useCallback(() => cancel, [cancel]))
-  if (!sharing) {
+  if (!sharing || !path || (artifact && (!sharing.canShareArtifactZips || !/\.zip$/i.test(path)))) {
     return null
   }
   return {
@@ -28,7 +30,11 @@ export function useMobileFilePreviewShare(
     cancel: sharing.cancel,
     onPress: () => {
       if (navigation.isFocused()) {
-        sharing.share({ name, relativePath })
+        sharing.share(
+          artifact
+            ? { name, absolutePath: artifact.absolutePath, grantId: artifact.grantId }
+            : { name, relativePath: path }
+        )
       }
     }
   }

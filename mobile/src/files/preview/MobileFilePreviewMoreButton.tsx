@@ -34,7 +34,7 @@ type Props = {
 }
 
 type Options = Omit<Props, 'source' | 'preview' | 'draft'> & {
-  /** Set for a workspace file; artifacts and chat files have no share or session tab. */
+  /** Set for a workspace file; artifacts and chat files have no session tab. */
   worktreeId: string | undefined
   /** The text on screen, or null when nothing textual is loaded. */
   text: string | null
