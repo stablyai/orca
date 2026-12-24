@@ -10,7 +10,7 @@ import {
   withoutPendingHandle,
   withoutPendingTabId
 } from './pending-session-selection'
-import { keepUnlistedCreatedTab, unlistedCreatedTab } from './unlisted-created-tab'
+import { hostListedTabs, keepUnlistedCreatedTab, unlistedCreatedTab } from './unlisted-created-tab'
 import { settlePendingSelection } from './pending-session-tab-application'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
@@ -173,7 +173,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       }
       const terminalRows = followTerminalRows(
         s.terminalRowHandlesRef.current,
-        nextTabs.filter((tab) => tab.id !== keptTab?.id)
+        hostListedTabs(nextTabs, kept.selection)
       )
       s.terminalRowHandlesRef.current = terminalRows.handles
       rememberClosingTerminalHandles(s.closingTerminalTabsRef.current, terminalRows.handles)

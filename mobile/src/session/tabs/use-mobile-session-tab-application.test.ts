@@ -3,21 +3,33 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
+}))
+vi.mock('../../transport/connection/runtime-capability-probe', () => ({
+  startRuntimeCapabilityProbe: () => () => {}
+}))
+vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ useHostUpdateToast: () => '' }))
 import { createOrcaQueryClient } from '../../query/orca-query-client'
 import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import type { HostStatusGates } from '../../transport/connection/host-status-gates'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { TerminalWebViewHandle } from '../../terminal/webview/terminal-webview-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import type { PendingSessionSelection } from './pending-session-selection'
 import { useMobileSessionTabApplication } from './use-mobile-session-tab-application'
+import { useMobileSessionTabReconciliation } from './use-mobile-session-tab-reconciliation'
 import { useMobileSessionTerminalCreateActions } from '../../terminal/session/creation/use-mobile-session-terminal-create-actions'
 import { useMobileSessionTerminalList } from '../../terminal/session/inventory/use-mobile-session-terminal-list'
 import type { TerminalRecord } from '../../terminal/session/inventory/mobile-terminal-records'
+import { MobileTerminalDiagnostics } from '../../terminal/session/mobile-terminal-diagnostics'
+import { TerminalResumeState } from '../../terminal/session/streaming/terminal-stream-resume'
+import { useMobileSessionTerminalSubscription } from '../../terminal/session/streaming/use-mobile-session-terminal-subscription'
 
 let renderer: ReactTestRenderer | null = null
 
@@ -56,11 +68,17 @@ function snapshot(
 }
 
 function mountCreateAndApplyHarness(onRequest: (method: string) => Promise<RpcResponse>) {
+  // Only pty-3 has a ready WebView, so this is its stream.
+  const terminalStreamRef: { current: ((event: unknown) => void) | null } = { current: null }
   const client = mountFixture<RpcClient>({
     sendRequest: (method) => onRequest(method),
     getState: () => 'connected',
     onStateChange: () => () => {},
-    getLastConnectedAt: () => 0
+    getLastConnectedAt: () => 0,
+    subscribe: (_method, _params, onData) => {
+      terminalStreamRef.current = onData
+      return () => {}
+    }
   })
   const state: {
     activeSessionTabId: string | null
@@ -76,22 +94,21 @@ function mountCreateAndApplyHarness(onRequest: (method: string) => Promise<RpcRe
   const sessionTabsRef: { current: MobileSessionTab[] } = { current: [] }
   const terminalsRef: { current: TerminalRecord[] } = { current: [] }
   const terminalUnsubsRef = { current: new Map<string, () => void>() }
-  const subscribeToTerminal = vi.fn((handle: string) => {
-    terminalUnsubsRef.current.set(handle, () => {})
-    return true
-  })
   const unsubscribeTerminal = vi.fn((handle: string) => {
     terminalUnsubsRef.current.delete(handle)
   })
   let model!: ReturnType<typeof useMobileSessionTabApplication> &
     ReturnType<typeof useMobileSessionTerminalCreateActions> &
-    ReturnType<typeof useMobileSessionTerminalList>
+    ReturnType<typeof useMobileSessionTerminalList> &
+    ReturnType<typeof useMobileSessionTabReconciliation>
 
   function Harness() {
     const scope = mountFixture<
       Parameters<typeof useMobileSessionTabApplication>[0] &
         Parameters<typeof useMobileSessionTerminalCreateActions>[0] &
-        Parameters<typeof useMobileSessionTerminalList>[0]
+        Parameters<typeof useMobileSessionTerminalList>[0] &
+        Parameters<typeof useMobileSessionTerminalSubscription>[0] &
+        Parameters<typeof useMobileSessionTabReconciliation>[0]
     >({
       hostId: 'host-1',
       worktreeId: 'wt-1',
@@ -135,7 +152,7 @@ function mountCreateAndApplyHarness(onRequest: (method: string) => Promise<RpcRe
       terminalRowHandlesRef: { current: new Map() },
       tabSwitchSeqRef: { current: 0 },
       markdownDocsRef: { current: new Map() },
-      terminalDiagnosticsRef: { current: { tabsApplied: () => {} } },
+      terminalDiagnosticsRef: { current: new MobileTerminalDiagnostics() },
       pendingBrowserFocusPageIdRef: { current: null },
       initialSessionAutoCreateRef: { current: { sawSessionTabs: false } },
       lastKnownTerminalCountRef: { current: 0 },
@@ -146,28 +163,54 @@ function mountCreateAndApplyHarness(onRequest: (method: string) => Promise<RpcRe
       terminalCwdRef: { current: new Map() },
       subscribeSeqRef: { current: new Map() },
       initialModesSeenRef: { current: new Set() },
-      webReadyHandlesRef: { current: new Set() },
-      terminalResume: { forget: () => {} },
+      webReadyHandlesRef: { current: new Set(['pty-3']) },
+      terminalResume: new TerminalResumeState(),
       terminalRefs: { current: new Map() },
       terminalUnsubsRef,
       viewportResubscribeBudgetRef: {
         current: { forget: () => {}, notifyListedHandles: () => {} }
       },
-      nativeChatStream: { notifyListedHandles: () => {} },
+      nativeChatStream: { notifyListedHandles: () => {}, hasTabsRecoveryNeed: () => false },
       nativeChatController: { isTabChatView: () => false, setTabView: () => {} },
       awaitingInitialRouteOpenRef: { current: false },
       explicitOpenHandlesRef: { current: new Set() },
       visibleTerminalHandlesRef: { current: [] },
       scheduleDelayedAction: () => {},
       showToast: () => {},
-      subscribeToTerminal,
       unsubscribeTerminal,
-      fetchSessionTabs: async () => {}
+      unsubscribeTerminalRef: { current: unsubscribeTerminal },
+      fetchSessionTabs: async () => {},
+      clientId: 'phone-1',
+      routeShownRef: { current: true },
+      viewportRef: { current: null },
+      viewportMeasuredRef: { current: true },
+      terminalFrameRef: { current: null },
+      subscribingHandlesRef: { current: new Set() },
+      initializedHandlesRef: { current: new Set() },
+      leaseOnlyHandlesRef: { current: new Set() },
+      terminalModesRef: { current: new Map() },
+      layoutSeqRef: { current: new Map() },
+      getTerminalRef: () => mountFixture<TerminalWebViewHandle>({}),
+      signalTerminalInventoryRecovery: () => {},
+      registerTerminalInventoryRecoveryAction: () => () => {},
+      terminalInventoryRecoveryScope: 'wt-1',
+      hasSenderSyncNeed: () => false,
+      setBrowserScreencastSupported: () => {},
+      setBrowserHostSupport: () => {},
+      setAgentSessionHistorySupported: () => {},
+      setAgentSessionHostSupport: () => {},
+      setQuickCommandsSupported: () => {},
+      setQuickCommandAgentPromptMaxLength: () => {},
+      setShowQuickCommands: () => {}
     })
+    Object.assign(scope, useMobileSessionTerminalSubscription(scope))
     const terminalList = useMobileSessionTerminalList(scope)
     const tabApplication = useMobileSessionTabApplication(scope)
+    const tabReconciliation = useMobileSessionTabReconciliation(
+      Object.assign(scope, terminalList, tabApplication)
+    )
     const createActions = useMobileSessionTerminalCreateActions(scope)
-    model = { ...terminalList, ...tabApplication, ...createActions }
+    model = { ...terminalList, ...tabApplication, ...tabReconciliation, ...createActions }
     return null
   }
 
@@ -186,6 +229,7 @@ function mountCreateAndApplyHarness(onRequest: (method: string) => Promise<RpcRe
     state,
     selectedSessionTabIdRef,
     pendingSelectionRef,
+    terminalStreamRef,
     unsubscribeTerminal
   }
 }
@@ -306,6 +350,48 @@ describe('a newly created terminal the host has not listed yet', () => {
       expect(harness.state.activeSessionTabId).toBe('tab-3')
       expect(harness.state.activeHandle).toBe('pty-3')
       expect(harness.unsubscribeTerminal).not.toHaveBeenCalledWith('pty-3')
+    }
+  )
+
+  async function holdCreatedTerminal(listedHandles: string[]) {
+    const stale = [terminalTab('tab-1', 'pty-1', false), chatTab('chat-1', true)]
+    const harness = mountCreateAndApplyHarness(
+      createReplies(terminalTab('tab-3', 'pty-3', true), listedHandles)
+    )
+    act(() => void harness.model.applySessionTabs(snapshot(1, stale)))
+    await act(async () => {
+      await harness.model.handleCreateTerminal()
+    })
+    act(() => void harness.model.applySessionTabs(snapshot(2, stale)))
+    expect(harness.state.activeHandle).toBe('pty-3')
+    return { harness, stale }
+  }
+
+  it('keeps asking a quiet host for the missing tab', async () => {
+    const { harness, stale } = await holdCreatedTerminal(['pty-1', 'pty-3'])
+    expect(harness.model.hasSessionTabsRecoveryNeed()).toBe(true)
+
+    const listed = [...stale, terminalTab('tab-3', 'pty-3', false)]
+    act(() => void harness.model.applySessionTabs(snapshot(3, listed)))
+    expect(harness.model.hasSessionTabsRecoveryNeed()).toBe(false)
+  })
+
+  it.each([
+    { event: 'end', activeTab: 'chat-1', activeHandle: null },
+    { event: 'error', activeTab: 'tab-3', activeHandle: 'pty-3' }
+  ])(
+    'is released only when its stream proves it exited ($event)',
+    async ({ event, activeTab, activeHandle }) => {
+      const { harness, stale } = await holdCreatedTerminal(['pty-1'])
+      act(() => harness.terminalStreamRef.current?.({ type: event }))
+      for (let read = 0; read < 2; read += 1) {
+        await act(async () => {
+          await harness.model.fetchTerminals()
+        })
+      }
+      act(() => void harness.model.applySessionTabs(snapshot(3, stale)))
+      expect(harness.state.activeSessionTabId).toBe(activeTab)
+      expect(harness.state.activeHandle).toBe(activeHandle)
     }
   )
 

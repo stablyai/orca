@@ -36,6 +36,40 @@ export function unlistedCreatedTab(
   return selection && 'unlisted' in selection ? (selection.unlisted?.tab ?? null) : null
 }
 
+/** The strip without the tab the phone is holding for the host to list. */
+export function hostListedTabs(
+  tabs: readonly MobileSessionTab[],
+  selection: PendingSessionSelection | null
+): readonly MobileSessionTab[] {
+  const created = unlistedCreatedTab(selection)
+  return created ? tabs.filter((tab) => tab.id !== created.id) : tabs
+}
+
+/** An exited terminal will never be listed. An error can be transient, so only an end releases it. */
+export function releaseCreatedTabOnExit(
+  scope: {
+    pendingSelectionRef: { current: PendingSessionSelection | null }
+    selectedSessionTabIdRef: { current: string | null }
+  },
+  handle: string,
+  streamEvent: 'end' | 'error'
+): void {
+  const selection = scope.pendingSelectionRef.current
+  if (
+    streamEvent !== 'end' ||
+    selection?.kind !== 'terminal' ||
+    selection.handle !== handle ||
+    !selection.unlisted
+  ) {
+    return
+  }
+  const { unlisted, ...listed } = selection
+  scope.pendingSelectionRef.current = listed
+  if (scope.selectedSessionTabIdRef.current === unlisted.tab.id) {
+    scope.selectedSessionTabIdRef.current = null
+  }
+}
+
 /** Keeps a created tab in the strip until the host lists it or the snapshot budget runs out. */
 export function keepUnlistedCreatedTab(
   selection: PendingSessionSelection | null,
