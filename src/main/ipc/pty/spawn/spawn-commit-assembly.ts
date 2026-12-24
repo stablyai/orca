@@ -1,5 +1,5 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { PtySpawnSizeSeed } from './spawn-options-assembly'
+import type { PtySpawnSizeSeed } from './spawn-size-seed'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -139,6 +139,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       input.adoptedAgentSession,
       providerReattachLaunchIdentity
     )
+  }
+  if (state.args.tabId && state.metadataLeafId) {
+    runtime?.continueSavedPaneLineCursors?.(result.id, state.args.tabId, state.metadataLeafId)
   }
   reportRuntimeResumeOutcome({
     args: state.args,

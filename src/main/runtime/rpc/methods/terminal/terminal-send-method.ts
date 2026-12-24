@@ -1,4 +1,8 @@
 import {
+  reserveTerminalSendInput,
+  type MobileInputFloorClaimHolder
+} from './terminal-mobile-input-floor'
+import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
@@ -16,9 +20,7 @@ import {
   isTerminalSendGuardNotWritable,
   terminalSendAfterWrite,
   resolveMobileFloorClientId,
-  reserveTerminalSendInput,
-  validateMobileQueryReplyClientId,
-  type MobileInputFloorClaimHolder
+  validateMobileQueryReplyClientId
 } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
 import {

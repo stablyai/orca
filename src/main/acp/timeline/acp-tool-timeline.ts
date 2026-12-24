@@ -91,8 +91,7 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
-        (options?.include && !options.include({ name: snapshot.body.name })) ||
-        options?.excludeCallId === callId
+        (options?.include && !options.include({ name: snapshot.body.name }))
       ) {
         continue
       }

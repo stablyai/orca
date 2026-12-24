@@ -309,7 +309,7 @@ export async function initializeAcpStructuredSession(
     (steering?.live && steeringSupported)
       ? { steering: 'inject' as const }
       : {}),
-    catalogListing: options.startListing(),
+    catalogListing: options.modelListing.start(Boolean(connection.kept)),
     ...(permissionFallback ? { permissionFallback } : {})
   }
 }
