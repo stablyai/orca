@@ -2448,7 +2448,7 @@
         "noMatch": "Aramanızla eşleşen proje yok.",
         "noProjects": "Bu botun çalıştığı cihazda henüz proje yok.",
         "loadingProjects": "Projeler yükleniyor…",
-        "projectsFailed": "Bu cihazdaki projeler yüklenemedi.",
+        "projectsFailed": "Botun çalıştığı cihazdaki projeler yüklenemedi.",
         "otherHost": "Bu proje başka bir cihazda. {{bot}} yalnızca kendi çalıştığı cihazdaki projelerden beceri yükleyebilir.",
         "title": "Beceriler",
         "listedTitle": "{{agent}} bu becerileri doğrudan yükleyemiyor.",
