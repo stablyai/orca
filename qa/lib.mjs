@@ -38,7 +38,7 @@ const free = (p) => new Promise((r) => { const s = createServer(); s.once('error
 export async function startApp(tag = 'a', extra = {}) {
   const h = join(tmp, `home-${tag}`), ud = join(tmp, `ud-${tag}`)
   for (const d of ['AppData/Roaming', 'AppData/Local', '.claude', '.codex']) mkdirSync(join(h, d), { recursive: true })
-  mkdirSync(ud, { recursive: true }); writeFileSync(join(h, '.gitconfig'), '[user]\n\tname = qa\n\temail = qa@example.invalid\n')
+  dropFocus(); mkdirSync(ud, { recursive: true }); writeFileSync(join(h, '.gitconfig'), '[user]\n\tname = qa\n\temail = qa@example.invalid\n')
   for (let i = 0; i < 20; i++) { CDP = 20000 + Math.floor(Math.random() * 20000); INSP = CDP + 1; if (await free(CDP) && await free(INSP)) break; log(`test port ${CDP} is taken: ${sh('cmd', ['/c', `netstat -ano | findstr :${CDP}`])}`) } writeFileSync(portFile, String(CDP))
   const env = {}
   for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|GITHUB_|ACTIONS_|RUNNER_|QA_|CI$|NODE_OPTIONS$|WSL_UTF8$|WSLENV$|GH_|PATH$)/i.test(k)) env[k] = v
@@ -46,7 +46,7 @@ export async function startApp(tag = 'a', extra = {}) {
   const f = openSync(join(out, `app-${tag}-${Date.now()}.log`), 'a')
   const p = spawn(join(root, 'node_modules/electron/dist/electron.exe'), [root, `--remote-debugging-port=${CDP}`, `--inspect=${INSP}`, `--user-data-dir=${ud}`], { cwd: root, env, detached: true, stdio: ['ignore', f, f] })
   p.unref(); writeFileSync(join(tmp, 'app.pid'), String(p.pid))
-  const end = Date.now() + 120000; while (Date.now() < end) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(4000) })).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { await sleep(6000); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
+  const end = Date.now() + 120000; while (Date.now() < end) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(4000) })).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { if (wanted) await Promise.race([pageFocus(true).catch((e) => { dropFocus(); return e.message }), sleep(10000)]); await sleep(6000); if (wanted) log(await pageFocus(true).catch((e) => 'page focus FAILED ' + e.message)); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
   log('NO PAGE: ' + sh('cmd', ['/c', `tasklist /FI "PID eq ${p.pid}" & netstat -ano | findstr ":${CDP} :${INSP}"`])); try { log('main process answers: ' + JSON.stringify(await mainJs(`return [process.uptime(),require('electron').BrowserWindow.getAllWindows().length]`))) } catch (e) { log('main process does not answer: ' + e) }
   return 'NO PAGE'
 }
@@ -54,6 +54,9 @@ export async function startApp(tag = 'a', extra = {}) {
 let kept = null
 export async function pageFocus(on) { kept ??= await page(); const r = await kept.send('Emulation.setFocusEmulationEnabled', { enabled: on }); return `page focus ${on ? 'on' : 'off'}${r.error ? ' ' + JSON.stringify(r.error) : ''}, hasFocus ${await js('return document.hasFocus()')}` }
 export const dropFocus = () => { kept?.close(); kept = null }
+// a hidden window never has focus, and then a hidden editor keeps receiving the typing; every start gives the page focus unless a case opts out
+let wanted = true
+export const wantFocus = (v) => { wanted = v }
 export async function quitApp() {
   const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); const alive = () => sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(pid)
   await Promise.race([mainJs("setTimeout(()=>require('electron').app.quit(),200);return 'quit'").catch(() => {}), sleep(5000)])
@@ -158,7 +161,7 @@ export async function win(key = 'main') {
   for (const t of list.filter((x) => x.type === 'page' && /index\.html/.test(x.url))) {
     const s = await session(CDP, (l) => l.find((x) => x.id === t.id)), raw = async (e) => { const r = await s.send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description ?? null }
     const k = await raw('window.api?.ownership?.windowKey')
-    if (key === '*' ? k !== 'main' : k === key) return { windowKey: k, close: () => s.close(), raw, send: s.send, ev: (body, args = {}) => raw(`(async()=>{${PRE.replace('ARGS', () => JSON.stringify(JSON.stringify(args)))}try{${body}\n}catch(e){return 'ERR '+String(e?.stack||e).slice(0,600)}})()`), char: (c) => s.send('Input.dispatchKeyEvent', { type: 'char', text: c, unmodifiedText: c, key: c }), down: (c) => s.send('Input.dispatchKeyEvent', { type: 'keyDown', text: c, unmodifiedText: c, key: c, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) }), press: async (k, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await s.send('Input.dispatchKeyEvent', { type, key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: vk, modifiers }) }, clickAt: async ([x, y]) => { for (const [type, c] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1]]) await s.send('Input.dispatchMouseEvent', { type, x, y, button: c ? 'left' : 'none', clickCount: c }) } }
+    if (key === '*' ? k !== 'main' : k === key) { if (wanted) await s.send('Emulation.setFocusEmulationEnabled', { enabled: true }); return { windowKey: k, close: () => s.close(), raw, send: s.send, ev: (body, args = {}) => raw(`(async()=>{${PRE.replace('ARGS', () => JSON.stringify(JSON.stringify(args)))}try{${body}\n}catch(e){return 'ERR '+String(e?.stack||e).slice(0,600)}})()`), char: (c) => s.send('Input.dispatchKeyEvent', { type: 'char', text: c, unmodifiedText: c, key: c }), down: (c) => s.send('Input.dispatchKeyEvent', { type: 'keyDown', text: c, unmodifiedText: c, key: c, windowsVirtualKeyCode: c.toUpperCase().charCodeAt(0) }), press: async (k, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await s.send('Input.dispatchKeyEvent', { type, key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: vk, modifiers }) }, clickAt: async ([x, y]) => { for (const [type, c] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1]]) await s.send('Input.dispatchMouseEvent', { type, x, y, button: c ? 'left' : 'none', clickCount: c }) } } }
     s.close()
   }
   return null
