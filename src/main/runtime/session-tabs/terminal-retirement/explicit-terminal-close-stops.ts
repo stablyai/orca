@@ -5,7 +5,11 @@ import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
+import type {
+  LayoutCommandRunOptions,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { CLOSE_NO_LONGER_WANTED, closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
 import {
   NO_STOP,
@@ -17,7 +21,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
   protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   abstract applyLayoutCommand(
     command: WindowLayoutCommand,
-    run?: { admit: () => boolean }
+    run?: Pick<LayoutCommandRunOptions, 'admit'>
   ): Promise<LayoutApplyReply>
   protected abstract refreshPtyWorktreeRecordsFromController(
     resolvedWorktrees: ResolvedWorktree[],
@@ -66,8 +70,17 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
       remoteSessionIdOf: (worktreeId: string, tabId: string) =>
         this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
-      applyLayoutCommand: (command: WindowLayoutCommand, run?: { admit: () => boolean }) =>
-        this.applyLayoutCommand(command, run),
+      applyLayoutCommand: (
+        ...args: Parameters<OrcaRuntimeWithStopExplicitlyClosedTabPtys['applyLayoutCommand']>
+      ) => this.applyLayoutCommand(...args),
+      exited: (ptyId: string) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited',
+      connectedPtys: () => [...this.ptysById.values()].filter((pty) => pty.connected),
+      readInventory: async () => {
+        const inventory = await this.listHostInventoryForExitProof(LOCAL_EXECUTION_HOST_ID)
+        // The in-process provider cannot vouch for a saved terminal that a daemon may still run.
+        return inventory && !inventory.inProcessOwner ? new Set(inventory.index.keys()) : null
+      },
+      controllerHasPty: (ptyId: string) => this.ptyController?.hasPty?.(ptyId) === true,
       stop: (ptyIds: string[], addressed: string) =>
         this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
       describe: (

@@ -132,11 +132,11 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   runtimeSessionOwned: boolean
   readonly isWsl: boolean | null
   readonly wslDistro: string | null
-  /** Stripped when recorded; read the pane through paneOfPty (L80). */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly tabId?: string | null
-  /** Stripped when recorded; read the pane through paneOfPty (L80). */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly paneKey?: string | null
-  /** Stripped when recorded; paneOfPty answers recordedAtGraphSequence instead (L80). */
+  /** Stripped when recorded; paneOfPty answers recordedAtGraphSequence instead. */
   readonly surfaceRecordedAtGraphSequence?: number
   savedTerminalLaunchResult?: {
     incarnationId: PtyIncarnationId | null

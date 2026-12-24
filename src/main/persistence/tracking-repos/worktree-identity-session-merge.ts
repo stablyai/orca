@@ -1,9 +1,6 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type {
-  PersistedOpenFile,
-  WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { foldRepeatedEditorFiles } from '../../../shared/workspace-session/repeated-editor-files'
 import type { TabGroupLayoutNode } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
@@ -42,25 +39,6 @@ function idsOf(list: unknown): Set<unknown> {
   return new Set(Array.isArray(list) ? list.map(rowId) : [])
 }
 
-function mergeEditorFiles(
-  kept: PersistedOpenFile[] = [],
-  moved: PersistedOpenFile[] = []
-): PersistedOpenFile[] {
-  const files = new Map<string, PersistedOpenFile>()
-  for (const file of [...kept, ...moved]) {
-    const key = editorFileKey(file)
-    const existing = files.get(key)
-    // A clean tab must not displace the only unsaved copy.
-    if (
-      !existing ||
-      (existing.dirtyDraftContent === undefined && file.dirtyDraftContent !== undefined)
-    ) {
-      files.set(key, file)
-    }
-  }
-  return [...files.values()]
-}
-
 /**
  * Fold the destination's rows under `newWorktreeId` into the source's under `oldWorktreeId`, so a
  * following migrateWorktreeIdentity moves one merged set instead of refusing on the collision.
@@ -90,7 +68,10 @@ export function foldWorktreeSessionDestination(
     }
     let merged: unknown[]
     if (field === 'openFilesByWorktree') {
-      merged = mergeEditorFiles(session[field]?.[newWorktreeId], session[field]?.[oldWorktreeId])
+      merged = foldRepeatedEditorFiles([
+        ...(session[field]?.[newWorktreeId] ?? []),
+        ...(session[field]?.[oldWorktreeId] ?? [])
+      ])
     } else {
       const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
       const keptIds = idsOf(kept)

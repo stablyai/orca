@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
 import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
-  isCloudTestRunnerInput,
+  isCloudStaticAnalysisInput,
   isWindowsBoundaryPath,
   LINUX_PACKAGE_PREFIXES,
   WINDOWS_PACKAGE_PREFIXES
@@ -125,14 +125,14 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/ssh/legacy-relay/',
   'config/scripts/stable-release-tags',
   'config/scripts/release/versioning/stable-release-tags',
-  // The R1 daemon protocol crossing gate runs in this job.
+  // The daemon protocol crossing gate runs in this job.
   'config/scripts/daemon-protocol-facts',
   'config/scripts/daemon-protocol/schema-facts/daemon-protocol-facts',
   'config/scripts/daemon-protocol/schema-facts/daemon-protocol-revision-facts',
   'config/scripts/runtime-verification/daemon-lifecycle/git-baseline-sources',
   'config/scripts/check-daemon-protocol-crossing',
   'config/scripts/daemon-protocol/admission/check-daemon-protocol-crossing',
-  // R3 runtime launcher protocol ratchet; a bump always routes here via the protocol file.
+  // Runtime launcher protocol ratchet; a bump always routes here via the protocol file.
   'config/scripts/check-runtime-launcher-protocol-ratchet',
   'config/scripts/daemon-protocol/admission/check-runtime-launcher-protocol-ratchet',
   'src/main/daemon/protocol/daemon-protocol-version.ts',
@@ -525,7 +525,7 @@ function isStaticAnalysisScannedPath(file) {
   return (
     STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 ||
     matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES) ||
-    isCloudTestRunnerInput(file)
+    isCloudStaticAnalysisInput(file)
   )
 }
 

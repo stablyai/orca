@@ -6,6 +6,8 @@ import type {
 } from '../../shared/bots/bot-connectors-view'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
+import { localLinksState } from '../local-connectors/local-links-state'
+import { larkProblem } from './lark-app-runtime-states'
 import { listLarkDirectory } from './lark-people-directory'
 import { abortedLarkAction, resolveLarkHost, type LarkActionHost } from './lark-action-context'
 import { handleLarkDelete, handleLarkEdit, handleLarkReact } from './lark-action-message-ops'
@@ -21,7 +23,14 @@ import { handleLarkAttach } from './lark-action-attach'
 import { handleLarkPost } from './lark-action-writes'
 import { larkConnectorOn } from './lark-switch'
 
-type MatchCandidate = { ref: string; label: string; exact: boolean; personName?: string }
+type MatchCandidate = {
+  ref: string
+  label: string
+  exact: boolean
+  personName?: string
+  /** Matched by name while its app's group list was cut short by a failed request. */
+  groupNameUnsure?: true
+}
 
 function appDisplayName(app: { tenantName?: string; botName?: string; appId: string }): string {
   return app.tenantName || app.botName || app.appId
@@ -69,11 +78,12 @@ async function findLarkCandidates(
     if (!personOnly) {
       mayMissGroups ||= !dir.groupsComplete
       for (const group of dir.groups ?? []) {
-        const exact = group.name.toLowerCase() === needle || group.chatId.toLowerCase() === needle
+        const byId = group.chatId.toLowerCase() === needle
         matches.push({
           ref: formatLarkChatRef(app.appId, group.chatId),
           label: `${group.name} (Feishu group${suffix ? ` · ${appDisplayName(app)}` : ''})`,
-          exact
+          exact: byId || group.name.toLowerCase() === needle,
+          ...(!byId && dir.groupsCutShort ? { groupNameUnsure: true as const } : {})
         })
       }
     }
@@ -131,7 +141,7 @@ async function resolveTarget(
   const exact = found.matches.filter((m) => m.exact)
   if (exact.length === 1) {
     const dest = parseLarkRef(exact[0]!.ref)
-    const { personName } = exact[0]!
+    const { personName, groupNameUnsure } = exact[0]!
     // An unlisted group may own this name; an app that isn't connected is refused by the verb instead.
     if (dest && personName && found.mayMissGroups && host.getRestClient(dest.appId)) {
       return {
@@ -139,6 +149,15 @@ async function resolveTarget(
           ok: false,
           refusal: 'ambiguous',
           message: `"${rawRef.trim()}" is a person, but Orca couldn't list all of this bot's Feishu / Lark groups, so a group may have that name too. Nothing sent. For the person, pass "@${personName}" or their ref; for a group, pass its ref:\n  ${exact[0]!.ref}  ${exact[0]!.label}`
+        }
+      }
+    }
+    if (dest && groupNameUnsure) {
+      return {
+        refusal: {
+          ok: false,
+          refusal: 'ambiguous',
+          message: `Orca couldn't list all of this bot's Feishu / Lark groups, so another group may also be named "${rawRef.trim()}". Nothing sent. Try again, or pass the group's ref:\n  ${exact[0]!.ref}  ${exact[0]!.label}`
         }
       }
     }
@@ -198,23 +217,27 @@ export const larkChatActions: LocalChatActions = {
     }
     const host = await resolveLarkHost(runtime)
     const states = host ? await host.listAppStates(bot.id).catch(() => []) : []
-    const hasClient = Boolean(host && apps.some((a) => host.getRestClient(a.appId) !== null))
     const allGroupReadActive =
       states.length > 0 && states.every((s) => s.groupMsgStatus === 'active')
     return {
       source: 'lark',
       tool: 'orca lark',
       actsAs: 'bot',
-      available: hasClient,
-      ...(!hasClient
-        ? { unavailableReason: 'Feishu / Lark connection is starting or offline.' }
-        : {}),
       verbs: ['find', 'read', 'post', 'attach', 'react', 'edit', 'delete'],
-      restrictions: [
-        'find lists groups & known people',
-        'edit/delete own messages only',
-        ...(!allGroupReadActive ? ['read: group read needs im:message.group_msg approval'] : [])
-      ]
+      ...localLinksState(
+        apps.map(({ appId }) =>
+          larkProblem(
+            states.find((s) => s.appId === appId),
+            Boolean(host?.getRestClient(appId))
+          )
+        ),
+        'Feishu / Lark connection is starting or offline.',
+        [
+          'find lists groups & known people',
+          'edit/delete own messages only',
+          ...(!allGroupReadActive ? ['read: group read needs im:message.group_msg approval'] : [])
+        ]
+      )
     }
   },
 

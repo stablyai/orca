@@ -28,6 +28,14 @@ import {
   worktreeRemovalTargetFromKnownCheckout
 } from './runtime-worktree-removal-target'
 import { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
+import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
+import {
+  RuntimeWorkspaceArchive,
+  type ArchiveManagedWorktreeOptions,
+  type ArchiveManagedWorktreeResult,
+  type RestoreArchivedWorktreeOptions,
+  type RestoreArchivedWorktreeResult
+} from '../archive/runtime-workspace-archive'
 
 async function listRuntimeRemovalWorktrees(
   store: RuntimeStore,
@@ -182,6 +190,35 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
 }
 
 export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemoveManagedWorktree {
+  private readonly workspaceArchive = new RuntimeWorkspaceArchive({
+    requireStore: () => this.requireStore(),
+    resolveRemovalTarget: (selector, hostId) => this.resolveWorktreeRemovalTarget(selector, hostId),
+    removeManagedWorktree: (selector, options) => this.removeManagedWorktree(selector, options),
+    getLocalGitExecutionOptionArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
+    readSetupTrust: () => readUnattendedSetupTrustContext(this),
+    invalidateScan: (repoId) => {
+      this.invalidateResolvedWorktreeCache()
+      this.invalidateWorktreeScanCacheForRepo(repoId)
+    },
+    notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
+    showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId),
+    emitWorktreeLifecycle: (event) => this.emitWorktreeLifecycle(event)
+  })
+
+  archiveManagedWorktree(
+    worktreeSelector: string,
+    options?: ArchiveManagedWorktreeOptions
+  ): Promise<ArchiveManagedWorktreeResult> {
+    return this.workspaceArchive.archive(worktreeSelector, options)
+  }
+
+  restoreArchivedWorktree(
+    worktreeSelector: string,
+    options?: RestoreArchivedWorktreeOptions
+  ): Promise<RestoreArchivedWorktreeResult> {
+    return this.workspaceArchive.restore(worktreeSelector, options)
+  }
+
   assertNoLiveChildWorker(targetIds: string | readonly string[], hostId?: ExecutionHostId): void {
     assertNoLiveChildWorkerForRuntime(
       this.store,
