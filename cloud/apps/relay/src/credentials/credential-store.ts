@@ -43,6 +43,9 @@ export type CredentialReservation = RelayIdentity & {
   graceExpiresAt?: number
 }
 
+// A valid invite another try still holds, or that rests after a failed one: retry, never a refusal.
+export const INVITE_BUSY = 'invite-busy'
+
 export type InstallInput = RelayIdentity & {
   relayDeviceId: string
   reqId: string
@@ -207,7 +210,7 @@ export class RelayCredentialStore {
     relayHostId: string,
     token: string,
     reservationId: string = randomUUID()
-  ): Promise<CredentialReservation | null> {
+  ): Promise<CredentialReservation | typeof INVITE_BUSY | null> {
     const tokenHash = hashCredential(token)
     const now = this.now()
     return await this.database.transaction(async (transaction) => {
@@ -235,13 +238,16 @@ export class RelayCredentialStore {
               tokenHash
             ]
           )
-          return null
+          return attempts < maxAttempts ? INVITE_BUSY : null
         }
         const cooldownUntil = optionalNumber(invite, 'cooldown_until') ?? 0
-        if (
-          (state !== 'available' && !(state === 'cooldown' && cooldownUntil <= now)) ||
-          attempts >= maxAttempts
-        ) {
+        if (attempts >= maxAttempts) {
+          return null
+        }
+        if (state === 'reserved' || (state === 'cooldown' && cooldownUntil > now)) {
+          return INVITE_BUSY
+        }
+        if (state !== 'available' && state !== 'cooldown') {
           return null
         }
         const leaseExpiresAt = Math.min(

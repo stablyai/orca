@@ -13,8 +13,9 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { isBotPage } from '@/components/bots/bot-workspace'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
@@ -53,12 +54,14 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
 function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | undefined): void {
   const store = useAppStore.getState()
   if (!tab) {
+    const populated = (store.unifiedTabsByWorktree[worktreeId] ?? []).length > 0
     recordWebSessionFocusIntent(
       { environmentId: LOCAL_STRUCTURED_SESSION_OWNER },
       worktreeId,
       hostTabId,
       undefined,
-      resolveWebSessionVisibleTabId(store, worktreeId)
+      // A new workspace's Setup tab may be drawn before its chat; only a pick in a drawn one cancels this.
+      populated ? resolveWebSessionVisibleTabId(store, worktreeId) : undefined
     )
     return
   }
@@ -159,6 +162,14 @@ export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitR
   requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [request.tabId] })
 }
 
+function dismissWorkspaceOverlays(): void {
+  const { agentDashboardDrawerOpen, setAgentDashboardDrawerOpen } = useAppStore.getState()
+  if (agentDashboardDrawerOpen) {
+    setAgentDashboardDrawerOpen(false)
+  }
+  window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
+}
+
 export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(window.api.ui.onSplitTerminal(routeRuntimeTerminalSplitRequest))
 
@@ -170,9 +181,12 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
     })
   )
 
-  // Why: during an in-place renderer reload an older preload can linger; keep this listener additive at that seam.
+  // Why: during an in-place renderer reload an older preload can linger; keep these listeners additive at that seam.
   if (window.api.ui.onSetPaneTitle) {
     unsubs.push(window.api.ui.onSetPaneTitle(applyRuntimePaneTitle))
+  }
+  if (window.api.ui.onDismissWorkspaceOverlays) {
+    unsubs.push(window.api.ui.onDismissWorkspaceOverlays(dismissWorkspaceOverlays))
   }
 
   unsubs.push(
@@ -225,13 +239,17 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         return
       }
       if (!tab) {
-        const chatSessionId =
-          userInitiated && isBotPage(worktreeId) ? structuredAgentSessionIdOfTab(tabId) : null
-        if (chatSessionId) {
-          // A bot's thread or run chat has no tab here; it opens the way Session History opens one.
-          void activateAiVaultStructuredSession({
-            structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-          })
+        const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
+        if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
+          // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
+          // has no tab here; it opens the way Session History opens one.
+          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+            .then(({ activateAiVaultStructuredSession }) =>
+              activateAiVaultStructuredSession({
+                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+              })
+            )
+            .catch(() => {})
           return
         }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {

@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
+import { setAgentFullAccessPolicy } from '../../shared/agent-launch/permissions/agent-full-access-policy'
+import { resolveAcpLaunchUserOverrides } from '../acp/launch/acp-launch-invocation'
 import type { RequestPermissionRequest } from '../acp/generated/acp-protocol.generated'
 import { acpLaunchPermission } from '../acp/launch/acp-launch-permission-modes'
 import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
@@ -139,4 +141,44 @@ it('auto-approves only unclaimed agy permissions while running in full-access', 
     prompts
   )
   expect(await onHermes(baseRequest, context)).toEqual(PROMPTED)
+})
+
+afterEach(() => setAgentFullAccessPolicy(() => false))
+
+it('asks in a running full-access chat as soon as the team blocks full access', async () => {
+  const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+  options.adoptConfigOptions(modeConfig('default'))
+  const child = {
+    lane: {},
+    spec: ANTIGRAVITY_LAUNCH_SPEC,
+    options,
+    ...acpLaunchPermission(ANTIGRAVITY_LAUNCH_SPEC, true, 'full-access'),
+    turns: { acceptsRequests: true }
+  }
+  const onPermission = acpStructuredPermissionHandler(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
+    () => child as never,
+    ANTIGRAVITY_LAUNCH_SPEC,
+    prompts
+  )
+  expect(await onPermission(baseRequest, context)).toEqual(AUTO)
+  setAgentFullAccessPolicy(() => true)
+  expect(await onPermission(baseRequest, context)).toEqual(PROMPTED)
+})
+
+it("launches without full access while the team blocks it, even from the agent's own settings", async () => {
+  const launch = async (permissionMode: 'own' | 'full-access') =>
+    (
+      await resolveAcpLaunchUserOverrides(
+        {
+          spec: { ...HERMES_LAUNCH_SPEC, ownPermissionGrantsFullAccess: async () => true },
+          env: {},
+          kept: undefined
+        },
+        { permissionMode, readOnly: null, toolFree: false, record: {} }
+      )
+    ).fullAccess
+  expect(await Promise.all([launch('own'), launch('full-access')])).toEqual([true, true])
+  setAgentFullAccessPolicy(() => true)
+  expect(await Promise.all([launch('own'), launch('full-access')])).toEqual([false, false])
 })

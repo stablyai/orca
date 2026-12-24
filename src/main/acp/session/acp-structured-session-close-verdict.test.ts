@@ -149,11 +149,23 @@ async function openChat(options: OpenOptions = {}) {
         agentCapabilities: { sessionCapabilities: { resume: {} } }
       })
     )
+    const listedModels = {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    }
     next.on('session/new', (req) =>
-      next.reply(req, { sessionId: SESSION, configOptions: modeConfigOptions() })
+      next.reply(req, {
+        sessionId: SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     next.on('session/resume', (req) =>
-      next.reply(req, { sessionId: SESSION, configOptions: modeConfigOptions() })
+      next.reply(req, {
+        sessionId: SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     next.on('session/set_config_option', (req) => {
       const value = readParamString(req.params, 'value') ?? 'default'
@@ -326,15 +338,20 @@ function createSharedServerPool(): {
       agentCapabilities: { sessionCapabilities: { resume: {}, close: {} } }
     })
   )
+  const sharedModels = {
+    currentModelId: 'gemini-4-neon-high',
+    availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+  }
   agent.on('session/new', (req) =>
     agent.reply(req, {
       sessionId: `shared-session-${++nextSession}`,
+      models: sharedModels,
       configOptions: modeConfigOptions()
     })
   )
   agent.on('session/resume', (req) => {
     const sessionId = readParamString(req.params, 'sessionId') ?? 'shared-session-1'
-    agent.reply(req, { sessionId, configOptions: modeConfigOptions() })
+    agent.reply(req, { sessionId, models: sharedModels, configOptions: modeConfigOptions() })
   })
   agent.on('session/set_config_option', (req) => {
     const value = readParamString(req.params, 'value') ?? 'default'

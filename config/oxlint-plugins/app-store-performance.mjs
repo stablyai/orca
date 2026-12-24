@@ -1,3 +1,9 @@
+import { hiddenReadInspector } from './app-store-hidden-read-rule.mjs'
+import {
+  HOST_STATUS_HOOKS,
+  VIEW_HOOKS,
+  noWildcardSubscriptionRule
+} from './app-store-wildcard-rule.mjs'
 import { createNoActionSelectorRule } from './app-store-action-rule.mjs'
 import {
   allocates,
@@ -208,11 +214,11 @@ function recordImports(node, state) {
       Object.hasOwn(STORE_KEY_HOOK_SPECS, imported) &&
       isStoreKeyHooksSource(source, state.filename)
         ? STORE_KEY_HOOK_SPECS[imported]
-        : null
+        : HOST_STATUS_HOOKS.get(imported)
     // useAppStore is the app store wherever it is re-exported from; sibling
     // stores are trusted by naming convention only when they come from this codebase.
     const store =
-      STORE_HOOK_NAME.test(imported ?? '') &&
+      (STORE_HOOK_NAME.test(imported ?? '') || VIEW_HOOKS.has(imported)) &&
       !NON_STORE_HOOKS.has(imported) &&
       (imported === 'useAppStore' || isLocalModuleSource(source))
     // Why: getScope builds the whole scope tree, so only resolve bindings this rule tracks.
@@ -430,7 +436,7 @@ function deferredSelectorRule(sourceCode, filename, inspect) {
 
 function noIdentitySelectorRule(sourceCode, filename) {
   return deferredSelectorRule(sourceCode, filename, ({ keyHookSpec, selector }) =>
-    !keyHookSpec && isIdentitySelector(selector)
+    (!keyHookSpec || keyHookSpec.hostStatuses) && isIdentitySelector(selector)
       ? {
           node: selector,
           message:
@@ -438,6 +444,19 @@ function noIdentitySelectorRule(sourceCode, filename) {
         }
       : null
   )
+}
+
+// A store read outside the selected values can change without waking the selector.
+function noHiddenSelectorReadRule(sourceCode, filename) {
+  const { calls, inspect } = hiddenReadInspector(ANALYSIS_HELPERS)
+  const rule = deferredSelectorRule(sourceCode, filename, inspect)
+  return {
+    ...rule,
+    CallExpression(node) {
+      calls.push(node)
+      rule.CallExpression(node)
+    }
+  }
 }
 
 function noFreshSelectorResultRule(sourceCode, filename) {
@@ -531,7 +550,7 @@ function noNestedFreshUnderShallowRule(sourceCode, filename) {
 }
 
 // Skip JS AST deserialization in files that cannot name a store hook.
-const STORE_HOOK_TEXT = /use[A-Z][A-Za-z0-9]*Store/
+const STORE_HOOK_TEXT = /use(?:[A-Z][A-Za-z0-9]*Store|AppStateValue|SourceControlState)/
 
 function bindContext(createVisitors) {
   return (context) => {
@@ -555,6 +574,8 @@ function bindContext(createVisitors) {
 export default {
   meta: { name: 'app-store-performance' },
   rules: {
+    'no-hidden-selector-read': { create: bindContext(noHiddenSelectorReadRule) },
+    'no-wildcard-subscription': { create: noWildcardSubscriptionRule },
     'require-selector': { create: bindContext(requireSelectorRule) },
     'no-identity-selector': { create: bindContext(noIdentitySelectorRule) },
     'no-fresh-selector-result': { create: bindContext(noFreshSelectorResultRule) },

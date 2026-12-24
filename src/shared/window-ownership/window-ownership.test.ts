@@ -587,6 +587,36 @@ describe('window-ownership pure model', () => {
     })
     expect(afterSingleWs.windowsToClose).toEqual(['win-ws-a1'])
     expect(afterSingleWs.windows.some((w) => w.windowKey === 'win-proj-a')).toBe(true)
+    expect(afterSingleWs.windows.some((w) => w.windowKey === 'win-ssh-ws-a1')).toBe(true)
+
+    // A stale deletion event must not release a workspace recreated at the same path or its popped-out tabs.
+    const recreatedClaims = assignWindowClaim(
+      assignWindowClaim(
+        assignWindowClaim([], 'win-recreated', wsClaim(a1.id, 'i1-new')).windows,
+        'win-recreated',
+        wsClaim(a2.id, 'i2')
+      ).windows,
+      'win-recreated-tab',
+      { kind: 'group', hostId: 'local', workspaceKey: a1.id, groupId: 'g-recreated' }
+    ).windows
+    expect(
+      dropClaimsForItemGone(recreatedClaims, {
+        kind: 'workspace',
+        hostId: 'local',
+        workspaceKey: a1.id,
+        instanceId: 'i1-old'
+      })
+    ).toEqual({ windows: recreatedClaims, windowsToClose: [], affectedWindowKeys: [] })
+    const afterMatchingGone = dropClaimsForItemGone(recreatedClaims, {
+      kind: 'workspace',
+      hostId: 'local',
+      workspaceKey: a1.id,
+      instanceId: 'i1-new'
+    })
+    expect(afterMatchingGone.windowsToClose).toEqual(['win-recreated-tab'])
+    expect(afterMatchingGone.windows).toEqual([
+      { windowKey: 'win-recreated', claims: [wsClaim(a2.id, 'i2')] }
+    ])
   })
 
   it('14. N7: restore pruning runs parents first, drops dangling/archived/group/bad-version/mismatched records', () => {

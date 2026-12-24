@@ -133,7 +133,8 @@ export function nativeChatTurnDrawOrder(
       moved.set(index, lastContentRow)
     }
   }
-  for (const [index, message] of messages.entries()) {
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index]!
     if (opensTurn(index)) {
       waiting.add(index)
       const turn = waitingByTurn.get(message.id)

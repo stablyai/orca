@@ -200,6 +200,13 @@ const DICTATION_CLEANUP_MODEL_BY_AGENT: Partial<Record<TuiAgent, string>> = {
   codex: 'gpt-5.4-mini'
 }
 
+function operationDefaultModelId(
+  operation: AiTextOperation,
+  agentId: TuiAgent
+): string | undefined {
+  return operation === 'dictationCleanup' ? DICTATION_CLEANUP_MODEL_BY_AGENT[agentId] : undefined
+}
+
 /** The nearest saved pick the host can run; a pick it can't run falls through to the next level. */
 export function selectPersistedModelId(args: {
   source: SourceControlAiSettings
@@ -224,7 +231,7 @@ export function selectPersistedModelId(args: {
       hostKey,
       agentId
     ),
-    operation === 'dictationCleanup' ? DICTATION_CLEANUP_MODEL_BY_AGENT[agentId] : undefined,
+    operationDefaultModelId(operation, agentId),
     readSourceControlAiModelChoiceForHost(
       {
         selectedModelByAgent: source.selectedModelByAgent,
@@ -245,22 +252,26 @@ export function resolveThinkingLevel(args: {
   legacy: CommitMessageAiSettings | null | undefined
   repoOverrides: RepoSourceControlAiOverrides | null | undefined
   operation: AiTextOperation
+  agentId: TuiAgent
 }): string | undefined {
-  if (!args.model.thinkingLevels?.length) {
+  const { model, source, legacy, repoOverrides, operation, agentId } = args
+  if (!model.thinkingLevels?.length) {
     return undefined
   }
-  const persisted =
-    (isGlobalAiTextAction(args.operation)
+  const operationLevel =
+    (isGlobalAiTextAction(operation)
       ? undefined
-      : args.repoOverrides?.modelOverridesByOperation?.[args.operation]?.selectedThinkingByModel?.[
-          args.model.id
-        ]) ??
-    args.source.modelOverridesByOperation?.[args.operation]?.selectedThinkingByModel?.[
-      args.model.id
-    ] ??
-    args.source.selectedThinkingByModel[args.model.id] ??
-    args.legacy?.selectedThinkingByModel?.[args.model.id]
-  return args.model.thinkingLevels.some((level) => level.id === persisted)
+      : repoOverrides?.modelOverridesByOperation?.[operation]?.selectedThinkingByModel?.[
+          model.id
+        ]) ?? source.modelOverridesByOperation?.[operation]?.selectedThinkingByModel?.[model.id]
+  // An operation's own default model ignores effort picked for commit messages.
+  const persisted =
+    model.id === operationDefaultModelId(operation, agentId)
+      ? operationLevel
+      : (operationLevel ??
+        source.selectedThinkingByModel[model.id] ??
+        legacy?.selectedThinkingByModel?.[model.id])
+  return model.thinkingLevels.some((level) => level.id === persisted)
     ? persisted
-    : args.model.defaultThinkingLevel
+    : model.defaultThinkingLevel
 }

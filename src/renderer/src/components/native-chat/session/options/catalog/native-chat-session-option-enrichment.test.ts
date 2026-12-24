@@ -21,7 +21,7 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: (...args: unknown[]) => mockCallStructuredAgentSession(...args)
 }))
 
-vi.mock('@/runtime/source-control/git/runtime-git-generation-client', () => ({
+vi.mock('@/runtime/source-control/git/runtime-git-model-discovery', () => ({
   discoverRuntimeCommitMessageModels: (...args: unknown[]) =>
     mockDiscoverRuntimeCommitMessageModels(...args)
 }))
@@ -473,7 +473,7 @@ describe('TUI native chat model catalog enrichment', () => {
     unsubscribeRemounted()
   })
 
-  it('keeps non-expiring agents (Claude) settled once loaded, while still waiting on cold listingInProgress', async () => {
+  it('waits on a cold Claude listing, then re-reads it after expiry', async () => {
     const context = localContext()
     mockCallStructuredAgentSession
       .mockResolvedValueOnce({
@@ -505,13 +505,20 @@ describe('TUI native chat model catalog enrichment', () => {
       readNativeChatEnrichedModels('claude', LOCAL_COMMIT_MESSAGE_HOST_KEY)?.map((m) => m.id)
     ).toEqual(['claude-sonnet-4-6'])
 
-    // Even after 15m+ and with refreshOnDemand, non-expiring Claude never re-reads.
-    vi.advanceTimersByTime(EXPIRING_AGENT_MODEL_LISTING_TTL_MS * 2)
+    // After 15m expiry, Claude re-reads like Codex and picks up newly offered models.
+    mockCallStructuredAgentSession.mockResolvedValueOnce({
+      origin: 'probe',
+      fetchedAt: Date.now(),
+      models: [
+        modelRow('claude-sonnet-4-6', 'Sonnet 4.6', true),
+        modelRow('claude-opus-5-6', 'Opus 5.6')
+      ]
+    } satisfies AgentSessionModelCatalogResult)
+    vi.advanceTimersByTime(EXPIRING_AGENT_MODEL_LISTING_TTL_MS)
     ensureNativeChatModelEnrichment({
       agent: 'claude',
       hostKey: LOCAL_COMMIT_MESSAGE_HOST_KEY,
       usesHostCatalog: true,
-      refreshOnDemand: true,
       discover: (callbacks) =>
         startNativeChatCatalogModelDiscovery(
           'claude',
@@ -521,7 +528,10 @@ describe('TUI native chat model catalog enrichment', () => {
         )
     })
     await flushMicrotasks()
-    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(2)
+    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(3)
+    expect(
+      readNativeChatEnrichedModels('claude', LOCAL_COMMIT_MESSAGE_HOST_KEY)?.map((m) => m.id)
+    ).toEqual(['claude-sonnet-4-6', 'claude-opus-5-6'])
   })
 
   it('never re-probes SSH, WSL, paired remote, or custom-command hosts on picker open or expiry', async () => {
