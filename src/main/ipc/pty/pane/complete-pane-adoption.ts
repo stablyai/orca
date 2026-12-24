@@ -214,7 +214,7 @@ export async function completePaneAdoption(
       reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
     })
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
-    rememberPaneKeyForPty(result.id, paneKey)
+    rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
       runtime?.windowOwnership?.bindPty(
         result.id,
@@ -237,11 +237,14 @@ export async function completePaneAdoption(
     if (pending) {
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
+    if (!args.connectionId && !result.wslDistro) {
+      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+    }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
     if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
-      void restorePluginFolders(result.id, initial, result.launchAgent)
-        .then((files) => hooks.catchUpPlugins(files, () => args.store?.getSettings()))
-        .catch(() => {})
+      void restorePluginFolders(result.id, initial, result.launchAgent, (files) =>
+        hooks.catchUpPlugins(files, () => args.store?.getSettings())
+      ).catch(() => {})
     }
     return {
       result: response,

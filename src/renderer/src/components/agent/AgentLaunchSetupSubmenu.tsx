@@ -137,7 +137,8 @@ export function AgentLaunchSetupSubmenu({
         variant="launch-row"
         disabled={disabled}
         onPointerMove={(event) => {
-          if (event.target instanceof Node && segment.current?.contains(event.target)) {
+          // An open panel keeps the caret while the pointer rests on its own row.
+          if (open || (event.target instanceof Node && segment.current?.contains(event.target))) {
             event.preventDefault()
           }
         }}

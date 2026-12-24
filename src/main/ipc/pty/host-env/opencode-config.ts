@@ -3,7 +3,7 @@ import { piTitlebarExtensionService as pi } from '../../../pi/managed-extensions
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readShellStartupEnvVarsAsync } from '../../../pty/shell-startup/shell-startup-env-async'
-import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
+import { bareShellPluginPresence } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import {
   OPENCODE_CONFIG_DIR_ENV_KEYS,
   isOpenCodeLegacySharedConfigDir
@@ -59,6 +59,7 @@ export function applyOpenCodeStatusPluginEnv(
   config: OpenCodeSourceConfig,
   options: Pick<
     BuildPtyHostEnvOptions & PtyHookSelection,
+    | 'pendingPlugins'
     | 'awaitingHookDecision'
     | 'allowLocalHook'
     | 'launchAgent'
@@ -93,11 +94,12 @@ export function applyOpenCodeStatusPluginEnv(
     config.inheritedEnv
   )
   delete env.ORCA_OPENCODE_AGENT
-  if (!agent) {
+  if (!agent && (!options.pendingPlugins || config.directory)) {
     return null
   }
-  const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
-  env.ORCA_OPENCODE_AGENT = agent
+  if (agent) {
+    env.ORCA_OPENCODE_AGENT = agent
+  }
   // WSL owns its config writes; only the guest overlay may enter a WSL pane.
   if (!options.isWsl) {
     const executionEnv = { ...process.env, ...env }
@@ -106,6 +108,12 @@ export function applyOpenCodeStatusPluginEnv(
       ...executionEnv,
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
+    if (!agent) {
+      openCodeHookService.remember(id, undefined, defaultConfigDir)
+      openCode2HookService.remember(id, undefined, defaultConfigDir)
+      return null
+    }
+    const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
     const mode = !selected ? 'waiting' : options.allowLocalHook ? 'managed' : 'legacy'
     Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir, mode))
   }
@@ -125,26 +133,35 @@ export function applyOpenCodeStatusPluginEnv(
 export async function restorePluginFolders(
   id: string,
   settings: GlobalSettings,
-  launchAgent: BuildPtyHostEnvOptions['launchAgent']
+  launchAgent: BuildPtyHostEnvOptions['launchAgent'],
+  catchUp: (files: hooks.PluginFiles) => Promise<void>
 ) {
   if (hooks.waitingPlugins.has(id)) {
     return
   }
-  const files: hooks.PluginFiles = {}
+  const enabled = (a: 'opencode' | 'opencode2' | 'pi' | 'omp') =>
+    isTuiAgentEnabled(a, settings.disabledTuiAgents)
+  const omp = enabled('omp') && (!launchAgent || launchAgent === 'omp')
+  const search = bareShellPluginPresence(settings).agents
+  const files: hooks.PluginFiles = { probing: search }
   hooks.waitingPlugins.set(id, files)
+  // A kept shell may still name the fallback even if this search finds an OMP home.
+  if (omp) {
+    pi.rememberOmpFallback(id)
+    void catchUp(files).catch(() => {})
+  }
   const env = process.env
   const { HOME, SHELL, XDG_CONFIG_HOME } = env
   const keys = ['XDG_CONFIG_HOME', 'OPENCODE_CONFIG_DIR', 'PI_CODING_AGENT_DIR'] as const
   const [agents, shell, login] = await Promise.all([
-    detectBareShellPluginAgentsOnPath(settings),
+    search,
     readShellStartupEnvVarsAsync(keys, HOME, SHELL, XDG_CONFIG_HOME),
     resolveLoginShellEnvironment({ shellOverride: SHELL, cachedOnly: true })
   ])
   if (hooks.waitingPlugins.get(id) !== files) {
     return
   }
-  const enabled = (a: 'opencode' | 'opencode2' | 'pi' | 'omp') =>
-    isTuiAgentEnabled(a, settings.disabledTuiAgents)
+  delete files.probing
   const agent = selectOpenCodeHookAgent(launchAgent, undefined, enabled, (a) => agents.has(a))
   if (agent) {
     const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
@@ -159,12 +176,19 @@ export async function restorePluginFolders(
   if (enabled('pi')) {
     pi.buildPtyEnv(id, piDir, 'pi', { waiting: true, cliOnPath: agents.has('pi') })
   }
-  if (enabled('omp') && (!launchAgent || launchAgent === 'omp')) {
+  if (omp && agents.has('omp')) {
+    const fallback = files.omp
     pi.buildPtyEnv(id, env.ORCA_OMP_SOURCE_AGENT_DIR, 'omp', {
       waiting: true,
-      cliOnPath: agents.has('omp'),
+      cliOnPath: true,
       configDirName: env.PI_CONFIG_DIR ?? login.PI_CONFIG_DIR
     })
+    if (fallback && files.omp && files.omp.path !== fallback.path) {
+      files.omp.fallback = fallback
+    }
   }
-  return files
+  if (!Object.keys(files).length) {
+    hooks.waitingPlugins.delete(id)
+  }
+  return catchUp(files)
 }

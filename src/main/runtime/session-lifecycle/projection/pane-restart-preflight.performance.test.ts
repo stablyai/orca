@@ -11,10 +11,10 @@ vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
 
 function listing(count: number) {
   const worktreeId = 'wt-1'
-  const leafId = '11111111-1111-4111-8111-111111111111'
   let reads = 0
   const session = getDefaultWorkspaceSession()
   const panes = Array.from({ length: count }, (_, i) => {
+    const leafId = `11111111-1111-4111-8111-${String(i).padStart(12, '0')}`
     const tabId = `tab-${i}`
     const paneKey = `${tabId}:${leafId}`
     const pty = { ...makePty(`pty-${i}`), tabId, paneKey }
