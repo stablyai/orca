@@ -17,7 +17,10 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
 // Backtick fence info strings cannot contain backticks (CommonMark §4.5), so ```x``` is inline.
 const FENCE_OPEN = /^ {0,3}(`{3,}(?![^`]*`)|~{3,})/
 const FRONT_MATTER_FENCE = /^(---|\+\+\+)[ \t]*$/
-const HTML_COMMENT_OPEN = /^ {0,3}<!--/
+// HTML blocks that continue across blank lines until their closer (CommonMark §4.6).
+const HTML_BLOCK_OPEN = /^ {0,3}<(?:(!--)|(?:pre|script|style|textarea)(?:[ \t>]|$))/i
+const HTML_COMMENT_CLOSE = /-->/
+const RAW_HTML_CLOSE = /<\/(?:pre|script|style|textarea)>/i
 // Lines that cannot be a setext heading's text: they open their own block.
 const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|^(?: {4}|\t)/
 // "1.2.3" and "**Bold**" only look like list markers; they are text only when unindented at a block start.
@@ -65,7 +68,7 @@ function startsBlock(
 function scanHeadings(lines: readonly string[]): FlatHeading[] {
   const headings: FlatHeading[] = []
   let fence: string | null = null
-  let inHtmlComment = false
+  let htmlBlockClose: RegExp | null = null
   let previousIsParagraph = false
   const firstLine = frontMatterEnd(lines)
   for (let index = firstLine; index < lines.length; index += 1) {
@@ -77,8 +80,14 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
       previousIsParagraph = false
       continue
     }
-    if (inHtmlComment || HTML_COMMENT_OPEN.test(line)) {
-      inHtmlComment = !line.includes('-->')
+    const htmlOpen = htmlBlockClose ? null : line.match(HTML_BLOCK_OPEN)
+    if (htmlOpen) {
+      htmlBlockClose = htmlOpen[1] ? HTML_COMMENT_CLOSE : RAW_HTML_CLOSE
+    }
+    if (htmlBlockClose) {
+      if (htmlBlockClose.test(line)) {
+        htmlBlockClose = null
+      }
       previousIsParagraph = false
       continue
     }

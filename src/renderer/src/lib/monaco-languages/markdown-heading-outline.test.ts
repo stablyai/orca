@@ -145,4 +145,39 @@ describe('buildMarkdownHeadingSections', () => {
       { level: 1, title: 'Visible', startLine: 2, headingEndLine: 2, endLine: 3, children: [] }
     ])
   })
+
+  it('keeps literal text in raw HTML blocks out of the outline until the block closes', () => {
+    const sections = buildMarkdownHeadingSections([
+      '## Guide',
+      '',
+      '<pre>',
+      '',
+      '1.2.3',
+      '-----',
+      '```',
+      '<!-- literal',
+      '# comment',
+      '</pre>',
+      '<PRE class="x">one line</PRE>',
+      '### Usage',
+      '<prefix>',
+      '',
+      '## Next',
+      '<style>',
+      '',
+      '# unclosed'
+    ])
+
+    expect(
+      sections.map(({ title, startLine, endLine, children }) => [
+        title,
+        startLine,
+        endLine,
+        children.map((child) => child.title)
+      ])
+    ).toEqual([
+      ['Guide', 1, 14, ['Usage']],
+      ['Next', 15, 18, []]
+    ])
+  })
 })
