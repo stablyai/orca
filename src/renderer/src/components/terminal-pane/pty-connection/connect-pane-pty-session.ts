@@ -145,7 +145,6 @@ type PaneSessionCore = {
   hadExistingPaneTransportAtConnect: boolean
   syncPanePtyLayoutBinding: (ptyId: string | null) => void
   clearExitedPanePtyLayoutBinding: (exitedPtyId: string) => void
-  authoritativeReattachGeneration: number
   userRestart: boolean
   mountFollowsTerminalPark: boolean
   hasReceivedPtyOutput: boolean

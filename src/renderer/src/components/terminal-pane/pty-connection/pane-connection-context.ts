@@ -7,10 +7,6 @@ import {
   resolveTerminalWorktreeRoute,
   type TerminalWorktreeRoute
 } from '@/lib/workspace/ownership/terminal-worktree-route'
-import {
-  parseWorkspaceKey,
-  type WorkspaceScope
-} from '../../../../../shared/workspace/identity/workspace-scope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { isLocalExecutionHost } from '../../../../../shared/execution-host/execution-host'
@@ -18,7 +14,6 @@ import { settleTerminalPaneRecovery } from '../render-health/recovery/terminal-p
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 export type PaneConnectionContext = {
-  parsedWorkspaceKey: WorkspaceScope | null
   restoredPtyIdForTransport: string | null
   terminalWorktreeRoute: TerminalWorktreeRoute | null
   ownerContext: TerminalPaneOwnerContext
@@ -33,9 +28,6 @@ export type PaneConnectionContext = {
   worktree: TerminalPaneOwnerContext['worktree']
   worktreeConnectionId: string | null | undefined
   tab: TerminalPaneOwnerContext['tab']
-  explicitRuntimeEnvironmentId: string | null
-  mirroredRuntimeOwners: Set<string>
-  mirroredRuntimeEnvironmentId: string | null
   terminalOwnerUnresolved: boolean
   runtimeEnvironmentId: string | null
   hostAgnosticTerminalWorktree: boolean
@@ -50,8 +42,6 @@ export function initializePaneConnectionContext(
   session: ConnectPanePtySession,
   initialState: AppState
 ): void {
-  // Inject opaque ORCA_PANE_KEY matching tabId:leafId so global hooks can attribute callbacks without cwd lookup.
-  session.parsedWorkspaceKey = parseWorkspaceKey(session.deps.worktreeId)
   session.restoredPtyIdForTransport =
     session.deps.restoredLeafId && session.deps.restoredPtyIdByLeafId
       ? (session.deps.restoredPtyIdByLeafId[session.deps.restoredLeafId] ?? null)
@@ -73,6 +63,7 @@ export function initializePaneConnectionContext(
     session.workspaceEnv.ORCA_PROJECT_GROUP_ID = session.folderWorkspace.projectGroupId
     session.workspaceEnv.ORCA_WORKSPACE_ROOT = session.folderWorkspace.folderPath
   }
+  // Inject opaque ORCA_PANE_KEY matching tabId:leafId so global hooks can attribute callbacks without cwd lookup.
   session.paneIdentityEnv = {
     ...session.workspaceEnv,
     ORCA_PANE_KEY: session.cacheKey,
@@ -89,9 +80,6 @@ export function initializePaneConnectionContext(
   session.worktreeConnectionId = session.ownerContext.connectionId
   session.tab = session.ownerContext.tab
   session.terminalWorktreeRoute = session.ownerContext.route
-  session.explicitRuntimeEnvironmentId = session.terminalWorktreeRoute?.runtimeEnvironmentId ?? null
-  session.mirroredRuntimeOwners = session.ownerContext.runtimeOwners
-  session.mirroredRuntimeEnvironmentId = session.ownerContext.mirroredRuntimeEnvironmentId
   session.terminalOwnerUnresolved = session.ownerContext.unresolved
   session.runtimeEnvironmentId = session.ownerContext.runtimeEnvironmentId
   // Why: host-agnostic synthetic ids (floating terminal, inline setup panels) have no repo

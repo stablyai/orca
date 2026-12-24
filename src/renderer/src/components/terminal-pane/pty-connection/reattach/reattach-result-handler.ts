@@ -45,7 +45,6 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'runtimeEnvironmentId'
     | 'activePanePtyBinding'
     | 'activePanePtyBindingBoundAt'
-    | 'authoritativeReattachGeneration'
     | 'cacheKey'
     | 'deps'
     | 'disposed'
@@ -96,8 +95,6 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     if (!isCurrentReattachTransport()) {
       return false
     }
-    // Bump generation only after ownership admission so superseded results cannot cancel current snapshot prepaint.
-    session.authoritativeReattachGeneration += 1
     const connectResult =
       result && typeof result === 'object' && 'id' in result ? (result as PtyConnectResult) : null
     if (connectResult?.incarnationId) {
