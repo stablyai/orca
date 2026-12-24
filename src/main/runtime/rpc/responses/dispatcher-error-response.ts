@@ -12,6 +12,7 @@ import {
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response'
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { ProviderWorkspaceCreateError } from '../../../ephemeral-vm/provider-workspace-create-error'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withEffectFreeRefusal } from './effect-free-refusal'
 import { retiredBranchCleanupErrors } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -74,7 +75,7 @@ function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unkno
   if (error instanceof InvalidArgumentError) {
     return invalidArgumentResponse(request, meta, error.message)
   }
-  if (error instanceof PluginHookDeniedError) {
+  if (error instanceof ProviderWorkspaceCreateError || error instanceof PluginHookDeniedError) {
     // Final, not transient: a retry sends the same refused action.
     return errorResponse(request.id, meta, error.code, error.message, error.data)
   }

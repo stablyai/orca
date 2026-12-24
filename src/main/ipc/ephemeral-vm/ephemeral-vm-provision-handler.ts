@@ -33,6 +33,8 @@ import {
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 export type EphemeralVmProvisionIpcResult =
@@ -110,7 +112,6 @@ export async function handleEphemeralVmProvision(
       chunk: redactEphemeralVmRecipeDiagnosticText(chunk)
     })
   }
-  // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
     const resolvedPluginService =
       typeof pluginService === 'function' ? await pluginService() : pluginService
@@ -125,144 +126,149 @@ export async function handleEphemeralVmProvision(
     if (controller?.signal.aborted) {
       return provisionFailure(ephemeralVmFailure('provisionCancelled'))
     }
-    if (!recipe) {
-      return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
-    }
-    let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
-    let sourceRef = args.ref
-    let expectedRefHead: string | undefined
-    if (recipe.checkoutMode === 'provisioned-root') {
-      const source = await resolveProvisionedRootSource(
-        store,
-        repo.repo,
-        args.ref,
-        controller?.signal
-      )
-      if (controller?.signal.aborted) {
-        return provisionFailure(ephemeralVmFailure('provisionCancelled'))
-      }
-      if (!source) {
-        return provisionFailure(
-          args.ref
-            ? ephemeralVmFailure('startRefUnresolved', { ref: args.ref })
-            : ephemeralVmFailure('defaultStartRefUnresolved')
-        )
-      }
-      sourceRef = source.ref
-      expectedRefHead = source.head
-      recipeRepoUrl = source.remoteUrl ?? recipeRepoUrl
-    }
-    const repoUrl = getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
-    const projectCtx = await resolveProjectRuntimeContext({
+    return await provisionRecipeEnvironment({
+      args,
       store,
-      repoId: repo.repo.id,
-      projectId: args.projectId,
-      principal: { kind: 'user-terminal' },
-      stage: 'build',
-      timeoutMs: 5_000
-    })
-    const result = await provisionEphemeralVmRuntime({
-      userDataPath: app.getPath('userData'),
-      repoPath: repo.repo.path,
-      repoId: repo.repo.id,
+      repo: repo.repo,
       recipe,
-      ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
-      projectId: args.projectId,
-      workspaceId: args.workspaceId,
-      workspaceName: args.workspaceName,
-      ...(repoUrl ? { repoUrl } : {}),
-      ...(args.branch ? { branch: args.branch } : {}),
-      ...(sourceRef ? { ref: sourceRef } : {}),
-      ...(expectedRefHead ? { expectedRefHead } : {}),
-      ...(controller ? { signal: controller.signal } : {}),
-      onStdout: (chunk) => sendProvisionEvent('stdout', chunk),
-      onStderr: (chunk) => sendProvisionEvent('stderr', chunk)
+      userDataPath: app.getPath('userData'),
+      signal: controller?.signal,
+      sendProvisionEvent
     })
-    if (!result.ok) {
-      return {
-        ok: false,
-        error: result.start.error,
-        ...pickEphemeralVmFailureCode(result.start),
-        stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-        stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
-      }
-    }
-    const connection = getEphemeralVmRecipeResultConnection(result.start.result)
-    if (connection.type === 'ssh') {
-      try {
-        const ssh = await connectRuntimeOwnedSshTarget({
-          runtimeId: result.runtime.id,
-          connection
-        })
-        const runtime = requireEphemeralVmRecipeResult(
-          updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
-            sshTargetId: ssh.targetId,
-            runtimeEnvironmentId: ssh.environmentId
-          })
-        )
-        return {
-          ok: true,
-          connectionType: 'ssh',
-          runtime,
-          sshTargetId: ssh.targetId,
-          environmentId: ssh.environmentId,
-          ...(expectedRefHead ? { expectedRefHead } : {}),
-          stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
-          warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
-        }
-      } catch (error) {
-        await cleanupEphemeralVmRuntime({
-          userDataPath: app.getPath('userData'),
-          repoPath: repo.repo.path,
-          recipe,
-          runtimeId: result.runtime.id
-        }).catch(() => undefined)
-        return {
-          ok: false,
-          error: errorMessage(error),
-          stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-          stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
-        }
-      }
-    }
-
-    let environment: Awaited<ReturnType<typeof addEnvironmentFromPairingCode>>
-    try {
-      environment = await addEnvironmentFromPairingCode(getRuntimeEnvironmentRegistryRoot(), {
-        name: buildEphemeralEnvironmentName(repo.repo.displayName, result.runtime.id),
-        pairingCode: connection.pairingCode,
-        source: 'ephemeral-vm'
-      })
-    } catch (error) {
-      await cleanupEphemeralVmRuntime({
-        userDataPath: app.getPath('userData'),
-        repoPath: repo.repo.path,
-        recipe,
-        runtimeId: result.runtime.id
-      }).catch(() => undefined)
-      return {
-        ok: false,
-        error: errorMessage(error),
-        stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-        stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
-      }
-    }
-    const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
-        runtimeEnvironmentId: environment.id
-      })
-    )
-    return {
-      ok: true,
-      connectionType: 'orca-server',
-      runtime,
-      environment: redactRuntimeEnvironment(environment),
-      stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
-      warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
-    }
   } finally {
     if (args.provisionId) {
       activeProvisionControllers.delete(args.provisionId)
+    }
+  }
+}
+
+export async function provisionRecipeEnvironment(input: {
+  args: EphemeralVmProvisionIpcArgs
+  store: Store
+  repo: Repo
+  recipe: OrcaVmRecipe | null
+  userDataPath: string
+  signal?: AbortSignal
+  sendProvisionEvent?: (stream: 'stdout' | 'stderr', chunk: string) => void
+  onProvisionStarted?: (runtimeId: string) => void
+  onRuntimeRecorded?: (runtimeId: string) => void
+}): Promise<EphemeralVmProvisionIpcResult> {
+  const { args, store, repo, recipe, userDataPath, signal, sendProvisionEvent } = input
+  if (!recipe) {
+    return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
+  }
+  let recipeRepoUrl = repo.gitRemoteIdentity?.remoteUrl
+  let sourceRef = args.ref
+  let expectedRefHead: string | undefined
+  if (recipe.checkoutMode === 'provisioned-root') {
+    const source = await resolveProvisionedRootSource(store, repo, args.ref, signal)
+    if (signal?.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    if (!source) {
+      return provisionFailure(
+        args.ref
+          ? ephemeralVmFailure('startRefUnresolved', { ref: args.ref })
+          : ephemeralVmFailure('defaultStartRefUnresolved')
+      )
+    }
+    sourceRef = source.ref
+    expectedRefHead = source.head
+    recipeRepoUrl = source.remoteUrl ?? recipeRepoUrl
+  }
+  const repoUrl = getProvisionedRootRecipeRepoUrl(recipe.checkoutMode, recipeRepoUrl)
+  const projectCtx = await resolveProjectRuntimeContext({
+    store,
+    repoId: repo.id,
+    projectId: args.projectId,
+    principal: { kind: 'user-terminal' },
+    stage: 'build',
+    timeoutMs: 5_000
+  })
+  if (signal?.aborted) {
+    return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+  }
+  const result = await provisionEphemeralVmRuntime({
+    userDataPath,
+    repoPath: repo.path,
+    repoId: repo.id,
+    recipe,
+    ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
+    projectId: args.projectId,
+    workspaceId: args.workspaceId,
+    workspaceName: args.workspaceName,
+    ...(repoUrl ? { repoUrl } : {}),
+    ...(args.branch ? { branch: args.branch } : {}),
+    ...(sourceRef ? { ref: sourceRef } : {}),
+    ...(expectedRefHead ? { expectedRefHead } : {}),
+    ...(signal ? { signal } : {}),
+    onProvisionStarted: input.onProvisionStarted,
+    onStdout: (chunk) => sendProvisionEvent?.('stdout', chunk),
+    onStderr: (chunk) => sendProvisionEvent?.('stderr', chunk)
+  })
+  if (!result.ok) {
+    return {
+      ok: false,
+      error: result.start.error,
+      ...pickEphemeralVmFailureCode(result.start),
+      stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
+      stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
+    }
+  }
+  input.onRuntimeRecorded?.(result.runtime.id)
+  const connection = getEphemeralVmRecipeResultConnection(result.start.result)
+  try {
+    const connected =
+      connection.type === 'ssh'
+        ? await connectRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection }).then(
+            (ssh) => ({
+              connectionType: 'ssh' as const,
+              sshTargetId: ssh.targetId,
+              environmentId: ssh.environmentId,
+              ...(expectedRefHead ? { expectedRefHead } : {})
+            })
+          )
+        : await addEnvironmentFromPairingCode(getRuntimeEnvironmentRegistryRoot(), {
+            name: buildEphemeralEnvironmentName(repo.displayName, result.runtime.id),
+            pairingCode: connection.pairingCode,
+            source: 'ephemeral-vm'
+          }).then((environment) => ({
+            connectionType: 'orca-server' as const,
+            environment: redactRuntimeEnvironment(environment)
+          }))
+    const runtime = requireEphemeralVmRecipeResult(
+      updateEphemeralVmRuntimeStatus(
+        userDataPath,
+        result.runtime.id,
+        connected.connectionType === 'ssh'
+          ? {
+              sshTargetId: connected.sshTargetId,
+              runtimeEnvironmentId: connected.environmentId
+            }
+          : { runtimeEnvironmentId: connected.environment.id }
+      )
+    )
+    return {
+      ok: true,
+      ...connected,
+      runtime,
+      stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
+      warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
+    }
+  } catch (error) {
+    if (!input.onRuntimeRecorded) {
+      await cleanupEphemeralVmRuntime({
+        userDataPath,
+        repoPath: repo.path,
+        recipe,
+        runtimeId: result.runtime.id
+      }).catch(() => undefined)
+    }
+    return {
+      ok: false,
+      error: errorMessage(error),
+      stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
+      stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
     }
   }
 }

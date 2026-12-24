@@ -18,6 +18,7 @@ import {
   formatAgentLaunch,
   hasLaunchModelFlags,
   getAgentLaunchCapabilities,
+  parseCliAgent,
   type CliAgentLaunch,
   SURFACE_UNSUPPORTED_MESSAGE
 } from '../agents/agent-launch-request'
@@ -33,6 +34,24 @@ import {
 } from './worktree-create-capabilities'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
+import { getPresentStringFlag } from '../arguments/flags'
+import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+
+export function getOptionalStartupAgent(
+  flags: Map<string, string | boolean>
+): TuiAgent | undefined {
+  const agent = getPresentStringFlag(flags, 'agent')
+  if (agent === undefined) {
+    const needsAgent = ['prompt', 'model', 'effort', 'surface', 'retry-launch'].find((name) =>
+      flags.has(name)
+    )
+    if (needsAgent) {
+      throw new RuntimeClientError('invalid_argument', `--${needsAgent} requires --agent`)
+    }
+    return undefined
+  }
+  return parseCliAgent(agent)
+}
 
 type WorktreeAgentLaunchResult = Pick<
   RuntimeWorktreeCreateResult,

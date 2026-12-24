@@ -20,6 +20,14 @@ export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait' | 'agent-wait
 
 // One long-poll classifier owns admission, abort and keepalive.
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
+  if (
+    request.method === 'worktree.create' &&
+    typeof request.params === 'object' &&
+    request.params !== null &&
+    'target' in request.params
+  ) {
+    return 'wait'
+  }
   // A removal that also destroys its recipe environment waits on that environment's Git removal and
   // the recipe's destroy step; other removals stay short calls.
   if (

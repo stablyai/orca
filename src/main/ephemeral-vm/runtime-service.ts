@@ -40,6 +40,7 @@ export type ProvisionEphemeralVmRuntimeArgs = {
   expectedRefHead?: string
   orcaVersion?: string
   extraEnv?: Record<string, string>
+  onProvisionStarted?: (runtimeId: string) => void
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -100,6 +101,7 @@ export async function provisionEphemeralVmRuntime(
 ): Promise<ProvisionEphemeralVmRuntimeResult> {
   const writeAhead = beginEphemeralVmProvisioning(args)
   try {
+    args.onProvisionStarted?.(writeAhead.instanceId)
     const start = await new ShellRecipeDriver(args.recipe, args.repoPath).runCreate({
       context: {
         projectId: args.projectId,

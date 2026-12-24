@@ -160,6 +160,10 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
     return this.graphStatus
   }
 
+  protected supportsProviderWorkspaceCreate(): boolean {
+    return false
+  }
+
   getStatus(): RuntimeStatus {
     // Advertise screencast for renderer/offscreen backends; headless ownership prevents client-local fallback.
     const hasRenderer = Boolean(this.hasAuthoritativeWindow())
@@ -195,7 +199,9 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
       liveLeafCount: this.leaves.size,
       runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
       minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-      capabilities,
+      capabilities: this.supportsProviderWorkspaceCreate()
+        ? [...capabilities, WORKSPACE_PROVIDER_CREATE_CAPABILITY]
+        : capabilities,
       ...(degradations ? { degradations } : {}),
       worktreeCreateIdempotency: { dedupeTtlMs: WORKTREE_CREATE_MIN_RETENTION_MS },
       ...windowsProcessStartTimeStatus(),
@@ -362,3 +368,4 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
     return getSettingsFocusedExecutionHostId(this.store?.getSettings?.())
   }
 }
+import { WORKSPACE_PROVIDER_CREATE_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
