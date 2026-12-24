@@ -8,7 +8,10 @@ import {
   type RigSendOptions
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -208,7 +211,7 @@ async function openOmpChat(
       sessionId: HOST_TEST_SESSION,
       fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
       options: { model },
-      now: Date.now()
+      now: HOST_TEST_NOW
     })
   const finish = async (agent: AcpScriptedAgent, id: string, nth = 0) => {
     await vi.waitFor(() => expect(work(agent)).toHaveLength(nth + 1))
