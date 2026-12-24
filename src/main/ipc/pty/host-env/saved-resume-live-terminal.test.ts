@@ -11,7 +11,11 @@ import {
   makePty,
   makeRow
 } from '../../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
-import { admitColdRestoreReattach, admitResumeSpawn } from './saved-resume-admission'
+import {
+  admitColdRestoreReattach,
+  admitResumeSpawn,
+  savedResumeResult
+} from './saved-resume-admission'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -28,7 +32,8 @@ type OtherPane = {
   presence?: 'exited'
   /** When this run started the other pane's shell; absent for one that outlived a restart. */
   startedAt?: number
-  resumedHere?: true
+  /** The other pane cold-restored in this run, under the decision made for it then. */
+  coldRestored?: true
 }
 
 async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookServer) {
@@ -48,6 +53,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     captureTerminalPaneReader: () => (terminal: typeof pty) => terminal,
     getAgentRowsForProviderSession: status?.getAgentProviderSessionRowsForSession ?? (() => [row]),
     getAgentProviderSessionRows: status?.getAgentProviderSessionSnapshot ?? (() => [row]),
+    getPaneAgentIdentityFn: status?.getPaneAgentIdentity ?? null,
     checkHookAgentPresenceFn:
       status?.checkHookAgentPresence ?? (async () => other.presence ?? null),
     openAgentSessionRecordStore: async () => ({
@@ -61,10 +67,15 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
       spawnRequestedAt: other.startedAt
     })
   }
-  if (other.resumedHere) {
-    runtime.rememberSavedTerminalLaunchResult('pty-other', {
-      savedResumeDecision: { agent: 'claude', providerSession, verdict: 'admitted' }
-    })
+  if (other.coldRestored) {
+    const decision = await admitColdRestoreReattach(
+      runtime,
+      { coldRestore: true },
+      { paneKey: OTHER, saved: undefined },
+      null
+    )
+    expect(decision?.verdict).toBe('admitted')
+    runtime.rememberSavedTerminalLaunchResult('pty-other', savedResumeResult(decision))
   }
   const fresh = await admitResumeSpawn(
     runtime,
@@ -96,7 +107,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
 it.each<[string, OtherPane]>([
   ['is live', { live: true }],
   ['cannot be checked', { live: null }],
-  ['was itself restored into it', { live: true, startedAt: 2_000, resumedHere: true }]
+  ['was itself restored into it', { live: true, startedAt: 2_000, coldRestored: true }]
 ])('never resumes a conversation whose other terminal %s', async (_name, other) => {
   expect(await verdicts(other)).toEqual(['unverifiable', 'unverifiable'])
 })
@@ -113,31 +124,50 @@ it("does not hold a pane's restore against its own row", async () => {
   expect(await verdicts({ live: true }, RESTORING)).toEqual(['admitted', 'admitted'])
 })
 
-it('holds a conversation for a relaunched agent whose row still names its dead process', async () => {
+async function withHooks(
+  ending: readonly { hook_event_name: string; reason?: string }[],
+  check: (hooks: AgentHookServer, relaunched: OtherPane) => Promise<void>
+) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relaunched-agent-'))
   const hooks = new AgentHookServer()
   try {
     await hooks.start({ env: 'production', userDataPath })
     const agentProcess = JSON.stringify({ pid: 4001, platform: process.platform, startTime: 'b' })
-    for (const hook_event_name of ['SessionStart', 'UserPromptSubmit']) {
+    const events = [
+      { hook_event_name: 'SessionStart' },
+      { hook_event_name: 'UserPromptSubmit' },
+      ...ending
+    ]
+    for (const event of events) {
       await postHookEvent(
         hooks,
         buildBody(
-          { hook_event_name, source: 'startup', prompt: 'task', session_id: providerSession.id },
+          { ...event, source: 'startup', prompt: 'task', session_id: providerSession.id },
           { paneKey: OTHER, agentProcess }
         )
       )
     }
-    expect(hooks.hasVerifiableAgentProcess(OTHER)).toBe(true)
-
     const [row] = hooks.getStatusSnapshot()
-    const relaunched = { live: true, startedAt: row!.receivedAt + 1, resumedHere: true } as const
-    expect(await verdicts(relaunched, OTHER, hooks)).toEqual(['unverifiable', 'unverifiable'])
-    expect(hooks.paneAgentIdentity(OTHER)?.ended).toBe(false)
-    // The same dead process frees a shell this run did not start.
-    expect(await verdicts({ live: true }, OTHER, hooks)).toEqual(['admitted', 'admitted'])
+    await check(hooks, { live: true, startedAt: row!.receivedAt + 1, coldRestored: true })
   } finally {
     hooks.stop()
     rmSync(userDataPath, { recursive: true, force: true })
   }
+}
+
+it('holds a conversation for a relaunched agent whose row still names its dead process', async () => {
+  await withHooks([], async (hooks, relaunched) => {
+    expect(hooks.hasVerifiableAgentProcess(OTHER)).toBe(true)
+    expect(await verdicts(relaunched, OTHER, hooks)).toEqual(['unverifiable', 'unverifiable'])
+    expect(hooks.paneAgentIdentity(OTHER)?.ended).toBe(false)
+    // The same dead process frees a shell this run did not start.
+    expect(await verdicts({ live: true }, OTHER, hooks)).toEqual(['admitted', 'admitted'])
+  })
+})
+
+it('restores a conversation whose other pane came back as a shell after a mid-turn quit', async () => {
+  const quitMidTurn = [{ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }]
+  await withHooks(quitMidTurn, async (hooks, restoredShell) => {
+    expect(await verdicts(restoredShell, OTHER, hooks)).toEqual(['admitted', 'admitted'])
+  })
 })

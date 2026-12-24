@@ -12,6 +12,7 @@ import type {
 } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { mainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
+import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
@@ -103,6 +104,8 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
       describesReplacedProcess &&
       !(
         resumed?.verdict === 'admitted' &&
+        // A pane whose user quit its agent came back as a plain shell, whatever was admitted.
+        !refusesPaneResume(this.readPaneAgentIdentity(row.paneKey)) &&
         resumed.agent === session.agent &&
         agentProviderSessionsEqual(session.agent, resumed.providerSession, session.providerSession)
       )
