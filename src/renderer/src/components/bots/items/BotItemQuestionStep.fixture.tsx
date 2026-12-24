@@ -140,8 +140,12 @@ function Card({
     reopened,
     reopen: setReopened,
     skipped,
-    skip: (index, on) =>
-      setSkipped((at) => [...at.filter((line) => line !== index), ...(on ? [index] : [])]),
+    skip: (index, on) => {
+      if (!on) {
+        setReopened(null)
+      }
+      setSkipped((at) => [...at.filter((line) => line !== index), ...(on ? [index] : [])])
+    },
     send: (override) => {
       const posting = picks.map((pick, at) =>
         override && at === override.index
