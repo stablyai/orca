@@ -6,6 +6,7 @@ import type {
   CodexAppServerRequestOptions,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
+import type { CodexCloseObservation } from '../codex-thread-closings'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import { CodexSharedLeaseQueue } from './codex-shared-lease-queue'
 import { sendCodexLeaseRequest } from './codex-shared-server-lease-requests'
@@ -42,7 +43,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   readonly outstanding = new Set<(error: Error) => void>()
   /** Threads that opened after this chat left, and the server letting each go. */
   readonly abandonedThreads = new Set<string>()
-  readonly abandoning = new Set<Promise<boolean>>()
+  readonly abandoning = new Map<Promise<boolean>, CodexCloseObservation | null>()
   private workload: (() => DescendantTreeVerdict) | null = null
   private state: 'open' | 'closing' | 'ended' = 'open'
   /** Quit handed its part to the daemon: it dispatches nothing more and stops nothing. */
@@ -89,6 +90,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   get launchAccount() {
     return this.host.spec?.launchAccount
+  }
+
+  get sharedServerCwd() {
+    return this.host.spec?.launch?.cwd || undefined
   }
 
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
@@ -162,6 +167,8 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   heldByOther = (threadId: string): boolean => this.host.router.heldByOther(threadId, this)
   unclaim = (threadId: string): void => this.host.router.unclaim(threadId, this)
 
+  releaseDispatchParent = (threadId: string): void => this.host.router.unclaim(threadId, this, true)
+
   abandon(threadId: string): void {
     void this.host.abandon(threadId, this)
   }
@@ -209,9 +216,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     )
   }
 
-  noteWaiting(): void {
-    this.host.backlog(this, 0)
-  }
+  noteWaiting = (): void => this.host.backlog(this, 0)
 
   deliver(frame: CodexSharedServerFrame): void {
     // A chat that is leaving can't answer; Codex gets a refusal instead of waiting forever.
@@ -312,9 +317,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   /** The server can take no more requests; its exit, reported to every chat, follows. */
-  serverClosing(error: Error): void {
-    this.announceClose(error)
-  }
+  serverClosing = (error: Error): void => this.announceClose(error)
 
   private announceClose(error: Error): void {
     if (!this.closeAnnounced) {
@@ -374,9 +377,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.unregister()
     this.queue.drop()
     this.workload = typeof workload === 'function' ? workload : () => workload
-    for (const giveUp of this.outstanding) {
-      giveUp(new Error('codex app-server connection closed'))
-    }
+    this.outstanding.forEach((giveUp) => giveUp(new Error('codex app-server connection closed')))
     this.handlers.onExit?.(error, { expected })
   }
 }

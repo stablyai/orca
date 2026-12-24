@@ -78,7 +78,12 @@ export async function stopLeaseWork(
   server.leases.delete(lease)
   const released = server.router.release(lease)
   const owned = released.filter((threadId) => lease.liveThreads.has(threadId))
-  const abandonedGone = (await Promise.all(lease.abandoning)).every(Boolean)
+  const abandoned = await Promise.all(
+    Array.from(lease.abandoning, async ([request, observation]) => ({
+      acknowledged: await request,
+      observation
+    }))
+  )
   const commandsGone = quietOnly ? true : await listWork(owned)
   // A chat that resumed one of these threads here owns its subscription now; abandoned threads
   // were already let go by abandon().
@@ -100,6 +105,10 @@ export async function stopLeaseWork(
       moving
     )
   }
+  // A close can arrive during the workload checks, after the RPC already failed.
+  const abandonedGone = abandoned.every(
+    ({ acknowledged, observation }) => acknowledged || observation?.confirmed()
+  )
   const workloadGone = abandonedGone && commandsGone && unsubscribed
   if (!workloadGone && !server.exited) {
     if (lease.sessionId !== null) {

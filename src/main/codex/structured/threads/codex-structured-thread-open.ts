@@ -1,9 +1,12 @@
 import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { resolve } from 'node:path'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { shouldAttachOrcaChat } from '../launch/codex-dispatch-launch'
+import { openAttachedDispatch } from './codex-dispatch-parent'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   isCodexAppServerRequestError,
@@ -90,9 +93,12 @@ function shellEnvironmentSetConfig(
 export type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
-  connection: Pick<CodexAppServerConnection, 'request'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'sharedServerCwd'>,
   launch: {
     cwd: string
+    codexHome?: string | null
+    env?: Record<string, string>
+    envToDelete?: readonly string[]
     resumeThreadId: string | null
     supersedeIfUnsaved?: boolean
     permissionPolicy?: CodexStructuredPermissionPolicy
@@ -101,6 +107,7 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    botChat?: boolean
     ephemeral?: boolean
     resumeEvidence?: CodexResumeEvidence
   },
@@ -117,21 +124,25 @@ export async function openCodexThread(
   }
   const startThread = (): Promise<unknown> => {
     throwIfSignalAborted(signal)
-    return connection.request(
-      'thread/start',
-      {
-        ...threadSettings,
-        // Codex shows a server's form in Full Access only on a user thread.
-        threadSource: 'user',
-        ...(launch.ephemeral ? { ephemeral: true } : {}),
-        ...(launch.model ? { model: launch.model } : {}),
-        // A resumed thread keeps the instructions it started with; Codex ignores new ones.
-        ...(launch.developerInstructions
-          ? { developerInstructions: launch.developerInstructions }
-          : {})
-      },
-      { timeoutMs }
-    )
+    const settings = {
+      ...threadSettings,
+      // Codex shows a server's form in Full Access only on a user thread.
+      threadSource: 'user',
+      ...(launch.ephemeral ? { ephemeral: true } : {}),
+      ...(launch.model ? { model: launch.model } : {}),
+      ...(launch.developerInstructions
+        ? { developerInstructions: launch.developerInstructions }
+        : {})
+    }
+    if (shouldAttachOrcaChat(launch)) {
+      const envHome = launch.envToDelete?.includes('CODEX_HOME')
+        ? undefined
+        : launch.env?.CODEX_HOME
+      const home =
+        launch.codexHome || (envHome && resolve(connection.sharedServerCwd ?? launch.cwd, envHome))
+      return openAttachedDispatch(connection, home, settings, timeoutMs, signal)
+    }
+    return connection.request('thread/start', settings, { timeoutMs })
   }
   let supersededThreadId: string | undefined
   let opened: unknown

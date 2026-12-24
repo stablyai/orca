@@ -103,6 +103,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
     })
     return {
+      isBotChatWorkspace: (workspaceId: string) =>
+        this.bots.enabled() && this.wiredBotLookup.byHome(workspaceId) !== null,
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
       ...botDeps,

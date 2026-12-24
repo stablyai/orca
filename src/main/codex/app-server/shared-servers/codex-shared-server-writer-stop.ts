@@ -104,8 +104,8 @@ async function discoverAndClaimSubtree(
   timeoutMs: number,
   options: StopCodexLeaseWriterOptions
 ): Promise<{ ok: boolean; loadedSubtree: string[] }> {
-  const roots = [...lease.threads, ...lease.abandonedThreads]
-  if (roots.length === 0) {
+  const roots = new Set([...lease.threads, ...lease.abandonedThreads])
+  if (roots.size === 0) {
     return { ok: true, loadedSubtree: [] }
   }
   const result = await discoverCodexLoadedSubtree({
@@ -115,7 +115,12 @@ async function discoverAndClaimSubtree(
     ...(options.spawnSources ? { spawnSources: options.spawnSources } : {}),
     ...(options.isHeldByOther ? { isHeldByOther: options.isHeldByOther } : {})
   })
-  for (const threadId of result.loadedSubtree) {
+  // Discovery can overlap a confirmed dispatch-parent unsubscribe. A root
+  // released while listing is not a newly discovered helper.
+  const loadedSubtree = result.loadedSubtree.filter(
+    (id) => !roots.has(id) || lease.threads.has(id) || lease.abandonedThreads.has(id)
+  )
+  for (const threadId of loadedSubtree) {
     if (!lease.threads.has(threadId) && !lease.abandonedThreads.has(threadId)) {
       options.claimDiscovered?.(threadId)
     }
@@ -123,7 +128,7 @@ async function discoverAndClaimSubtree(
       lease.liveThreads.add(threadId)
     }
   }
-  return { ok: result.ok, loadedSubtree: result.loadedSubtree }
+  return { ok: result.ok, loadedSubtree }
 }
 
 /** Interrupts every turn on the chat's threads, discovered native subagents included, and re-checks

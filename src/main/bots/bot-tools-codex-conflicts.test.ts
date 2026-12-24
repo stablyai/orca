@@ -69,6 +69,32 @@ describe('codexRefusedThreadServer', () => {
 })
 
 describe('openWithoutRefusedCodexServers', () => {
+  it('retries a refused fork once, preserving disabled servers and unrelated settings', async () => {
+    const attempts: (Record<string, unknown> | undefined)[] = []
+    const config = {
+      'mcp_servers.notion.url': 'http://localhost/mcp',
+      'mcp_servers.notion.enabled': false,
+      'mcp_servers.docs.command': 'node',
+      web_search: 'disabled'
+    }
+    const result = await openWithoutRefusedCodexServers(config, async (sent) => {
+      attempts.push(sent)
+      if (sent?.['mcp_servers.notion.url']) {
+        throw refusal('thread/fork', 'notion')
+      }
+      return 'child'
+    })
+    expect(result).toEqual({ opened: 'child', leftOut: ['notion'] })
+    expect(attempts).toEqual([
+      config,
+      {
+        'mcp_servers.notion.enabled': false,
+        'mcp_servers.docs.command': 'node',
+        web_search: 'disabled'
+      }
+    ])
+  })
+
   it('opens again without each server Codex refuses, once per server', async () => {
     const config = {
       'mcp_servers.notion.url': 'https://n/mcp',

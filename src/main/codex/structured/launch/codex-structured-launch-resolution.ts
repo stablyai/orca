@@ -67,6 +67,7 @@ import {
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 
 export type CodexStructuredLaunchPartDeps = {
+  isBotChatWorkspace?: (workspaceId: string) => boolean
   resolveLaunchArgs: () => Promise<string[]> | string[]
   savedSession: SavedProviderTurnReads
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
@@ -172,16 +173,13 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
-    const {
-      command,
-      prefixArgs: resolvedPrefixArgs,
-      configuredProgram
-    } = await resolveCodexStructuredInvocation({
+    const inv = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       resolveEnvironment: basis.environment
     })
+    const { command, prefixArgs: resolvedPrefixArgs, configuredProgram } = inv
     const environment = await basis.environment()
     if (basis.targetAccount) {
       await checkNamedEnvironment(basis, environment)
@@ -189,8 +187,6 @@ export function codexStructuredLaunchPart(
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
-    // Match the first turn's model to avoid duplicate prompt injection on a model switch.
-    const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
     const selection = await deps.prepareLaunchAccountHome?.(
@@ -199,8 +195,11 @@ export function codexStructuredLaunchPart(
       basis.accountFence,
       wantedCodexTarget(basis)
     )
-    const prepared = await resolvePreparedAccount(basis, selection, environment)
-    const { accountHome, codexHome, launchAccount, checkNamed } = prepared
+    const { accountHome, codexHome, launchAccount, checkNamed } = await resolvePreparedAccount(
+      basis,
+      selection,
+      environment
+    )
     const current = () =>
       basis.start?.current() !== false && basis.targetAccount?.current() !== false
     const placed = codexPooledRunOf(record.sessionId)
@@ -280,6 +279,11 @@ export function codexStructuredLaunchPart(
         )))
     // Again after the waits: a team rule can arrive while the launch resolves.
     const prefixArgs = withoutBlockedFullAccessWords('codex', resolvedPrefixArgs, configuredProgram)
+    const botChat = deps.isBotChatWorkspace?.(record.location.workspaceId) === true
+    const permissionPolicy =
+      basis.permissionMode === 'own'
+        ? undefined
+        : codexStructuredPermissionPolicy(allowedAgentPermission(basis.permissionMode ?? 'ask'))
     return {
       launch: {
         command,
@@ -292,18 +296,14 @@ export function codexStructuredLaunchPart(
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
         launchAccount,
+        ...(botChat ? { botChat: true as const } : {}),
         ...(checkNamed ? { checkNamed } : {}),
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
-        ...(basis.permissionMode === 'own'
-          ? {}
-          : {
-              permissionPolicy: codexStructuredPermissionPolicy(
-                allowedAgentPermission(basis.permissionMode ?? 'ask')
-              )
-            }),
-        ...(model ? { model } : {}),
+        ...(permissionPolicy ? { permissionPolicy } : {}),
+        // Match the first turn's model to avoid duplicate prompt injection on a model switch.
+        ...(record.options?.model ? { model: record.options.model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),
         // Refused even empty: a project linked later must then reach it as a list with paths.

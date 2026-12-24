@@ -3,6 +3,7 @@ import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-server-connection-types'
 
 export type CodexBotLaunchOptions = {
+  botChat?: true
   /** Given to a new thread only: a resumed one keeps those it started with. */
   developerInstructions?: string
   /** A bot's look-around or tidy-up: the host answers its approvals by this mode. */
