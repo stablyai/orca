@@ -21,9 +21,6 @@ import { RepoBadgeMark } from '../../repo/RepoBadgeLabel'
 import { RepoMark, type RepoMarkRepo } from '../../repo/RepoMark'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 import { getQuickCommandRepoLabel } from './QuickCommandsScopeFilter'
-import { folderIdOfSelector } from '../../../../../shared/workspace/identity/workspace-scope'
-import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type QuickCommandRepo = RepoMarkRepo & Pick<Repo, 'path'>
 
@@ -55,20 +52,19 @@ function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate
 function QuickCommandRow({
   command,
   repoById,
+  folderNameByScopeKey,
   onEdit,
   onRemove
 }: {
   command: TerminalQuickCommand
   repoById: Map<string, QuickCommandRepo>
+  folderNameByScopeKey: ReadonlyMap<string, string>
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const scope = getTerminalQuickCommandScope(command)
-  const folderId = scope.type === 'repo' ? folderIdOfSelector(scope.repoId) : undefined
-  const folderName = useAppStoreKey('folderWorkspaces', (folders) =>
-    folderId ? findFolderWorkspaceRecord(folders, folderId)?.name : undefined
-  )
+  const folderName = scope.type === 'repo' ? folderNameByScopeKey.get(scope.repoId) : undefined
   const body = getTerminalQuickCommandBody(command)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(body)
   const commandName = command.label || 'quick command'
@@ -220,6 +216,7 @@ export function QuickCommandsList({
   visibleCommands,
   hasQuery,
   repoById,
+  folderNameByScopeKey,
   onEdit,
   onRemove
 }: {
@@ -227,6 +224,7 @@ export function QuickCommandsList({
   visibleCommands: TerminalQuickCommand[]
   hasQuery: boolean
   repoById: Map<string, QuickCommandRepo>
+  folderNameByScopeKey: ReadonlyMap<string, string>
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
@@ -247,6 +245,7 @@ export function QuickCommandsList({
           key={command.id}
           command={command}
           repoById={repoById}
+          folderNameByScopeKey={folderNameByScopeKey}
           onEdit={onEdit}
           onRemove={onRemove}
         />

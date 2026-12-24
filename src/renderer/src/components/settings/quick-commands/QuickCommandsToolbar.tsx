@@ -19,6 +19,7 @@ type QuickCommandsToolbarProps = {
   canAdd: boolean
   onAdd: () => void
   repos: readonly Repo[]
+  folderNameByScopeKey: ReadonlyMap<string, string>
   effectiveSelection: ReadonlySet<string>
   showAll: boolean
   scopePopoverOpen: boolean
@@ -37,6 +38,7 @@ export function QuickCommandsToolbar({
   canAdd,
   onAdd,
   repos,
+  folderNameByScopeKey,
   effectiveSelection,
   showAll,
   scopePopoverOpen,
@@ -65,6 +67,7 @@ export function QuickCommandsToolbar({
 
       <QuickCommandsScopeFilter
         repos={repos}
+        folderNameByScopeKey={folderNameByScopeKey}
         effectiveSelection={effectiveSelection}
         showAll={showAll}
         scopePopoverOpen={scopePopoverOpen}

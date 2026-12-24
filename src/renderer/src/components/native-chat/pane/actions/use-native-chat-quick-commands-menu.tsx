@@ -62,10 +62,10 @@ function NativeChatQuickCommandsMenuItems({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { worktreeId, groupId } = pane
-  const workspaceScope = useQuickCommandWorkspaceScope(worktreeId)
-  const repoId = workspaceScope?.id ?? null
   const { hosts, executionHostId, refreshRemoteHost, remoteHostLoadFailed, remoteHostPending } =
     useTerminalQuickCommandHosts(worktreeId)
+  const workspaceScope = useQuickCommandWorkspaceScope(worktreeId, executionHostId)
+  const repoId = workspaceScope?.id ?? null
   const visibleHosts = useVisibleTerminalQuickCommandHosts(hosts, executionHostId, repoId)
   useEffect(() => {
     refreshRemoteHost()

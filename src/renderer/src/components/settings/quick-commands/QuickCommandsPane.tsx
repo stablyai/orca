@@ -29,6 +29,8 @@ import {
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { appStoreActions } from '@/store/actions'
+import { findFolderNameOnHost } from '@/lib/terminal/quick-commands/use-quick-command-workspace-scope'
+import { folderIdOfSelector } from '../../../../../shared/workspace/identity/workspace-scope'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
@@ -93,6 +95,7 @@ export function QuickCommandsPane({
 }: QuickCommandsPaneProps): React.JSX.Element {
   const t = useTranslate()
   const repos = useUserManagedRepos()
+  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
   const activeRepoId = useAppStoreKey('activeRepoId')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatuses = useRuntimeStatusByEnvironmentId()
@@ -161,10 +164,25 @@ export function QuickCommandsPane({
   )
   const repoById = useMemo(() => new Map(hostRepos.map((repo) => [repo.id, repo])), [hostRepos])
 
-  const allScopeKeys = useMemo(
-    () => new Set<string>([GLOBAL_SCOPE_KEY, ...hostRepos.map((repo) => repo.id)]),
-    [hostRepos]
-  )
+  // Only folders with saved commands; a selected one stays listed after its last command is deleted.
+  const folderNameByScopeKey = new Map<string, string>()
+  const savedScopeKeys = commands.flatMap((command) => {
+    const scope = getTerminalQuickCommandScope(command)
+    return scope.type === 'repo' ? [scope.repoId] : []
+  })
+  for (const key of [...savedScopeKeys, ...(scopeSelection ?? [])]) {
+    const folderId = folderIdOfSelector(key)
+    const name = folderId && findFolderNameOnHost(folderWorkspaces, folderId, selectedHostId)
+    if (name) {
+      folderNameByScopeKey.set(key, name)
+    }
+  }
+
+  const allScopeKeys = new Set<string>([
+    GLOBAL_SCOPE_KEY,
+    ...hostRepos.map((repo) => repo.id),
+    ...folderNameByScopeKey.keys()
+  ])
   const effectiveSelection: ReadonlySet<string> = scopeSelection ?? allScopeKeys
   const showAll = scopeSelection === null
 
@@ -298,6 +316,7 @@ export function QuickCommandsPane({
         canAdd={canManageSelectedHost}
         onAdd={openAddDialog}
         repos={hostRepos}
+        folderNameByScopeKey={folderNameByScopeKey}
         effectiveSelection={effectiveSelection}
         showAll={showAll}
         scopePopoverOpen={scopePopoverOpen}
@@ -372,6 +391,7 @@ export function QuickCommandsPane({
             visibleCommands={visibleCommands}
             hasQuery={query.trim().length > 0}
             repoById={repoById}
+            folderNameByScopeKey={folderNameByScopeKey}
             onEdit={(command) =>
               setEditor({
                 mode: 'edit',
