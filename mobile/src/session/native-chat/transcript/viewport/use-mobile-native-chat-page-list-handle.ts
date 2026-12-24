@@ -1,3 +1,4 @@
+import type { useMobileNativeChatPageNavigation } from './use-mobile-native-chat-page-navigation'
 import {
   useImperativeHandle,
   type Dispatch,
@@ -23,6 +24,7 @@ export function useMobileNativeChatPageListHandle<
     scroller: () => S | null
     write: (s: S, to: number) => void
     sendPin: MobileNativeChatSendPin<S>
+    align: ReturnType<typeof useMobileNativeChatPageNavigation<S>>
     scope: () => string
     setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
     touching: RefObject<boolean>
@@ -30,9 +32,11 @@ export function useMobileNativeChatPageListHandle<
     unhold: () => void
   }
 ): void {
-  const { scroller, write, sendPin, scope, setDrawn, touching, isFollowing, unhold } = args
+  const { scroller, write, sendPin, align, scope, setDrawn, touching, isFollowing, unhold } = args
+  const { cancelAlign, hasPreviousMessage, revealPreviousMessage, scrollRowToTop } = align
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
+      cancelAlign()
       sendPin.interrupt()
       setDrawn((was) => resetDrawnToTail(was, scope()))
       const s = scroller()
@@ -50,12 +54,36 @@ export function useMobileNativeChatPageListHandle<
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
       forgetSentRow: () => sendPin.forget(),
+      hasPreviousMessage,
+      revealPreviousMessage: (keys, animated) => {
+        sendPin.interrupt()
+        revealPreviousMessage(keys, animated)
+      },
+      scrollRowToTop: (key) => {
+        cancelAlign()
+        sendPin.interrupt()
+        scrollRowToTop(key)
+      },
       scrollToOffset: ({ offset }) => {
+        cancelAlign()
         const s = scroller()
         if (s) {
           write(s, offset - (s.scrollHeight - s.clientHeight))
         }
       }
     }
-  }, [isFollowing, scope, scroller, sendPin, setDrawn, touching, unhold, write])
+  }, [
+    cancelAlign,
+    hasPreviousMessage,
+    isFollowing,
+    revealPreviousMessage,
+    scope,
+    scroller,
+    scrollRowToTop,
+    sendPin,
+    setDrawn,
+    touching,
+    unhold,
+    write
+  ])
 }

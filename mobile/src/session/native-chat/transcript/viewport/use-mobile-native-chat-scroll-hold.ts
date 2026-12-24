@@ -25,6 +25,7 @@ export function useMobileNativeChatScrollHold<RenderItem, ResolveRow, Footer>(ar
   redraw: () => void
   onSettled: (s: Scroller) => void
   onDispose: () => void
+  onContactStart?: () => void
 }): {
   heldRef: RefObject<MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer> | null>
   held: MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer> | null
@@ -42,7 +43,8 @@ export function useMobileNativeChatScrollHold<RenderItem, ResolveRow, Footer>(ar
     readerScrolledAt,
     redraw,
     onSettled,
-    onDispose
+    onDispose,
+    onContactStart
   } = args
   const live = useRef(liveSnap)
   const heldRef = useRef<MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer> | null>(null)
@@ -113,6 +115,7 @@ export function useMobileNativeChatScrollHold<RenderItem, ResolveRow, Footer>(ar
       return
     }
     const down = () => {
+      onContactStart?.()
       touching.current = true
       hold()
     }
@@ -128,7 +131,7 @@ export function useMobileNativeChatScrollHold<RenderItem, ResolveRow, Footer>(ar
       contact.dispose()
       touching.current = false
     }
-  }, [scroller, hold])
+  }, [scroller, hold, onContactStart])
 
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   const held = heldRef.current?.layoutKey === layoutKey ? heldRef.current : null
