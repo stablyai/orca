@@ -8,9 +8,10 @@ import {
 } from './event-sampling'
 import { classifyDeletedChatsDiscardFailure } from './deleted-chats-telemetry'
 import { journalReaderStartTimeoutError } from '../native-chat/agent-session-journal/journal-sql-failure'
-import { JournalIndeterminateWriteError } from '../native-chat/agent-session-journal/journal-sql-owner-worker'
-import { JournalDamageError } from '../native-chat/agent-session-journal/replay/journal-open-failure'
-import { AgentSessionJournalError } from '../native-chat/agent-session-journal/writing/journal-write-guards'
+import {
+  JournalIndeterminateWriteError,
+  journalWriterExitedError
+} from '../native-chat/agent-session-journal/journal-sql-owner-worker'
 
 function findInstallId(sampled: boolean): string {
   for (let i = 0; i < 10_000; i += 1) {
@@ -125,18 +126,21 @@ describe('health sampling and deleted_chats_discard gating', () => {
         Object.assign(new Error('io'), { code: 'ERR_SQLITE_ERROR', errcode: 10 })
       )
     ).toBe('disk_error')
-    expect(classifyDeletedChatsDiscardFailure('delete', new JournalDamageError('corrupt'))).toBe(
-      'database_damaged'
-    )
-    expect(
-      classifyDeletedChatsDiscardFailure('delete', new JournalIndeterminateWriteError('exited'))
-    ).toBe('writer_stopped')
     expect(
       classifyDeletedChatsDiscardFailure(
         'delete',
-        new AgentSessionJournalError('journal_closed', 'closed')
+        Object.assign(new Error('corrupt'), { code: 'ERR_SQLITE_ERROR', errcode: 11 })
       )
+    ).toBe('database_damaged')
+    expect(
+      classifyDeletedChatsDiscardFailure('delete', new JournalIndeterminateWriteError('exited'))
     ).toBe('writer_stopped')
+    expect(classifyDeletedChatsDiscardFailure('delete', journalWriterExitedError(1))).toBe(
+      'writer_stopped'
+    )
+    expect(
+      classifyDeletedChatsDiscardFailure('delete', new Error('journal SQL owner exited (1)'))
+    ).toBe('unexpected')
     expect(classifyDeletedChatsDiscardFailure('find', new Error('SQLITE_BUSY ENOSPC'))).toBe(
       'reader_stopped'
     )

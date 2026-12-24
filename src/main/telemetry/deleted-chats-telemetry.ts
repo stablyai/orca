@@ -7,12 +7,10 @@ import type {
 import { storageCapacityErrorCode } from '../../shared/errors/storage-capacity-error'
 import { isSqliteCorruption, isSqliteDriverError } from '../sqlite/sqlite-read-failure'
 import { JOURNAL_READER_START_TIMEOUT_CODE } from '../native-chat/agent-session-journal/journal-sql-failure'
-import { JournalIndeterminateWriteError } from '../native-chat/agent-session-journal/journal-sql-owner-worker'
 import {
-  JournalDamageError,
-  JournalUnreleasedSchemaError
-} from '../native-chat/agent-session-journal/replay/journal-open-failure'
-import { AgentSessionJournalError } from '../native-chat/agent-session-journal/writing/journal-write-guards'
+  JOURNAL_WRITER_EXITED_CODE,
+  JournalIndeterminateWriteError
+} from '../native-chat/agent-session-journal/journal-sql-owner-worker'
 import { track } from './client'
 import { HEALTH_SAMPLE_RATE } from './event-sampling'
 
@@ -138,8 +136,6 @@ export function reportChatHistoryCleanupRun(run: {
 const SQLITE_BUSY = 5
 const SQLITE_LOCKED = 6
 const SQLITE_DISK_ERRCODES = new Set([7, 8, 10, 14])
-const DISK_ERROR_CODES = new Set(['EIO', 'EROFS', 'EACCES', 'EPERM'])
-const MAX_CAUSE_DEPTH = 8
 
 function errorCode(error: unknown): string | undefined {
   return error !== null &&
@@ -171,49 +167,31 @@ export function classifyDeletedChatsDiscardFailure(
   if (storageCapacityErrorCode(error) !== null) {
     return 'disk_full'
   }
-  let sawIndeterminateWrite = false
-  let sawJournalClosed = false
-  let current: unknown = error
-  const seen = new Set<object>()
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current !== undefined; depth += 1) {
-    if (typeof current === 'object' && current !== null) {
-      if (seen.has(current)) {
-        break
-      }
-      seen.add(current)
-    }
+  const chain = error instanceof Error && error.cause !== undefined ? [error, error.cause] : [error]
+  let writerStopped = false
+  for (const current of chain) {
     const code = errorCode(current)
     if (code === JOURNAL_READER_START_TIMEOUT_CODE) {
       return 'reader_start_timeout'
     }
-    if (
-      isSqliteCorruption(current) ||
-      current instanceof JournalDamageError ||
-      current instanceof JournalUnreleasedSchemaError
-    ) {
+    if (isSqliteCorruption(current)) {
       return 'database_damaged'
     }
     const primary = sqlitePrimaryErrcode(current)
     if (primary === SQLITE_BUSY || primary === SQLITE_LOCKED) {
       return 'database_busy'
     }
-    if (
-      (primary !== null && SQLITE_DISK_ERRCODES.has(primary)) ||
-      (code !== undefined && DISK_ERROR_CODES.has(code))
-    ) {
+    if (primary !== null && SQLITE_DISK_ERRCODES.has(primary)) {
       return 'disk_error'
     }
-    if (current instanceof JournalIndeterminateWriteError) {
-      sawIndeterminateWrite = true
-    } else if (current instanceof AgentSessionJournalError && current.code === 'journal_closed') {
-      sawJournalClosed = true
+    if (current instanceof JournalIndeterminateWriteError || code === JOURNAL_WRITER_EXITED_CODE) {
+      writerStopped = true
     }
-    current = current instanceof Error ? current.cause : undefined
   }
   if (stage === 'find') {
     return 'reader_stopped'
   }
-  return sawIndeterminateWrite || sawJournalClosed ? 'writer_stopped' : 'unexpected'
+  return writerStopped ? 'writer_stopped' : 'unexpected'
 }
 
 /** One background pass deleting deleted chats' saved rows; reported once, if it did anything. */

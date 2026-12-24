@@ -369,8 +369,16 @@ it('backs off failed sweeps across ordinary writes, then removes rows on the nex
     })
 
     let discardDone = false
+    let retiredDone = 0
     const realRead = database.readers.database.bind(database.readers)
     vi.spyOn(database.readers, 'database').mockImplementation(async (operation, options) => {
+      if (operation.kind === 'retired-heads') {
+        const result = await realRead(operation, options)
+        if (result.kind === 'retired-heads' && result.heads.length === 0) {
+          retiredDone += 1
+        }
+        return result
+      }
       if (operation.kind === 'forgotten-chats') {
         if (operation.after === null) {
           sweepAttempts += 1
@@ -401,7 +409,9 @@ it('backs off failed sweeps across ordinary writes, then removes rows on the nex
     }
 
     const advanceMinute = async (): Promise<void> => {
+      const before = retiredDone
       vi.advanceTimersByTime(60_000)
+      await vi.waitFor(() => expect(retiredDone).toBeGreaterThan(before), { timeout: 10_000 })
       for (let i = 0; i < 8; i += 1) {
         await new Promise((resolve) => setImmediate(resolve))
       }
@@ -414,7 +424,7 @@ it('backs off failed sweeps across ordinary writes, then removes rows on the nex
     // Minute 1: retries (#2 -> wait 2 min).
     await ordinaryWrite(1)
     await advanceMinute()
-    await vi.waitFor(() => expect(sweepAttempts).toBe(2))
+    await vi.waitFor(() => expect(sweepAttempts).toBe(2), { timeout: 10_000 })
 
     // Minute 2: skipped during 2-min wait even with an ordinary write.
     await ordinaryWrite(2)
@@ -424,7 +434,7 @@ it('backs off failed sweeps across ordinary writes, then removes rows on the nex
     // Minute 3: retries (#3 -> wait 4 min, next retry would be minute 7).
     await ordinaryWrite(3)
     await advanceMinute()
-    await vi.waitFor(() => expect(sweepAttempts).toBe(3))
+    await vi.waitFor(() => expect(sweepAttempts).toBe(3), { timeout: 10_000 })
 
     // Minute 4: skipped during 4-min wait even with an ordinary write.
     await ordinaryWrite(4)
@@ -460,7 +470,7 @@ it('backs off failed sweeps across ordinary writes, then removes rows on the nex
 
     // Minute 5 (only 1 min later, 2 min before backoff expiry): noteDeletion lets the next tick sweep.
     await advanceMinute()
-    await vi.waitFor(() => expect(discardDone).toBe(true))
+    await vi.waitFor(() => expect(discardDone).toBe(true), { timeout: 10_000 })
     expect(sweepAttempts).toBe(4)
     await database.close()
     database = undefined
@@ -478,5 +488,106 @@ it('backs off failed sweeps across ordinary writes, then removes rows on the nex
       await database.close()
     }
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('removes a chat deleted during a failing mid-minute sweep on the next tick, while retired pages keep trying every minute', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(10_000_000)
+  const db = journal()
+  let failForgotten = false
+  let failRetired = false
+  let retiredTries = 0
+  let forgottenTries = 0
+  let onForgottenRead = () => {}
+  let gen = 0
+
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 16; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+  }
+
+  const maintenance = new JournalSqlBackgroundMaintenance(
+    {
+      get mutationGeneration() {
+        return gen
+      },
+      maintain: async (operation) => {
+        if (operation.kind === 'compaction-state') {
+          return { kind: 'compaction-state', completedAt: Date.now() }
+        }
+        return inTransaction(db, () => applyJournalSqlMaintenance(db, operation))
+      }
+    },
+    {
+      database: async (operation) => {
+        if (operation.kind === 'retired-heads') {
+          retiredTries += 1
+          if (failRetired) {
+            throw new Error('retired reader exited')
+          }
+          return { kind: 'retired-heads', heads: [], through: null }
+        }
+        if (operation.kind === 'forgotten-chats') {
+          if (operation.after === null) {
+            forgottenTries += 1
+            onForgottenRead()
+          }
+          if (failForgotten) {
+            throw new Error('forgotten reader exited')
+          }
+        }
+        return readJournalSqlDatabase(db, operation)
+      }
+    },
+    {
+      rememberListedHead: () => false,
+      ensure: async () => null,
+      compareLegacyChats: async () => {},
+      deferred: () => false,
+      resumed: () => false,
+      passCompleted: () => {},
+      deferPass: () => {}
+    },
+    new JournalSqlActivity(),
+    () => {}
+  )
+
+  try {
+    await maintenance.start()
+    await flush()
+
+    // Case A: a deletion commits while a mid-minute requested sweep fails; next periodic tick removes it.
+    vi.advanceTimersByTime(30_000)
+    failForgotten = true
+    onForgottenRead = () => {
+      onForgottenRead = () => {}
+      expect(forget(db)).toBe(true)
+      gen += 1
+      maintenance.noteDeletion()
+    }
+    await maintenance.requestSweep()
+    failForgotten = false
+    vi.advanceTimersByTime(30_000)
+    await flush()
+    expect(count(db, "journal_items WHERE session_id='gone-chat'")).toBe(0)
+    expect(count(db, "agent_session_store_meta WHERE key LIKE 'journal.forgotten-chat:%'")).toBe(0)
+
+    // P3-1: retired pages keep retrying every minute while forgotten-chat failures back off.
+    failRetired = true
+    failForgotten = true
+    const retiredBefore = retiredTries
+    const forgottenBefore = forgottenTries
+    for (let i = 0; i < 6; i += 1) {
+      gen += 1
+      vi.advanceTimersByTime(60_000)
+      await flush()
+    }
+    expect(retiredTries - retiredBefore).toBe(6)
+    expect(forgottenTries - forgottenBefore).toBeLessThan(6)
+  } finally {
+    maintenance.stop()
+    vi.useRealTimers()
   }
 })

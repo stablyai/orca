@@ -55,20 +55,12 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 const unattributedHookReasonsSeen = new Set<string>()
 const deletedChatsDiscardFailuresSeen = new Set<string>()
 
-function deletedChatsDiscardFailureKey(props: unknown): string | null {
-  if (
-    props === null ||
-    typeof props !== 'object' ||
-    !('failed' in props) ||
-    props.failed !== true
-  ) {
+function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>): string | null {
+  if (props.failed !== true) {
     return null
   }
-  const stage = 'stage' in props && typeof props.stage === 'string' ? props.stage : ''
-  const reason =
-    'failure_reason' in props && typeof props.failure_reason === 'string'
-      ? props.failure_reason
-      : ''
+  const stage = typeof props.stage === 'string' ? props.stage : ''
+  const reason = typeof props.failure_reason === 'string' ? props.failure_reason : ''
   return `${stage}:${reason}`
 }
 
@@ -86,7 +78,7 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
-  props: unknown,
+  props: Readonly<Record<string, unknown>>,
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.01 | 0.001 | 0 | 1 {
@@ -128,7 +120,7 @@ export function telemetryEventSampleRate(
 /** Call only once the event is queued, so a dropped first send leaves the next one exact. */
 export function noteTelemetryEventQueued(
   name: EventName,
-  props: unknown,
+  props: Readonly<Record<string, unknown>>,
   now: number,
   store: Store
 ): void {
