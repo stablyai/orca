@@ -2,12 +2,14 @@ import {
   resolveCliCommandAsync,
   type AsyncResolveCommandOptions
 } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
 import {
-  resolveCliCommand,
-  splitPath as splitCliPath
+  findCliCommand,
+  resolveCliCommand
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import {
+  isUnderWindowsDriveMount,
   readGuestWindowsDriveMountsAsync,
   resolveGuestNativeProgram,
   resolveGuestNativeProgramAsync
@@ -124,18 +126,20 @@ export async function resolveCodexCommandForDelete(): Promise<string> {
 /** Async guest-native OpenCode 2 CLI lookup; prefers `opencode2` when installed alongside v1 `opencode`. */
 export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
-  // A relative PATH hit must be distinct from the bare name returned for a missing CLI.
-  const pathDirectories = splitCliPath(
-    readWindowsDiscoveryPath(process.env) ?? process.env.Path,
-    process.platform
-  ).map((dir) => resolve(dir))
-  const lookup = (name: string) => resolveGuestNativeProgramAsync(name, { pathDirectories }, mounts)
+  const lookupOptions = withDefaultWindowsDiscoveryPath({})
+  const allowed = mounts.length
+    ? (path: string) => !isUnderWindowsDriveMount(resolve(path), mounts)
+    : undefined
+  // A hit in "." can look exactly like the bare command returned on a miss.
+  const lookup = (name: string) =>
+    runCliFsReadsAsync(findCliCommand(name, lookupOptions), {}, allowed)
   const opencode2 = await lookup('opencode2')
-  if (opencode2 && isAbsolute(opencode2)) {
-    return opencode2
+  if (opencode2) {
+    return resolve(opencode2)
   }
-  const opencode = await lookup('opencode')
-  if (opencode && isAbsolute(opencode)) {
+  const found = await lookup('opencode')
+  if (found) {
+    const opencode = resolve(found)
     // A 1.x `opencode` cannot delete 2.x sessions, so Orca's copy is used then.
     const useManagedCopy =
       installedManagedAgentCommand('opencode2') !== null &&
@@ -145,7 +149,10 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
       return opencode
     }
   }
-  return managedAgentCommand('opencode2') ?? opencode ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
+  return (
+    managedAgentCommand('opencode2') ??
+    (mounts.length ? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode` : 'opencode')
+  )
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {

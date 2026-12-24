@@ -20,8 +20,6 @@ export { getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
-  /** Already parsed entries can contain the PATH separator or significant whitespace. */
-  pathDirectories?: readonly string[]
   platform?: NodeJS.Platform
   homePath?: string
   /** Skip the PATH scan; the caller already established absence there (agent detection batches it). */
@@ -40,7 +38,7 @@ export function normalizePathEntry(platform: NodeJS.Platform, entry: string): st
   return platform === 'win32' ? stripWindowsPathQuotes(entry.trim()).trim() : entry
 }
 
-export function splitPath(
+function splitPath(
   pathEnv: string | null | undefined,
   platform: NodeJS.Platform,
   pathDelimiter: string = platform === 'win32' ? ';' : ':'
@@ -110,7 +108,7 @@ export function envWithPathRelativeTo<T extends Record<string, string | undefine
 
 function* firstRunnable(
   platform: NodeJS.Platform,
-  directories: readonly string[],
+  directories: string[],
   executableNames: string[]
 ): CliFsReads<string | null> {
   for (const directory of directories) {
@@ -161,29 +159,31 @@ function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): Cl
 }
 
 /** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
-export function* cliCommandLookup(
+export function* findCliCommand(
   commandName: string,
   options: ResolveCommandOptions = {}
-): CliFsReads<string> {
+): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
   const names = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const home = options.homePath ?? homedir()
   const allow = options.installDirAllowed
   return (
-    (yield* firstRunnable(
-      platform,
-      options.pathDirectories ?? splitPath(pathEnv, platform),
-      names
-    )) ??
+    (yield* firstRunnable(platform, splitPath(pathEnv, platform), names)) ??
     (yield* firstRunnable(
       platform,
       (yield* cliInstallDirectories(platform, home)).filter(allow ?? (() => true)),
       names
     )) ??
-    (yield* firstCodexAppFallback(commandName, platform, home, names, allow)) ??
-    commandName
+    (yield* firstCodexAppFallback(commandName, platform, home, names, allow))
   )
+}
+
+export function* cliCommandLookup(
+  commandName: string,
+  options: ResolveCommandOptions = {}
+): CliFsReads<string> {
+  return (yield* findCliCommand(commandName, options)) ?? commandName
 }
 
 export function resolveCliCommand(
@@ -255,7 +255,7 @@ export function* cliCommandsLookup(
 ): CliFsReads<Map<string, string>> {
   const platform = options.platform ?? process.platform
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
-  const pathDirectories = options.pathDirectories ?? splitPath(pathEnv, platform)
+  const pathDirectories = splitPath(pathEnv, platform)
   const homePath = options.homePath ?? homedir()
   const installDirectories = (yield* cliInstallDirectories(platform, homePath)).filter(
     options.installDirAllowed ?? (() => true)
