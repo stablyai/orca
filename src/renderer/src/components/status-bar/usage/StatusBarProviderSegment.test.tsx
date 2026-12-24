@@ -175,7 +175,7 @@ it('names a picked machine on hover without a meter and on the unit label', () =
   // Why: every width reads 0 here, which would collapse all chips and their unit label.
   vi.stubGlobal('ResizeObserver', undefined)
   const area = (rosterProviders: ProviderRateLimits[]) => {
-    const controller = {
+    const shown = {
       hasVisibleUsageMeters: rosterProviders.length > 0,
       remoteOwner: { label: 'Studio WSL' },
       rosterProviders,
@@ -183,7 +183,9 @@ it('names a picked machine on hover without a meter and on the unit label', () =
       usageMenuOpen: false,
       usagePercentageDisplay: 'used',
       usageSurface: 'menu'
-    } as unknown as React.ComponentProps<typeof StatusBarUsageArea>['controller']
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with the menu closed, omitted fields are only falsy flags or uncalled handlers.
+    const controller = shown as React.ComponentProps<typeof StatusBarUsageArea>['controller']
     return <StatusBarUsageArea controller={controller} />
   }
   const { rerender } = render(area([]))
