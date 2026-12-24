@@ -73,7 +73,7 @@ export async function prepareLegacySharedCodexSessionResume(
   if (args.agent !== 'codex' || args.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
     return { useRealCodexHome: false }
   }
-  if (args.codexHome === null || isPerAccountManagedCodexHome(args.codexHome)) {
+  if (args.codexHome ? isPerAccountManagedCodexHome(args.codexHome) : args.followSelectedAccount) {
     const selected = await resolveSelectedAccountCodexHomeForResume(args, options)
     return selected ?? { useRealCodexHome: false }
   }

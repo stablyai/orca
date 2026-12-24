@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type * as NodeFsPromises from 'node:fs/promises'
 import {
+  aiVaultTerminalResumeRequest,
   aiVaultTerminalResumeResult,
   type AiVaultPrepareSessionResumeArgs
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -168,7 +169,8 @@ describe('shared Codex history resume', () => {
       agent: 'codex',
       executionHostId: 'local',
       filePath: sourcePath,
-      codexHome: null
+      codexHome: null,
+      followSelectedAccount: true
     }
     const prepare = () =>
       prepareLegacySharedCodexSessionResume(row, {
@@ -218,16 +220,22 @@ describe('shared Codex history resume', () => {
       writeFile(sourcePath, OLD_TURNS)
       mkdirSync(home, { recursive: true })
       symlinkSync('sessions', join(home, 'sessions'))
-      await expect(
-        prepareLegacySharedCodexSessionResume(
-          { agent: 'codex', executionHostId: 'local', filePath: sourcePath, codexHome: null },
-          {
-            systemCodexHomePath: historySource,
-            isHostSystemDefaultRealHomeSelected: () => false,
-            getSelectedHostAccountCodexHomePath: async () => home
-          }
-        )
-      ).rejects.toBeInstanceOf(ManagedCodexHomeTemporarilyUnavailableError)
+      const row: AiVaultPrepareSessionResumeArgs = {
+        agent: 'codex',
+        executionHostId: 'local',
+        filePath: sourcePath,
+        codexHome: null
+      }
+      const prepare = (args: AiVaultPrepareSessionResumeArgs) =>
+        prepareLegacySharedCodexSessionResume(args, {
+          systemCodexHomePath: historySource,
+          isHostSystemDefaultRealHomeSelected: () => false,
+          getSelectedHostAccountCodexHomePath: async () => home
+        })
+      await expect(prepare({ ...row, followSelectedAccount: true })).rejects.toBeInstanceOf(
+        ManagedCodexHomeTemporarilyUnavailableError
+      )
+      expect(await prepare(aiVaultTerminalResumeRequest(row))).toEqual({ useRealCodexHome: false })
     }
   )
 })
