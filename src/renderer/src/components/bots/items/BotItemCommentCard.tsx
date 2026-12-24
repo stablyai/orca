@@ -9,7 +9,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -40,8 +39,7 @@ import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { openBotChatTab } from '../bot-session-open'
 import {
   beginBotItemQuestionOpen,
-  isCurrentBotItemQuestionOpen,
-  targetBotItemQuestion
+  isCurrentBotItemQuestionOpen
 } from './bot-item-question-chat-target'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
@@ -312,25 +310,15 @@ export function BotItemCommentCard({
             )}
             onClick={() => {
               const requestId = beginBotItemQuestionOpen()
-              const target = {
+              void openBotChatTab(bot, item.chat.id, undefined, undefined, {
                 requestId,
-                hostId: bot.hostId,
-                sessionId: item.chat.id,
-                workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
                 itemUid: item.uid,
                 questionId: event.id
-              }
-              void openBotChatTab(bot, item.chat.id)
-                .then((opened) => {
-                  if (opened) {
-                    targetBotItemQuestion(target)
-                  }
-                })
-                .catch(() => {
-                  if (isCurrentBotItemQuestionOpen(requestId)) {
-                    toast.info(t('nativeChat.linkedMessageMissing', "Couldn't find that message."))
-                  }
-                })
+              }).catch(() => {
+                if (isCurrentBotItemQuestionOpen(requestId)) {
+                  toast.info(t('nativeChat.linkedMessageMissing', "Couldn't find that message."))
+                }
+              })
             }}
           >
             <ExternalLink className="size-3 shrink-0" aria-hidden />

@@ -19,10 +19,14 @@ export const useBotItemQuestionChatTarget = create<{
 
 let latestRequest = 0
 
-export function beginBotItemQuestionOpen(): number {
-  const requestId = ++latestRequest
+export function cancelBotItemQuestionOpen(): void {
+  latestRequest += 1
   useBotItemQuestionChatTarget.setState({ target: null, claimed: false })
-  return requestId
+}
+
+export function beginBotItemQuestionOpen(): number {
+  cancelBotItemQuestionOpen()
+  return latestRequest
 }
 
 export function isCurrentBotItemQuestionOpen(requestId: number): boolean {

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -21,7 +21,8 @@ export function botQuestionJumpStep(
   request: NativeChatNavigationRequest,
   holdHistory: () => void
 ): 'page' | 'stop' | 'landed' {
-  if (useBotItemQuestionChatTarget.getState().target?.requestId !== target.requestId) {
+  const active = useBotItemQuestionChatTarget.getState().target
+  if (active?.requestId !== target.requestId) {
     return 'stop'
   }
   const message = botQuestionMessage(conversation, target.itemUid, target.questionId)
@@ -45,7 +46,8 @@ export function botQuestionJumpStep(
     requestId: request.nextRequestId(),
     fromLink: true,
     highlight: true,
-    botQuestion: { itemUid: target.itemUid, questionId: target.questionId }
+    botQuestion: { itemUid: target.itemUid, questionId: target.questionId },
+    onLanded: () => consumeBotItemQuestion(active)
   })
   return 'landed'
 }
@@ -59,7 +61,9 @@ export function useNativeChatBotQuestionJump({
   startHistoryJump,
   beginNavigation,
   readerLeavesEnd,
-  releaseHistory
+  releaseHistory,
+  returnToLive,
+  conversation
 }: {
   isVisible: boolean
   ready: boolean
@@ -73,6 +77,8 @@ export function useNativeChatBotQuestionJump({
   beginNavigation: () => void
   readerLeavesEnd: () => void
   releaseHistory: () => void
+  returnToLive?: () => void
+  conversation: readonly NativeChatMessage[]
 }): void {
   const target = useBotItemQuestionChatTarget((state) =>
     isVisible &&
@@ -84,13 +90,25 @@ export function useNativeChatBotQuestionJump({
       ? state.target
       : null
   )
+  const started = useRef<typeof target>(null)
+  useEffect(
+    () => () => {
+      started.current = null
+    },
+    [isVisible, sessionId]
+  )
   useEffect(() => {
-    if (!target) {
+    if (!target || started.current === target) {
       return
     }
     claimBotItemQuestion(target)
     beginNavigation()
     readerLeavesEnd()
+    if (returnToLive && !botQuestionMessage(conversation, target.itemUid, target.questionId)) {
+      returnToLive()
+      return
+    }
+    started.current = target
     startHistoryJump(
       {
         kind: 'bot-question',
@@ -102,12 +120,20 @@ export function useNativeChatBotQuestionJump({
         if (useBotItemQuestionChatTarget.getState().target !== target) {
           return
         }
-        consumeBotItemQuestion(target)
         if (result === 'missing' || result === 'failed' || result === 'budget-exhausted') {
+          consumeBotItemQuestion(target)
           releaseHistory()
           toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
         }
       }
     )
-  }, [target, beginNavigation, readerLeavesEnd, startHistoryJump, releaseHistory])
+  }, [
+    target,
+    beginNavigation,
+    readerLeavesEnd,
+    startHistoryJump,
+    releaseHistory,
+    returnToLive,
+    conversation
+  ])
 }

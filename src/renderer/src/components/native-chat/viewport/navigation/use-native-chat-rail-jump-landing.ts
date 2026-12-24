@@ -11,6 +11,7 @@ export type NativeChatRailJump = {
   offset?: number
   highlight?: true
   botQuestion?: { itemUid: string; questionId: string }
+  onLanded?: () => void
   signal: AbortSignal
 }
 
@@ -135,8 +136,9 @@ export function useNativeChatRailJumpLanding({
   const notifyScroll = useEffectEvent(() => onScroll?.())
   const complete = useEffectEvent((jump: NativeChatRailJump, landed: boolean) => {
     servicedRef.current = jump.requestId
-    if (landed) {
+    if (landed && !jump.signal.aborted) {
       onActivate(jump.messageId)
+      jump.onLanded?.()
     }
     if (!jump.signal.aborted) {
       release(null)

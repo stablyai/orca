@@ -256,7 +256,9 @@ export function useNativeChatNavigation({
     startHistoryJump,
     beginNavigation,
     readerLeavesEnd,
-    releaseHistory
+    releaseHistory,
+    returnToLive,
+    conversation
   })
   // A Find hit's loaded row; older history pages from the live tail, never from an older window.
   const revealItem = useCallback(

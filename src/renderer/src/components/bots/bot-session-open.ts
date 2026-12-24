@@ -32,6 +32,8 @@ import { openBotAutomation } from './bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { cancelBotItemQuestionOpen } from './items/bot-item-question-chat-target'
+import { botQuestionOpen, type BotQuestionOpen } from './bot-question-open'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
@@ -99,9 +101,24 @@ export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
   intent: ChatOpenIntent = clickBotOpen(),
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  question?: BotQuestionOpen
 ): Promise<boolean> {
-  const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (!question) {
+    cancelBotItemQuestionOpen()
+  }
+  const {
+    current,
+    owned: questionOwned,
+    unavailable: unavailableQuestion,
+    finish
+  } = botQuestionOpen(bot, sessionId, question)
+  const retry = (): Promise<boolean> =>
+    current() ? openBotChatTab(bot, sessionId, undefined, signal, question) : Promise.resolve(false)
+  if (!current()) {
+    intent.stop()
+    return false
+  }
   if (signal?.aborted) {
     intent.stop()
     return false
@@ -113,7 +130,12 @@ export async function openBotChatTab(
         : readHostBots(bot.hostId).find(
             (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
           )?.id
+    if (question && !questionOwned()) {
+      intent.stop()
+      return unavailableQuestion()
+    }
     if (
+      !question &&
       botId &&
       routeBotOpen(
         { id: botId, hostId: bot.hostId, folderWorkspaceId: bot.folderWorkspaceId },
@@ -128,7 +150,7 @@ export async function openBotChatTab(
       focusOpenSessionInTwinRow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId)
     ) {
       intent.stop()
-      return true
+      return finish(true)
     }
   }
   if (isBotGroupMemberSession(sessionId)) {
@@ -137,10 +159,14 @@ export async function openBotChatTab(
     if (moved) {
       return false
     }
-    return activateAiVaultStructuredSession(
-      { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, deps: sessionOpenDeps(signal) },
-      botTarget(bot)
+    return finish(
+      await activateAiVaultStructuredSession(
+        {
+          structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
+        },
+        { retry, deps: sessionOpenDeps(signal) },
+        botTarget(bot)
+      )
     )
   }
   // The home switch below is this open's own move; nothing past it is watched.
@@ -158,15 +184,20 @@ export async function openBotChatTab(
     return false
   }
   // A thread link opened since the click is newer; this open would cancel it, so it yields.
-  if (signal?.aborted || intent.linkOpened()) {
+  if (signal?.aborted || intent.linkOpened() || !current()) {
     return false
+  }
+  if (question && !questionOwned()) {
+    return unavailableQuestion()
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  return activateAiVaultStructuredSession(
-    { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal) },
-    target
+  return finish(
+    await activateAiVaultStructuredSession(
+      { structuredSession: { sessionId, workspaceId } },
+      { retry, deps: sessionOpenDeps(signal) },
+      target
+    )
   )
 }
 
@@ -189,6 +220,7 @@ export function startAndOpenBotChat(
   start: () => Promise<string>,
   onError: (error: unknown) => void
 ): void {
+  cancelBotItemQuestionOpen()
   const intent = clickBotOpen()
   void start()
     .then((sessionId) => openBotChatTab(bot, sessionId, intent))
@@ -226,6 +258,7 @@ export function openBotSession(
   sessionId: string,
   workspaceId?: string
 ): void {
+  cancelBotItemQuestionOpen()
   // Only a viewed teammate's workspace resolves elsewhere; any other open is the agent's own Home.
   const resolved = workspaceId && 'name' in bot ? resolveWorkspaceAction(bot, workspaceId) : null
   const teammate = resolved?.isOwnWorkspace === false ? resolved : null
