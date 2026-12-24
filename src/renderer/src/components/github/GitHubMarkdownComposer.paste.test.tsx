@@ -53,3 +53,24 @@ it('keeps pasted Markdown, and shows it as typed when pasted as plain text', asy
   expect(await pasteText(markdown, false)).toBe(markdown)
   expect(await pasteText('## Plan\n- x', true)).toBe('\\## Plan\n\n\\- x')
 })
+
+it.each([
+  [
+    'a list item the editor cannot hold',
+    '- a\n- ```\n  x\n  ```',
+    '\\- a\n\n\\- ```\n\n  x\n\n  \\`\\`\\`'
+  ],
+  [
+    'lines that read as link definitions',
+    'Run:\n- step one\n\n[ERROR]: timeout',
+    'Run:\n\n\\- step one\n\n\\[ERROR\\]: timeout'
+  ],
+  ['a link definition inside a list', '- [ERROR]: timeout', '\\- \\[ERROR\\]: timeout'],
+  [
+    'a numbered step that starts with code',
+    '1. ```bash\n   npm i\n   ```\n2. Look',
+    '1. \n   ```bash\n   npm i\n   ```\n2. Look'
+  ]
+])('loses no text when pasting %s', async (_name, text, expected) => {
+  expect(await pasteText(text, false)).toBe(expected)
+})

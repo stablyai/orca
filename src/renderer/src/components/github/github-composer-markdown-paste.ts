@@ -2,37 +2,44 @@ import type { Editor } from '@tiptap/react'
 import { Slice, type Fragment, type Node, type ResolvedPos } from '@tiptap/pm/model'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
-import { stripMarkdownCode } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
+import {
+  getMarkdownRichModeUnsupportedReason,
+  stripMarkdownCode
+} from '@/components/editor/markdown/render-mode/markdown-rich-mode'
+import { hasRichMarkdownReferenceDefinition } from '@/components/editor/markdown/render-mode/markdown-round-trip'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 
 // A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
 const MARKDOWN =
   /^ {0,3}(?:[-*] |\d{1,9}[.)] |#{1,6} |> |```|~~~|\||<details\b)|-:? *\| *:?-|\]\([^\s()]/m
-// The editor would turn the + lines of a diff into - lines, and a footnote into a link.
-const REWRITTEN = /^(?:\+| {0,3}\[\^[^\]\n]+\]:)/m
+// The editor would turn the + lines of a diff into - lines.
+const PLUS_LINE = /^\+/m
 
 /** Editor handlers that insert pasted Markdown as Markdown; "Paste as plain text" stays literal. */
 export function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
-  let pasted: { text: string; plain: boolean } | null = null
+  let plain = false
   return {
-    transformPastedText: (text: string, plain: boolean): string => {
-      pasted = { text, plain }
+    // Also called for a text drop, and with `plain` for a code block.
+    transformPastedText: (text: string, asPlainText: boolean): string => {
+      plain = asPlainText
       return text
     },
+    handleDrop: (): boolean => {
+      plain = false
+      return false
+    },
     handlePaste: (editor: Editor | null, view: EditorView, event: ClipboardEvent): boolean => {
-      const textPaste = pasted
-      pasted = null
-      // Also set for a paste into a code block.
-      if (textPaste?.plain) {
+      const isPlainPaste = plain
+      plain = false
+      const clipboard = event.clipboardData
+      const text = clipboard?.getData('text/plain')
+      if (isPlainPaste || !clipboard || !text) {
         return false
       }
-      const clipboard = event.clipboardData
       // Code editors add highlighted HTML and the language to the source they copy.
-      const isMarkdownFile = clipboard?.getData('vscode-editor-data').includes('"mode":"markdown"')
-      const isPlainText = isMarkdownFile || !clipboard?.getData('text/html')
-      const text = isMarkdownFile ? clipboard?.getData('text/plain') : textPaste?.text
-      if (!text || !isPlainText) {
+      const isMarkdownFile = clipboard.getData('vscode-editor-data').includes('"mode":"markdown"')
+      if (!isMarkdownFile && clipboard.getData('text/html')) {
         return false
       }
       const slice = parsePastedMarkdown(editor, codec, text)
@@ -46,13 +53,24 @@ export function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
   }
 }
 
+/** Text the editor would drop or rewrite, by the rule that opens a description as plain text. */
+function wouldRewrite(source: string): boolean {
+  const withoutCode = stripMarkdownCode(source)
+  return (
+    PLUS_LINE.test(withoutCode) ||
+    getMarkdownRichModeUnsupportedReason(source, { frontMatter: false }) !== null ||
+    // That rule misses a definition inside a list or quote, such as `- [ERROR]: timeout`.
+    (withoutCode.includes(']:') && hasRichMarkdownReferenceDefinition(source))
+  )
+}
+
 function parsePastedMarkdown(
   editor: Editor | null,
   codec: RichMarkdownEditorCodec,
   text: string
 ): Slice | null {
   const source = text.replace(/\r\n?/g, '\n')
-  if (!editor?.markdown || !MARKDOWN.test(source) || REWRITTEN.test(stripMarkdownCode(source))) {
+  if (!editor?.markdown || !MARKDOWN.test(source) || wouldRewrite(source)) {
     return null
   }
   const { schema, selection } = editor.view.state
@@ -62,9 +80,12 @@ function parsePastedMarkdown(
   }
   let content: Fragment
   try {
-    content = schema.nodeFromJSON(
+    const document = schema.nodeFromJSON(
       editor.markdown.parse(encodeRawMarkdownHtmlForRichEditor(source, codec))
-    ).content
+    )
+    // The reader can return what the schema forbids, such as an item without a paragraph.
+    document.check()
+    content = document.content
   } catch {
     // The parser recurses per nesting level, so thousands of `> ` overflow the stack.
     return null
