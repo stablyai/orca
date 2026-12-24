@@ -2059,6 +2059,9 @@
         "remoteHostUnsupported": "Actualiza Orca en este host o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para establecer la URL del servidor Gitea.",
         "loadFailed": "No se pudo cargar la URL del servidor Gitea guardada para este host.",
         "retryLoad": "Reintentar"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Si usas un Azure DevOps Server autohospedado, define también ORCA_AZURE_DEVOPS_API_BASE_URL."
       }
     },
     "shareSkills": {
@@ -28812,7 +28815,9 @@
         "stackRegistrationFailed": "El pull request se creó, pero GitHub no pudo añadirlo a la pila. Vuelve a intentarlo para completar el registro en la pila."
       },
       "baseHeadTitleRequired": "se requieren la rama base, la rama head y el título.",
-      "baseAndTitleRequired": "la rama base y el título son obligatorios."
+      "baseAndTitleRequired": "la rama base y el título son obligatorios.",
+      "authRequiredAzureDevOps": "Azure DevOps no está autenticado. Siguiente paso: define ORCA_AZURE_DEVOPS_TOKEN en este entorno (y ORCA_AZURE_DEVOPS_API_BASE_URL para servidores autohospedados).",
+      "signInHintAzureDevOps": "Define ORCA_AZURE_DEVOPS_TOKEN (y ORCA_AZURE_DEVOPS_API_BASE_URL para servidores autohospedados)"
     },
     "model": {
       "auto": "Automático",
