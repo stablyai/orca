@@ -1,3 +1,4 @@
+import { useCnbSource } from './cnb/use-cnb-source'
 import type { TaskPageStoreBindingsModel } from './use-task-page-store-bindings'
 import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import {
@@ -43,6 +44,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   } = model
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
+  const cnbSource = useCnbSource(eligibleRepos, pageData)
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
     () =>
       getInitialTaskRepoSelection(
@@ -247,6 +249,6 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   nextModel.linearDisplayPropertyOptions = linearDisplayPropertyOptions
   nextModel.visibleSourceOptions = visibleSourceOptions
   nextModel.hideTaskSource = hideTaskSource
-  return nextModel
+  return Object.assign(nextModel, { cnbSource })
 }
 export type TaskPageRepoSelectionModel = ReturnType<typeof useTaskPageRepoSelection>

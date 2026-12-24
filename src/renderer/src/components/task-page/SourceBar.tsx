@@ -1,3 +1,4 @@
+import { CnbIcon } from '@/components/icons/CnbIcon'
 import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,7 @@ export function TaskPageSourceBar({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { cnbSource } = model
   const {
     openTaskPage,
     updateSettings,
@@ -56,7 +58,7 @@ export function TaskPageSourceBar({
         data-contextual-tour-target="tasks-source-filters"
       >
         {visibleSourceOptions.map((source) => {
-          const active = taskSource === source.id
+          const active = !cnbSource.active && taskSource === source.id
           const sourceAvailabilityNotice = taskSourceAvailabilityNoticeByProvider[source.id] ?? null
           const sourceDisabled = source.disabled || sourceAvailabilityNotice?.blocking
           return (
@@ -69,6 +71,7 @@ export function TaskPageSourceBar({
                     if (sourceAvailabilityNotice?.blocking) {
                       return
                     }
+                    cnbSource.select(false)
                     taskSourceManuallyChangedRef.current = true
                     openTaskPage(
                       {
@@ -109,8 +112,32 @@ export function TaskPageSourceBar({
             </Tooltip>
           )
         })}
+        {cnbSource.projects.length > 0 ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-pressed={cnbSource.active}
+                aria-label={t('cnbTasks.source', 'CNB')}
+                data-task-source="cnb"
+                className={cn(
+                  'flex size-6 items-center justify-center rounded-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  cnbSource.active
+                    ? 'bg-muted text-foreground'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                )}
+                onClick={() => cnbSource.select(true)}
+              >
+                <CnbIcon className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {t('cnbTasks.source', 'CNB')}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
       </div>
-      {taskSource === 'linear' && linearConnected ? (
+      {!cnbSource.active && taskSource === 'linear' && linearConnected ? (
         <div className="flex min-w-0 items-center gap-1.5" title={taskSourceContextSummary.title}>
           <LinearScopeSelector
             className="h-7 min-w-0 shrink"
@@ -161,7 +188,7 @@ export function TaskPageSourceBar({
           </Tooltip>
         </div>
       ) : null}
-      {taskSource === 'jira' && jiraConnected ? (
+      {!cnbSource.active && taskSource === 'jira' && jiraConnected ? (
         <div className="flex min-w-0 items-center gap-1.5" title={taskSourceContextSummary.title}>
           {jiraSites.length > 1 ? (
             <Select

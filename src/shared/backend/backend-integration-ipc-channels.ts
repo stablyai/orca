@@ -60,6 +60,8 @@ export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
   'gh:diagnoseAuth',
   'gh:listBindableAccounts',
   'gh:validateAccountBinding',
+  'hostedReview:listCnbTasks',
+  'hostedReview:cancelCnbTasks',
   'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',
