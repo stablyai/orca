@@ -298,12 +298,10 @@ async function main(): Promise<void> {
     onShutdownRequested: beginShutdown,
     onParkWithoutExit: () => shutdownDeadline.cancel()
   })
+  shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
-  // Stopped while starting: the exit is already pending, so do not offer this daemon to a client.
-  if (!shuttingDown) {
-    reportDaemonReady(readyIdentity, daemonLog)
-  }
+  reportDaemonReady(readyIdentity, daemonLog)
 
   if (process.platform === 'linux' && daemonScope) {
     // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.

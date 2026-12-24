@@ -4,7 +4,8 @@ const startDeadline = vi.fn()
 const finishShutdown = vi.fn()
 const createDaemonShutdownDeadline = vi.fn((..._args: unknown[]) => ({
   start: startDeadline,
-  finish: finishShutdown
+  finish: finishShutdown,
+  exitIfStarted: () => {}
 }))
 const logEntries: { event: string; details?: Record<string, unknown> }[] = []
 const closeLog = vi.fn()

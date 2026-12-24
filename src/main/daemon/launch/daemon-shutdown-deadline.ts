@@ -14,8 +14,9 @@ export function createDaemonShutdownDeadline(
   log: DaemonFileLog,
   liveSessions: () => LiveSessionGroups | null,
   exit: () => void = () => exitDaemonProcessNow(0)
-): { start: () => void; cancel: () => void; finish: () => void } {
+): { start: () => void; cancel: () => void; finish: () => void; exitIfStarted: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined
+  let started = false
   const cancel = (): void => {
     clearTimeout(timer)
     timer = undefined
@@ -25,6 +26,7 @@ export function createDaemonShutdownDeadline(
       if (timer) {
         return
       }
+      started = true
       probeWorkerPoolForExit()
       timer = setTimeout(() => {
         log.log('shutdown-error', { message: 'shutdown timeout' })
@@ -37,6 +39,12 @@ export function createDaemonShutdownDeadline(
       timer.unref()
     },
     cancel,
+    /** A stop that arrived during startup leaves in this tick, before a client can use the new endpoint. */
+    exitIfStarted: () => {
+      if (started) {
+        exit()
+      }
+    },
     finish: () => {
       cancel()
       exitDaemonProcess(0)
