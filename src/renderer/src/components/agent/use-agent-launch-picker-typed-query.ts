@@ -1,5 +1,9 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react'
-import { isTypedCharacterKey } from './AgentLaunchPickerTriggerLabel'
+
+/** A key that types one character, rather than a shortcut or a navigation key. */
+export function isTypedCharacterKey(event: KeyboardEvent): boolean {
+  return !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1
+}
 
 /** The search text typed before the popup's search field exists, which seeds that field. */
 export function useAgentLaunchPickerTypedQuery() {

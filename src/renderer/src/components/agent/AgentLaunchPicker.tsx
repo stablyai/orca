@@ -285,7 +285,10 @@ export const AgentLaunchPicker = memo(
         : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
-    const zeroReady = menu !== 'pending' && isAgentMenuZeroReady(model) && !initialQuery.trim()
+    // Why: with no entries the setup dropdown has nothing to search and renders blank.
+    const searchable = setupDisabled || entries.length > 0
+    const zeroReady =
+      menu !== 'pending' && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
     const tabbed = settled && !setupDisabled && !zeroReady
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
@@ -344,7 +347,7 @@ export const AgentLaunchPicker = memo(
                 : undefined
             }
             variant={tabbed ? 'picker' : 'default'}
-            onKeyDown={onLoadingKeyDown}
+            onKeyDown={zeroReady ? undefined : onLoadingKeyDown}
             onOpenAutoFocus={(event) => {
               popupFocusReady.current = true
               if (searchInput.current) {
