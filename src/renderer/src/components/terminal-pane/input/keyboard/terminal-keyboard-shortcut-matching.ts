@@ -1,7 +1,9 @@
+import {
+  navigateTerminalSearch,
+  type SearchState,
+  type SearchNavigationDirection
+} from '../../search/terminal-search-options'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import { safeFind } from '../../search/terminal-search-safe-find'
-import { buildTerminalSearchOptions } from '../../search/terminal-search-options'
-
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 import type {
@@ -27,13 +29,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
-export type SearchState = {
-  query: string
-  caseSensitive: boolean
-  regex: boolean
-  wholeWord?: boolean
-}
-export type SearchNavigationDirection = 'next' | 'previous'
+export type { SearchState, SearchNavigationDirection }
 
 export function matchSearchNavigate(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
@@ -59,18 +55,7 @@ export function runTerminalSearchNavigation(
   direction: SearchNavigationDirection,
   searchState: SearchState
 ): boolean {
-  const options = buildTerminalSearchOptions(searchState)
-  return direction === 'next'
-    ? safeFind(
-        (term, findOptions) => pane.searchAddon.findNext(term, findOptions),
-        searchState.query,
-        options
-      )
-    : safeFind(
-        (term, findOptions) => pane.searchAddon.findPrevious(term, findOptions),
-        searchState.query,
-        options
-      )
+  return navigateTerminalSearch(pane.searchAddon, direction, searchState)
 }
 
 export function matchFileSearchShortcut(

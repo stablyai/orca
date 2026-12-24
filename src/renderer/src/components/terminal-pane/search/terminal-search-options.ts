@@ -1,4 +1,5 @@
-import type { ISearchOptions } from '@xterm/addon-search'
+import type { ISearchOptions, SearchAddon } from '@xterm/addon-search'
+import { safeFind } from './terminal-search-safe-find'
 
 // xterm needs hex colors; explicit highlights stay visible over terminal themes (#612).
 const TERMINAL_SEARCH_DECORATIONS = {
@@ -10,13 +11,18 @@ const TERMINAL_SEARCH_DECORATIONS = {
   activeMatchColorOverviewRuler: '#ff9900'
 }
 
-// Why shared: the addon only moves the active highlight and fires onDidChangeResults when the call carries decorations.
-export function buildTerminalSearchOptions(state: {
+export type SearchState = {
+  query: string
   caseSensitive: boolean
   regex: boolean
   wholeWord?: boolean
-  incremental?: boolean
-}): ISearchOptions {
+}
+export type SearchNavigationDirection = 'next' | 'previous'
+
+// Why shared: the addon only moves the active highlight and fires onDidChangeResults when the call carries decorations.
+export function buildTerminalSearchOptions(
+  state: Omit<SearchState, 'query'> & { incremental?: boolean }
+): ISearchOptions {
   return {
     caseSensitive: state.caseSensitive,
     regex: state.regex,
@@ -24,4 +30,17 @@ export function buildTerminalSearchOptions(state: {
     incremental: state.incremental ?? false,
     decorations: TERMINAL_SEARCH_DECORATIONS
   }
+}
+
+export function navigateTerminalSearch(
+  addon: SearchAddon,
+  direction: SearchNavigationDirection,
+  state: SearchState
+): boolean {
+  const method = direction === 'next' ? 'findNext' : 'findPrevious'
+  return safeFind(
+    (term, options) => addon[method](term, options),
+    state.query,
+    buildTerminalSearchOptions(state)
+  )
 }
