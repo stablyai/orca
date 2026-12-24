@@ -12,8 +12,7 @@ import { withBotThreadOpenNavigation } from './agent-session/open/bot-thread-ope
 /** `orca://bot-group/<groupId>`: the group's room, or the linked thread's, on whichever computer lists the group. */
 export function openBotGroupLink(groupId: string, threadId: string | undefined): Promise<void> {
   // A newer navigation cancels it as it does a bot thread link, and so does the user picking
-  // another workspace while it reads, so a late read can't pull focus back. The room's own
-  // activation trips the same observer, after openBotGroupRoom's last cancellation point.
+  // another workspace while it reads, so a late read can't pull focus back.
   return runBotThreadOpen(JSON.stringify([groupId, 'group', threadId ?? null]), (signal) =>
     withBotThreadOpenNavigation(signal, () => openLinkedGroup(groupId, threadId, signal))
   )
@@ -39,8 +38,9 @@ async function openLinkedGroup(
       group,
       roomId ?? group.id,
       botGroupRoomLabel(group, roomId),
-      undefined,
-      signal
+      // Not the signal itself: activating the home trips the observer too, and the room must
+      // still show once main's frame draws its tab.
+      () => !signal.aborted
     )
   } catch (error: unknown) {
     if (!(error instanceof BotGroupRoomUnavailableError && error.userNotified)) {

@@ -45,15 +45,31 @@ const store = vi.hoisted(() => {
   }
 })
 const groupList = vi.hoisted(() => ({ read: vi.fn() }))
-const activate = vi.hoisted(() => vi.fn(() => ({ refused: { failureNotified: true } }) as const))
+const activate = vi.hoisted(() => vi.fn((): object => ({ refused: { failureNotified: true } })))
+const layout = vi.hoisted(() => ({
+  state: {
+    unifiedTabsByWorktree: {},
+    groupsByWorktree: { 'folder:workspace': [{ id: 'pane', tabOrder: [] }] },
+    layoutByWorktree: {},
+    activeGroupIdByWorktree: { 'folder:workspace': 'pane' },
+    getTab: () => ({ groupId: 'pane' }),
+    focusGroup: vi.fn(),
+    activateTab: vi.fn(),
+    setActiveTabType: vi.fn()
+  },
+  open: vi.fn()
+}))
 vi.mock('@/store', () => ({
   useAppStore: {
-    getState: () => ({ fetchFolderWorkspaces: workspaceRead.read }),
+    getState: () => ({ ...layout.state, fetchFolderWorkspaces: workspaceRead.read }),
     subscribe: store.subscribe
   }
 }))
 vi.mock('./workspace/activation/worktree-activation', () => ({
   activateAndRevealFolderWorkspaceWithOutcome: activate
+}))
+vi.mock('@/runtime/workspace-layout/intents/layout-owner-content-tab-open', () => ({
+  openContentTabThroughLayoutOwner: layout.open
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: groupList.read }))
 vi.mock('@/runtime/rpc/targets/runtime-client-target', () => ({
@@ -96,6 +112,23 @@ it('activates the group home when nothing supersedes the open', async () => {
   expect(activate).toHaveBeenCalledWith('workspace', {
     executionHostId: 'local',
     revealInSidebar: false
+  })
+})
+
+it("shows a room main draws after the link's own activation selected the group's home", async () => {
+  activate.mockImplementationOnce(() => {
+    store.selectWorkspace('folder:workspace')
+    return {}
+  })
+  layout.open.mockReturnValueOnce(true)
+  const opening = openBotGroupLink('group', undefined)
+  await vi.waitFor(() => expect(workspaceRead.read).toHaveBeenCalled())
+  workspaceRead.finish()
+  await opening
+  // Main's frame arrives later and reports the tab it drew.
+  layout.open.mock.calls[0][1].shown('room-tab')
+  expect(layout.state.activateTab).toHaveBeenCalledWith('room-tab', {
+    worktreeId: 'folder:workspace'
   })
 })
 
