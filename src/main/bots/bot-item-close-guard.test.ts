@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '../../shared/github/pull-requests/pull-request-types'
+import type { AutomationRunTrigger } from '../../shared/automations/history/automation-run'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -37,7 +40,39 @@ const doneMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.do
 const cancelMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.cancel')!
 const setMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.set')!
 
-type TestAutomation = { id: string; name: string; enabled: boolean; on: [] }
+type TestAutomation = {
+  id: string
+  name: string
+  enabled: boolean
+  on: []
+  once?: { by?: number }
+}
+type ActiveTurnRun = { automationId: string; trigger: AutomationRunTrigger }
+
+function setActiveTurnRun(run: ActiveTurnRun | null): void {
+  if (!run) {
+    setStructuredAgentSessionHost(null)
+    return
+  }
+  const opener = {
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Run' }],
+      automationRun: {
+        runId: 'run_1',
+        automation: { id: run.automationId, name: 'Test automation' },
+        trigger: run.trigger,
+        instructionsLength: 1
+      }
+    }
+  }
+  const host = {
+    currentWork: async () => ({ activeTurnOpener: () => opener })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: close guard reads only currentWork/activeTurnOpener.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+}
 
 function prInfo(
   number: number,
@@ -68,6 +103,7 @@ describe('bot item close guard', () => {
   })
 
   afterEach(() => {
+    setStructuredAgentSessionHost(null)
     store.dispose()
     db.close()
   })
@@ -183,7 +219,7 @@ describe('bot item close guard', () => {
     const liveWorker = makeWorker('running')
     const h = createHarness({
       prCache: { 'repo#open': prInfo(54340, 'draft', 'Open PR') },
-      automations: [{ id: 'auto_1', name: 'Watch PR #54340', enabled: true, on: [] }],
+      automations: [{ id: 'auto_1', name: 'Watch PR #54340', enabled: true, on: [], once: {} }],
       refreshPr: async (ref) => ({
         ref,
         number: 54340,
@@ -220,6 +256,60 @@ describe('bot item close guard', () => {
       setMethod.handler({ item: String(item.number), status: 'done' }, h.context)
     ).rejects.toMatchObject({ code: 'item_has_open_work' })
     expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('allows closing from a fired wait active turn while a queued wait still blocks', async () => {
+    const h = createHarness({
+      automations: [
+        { id: 'auto_fired', name: 'Fired wait', enabled: true, on: [], once: {} },
+        { id: 'auto_other', name: 'Other run', enabled: true, on: [], once: {} }
+      ]
+    })
+    setActiveTurnRun({ automationId: 'auto_fired', trigger: 'event' })
+    const fired = h.addItem('Fired wait item', [{ kind: 'automation', ref: 'auto_fired' }])
+    await doneMethod.handler({ item: String(fired.number) }, h.context)
+    expect(store.getStatus(fired.uid)).toBe('done')
+
+    setActiveTurnRun({ automationId: 'auto_other', trigger: 'event' })
+    const queued = h.addItem('Queued wait item', [{ kind: 'automation', ref: 'auto_fired' }])
+    await expect(
+      doneMethod.handler({ item: String(queued.number) }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/Active wait: automation:auto_fired/)
+    })
+    expect(store.getStatus(queued.uid)).toBe('working')
+  })
+
+  it('allows recurring context links while pending and manual-run waits still block', async () => {
+    const h = createHarness({
+      automations: [
+        { id: 'auto_pending', name: 'Pending wait', enabled: true, on: [], once: {} },
+        { id: 'auto_recurring', name: 'Schedule', enabled: true, on: [] },
+        { id: 'auto_manual', name: 'Manual wait', enabled: true, on: [], once: {} }
+      ]
+    })
+    const recurring = h.addItem('Recurring context', [
+      { kind: 'automation', ref: 'auto_recurring' }
+    ])
+    await doneMethod.handler({ item: String(recurring.number) }, h.context)
+    expect(store.getStatus(recurring.uid)).toBe('done')
+
+    const pending = h.addItem('Pending wait item', [{ kind: 'automation', ref: 'auto_pending' }])
+    await expect(
+      doneMethod.handler({ item: String(pending.number) }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/Active wait: automation:auto_pending/)
+    })
+    expect(store.getStatus(pending.uid)).toBe('working')
+
+    setActiveTurnRun({ automationId: 'auto_manual', trigger: 'manual' })
+    const manual = h.addItem('Manual wait item', [{ kind: 'automation', ref: 'auto_manual' }])
+    await expect(
+      doneMethod.handler({ item: String(manual.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    expect(store.getStatus(manual.uid)).toBe('working')
   })
 
   it('refreshes stale cached open PR once and allows close when PR is actually merged', async () => {

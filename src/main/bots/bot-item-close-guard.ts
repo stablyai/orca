@@ -1,5 +1,9 @@
 // Guards bot item closes against dropping open PRs, live workers, or active waits.
 import { z } from 'zod'
+import type { Automation } from '../../shared/automations/automation-definition'
+import type { AutomationRunTrigger } from '../../shared/automations/history/automation-run'
+import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   botItemPrUrl,
   parseBotItemPrRef,
@@ -186,6 +190,36 @@ export async function inspectBotItemCloseGuard(
     return { ...link, pr }
   })
   return { freshLinks, openWork: botItemOpenWork(freshLinks) }
+}
+
+export type BotItemCallerAutomationRun = {
+  automationId: string
+  trigger: AutomationRunTrigger
+}
+
+/** The automation run that opened the caller's active turn; a queued prompt opens no turn yet. */
+export async function readCallerAutomationRun(
+  sessionId: string
+): Promise<BotItemCallerAutomationRun | null> {
+  try {
+    const work = await getStructuredAgentSessionHost()?.currentWork(sessionId)
+    const body = work?.activeTurnOpener()?.body
+    const run = body?.kind === 'message' ? readAutomationRunMessage(body.automationRun) : undefined
+    return run ? { automationId: run.automation.id, trigger: run.trigger } : null
+  } catch {
+    return null
+  }
+}
+
+/** Recurring schedules are context links; a fired wait yields to its own run closing the item. */
+export function automationBlocksBotItemClose(
+  automation: Pick<Automation, 'id' | 'enabled' | 'once'>,
+  callerRun: BotItemCallerAutomationRun | null
+): boolean {
+  if (!automation.enabled || !automation.once) {
+    return false
+  }
+  return !(callerRun && callerRun.automationId === automation.id && callerRun.trigger !== 'manual')
 }
 
 export function assertBotItemCloseAllowed(

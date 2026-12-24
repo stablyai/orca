@@ -1,7 +1,9 @@
 // RPC-side close guard enforcement for bot item writes (`done`, `cancel`, `set --status done|canceled`).
 import {
   assertBotItemCloseAllowed,
-  inspectBotItemCloseGuard
+  automationBlocksBotItemClose,
+  inspectBotItemCloseGuard,
+  readCallerAutomationRun
 } from '../../../bots/bot-item-close-guard'
 import { assertBotItemCloseForceArgs, linkWords } from '../../../bots/bot-items-input'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
@@ -40,6 +42,15 @@ export async function checkBotItemCloseGuard(args: {
     context.signal
   )
   context.signal?.throwIfAborted()
-  assertBotItemCloseAllowed(item, to, openWork)
+  const callerRun =
+    openWork.automations.length > 0 ? await readCallerAutomationRun(writer.sessionId) : null
+  const blocking = openWork.automations.filter((automation) => {
+    try {
+      return automationBlocksBotItemClose(context.runtime.showAutomation(automation.ref), callerRun)
+    } catch {
+      return true
+    }
+  })
+  assertBotItemCloseAllowed(item, to, { ...openWork, automations: blocking })
   return { checkedLinks: rawLinks.map(linkWords) }
 }
