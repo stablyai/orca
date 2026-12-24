@@ -1796,6 +1796,18 @@
       "waitingOnTasks_many": "Ожидание завершения {{count}} фоновых задач"
     },
     "question": {
+      "fromChat": "Из чата «{{chat}}»",
+      "saved": "Вопрос сохранён в разделе «Элементы»",
+      "answer": "Ответить",
+      "notSent": "Не удалось отправить ответ. Повторите попытку.",
+      "movedOn": "На этот вопрос уже ответили.",
+      "typeAnswer": "Введите ответ",
+      "answering": "Ответ на вопрос «{{question}}»",
+      "stopAnswering": "Прекратить ввод ответа",
+      "ownWords": "Ответьте своими словами",
+      "readMore": "Нажмите, чтобы прочитать дальше",
+      "wordsOnly": "Здесь доступен только текст. Закройте эту панель, чтобы отправить файлы в чат.",
+      "noLongerOpen": "Ответ больше не нужен. Закройте эту панель, чтобы вернуться в чат.",
       "openInItems": "Открыть в «Элементах»"
     }
   },
@@ -2334,7 +2346,24 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Сегодня",
+        "yesterday": "Вчера",
+        "didNotFinish": "Не завершено",
+        "finished": "Завершено",
+        "runs": "Запуски",
+        "since": "Запусков: {{count}} · Начало: {{time}}",
+        "all": "Все",
+        "count_one": "{{count}} запуск",
+        "count_few": "{{count}} запуска",
+        "count_many": "{{count}} запусков",
+        "count_other": "{{count}} запуска"
+      },
       "botFold": {
+        "ranTimes": "Запусков: {{count}}",
+        "didNotFinish": "Не завершено: {{count}}",
+        "messages": "Сообщений: {{count}}",
+        "since": "Начало: {{time}}",
         "automationCreated": "Автоматизация создана",
         "automationUpdated": "Автоматизация обновлена",
         "count": "Обновлений: {{count}}",
