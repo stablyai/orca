@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ANDROID_GPU_MODES } from '../../emulator/emulator-boot-settings'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const WorktreeParam = lazyZodSchema(() =>
@@ -151,6 +152,7 @@ export const LogcatParams = lazyZodSchema(() =>
 export const AttachParams = lazyZodSchema(() =>
   z.object({
     userInitiated: z.boolean().optional(),
+    gpu: z.enum(ANDROID_GPU_MODES).optional(),
     device: z.string().optional(),
     /** Only devices of this backend: a paired desktop can show a server's iOS simulators, not its
      *  Android emulators. Older servers drop it, so their callers still check what attached. */

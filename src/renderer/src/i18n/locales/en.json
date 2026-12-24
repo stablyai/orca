@@ -31142,6 +31142,16 @@
       "starting": "Starting",
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}"
+    },
+    "boot": {
+      "androidGpu": "Android graphics",
+      "androidGpuDescription": "Renderer for Android virtual devices Orca starts. Automatic uses the host GPU on macOS, and the AVD’s own setting on Windows and Linux.",
+      "gpuAuto": "Automatic",
+      "gpuHost": "Host GPU",
+      "gpuAvd": "AVD setting",
+      "androidGpuSearch": "Choose whether Android virtual devices render on the host GPU.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
     }
   },
   "ephemeralVm": {

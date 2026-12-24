@@ -10,6 +10,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getEmulatorCommandTarget } from './emulator-command-target'
+import { readAndroidGpuFlag } from './emulator-gpu-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
 
@@ -127,11 +128,12 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   },
   'emulator attach': async ({ flags, client, cwd, json }) => {
     const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
+    const gpu = await readAndroidGpuFlag(flags, device, client)
     const focus = flags.get('focus') === true
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree, focus },
+      { device, worktree, focus, gpu },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {

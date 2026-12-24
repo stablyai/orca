@@ -23,8 +23,12 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       args: '<device>',
       summary: 'Attach/start helper and make active for the worktree'
     },
-    usage: 'orca emulator attach [device] [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'focus', 'device'],
+    usage:
+      'orca emulator attach [device] [--gpu <auto|host|avd>] [--worktree <selector>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'focus', 'device', 'gpu'],
+    notes: [
+      '--gpu applies only when this command boots a named Android AVD: `host` uses the host GPU, `avd` the renderer in the AVD config, and `auto` the host GPU on macOS (falling back to the AVD config) and the AVD config elsewhere. Omit it to use the setting in Settings > Mobile Emulator. Running devices keep their renderer.'
+    ],
     positionalArgs: ['device']
   },
   {

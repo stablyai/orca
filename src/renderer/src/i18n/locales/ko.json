@@ -30918,6 +30918,16 @@
       "keywordClipboard": "클립보드",
       "keywordCopy": "복사",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android 그래픽",
+      "androidGpuDescription": "Orca가 시작하는 Android 가상 기기의 렌더러입니다. 자동은 macOS에서는 호스트 GPU를, Windows와 Linux에서는 AVD 자체 설정을 사용합니다.",
+      "gpuAuto": "자동",
+      "gpuHost": "호스트 GPU",
+      "gpuAvd": "AVD 설정",
+      "androidGpuSearch": "Android 가상 기기를 호스트 GPU에서 렌더링할지 선택합니다.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "렌더러"
     }
   },
   "ephemeralVm": {

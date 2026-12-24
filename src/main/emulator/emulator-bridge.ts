@@ -18,6 +18,7 @@ import type {
   EmulatorBackendCapabilities,
   EmulatorBackendKind,
   EmulatorDevice,
+  EmulatorStartOptions,
   EmulatorTargetOpts
 } from './backends/emulator-backend'
 
@@ -239,9 +240,12 @@ export class EmulatorBridge {
     return run(backend, device)
   }
 
-  async acquireHelperForDevice(device: string): Promise<EmulatorStartLease> {
+  async acquireHelperForDevice(
+    device: string,
+    options: EmulatorStartOptions = {}
+  ): Promise<EmulatorStartLease> {
     const backend = await this.backendForDevice(device)
-    return this.startLeases.acquire(backend, device, (info) =>
+    return this.startLeases.acquire(backend, device, options, (info) =>
       this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid)
     )
   }

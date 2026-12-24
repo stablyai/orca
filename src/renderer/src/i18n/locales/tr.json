@@ -30791,6 +30791,16 @@
       "keywordClipboard": "pano",
       "keywordCopy": "kopyala",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android grafikleri",
+      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. Otomatik, macOS'ta ana makine GPU'sunu, Windows ve Linux'ta AVD'nin kendi ayarını kullanır.",
+      "gpuAuto": "Otomatik",
+      "gpuHost": "Ana makine GPU'su",
+      "gpuAvd": "AVD ayarı",
+      "androidGpuSearch": "Android sanal cihazlarının ana makine GPU'sunda işlenip işlenmeyeceğini seçin.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "işleyici"
     }
   },
   "ephemeralVm": {

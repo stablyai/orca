@@ -6,6 +6,8 @@ import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { adbConnectionKey, bootCompletedArgs, isBootCompleted } from './adb-devices'
 import { bootAvdArgs } from './avd-manager'
+import { androidGpuLaunches } from './android-gpu-launch'
+import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
 import {
   findRunningAvdSerial,
   listAvdNames,
@@ -15,6 +17,7 @@ import {
 import { emulatorProbeError } from '../emulator-probe'
 
 export type AndroidBootOptions = {
+  gpu?: AndroidGpuMode
   bootTimeoutMs: number
   pollIntervalMs: number
   sleep: (ms: number) => Promise<void>
@@ -55,18 +58,17 @@ export async function bootAndroidDevice(
     )
   }
   const known = new Set(running.map(adbConnectionKey))
-  const launch = launchAvd(sdk.emulator, deviceOrName)
-  try {
-    return await waitForNewBootedSerial(runner, sdk, deviceOrName, known, launch, options)
-  } finally {
-    launch.closeOutput()
-  }
+  const emulator = sdk.emulator
+  const launches = androidGpuLaunches(options.gpu).map(
+    (gpu) => () => launchAvd(emulator, deviceOrName, gpu)
+  )
+  return waitForNewBootedSerial(runner, sdk, deviceOrName, known, launches, options)
 }
 
 // Unrefed hidden spawn: detached Windows emulators open consoles. Output is piped only for the
 // boot wait; the emulator ignores SIGPIPE, so it keeps running after the pipes close.
-function launchAvd(emulatorPath: string, avdName: string): AvdLaunch {
-  const child = spawn(emulatorPath, [...bootAvdArgs(avdName), '-no-window'], {
+function launchAvd(emulatorPath: string, avdName: string, gpu?: string): AvdLaunch {
+  const child = spawn(emulatorPath, bootAvdArgs(avdName, { noWindow: true, gpu }), {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true
   })
@@ -101,33 +103,53 @@ async function waitForNewBootedSerial(
   sdk: AndroidSdkPaths,
   avdName: string,
   known: Set<string>,
-  launch: AvdLaunch,
+  launches: readonly (() => AvdLaunch)[],
   options: AndroidBootOptions
 ): Promise<string> {
+  const [startAvd, ...fallbacks] = launches
+  let launch = startAvd()
+  let launchedAtPoll = 0
   // Wall clock, so adb call time counts toward the timeout the CLI's attach timeout outlasts.
   const deadline = performance.now() + options.bootTimeoutMs
-  for (let poll = 0; performance.now() < deadline; poll++) {
-    // Read before polling so an instance that appeared as our launch ended is still seen.
-    const failureDetail = launch.failureDetail()
-    const devices = await listConfirmedAdbDevices(runner, sdk)
-    const fresh = (devices ?? []).filter(
-      (device) => device.isEmulator && !known.has(adbConnectionKey(device))
-    )
-    const serial = await findRunningAvdSerial(runner, sdk, avdName, fresh)
-    if (serial) {
-      const booted = await runner(sdk.adb, bootCompletedArgs(serial))
-      if (isBootCompleted(booted.stdout)) {
-        return serial
-      }
-    } else if (failureDetail !== null && devices !== null && poll >= ADB_REGISTRATION_POLLS) {
-      // Our launch exits on the AVD lock when another instance is booting, so fail only when a
-      // successful adb listing shows none.
-      throw new EmulatorError(
-        'emulator_helper_failed',
-        emulatorFailureText('avdExitedBeforeBoot', { avdName, detail: failureDetail })
+  try {
+    for (let poll = 0; performance.now() < deadline; poll++) {
+      // Read before polling so an instance that appeared as our launch ended is still seen.
+      const failureDetail = launch.failureDetail()
+      const devices = await listConfirmedAdbDevices(runner, sdk)
+      const fresh = (devices ?? []).filter(
+        (device) => device.isEmulator && !known.has(adbConnectionKey(device))
       )
+      const serial = await findRunningAvdSerial(runner, sdk, avdName, fresh)
+      if (serial) {
+        const booted = await runner(sdk.adb, bootCompletedArgs(serial))
+        if (isBootCompleted(booted.stdout)) {
+          return serial
+        }
+      } else if (
+        failureDetail !== null &&
+        devices !== null &&
+        poll - launchedAtPoll >= ADB_REGISTRATION_POLLS
+      ) {
+        // Our launch exits on the AVD lock when another instance is booting, so fail only when a
+        // successful adb listing shows none.
+        const fallback = fallbacks.shift()
+        if (!fallback) {
+          throw new EmulatorError(
+            'emulator_helper_failed',
+            emulatorFailureText('avdExitedBeforeBoot', { avdName, detail: failureDetail })
+          )
+        }
+        console.warn(
+          `[emulator] AVD exited on the host GPU; using its own renderer: ${failureDetail}`
+        )
+        launch.closeOutput()
+        launch = fallback()
+        launchedAtPoll = poll
+      }
+      await options.sleep(options.pollIntervalMs)
     }
-    await options.sleep(options.pollIntervalMs)
+  } finally {
+    launch.closeOutput()
   }
   throw new EmulatorError(
     'emulator_helper_failed',

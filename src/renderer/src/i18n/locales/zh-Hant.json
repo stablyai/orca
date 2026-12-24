@@ -30959,6 +30959,16 @@
       "keywordClipboard": "剪貼簿",
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android 圖形",
+      "androidGpuDescription": "Orca 啟動的 Android 虛擬裝置所用的轉譯器。「自動」在 macOS 上使用主機 GPU，在 Windows 和 Linux 上使用 AVD 本身的設定。",
+      "gpuAuto": "自動",
+      "gpuHost": "主機 GPU",
+      "gpuAvd": "AVD 設定",
+      "androidGpuSearch": "選擇是否使用主機 GPU 轉譯 Android 虛擬裝置。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "轉譯器"
     }
   },
   "ephemeralVm": {

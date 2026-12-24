@@ -31524,6 +31524,16 @@
       "keywordClipboard": "presse-papiers",
       "keywordCopy": "copier",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Affichage graphique Android",
+      "androidGpuDescription": "Moteur de rendu des appareils virtuels Android démarrés par Orca. Automatique utilise le GPU de l'hôte sous macOS, et le réglage propre à l'AVD sous Windows et Linux.",
+      "gpuAuto": "Automatique",
+      "gpuHost": "GPU de l'hôte",
+      "gpuAvd": "Réglage de l'AVD",
+      "androidGpuSearch": "Choisissez si les appareils virtuels Android utilisent le GPU de l'hôte pour le rendu.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "rendu"
     }
   },
   "ephemeralVm": {

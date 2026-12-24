@@ -31438,6 +31438,16 @@
       "keywordClipboard": "área de transferência",
       "keywordCopy": "copiar",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Gráficos do Android",
+      "androidGpuDescription": "Renderizador dos dispositivos virtuais Android que o Orca inicia. Automático usa a GPU do host no macOS e a configuração do próprio AVD no Windows e no Linux.",
+      "gpuAuto": "Automático",
+      "gpuHost": "GPU do host",
+      "gpuAvd": "Configuração do AVD",
+      "androidGpuSearch": "Escolha se os dispositivos virtuais Android são renderizados na GPU do host.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderizador"
     }
   },
   "ephemeralVm": {

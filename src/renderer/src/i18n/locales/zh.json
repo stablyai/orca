@@ -30882,6 +30882,16 @@
       "keywordClipboard": "剪贴板",
       "keywordCopy": "复制",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android 图形",
+      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“自动”在 macOS 上使用主机 GPU，在 Windows 和 Linux 上使用 AVD 自身的设置。",
+      "gpuAuto": "自动",
+      "gpuHost": "主机 GPU",
+      "gpuAvd": "AVD 设置",
+      "androidGpuSearch": "选择是否使用主机 GPU 渲染 Android 虚拟设备。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "渲染器"
     }
   },
   "ephemeralVm": {

@@ -32226,6 +32226,16 @@
       "keywordClipboard": "буфер обмена",
       "keywordCopy": "копировать",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Графика Android",
+      "androidGpuDescription": "Средство отрисовки для виртуальных устройств Android, которые запускает Orca. В автоматическом режиме на macOS используется GPU хоста, а на Windows и Linux — собственная настройка AVD.",
+      "gpuAuto": "Автоматически",
+      "gpuHost": "GPU хоста",
+      "gpuAvd": "Настройка AVD",
+      "androidGpuSearch": "Выберите, использовать ли GPU хоста для отрисовки виртуальных устройств Android.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "отрисовка"
     }
   },
   "ephemeralVm": {

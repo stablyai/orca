@@ -1,3 +1,4 @@
+import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import type {
   EmulatorBackendKind,
@@ -21,6 +22,9 @@ export type EmulatorDevice = {
   osVersion?: string
   apiLevel?: string
 }
+
+/** `gpu` applies only to an Android AVD this start boots. */
+export type EmulatorStartOptions = { gpu?: AndroidGpuMode }
 
 export type EmulatorBackendCapabilities = {
   install: boolean
@@ -59,7 +63,7 @@ export type EmulatorBackend = {
   ownsDevice(id: string): Promise<boolean>
   resolveDeviceId(deviceOrName: string): Promise<string>
 
-  startSession(deviceId: string): Promise<EmulatorSessionInfo>
+  startSession(deviceId: string, options?: EmulatorStartOptions): Promise<EmulatorSessionInfo>
   // Stop the helper for a device without powering it off.
   stopHelperForDevice(
     deviceId: string,
