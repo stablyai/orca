@@ -1,4 +1,5 @@
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
+import { reopenedBaseBranch } from './reopened-base-branch'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -130,6 +131,7 @@ function QuickTabBody({
     nameInputRef,
     submitQuick,
     createDisabled: formDisabled,
+    parentBranchPrefill,
     selectAddedProjectRepo,
     selectAddedProjectGroup
   } = useComposerState({
@@ -147,6 +149,7 @@ function QuickTabBody({
     initialWorkspaceStatus: modalData.initialWorkspaceStatus,
     initialParentWorktreeId: modalData.initialParentWorktreeId,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,
@@ -241,7 +244,7 @@ function QuickTabBody({
           ...modalData,
           prefilledName: cardProps.name,
           initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
+          ...reopenedBaseBranch(modalData, parentBranchPrefill, cardProps),
           initialWorkspaceTarget:
             cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
               ? {
@@ -279,7 +282,8 @@ function QuickTabBody({
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
-    cardProps
+    cardProps,
+    parentBranchPrefill
   ])
   const addProject = useComposerHostedAddProject({
     nameInputRef,
