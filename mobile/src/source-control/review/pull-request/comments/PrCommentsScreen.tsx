@@ -88,13 +88,12 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const { commentActions } = tab
   const { scrollRef, isOwn, rowRef } = useOwnPostsInView(commentActions.postedIds)
   // A comment just posted shows whatever the filter, or it would look unsent.
-  const justPosted = (group: PRCommentGroup) => isOwn(getPRCommentGroupRoot(group).id)
+  const justPosted = (group: PRCommentGroup) =>
+    isOwn(getPRCommentGroupRoot(group).id) && !isFolded(group)
+  const inFilter = (group: PRCommentGroup) =>
+    notBot(group) && (filter === 'unresolved' ? isUnresolvedThread(group) : !isFolded(group))
   const open = groups
-    .filter(
-      (group) =>
-        justPosted(group) ||
-        ((filter === 'unresolved' ? isUnresolvedThread(group) : !isFolded(group)) && notBot(group))
-    )
+    .filter((group) => justPosted(group) || inFilter(group))
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
   const resolved = filter === 'all' ? groups.filter(isFolded).filter(notBot) : []
