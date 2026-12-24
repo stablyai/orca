@@ -1,6 +1,7 @@
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 
 const LIST_ITEM = /^((?:[ \t]*>)*[ \t]*)(?:([-+*])|(\d{1,9})([.)]))(?:[ \t]|$)/
+const QUOTE_PREFIX = /^(?:[ \t]*>)*[ \t]*/
 const THEMATIC_BREAK = /^[> \t]*([-*])[ \t]*(?:\1[ \t]*){2,}$/
 
 type ListItemLine = { line: number; prefix: string; delimiter: string }
@@ -12,7 +13,7 @@ function findMixedMarkerLists(lines: readonly string[]): ListItemLine[][] {
   const fences = createMarkdownFenceTracker()
   let afterBlankLine = false
   for (const [line, text] of lines.entries()) {
-    const content = text.trimStart()
+    const content = text.replace(QUOTE_PREFIX, '')
     if (fences.consume(content) || fences.insideFence) {
       continue
     }
@@ -57,14 +58,17 @@ function findMixedMarkerLists(lines: readonly string[]): ListItemLine[][] {
 /** The serializer writes `-` and `1.`; a new item among `*` or `1)` items would start another list. */
 export function matchInsertedListMarkers(merged: string, source: string): string {
   const lines = merged.split('\n')
-  const mixed = findMixedMarkerLists(lines)
-  if (mixed.length === 0 || findMixedMarkerLists(source.split('\n')).length > 0) {
-    return merged
-  }
-  for (const items of mixed) {
-    const own = items.find((item) => item.delimiter !== '-' && item.delimiter !== '.')?.delimiter
-    for (const { line, prefix } of own ? items : []) {
-      lines[line] = `${prefix}${own}${lines[line].slice(prefix.length + 1)}`
+  const sourceLines = new Set(source.split('\n'))
+  for (const items of findMixedMarkerLists(lines)) {
+    const isKept = (item: ListItemLine): boolean => sourceLines.has(lines[item.line])
+    let own = items.find(isKept)?.delimiter
+    for (const item of items) {
+      if (isKept(item)) {
+        own = item.delimiter
+      } else if (own) {
+        const { line, prefix } = item
+        lines[line] = `${prefix}${own}${lines[line].slice(prefix.length + 1)}`
+      }
     }
   }
   return lines.join('\n')

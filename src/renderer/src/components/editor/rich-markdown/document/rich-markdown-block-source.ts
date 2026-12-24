@@ -23,7 +23,7 @@ function widestSeparator(blocks: SourceBlock[]): string {
 }
 
 // The merge blocks Save; up to here dense Markdown stays within a 16 ms frame.
-const MERGE_SIZE_CAP_CODE_UNITS = 8_000
+const MERGE_SIZE_CAP_CODE_UNITS = 5_000
 
 /** A text an editor was given, and what the editor made of it. */
 export type LoadedRichMarkdown = {
@@ -218,12 +218,12 @@ export function reconcileRichMarkdownBlockSource(
     }
     let candidate = prove()
     if (candidate === null) {
-      const originalIndices = new Map(originals.map((block, index) => [block, index]))
+      const originalIndices = new Map(originals.map((block, index) => [block.node, index]))
       for (let index = 0; index < blocks.length - 1; index++) {
-        const originalIndex = originalIndices.get(blocks[index])
+        const originalIndex = originalIndices.get(blocks[index].node)
         const unchangedBoundary =
           originalIndex !== undefined &&
-          originalIndices.get(blocks[index + 1]) === originalIndex + 1
+          originalIndices.get(blocks[index + 1].node) === originalIndex + 1
         if (!unchangedBoundary && !blocks[index].separator.includes('\n\n')) {
           blocks[index] = { ...blocks[index], separator: '\n\n' }
         }

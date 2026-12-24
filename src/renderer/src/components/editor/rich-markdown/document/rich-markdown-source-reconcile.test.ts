@@ -181,6 +181,23 @@ describe('reconcileSerializedMarkdown', () => {
     expect(realRoundTrip(reconciled)).toBe(edited)
   })
 
+  it.each([
+    ['become neighbors', '\n\nmid\n\n', ['mid\n\n', ''], '* a\n* b\n\n- c\n- d'],
+    ['gain an item', '\n\n', ['- b\n', '- b\n- new\n'], '* a\n* b\n* new\n\n- c\n- d']
+  ])('keeps the markers of two lists that %s', (_, gap, [from, to], lists) => {
+    const originalSource = `# T\n\n__x__\n\n* a\n* b${gap}- c\n- d\n\nEnd __bold__\n`
+    const baseCanonical = realRoundTrip(originalSource)
+
+    expect(
+      reconcileSerializedMarkdown({
+        originalSource,
+        baseCanonical,
+        edited: baseCanonical.replace(from, to),
+        roundTrip: realRoundTrip
+      })
+    ).toBe(`# T\n\n__x__\n\n${lists}\n\nEnd __bold__\n`)
+  })
+
   it('skips roundTrip on verbatim unchanged edits and canonical single-trailing-newline fast path', () => {
     const roundTrip = vi.fn(() => 'should-not-be-called')
 

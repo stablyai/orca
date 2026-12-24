@@ -73,16 +73,16 @@ export function reconcileSerializedMarkdown({
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
-  const matchedLf = matchInsertedListMarkers(mergedLf, mergeOurs)
-  const reconciledLf = preserveSingleTrailingNewline ? `${matchedLf}\n` : matchedLf
-
-  // Reject placements whose reparsed document differs from the canonical edit.
-  const reparsed = roundTrip(reconciledLf)
-  if (reparsed === null || toLf(reparsed) !== toLf(editedLf)) {
-    return restoreEol(editedLf, eol)
+  const provedSource = (sourceLf: string): string | null => {
+    const reconciledLf = preserveSingleTrailingNewline ? `${sourceLf}\n` : sourceLf
+    // Reject placements whose reparsed document differs from the canonical edit.
+    const reparsed = roundTrip(reconciledLf)
+    return reparsed !== null && toLf(reparsed) === toLf(editedLf) ? reconciledLf : null
   }
-
-  return restoreEol(reconciledLf, eol)
+  const matchedLf = matchInsertedListMarkers(mergedLf, mergeOurs)
+  const provedLf =
+    provedSource(matchedLf) ?? (matchedLf === mergedLf ? null : provedSource(mergedLf))
+  return restoreEol(provedLf ?? editedLf, eol)
 }
 
 function stripTrailingNewlines(lfText: string): string {
