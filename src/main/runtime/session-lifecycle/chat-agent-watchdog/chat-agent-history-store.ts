@@ -11,6 +11,8 @@ type SavedHistory = { sessionId: string; text: string; savedAt: number }
 export class ChatAgentHistoryStore {
   private entries: Promise<Map<string, SavedHistory>> | null = null
   private saving: Promise<void> = Promise.resolve()
+  /** The file may still hold entries the map dropped, so the next retain writes even with nothing to remove. */
+  private unsaved = false
 
   constructor(private readonly userDataPath: string) {}
 
@@ -35,7 +37,7 @@ export class ChatAgentHistoryStore {
     return this.write(entries)
   }
 
-  /** Keeps only the open chats' entries saved since `savedSince`; writes only when one goes. */
+  /** Keeps only the open chats' entries saved since `savedSince`; writes when one goes or a write failed. */
   async retain(open: ReadonlySet<string>, savedSince: number): Promise<void> {
     const entries = await this.load().catch(() => null)
     if (!entries) {
@@ -48,7 +50,7 @@ export class ChatAgentHistoryStore {
         removed = true
       }
     }
-    if (removed) {
+    if (removed || this.unsaved) {
       await this.write(entries)
     }
   }
@@ -64,7 +66,9 @@ export class ChatAgentHistoryStore {
     })
     // A full or read-only disk loses only the excerpt; the agent's own file may still be there.
     const settled = saved.catch(() => false)
-    this.saving = settled.then(() => undefined)
+    this.saving = settled.then((ok) => {
+      this.unsaved = !ok
+    })
     return settled
   }
 
