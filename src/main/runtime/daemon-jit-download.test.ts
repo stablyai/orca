@@ -93,7 +93,9 @@ describe.skipIf(process.platform === 'win32')('installDaemonJitRuntime', () => {
   it('survives app instances installing at the same time', async () => {
     files = { '/a.zst': packed, '/a.zst.sha256': checksums(packed, good) }
     await Promise.all([install(), install(), install()])
-    expect(await readFile(daemonJitInstallPath(root, VERSION))).toEqual(good)
+    const installed = await readFile(daemonJitInstallPath(root, VERSION))
+    expect(installed.length).toBe(good.length)
+    expect(installed.equals(good)).toBe(true)
     expect(await installedFiles()).toEqual(['orca-daemon-runtime', 'orca-daemon-runtime.checked'])
   })
 

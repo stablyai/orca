@@ -221,7 +221,8 @@ Never turn these two on (CI rejects it): every app that reads them has the slow 
 
 - **Only selected installs download it**, about 37 MB (92 MB on disk), 15-60 s after start and again after each policy check until it succeeds. The daemon that is already running stays, so the first one after someone is selected is usually still Node.
 - **The file is added to a release after it is published**, by `publish-daemon-jit-runtime.yml`. Until then selected people report `no_binary` and stay on Node. Run that workflow by hand for a tag if the file is missing.
-- **One failed start turns it off** for that app version on that install. `auto_disabled` then has an `error_code` that starts with `jit_daemon_`. The other helpers are not affected, and their failures do not affect it.
+- **The app tries the file in the background before any terminal uses it.** A file that does not run or is the wrong version is deleted, `download_failed` has `error_code` `self_check_failed`, and that install does not try that version again.
+- **One failed start also turns it off** for that app version on that install. `auto_disabled` then has an `error_code` that starts with `jit_daemon_`. The other helpers are not affected, and their failures do not affect it. A file that passed the check and then hangs delays the first terminal by about 4 s, once per version.
 - **Killing it or opting out** leaves a running daemon alone. The next one is Node, and the file is deleted once no daemon uses it.
 
 ```sql
