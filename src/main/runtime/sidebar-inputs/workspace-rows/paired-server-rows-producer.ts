@@ -23,7 +23,7 @@ import type {
 } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
-import { refreshPairedServerEntry, rowsFromCurrentContact } from './paired-server-rows-fetch'
+import { refreshPairedServerEntry } from './paired-server-rows-fetch'
 
 // Owner-approved fallback for changes a server announces no event for (status-only, older servers).
 export const FALLBACK_REFRESH_MS = 30_000
@@ -255,7 +255,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
     }
   }
 
-  readonly rowsInContact = (id: string) => rowsFromCurrentContact(this.servers.get(id))
+  readonly rowsInContact = (id: string) => this.servers.get(id)?.confirmed === true
 
   onRowsPublished(listener: ServerRowsListener): () => void {
     this.rowListeners.add(listener)

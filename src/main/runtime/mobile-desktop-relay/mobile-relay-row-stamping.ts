@@ -1,6 +1,7 @@
 import { isRecipeVmRuntimeEnvironment } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
 import {
   hasRelayedChatIcons,
+  hasWithdrawnChatIcons,
   withoutRelayedChatIcons,
   withdrawRelayedChatIcons,
   type ServerWorktreeRows
@@ -203,6 +204,8 @@ export async function finalizeRelayedWorktreesResult(
     ) {
       args.rowsAnnouncer.iconsChanged(watch.host)
     }
+  } else if (hasWithdrawnChatIcons(cached)) {
+    current = withoutRelayedChatIcons(current)
   }
   const listed = current.filter(
     (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))

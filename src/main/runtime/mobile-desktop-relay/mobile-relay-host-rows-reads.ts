@@ -67,7 +67,7 @@ export type ServerRowsListener = (
   environmentId: string,
   fence: string,
   previous: ServerRows,
-  current: ServerRows
+  current: ServerRows | null
 ) => void
 const unconfirmed = new WeakSet<ServerRows>()
 const hiddenIcons = new WeakMap<ServerRows, ServerRows>()
@@ -141,6 +141,8 @@ function publishedBy(
     return () =>
       serverRows.rows(id, fence, slot) === rows &&
       serverRows.sentAt(id, fence, slot) === sentAt &&
+      // On-demand joiners may own the pending notice. The shared producer announces its own.
+      (!serverRows.onRowsPublished || !unconfirmed.has(rows)) &&
       relayedChatRows(rows, false) !== rows
   }
   const previous = serverRows.rows(id, fence, mode)
@@ -169,12 +171,8 @@ function publishedBy(
         ) {
           unconfirmed.add(current)
         }
-      } else if (current) {
-        if (serverRows.onRowsPublished) {
-          unconfirmed.delete(current)
-        } else if (restoredChatIcons(current, previous, snapshot)) {
-          return 'icons'
-        }
+      } else if (current && restoredChatIcons(current, previous, snapshot)) {
+        return serverRows.onRowsPublished ? false : 'icons'
       }
       return 'rows'
     })
@@ -182,7 +180,7 @@ function publishedBy(
 
 /**
  * Phone reads waiting out the floor or fetch bound return held rows, then notify on publication.
- * Desktop context reads have their own timeout and never withdraw icons on failure.
+ * An on-demand context miss does not withdraw icons. The shared producer reports its own failures.
  */
 export async function refreshRelayedRows(
   { serverRows }: Pick<RowReadOptions, 'serverRows'>,
@@ -262,18 +260,28 @@ export function announceRowChanges(
       }
     })
   ]
+  // One phone can hide icons before a failed refresh tells the others.
+  const reportedWithdrawals = new WeakSet<DescribedRelayHost>()
   const stopRows = serverRows.onRowsPublished?.((id, fence, previous, current) => {
     const host = announcer.watchFor(id, 'held')?.host
     if (!host || relayHostFence(host.identity) !== fence) {
       return
     }
-    if (serverRows.rowsInContact?.(id, current) === false) {
+    if (!current) {
+      if (!reportedWithdrawals.has(host) && withdrawRelayedChatIcons(previous) !== previous) {
+        reportedWithdrawals.add(host)
+        announcer.iconsChanged(host, 'withdraw')
+      }
+    } else if (serverRows.rowsInContact?.(id, current) === false) {
       // A phone may never read this intermediate reply. Carry its pending notice across the gap.
       if (unconfirmed.has(previous)) {
         unconfirmed.add(current)
       }
-    } else if (restoredChatIcons(current, previous)) {
-      announcer.iconsChanged(host)
+    } else {
+      reportedWithdrawals.delete(host)
+      if (restoredChatIcons(current, previous)) {
+        announcer.iconsChanged(host)
+      }
     }
   })
   const dispose = (): void => {

@@ -163,25 +163,19 @@ export class RelayHostRowsAnnouncer {
   }
 
   /** Whether a phone that reads this server's rows exact holds its watch or polled them lately. */
-  heldByPlainReader(host: DescribedRelayHost): boolean {
-    const at = this.plainReadAt.get(host.environmentId)
+  heldByPlainReader({ environmentId: id }: DescribedRelayHost): boolean {
+    const at = this.plainReadAt.get(id)
     if (at !== undefined && performance.now() - at >= PLAIN_POLL_WINDOW_MS) {
-      this.plainReadAt.delete(host.environmentId)
+      this.plainReadAt.delete(id)
     }
-    return (
-      this.plainReadAt.has(host.environmentId) ||
-      (this.servers.get(host.environmentId)?.plainReaders.size ?? 0) > 0
-    )
+    return this.plainReadAt.has(id) || (this.servers.get(id)?.plainReaders.size ?? 0) > 0
   }
 
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */
-  quietSince(host: DescribedRelayHost): number | null {
-    const server = this.servers.get(host.environmentId)
-    return server?.open &&
-      this.watching(server) &&
-      relayHostFence(server.host.identity) === relayHostFence(host.identity)
-      ? server.open.quietSince
-      : null
+  quietSince({ environmentId, identity }: DescribedRelayHost): number | null {
+    const server = this.servers.get(environmentId)
+    const sameHost = server && relayHostFence(server.host.identity) === relayHostFence(identity)
+    return sameHost && this.watching(server) ? (server.open?.quietSince ?? null) : null
   }
 
   /**
@@ -202,8 +196,11 @@ export class RelayHostRowsAnnouncer {
     return server && (state === 'held' || this.watching(server)) ? server : undefined
   }
 
-  iconsChanged(host: DescribedRelayHost): void {
+  iconsChanged(host: DescribedRelayHost, change: 'withdraw' | 'restore' = 'restore'): void {
     this.coalescer.schedule(host.environmentId)
+    if (change === 'withdraw') {
+      this.coalescer.flush(host.environmentId)
+    }
   }
 
   private announce(server: WatchedServer): void {

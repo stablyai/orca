@@ -17,9 +17,6 @@ type FetchOptions = {
   unconfirm: (entry: ServerEntry) => void
 }
 
-export const rowsFromCurrentContact = (entry: ServerEntry | undefined) =>
-  entry?.inContact === true && entry.rowsContactGeneration === entry.contactGeneration
-
 export async function refreshPairedServerEntry(
   options: FetchOptions & { rowListeners: ReadonlySet<ServerRowsListener> }
 ) {
@@ -28,9 +25,9 @@ export async function refreshPairedServerEntry(
     entry.refreshAgain = false
     const previous = entry.rows
     const stored = await fetchPairedServerEntry(options)
-    if (stored && previous && entry.rows) {
+    if (previous && isCurrent(entry) && (stored || entry.inContact)) {
       for (const listener of rowListeners) {
-        listener(entry.environmentId, entry.fence, previous, entry.rows)
+        listener(entry.environmentId, entry.fence, previous, stored ? entry.rows : null)
       }
     }
     // A failed fetch with another queued leaves its joiners waiting on that one.
@@ -79,8 +76,7 @@ export async function fetchPairedServerEntry(params: FetchOptions): Promise<bool
   entry.rowsSentAt = fetched.sentAt
   entry.rowsReceivedAt = fetched.receivedAt
   // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
-  entry.rowsContactGeneration = contactGeneration
-  entry.confirmed = rowsFromCurrentContact(entry)
+  entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
   // Every answer moves the revision: rows carry activity that changes without a catalog event.
   bumpRevision()
   return true
