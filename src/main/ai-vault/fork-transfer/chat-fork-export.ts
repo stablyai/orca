@@ -12,6 +12,8 @@ import { materializeClaudeConversationTranscript } from '../../claude/transcript
 import { admitStructuredAgentSessionFork } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-source'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { findClaudeTerminalTranscript } from '../terminal-chat-fork-cut'
+import { findResumeOwnership } from '../structured-sessions/structured-session-ownership'
+import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import type { ChatForkTransferStore } from './chat-fork-transfer-store'
 import { ChatForkTransferError } from './chat-fork-transfer-ownership'
 
@@ -35,7 +37,7 @@ export async function exportChatFork(input: {
 }): Promise<AiVaultExportChatForkResult> {
   const source =
     'terminal' in input.request
-      ? await terminalSource(input.request.terminal)
+      ? await terminalSource(input.request.terminal, input.ensureStructuredHost)
       : await structuredSource(input.request.structured, input.ensureStructuredHost)
   let sourceSessionId = ''
   const staged = await input.store.createExport(input.owner, async (directory) => {
@@ -63,13 +65,20 @@ export async function exportChatFork(input: {
   }
 }
 
-async function terminalSource(request: {
-  sessionId: string
-  throughEntryId: string
-}): Promise<ExportSource> {
+async function terminalSource(
+  request: { sessionId: string; throughEntryId: string },
+  ensureStructuredHost: () => Promise<unknown>
+): Promise<ExportSource> {
   // Looked up by id among this host's own Claude homes; a caller never names a file.
   const sourcePath = await findClaudeTerminalTranscript(request.sessionId)
   if (!sourcePath) {
+    throw new ChatForkTransferError('chat_fork_source_unavailable')
+  }
+  // The host decides the kind: a chat's transcript goes only through the chat's own admission.
+  await ensurePersistedStructuredAgentSessionHostUnlessRefused(ensureStructuredHost)
+  if (
+    findResumeOwnership({ agent: 'claude', sessionId: request.sessionId, filePath: sourcePath })
+  ) {
     throw new ChatForkTransferError('chat_fork_source_unavailable')
   }
   return {
