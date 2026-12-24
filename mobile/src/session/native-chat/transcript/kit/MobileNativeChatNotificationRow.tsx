@@ -22,11 +22,11 @@ export type MobileNativeChatNotificationRowProps = {
   title: string
   preview?: string | null
   /** What went wrong in it, after the preview: the only colour a line has besides its glyph. */
-  warning?: string | null
+  warning?: ReactNode
   /** A time, or a state where the time goes ("Not taken yet"). */
   trailing?: string | null
   /** The line's one fix, where the time goes. */
-  action?: { label: string; onPress: () => void } | null
+  action?: { label: string; onPress: () => void; disabled?: boolean } | null
   /** Not taken yet, or waiting: the row is quieter. */
   dimmed?: boolean
   /** A whole sentence that wraps, rather than a line cut to fit. */
@@ -63,9 +63,12 @@ export function MobileNativeChatNotificationRow({
         accessibilityRole={onPress ? 'button' : undefined}
         accessibilityLabel={
           accessibilityLabel ??
-          [title, count > 1 ? String(count) : null, preview, warning, trailing]
-            .filter(Boolean)
-            .join(', ')
+          // A warning drawn by a component is read out as drawn.
+          (warning && typeof warning !== 'string'
+            ? undefined
+            : [title, count > 1 ? String(count) : null, preview, warning, trailing]
+                .filter(Boolean)
+                .join(', '))
         }
         disabled={!onPress}
         onPress={onPress}
@@ -118,8 +121,14 @@ export function MobileNativeChatNotificationRow({
           accessibilityRole="button"
           accessibilityLabel={action.label}
           hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+          disabled={action.disabled}
+          accessibilityState={{ disabled: action.disabled === true }}
           onPress={action.onPress}
-          style={({ pressed }) => [wraps && styles.actionWrapped, pressed && pressedStyle]}
+          style={({ pressed }) => [
+            wraps && styles.actionWrapped,
+            action.disabled && styles.dimmed,
+            pressed && !action.disabled && pressedStyle
+          ]}
         >
           <Text style={[styles.action, wraps && styles.actionTextWrapped, chatMetaType(fontScale)]}>
             {action.label}
