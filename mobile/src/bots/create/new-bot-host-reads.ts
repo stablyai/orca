@@ -95,13 +95,19 @@ export async function readNewBotAgentChoices(client: RpcClient): Promise<NewBotA
 
 const offerChoiceReads = new WeakMap<RpcClient, BotOfferReadEntry<NewBotAgentChoices>>()
 
-/** The computer's New bot agent choices for offer cards, read once for all of them. */
-export function readOfferAgentChoices(client: RpcClient): Promise<NewBotAgentChoices> {
+/** The computer's New bot agent choices for offer cards, read once for all of them; a card already
+ *  `ready` shares a failed read too. */
+export function readOfferAgentChoices(
+  client: RpcClient,
+  ready = false
+): Promise<NewBotAgentChoices> {
   return sharedBotOfferRead(
     offerChoiceReads,
     client,
     () => readNewBotAgentChoices(client),
-    (choices) => !choices.failed
+    (choices) => !choices.failed,
+    Date.now,
+    ready
   )
 }
 
