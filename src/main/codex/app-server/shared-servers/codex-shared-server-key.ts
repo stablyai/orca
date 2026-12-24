@@ -13,6 +13,9 @@ import {
 import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import { readCodexAuthIdentity } from '../../../codex-accounts/credentials/codex-auth-identity'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { readCodexHomeFile } from '../../structured/launch/codex-configured-launch-defaults'
 import type { CodexSharedServerPool } from './codex-shared-server-pool'
 import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
@@ -145,14 +148,29 @@ async function launchGeneration(
   return codexVersion === null ? [randomUUID()] : [codexVersion, ...mtimes]
 }
 
-/** Chats share a server only when the binary, flags, account home, base env and skill roots match. */
+/** Codex keeps its login in memory, so a home signed in to another account needs a new server.
+ *  Only ids that survive a token refresh or plan change; no readable login adds nothing. */
+async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
+  const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
+  const contents = await readCodexHomeFile(home || getSystemCodexHomePath(), 'auth.json').catch(
+    () => ''
+  )
+  const login = readCodexAuthIdentity(contents)
+  return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
+}
+
+/** Chats share a server only when the binary, flags, account home and login, base env and skill
+ *  roots match. */
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
   codexVersion: string | null = null,
   launchAccount?: CodexLaunchAccountBinding
 ): Promise<CodexSharedServerSpec> {
-  const generation = await launchGeneration(launch, codexVersion)
+  const [generation, login] = await Promise.all([
+    launchGeneration(launch, codexVersion),
+    launchLogin(launch)
+  ])
   const configs = configValues(launch.args)
   const version = parseCodexCliVersion(codexVersion)
   // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
@@ -182,6 +200,7 @@ export async function codexSharedServerSpec(
       JSON.stringify({
         command: launch.command,
         generation,
+        login,
         args,
         env: Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         envToDelete,

@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { codexSharedServerSpec } from './codex-shared-server-key'
 
@@ -52,6 +55,31 @@ describe('shared Codex server key', () => {
     const a = await codexSharedServerSpec(launch('/repo/wt-a', []), [], null)
     const b = await codexSharedServerSpec(launch('/repo/wt-a', []), [], null)
     expect(a.key).not.toBe(b.key)
+  })
+
+  it('starts a new server for another login in the same home, not for its refreshed tokens', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'codex-shared-login-'))
+    const keyFor = async (accountId: string, email: string, plan: string, accessToken: string) => {
+      const claims = { email, 'https://api.openai.com/auth': { chatgpt_plan_type: plan } }
+      const idToken = `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.${accessToken}`
+      await writeFile(
+        join(home, 'auth.json'),
+        JSON.stringify({
+          tokens: { id_token: idToken, access_token: accessToken, account_id: accountId }
+        })
+      )
+      const env = { CODEX_HOME: home }
+      return (await codexSharedServerSpec({ ...launch('/repo', []), env }, [], VERSION)).key
+    }
+    try {
+      const first = await keyFor('acct-a', 'a@example.com', 'plus', 'token-1')
+      expect(await keyFor('acct-a', 'a@example.com', 'pro', 'token-2')).toBe(first)
+      expect(await keyFor('acct-b', 'a@example.com', 'plus', 'token-3')).not.toBe(first)
+      // Members of one team workspace share its account id.
+      expect(await keyFor('acct-a', 'b@example.com', 'plus', 'token-4')).not.toBe(first)
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
   })
 
   it('requests immediate unload when supported and keys explicit delays separately', async () => {
