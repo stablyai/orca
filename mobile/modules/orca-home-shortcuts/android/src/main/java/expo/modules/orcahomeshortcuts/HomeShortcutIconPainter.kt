@@ -17,6 +17,7 @@ private const val ICON_DP = 108
 private const val VISIBLE_DP = 72
 // MobileBotAvatar's letter size.
 private const val TEXT_SCALE = 0.6f
+private const val METRO_TIMEOUT_MS = 10_000
 
 internal class HomeShortcutIconPainter(private val context: Context) {
   fun paint(icon: HomeShortcutIconRecord): Bitmap {
@@ -71,7 +72,11 @@ internal class HomeShortcutIconPainter(private val context: Context) {
       return Base64.decode(uri.substringAfter(','), Base64.DEFAULT)
     }
     if (uri.startsWith("http://") || uri.startsWith("https://")) {
-      return URL(uri).openStream().use { it.readBytes() }
+      val connection = URL(uri).openConnection().apply {
+        connectTimeout = METRO_TIMEOUT_MS
+        readTimeout = METRO_TIMEOUT_MS
+      }
+      return connection.getInputStream().use { it.readBytes() }
     }
     val resources = context.resources
     val id = resources.getIdentifier(uri, "drawable", context.packageName)

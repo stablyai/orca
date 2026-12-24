@@ -38,8 +38,9 @@ import {
 
 const WHOLE_FACE = { left: 0, top: 0, width: 1, height: 1 }
 
-// A refresh that read its bot before the latest pin must not redraw over it.
-let pinRequests = 0
+// Refreshes and pins overlap: per bot, one that read it earlier must not draw over a later one.
+let reads = 0
+const latestRead = new Map<string, number>()
 
 function lookOf(bot: PhoneBot): string {
   // A picture this app can't draw counts as none, so an app update that can draw it redraws the icon.
@@ -154,7 +155,7 @@ export async function pinBotShortcut(
     throw new Error('the computer does not list this bot')
   }
   const shortcut = await shortcutOf(read.client, host, bot)
-  pinRequests++
+  latestRead.set(bot.id, ++reads)
   return OrcaHomeShortcuts.requestPin(shortcut)
 }
 
@@ -164,33 +165,40 @@ const warnNotUpdated = (error: unknown) =>
 /** Redraws the bots pinned from this paired computer, or a server it relays, whose name or picture
  *  changed. Reads nothing without one, and leaves a deleted bot's icon: its link says it is gone. */
 export async function refreshBotShortcuts(client: RpcClient, pairedHostId: string): Promise<void> {
-  const allPinned = (await OrcaHomeShortcuts?.pinned()) ?? []
-  if (!OrcaHomeShortcuts || allPinned.length === 0) {
+  const shortcuts = OrcaHomeShortcuts
+  if (!shortcuts || (await shortcuts.pinned()).length === 0) {
     return
   }
   // A computer removed and paired again has a new id, so a removed one's icons go to whichever lists the bot.
   const paired = new Set((await loadHostCatalog()).map(({ id }) => id))
-  const pinned = allPinned.filter(
-    (shortcut) => shortcut.pairedHostId === pairedHostId || !paired.has(shortcut.pairedHostId)
-  )
-  const pinsBefore = pinRequests
-  for (const executionHost of new Set(pinned.map((shortcut) => shortcut.executionHost))) {
+  const readPinned = async () =>
+    (await shortcuts.pinned()).filter(
+      (shortcut) => shortcut.pairedHostId === pairedHostId || !paired.has(shortcut.pairedHostId)
+    )
+  for (const executionHost of new Set((await readPinned()).map((pin) => pin.executionHost))) {
     const host = { pairedHostId, executionHost }
+    const order = ++reads
+    const isOutdated = (botId: string) => (latestRead.get(botId) ?? 0) > order
     const read = await readBots(client, host).catch(warnNotUpdated)
+    if (!read) {
+      continue
+    }
+    // Read again: another refresh or pin may have redrawn them while the bots loaded.
+    const pinned = (await readPinned()).filter(
+      (shortcut) => shortcut.executionHost === executionHost && !isOutdated(shortcut.id)
+    )
+    pinned.forEach(({ id }) => latestRead.set(id, order))
     for (const shortcut of pinned) {
-      const bot = read?.bots.find(({ id }) => id === shortcut.id)
+      const bot = read.bots.find(({ id }) => id === shortcut.id)
       const isCurrent = (look: string) =>
         look === shortcut.look && shortcut.pairedHostId === pairedHostId
-      if (!read || !bot || shortcut.executionHost !== executionHost || isCurrent(lookOf(bot))) {
+      if (!bot || isCurrent(lookOf(bot))) {
         continue
       }
       try {
         const next = await shortcutOf(read.client, host, bot)
-        if (pinsBefore !== pinRequests) {
-          return
-        }
-        if (!isCurrent(next.look)) {
-          await OrcaHomeShortcuts.update(next)
+        if (!isOutdated(bot.id) && !isCurrent(next.look)) {
+          await shortcuts.update(next)
         }
       } catch (error) {
         warnNotUpdated(error)
