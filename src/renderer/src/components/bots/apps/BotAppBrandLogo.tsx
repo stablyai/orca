@@ -31,6 +31,7 @@ import todoistLogo from '@/assets/connector-brands/todoist.svg'
 import vercelLogo from '@/assets/connector-brands/vercel.svg'
 import zapierLogo from '@/assets/connector-brands/zapier.svg'
 import { DiscordIcon } from '../../icons/DiscordIcon'
+import { DingTalkIcon } from '../../icons/DingTalkIcon'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { GoogleIcon } from '../../icons/GoogleIcon'
 import { IMessageIcon } from '../../icons/IMessageIcon'
@@ -60,6 +61,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   telegram: { logo: telegramLogo, Icon: TelegramIcon },
   imessage: { logo: imessageLogo, Icon: IMessageIcon },
   lark: { logo: larkLogo, Icon: LarkIcon },
+  dingtalk: { Icon: DingTalkIcon },
   google: { logo: googleLogo, Icon: GoogleIcon },
   linear: { Icon: LinearIcon },
   github: { Icon: GitHubIcon },

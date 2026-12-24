@@ -4,7 +4,8 @@ import {
   DINGTALK_CONNECTOR_OFF,
   DINGTALK_SETUP_FAILED,
   DingTalkBotParam,
-  DingTalkConnectParam
+  DingTalkConnectParam,
+  DingTalkRegistrationParam
 } from '../../../../shared/connector-bot-dingtalk-contract'
 import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
 import type { DingTalkApp } from '../../../dingtalk/dingtalk-credential-store'
@@ -43,6 +44,42 @@ function withSetup<T>(
 }
 
 export const BOT_DINGTALK_METHODS = [
+  defineMethod({
+    ...admin,
+    name: 'bots.dingtalk.startQr',
+    params: DingTalkBotParam,
+    handler: ({ botId }, ctx) =>
+      withSetup(ctx, async (setup) => {
+        const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
+        if (!bot || bot.dingtalkApp) {
+          throw new Error(DINGTALK_APP_IN_USE)
+        }
+        return setup.registration.start(botId, ctx.signal)
+      })
+  }),
+  defineMethod({
+    ...admin,
+    name: 'bots.dingtalk.pollQr',
+    params: DingTalkRegistrationParam,
+    handler: ({ id }, ctx) => withSetup(ctx, (setup) => setup.registration.poll(id))
+  }),
+  defineMethod({
+    ...admin,
+    name: 'bots.dingtalk.cancelQr',
+    params: DingTalkRegistrationParam,
+    handler: ({ id }, ctx) => withSetup(ctx, async (setup) => setup.registration.cancel(id))
+  }),
+  defineMethod({
+    ...admin,
+    name: 'bots.dingtalk.finishQr',
+    params: DingTalkRegistrationParam,
+    handler: ({ id }, ctx) =>
+      withSetup(ctx, (setup, host) =>
+        setup.registration.finish(id, (botId, credentials, owner, robotName) =>
+          setup.connect(host, botId, credentials, owner, robotName)
+        )
+      )
+  }),
   defineMethod({
     ...admin,
     name: 'bots.dingtalk.state',

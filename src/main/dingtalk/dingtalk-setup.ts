@@ -8,6 +8,7 @@ import type { LocalConnectorConnectHost } from '../connector-cloud/local-connect
 import type { DingTalkApp } from './dingtalk-credential-store'
 import type { DingTalkHostDeps, DingTalkHostService } from './dingtalk-host-service'
 import { DingTalkHttp } from './dingtalk-http'
+import { DingTalkRegistrationService } from './dingtalk-registration'
 import { verifyDingTalkCredentials } from './dingtalk-stream'
 
 type SetupDeps = Omit<DingTalkHostDeps, 'credentialPath'>
@@ -41,7 +42,14 @@ export async function unlinkDingTalkBot(deps: SetupDeps, botId: string) {
 export class DingTalkSetup {
   private readonly lifetime = new AbortController()
 
-  constructor(private readonly deps: SetupDeps) {}
+  readonly registration: DingTalkRegistrationService
+
+  constructor(private readonly deps: SetupDeps) {
+    this.registration = new DingTalkRegistrationService(
+      this.lifetime.signal,
+      deps.http?.baseUrl ? new DingTalkHttp(deps.http) : undefined
+    )
+  }
 
   stop() {
     this.lifetime.abort()

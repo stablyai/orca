@@ -272,11 +272,12 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
         )
         break
       case 'imessage':
-        // Only the owner can ask there, so it has no people to open.
+      case 'dingtalk':
+        // Only the owner can ask on iMessage, and DingTalk's people are picked on the desktop for now.
         rows.push(
           <ListRow
             key={entry.key}
-            leading={<MobileConnectorLogo source="imessage" size={ICON} />}
+            leading={<MobileConnectorLogo source={entry.kind} size={ICON} />}
             title={title}
             subtitle={manageOn}
             subtitleLines={1}
