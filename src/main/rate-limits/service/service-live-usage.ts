@@ -255,6 +255,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     includeLegacyStream = false
   ): void {
     let isFetching = false
+    let historyChanged = false
     if (accountId !== null) {
       const cache = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
       const fetching =
@@ -264,8 +265,12 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     } else {
       this.activeFailureStreakByProvider[provider] = 0
       this.state = { ...this.state, [provider]: rateLimits }
+      historyChanged = this.recordLiveUsagePersistence(this.state, provider)
     }
     this.recordUsageReading(rateLimits, accountId)
     this.publishAccountUsage({ provider, accountId, rateLimits, isFetching }, includeLegacyStream)
+    if (historyChanged) {
+      this.pushToRenderer()
+    }
   }
 }

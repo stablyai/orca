@@ -1,4 +1,8 @@
 import type { BrowserWindow } from 'electron'
+import {
+  USAGE_PROVIDER_KEYS,
+  type UsageLastGoodStore
+} from '../usage-last-good/usage-last-good-store'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   bindRateLimitWindowListeners,
@@ -8,20 +12,17 @@ import {
   type CodexAccountSelectionTarget,
   normalizeCodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  MIN_REFETCH_MS,
-  type CodexHomePathResolver,
-  type KimiHomeResolver,
-  type ClaudeAuthPreparationResolver,
-  type OpenCodeGoRateLimitConfig,
-  type MiniMaxRateLimitConfig,
-  type ClaudeOAuthUsageEnabledResolver,
-  type MuseUsageEnabledResolver,
-  type ProviderUsagePolicyResolver,
-  type ZcodePlanRateLimitConfig,
-  type DeepSeekRateLimitConfig,
-  type GeminiCliOAuthEnabledResolver,
-  type InactiveCodexAccountInfo
+import type {
+  CodexHomePathResolver,
+  KimiHomeResolver,
+  ClaudeAuthPreparationResolver,
+  OpenCodeGoRateLimitConfig,
+  ClaudeOAuthUsageEnabledResolver,
+  MuseUsageEnabledResolver,
+  ProviderUsagePolicyResolver,
+  GeminiCliOAuthEnabledResolver,
+  InactiveCodexAccountInfo,
+  InternalRateLimitState
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
@@ -43,17 +44,36 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
     withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
 
-  private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
+  private usageLastGood: UsageLastGoodStore | null = null
+  private readonly touchedBeforeRestore = new Set<(typeof USAGE_PROVIDER_KEYS)[number]>()
 
-  refreshOnOwnerReturn(): Promise<void> {
-    const now = Date.now()
-    const elapsed = now - this.lastOwnerReturnAt
-    // Admit and restamp after a backward clock change.
-    if (elapsed >= 0 && elapsed < MIN_REFETCH_MS) {
-      return Promise.resolve()
+  setUsageLastGoodStore(store: UsageLastGoodStore): Promise<void> {
+    this.usageLastGood = store
+    return store.loaded.then((restored) => {
+      const seeded = { ...this.state }
+      for (const k of USAGE_PROVIDER_KEYS) {
+        if (!this.touchedBeforeRestore.has(k)) {
+          seeded[k] ??= restored[k] ?? null
+        }
+      }
+      this.updateState(seeded)
+    })
+  }
+
+  protected override updateState(next: InternalRateLimitState): void {
+    for (const k of USAGE_PROVIDER_KEYS.filter((key) => next[key] !== this.state[key])) {
+      this.touchedBeforeRestore.add(k)
     }
-    this.lastOwnerReturnAt = now
-    return this.refreshIfWatched()
+    super.updateState(next)
+    this.usageLastGood?.record(next)
+  }
+  protected override recordLiveUsagePersistence(
+    next: InternalRateLimitState,
+    provider: 'claude' | 'codex'
+  ): boolean {
+    this.touchedBeforeRestore.add(provider)
+    this.usageLastGood?.record(next)
+    return super.recordLiveUsagePersistence(next, provider)
   }
 
   setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
@@ -92,28 +112,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.openCodeGoConfigResolver = resolver
     this.openCodeGoApiKeyResolver = apiKeyResolver ?? null
   }
-  setMiniMaxConfigResolver(
-    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
-  ): void {
-    this.miniMaxConfigResolver = resolver
-  }
-  setZcodePlanConfigResolver(
-    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
-  ): void {
-    this.zcodePlanConfigResolver = resolver
-  }
+
   setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
     this.geminiCliOAuthEnabledResolver = resolver
-  }
-  setDeepSeekConfigResolver(
-    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
-  ): void {
-    this.deepSeekConfigResolver = resolver
-  }
-
-  async refreshDeepSeek(): Promise<RateLimitState> {
-    await this.fetchDeepSeekOnly({ force: true })
-    return this.getState()
   }
 
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
@@ -219,9 +220,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
   addUsageViewer(): () => void {
-    const hadViewer = this.usageViewers > 0
-    this.usageViewers += 1
-    if (!hadViewer) {
+    if (++this.usageViewers === 1) {
       // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
       const { sharedReEnabled } = this.reconcileProviderUsageInternal({ triggerRefresh: false })
       const now = Date.now()
@@ -269,21 +268,20 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.syncPollTimer()
   }
 
-  stop(): void {
-    this.publicationStopped = true
-    this.cursorRefresh = undefined
-    this.usagePublication.clear()
+  stop(): Promise<void> {
+    // prettier-ignore
+    void ((this.publicationStopped = true), (this.cursorRefresh = undefined), this.usagePublication.clear())
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
-    this.inactiveClaudeFetching.clear()
-    this.inactiveCodexFetching.clear()
-    this.resolveAndClearFetchIdleWaiters()
-    this.stopTimer()
+    // prettier-ignore
+    void (this.inactiveClaudeFetching.clear(), this.inactiveCodexFetching.clear(), this.resolveAndClearFetchIdleWaiters(), this.stopTimer())
     this.clearDeferredStartupRefresh()
     this.detachWindowListeners?.()
-    this.detachWindowListeners = null
-    this.mainWindow = null
+    this.detachWindowListeners = this.mainWindow = null
     this.readingsStore?.stop()
+    return Promise.all([this.usageHistory?.flush(), this.usageLastGood?.whenSaved()]).then(
+      () => undefined
+    )
   }
 
   async getState(): Promise<RateLimitState> {
@@ -316,6 +314,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.inactiveCodexFetching
         ),
         antigravityAccounts: this.antigravityAccounts,
+        usageHistory: this.usageHistory?.snapshot(),
         inactiveAntigravityReads: this.publishedInactiveAntigravityReads()
       }
     }

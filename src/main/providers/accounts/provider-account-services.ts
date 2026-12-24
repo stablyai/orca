@@ -1,4 +1,9 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import {
+  attachDeepSeekUsage,
+  createRateLimitService,
+  restoreLastGoodUsage
+} from './provider-usage-persistence'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
@@ -7,8 +12,7 @@ import {
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
-import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { CodexAccountService } from '../../codex-accounts/service'
 import { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
@@ -56,10 +60,7 @@ export function createProviderAccountServices(
   const agentView = getClaudeAgentViewService()
   const reconcileAgentView = createAgentViewReconciler(store, agentView)
   reconcileAgentView(ensureAgentHookBirthProof(store))
-  const rateLimits = new RateLimitService()
-  if (options.readingsFilePath) {
-    rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
-  }
+  const rateLimits = createRateLimitService(options.readingsFilePath)
   const accountSwitchingEnabled = () => true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
@@ -156,6 +157,7 @@ export function createProviderAccountServices(
   rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
   rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
+  restoreLastGoodUsage(rateLimits)
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
     store.getSettings()
@@ -282,11 +284,7 @@ export function createProviderAccountServices(
       apiKey: (await readZcodePlanApiKey()) ?? ''
     }
   })
-  rateLimits.setDeepSeekConfigResolver(async () => {
-    const { readDeepSeekApiKey } = await import('../../deepseek/deepseek-api-key-store')
-    const resolved = await readDeepSeekApiKey()
-    return { apiKey: resolved.apiKey ?? '', source: resolved.source }
-  })
+  attachDeepSeekUsage(rateLimits)
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
