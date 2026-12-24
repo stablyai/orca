@@ -6,12 +6,13 @@ import {
   type DesktopSessionEnv
 } from './linux-desktop-session-env'
 
-// The profile pin and AppImage identity; the user manager would not pass them on otherwise.
+// Profile pin, AppImage identity and dev renderer; the user manager would not pass them on otherwise.
 const FORWARDED_LAUNCH_ENV_KEYS = [
   'ORCA_USER_DATA_PATH',
   'ORCA_DEV_USER_DATA_PATH',
   'APPIMAGE',
-  'APPDIR'
+  'APPDIR',
+  'ELECTRON_RENDERER_URL'
 ] as const
 
 export type DesktopSessionLaunch =
@@ -67,7 +68,15 @@ function startWithSystemdRun(args: string[], session: DesktopSessionEnv): boolea
       runProcessSync({
         program: 'systemd-run',
         // exec: report a command that fails to start, so the caller falls back to spawning it.
-        args: ['--user', '--collect', '--quiet', '--service-type=exec', ...args],
+        // KillMode: the relaunch helper and the terminal daemon must outlive the app's main process.
+        args: [
+          '--user',
+          '--collect',
+          '--quiet',
+          '--service-type=exec',
+          '--property=KillMode=process',
+          ...args
+        ],
         // systemd-run reaches the user manager through these, which an SSH shell may lack.
         env: {
           ...process.env,
