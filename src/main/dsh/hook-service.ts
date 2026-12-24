@@ -27,6 +27,7 @@ import {
   buildPosixScrubSafeEnvRestoreLines,
   buildWindowsScrubSafeEnvRestoreLines
 } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   applyManagedDshPatch,
   isDshPatchFileUnappendable,
@@ -246,7 +247,7 @@ export class DshHookService {
         true
       )
     } catch (err) {
-      return status(remoteConfigPath, 'error', err instanceof Error ? err.message : String(err))
+      return status(remoteConfigPath, 'error', errorMessage(err))
     }
   }
 
