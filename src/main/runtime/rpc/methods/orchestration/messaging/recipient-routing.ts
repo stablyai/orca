@@ -271,9 +271,9 @@ export function resolveBareOrchestrationRecipient(params: {
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
-    chatRecipient: session !== null && party.terminalHandle === null,
-    terminalRecipient:
-      session === null && party.orcaSessionId === null && !isStructuredWorkerHandle(handle),
+    readsOwnMail: session
+      ? party.terminalHandle === null
+      : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)

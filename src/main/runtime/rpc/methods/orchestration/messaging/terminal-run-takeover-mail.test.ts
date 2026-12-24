@@ -9,6 +9,7 @@ const INITIAL_PANES: Record<string, string> = {
   term_a: 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   term_b: 'tab_b:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   term_worker: 'tab_c:cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  term_outsider: 'tab_e:eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
   structworker_a: 'tab_d:dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 }
 
@@ -61,10 +62,15 @@ describe('mail to a live former coordinator terminal after another terminal take
     vi.restoreAllMocks()
   })
 
-  it('reaches the live former coordinator terminal when the current coordinator sends to it', async () => {
+  it.each([
+    ['the current coordinator', 'term_b', false],
+    ['the current coordinator naming the Run', 'term_b', true],
+    ['a terminal outside the Run', 'term_outsider', false]
+  ])('reaches the live former coordinator terminal when %s sends to it', async (_, from, named) => {
     const sent = await call('orchestration.send', {
-      from: 'term_b',
+      from,
       to: 'term_a',
+      ...(named ? { run: runId } : {}),
       type: 'status',
       subject: 'Decision',
       body: 'Proceed'

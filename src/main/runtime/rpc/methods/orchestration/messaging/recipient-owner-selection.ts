@@ -11,10 +11,8 @@ export function selectBareRecipientOwner(params: {
   /** A refusal for a terminal another Orca's Task holds; local owners above still take precedence. */
   legacyAttachment?: () => BareRecipientResolution | undefined
   ownerRunIds: () => string[]
-  /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
-  chatRecipient: boolean
-  /** The handle is a plain terminal: while `fallback` can reach it, a former Run's coordinator does too. */
-  terminalRecipient?: boolean
+  /** A chat or plain terminal: while `fallback` can reach it, its former Runs only get mail sent in them. */
+  readsOwnMail: boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
   fallback: () => BareRecipientResolution
@@ -47,11 +45,7 @@ export function selectBareRecipientOwner(params: {
   }
 
   const owners = params.ownerRunIds()
-  const directReach =
-    owners.length > 0 && (params.chatRecipient || params.terminalRecipient)
-      ? params.fallback()
-      : undefined
-  const chatReach = params.chatRecipient ? directReach : undefined
+  const directReach = owners.length > 0 && params.readsOwnMail ? params.fallback() : undefined
   const senderRunId = params.senderRunId
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =
@@ -61,11 +55,9 @@ export function selectBareRecipientOwner(params: {
     params.senderCoordinates?.(senderRunId)
       ? { ...directReach, runId: undefined }
       : undefined
-  const ownerRunIds = chatReach?.ok
-    ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
-    : handBack && !params.explicitRunId
-      ? []
-      : owners
+  const ownerRunIds = directReach?.ok
+    ? owners.filter((id) => (id === senderRunId ? !handBack : id === params.explicitRunId))
+    : owners
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(
@@ -78,7 +70,7 @@ export function selectBareRecipientOwner(params: {
     return mismatch ?? { ok: true, to: `run:${selectedRunId}`, runId: selectedRunId }
   }
 
-  return handBack ?? chatReach ?? params.fallback()
+  return handBack ?? directReach ?? params.fallback()
 }
 
 function selectDispatch<T extends Pick<DispatchContextRow, 'id' | 'run_id'>>(
