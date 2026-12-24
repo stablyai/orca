@@ -979,6 +979,7 @@ import {
   QuiboRunBrokeredParams,
   QuiboSetAgentSecretSwitchParams,
   QuiboSetAutoStartParams,
+  QuiboSetRunAgentsParams,
   QuiboSetSecretParams,
   QuiboStartEvaluationParams
 } from './quibo/control-room-params'
@@ -2505,7 +2506,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.runBrokered': QuiboRunBrokeredParams,
   'quibo.setAgentSecretSwitch': QuiboSetAgentSecretSwitchParams,
   'quibo.setAutoStart': QuiboSetAutoStartParams,
-  'quibo.setRunAgents': QuiboSetAutoStartParams,
+  'quibo.setRunAgents': QuiboSetRunAgentsParams,
   'quibo.setSecret': QuiboSetSecretParams,
   'quibo.startEvaluation': QuiboStartEvaluationParams,
   'quibo.watchOrg': QuiboGetOrgSnapshotParams,

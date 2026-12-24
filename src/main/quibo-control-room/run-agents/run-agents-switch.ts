@@ -71,21 +71,21 @@ async function readSwitch(orgName: string, problem?: string): Promise<QuiboRunAg
 export const getQuiboRunAgents = (orgName: string): Promise<QuiboRunAgentsSwitch> =>
   readSwitch(orgName)
 
-async function confirm(orgName: string, enabled: boolean): Promise<void> {
-  const answer = await confirmOwner(
-    enabled
-      ? `let agents take tickets of ${orgName} on this computer`
-      : `stop agents from taking tickets of ${orgName} on this computer`
-  )
+async function confirm(password: string): Promise<void> {
+  const answer = await confirmOwner(password)
   if (answer === 'unsupported') {
-    throw new Refusal(`This computer cannot ask its owner to confirm. ${ANOTHER_COMPUTER}`)
+    throw new Refusal(`This computer could not check the password. ${ANOTHER_COMPUTER}`)
   }
   if (answer === 'refused') {
-    throw new Refusal('It was not confirmed, so nothing changed.')
+    throw new Refusal('That is not the password of this computer’s user. Nothing changed.')
+  }
+  if (answer !== 'confirmed') {
+    const seconds = Math.ceil(answer.waitMs / 1000)
+    throw new Refusal(`Too many wrong passwords. Try again in ${seconds} seconds. Nothing changed.`)
   }
 }
 
-async function change(orgName: string, enabled: boolean): Promise<void> {
+async function change(orgName: string, enabled: boolean, password: string): Promise<void> {
   const found = await findEngine(orgName)
   if (typeof found === 'string') {
     throw new Refusal(found)
@@ -98,13 +98,13 @@ async function change(orgName: string, enabled: boolean): Promise<void> {
     if (!canSealSecrets()) {
       throw new CannotSealError()
     }
-    await confirm(orgName, enabled)
+    await confirm(password)
     // Before agents start, because after that only this key can stop them from here.
     await call('machines.setOwnerKey', z.unknown(), [machineId, await createOwnerKey(machineId)])
     await call('machines.setRunAgents', z.unknown(), [machineId, true])
     return
   }
-  await confirm(orgName, enabled)
+  await confirm(password)
   const proof = person ? null : await proveOwner(machineId)
   if (!person && !proof) {
     throw new Refusal(`Agents were not turned on from this app. ${ANOTHER_COMPUTER}`)
@@ -114,17 +114,21 @@ async function change(orgName: string, enabled: boolean): Promise<void> {
 
 let changing = false
 
-/** Changes it after the system confirmed the owner. One prompt at a time. */
+/** Changes it once the system accepts the password of this computer's user. One at a time. */
 export async function setQuiboRunAgents(
   orgName: string,
-  enabled: boolean
+  enabled: boolean,
+  password: string
 ): Promise<QuiboRunAgentsSwitch> {
   if (changing) {
-    return readSwitch(orgName, 'This computer is already asking its owner to confirm a change.')
+    return readSwitch(
+      orgName,
+      'This computer is still making another change. Try again in a moment.'
+    )
   }
   changing = true
   try {
-    await change(orgName, enabled)
+    await change(orgName, enabled, password)
   } catch (error) {
     if (error instanceof EngineClientError && error.code === 'not-found') {
       return { status: 'needs-update', part: 'engine' }

@@ -9,7 +9,7 @@ import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 async function runAgentsRpc(
   target: RuntimeClientTarget,
   method: 'quibo.getRunAgents' | 'quibo.setRunAgents',
-  args: { orgName: string; enabled?: boolean },
+  args: { orgName: string; enabled?: boolean; password?: string },
   timeoutMs: number
 ): Promise<QuiboRunAgentsSwitch> {
   try {
@@ -28,9 +28,10 @@ export const getQuiboRunAgentsRpc = (
   orgName: string
 ): Promise<QuiboRunAgentsSwitch> => runAgentsRpc(target, 'quibo.getRunAgents', { orgName }, 15_000)
 
-/** Waits for the system's prompt, which stays open for a minute. Only this computer's window may ask. */
+/** Only this computer's own window may ask, with the password of its user. */
 export const setQuiboRunAgentsRpc = (
   orgName: string,
-  enabled: boolean
+  enabled: boolean,
+  password: string
 ): Promise<QuiboRunAgentsSwitch> =>
-  runAgentsRpc({ kind: 'local' }, 'quibo.setRunAgents', { orgName, enabled }, 100_000)
+  runAgentsRpc({ kind: 'local' }, 'quibo.setRunAgents', { orgName, enabled, password }, 60_000)

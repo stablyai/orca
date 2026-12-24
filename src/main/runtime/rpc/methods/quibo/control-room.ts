@@ -143,12 +143,12 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: QuiboSetRunAgentsParams,
-    handler: async ({ orgName, enabled }, { caller, plugin }) => {
-      // The prompt opens on this computer, so only its own window may ask for it.
+    handler: async ({ orgName, enabled, password }, { caller, plugin }) => {
+      // It is this computer's password, so only its own window may ask for it.
       if (caller?.kind !== 'desktop' || plugin) {
         throw new InvalidArgumentError('Change this in Quibo on the computer itself.')
       }
-      return setQuiboRunAgents(orgName, enabled)
+      return setQuiboRunAgents(orgName, enabled, password)
     }
   }),
   defineMethod({

@@ -12,9 +12,10 @@ import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-type
 import type { QuiboRunAgentsSwitch } from '../../../../shared/quibo/run-agents-switch'
 import { getQuiboRunAgentsRpc, setQuiboRunAgentsRpc } from './quibo-run-agents-client'
 import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
+import { QuiboRunAgentsPasswordDialog } from './QuiboRunAgentsPasswordDialog'
 import { formatComputerName } from './QuiboTopBar'
 
-/** Pauses and resumes agents on the computer whose engine this is. The system confirms the owner. */
+/** Pauses and resumes agents on the computer whose engine this is. Its user confirms with their password. */
 export function QuiboOrgRunAgents({
   org,
   entry
@@ -28,9 +29,8 @@ export function QuiboOrgRunAgents({
   const online = entry.state === 'ready'
   /** Null while it is read. */
   const [saved, setSaved] = useState<QuiboRunAgentsSwitch | null>(null)
-  const [confirming, setConfirming] = useState(false)
-  /** Why the last change was not made. */
-  const [problem, setProblem] = useState<string | null>(null)
+  /** The change that waits for the password. */
+  const [asked, setAsked] = useState<boolean | null>(null)
   const [reads, setReads] = useState(0)
   const finishing = saved?.status === 'ready' && saved.finishing > 0
 
@@ -51,13 +51,11 @@ export function QuiboOrgRunAgents({
     }
   }, [environmentId, org.name, online, reads, syncedAt])
 
-  const change = async (enabled: boolean): Promise<void> => {
-    setConfirming(true)
-    setProblem(null)
-    const answer = await setQuiboRunAgentsRpc(org.name, enabled)
+  /** Answers why nothing changed; null when it did, or when the row says why it cannot. */
+  const change = async (enabled: boolean, password: string): Promise<string | null> => {
+    const answer = await setQuiboRunAgentsRpc(org.name, enabled, password)
     setSaved(answer)
-    setProblem((answer.status === 'ready' && answer.problem) || null)
-    setConfirming(false)
+    return (answer.status === 'ready' && answer.problem) || null
   }
 
   // The rest of the page already says that the engine does not answer.
@@ -123,18 +121,16 @@ export function QuiboOrgRunAgents({
         />
       )
     }
-    const note = confirming
-      ? t('quibo.shell.runAgents.confirming', 'Confirm it in the system window…')
-      : environmentId
-        ? t('quibo.shell.runAgents.remote', 'Only Quibo on {{computer}} itself can change it.', {
-            computer
-          })
-        : finishing
-          ? t(
-              'quibo.shell.runAgents.finishing',
-              'Agents are still finishing their step. You can approve and turn this on again when they are done.'
-            )
-          : null
+    const note = environmentId
+      ? t('quibo.shell.runAgents.remote', 'Only Quibo on {{computer}} itself can change it.', {
+          computer
+        })
+      : finishing
+        ? t(
+            'quibo.shell.runAgents.finishing',
+            'Agents are still finishing their step. You can approve and turn this on again when they are done.'
+          )
+        : null
     return (
       <SettingsSwitchRow
         label={label}
@@ -147,13 +143,13 @@ export function QuiboOrgRunAgents({
               )
             : t(
                 'quibo.shell.runAgents.off',
-                'Off: no agent takes a ticket on {{computer}}. The system asks you to confirm each change.',
+                'Off: no agent takes a ticket on {{computer}}. Each change asks for the password of its user.',
                 { computer }
               )
         }
         checked={saved.enabled}
-        disabled={confirming || finishing || environmentId !== null}
-        onChange={(next) => void change(next)}
+        disabled={asked !== null || finishing || environmentId !== null}
+        onChange={setAsked}
         note={
           note ? (
             <p role="status" className="text-xs text-muted-foreground">
@@ -166,13 +162,16 @@ export function QuiboOrgRunAgents({
   }
 
   return (
-    <div className="space-y-2" data-testid="quibo-run-agents" aria-busy={confirming || undefined}>
+    <div className="space-y-2" data-testid="quibo-run-agents">
       <SettingsGroup title={t('quibo.shell.runAgents.group', 'Agents')}>{row()}</SettingsGroup>
-      {problem ? (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      ) : null}
+      {asked === null ? null : (
+        <QuiboRunAgentsPasswordDialog
+          orgName={org.name}
+          enable={asked}
+          onConfirm={(password) => change(asked, password)}
+          onClose={() => setAsked(null)}
+        />
+      )}
     </div>
   )
 }

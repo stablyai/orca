@@ -1,41 +1,60 @@
+import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
 
-const PROMPT_MS = 60_000
+const CHECK_MS = 15_000
+const FREE_TRIES = 3
+const FIRST_WAIT_MS = 30_000
+const LONGEST_WAIT_MS = 15 * 60_000
 
-// 2 is LAPolicyDeviceOwnerAuthentication: Touch ID or Apple Watch, else the account's password.
-// Electron's own prompt needs Touch ID, which a Mac mini may not have.
-const ASK = `
-ObjC.import('LocalAuthentication')
-function run([reason, waitMs]) {
-  const context = $.LAContext.alloc.init
-  if (!context.canEvaluatePolicyError(2, Ref())) return 'unsupported'
-  let answer = null
-  context.evaluatePolicyLocalizedReasonReply(2, reason, (ok) => {
-    answer = ok ? 'confirmed' : 'refused'
-  })
-  const end = Date.now() + Number(waitMs)
-  while (answer === null && Date.now() < end) {
-    $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1))
-  }
-  context.invalidate
-  return answer || 'refused'
+// Asks the local user directory, so it opens no window and works while the screen is locked.
+// 0x2201 is kODNodeTypeLocalNodes. The bridge crashes when it is given somewhere to put the error.
+const CHECK = `
+ObjC.import('OpenDirectory')
+function run() {
+  const input = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile
+  const { user, password } = JSON.parse($.NSString.alloc.initWithDataEncoding(input, 4).js)
+  const node = $.ODNode.nodeWithSessionTypeError($.ODSession.defaultSession, 0x2201, $())
+  if (node.isNil()) return 'unsupported'
+  const type = 'dsRecTypeStandard:Users'
+  const record = node.recordWithRecordTypeNameAttributesError(type, user, $(), $())
+  if (record.isNil()) return 'unsupported'
+  return record.verifyPasswordError(password, $()) === true ? 'confirmed' : 'refused'
 }`
 
-export type OwnerAnswer = 'confirmed' | 'refused' | 'unsupported'
+export type OwnerAnswer = 'confirmed' | 'refused' | 'unsupported' | { waitMs: number }
+
+let wrong = 0
+let blockedUntil = 0
 
 /**
- * Asks the system whether the owner is at this computer. Agents run as the same user and could open
- * this prompt, but not answer it.
+ * Whether this is the password of the computer's user. Agents run as the same user and can drive
+ * this app, but do not know it. The password only travels through the check's standard input.
  */
-export async function confirmOwner(reason: string): Promise<OwnerAnswer> {
+export async function confirmOwner(password: string): Promise<OwnerAnswer> {
   if (process.platform !== 'darwin') {
     return 'unsupported'
   }
+  const waitMs = blockedUntil - Date.now()
+  if (waitMs > 0) {
+    return { waitMs }
+  }
   const result = await runProcess({
     program: '/usr/bin/osascript',
-    args: ['-l', 'JavaScript', '-e', ASK, reason, String(PROMPT_MS)],
-    timeoutMs: PROMPT_MS + 5_000
+    args: ['-l', 'JavaScript', '-e', CHECK],
+    input: JSON.stringify({ user: userInfo().username, password }),
+    timeoutMs: CHECK_MS
   }).catch(() => null)
   const answer = result?.code === 0 ? result.stdout.trim() : ''
-  return answer === 'confirmed' || answer === 'unsupported' ? answer : 'refused'
+  if (answer === 'confirmed') {
+    wrong = 0
+    return 'confirmed'
+  }
+  if (answer !== 'refused') {
+    return 'unsupported'
+  }
+  wrong += 1
+  if (wrong >= FREE_TRIES) {
+    blockedUntil = Date.now() + Math.min(FIRST_WAIT_MS * 2 ** (wrong - FREE_TRIES), LONGEST_WAIT_MS)
+  }
+  return 'refused'
 }

@@ -128,6 +128,8 @@ const SECRETS: QuiboSecretsReady = {
   deliveryIncomplete: false
 }
 
+const RUN_AGENTS_OFF = { status: 'ready', enabled: false, finishing: 0 }
+
 const SAVED = [
   { name: ACME.name, engineUrl: ACME.engineUrl, engineTokenFile: '/home/fixture/acme.token' }
 ]
@@ -170,6 +172,11 @@ function settingsWindow(
         {
           'quibo.getOrgDirectory': directory,
           'quibo.getAutoStart': autoStart ?? new Promise(() => {}),
+          'quibo.getRunAgents': RUN_AGENTS_OFF,
+          'quibo.setRunAgents': {
+            ...RUN_AGENTS_OFF,
+            problem: 'That is not the password of this computer’s user. Nothing changed.'
+          },
           'quibo.getUsage': USAGE,
           'quibo.listSecrets': keptSecrets,
           'quibo.getAgentSecretSwitch': agentSecrets,
@@ -318,4 +325,16 @@ export const appSettings = settingsWindow(async () => {
   await settled()
   appStoreActions.openSettingsPage()
   await waitFor('[data-testid="settings-page-general"][aria-current="page"]')
+})
+
+const RUN_AGENTS_SWITCH = '[data-testid="quibo-run-agents"] [role="switch"]'
+export const runAgentsPassword = settingsWindow(async () => {
+  await openPage('overview', RUN_AGENTS_SWITCH)()
+  ;(await waitFor(RUN_AGENTS_SWITCH)).click()
+  const input = await waitFor('[data-testid="quibo-run-agents-password"] input')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'example')
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await settled()
+  ;(await waitFor('[data-testid="quibo-run-agents-password"] [type="submit"]')).click()
+  await waitFor('[data-testid="quibo-run-agents-password"] [role="alert"]')
 })
