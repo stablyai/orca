@@ -21,7 +21,12 @@ import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-c
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-rewrite'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
-import { applyWslMoveHostSessionSeed } from '../desktop-state/wsl-move-main-rewrite-stores'
+import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { rewriteWslMoveUiRouting } from '../desktop-state/wsl-move-ui-routing-rewrite'
+import {
+  applyWslMoveHostSessionSeed,
+  applyWslMoveSessionFocus
+} from '../desktop-state/wsl-move-main-rewrite-stores'
 import { wslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
 import { wslMoveRendererRewriteScope } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-scope'
 import { wslMoveRewriteDrives } from '../../../../shared/wsl-move/wsl-move-cutover'
@@ -83,7 +88,8 @@ const guest = (
 const read = (
   session: Pick<WorkspaceSessionState, 'tabsByWorktree'>,
   answer: WslGuestWorktrees | null,
-  options: Partial<WslMoveDriveWorkspacePorts> = {}
+  options: Partial<WslMoveDriveWorkspacePorts> = {},
+  repo = APP
 ) =>
   readWslMoveDriveWorkspaces(
     {
@@ -92,7 +98,7 @@ const read = (
       windowsFolderExists: async () => true,
       ...options
     },
-    [APP],
+    [repo],
     () => session,
     'Ubuntu',
     []
@@ -142,7 +148,12 @@ describe('a move of a project with a workspace on a Windows drive', () => {
         ],
         [windowsId]: [windowsFile]
       },
-      activeFileIdByWorktree: { [HERE]: file }
+      activeFileIdByWorktree: { [HERE]: file },
+      activeWorktreeId: windowsId,
+      activeWorkspaceKey: `worktree:${windowsId}`,
+      markdownFrontmatterVisible: {
+        [ownedEditorFileId(`${WINDOWS.path}\\b.md`, windowsId, null)]: true
+      }
     }
     const source = {
       ...getDefaultPersistedState('/tmp'),
@@ -240,6 +251,31 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       ]
     })
 
+    const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover))
+    expect(
+      applyWslMoveSessionFocus(
+        { getWorkspaceSession: () => session, patchWorkspaceSession: () => {} },
+        scope
+      )
+    ).toBe(false)
+    const ui = {
+      ...getDefaultPersistedState('/tmp').ui,
+      lastActiveWorktreeId: windowsId,
+      showDotfilesByWorktree: { [windowsId]: true, [HERE]: true },
+      explorerDisplayRootByWorktree: { [windowsId]: `${WINDOWS.path}\\src`, [HERE]: file }
+    }
+    const routed = rewriteWslMoveUiRouting(ui, scope)
+    expect(routed).not.toHaveProperty('lastActiveWorktreeId')
+    expect(routed.showDotfilesByWorktree).toEqual({
+      ...ui.showDotfilesByWorktree,
+      [ON_HOST]: true
+    })
+    expect(routed.explorerDisplayRootByWorktree).toEqual({
+      ...ui.explorerDisplayRootByWorktree,
+      [ON_HOST]: '/mnt/c/trees/App-wt/src/a.ts'
+    })
+    expect(seeded.markdownFrontmatterVisible ?? {}).toEqual({})
+
     // The Windows project is untouched, though its folder is inside the moved one.
     expect(JSON.stringify(manifest)).not.toContain('win::')
     expect(session.openFilesByWorktree?.[windowsId]).toEqual([windowsFile])
@@ -306,6 +342,12 @@ describe('readWslMoveDriveWorkspaces', () => {
       code: 'wsl_move_nothing_new',
       refused: [{ kind: 'repo', id: 'app', reason: 'git-unreadable' }]
     })
+  })
+
+  it('moves a plain-folder project, leaving a workspace nobody can open any more', async () => {
+    const plain: Repo = { ...APP, kind: 'folder' }
+    const project = (await read(tabs(HERE), null, {}, plain)).get('app')
+    expect(project).toMatchObject({ driveFolders: [], unmovedPaths: ['C:\\trees\\App-wt'] })
   })
 
   it('moves the spelling Orca shows of a folder saved twice', async () => {
