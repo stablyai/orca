@@ -39,7 +39,7 @@ export type BotTurnGiven = BotTurnSkills & {
    *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
   /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
-  launchedHomeKeys: { soul: string; memory: string }
+  launchedHomeKeys: { soul: string; memory: string; memoryOnDemand: boolean }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -99,7 +99,8 @@ export function launchedBotTurnGiven(launch: {
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
   const kept = resumed && !rewound ? prior : undefined
   const memoryOnDemand =
-    !delivered && kept !== undefined ? kept.memoryOnDemand : botMemoryOnDemand(files.soul)
+    (!delivered && !rewound ? (kept?.memoryOnDemand ?? lastKeys?.memoryOnDemand) : undefined) ??
+    botMemoryOnDemand(files.soul)
   const resumedKey = <K extends keyof AgentSessionBotContextKeys & keyof BotTurnGiven>(k: K) =>
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
@@ -121,7 +122,7 @@ export function launchedBotTurnGiven(launch: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
-    launchedHomeKeys,
+    launchedHomeKeys: { ...launchedHomeKeys, memoryOnDemand },
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     // A failed receipt write can leave a stale digest on disk. Trust only this host's live copy.

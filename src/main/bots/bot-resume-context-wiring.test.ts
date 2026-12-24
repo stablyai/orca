@@ -326,6 +326,7 @@ async function setupWiredBotChat(options?: {
       )
       rig!.providerEvents().publish()
       await rig!.host.flushStreamedEvents(SESSION)
+      await eventually(expectCompacted)
     }
   }
 }
@@ -339,6 +340,9 @@ const textMsg = (
   blocks: [{ type: 'text', text }],
   ...extra
 })
+
+const expectCompacted = () =>
+  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toEqual({ memoryOnDemand: false })
 
 // Provider dispatch can complete before the host persists its context receipt.
 function waitForContextReceipt() {
@@ -376,7 +380,6 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
 
   // Compaction through the real event sink clears memory + persisted keys -> next turn re-sends.
   await chat.emitCompaction()
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
   const afterCompact = await chat.sendAndComplete(textMsg('Post-compaction check'))
   expect(afterCompact).toContain('Your SOUL.md was updated')
   expect(afterCompact).toContain(SOUL_V2.trim())
@@ -577,12 +580,11 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   const inFlight = chat.sendAndComplete(textMsg('Turn racing compaction'))
   await dispatchEntered.promise
   await chat.emitCompaction()
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
   releaseDispatch.resolve()
   await inFlight
 
   // Pre-compaction keys from the racing turn must not be written back.
-  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined()
+  expectCompacted()
   const next = await chat.sendAndComplete(textMsg('After racing compaction'))
   expect(next).toContain('Your name is Juno.')
   expect(next).toContain(SOUL_V2.trim())
@@ -626,7 +628,6 @@ it('does not let a delayed turn end overwrite a newer SOUL.md key after compacti
 
   // Compaction clears keys; external edit writes SOUL_V3; Turn 3 delivers SOUL_V3 and persists its key.
   await chat.emitCompaction()
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
   await chat.writeSoul(SOUL_V3)
   const turn3 = await chat.sendAndComplete(textMsg('Post-compaction turn'))
   expect(turn3).toContain(SOUL_V3.trim())

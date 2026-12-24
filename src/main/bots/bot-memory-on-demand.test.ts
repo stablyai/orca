@@ -1,3 +1,9 @@
+import { withCompactedAgentSessionContext } from '../runtime/agent-session/records/agent-session-instructions-receipt'
+import { agentSessionRecordFixture } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  encodeAgentSessionRecord,
+  decodePersistedAgentSessionRecord
+} from '../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { expect, it } from 'vitest'
 import { botMemoryGuide } from './bot-memory-on-demand'
 import { buildBotPreamble } from './bot-preamble'
@@ -94,7 +100,7 @@ it('preserves memoryOnDemand on same-chat resume even if SOUL.md cannot be read'
     resumed: false,
     orcaRules
   })
-  const resumed = launchedBotTurnGiven({
+  const resume = {
     botId: 'example',
     folder: '.',
     files: { soul: null, memory },
@@ -104,7 +110,8 @@ it('preserves memoryOnDemand on same-chat resume even if SOUL.md cannot be read'
     prior: initial,
     resumed: true,
     orcaRules: { ...orcaRules, delivered: false }
-  })
+  }
+  const resumed = launchedBotTurnGiven(resume)
   expect(resumed.memoryOnDemand).toBe(true)
   expect(resumed.memoryText).toBeNull()
 
@@ -112,6 +119,19 @@ it('preserves memoryOnDemand on same-chat resume even if SOUL.md cannot be read'
   const notice = botTurnHomeUpdate(resumed, changed, new Map(), 1, true).updates.join('\n')
   expect(notice).toContain('## Trips')
   expect(notice).not.toContain('private hotel')
+
+  const record = { ...agentSessionRecordFixture(), botContextKeys: initial.launchedHomeKeys }
+  for (const saved of [record, withCompactedAgentSessionContext(record)]) {
+    const stored = decodePersistedAgentSessionRecord(encodeAgentSessionRecord(saved)).record
+    const restarted = launchedBotTurnGiven({
+      ...resume,
+      prior: undefined,
+      recordedKeys: stored.botContextKeys
+    })
+    const update = botTurnHomeUpdate(restarted, changed, new Map(), 1, true).updates.join('\n')
+    expect(update).toContain('## Trips')
+    expect(update).not.toContain('private hotel')
+  }
 
   const fresh = launchedBotTurnGiven({
     botId: 'example',
