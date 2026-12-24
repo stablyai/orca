@@ -47,3 +47,83 @@ it('sends reviewer ids as one comma-separated field, empty to clear', async () =
   expect(setArgs?.slice(-2)).toEqual(['-f', 'reviewer_ids=7,42'])
   expect(clearArgs?.slice(-2)).toEqual(['-f', 'reviewer_ids='])
 })
+
+it('classifies inline comment errors from stderr rather than command argv', async () => {
+  const projectRef = { host: 'gitlab.example', path: 'team/app' }
+  const input = {
+    body: 'Fix forbidden HTTP 403 bug',
+    path: 'a.ts',
+    baseSha: 'b',
+    startSha: 's',
+    headSha: 'h',
+    line: 2
+  }
+  const err = Object.assign(
+    new Error(
+      'Command failed: glab api -X POST projects/team%2Fapp/merge_requests/7/discussions -f body=Fix forbidden HTTP 403 bug\nglab: HTTP 500 Internal Server Error'
+    ),
+    { stderr: 'glab: HTTP 500 Internal Server Error', stdout: '' }
+  )
+  vi.mocked(glabExecFileAsync).mockRejectedValueOnce(err)
+
+  const result = await addMRInlineComment('/repo', 7, input, undefined, null, projectRef)
+
+  expect(result.ok).toBe(false)
+  if (!result.ok) {
+    expect(result.error).toContain('HTTP 500 Internal Server Error')
+    expect(result.error).not.toBe(
+      "You don't have permission to edit this issue. Check your GitLab token scopes."
+    )
+    expect(result.error).not.toContain('Command failed:')
+  }
+})
+
+it('still classifies real forbidden HTTP 403 stderr as permission denied', async () => {
+  const projectRef = { host: 'gitlab.example', path: 'team/app' }
+  const input = {
+    body: 'looks good',
+    path: 'a.ts',
+    baseSha: 'b',
+    startSha: 's',
+    headSha: 'h',
+    line: 2
+  }
+  const err = Object.assign(
+    new Error(
+      'Command failed: glab api -X POST projects/team%2Fapp/merge_requests/7/discussions -f body=looks good\nglab: HTTP 403 Forbidden'
+    ),
+    { stderr: 'glab: HTTP 403 Forbidden', stdout: '' }
+  )
+  vi.mocked(glabExecFileAsync).mockRejectedValueOnce(err)
+
+  const result = await addMRInlineComment('/repo', 7, input, undefined, null, projectRef)
+
+  expect(result).toMatchObject({
+    ok: false,
+    error: "You don't have permission to edit this issue. Check your GitLab token scopes."
+  })
+})
+
+it('falls back to error message when stderr is whitespace-only', async () => {
+  const projectRef = { host: 'gitlab.example', path: 'team/app' }
+  const input = {
+    body: 'looks good',
+    path: 'a.ts',
+    baseSha: 'b',
+    startSha: 's',
+    headSha: 'h',
+    line: 2
+  }
+  const err = Object.assign(new Error('glab: HTTP 502 Bad Gateway'), {
+    stderr: '   \n  ',
+    stdout: ''
+  })
+  vi.mocked(glabExecFileAsync).mockRejectedValueOnce(err)
+
+  const result = await addMRInlineComment('/repo', 7, input, undefined, null, projectRef)
+
+  expect(result.ok).toBe(false)
+  if (!result.ok) {
+    expect(result.error).toContain('glab: HTTP 502 Bad Gateway')
+  }
+})

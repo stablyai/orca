@@ -8,6 +8,7 @@ import type {
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
@@ -149,8 +150,9 @@ export async function addMRInlineComment(
           }
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        return classifiedFailure(classifyGlabError(msg))
+        const detail =
+          extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+        return classifiedFailure(classifyGlabError(detail))
       } finally {
         release()
       }
@@ -197,8 +199,9 @@ export async function resolveMRDiscussion(
         )
         return { ok: true }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        return classifiedFailure(classifyGlabError(msg))
+        const detail =
+          extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+        return classifiedFailure(classifyGlabError(detail))
       } finally {
         release()
       }
@@ -264,8 +267,9 @@ export async function updateMRReviewers(
             .filter((u): u is GitLabAssignableUser => !!u)
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        return classifiedFailure(classifyGlabError(msg))
+        const detail =
+          extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+        return classifiedFailure(classifyGlabError(detail))
       } finally {
         release()
       }

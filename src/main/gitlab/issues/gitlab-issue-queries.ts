@@ -11,6 +11,7 @@ import { glabApiWithHeaders, acquire, release } from '../requests/glab-request-a
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { getIssueProjectRef, resolveIssueSource } from './gitlab-issue-source-resolution'
 import { classifyGlabError, classifyListFetchError } from '../requests/glab-error-classification'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { glabRepoExecOptions, glabHostnameArgs } from '../projects/gitlab-project-ref-resolution'
 import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-api-response'
@@ -250,8 +251,9 @@ export async function addIssueComment(
     }
     return { ok: true, comment }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
-    return classifiedFailure(classifyGlabError(stderr))
+    const detail =
+      extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+    return classifiedFailure(classifyGlabError(detail))
   } finally {
     release()
   }

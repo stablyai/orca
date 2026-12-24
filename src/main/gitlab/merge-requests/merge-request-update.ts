@@ -2,6 +2,7 @@ import type { IssueSourcePreference } from '../../../shared/repository/repo-type
 import type { GitLabMRUpdate } from '../../../shared/gitlab/gitlab-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
@@ -129,8 +130,9 @@ export async function updateMR(
             error: `GitLab marked the merge request ready, but could not confirm the ${metadata} update. Retry only those edits.`
           }
         }
-        const msg = err instanceof Error ? err.message : String(err)
-        return classifiedFailure(classifyGlabError(msg))
+        const detail =
+          extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+        return classifiedFailure(classifyGlabError(detail))
       } finally {
         release()
         // Even a failed write may have landed; later reads must not reuse an answer from before it.

@@ -10,6 +10,7 @@ import {
   classifyJobLogError,
   isMissingJobLogError
 } from '../requests/glab-error-classification'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
@@ -95,12 +96,13 @@ export async function getJobTrace(
         )
         return { ok: true, trace: stdoutTruncated ? markOmittedTraceHead(stdout) : stdout }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const detail =
+          extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
         // Jobs canceled before starting can 404 with no trace; present an empty log.
-        if (isMissingJobLogError(msg)) {
+        if (isMissingJobLogError(detail)) {
           return { ok: true, trace: '' }
         }
-        return classifiedFailure(classifyJobLogError(msg))
+        return classifiedFailure(classifyJobLogError(detail))
       } finally {
         release()
       }
@@ -142,8 +144,9 @@ export async function retryJob(
           ...(trimmed ? { job: mapRetriedPipelineJob(JSON.parse(trimmed), jobId, projectRef) } : {})
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        return classifiedFailure(classifyGlabError(msg))
+        const detail =
+          extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+        return classifiedFailure(classifyGlabError(detail))
       } finally {
         release()
       }

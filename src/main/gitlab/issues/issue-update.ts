@@ -2,6 +2,7 @@ import type { GitLabIssueUpdate } from '../../../shared/gitlab/gitlab-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import {
@@ -56,8 +57,9 @@ export async function updateIssue(
       })
     } catch (err) {
       // glab already-state transitions exit 0; any rejected command remains a real failure.
-      const stderr = err instanceof Error ? err.message : String(err)
-      errors.push(classifyGlabError(stderr))
+      const detail =
+        extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+      errors.push(classifyGlabError(detail))
     } finally {
       release()
     }
@@ -79,8 +81,9 @@ export async function updateIssue(
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
-      errors.push(classifyGlabError(stderr))
+      const detail =
+        extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+      errors.push(classifyGlabError(detail))
     } finally {
       release()
     }
@@ -119,8 +122,9 @@ export async function updateIssue(
         ...glabHostEnvOptions(projectRef)
       })
     } catch (err) {
-      const stderr = err instanceof Error ? err.message : String(err)
-      errors.push(classifyGlabError(stderr))
+      const detail =
+        extractExecError(err).stderr.trim() || (err instanceof Error ? err.message : String(err))
+      errors.push(classifyGlabError(detail))
     } finally {
       release()
     }
