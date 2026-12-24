@@ -1,29 +1,29 @@
-import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
-import type { BranchPrefixStrategy } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
+import type { BranchPrefixStrategy } from '../../../shared/ui-chrome/ui-chrome-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
   resolveEffectiveWorktreeBase,
   resolveWorktreeBaseCommitOid
-} from '../../../git/worktrees/creation/worktree-base-ref-probe'
+} from '../../git/worktrees/creation/worktree-base-ref-probe'
 import {
   foldGitRefNameCase,
   getBranchConflictKind,
   getBranchConflictKindStrict,
   resolveBranchConflictOrFlatten,
   type BranchConflictKind
-} from '../../../git/refs/resolution/repo-branch-conflict'
-import { exactNameBranchConflict } from '../../../workspaces/creation/worktree-create-exact-name'
-import { listWorktrees } from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { computeValidatedBranchName } from '../../../ipc/worktrees/creation/worktree-branch-name'
+} from '../../git/refs/resolution/repo-branch-conflict'
+import { exactNameBranchConflict } from './worktree-create-exact-name'
+import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
+import { computeValidatedBranchName } from '../../ipc/worktrees/creation/worktree-branch-name'
 import {
   getSelectedReviewBranch,
   getSelectedReviewLookupHints,
   type SelectedReviewBranchInput
-} from '../../integrations/reviews/selected-review-branch'
-import { normalizeLocalBranchName } from '../catalog/runtime-worktree-selection'
-import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
+} from './selected-review-branch'
+import { normalizeLocalBranchName } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
+import type { HostedReviewExecutionOptions } from '../../source-control/hosted-review-git-options'
 
 export async function resolveCreateBranchName(
   repoPath: string,
@@ -199,13 +199,13 @@ export async function getSelectedHostedReviewForBranch(
   repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>,
   branchName: string,
   args: SelectedReviewBranchInput,
-  executionOptions: HostedReviewExecutionOptions = {}
+  executionOptions: HostedReviewExecutionOptions
 ): Promise<{ matchesSelected: boolean; number: number } | null> {
   const selectedReview = getSelectedReviewBranch(args)
   if (!selectedReview) {
     return null
   }
-  const { getHostedReviewForBranch } = await import('../../../source-control/hosted-review')
+  const { getHostedReviewForBranch } = await import('../../source-control/hosted-review')
   const review = await getHostedReviewForBranch({
     repoPath: repo.path,
     executionHostId: getStoredRepoExecutionHostId(repo),

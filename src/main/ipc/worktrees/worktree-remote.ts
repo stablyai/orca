@@ -1,12 +1,21 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import {
+  canCheckoutExistingLocalBranch,
+  getSelectedHostedReviewForBranch,
+  resolveCandidateBranchConflict,
+  resolveCreateBranchName
+} from '../../workspaces/creation/worktree-create-branch'
+import {
+  getSelectedReviewBranch,
+  isAllowedPushTargetRemoteConflict,
+  isMatchingSelectedGitHubPr
+} from '../../workspaces/creation/selected-review-branch'
 import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
 import { releaseForgottenWorktreePaths } from './removal/forgotten-worktree-paths'
-import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import {
   broadcastToFullWindowsOrFallback,
   type BroadcastableWindow
@@ -61,9 +70,7 @@ import {
 } from '../../workspaces/creation/preparation/worktree-create-preparation'
 import {
   BranchNamespaceConflictError,
-  getBranchConflictKind,
-  getBranchConflictKindStrict,
-  resolveBranchConflictOrFlatten
+  getBranchConflictKind
 } from '../../git/refs/resolution/repo-branch-conflict'
 import { readDefaultBaseRefWithLocalGit } from '../../git/refs/resolution/repo-default-base-ref'
 import { WorktreeCreateCollisionError } from '../../../shared/new-workspace/worktree-create-collision'
@@ -76,7 +83,6 @@ import {
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
-import type { ForgeProviderId } from '../../source-control/forge-provider'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -129,7 +135,6 @@ import {
   resolveWorktreeCreateDisplayNameRequest,
   resolveWorktreeCreateDisplayNameMeta
 } from './creation/worktree-display-name'
-import { computeValidatedBranchName } from './creation/worktree-branch-name'
 import { mergeWorktree } from './metadata/worktree-metadata-merge'
 import { resolveCreatedWorktree } from './creation/created-worktree-reconciliation'
 import { notifyLineageRepos } from '../../workspaces/catalog/worktree-lineage-change-notification'
@@ -139,7 +144,6 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type { BranchPrefixSettings } from '../../../shared/git/branches/branch-prefix'
 import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
@@ -221,7 +225,6 @@ import { createRetiredNameLookup } from '../../../shared/worktree/naming/retired
 import { assertNoPendingWorktreeRemovalConflict } from '../../workspaces/removal/worktree-removal-table'
 import { isWorktreePathReserved } from '../../workspaces/creation/reserved-worktree-path'
 import {
-  exactNameBranchConflict,
   exactNameLateCollision,
   exactNameTakenError
 } from '../../workspaces/creation/worktree-create-exact-name'
@@ -573,142 +576,6 @@ async function spawnLocalStartupAndSetupTerminals(args: {
     ...(startupTerminal ? { startupTerminal } : {}),
     didSpawnSetup,
     ...(warning ? { warning } : {})
-  }
-}
-
-async function resolveCreateBranchName(
-  repoPath: string,
-  branchNameOverride: string | undefined,
-  sanitizedName: string,
-  settings: BranchPrefixSettings,
-  username: string | null,
-  gitOptions: { wslDistro?: string } = {}
-): Promise<string> {
-  if (!branchNameOverride) {
-    return computeValidatedBranchName(sanitizedName, settings, username)
-  }
-  if (branchNameOverride.startsWith('-')) {
-    throw new Error('Branch name must not start with "-"')
-  }
-  await gitExecFileAsync(['check-ref-format', '--branch', branchNameOverride], {
-    cwd: repoPath,
-    ...gitOptions
-  })
-  return branchNameOverride
-}
-
-type SelectedReviewBranchInput = Pick<
-  CreateWorktreeArgs,
-  | 'branchNameOverride'
-  | 'linkedPR'
-  | 'linkedGitLabMR'
-  | 'linkedBitbucketPR'
-  | 'linkedAzureDevOpsPR'
-  | 'linkedGiteaPR'
-  | 'pushTarget'
->
-
-type SelectedReviewBranch = {
-  provider: ForgeProviderId
-  number: number
-}
-
-function getSelectedReviewBranch(args: SelectedReviewBranchInput): SelectedReviewBranch | null {
-  if (typeof args.linkedPR === 'number') {
-    return { provider: 'github', number: args.linkedPR }
-  }
-  if (typeof args.linkedGitLabMR === 'number') {
-    return { provider: 'gitlab', number: args.linkedGitLabMR }
-  }
-  if (typeof args.linkedBitbucketPR === 'number') {
-    return { provider: 'bitbucket', number: args.linkedBitbucketPR }
-  }
-  if (typeof args.linkedAzureDevOpsPR === 'number') {
-    return { provider: 'azure-devops', number: args.linkedAzureDevOpsPR }
-  }
-  if (typeof args.linkedGiteaPR === 'number') {
-    return { provider: 'gitea', number: args.linkedGiteaPR }
-  }
-  return null
-}
-
-function isSelectedGitHubPrBranchOverride(
-  args: SelectedReviewBranchInput,
-  branchName: string
-): boolean {
-  return typeof args.linkedPR === 'number' && args.branchNameOverride === branchName
-}
-
-function isSelectedReviewBranchOverride(
-  args: SelectedReviewBranchInput,
-  branchName: string
-): boolean {
-  return getSelectedReviewBranch(args) !== null && args.branchNameOverride === branchName
-}
-
-function isMatchingSelectedGitHubPr(
-  existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>>,
-  args: SelectedReviewBranchInput,
-  branchName: string
-): boolean {
-  return Boolean(
-    existingPR &&
-    isSelectedGitHubPrBranchOverride(args, branchName) &&
-    existingPR.number === args.linkedPR
-  )
-}
-
-function isAllowedPushTargetRemoteConflict(
-  conflictKind: 'local' | 'remote' | null,
-  branchName: string,
-  args: SelectedReviewBranchInput
-): boolean {
-  return (
-    conflictKind === 'remote' &&
-    isSelectedReviewBranchOverride(args, branchName) &&
-    args.pushTarget?.branchName === branchName
-  )
-}
-
-function getSelectedReviewLookupHints(args: SelectedReviewBranchInput): {
-  linkedGitHubPR?: number | null
-  linkedGitLabMR?: number | null
-  linkedBitbucketPR?: number | null
-  linkedAzureDevOpsPR?: number | null
-  linkedGiteaPR?: number | null
-} {
-  return {
-    linkedGitHubPR: args.linkedPR ?? null,
-    linkedGitLabMR: args.linkedGitLabMR ?? null,
-    linkedBitbucketPR: args.linkedBitbucketPR ?? null,
-    linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
-    linkedGiteaPR: args.linkedGiteaPR ?? null
-  }
-}
-
-async function getSelectedHostedReviewForBranch(
-  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>,
-  branchName: string,
-  args: SelectedReviewBranchInput
-): Promise<{ matchesSelected: boolean; number: number } | null> {
-  const selectedReview = getSelectedReviewBranch(args)
-  if (!selectedReview) {
-    return null
-  }
-  const { getHostedReviewForBranch } = await import('../../source-control/hosted-review')
-  const review = await getHostedReviewForBranch({
-    repoPath: repo.path,
-    executionHostId: getStoredRepoExecutionHostId(repo),
-    branch: branchName,
-    ...getSelectedReviewLookupHints(args)
-  })
-  if (!review) {
-    return null
-  }
-  return {
-    matchesSelected:
-      review.provider === selectedReview.provider && review.number === selectedReview.number,
-    number: review.number
   }
 }
 
@@ -1484,52 +1351,19 @@ async function performLocalWorktreeCreate(
           username,
           localWorktreeGitOptions
         )
-        const namingBaseBranch = remoteTrackingBase ? remoteTrackingBase.ref : baseBranch
-        const tryExistingBranch = async (candidateBranch: string): Promise<boolean> => {
-          checkoutExistingBranch = await canCheckoutExistingLocalBranch(
-            repo.path,
-            candidateBranch,
-            namingBaseBranch,
-            localWorktreeGitOptions
-          )
-          return checkoutExistingBranch
-        }
         // Explicit branch selections retain the adoption-first path.
-        const preferExistingBranch = Boolean(
-          args.branchNameOverride || selectedExistingLocalBranchName
-        )
-        const allowImplicitReuse = args.branchIntent !== 'create-new' && !exactName
-        checkoutExistingBranch =
-          allowImplicitReuse && preferExistingBranch && (await tryExistingBranch(branchName))
-        if (exactName) {
-          lastBranchConflictKind = exactNameBranchConflict(
-            await getBranchConflictKindStrict(
-              repo.path,
-              branchName,
-              undefined,
-              localWorktreeGitOptions
-            ),
-            branchName
-          )
-        } else if (checkoutExistingBranch) {
-          lastBranchConflictKind = null
-        } else {
-          const branchResolution = await resolveBranchConflictOrFlatten({
-            branchName,
-            checkConflict: (candidateBranch) =>
-              getBranchConflictKind(
-                repo.path,
-                candidateBranch,
-                allowImplicitReuse ? namingBaseBranch : undefined,
-                localWorktreeGitOptions,
-                allowImplicitReuse && (!preferExistingBranch || candidateBranch !== branchName)
-                  ? () => tryExistingBranch(candidateBranch)
-                  : undefined
-              )
-          })
-          branchName = branchResolution.branchName
-          lastBranchConflictKind = branchResolution.conflict
-        }
+        const resolvedBranch = await resolveCandidateBranchConflict({
+          repoPath: repo.path,
+          branchName,
+          baseBranch: remoteTrackingBase ? remoteTrackingBase.ref : baseBranch,
+          exactName,
+          preferExistingBranch: Boolean(args.branchNameOverride || selectedExistingLocalBranchName),
+          allowImplicitReuse: args.branchIntent !== 'create-new' && !exactName,
+          gitOptions: localWorktreeGitOptions
+        })
+        branchName = resolvedBranch.branchName
+        lastBranchConflictKind = resolvedBranch.conflict
+        checkoutExistingBranch = resolvedBranch.checkoutExistingBranch
         if (checkoutExistingBranch && !selectedExistingLocalBranchName) {
           // Path retries must retain the adopted branch.
           selectedExistingLocalBranchName = branchName
@@ -1567,7 +1401,7 @@ async function performLocalWorktreeCreate(
             } else if (selectedReview) {
               let hostedReview: Awaited<ReturnType<typeof getSelectedHostedReviewForBranch>> = null
               try {
-                hostedReview = await getSelectedHostedReviewForBranch(repo, branchName, args)
+                hostedReview = await getSelectedHostedReviewForBranch(repo, branchName, args, {})
               } catch {
                 lookupFailed = true
               }
