@@ -61,8 +61,7 @@ export function createAppMenuHistoryItem(
   label: string,
   isMac: boolean
 ): Electron.MenuItemConstructorOptions {
-  // Role undo/redo edits the DOM field. Monaco and the rich Markdown editor keep their own history, so the role has nothing to undo.
-  // Non-macOS accelerators stay unregistered so Ctrl+Z/Ctrl+Y still reach a focused terminal or text control.
+  // Roles undo the DOM field, which is empty here; non-macOS shortcuts stay unregistered so Ctrl+Z/Ctrl+Y still reach the page.
   return {
     label,
     accelerator: action === 'undo' ? 'CmdOrCtrl+Z' : isMac ? 'Shift+CmdOrCtrl+Z' : 'CmdOrCtrl+Y',
