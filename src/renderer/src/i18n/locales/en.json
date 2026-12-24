@@ -23349,6 +23349,7 @@
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "hostFault": "Orca ran into a problem, so this didn't go through.",
         "hostFaultTryAgain": "Orca ran into a problem, so this didn't go through. Try again.",
+        "hostDiskFull": "{{agent}} stopped because the disk on the computer running this chat was full.",
         "hostStopped": "{{agent}} never finished starting, so Orca stopped it.",
         "providerRateLimited": "{{agent}} is rate-limited and retrying.",
         "providerRetrying": "{{agent}} hit a temporary problem and is retrying.",
@@ -27242,6 +27243,8 @@
     "title": "Agents",
     "total": "{{count}} total",
     "close": "Close dashboard",
+    "overWorkspace": "Over your workspace",
+    "escClose": "Close",
     "settings": {
       "showIdle": "Show idle agents",
       "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default."
@@ -35171,6 +35174,7 @@
         "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.",
         "manualGeneric": "Could not connect to {{service}}. Try again.",
         "apiRefused": "{{service}} refused the connection: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Correct or remove this environment variable on {{host}}, then restart Orca.",
         "platformPolicy": "{{service}} blocked this app (platform policy).",
         "botFeatureDisabled": "Turn on the bot feature for this app in the {{service}} developer console.",
         "network": "Couldn't reach {{service}} (network or proxy)."

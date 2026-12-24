@@ -1,4 +1,11 @@
+import type { PreservedWorktreeBranch, RemoveWorktreeResult } from '../../worktree/create-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+
+export function canOfferPreservedBranchCleanup(
+  result?: RemoveWorktreeResult
+): result is RemoveWorktreeResult & { preservedBranch: PreservedWorktreeBranch } {
+  return !!result?.preservedBranch && result.preservedBranch.reason !== 'protected'
+}
 
 export type PreservedBranchCleanup = {
   worktreeId: string

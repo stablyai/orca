@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { deleteBranchAfterWorktreeRemoval, forceDeleteLocalBranch } from './worktree-branch-removal'
 import { deleteBranchOfUnregisteredWorktree, removeWorktree } from './worktree-removal'
@@ -309,7 +310,7 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
       expect(result).toEqual({
         branchDeleted: false,
         branchDeleteOutcome: 'preserved',
-        preservedBranch: { branchName, head: defaultHead }
+        preservedBranch: { branchName, reason: 'protected' }
       })
       expect((await git(['rev-parse', `refs/heads/${branchName}`], repoPath)).trim()).toBe(
         defaultHead
@@ -347,7 +348,46 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     expect(
       (await git(['branch', '--list', '--format=%(objectname)', defaultBranch], repoPath)).trim()
     ).toBe(head)
-    // No preservedBranch: the desktop would offer to force-delete it, or do so on its own.
-    expect(result).toEqual({ branchDeleted: false, branchDeleteOutcome: 'preserved' })
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: defaultBranch, reason: 'protected' }
+    })
+  })
+
+  it('does not offer a second delete of the configured default after a checkout disappears', async () => {
+    await git(['config', 'init.defaultBranch', 'feature'], repoPath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await removeTree(worktreePath)
+    const result = await removeStaleLocalWorktreeRegistration({
+      canonicalWorktreePath: worktreePath,
+      repoPath,
+      localWorktreeGitOptions: {},
+      registeredWorktree: { branch: 'refs/heads/feature', head },
+      deleteBranch: true
+    })
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', reason: 'protected' }
+    })
+  })
+  it('keeps HEAD in a bare project after removing its checkout', async () => {
+    const { originPath } = await setupBareOrigin('bare.git')
+    await git(['push', '-q', 'origin', 'HEAD:refs/heads/product'], repoPath)
+    await git(['symbolic-ref', 'HEAD', 'refs/heads/product'], originPath)
+    const checkout = join(workspaceRoot, 'product')
+    await git(['worktree', 'add', '-q', checkout, 'product'], originPath)
+    const head = (await git(['rev-parse', 'HEAD'], checkout)).trim()
+    const result = await removeWorktree(originPath, checkout, false, {
+      deleteBranch: true,
+      verifiedMergedBranch: { branchName: 'product', headOid: head }
+    })
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'product', reason: 'protected' }
+    })
+    expect((await git(['rev-parse', 'HEAD'], originPath)).trim()).toBe(head)
   })
 })

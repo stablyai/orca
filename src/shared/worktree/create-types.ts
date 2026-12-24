@@ -235,8 +235,8 @@ export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
   /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
-   *  absent: an existing branch Git refused to delete. Additive, older hosts omit it. */
-  reason?: 'detached-commits'
+   *  'protected': report the branch without offering a forced delete or attaching a fallback commit. */
+  reason?: 'detached-commits' | 'protected'
 }
 
 export type WorktreeBranchDeleteOutcome =
