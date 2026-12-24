@@ -31,7 +31,7 @@ import {
   type StructuredHistoryInvocationOwner
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
-import { readCodexSubagentAnnouncements } from '../background-work/codex-subagent-activity'
+import { announceCodexSpawns } from '../background-work/codex-subagent-activity'
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
 export async function catchUpCodexThread(input: {
@@ -66,6 +66,7 @@ export async function catchUpCodexThread(input: {
   ) => void | Promise<void>
 }): Promise<boolean> {
   let helpers: { discard: () => void; restore?: () => void } | undefined
+  let receiptsRead = false
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -163,13 +164,16 @@ export async function catchUpCodexThread(input: {
         await yieldTurn()
       }
       const paginate = input.paginate !== false
-      for await (const turn of paginate && unresolved.size ? loadCodexReceiptHistory(read) : []) {
+      const readReceipts = paginate && unresolved.size > 0 && !receiptsRead
+      for await (const turn of readReceipts ? loadCodexReceiptHistory(read) : []) {
         await confirmReceipts(turn)
         await yieldTurn()
         if (!unresolved.size) {
           break
         }
       }
+      // A stale settle above still rescans; a finished scan need not repeat.
+      receiptsRead ||= readReceipts
       const settled = unresolved.size !== view.unresolvedIds?.size
       if (
         !input.helper &&
@@ -238,7 +242,7 @@ export async function catchUpCodexThread(input: {
         const skipped = input.helper
           ? (turn: Record<string, unknown>) => {
               if (selectCodexHistoryTurn(turn, view)) {
-                announceSpawns(turn, input.threadId, input.onSpawn)
+                announceCodexSpawns(turn, input.threadId, input.onSpawn)
               }
             }
           : undefined
@@ -275,22 +279,6 @@ export async function catchUpCodexThread(input: {
     helpers?.discard()
   }
   return outcome !== 'skipped'
-}
-
-/** The helpers a turn spawned, without restoring it. */
-function announceSpawns(
-  turn: Record<string, unknown>,
-  threadId: string,
-  onSpawn: CodexCatchUpInput['onSpawn']
-): void {
-  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
-    const item = readCodexThreadItem(raw)
-    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
-      if (announcement.spawned) {
-        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
-      }
-    }
-  }
 }
 
 type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]

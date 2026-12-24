@@ -4,7 +4,7 @@ import {
   codexCollabHelperLabel,
   readCodexCollabAgentToolCall
 } from '../items/codex-collab-agent-tool-call'
-import type { CodexThreadItem } from '../items/codex-thread-item-identity'
+import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   codexSubagentPathLabel,
   codexSubagentPathSegments
@@ -83,6 +83,28 @@ export function readCodexSubagentAnnouncements(
   primaryThreadId: string | null
 ): CodexSubagentAnnouncement[] {
   return readAnnouncements(item).filter(({ agentThreadId }) => agentThreadId !== primaryThreadId)
+}
+
+/** The helpers a turn spawned, without restoring it. */
+export function announceCodexSpawns(
+  turn: Record<string, unknown>,
+  threadId: string,
+  onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+): void {
+  if (!onSpawn || !Array.isArray(turn.items)) {
+    return
+  }
+  for (const raw of turn.items) {
+    const item = readCodexThreadItem(raw)
+    if (!item) {
+      continue
+    }
+    for (const announcement of readCodexSubagentAnnouncements(item, threadId)) {
+      if (announcement.spawned) {
+        onSpawn(announcement.agentThreadId, String(turn.id), item)
+      }
+    }
+  }
 }
 
 function readAnnouncements(item: CodexThreadItem): CodexSubagentAnnouncement[] {
