@@ -27,6 +27,7 @@ import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import { resolveTerminalFontWeights } from '../../../../../../shared/terminal/appearance/terminal-fonts'
 import { resolveTerminalLigaturesEnabled } from '../../../../../../shared/terminal/appearance/terminal-ligatures'
 import { normalizeTerminalLineHeight } from '../../../../../../shared/terminal/appearance/terminal-line-height-settings'
+import { normalizeTerminalLetterSpacing } from '../../../../../../shared/terminal/appearance/terminal-letter-spacing-settings'
 import { PREVIEW_BUFFER } from './terminal-preview-content'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
@@ -82,6 +83,7 @@ export function TerminalSettingsPreview({
   const effectiveFontFamily = previewFontFamily || settings.terminalFontFamily
   const fontLoadKey = usePluginFontLoadKey(effectiveFontFamily)
   const terminalLineHeight = normalizeTerminalLineHeight(settings.terminalLineHeight)
+  const terminalLetterSpacing = normalizeTerminalLetterSpacing(settings.terminalLetterSpacing)
   const forcedColors = useForcedColorsPalette()
 
   // Seed from app theme once; preview toggles remain independent afterward.
@@ -161,6 +163,7 @@ export function TerminalSettingsPreview({
       fontWeight: weights.fontWeight,
       fontWeightBold: weights.fontWeightBold,
       lineHeight: terminalLineHeight,
+      letterSpacing: terminalLetterSpacing,
       theme: composedTheme ?? undefined,
       minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
         appearance,
@@ -222,6 +225,7 @@ export function TerminalSettingsPreview({
     terminal.options.fontWeight = weights.fontWeight
     terminal.options.fontWeightBold = weights.fontWeightBold
     terminal.options.lineHeight = terminalLineHeight
+    terminal.options.letterSpacing = terminalLetterSpacing
     terminal.options.cursorStyle = settings.terminalCursorStyle
     // Mirror shape for the permanently unfocused preview cursor.
     terminal.options.cursorInactiveStyle = settings.terminalCursorStyle
@@ -233,6 +237,7 @@ export function TerminalSettingsPreview({
     fontLoadKey,
     settings.terminalFontWeight,
     terminalLineHeight,
+    terminalLetterSpacing,
     settings.terminalCursorStyle,
     settings.terminalCursorBlink
   ])

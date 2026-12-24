@@ -16964,7 +16964,8 @@
           "terminalTuiScrollSensitivity": "TUI Kaydırma Hızı",
           "terminalUseSeparateLightTheme": "Ayrı Açık Tema",
           "terminalWordSeparator": "Sözcük Ayırıcı",
-          "windowMaterial": "Pencere Materyali"
+          "windowMaterial": "Pencere Materyali",
+          "terminalLetterSpacing": "Harf Aralığı"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "Bu depo için özelleştirildi",
@@ -25952,7 +25953,14 @@
           "drop": "bırak",
           "accessibility": "erişilebilirlik",
           "washedOut": "solgun",
-          "fastScroll": "hızlı kaydırma"
+          "fastScroll": "hızlı kaydırma",
+          "letterSpacing": {
+            "title": "Harf aralığı",
+            "description": "Karakterler arasına eklenen piksel sayısı. Metni sıkılaştırmak için negatif bir değer kullanın.",
+            "keyword": "harf aralığı",
+            "characterSpacing": "karakter aralığı",
+            "kerning": "kerning"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "Claude Code renklerini bu bilgisayarda, Orca dışında da eşitleyin. Önceki temayı geri yüklemek için kapatın. Claude Code'da tema seçmek eşitlemeyi durdurur.",
@@ -26690,6 +26698,9 @@
         "styleUnderline": "Altı çizili",
         "styleDim": "Soluk",
         "styleNone": "Yok"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "Harf aralığı"
       },
       "accounts": {
         "hostBadgeShowing": "{{value0}} üzerindeki hesaplar gösteriliyor.",

@@ -34,6 +34,7 @@ import type { EffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/detect-optio
 import { publishTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { publishTerminalPaneSurface } from './terminal-pane-surface'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
+import { normalizeTerminalLetterSpacing } from '../../../../../shared/terminal/appearance/terminal-letter-spacing-settings'
 import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
@@ -153,7 +154,8 @@ export function applyTerminalAppearance(
       fontFamily: buildFontFamily(pluginFontFamilyWhenLoaded(settings.terminalFontFamily)),
       fontWeight: terminalFontWeights.fontWeight,
       fontWeightBold: terminalFontWeights.fontWeightBold,
-      lineHeight: normalizeTerminalLineHeight(settings.terminalLineHeight)
+      lineHeight: normalizeTerminalLineHeight(settings.terminalLineHeight),
+      letterSpacing: normalizeTerminalLetterSpacing(settings.terminalLetterSpacing)
     }
     // Skip unchanged metrics: checking measurability forces layout and a no-op deferral needlessly schedules refit.
     // Defer metric-triggered clear/resize/refresh until the pane can measure and fit.

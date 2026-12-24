@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { DashboardCardTerminalInput } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
+import { normalizeTerminalLetterSpacing } from '../../../../../shared/terminal/appearance/terminal-letter-spacing-settings'
 import {
   buildDefaultTerminalOptions,
   normalizeTerminalFastScrollSensitivity,
@@ -45,6 +46,7 @@ export function buildPreviewAppearanceOptions(
     scrollOnUserInput: resolveTerminalScrollOnUserInput(settings?.terminalScrollOnUserInput),
     drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(settings?.terminalBoldBrightColors),
     lineHeight: normalizeTerminalLineHeight(settings?.terminalLineHeight),
+    letterSpacing: normalizeTerminalLetterSpacing(settings?.terminalLetterSpacing),
     wordSeparator: settings?.terminalWordSeparator,
     // Why only 'true': 'left'/'right' are handled by the keydown policy, which needs Option composable at the xterm level.
     macOptionIsMeta,

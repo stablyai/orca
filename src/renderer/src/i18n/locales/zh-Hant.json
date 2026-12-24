@@ -17003,7 +17003,8 @@
           "terminalTuiScrollSensitivity": "TUI 捲動速度",
           "terminalUseSeparateLightTheme": "獨立淺色主題",
           "terminalWordSeparator": "單字分隔符號",
-          "windowMaterial": "視窗材質"
+          "windowMaterial": "視窗材質",
+          "terminalLetterSpacing": "字元間距"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "已為此存放庫自訂",
@@ -26016,7 +26017,14 @@
           "drop": "拖放",
           "accessibility": "輔助使用",
           "washedOut": "泛白",
-          "fastScroll": "快速捲動"
+          "fastScroll": "快速捲動",
+          "letterSpacing": {
+            "title": "字元間距",
+            "description": "字元之間額外增加的像素。使用負值可讓文字更緊密。",
+            "keyword": "字元間距",
+            "characterSpacing": "字母間距",
+            "kerning": "字距調整"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "在這台電腦上同步 Claude Code 配色，包括 Orca 之外。關閉可還原先前主題。在 Claude Code 中選擇主題會停止同步。",
@@ -26757,6 +26765,9 @@
         "styleUnderline": "底線",
         "styleDim": "淡化",
         "styleNone": "無"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "字元間距"
       },
       "accounts": {
         "hostBadgeShowing": "正在顯示來自 {{value0}} 的帳戶。",

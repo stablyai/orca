@@ -16,6 +16,7 @@ import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
 import { normalizeTerminalCustomThemes } from '../../../shared/terminal-themes/terminal-custom-themes'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import { normalizeTerminalLineHeight } from '../../../shared/terminal/appearance/terminal-line-height-settings'
+import { normalizeTerminalLetterSpacing } from '../../../shared/terminal/appearance/terminal-letter-spacing-settings'
 import {
   normalizeMobilePairingCustomAddress,
   normalizeMobilePairingCustomAddresses
@@ -129,6 +130,9 @@ export async function handleSettingsSet(
   }
   if ('terminalLineHeight' in args) {
     sanitizedArgs.terminalLineHeight = normalizeTerminalLineHeight(args.terminalLineHeight)
+  }
+  if ('terminalLetterSpacing' in args) {
+    sanitizedArgs.terminalLetterSpacing = normalizeTerminalLetterSpacing(args.terminalLetterSpacing)
   }
   if ('uiLanguage' in args) {
     sanitizedArgs.uiLanguage = normalizeUiLanguage(args.uiLanguage)
