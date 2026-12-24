@@ -264,7 +264,8 @@ export function useMobileNativeChatDrafts(args: {
     [hasPending, messages]
   )
   useEffect(() => {
-    if (!pendingKey || pendingCounterRef.current === 0) {
+    // Hydrating rows may belong to another tab. Bind previews and prune their echoes on the same read.
+    if (!pendingKey || pendingCounterRef.current === 0 || !transcriptSettled) {
       return
     }
     setImagePreviewsBySession((previous) =>
@@ -273,10 +274,7 @@ export function useMobileNativeChatDrafts(args: {
     if (pending.length === 0) {
       return
     }
-    // Bind previews only against own-session reads; hydrating rows may be another tab's photos.
-    const landedImagePreviews = transcriptSettled
-      ? findLandedImagePreviewEchoes(messages, pending)
-      : []
+    const landedImagePreviews = findLandedImagePreviewEchoes(messages, pending)
     const landedImagePendingIds = new Set(landedImagePreviews.map((preview) => preview.pendingId))
     if (landedImagePreviews.length > 0) {
       setImagePreviewsBySession((previous) =>

@@ -11,9 +11,11 @@ import {
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
 } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
-import { shortenPluginSkillName } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { nativeChatPendingOccurrence } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
-import type { NativeChatPendingSend } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import {
+  matchNativeChatPendingSends,
+  type NativeChatPendingSend
+} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 export type UnconfirmedSend = {
   draftKey: string
@@ -24,10 +26,7 @@ export type UnconfirmedSend = {
   deadline: ReturnType<typeof setTimeout> | null
 }
 
-export type PendingImagePreviewEcho = Pick<
-  NativeChatPendingSend,
-  'id' | 'text' | 'sentAt' | 'afterMessageId' | 'matchingOccurrence' | 'claimedGluedRowIds'
-> & { images?: string[] }
+export type PendingImagePreviewEcho = NativeChatPendingSend & { images?: string[] }
 
 export type SentImagePreview = {
   messageId: string
@@ -143,11 +142,24 @@ export function findLandedImagePreviewEchoes(
   const claimedMessageIds = new Set<string>()
   const landed: LandedImagePreviewEcho[] = []
 
-  for (const entry of entries) {
+  // An invocation can match a short or a qualified caption. Bind the photo to the same send as its echo.
+  let matches: ReturnType<typeof matchNativeChatPendingSends> | undefined
+  for (const [index, entry] of entries.entries()) {
     if (!entry.images?.length) {
       continue
     }
-    const targetText = shortenPluginSkillName(normalizeNativeChatUserText(entry.text))
+    const targetText = normalizeNativeChatUserText(entry.text)
+    if (targetText.startsWith('/')) {
+      matches ??= matchNativeChatPendingSends(entries, normalized)
+      const messageId = matches[index]?.foldedMatchId
+      if (messageId) {
+        if (!claimedMessageIds.has(messageId)) {
+          claimedMessageIds.add(messageId)
+          landed.push({ pendingId: entry.id, messageId, images: entry.images })
+        }
+        continue
+      }
+    }
     // Only exclude glued rows recorded against this entry; a send retired by a row never carries that row's claim.
     const entryClaimedGluedRows = entry.claimedGluedRowIds?.length
       ? new Set(entry.claimedGluedRowIds)
@@ -157,11 +169,10 @@ export function findLandedImagePreviewEchoes(
         return false
       }
       if (targetText) {
-        const rowText = normalizedNativeChatUserMessageText(message)
-        if (rowText === null) {
+        const text = normalizedNativeChatUserMessageText(message)
+        if (text === null) {
           return false
         }
-        const text = shortenPluginSkillName(rowText)
         // Adjacent TUI sends may concatenate; allow prefix matches only for proven image rows or image echoes can never retire.
         return (
           text === targetText || (imageMessageIds.has(message.id) && text.startsWith(targetText))
@@ -198,7 +209,7 @@ export function findLandedUnconfirmedSends(
     }
     const key = isImageSourceUserTurn(message)
       ? ''
-      : shortenPluginSkillName(normalizedNativeChatUserMessageText(message) ?? '')
+      : (normalizedNativeChatUserMessageText(message) ?? '')
     const current = userMessagesByText.get(key) ?? []
     current.push({ id: message.id, index })
     userMessagesByText.set(key, current)
@@ -214,7 +225,7 @@ export function findLandedUnconfirmedSends(
       continue
     }
     const echo = userMessagesByText
-      .get(shortenPluginSkillName(entry.normalizedText))
+      .get(entry.normalizedText)
       ?.find((message) => message.index > tailIndex && !claimedMessageIds.has(message.id))
     if (echo) {
       claimedMessageIds.add(echo.id)
