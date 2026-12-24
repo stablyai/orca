@@ -157,7 +157,8 @@ export function sameOverlayDraft(a: PersistedOpenFile | undefined, b: PersistedO
     a.worktreeId === b.worktreeId &&
     a.language === b.language &&
     a.isPreview === b.isPreview &&
-    a.lastKnownDiskSignature === b.lastKnownDiskSignature
+    a.lastKnownDiskSignature === b.lastKnownDiskSignature &&
+    structuralValuesEqual(a.strandedDrafts, b.strandedDrafts)
   )
 }
 

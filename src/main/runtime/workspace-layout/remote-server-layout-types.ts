@@ -29,6 +29,10 @@ export type PureClientPartitionsHooks = {
   readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
   readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
   readonly onFreezeChanged?: (environmentId: string, frozen: boolean) => void
+  /** Whether a project move got its server's commit; false too while that cannot be read. */
+  readonly isMoveCommitted?: (migrationId: string) => boolean
+  /** The main window still shows its page from before a move's commit. */
+  readonly isMoveReloadPending?: () => boolean
 }
 
 export type RemoteLayoutUpstreamCallbacks = {

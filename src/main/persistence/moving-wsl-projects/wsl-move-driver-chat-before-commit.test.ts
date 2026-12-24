@@ -1,4 +1,4 @@
-// A chat can start its agent again under the fence, which stops only terminals.
+// What stops a move between its last check and the commit request.
 import { expect, it, vi } from 'vitest'
 import type { WslMoveDriverDeps } from './execution/wsl-move-driver-ports'
 
@@ -48,9 +48,9 @@ vi.mock('./cutover-recovery/wsl-move-reset', () => ({
 
 const { moveProjectsToWslHost } = await import('./wsl-move-driver')
 
-it('puts the move back, naming the chat, when one works again before the commit', async () => {
+function moveDeps(ports: object): WslMoveDriverDeps {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only these on this path.
-  const deps = {
+  return {
     newMigrationId: () => 'move-1',
     now: () => new Date(0),
     progress: () => {},
@@ -66,14 +66,35 @@ it('puts the move back, naming the chat, when one works again before the commit'
       automationsToReenable: []
     }),
     quiesce: { proveExited: async () => ({ verdict: 'exited' }) },
+    ...ports
+  } as unknown as WslMoveDriverDeps
+}
+
+// A chat can start its agent again under the fence, which stops only terminals.
+it('puts the move back, naming the chat, when one works again before the commit', async () => {
+  const deps = moveDeps({
     gateInputs: async () => ({
       chats: [{ sessionId: 'chat-1', workspaceId: 'w-1', title: 'Fix tests', state: 'working' }]
     })
-  } as unknown as WslMoveDriverDeps
+  })
   await expect(moveProjectsToWslHost(deps, { distro: 'Ubuntu' })).resolves.toMatchObject({
     outcome: 'refused',
     code: 'wsl_move_terminals_blocked',
     blockers: [{ kind: 'agent-working', chats: [{ sessionId: 'chat-1', title: 'Fix tests' }] }]
+  })
+  expect(commitWslMove).not.toHaveBeenCalled()
+})
+
+it('puts the move back when the unsaved edits cannot be kept for the host', async () => {
+  const deps = moveDeps({
+    gateInputs: async () => ({ chats: [], terminals: [] }),
+    keepUnsavedEdits: () => {
+      throw new Error('disk full')
+    }
+  })
+  await expect(moveProjectsToWslHost(deps, { distro: 'Ubuntu' })).resolves.toMatchObject({
+    outcome: 'reset',
+    detail: 'disk full'
   })
   expect(commitWslMove).not.toHaveBeenCalled()
 })

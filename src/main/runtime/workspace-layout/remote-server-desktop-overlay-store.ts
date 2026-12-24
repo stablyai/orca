@@ -20,11 +20,21 @@ import {
   parsePersistedOverlayFile,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
+import {
+  releaseStagedDrafts,
+  stageMovedDrafts,
+  unstageMovedDrafts,
+  type MovedDrafts
+} from './remote-server-moved-drafts'
+import type { PureClientPartitionsHooks } from './remote-server-layout-types'
 import { PerServerJsonFile } from './per-server-json-file'
 
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
 
+type MoveHooks = Pick<PureClientPartitionsHooks, 'isMoveCommitted' | 'isMoveReloadPending'>
+
 export class RemoteServerDesktopOverlayStore {
+  private moveHooks: MoveHooks = {}
   private readonly file: PerServerJsonFile<PersistedServerOverlay>
   private readonly entries: Map<string, PersistedServerOverlay>
   private readonly mergedCache = new Map<
@@ -49,7 +59,8 @@ export class RemoteServerDesktopOverlayStore {
     this.entries = this.file.entries
   }
 
-  initialize(profileDirectory: string): void {
+  initialize(profileDirectory: string, hooks: MoveHooks = {}): void {
+    this.moveHooks = hooks
     this.mergedCache.clear()
     this.file.initialize(profileDirectory)
   }
@@ -118,7 +129,8 @@ export class RemoteServerDesktopOverlayStore {
       patch,
       isWindowLive,
       preserveRemovedBrowserTab,
-      (worktreeId, groupId) => this.hasGroup?.(environmentId, worktreeId, groupId) ?? true
+      (worktreeId, groupId) => this.hasGroup?.(environmentId, worktreeId, groupId) ?? true,
+      this.moveHooks.isMoveReloadPending?.() === true
     )
     if (isOverlayEntryEmpty(entry)) {
       this.entries.delete(environmentId)
@@ -132,11 +144,43 @@ export class RemoteServerDesktopOverlayStore {
     return changed
   }
 
+  /**
+   * On disk when this returns; throws, with nothing staged, when that failed. Synchronous: the move
+   * asks for its commit right after, with nothing awaited in between.
+   */
+  stageMovedDrafts(environmentId: string, moved: MovedDrafts): void {
+    this.file.markMutated(environmentId)
+    const entry: PersistedServerOverlay = this.entries.get(environmentId) ?? {
+      draftsInitialized: false,
+      byWindow: {},
+      tabSelection: {}
+    }
+    stageMovedDrafts(entry, moved)
+    this.mergedCache.delete(environmentId)
+    if (isOverlayEntryEmpty(entry)) {
+      this.entries.delete(environmentId)
+    } else {
+      this.entries.set(environmentId, entry)
+    }
+    try {
+      this.file.flushOrThrow()
+    } catch (error) {
+      unstageMovedDrafts(entry, moved.migrationId)
+      throw error
+    }
+  }
+
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
     const entry = this.entries.get(environmentId)
     if (!entry) {
       this.mergedCache.delete(environmentId)
       return null
+    }
+    const { isMoveCommitted } = this.moveHooks
+    if (isMoveCommitted && releaseStagedDrafts(entry, isMoveCommitted)) {
+      this.mergedCache.delete(environmentId)
+      this.file.markMutated(environmentId)
+      this.file.scheduleSave()
     }
     const cached = this.mergedCache.get(environmentId)
     if (cached && cached.entry === entry) {

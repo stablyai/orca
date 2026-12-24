@@ -255,6 +255,7 @@ async function moveQuiesced(
   running.commitRequested = true
   // The host publishes the moved projects at commit; an open window must not save its view of them.
   holdWslMoveWindowWritesForCommit()
+  deps.keepUnsavedEdits(transferred)
   deps.progress({ distro, step: 'switching', migrationId, phase: transferred.phase })
   const committed = await commitWslMove(deps, host, transferred, blobs.descriptors)
   return finish(deps, distro, committed.migrationId)
