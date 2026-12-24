@@ -102,14 +102,11 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const startup = await resolveManagedWorktreeCreateStartup(
-      args,
-      createSettings,
-      withWorkspaceAgentContext(args, {
-        agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
-        draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
-      })
-    )
+    const builders = withWorkspaceAgentContext(args, {
+      agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
+      draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
+    })
+    const startup = await resolveManagedWorktreeCreateStartup(args, createSettings, builders)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.workspaceNavigation.activate.bind(this.workspaceNavigation),
       args.navigation,
@@ -148,6 +145,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           activate: activationCallbacks.folder,
           setup: {
             runtimeTarget: () => this.getLocalGitExecutionOptionArgs(repo)[0],
+            gitBashProbe: startup.gitBashProbe,
             shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup)
           }
         }
@@ -223,6 +221,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       settings: createSettings,
       store,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
+      gitBashProbe: startup.gitBashProbe,
       shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
       warning:
         [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]

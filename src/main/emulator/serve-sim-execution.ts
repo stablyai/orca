@@ -206,6 +206,16 @@ export function isMissingFramebufferError(error: unknown): error is EmulatorErro
   )
 }
 
+export function persistentMissingFramebufferError(
+  udid: string,
+  error: EmulatorError
+): EmulatorError {
+  return new EmulatorError(
+    'emulator_helper_failed',
+    `Simulator ${udid} keeps booting without a working display (no framebuffer descriptor), even after a reboot. Erase it with \`xcrun simctl erase ${udid}\` or recreate it in Xcode > Window > Devices and Simulators.\n\n${error.message}`
+  )
+}
+
 export async function execServeSimCommand(
   executable: ServeSimExecutable,
   args: string[],

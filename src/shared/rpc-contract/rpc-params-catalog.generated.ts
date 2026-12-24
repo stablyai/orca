@@ -2542,6 +2542,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.serverLeaseLeave': ServerLeaseConfirmLostParams,
   'orchestration.serverLeaseList': ServerLeaseListParams,
   'orchestration.serverLeaseSetAway': ServerLeaseSetAwayParams,
+  'orchestration.sessionActiveRuns': SessionAddressParams,
   'orchestration.sessionAddress': SessionAddressParams,
   'orchestration.sessionArchiveDescribe': SessionArchiveDescribeParams,
   'orchestration.sessionArchiveImportAbort': SessionArchiveImportAbortParams,

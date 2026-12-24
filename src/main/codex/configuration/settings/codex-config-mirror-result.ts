@@ -8,4 +8,5 @@ export type CodexConfigMirrorResult =
       preservedConflictKeys: ReadonlySet<string>
       mirroredMcpServerNames: ReadonlySet<string>
       mirroredMcpServerRoot: boolean
+      mirroredRefusals: ReadonlySet<string>
     }
