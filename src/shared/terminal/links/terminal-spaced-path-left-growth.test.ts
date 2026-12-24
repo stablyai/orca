@@ -6,6 +6,7 @@ describe('relative paths whose first folder contains a space', () => {
   it.each([
     ['My Docs/a.txt:1:hello', 'a.txt', 'My Docs/a.txt', 1],
     ['My Docs/report.md:hello', 'report.md', 'My Docs/report.md', null],
+    ['My Docs/Makefile:12:hello', 'Makefile', 'My Docs/Makefile', 12],
     ['rg: My Docs/report.md:3:miss', 'report.md', 'My Docs/report.md', 3]
   ])(
     'reads the first folder a tool prints before the relative path in %s',
@@ -18,11 +19,12 @@ describe('relative paths whose first folder contains a space', () => {
     }
   )
 
-  it('does not join a dense list of relative paths into one path', () => {
-    expect(
-      readingsAt('src/a.ts src/b.ts', 'src/a.ts src/b.ts'.indexOf('b.ts')).map(
-        (reading) => reading.pathText
-      )
-    ).not.toContain('src/a.ts src/b.ts')
-  })
+  it.each(['src/a.ts src/b.ts', 'a.ts src/b.ts'])(
+    'does not join the dense list %s into one path',
+    (lineText) => {
+      expect(
+        readingsAt(lineText, lineText.indexOf('b.ts')).map((reading) => reading.pathText)
+      ).not.toContain(lineText)
+    }
+  )
 })

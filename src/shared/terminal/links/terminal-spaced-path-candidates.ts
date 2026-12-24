@@ -11,11 +11,13 @@ const MAX_SPACED_PATH_WORDS = 10
 const PATH_WORD_CONTINUATION_REGEX = /[^\s()[\]{}'",;<>|`]*/y
 // A parenthesized folder is part of the word only when its closing paren is followed by a separator.
 const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
-// Why: a tool prints a relative path unquoted (`My Docs/a.txt`), so the reading starts at its second folder.
-const SPACED_PATH_LEFT_WORD_REGEX = /([^\s()[\]{}'",;<>|`]+) $/
+const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
+// Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
+const MAX_PATH_NAME_LENGTH = 255
 const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
 
-// Why: only grow from a token boundary, and stop at a sibling path (`src/a.ts`), a flag, or a `error:` label.
+// Why: a tool prints `My Docs/a.txt` unquoted, so the path regex starts at its second word.
+// Stops at a sibling file (`a.ts`, `src/a.ts`), a flag, or an `error:` label.
 function growLeftSpacedPathRanges(
   lineText: string,
   range: DetectedTerminalFileLinkRange
@@ -23,14 +25,20 @@ function growLeftSpacedPathRanges(
   const ranges: DetectedTerminalFileLinkRange[] = []
   let startIndex = range.startIndex
   for (let words = 0; words < MAX_SPACED_PATH_WORDS; words += 1) {
-    const match = SPACED_PATH_LEFT_WORD_REGEX.exec(lineText.slice(0, startIndex))
-    if (!match) {
+    const wordEnd = startIndex - 1
+    if (lineText[wordEnd] !== ' ') {
       break
     }
-    const word = match[1]
-    const wordStart = startIndex - match[0].length
+    const earliestStart = Math.max(0, wordEnd - MAX_PATH_NAME_LENGTH)
+    let wordStart = wordEnd
+    while (wordStart > earliestStart && PATH_WORD_CHAR_PATTERN.test(lineText[wordStart - 1])) {
+      wordStart -= 1
+    }
+    const word = lineText.slice(wordStart, wordEnd)
     if (
+      word === '' ||
       hasPathSeparator(word) ||
+      FILENAME_PATTERN.test(word) ||
       word.startsWith('-') ||
       word.endsWith(':') ||
       (wordStart > 0 && !/\s/.test(lineText[wordStart - 1]))
@@ -47,7 +55,7 @@ function growLeftSpacedPathRanges(
   return ranges
 }
 
-/** Rooted: one reading per following word, up to ten; relative: its first filename and first folder. `wordEndIndex` ends the path's own word. */
+/** Rooted: one reading per following word, up to ten; relative: its first filename, and up to ten words back. `wordEndIndex` ends the path's own word. */
 export function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
@@ -67,8 +75,7 @@ export function growSpacedPathRanges(
     return { ranges, wordEndIndex }
   }
   const relative = !ROOTED_PATH_START_PATTERN.test(path.text)
-  // Why: an unquoted relative path (`My Docs/a.txt:1:hello`) reads from its second folder; grow its first word back.
-  if (relative && FILENAME_PATTERN.test(path.text)) {
+  if (relative) {
     ranges.push(...growLeftSpacedPathRanges(lineText, path))
   }
   // Why: relative paths come in dense lists (`src/a.ts src/b.ts`), so they grow only to their first filename.
