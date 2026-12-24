@@ -81,33 +81,23 @@ export function selectMobileTasksLinearFilter(model: TaskFilterModel, filter: Li
 }
 
 export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspaceId: string) {
-  const {
-    client,
-    clientRef,
-    hostCapabilities,
-    hostId,
-    linearAccountBindingRef,
-    beginLinearWorkspaceSwitch,
-    loadLinearContext,
-    setError
-  } = model
+  const { client, hostCapabilities, hostId, linearAccountBindingRef, loadLinearContext, setError } =
+    model
   model.setSelectedLinearWorkspaceId(workspaceId)
-  model.setLinearTeams([])
-  model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
-  const selection = beginLinearWorkspaceSwitch()
+  // Opening this picker again rebinds the account; this pick keeps the one it was made under.
   const binding = linearAccountBindingRef.current
-  const generation = client.getGeneration?.()
-  const isCurrent = () =>
-    selection.isCurrent() &&
-    linearAccountBindingRef.current === binding &&
-    clientRef.current === client &&
-    client.getGeneration?.() === generation
+  const { earlier, isCurrent, finish } = model.beginLinearWorkspaceSwitch()
   void (async () => {
     try {
-      const target = await trackerAccountWriteClient(linearAccountBindingRef, client, {
+      // Sent one at a time, or the host could save an earlier pick last.
+      await earlier
+      if (!isCurrent()) {
+        return
+      }
+      const target = await trackerAccountWriteClient({ current: binding }, client, {
         pairedHostId: hostId,
         hostCapabilities
       })
@@ -119,30 +109,34 @@ export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspa
         return
       }
       if (linearWorkspaceSelect.interpret(reply).accepted) {
-        model.keepLinearWorkspace?.(workspaceId)
+        model.keepLinearWorkspace(workspaceId)
       }
-      selection.finish()
+      finish()
       await loadLinearContext()
-    } catch (error) {
+    } catch (err) {
       if (!isCurrent()) {
         return
       }
-      if (error instanceof TrackerAccountDestinationError && error.requiresReopen) {
+      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
         linearAccountBindingRef.current = null
-        model.setShowFilterSheet?.(false)
+        model.setShowFilterSheet(false)
       }
       // Show the workspace the desktop kept, not the one picked here.
-      selection.finish()
+      finish()
       void loadLinearContext().catch(() => {})
       setError(
-        error instanceof Error
-          ? error.message
+        err instanceof Error
+          ? err.message
           : translate('tasks.filterPickers.switchWorkspaceFailed', 'Failed to switch workspace')
       )
     } finally {
-      selection.finish()
+      finish()
     }
   })()
+}
+
+export function selectMobileTasksJiraSite(model: TaskFilterModel, siteId: string): void {
+  model.setJiraConnection((current) => ({ ...current, selection: siteId, sitePicked: true }))
 }
 
 function reposNarrowed(model: TaskFilterModel): boolean {
@@ -219,7 +213,7 @@ export function resetMobileTasksFilters(model: TaskFilterModel): void {
     showAllLinearTeams(model)
   }
   if (jiraSiteNarrowed(model)) {
-    model.setJiraConnection((current) => ({ ...current, selection: 'all' }))
+    selectMobileTasksJiraSite(model, 'all')
   }
   model.setSelectedGitLabTodoRepoId(null)
 }
