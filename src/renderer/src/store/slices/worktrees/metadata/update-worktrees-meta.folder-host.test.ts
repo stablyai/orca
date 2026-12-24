@@ -7,7 +7,7 @@ vi.mock('./worktree-meta-persist', () => ({ persistWorktreeMeta: vi.fn(async () 
 it('persists each folder workspace rank against the host of the row that was ranked', async () => {
   const store = createTestStore()
   const updateFolderWorkspace = vi.fn(async () => true)
-  store.setState({ updateFolderWorkspace } as never)
+  store.setState({ updateFolderWorkspace })
 
   await store.getState().updateWorktreesMeta([
     { worktreeId: 'folder:shared', updates: { manualOrder: 1 }, executionHostId: 'local' },
