@@ -3243,7 +3243,6 @@
       "noBots": "沒有 bots"
     },
     "more": {
-      "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
       "settings": "設定",
       "artifacts": "成品",
       "artifactsOn": "選擇開啟成品的主機",

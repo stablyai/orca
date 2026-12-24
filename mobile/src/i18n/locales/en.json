@@ -303,7 +303,9 @@
     "loading": "Loading…",
     "listSeparator": ", ",
     "listAnd": "{{head}} and {{last}}",
-    "listOr": "{{head}} or {{last}}"
+    "listOr": "{{head}} or {{last}}",
+    "clear": "Clear",
+    "more": "More"
   },
   "host": {
     "edit": {
@@ -1022,7 +1024,8 @@
       "chooseComputer": "{{desktop}}, choose another computer",
       "more": "More",
       "activity": "Activity",
-      "sessions": "Sessions"
+      "sessions": "Sessions",
+      "tasks": "Tasks"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1096,7 +1099,6 @@
       "noBots": "No bots"
     },
     "more": {
-      "tasksNeedsComputer": "Connect a computer to see its tasks",
       "settings": "Settings",
       "artifacts": "Artifacts",
       "artifactsOn": "Open Artifacts on",
@@ -7848,7 +7850,8 @@
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Done means",
-        "snoozed": "Snoozed"
+        "snoozed": "Snoozed",
+        "assignedTo": "Assigned to"
       },
       "activity": {
         "changed": "changed {{field}}",
@@ -8003,7 +8006,12 @@
         "unsnoozedOne": "Unsnoozed {{title}}",
         "snoozedOne": "Snoozed {{title}} until {{when}}",
         "unsnoozedMany": "Unsnoozed {{count}} items",
-        "snoozedMany": "Snoozed {{count}} items until {{when}}"
+        "snoozedMany": "Snoozed {{count}} items until {{when}}",
+        "edited": "Updated #{{number}}",
+        "reassigned": "Reassigned #{{number}} to {{bot}}",
+        "reassignFailed": "Couldn’t reassign #{{number}}",
+        "movedAcrossHosts": "Moved to {{bot}} on {{host}} (#{{number}})",
+        "movedPartial": "Created #{{number}} on {{host}}, but couldn’t cancel the original."
       },
       "write": {
         "unknown": "The connection dropped while sending, so it may have arrived. Check Activity after it reconnects before sending again.",
@@ -8046,6 +8054,23 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
+      },
+      "editUnknown": "Connection dropped; the update may have landed.",
+      "edit": {
+        "title": "Edit task",
+        "reviewLatest": "Review latest version",
+        "reviewLatestDetail": "Refresh untouched fields and keep your edits."
+      },
+      "assignee": {
+        "you": "You"
+      },
+      "reassign": {
+        "title": "Reassign task",
+        "moveToHost": "Move to {{host}}",
+        "copyAndCloseHint": "Move to {{host}}",
+        "moveConfirmTitle": "Move #{{number}} to {{host}}?",
+        "moveConfirmBody": "Creates a new task for {{bot}} on {{host}} and cancels #{{number}} on {{source}}.",
+        "moveConfirmAction": "Move to {{host}}"
       }
     },
     "needs": {
@@ -9518,6 +9543,54 @@
         "peopleIn": "People in {{org}}",
         "noMatchWithGroups": "No group or person matching “{{query}}”"
       }
+    },
+    "tasks": {
+      "createOffline": "{{host}} is offline.",
+      "field": {
+        "title": "Title",
+        "details": "Details / Instructions"
+      },
+      "detailsPlaceholder": "Optional context, links, or constraints…",
+      "doneMeansPlaceholder": "How the bot knows this task is complete…",
+      "offline": "Offline",
+      "filter": {
+        "allOpen": "All open",
+        "needsYouCount": "Needs you ({{count}})",
+        "needsYou": "Needs you",
+        "closed": "Closed",
+        "bot": "Bot",
+        "machine": "Machine",
+        "allBots": "All bots",
+        "allMachines": "All machines"
+      },
+      "searchPlaceholder": "Search tasks, bots, machines…",
+      "externalTrackers": "External trackers…",
+      "newTask": "New task",
+      "loading": "Loading bot tasks…",
+      "noComputersTitle": "No connected computers",
+      "noComputersBody": "Connect a paired computer to view and create bot tasks.",
+      "loadFailedTitle": "Couldn’t load bot tasks",
+      "loadFailedBody": "One or more computers couldn’t be reached.",
+      "noMatchTitle": "No matching tasks",
+      "emptyTitle": "No open bot tasks",
+      "emptyBody": "Tap + to create a task and assign it to any bot.",
+      "assignToBot": "Assign to Bot",
+      "paused": "Paused",
+      "toast": {
+        "createdAndWoke": "Created #{{number}} · started {{bot}}",
+        "createdPlanned": "Saved #{{number}} for {{bot}}"
+      },
+      "createUnknown": "Connection dropped while creating the task. Retry safely uses the same request.",
+      "startImmediately": "Start immediately",
+      "saveAsPlanned": "Save as Planned",
+      "createAndStart": "Start",
+      "createPlanned": "Save",
+      "titlePlaceholder": "What should the bot work on?",
+      "noBotsAvailable": "No bots",
+      "pausedStartNote": "{{bot}} is paused — the task will be saved as Planned until resumed.",
+      "startNowNote": "Wakes the bot’s Home Chat right away so it starts working.",
+      "savePlannedNote": "Queues in the bot’s backlog without waking it.",
+      "updateHostForAdd": "Update Orca on {{host}} to create bot tasks from mobile."
     }
   },
   "mobileWebShell": {

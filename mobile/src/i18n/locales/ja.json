@@ -3159,7 +3159,6 @@
       "noBots": "ボットはありません"
     },
     "more": {
-      "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
       "settings": "設定",
       "artifacts": "アーティファクト",
       "artifactsOn": "アーティファクトを開くホスト",

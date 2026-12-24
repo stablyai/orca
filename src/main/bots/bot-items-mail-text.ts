@@ -19,6 +19,7 @@ import {
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
+import { ownerMadeMailDetails, ownerMadeMailNextStep } from './bot-items-mail-owner-made'
 
 const REASK_GUIDANCE =
   "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
@@ -97,7 +98,12 @@ export function botItemChangeMail(
         : `Item ${item.number} has waited 3 days with nothing set to wake you.`
       return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
-    const said = event.kind === 'commented' ? commentWords(event, imagesBefore) : ''
+    const said =
+      event.kind === 'commented'
+        ? commentWords(event, imagesBefore)
+        : event.kind === 'made' && event.actor.kind === 'owner'
+          ? ownerMadeMailDetails(event)
+          : ''
     imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
     return `- ${itemName(item)}: ${what} (event ${botItemEventId(event.id)})${said}`
   })
@@ -123,9 +129,11 @@ export function botItemChangeMail(
     event.kind === 'status' && !movedByReply(event, item) ? [statusOf(event.data.to)] : []
   )
   const answered = lines.some(({ event }) => isAnswer(event))
+  const ownerMade = lines.find((l) => l.event.kind === 'made' && l.event.actor.kind === 'owner')
   const reassigned = lines.find((l) => l.event.kind === 'reassigned' && !l.item.assigneeKind)
   const ownerAssigned = lines.some(({ item }) => item.assigneeKind === 'owner')
   const next = [
+    ownerMade ? ownerMadeMailNextStep(ownerMade.item) : null,
     reassigned
       ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
       : null,
@@ -247,6 +255,8 @@ export function botItemMailWithoutExpiredImages(
 
 function changeWords(event: BotItemEventRecord): string | null {
   switch (event.kind) {
+    case 'made':
+      return event.actor.kind === 'owner' ? 'created it and asked you to start now' : 'created it'
     case 'commented':
       return isWaitingCheckBack(event)
         ? 'checked back'

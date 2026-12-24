@@ -3159,7 +3159,6 @@
       "noBots": "没有 bots"
     },
     "more": {
-      "tasksNeedsComputer": "连接电脑后即可查看该电脑上的任务",
       "settings": "设置",
       "artifacts": "产物",
       "artifactsOn": "选择打开产物的主机",

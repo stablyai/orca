@@ -166,6 +166,12 @@ export const BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY = 'bots.remote-offer-ac
 // Host supports reassigning bot items to another bot or to the owner (bots.items.reassign / bots.items.owner.reassign).
 export const BOTS_ITEM_REASSIGN_CAPABILITY = 'bots.item-reassign.v1' as const
 
+// Host lets the owner create bot items directly and optionally wake the target bot (bots.items.owner.add).
+export const BOTS_ITEM_OWNER_ADD_CAPABILITY = 'bots.item-owner-add.v1' as const
+
+// Host lets the owner edit an existing bot item's title, description, or done means (bots.items.owner.edit).
+export const BOTS_ITEM_OWNER_EDIT_CAPABILITY = 'bots.item-owner-edit.v1' as const
+
 // Host takes `prune` on Activity's item marks (bots.items.owner.mark) and drops only what its own items say no
 // longer decides anything. An older host ignores the field, so a client sends it only where advertised.
 export const BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY = 'bots.item-mark-prune.v1' as const
@@ -210,6 +216,8 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
+  BOTS_ITEM_OWNER_ADD_CAPABILITY,
+  BOTS_ITEM_OWNER_EDIT_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
