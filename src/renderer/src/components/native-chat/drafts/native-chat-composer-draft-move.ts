@@ -3,7 +3,7 @@ import {
   readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parseDraftPane } from './native-chat-draft-scope'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
@@ -65,7 +65,7 @@ function previousPaneDraft(to: string) {
   if (!previousPaneDrafts.size) {
     return
   }
-  const pane = parsePaneKey(to)
+  const pane = parseDraftPane(to)
   const owner = resolveNativeChatComposerDraftOwner(to)
   if (!pane || !owner?.panePtyId) {
     return
@@ -78,7 +78,7 @@ function previousPaneDraft(to: string) {
       }
     | undefined
   for (const [from, saved] of previousPaneDrafts) {
-    const source = parsePaneKey(from)
+    const source = parseDraftPane(from)
     if (source?.leafId !== pane.leafId || source.tabId === pane.tabId) {
       continue
     }
