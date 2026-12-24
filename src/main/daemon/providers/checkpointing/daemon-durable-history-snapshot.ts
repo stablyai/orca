@@ -1,6 +1,6 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { historyRestoreScrollbackRows } from '../../history/restoration/history-restore-scrollback-rows'
 import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
@@ -129,7 +129,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     emulator = new DurableHistoryReplayEmulator({
       cols: restoreInfo?.cols ?? liveSnapshot.cols,
       rows: restoreInfo?.rows ?? liveSnapshot.rows,
-      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      scrollback: historyRestoreScrollbackRows(),
       windowsPty: historyReplayWindowsPty(opts.resizeModel)
     })
     replay = new ColdRestoreReplayWriter(emulator)
