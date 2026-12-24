@@ -18,7 +18,7 @@ function placeHtml(token: Token, siblings: HtmlNode[]) {
 }
 
 /** Escapes the tags desktop chat shows as typed (`<Modal />`), so the README clean-up keeps them. */
-export function escapeUnknownTags(tokens: readonly Token[]): void {
+export function escapeUnknownTags(tokens: readonly Token[]): readonly Token[] {
   const blocks: HtmlNode[] = []
   const places = tokens.flatMap((token) => {
     if (token.type === 'html_block') {
@@ -34,4 +34,5 @@ export function escapeUnknownTags(tokens: readonly Token[]): void {
     const html = siblings[index] === node ? node.value : escapeHtmlText(node.value)
     token.content = restoreMarkdownCode(html, code.codeSpans, code.placeholderPrefix)
   }
+  return tokens
 }

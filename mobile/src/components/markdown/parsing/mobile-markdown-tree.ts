@@ -153,9 +153,6 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
 
 /** markdown-it's flat token stream as the mdast tree the renderer draws. */
 function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
-  if (env.chatMath) {
-    escapeUnknownTags(tokens)
-  }
   const root: Root = { type: 'root', children: [] }
   const lines = source.split('\n')
   const stack: Parent[] = [root]
@@ -164,7 +161,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
     stack.at(-1)!.children.push(node)
     stack.push(node)
   }
-  for (const token of tokens) {
+  for (const token of env.chatMath ? escapeUnknownTags(tokens) : tokens) {
     const parent = stack.at(-1)!
     switch (token.type) {
       case 'paragraph_open':
