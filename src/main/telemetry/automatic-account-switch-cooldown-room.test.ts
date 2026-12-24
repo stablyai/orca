@@ -260,13 +260,15 @@ describe('automatic account switch cooldown_room telemetry', () => {
       const runResolve = (
         cooldowns: Record<string, number>,
         observations = obs,
-        order = ['alpha', 'bravo', 'charlie']
+        order = ['alpha', 'bravo', 'charlie'],
+        fallbackCooldowns?: Record<string, number>
       ) =>
         resolveNextHostAccount({
           provider: 'codex',
           settings: {
             codexManagedAccounts: accounts,
-            providerAccountOrder: { codex: order }
+            providerAccountOrder: { codex: order },
+            ...(fallbackCooldowns ? { accountFallbackCooldowns: { codex: fallbackCooldowns } } : {})
           },
           observations,
           cooldowns,
@@ -284,7 +286,7 @@ describe('automatic account switch cooldown_room telemetry', () => {
       })
       expect(broken).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'later_cycle' })
 
-      // Reviewer case 1: renewed weekly mark beside a still-valid 5h mark on the same account -> other.
+      // Renewed weekly mark beside a still-valid 5h mark on the same account -> other.
       const mixedValid = await runResolve({
         'v1:m:bravo:x.w.10080': NOW + 4 * DAY,
         'v1:m:charlie:x.w.10080': NOW + 2 * DAY,
@@ -292,7 +294,46 @@ describe('automatic account switch cooldown_room telemetry', () => {
       })
       expect(mixedValid).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'other' })
 
-      // Reviewer case 2: unnamed Codex mark with usable no-spent-window reading -> unnamed_mark;
+      // Renewed weekly mark beside a still-standing credits guess from an older reading -> other.
+      const olderObs = indexAccountUsageObservations<ProviderRateLimits>(null, [
+        {
+          accountId: 'charlie',
+          rateLimits: {
+            provider: 'codex',
+            updatedAt: NOW - 2 * 3_600_000,
+            status: 'ok',
+            error: null,
+            session: {
+              usedPercent: 0,
+              windowMinutes: 300,
+              resetsAt: NOW + 4 * 3_600_000,
+              resetDescription: null
+            },
+            weekly: {
+              usedPercent: 8,
+              windowMinutes: 10_080,
+              resetsAt: NOW + 6 * DAY,
+              resetDescription: null
+            },
+            usageMetadata: {
+              readingAccount: { accountId: 'charlie', runtime: 'host', wslDistro: null }
+            }
+          }
+        }
+      ])
+      const standingGuess = await runResolve(
+        {
+          'v1:m:bravo:all': NOW + 4 * DAY,
+          'v1:m:charlie:x.w.10080': NOW + 2 * DAY,
+          'v1:m:charlie:x.credits': NOW + 4 * 3_600_000
+        },
+        olderObs,
+        ['alpha', 'bravo', 'charlie'],
+        { 'v1:m:charlie:x.credits': NOW + 4 * 3_600_000 }
+      )
+      expect(standingGuess).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'other' })
+
+      // Unnamed Codex mark with usable no-spent-window reading -> unnamed_mark;
       // full-week reading or usage sign-out with unnamed mark -> other.
       const unnamedWithRoom = await runResolve({
         'v1:m:bravo:all': NOW + 4 * DAY,

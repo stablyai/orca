@@ -120,10 +120,9 @@ export function limitProjector(
       }
       return observed.get(lane)
     }
-    const cdSrc = usage ? ([usage, readObserved] as const) : readObserved
     const cdIdx = codec.indexProviderCooldowns(
       provider,
-      effectiveProviderCooldowns(settings, provider, cdSrc, now)
+      effectiveProviderCooldowns(settings, provider, usage, now)
     )
     const cooldown = (id: string | null) => {
       const p = [codec.hostCooldownPayer(provider, id)]

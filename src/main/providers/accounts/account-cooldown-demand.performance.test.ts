@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { encodeAccountCooldownKey as enc } from '../../../shared/agent-accounts/account-cooldown-codec'
 import { indexAccountUsageObservations as idxObs } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { effectiveProviderCooldowns } from '../../../shared/settings/account-fallback-cooldowns'
 import { agyCooldownUntil } from '../../antigravity/agy-quota-group'
 import { createHostAccountRecovery } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
@@ -64,8 +63,8 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       }
       return [off, cold, warm, agy.c.ownKeys, agy.c.gets, claude.c.ownKeys, claude.c.gets]
     }
-    expect(run(10)).toEqual([[0, 0, 0], [1, 9, 0], [1, 9, 0], 1, 50, 1, 21])
-    expect(run(100)).toEqual([[0, 0, 0], [1, 99, 0], [1, 99, 0], 1, 500, 1, 201])
+    expect(run(10)).toEqual([[0, 0, 0], [1, 9, 0], [1, 9, 0], 1, 50, 1, 20])
+    expect(run(100)).toEqual([[0, 0, 0], [1, 99, 0], [1, 99, 0], 1, 500, 1, 200])
   })
 
   it('reuses effectiveProviderCooldowns across accounts and invalidates on slot, mark, or clock reversal', () => {
@@ -170,19 +169,12 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       const idxBeforeBack = indexes
       expect(recovery.activeCooldownKeys('codex', NOW - 1)).toHaveLength(n + 1)
       const afterBack = [indexes - idxBeforeBack, tracked.c.ownKeys]
-      // Fallback-reading callback still fires on cache hits.
-      const fbKey = enc('codex', { kind: 'managed', id: 'acct-0' }, 'x.w.300')!
-      const fbS = { ...s, accountFallbackCooldowns: { codex: { [fbKey]: u } } }
-      const cb = vi.fn()
-      effectiveProviderCooldowns(fbS, 'codex', svc, NOW, cb)
-      effectiveProviderCooldowns(fbS, 'codex', svc, NOW, cb)
       return {
         unchanged,
         afterResetsPasses,
         afterSlot,
         afterMark,
-        afterBack,
-        fbCalls: cb.mock.calls.length
+        afterBack
       }
     }
     const expected = {
@@ -190,8 +182,7 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       afterResetsPasses: 1,
       afterSlot: [1, 2],
       afterMark: [1, 1],
-      afterBack: [1, 2],
-      fbCalls: 2
+      afterBack: [1, 2]
     }
     expect(run(10)).toEqual(expected)
     expect(run(100)).toEqual(expected)

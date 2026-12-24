@@ -431,4 +431,39 @@ describe('early-reset provider-dated cooldown derivation', () => {
     // Derive only: saved marks are never deleted or mutated.
     expect(settings.accountCooldowns[provider]).toEqual({ [key]: until })
   })
+
+  it('ignores a prebuilt usage index from another service or revision', () => {
+    const key = 'v1:m:acct-a:x.w.10080'
+    const settings = { accountCooldowns: { codex: { [key]: NOW + 2 * DAY } } }
+    const mkObs = (resetsAt: number) =>
+      idxObs(null, [
+        {
+          accountId: 'acct-a',
+          rateLimits: {
+            ...rdg(CX, { session: w(0, NOW + 4 * H), weekly: wk(8, resetsAt), updatedAt: NOW }),
+            usageMetadata: { readingAccount: ra('acct-a') }
+          }
+        }
+      ])
+    const renewed = mkObs(NOW + 6 * DAY)
+    const unrenewed = mkObs(NOW + 2 * DAY)
+    const svc = { cachedAccountUsage: () => renewed, cachedUsageRevision: () => 2 }
+    const other = { cachedAccountUsage: () => unrenewed, cachedUsageRevision: () => 2 }
+    // Wrong service and stale revision are ignored rather than poisoning the shared result for svc@2.
+    expect(
+      fbCd.effectiveProviderCooldowns(settings, CX, svc, NOW, {
+        service: other,
+        revision: 2,
+        observations: unrenewed
+      })
+    ).toEqual({})
+    const svc2 = { cachedAccountUsage: () => renewed, cachedUsageRevision: () => 2 }
+    expect(
+      fbCd.effectiveProviderCooldowns(settings, CX, svc2, NOW, {
+        service: svc2,
+        revision: 1,
+        observations: unrenewed
+      })
+    ).toEqual({})
+  })
 })

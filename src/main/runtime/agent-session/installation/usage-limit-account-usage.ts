@@ -203,7 +203,10 @@ export function earliestOtherCoolingDownAccountResetAt(
   p: string,
   s: Partial<AccountSwitchSettings>,
   now: number,
-  rl?: Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
+  rl?:
+    | (Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> &
+        Partial<Pick<SwitchRateLimits, 'cachedUsageRevision'>>)
+    | null,
   model?: string,
   freshness?: { staleAt: number },
   sourceId?: string | null
@@ -213,8 +216,15 @@ export function earliestOtherCoolingDownAccountResetAt(
   }
   const paused = readPausedAccountIds(s, p)
   const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
+  const rev = rl?.cachedUsageRevision?.()
   const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
-  const eff = effectiveProviderCooldowns(s, p, rl ? [rl, obs] : obs, now)
+  const eff = effectiveProviderCooldowns(
+    s,
+    p,
+    rl,
+    now,
+    rl ? { service: rl, revision: rev, observations: obs } : undefined
+  )
   const cd = cdCodec.indexProviderCooldowns(p, eff)
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
   const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {

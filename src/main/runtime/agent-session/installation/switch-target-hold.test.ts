@@ -68,3 +68,44 @@ it('lets an account signed in again ignore a stale reading taken before the sign
 it('keeps a stale System Default reading fresh-only, whatever the selected account signed in', () => {
   expect(targetHold(NOW - 20 * HOUR, null)(null, undefined, NOW)).toBeUndefined()
 })
+
+it('re-blocks an unnamed Codex mark once its 5h window becomes plausible without a usage revision', () => {
+  const MIN = 60_000
+  const DAY = 24 * HOUR
+  const until = NOW + 6 * HOUR
+  const reading: ProviderRateLimits = {
+    provider: 'codex',
+    status: 'ok',
+    error: null,
+    updatedAt: NOW,
+    session: {
+      windowMinutes: 300,
+      usedPercent: 0,
+      resetsAt: NOW + 4 * HOUR,
+      resetDescription: null
+    },
+    weekly: {
+      windowMinutes: 10080,
+      usedPercent: 8,
+      resetsAt: NOW + 6 * DAY,
+      resetDescription: null
+    },
+    usageMetadata: {
+      readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null }
+    }
+  }
+  const observations = indexAccountUsageObservations(reading, [])
+  const settings = { accountCooldowns: { codex: { 'v1:m:a:all': until } } }
+  const service = {
+    cachedAccountUsage: () => observations,
+    cachedAntigravityAccounts: () => [],
+    cachedUsageRevision: () => 1
+  }
+  const hold = switchTargetHold(
+    'codex',
+    () => settings,
+    () => service
+  )
+  expect(hold('a', undefined, NOW)).toBeUndefined()
+  expect(hold('a', undefined, NOW + 51 * MIN)).toBe(until)
+})

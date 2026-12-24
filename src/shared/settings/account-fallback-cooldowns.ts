@@ -61,7 +61,7 @@ const isRoomReadingAfter = (cur: Reading, since: number, b?: string) =>
   cur.usageMetadata?.source !== 'live-session' &&
   cur.updatedAt > since &&
   bucketRoom(cur, b)
-const showsRoomAfter = (r: Reading, since: number, now: number, b?: string) =>
+export const showsRoomAfter = (r: Reading, since: number, now: number, b?: string) =>
   isRoomReadingAfter(r && withoutResetWindows(r, now), since, b)
 export const roomReadingAt = (obs: UsageObs, p: MP, key: string, since: number, now: number) => {
   const [d, r] = [decodeKey(p, key), hostReading(obs, p, key)]
@@ -101,68 +101,81 @@ export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
 type CM = Record<string, number>
-type FR = [ProviderRateLimits, number]
-type Svc = { cachedAccountUsage(p: MP, f?: boolean): UsageObs; cachedUsageRevision?(): number }
-type ObsPair = readonly [Svc, UsageObs | ((p: MP) => UsageObs)]
-type ObsArg = UsageObs | ((provider: MP) => UsageObs) | Svc | ObsPair | null
-type Eff = [CM, CM | undefined, number | undefined, number, number, CM, FR[]]
-const effCache = new WeakMap<object, Partial<Record<MP, Eff>>>()
-const isPair = (x: ObsArg): x is ObsPair => Array.isArray(x)
-const unpackObs = (arg: ObsArg, p: MP) => {
-  if (!arg || typeof arg === 'function') {
-    return [undefined, undefined, Boolean(arg), () => (arg ? arg(p) : undefined)] as const
-  }
-  if (isPair(arg) || 'cachedAccountUsage' in arg) {
-    const [svc, src] = isPair(arg) ? arg : [arg, () => arg.cachedAccountUsage(p, true)]
-    const rev = svc.cachedUsageRevision?.()
-    const rd = typeof src === 'function' ? () => src(p) : () => src
-    return [rev !== undefined ? svc : undefined, rev, true, rd] as const
-  }
-  return [arg, undefined, arg.size > 0, () => arg] as const
+type UsageSource = {
+  cachedAccountUsage(p: MP, f?: boolean): UsageObs
+  cachedUsageRevision?(): number
 }
+type IndexedUsage = {
+  service: UsageSource
+  revision?: number
+  observations: UsageObs
+}
+type ObsArg = UsageObs | UsageSource | null
+type Shared = { raw: CM; fb?: CM; rev?: number; at: number; until: number; cd: CM }
+const shared = new WeakMap<object, Partial<Record<MP, Shared>>>()
 export const effectiveProviderCooldowns = (
   s: CS,
   p: P,
-  obsArg: ObsArg,
+  source: ObsArg,
   now: number,
-  onFallbackReading?: (reading: ProviderRateLimits, until: number) => void
+  indexed?: IndexedUsage
 ) => {
   const raw = s.accountCooldowns?.[p]
   if (!raw || (p !== 'claude' && p !== 'codex')) {
     return raw
   }
-  const [fb, [key, rev, may, read]] = [s.accountFallbackCooldowns?.[p], unpackObs(obsArg, p)]
-  const hit = key ? effCache.get(key)?.[p] : undefined
-  const same = hit && hit[0] === raw && hit[1] === fb && hit[2] === rev
-  if (same && now >= hit[3] && now - hit[3] <= 10_000 && now < hit[4]) {
-    return (hit[6].forEach(([r, u]) => onFallbackReading?.(r, u)), hit[5])
+  const fb = s.accountFallbackCooldowns?.[p]
+  const svc = source && 'cachedAccountUsage' in source ? source : undefined
+  const rev = svc?.cachedUsageRevision?.()
+  const hit = svc && shared.get(svc)?.[p]
+  if (hit?.raw === raw && hit.fb === fb && hit.rev === rev && now >= hit.at && now < hit.until) {
+    return hit.cd
   }
-  const put = (cd: CM, exp: number, fbs: FR[] = []) => {
-    const slot = key ? (effCache.get(key) ?? effCache.set(key, {}).get(key)!) : null
-    return (slot && (slot[p] = [raw, fb, rev, now, exp, cd, fbs]), cd)
+  const entries = Object.entries(raw)
+  let until = now + 10_001
+  let hasActive = false
+  for (const [, u] of entries) {
+    if (isActive(u, now)) {
+      hasActive = true
+      until = Math.min(until, u)
+    }
   }
-  const hasFb = hasActiveFallbackCooldown(s, p, now)
-  const entries = hasFb || may ? Object.entries(raw) : null
-  let exp = entries?.reduce((m, [, u]) => (isActive(u, now) && u < m ? u : m), Infinity) ?? Infinity
-  const obs = entries && (hasFb || exp < Infinity) ? read() : undefined
-  if (!entries || (!hasFb && !obs?.size)) {
-    return put(raw, exp)
+  if (!hasActive) {
+    return raw
   }
-  const fbs: FR[] = []
-  const cd = Object.fromEntries(
-    entries.filter(([k, until]) => {
-      const reading = obs?.size ? hostReading(obs, p, k) : undefined
-      if (reading && until > now && fb?.[k] === until) {
-        fbs.push([reading, until])
-        onFallbackReading?.(reading, until)
-        ;[reading.session, reading.weekly, reading.fableWeekly, reading.monthly].forEach(
-          (w) => (exp = fin(w?.resetsAt) && w.resetsAt > now ? Math.min(exp, w.resetsAt) : exp)
-        )
-      }
-      return cooldownHolds(s, p, k, reading, now)
-    })
-  )
-  return put(cd, exp, fbs)
+  const prebuilt =
+    svc && indexed && indexed.service === svc && indexed.revision === rev
+      ? indexed.observations
+      : undefined
+  const obs =
+    prebuilt ??
+    (source && 'cachedAccountUsage' in source
+      ? source.cachedAccountUsage(p, true)
+      : (source ?? undefined))
+  const cd = !obs?.size
+    ? raw
+    : Object.fromEntries(
+        entries.filter(([k, markUntil]) => {
+          const reading = hostReading(obs, p, k)
+          if (reading && markUntil > now && fb?.[k] === markUntil) {
+            for (const w of [
+              reading.session,
+              reading.weekly,
+              reading.fableWeekly,
+              reading.monthly
+            ]) {
+              if (fin(w?.resetsAt) && w.resetsAt > now) {
+                until = Math.min(until, w.resetsAt)
+              }
+            }
+          }
+          return cooldownHolds(s, p, k, reading, now)
+        })
+      )
+  if (svc && rev !== undefined) {
+    shared.set(svc, { ...shared.get(svc), [p]: { raw, fb, rev, at: now, until, cd } })
+  }
+  return cd
 }
 export const activeCooldownKeys = (s: CS, p: P, obsArg: ObsArg, now: number) =>
   Object.entries(effectiveProviderCooldowns(s, p, obsArg, now) ?? {})
