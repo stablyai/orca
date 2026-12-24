@@ -23,6 +23,7 @@ import {
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
+import { createTrackedSeparateCodexServerOpener } from '../../app-server/codex-separate-server-telemetry'
 import {
   reportCodexServerLaunch,
   reportCodexSharedServerProblem,
@@ -118,18 +119,14 @@ export function codexConnectionOpener(
     ...(appBound ? { only: 'reattach' as const } : {}),
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
+  const trackSeparate = createTrackedSeparateCodexServerOpener(launch.codexVersion, wantsShared)
   const own =
     (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen =>
     async (connectionLaunch, handlers) => {
       if (launch.checkNamed) {
         connectionLaunch.beforeSpawn = launch.checkNamed
       }
-      const connection = await launchOwn(connectionLaunch, handlers)
-      reportCodexServerLaunch(
-        wantsShared ? 'fallback' : 'dedicated',
-        wantsShared ? fallbackReason : undefined
-      )
-      return connection
+      return trackSeparate.own(launchOwn, connectionLaunch, handlers, fallbackReason)
     }
   // A run kept on a shared server is reattached there whatever the setting says now.
   const currentPooledRun = () => codexPooledRunOf(sessionId)
@@ -231,9 +228,11 @@ export function codexConnectionOpener(
         if (error instanceof CodexSharedServerUncontainedError && !stopped) {
           // The chat's own server from here: recovery may signal it.
           sharedOpeners.delete(open)
-          const connection = await spawnCodexAppServerConnection(connectionLaunch, handlers)
-          reportCodexServerLaunch('fallback', 'uncontained')
-          return connection
+          return trackSeparate.uncontained(
+            spawnCodexAppServerConnection,
+            connectionLaunch,
+            handlers
+          )
         }
         if (!stopped) {
           reportCodexSharedServerProblem(
