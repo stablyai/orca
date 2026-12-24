@@ -1,59 +1,76 @@
+import { BrowserError } from '../../browser-error'
+import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
+import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
+import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
+import {
+  runPreparedViewerClipboardCapture,
+  type StreamedBrowserClipboardCaptureOption,
+  armViewerClipboardCapture,
+  runWithViewerClipboardCapture
+} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import type {
   BrowserKeypressResult,
   BrowserTypeResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
 import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
-import { BrowserError } from '../../browser-error'
-import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import {
   parseCdpKeyEvent,
   imeFallbackKeyEvent,
   typedInputSteps,
   type TypedInputStep
 } from '../../cdp/input/cdp-keyboard-us-layout'
-import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import {
   dispatchPageKeyEvents,
   routePageTextInsertion
 } from '../../cdp/input/guest-direct-key-input'
 import type { GuestSessionCdpSender } from '../../cdp/input/guest-frame-input-sessions'
-import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
-import { AgentBrowserBridgeCaptureCommands } from './agent-browser-bridge-capture-commands'
 import { clearStreamedBrowserClipboardCredit } from '../../guest-lifecycle/input/browser-streamed-clipboard-capture'
-import {
-  armViewerClipboardCapture,
-  runPreparedViewerClipboardCapture,
-  runWithViewerClipboardCapture,
-  type StreamedBrowserClipboardCaptureOption
-} from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
+import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { waitForPagePaint } from './agent-browser-page-input'
 
 // Bounds the events a typed run holds and how long it keeps the main loop busy.
 const MAX_KEY_EVENTS_PER_RUN = 512
 
-export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCaptureCommands {
+export class AgentBrowserKeyCommands {
+  constructor(
+    private readonly executor: Pick<
+      AgentBrowserCommandExecutor,
+      | 'browserManager'
+      | 'createPageUnavailableError'
+      | 'enqueuePageAction'
+      | 'ensureSession'
+      | 'execAgentBrowser'
+      | 'getWebContents'
+      | 'requireTargetWebContents'
+    >
+  ) {}
+
   async keypress(
     key: string,
     worktreeId?: string,
     browserPageId?: string,
     captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<BrowserKeypressResult> {
-    return this.enqueuePageAction(
+    return this.executor.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
         const parsed = parseCdpKeyEvent(key) ?? imeFallbackKeyEvent(key)
         if (!parsed) {
-          const wc = this.getWebContents(target.webContentsId)
+          const wc = this.executor.getWebContents(target.webContentsId)
           if (wc && !wc.isDestroyed()) {
             clearStreamedBrowserClipboardCredit(wc.id)
           }
           // Unknown keys need the helper; create its session only on this fallback path.
-          await this.ensureSession(sessionName, target.browserPageId, target.webContentsId)
+          await this.executor.ensureSession(sessionName, target.browserPageId, target.webContentsId)
           const runFallback = async (): Promise<BrowserKeypressResult> =>
-            (await this.execAgentBrowser(sessionName, ['press', key])) as BrowserKeypressResult
-          const activeWc = this.getWebContents(target.webContentsId)
+            (await this.executor.execAgentBrowser(sessionName, [
+              'press',
+              key
+            ])) as BrowserKeypressResult
+          const activeWc = this.executor.getWebContents(target.webContentsId)
           return activeWc && !activeWc.isDestroyed()
             ? runWithViewerClipboardCapture(activeWc, captureClipboard, runFallback)
             : runFallback()
@@ -76,7 +93,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     browserPageId?: string
   ): Promise<BrowserTypeResult> {
     await assertClipboardTextWriteWithinLimitWithYield(input)
-    return this.enqueuePageAction(
+    return this.executor.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
@@ -94,7 +111,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     browserPageId?: string
   ): Promise<unknown> {
     await assertClipboardTextWriteWithinLimitWithYield(text)
-    return this.enqueuePageAction(
+    return this.executor.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
@@ -109,19 +126,19 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
   }
 
   /** Sends each key as keydown and keyup to the page's focused element, as a person typing would. */
-  protected async pressKeysInPage(
+  async pressKeysInPage(
     sessionName: string,
     target: ResolvedBrowserCommandTarget,
     steps: Iterable<TypedInputStep>,
     captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<string | undefined> {
-    const wc = this.requireTargetWebContents(target)
+    const wc = this.executor.requireTargetWebContents(target)
     clearStreamedBrowserClipboardCredit(wc.id)
     let releaseDebugger = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
       const armed = armViewerClipboardCapture(wc, captureClipboard)
-      await this.waitForPagePaint(wc, target.webContentsId)
+      await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
       // Keys travel apart from frame IPC, so a cold first key waits for the focused frame's bridge.
       if (armed) {
         await armed
@@ -129,7 +146,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
         sendGuestCdpCommand(wc, method, params, sessionId)
       const guardFocus = (): Promise<() => void> =>
-        this.browserManager.guardUserFocusForAgentInput(target.webContentsId)
+        this.executor.browserManager.guardUserFocusForAgentInput(target.webContentsId)
       let run: Record<string, unknown>[] = []
       const flush = async (): Promise<void> => {
         if (run.length > 0) {
@@ -187,8 +204,8 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
       if (error instanceof BrowserError) {
         throw error
       }
-      if (!this.getWebContents(target.webContentsId)) {
-        throw this.createPageUnavailableError(sessionName)
+      if (!this.executor.getWebContents(target.webContentsId)) {
+        throw this.executor.createPageUnavailableError(sessionName)
       }
       throw new BrowserError(
         'browser_error',

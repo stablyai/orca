@@ -1,11 +1,11 @@
-import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
-import type { CapturedElement } from '../../cdp/commands/cdp-element-capture'
-import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
-import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
+import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { isEmbeddedGuest } from '../../cdp/input/guest-direct-key-input'
-import { AgentBrowserBridgeExecution } from '../helper-process/agent-browser-bridge-execution'
+import type { WebContents } from 'electron'
+import type { CapturedElement } from '../../cdp/commands/cdp-element-capture'
+import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
+import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
 export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
@@ -16,9 +16,20 @@ type ElementFunctionOptions = {
   movesFocus?: boolean
 }
 
-export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeExecution {
+export class AgentBrowserElementCalls {
+  constructor(
+    private readonly executor: Pick<
+      AgentBrowserCommandExecutor,
+      | 'browserManager'
+      | 'createPageUnavailableError'
+      | 'execAgentBrowser'
+      | 'getWebContents'
+      | 'sessions'
+    >
+  ) {}
+
   /** Runs a browser-element-functions action on the element the helper resolves, in its own frame. */
-  protected async actOnElement(
+  async actOnElement(
     sessionName: string,
     element: string,
     action: string,
@@ -37,14 +48,14 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
   }
 
   /** Resolves a ref or selector to the element the helper found, with the CDP session of its frame. */
-  protected async captureElement(
+  async captureElement(
     sessionName: string,
     element: string,
     { pointAtTarget = true }: { pointAtTarget?: boolean } = {}
   ): Promise<CapturedTarget> {
-    const session = this.sessions.get(sessionName)
+    const session = this.executor.sessions.get(sessionName)
     if (!session) {
-      throw this.createPageUnavailableError(sessionName)
+      throw this.executor.createPageUnavailableError(sessionName)
     }
     session.proxy.elementCapture.start()
     if (pointAtTarget) {
@@ -53,16 +64,16 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     let captured: CapturedElement | null
     try {
       // Any element read makes the helper resolve the ref or selector, in whichever frame owns it.
-      await this.execAgentBrowser(sessionName, ['get', 'attr', element, 'id'])
+      await this.executor.execAgentBrowser(sessionName, ['get', 'attr', element, 'id'])
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)
       }
       captured = session.proxy.elementCapture.stop()
     }
-    const wc = this.getWebContents(session.webContentsId)
+    const wc = this.executor.getWebContents(session.webContentsId)
     if (!wc) {
-      throw this.createPageUnavailableError(sessionName)
+      throw this.executor.createPageUnavailableError(sessionName)
     }
     if (!captured) {
       throw new BrowserError('browser_error', `Could not resolve ${element} in the page`)
@@ -70,7 +81,7 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     return { wc, captured }
   }
 
-  protected async callElementFunction(
+  async callElementFunction(
     sessionName: string,
     { wc, captured }: CapturedTarget,
     element: string,
@@ -81,7 +92,7 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     // A guest focus move discards the window's macOS IME composition (Chromium 150), as a press does.
     const release =
       movesFocus && isEmbeddedGuest(wc)
-        ? await this.browserManager.guardUserFocusForAgentInput(wc.id)
+        ? await this.executor.browserManager.guardUserFocusForAgentInput(wc.id)
         : null
     let response: unknown
     try {
@@ -119,7 +130,7 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
     return outcome
   }
 
-  protected sendElementCdpCommand(
+  sendElementCdpCommand(
     sessionName: string,
     wc: WebContents,
     method: string,
@@ -131,9 +142,9 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
       if (error instanceof BrowserError) {
         throw error
       }
-      const session = this.sessions.get(sessionName)
-      if (!session || !this.getWebContents(session.webContentsId)) {
-        throw this.createPageUnavailableError(sessionName)
+      const session = this.executor.sessions.get(sessionName)
+      if (!session || !this.executor.getWebContents(session.webContentsId)) {
+        throw this.executor.createPageUnavailableError(sessionName)
       }
       throw new BrowserError(
         'browser_cdp_error',
