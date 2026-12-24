@@ -50,7 +50,7 @@ export type WslMoveApi = {
   distroRegistrations: (request?: {
     fresh?: boolean
   }) => Promise<WslBridgeDistroRegistration[] | null>
-  /** Per-distro state (D3a); empty while the gate is closed, null until the orchestrator exists. */
+  /** Per-distro state; empty while the gate is closed, null until the orchestrator exists. */
   listOrchestrator: () => Promise<WslMoveOrchestratorRecord[] | null>
   /** Null when refused (gate closed, not the main window, unknown action). */
   orchestratorUserAction: (request: {
@@ -59,7 +59,7 @@ export type WslMoveApi = {
     /** For `added-on-host`: the projects' kind:id keys. */
     projects?: string[]
   }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
-  /** T2: the window opened a bridge project of this distro; main never boots it. */
+  /** The window opened a bridge project of this distro; main never boots it. */
   orchestratorProjectOpened: (distro: string) => Promise<void>
   /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
   onOrchestratorStatus: (

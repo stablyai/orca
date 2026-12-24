@@ -86,7 +86,8 @@ export async function reopenKeptCodexState(input: {
   const {
     helpers: rebuilt,
     spawns,
-    unrebuilt
+    unrebuilt,
+    inheritedBy
   } = await rebuildKeptCodexHelpers({
     connection: input.connection,
     sessionId: input.sessionId,
@@ -126,7 +127,7 @@ export async function reopenKeptCodexState(input: {
   // A rebuilt helper's import wrote its items; an ended turn's end still closes a command it left
   // running (an interrupt doesn't end its items), as the snapshot's own settle does.
   const settle = all.flatMap((turn) =>
-    unrebuilt.has(turn.threadId)
+    unrebuilt.has(turn.threadId) && !inheritedBy(turn.threadId)?.has(turn.turnId)
       ? [turn]
       : turn.status !== 'inProgress' && turn.items.some((item) => item.status === 'inProgress')
         ? [{ ...turn, items: [] }]

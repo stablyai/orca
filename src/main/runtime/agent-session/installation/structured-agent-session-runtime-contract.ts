@@ -24,6 +24,7 @@ import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-s
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structured/claude-structured-session-state'
 import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { SidecarPromptSuggestionRunInput } from '../../../native-chat/prompt-suggestions/prompt-suggestion-sidecar-runner'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
@@ -69,6 +70,13 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   piExtensionPolicy?: () => PiExtensionPolicy
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
+  /** Opt-in sidecar prompt suggestions for ACP and other non-native structured agents. */
+  sidecarPromptSuggestions?: {
+    isEnabled: () => boolean
+    getSettings: () => SidecarPromptSuggestionRunInput['settings']
+    onSettingsChanged?: (listener: () => void) => (() => void) | void
+    getAgentEnvResolvers?: () => SidecarPromptSuggestionRunInput['agentEnvResolvers']
+  }
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
   sharedCodexServers?: () => boolean
   /** This desktop's current Codex selection is the real System Default, read without side effects. */
@@ -134,6 +142,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Every structured-session status projection, for host-side reactions such as the first-work
    *  workspace rename that CLI agents get from their hooks. */
   onSessionStatusChanged?: StructuredAgentSessionHostDeps['onSessionStatusChanged']
+  onSessionAtRest?: StructuredAgentSessionHostDeps['onSessionAtRest']
   bindWorkerRuntime?: StructuredAgentSessionHostDeps['bindWorkerRuntime']
   readWorkerDockPresence?: StructuredAgentSessionHostDeps['readWorkerDockPresence']
   sessionMembershipCurrent?: StructuredAgentSessionHostDeps['sessionMembershipCurrent']
@@ -150,7 +159,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   resolveCodexAccountKind?: (home: string) => AgentSessionAccountKind | undefined
   /** Launch prep's sync for a probed home; see `CodexModelCatalogProbeDeps.prepareHome`. */
-  prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
+  prepareCodexCatalogProbeHome?: (homePath: string) => boolean | void | Promise<boolean | void>
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   /** See `StructuredAgentSessionHostDeps.onMessageAdmitted`. */

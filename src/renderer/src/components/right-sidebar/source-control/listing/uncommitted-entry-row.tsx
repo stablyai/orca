@@ -165,12 +165,27 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
         }}
       >
         {submoduleExpansion && (
-          <ChevronDown
-            className={cn(
-              'size-3 shrink-0 text-muted-foreground transition-transform',
-              !submoduleExpansion.isExpanded && '-rotate-90'
-            )}
-          />
+          // The row's Tab stop for listing the submodule's changes; named like a folder row, by its name.
+          <button
+            type="button"
+            className="flex shrink-0 items-center rounded-sm"
+            aria-label={fileName}
+            aria-expanded={submoduleExpansion.isExpanded}
+            onClick={(e) => {
+              e.stopPropagation()
+              // Same double-click guard as the row; keyboard clicks have no click count.
+              if (e.detail <= 1) {
+                submoduleExpansion.onToggle()
+              }
+            }}
+          >
+            <ChevronDown
+              className={cn(
+                'size-3 shrink-0 text-muted-foreground transition-transform',
+                !submoduleExpansion.isExpanded && '-rotate-90'
+              )}
+            />
+          </button>
         )}
         {React.createElement(FileTypeIcon, {
           filePath: entry.path,
@@ -219,7 +234,13 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             </span>
           </>
         )}
-        <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>
+        <div
+          className={cn(
+            SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS,
+            // Leaves the conflict badge's slot free so its tooltip stays reachable.
+            entry.conflictStatus && 'pr-7 pl-1'
+          )}
+        >
           {conflictResolutions.map((resolution) => (
             <ActionButton
               key={resolution}

@@ -3,16 +3,24 @@ import type { TaskProvider } from '../../../../src/shared/work-items/task-provid
 import { translate } from '../../i18n/mobile-i18n'
 import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
+import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 import type { MobileJiraConnection } from '../providers/jira/jira-mobile-connection'
-import { hostedReposSignature, resolveTaskStreamRepos } from '../repositories/hosted-repo-selection'
+import {
+  hostedReposSignature,
+  resolveTaskStreamRepos,
+  taskStreamSourceSignature
+} from '../repositories/hosted-repo-selection'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import { readTaskListRows } from './task-list-read'
 import { taskListSnapshotFailure } from './task-stream-batch-read'
-import { clearStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
+import {
+  beginStreamInFlightSource,
+  clearStreamSnapshotSource,
+  recordStreamSnapshotSource
+} from './stream-snapshot-sources'
 import { streamFailure } from './task-stream-failures'
 import type { TaskStream } from './task-streams'
 
@@ -39,6 +47,8 @@ export type SingleStreamReadInputs = {
     options?: { wakeWslDistro?: TasksWslWake; query?: string }
   ) => Promise<GitHubItemsPageResult>
   jiraConnection: MobileJiraConnection
+  linearTeams: LinearTeam[]
+  repos?: readonly RepoSummary[]
   selectedGitLabTodoRepoId: string | null
   selectedLinearTeamIds: Set<string>
   selectedLinearWorkspaceId: string | null
@@ -66,6 +76,21 @@ export async function readSingleTaskStream(args: {
   const queryHash = hashKey(queryKey)
   const startedEpoch = args.getInvalidationEpoch(provider, stream.gitlabView, queryHash)
   const hosted = provider === 'github' || provider === 'gitlab'
+  const isGitLabTodos = provider === 'gitlab' && stream.gitlabView === 'todos'
+  const initialInputs = hosted ? args.getInputs() : null
+  const initialRepos = initialInputs?.repos
+  const initialSignature =
+    initialInputs && initialRepos && initialRepos.length > 0
+      ? taskStreamSourceSignature(
+          initialRepos,
+          initialInputs.selectedRepoIds,
+          isGitLabTodos ? (stream.gitlabInbox ?? null) : initialInputs.selectedGitLabTodoRepoId,
+          isGitLabTodos
+        )
+      : undefined
+  const inFlightSource = hosted
+    ? beginStreamInFlightSource(queryClient, queryHash, initialSignature)
+    : null
   let resolvedSignature = ''
   try {
     const read = async (signal: AbortSignal): Promise<TaskListSnapshot> => {
@@ -80,7 +105,6 @@ export async function readSingleTaskStream(args: {
       if (stale()) {
         throw new Error('Aborted')
       }
-      const isGitLabTodos = provider === 'gitlab' && stream.gitlabView === 'todos'
       const gitlabTodoRepoId = isGitLabTodos
         ? (stream.gitlabInbox ?? null)
         : now.selectedGitLabTodoRepoId
@@ -88,6 +112,9 @@ export async function readSingleTaskStream(args: {
         ? resolveTaskStreamRepos(all, now.selectedRepoIds, gitlabTodoRepoId, isGitLabTodos)
         : []
       resolvedSignature = hosted ? hostedReposSignature(repos) : ''
+      if (hosted) {
+        inFlightSource?.setSource(resolvedSignature)
+      }
       if (isGitLabTodos && gitlabTodoRepoId !== null && repos.length === 0) {
         throw new UnavailableGitLabInboxError()
       }
@@ -111,6 +138,7 @@ export async function readSingleTaskStream(args: {
                 jiraFilter: stream.jiraFilter,
                 linearFilter: stream.linearFilter ?? 'all',
                 linearOrderBy: 'updated',
+                linearTeams: now.linearTeams,
                 // Yours are yours in any team; the team filter narrows Issues.
                 selectedLinearTeamIds: section ? NO_TEAMS : now.selectedLinearTeamIds,
                 selectedLinearWorkspaceId: now.selectedLinearWorkspaceId,
@@ -121,6 +149,9 @@ export async function readSingleTaskStream(args: {
       if (stale()) {
         throw new Error('Aborted')
       }
+      if (hosted) {
+        recordStreamSnapshotSource(queryClient, queryHash, resolvedSignature)
+      }
       return snapshot
     }
     const snapshot = await readTaskList(
@@ -130,26 +161,23 @@ export async function readSingleTaskStream(args: {
       read,
       taskStreamQuery
     )
-    if (
-      hosted &&
-      args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch
-    ) {
-      recordStreamSnapshotSource(queryClient, queryHash, resolvedSignature)
-    }
     return taskListSnapshotFailure(snapshot)
   } catch (err) {
     if (err instanceof UnavailableGitLabInboxError) {
-      if (args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch) {
-        if (queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching') {
-          clearStreamSnapshotSource(queryClient, queryHash)
-          if (taskStreamStorage.persist) {
-            hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
-          }
-          await queryClient.resetQueries({ queryKey, exact: true })
+      if (
+        args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch &&
+        queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching'
+      ) {
+        clearStreamSnapshotSource(queryClient, queryHash)
+        if (taskStreamStorage.persist) {
+          hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
         }
+        await queryClient.resetQueries({ queryKey, exact: true })
       }
       return err.message
     }
     return streamFailure(provider, err)
+  } finally {
+    inFlightSource?.clear()
   }
 }

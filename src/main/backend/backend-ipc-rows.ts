@@ -11,8 +11,10 @@ import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
+import { installBackendWslReask } from './backend-wsl-reask'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -60,6 +62,7 @@ export function registerBackendIpcRows(
     callHost
   }
 
+  registerCleanup(installBackendWslReask(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
     hostTrash: (path) => callHost({ op: 'trash', path }).then(() => {}),
@@ -84,6 +87,7 @@ export function registerBackendIpcRows(
       throw new AggregateError(failures, 'backend_watcher_cleanup_failed')
     }
   })
+  registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)

@@ -35,10 +35,6 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
     ...args: Parameters<PersistHeadlessTerminalTitleMethods['persistHeadlessTerminalTitle']>
   ): ReturnType<PersistHeadlessTerminalTitleMethods['persistHeadlessTerminalTitle']>
 
-  protected abstract resolveMobileSessionHostTabId(
-    ...args: Parameters<PersistHeadlessTerminalTitleMethods['resolveMobileSessionHostTabId']>
-  ): ReturnType<PersistHeadlessTerminalTitleMethods['resolveMobileSessionHostTabId']>
-
   /** The pane a handle names in main's layout: its live terminal's pane, else the graph's. */
   private mainOwnedPaneOfHandle(handle: string): MainOwnedPane | null {
     const surfaces = startedMainTerminalSurfaces(this)
@@ -106,6 +102,10 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       kind: 'custom',
       title: written
     })
+    // The handle names this terminal even in a split, whose panes take no name from their tab.
+    if (pane.pty?.manualTitle !== undefined) {
+      pane.pty.manualTitle = written
+    }
     return { handle, tabId: pane.tabId, title }
   }
 
