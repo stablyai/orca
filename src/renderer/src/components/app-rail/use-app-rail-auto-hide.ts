@@ -6,6 +6,8 @@ export const PEEK_OPEN_DELAY_MS = 90
 /** Grace after the pointer leaves, so overshooting the rail by a few pixels does not slam it shut. */
 export const PEEK_HIDE_DELAY_MS = 320
 
+type IsHeld = (keyboardFocused?: boolean) => boolean
+
 export type AppRailAutoHide = {
   /** The auto-hidden rail is floated back over the content. */
   peeking: boolean
@@ -52,7 +54,7 @@ function scheduleHide(
   pointerInsideRef: React.RefObject<boolean>,
   railRef: React.RefObject<HTMLElement | null>,
   setPeeking: (peeking: boolean) => void,
-  isHeld?: () => boolean
+  isHeld: IsHeld = (keyboardFocused) => keyboardFocused === true
 ): void {
   clearTimer(hideTimerRef)
   hideTimerRef.current = window.setTimeout(() => {
@@ -63,7 +65,7 @@ function scheduleHide(
       return
     }
     // Menus close by many paths, so re-check on the same grace instead of hooking each one.
-    if (railMenuOpen(rail) || keyboardFocusIn(slidingPart(rail)) || isHeld?.()) {
+    if (railMenuOpen(rail) || isHeld(keyboardFocusIn(slidingPart(rail)))) {
       scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking, isHeld)
       return
     }
@@ -81,7 +83,7 @@ function scheduleHide(
 export function useAppRailAutoHide(
   autoHide: boolean,
   railRef: React.RefObject<HTMLElement | null>,
-  isHeld?: () => boolean
+  isHeld?: IsHeld
 ): AppRailAutoHide {
   const [peeking, setPeeking] = useState(false)
   const pointerInsideRef = useRef(false)

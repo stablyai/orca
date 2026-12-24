@@ -3,6 +3,7 @@ import type React from 'react'
 import { AppRailEdgeLip } from '@/components/app-rail/AppRailEdgeLip'
 import { useAppRailAutoHide } from '@/components/app-rail/use-app-rail-auto-hide'
 import { cn } from '@/lib/class-names'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 
 // Surfaces opened from the list are portaled outside it, and their triggers do not all report an open state.
 const OPEN_LIST_SURFACE_SELECTOR = [
@@ -34,6 +35,7 @@ export function LeftColumnFrame({
 }): React.JSX.Element {
   const columnRef = useRef<HTMLDivElement | null>(null)
   const pressedRef = useRef(false)
+  const clickedRef = useRef(false)
   useEffect(() => {
     if (!listAutoHidden) {
       return
@@ -43,6 +45,7 @@ export function LeftColumnFrame({
     const press = (event: PointerEvent): void => {
       pressedRef.current =
         event.target instanceof Node && columnRef.current?.contains(event.target) === true
+      clickedRef.current ||= pressedRef.current
     }
     const release = (): void => {
       pressedRef.current = false
@@ -58,7 +61,11 @@ export function LeftColumnFrame({
     }
   }, [listAutoHidden])
   const isHeld = useCallback(
-    () => pressedRef.current || document.querySelector(OPEN_LIST_SURFACE_SELECTOR) !== null,
+    (keyboardFocused = false) =>
+      pressedRef.current ||
+      document.querySelector(OPEN_LIST_SURFACE_SELECTOR) !== null ||
+      // Escape hands focus back from a menu or rename the mouse opened. That focus holds the list only in a text field.
+      (keyboardFocused && (!clickedRef.current || isEditableTarget(document.activeElement))),
     []
   )
   const { peeking, lipHandlers, navHandlers } = useAppRailAutoHide(
@@ -72,7 +79,11 @@ export function LeftColumnFrame({
       // main.css slides the list, and an auto-hidden rail with it, by this state.
       data-workspace-list-auto-hide={listAutoHidden ? (peeking ? 'peeking' : 'hidden') : undefined}
       {...props}
+      onKeyDownCapture={(event) => {
+        clickedRef.current &&= event.key !== 'Tab'
+      }}
       onFocusCapture={(event) => {
+        clickedRef.current &&= peeking
         // Tabbing through the titlebar or the rail must not bring the list out.
         if (event.target.closest('[data-floating-workspace-list]')) {
           navHandlers.onFocusCapture?.(event)
