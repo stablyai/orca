@@ -33660,7 +33660,8 @@
         "ask": "Pedir ao admin",
         "asked": "Seu admin do Slack foi notificado.",
         "check": "Verificar novamente",
-        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
+        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso.",
+        "noAnswer": "Seu admin do Slack ainda não respondeu."
       }
     },
     "groups": {
@@ -35539,6 +35540,7 @@
         "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app.",
         "manualGeneric": "Não foi possível conectar ao {{service}}. Tente novamente.",
         "apiRefused": "O {{service}} recusou a conexão: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Corrija ou remova esta variável de ambiente em {{host}} e reinicie o Orca.",
         "platformPolicy": "O {{service}} bloqueou este app (política da plataforma).",
         "botFeatureDisabled": "Ative o recurso de bot para este app no Console de Desenvolvedor do {{service}}.",
         "network": "Não foi possível acessar o {{service}} (rede ou proxy)."

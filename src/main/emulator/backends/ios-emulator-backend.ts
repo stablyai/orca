@@ -1,6 +1,7 @@
 import { platform } from 'node:os'
 import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
 import {
   listSimulatorDevices,
@@ -39,7 +40,11 @@ import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
-import { runSimulatorPasteCommand, typeSimulatorText } from '../simulator-text-input'
+import {
+  pressSimulatorKey,
+  runSimulatorPasteCommand,
+  typeSimulatorText
+} from '../simulator-text-input'
 import { checkIosToolsAvailability } from './ios-emulator-availability'
 import { toEmulatorDevice } from './ios-emulator-device'
 import type {
@@ -161,6 +166,12 @@ export class IosEmulatorBackend implements EmulatorBackend {
       typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
     })
+  }
+
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    const udid = await this.resolveDeviceId(deviceId)
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    await pressSimulatorKey(udid, key, this.helperWsUrl(udid))
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
