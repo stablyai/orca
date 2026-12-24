@@ -1,6 +1,6 @@
 import type { AgentSessionUsageLimit } from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { mobileUsageLimitClock } from '../../../../bots/mobile-usage-limit-copy'
+import { mobileUsageLimitClock } from '../../../../bots/core/mobile-usage-limit-copy'
 
 /** A reset as the card says it: "3:40 PM" today, "Mon 9:00 AM" this week. */
 export function nativeChatUsageLimitClock(at: number, locale: string): string {

@@ -228,10 +228,8 @@
 2 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchScope.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner.ts:wildcard
 5 src/renderer/src/components/right-sidebar/file-explorer/panel/FileExplorer.tsx:wildcard
-1 src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-load-effects.ts:wildcard
-1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-pane-state.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts:wildcard
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceSourceControlPanel.tsx:wildcard
@@ -440,7 +438,6 @@
 2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/TerminalRemoteRuntimeReconnectBanner.tsx:wildcard
 2 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/use-managed-pairing-refused.ts:wildcard
 1 src/renderer/src/components/terminal-pane/quick-commands/TerminalQuickCommandEditorDialog.tsx:wildcard
-5 src/renderer/src/components/terminal-pane/titles/use-pane-header-title.ts:wildcard
 1 src/renderer/src/components/terminal/provider-snapshots/use-terminal-provider-snapshot-capability.ts:wildcard
 1 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-window-lifecycle.ts:wildcard
 1 src/renderer/src/components/terminal/workbench/TerminalTitlebarTabs.tsx:wildcard
@@ -475,7 +472,6 @@
 4 src/renderer/src/components/wsl-host-stopped/use-stopped-wsl-host.ts:wildcard
 1 src/renderer/src/components/wsl-move/WslBridgeCards.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslBridgeMovePrompts.tsx:wildcard
-1 src/renderer/src/components/wsl-move/WslBridgeRemovalNotices.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogController.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogModal.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveProjectMenuItem.tsx:wildcard

@@ -18,7 +18,7 @@ import {
   BotItemNumberOpenContext,
   BotItemOpenContext,
   BotPanelOpenContext
-} from '../bots/bot-item-open'
+} from '../bots/items/bot-item-open'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
