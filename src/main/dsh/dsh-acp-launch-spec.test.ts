@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { DshLocalGateway } from '../../shared/settings/dsh-local-gateway'
+import type { DshLocalGateway } from '#shared/settings/dsh-local-gateway'
 import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -14,6 +14,7 @@ import {
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
 import { acpLaunchPermission } from '../acp/launch/acp-launch-permission-modes'
+import { assertAcpLaunchAllowed } from '../acp/launch/acp-launch-invocation'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import {
   acpPermissionModeRequiresAcquisition,
@@ -123,6 +124,59 @@ describe('DSH ACP environment isolation (#58846)', () => {
 })
 
 describe('DSH local gateway', () => {
+  it('refuses a prepared launch after the gateway or its credentials change', async () => {
+    const gateway: DshLocalGateway = {
+      enabled: true,
+      baseUrl: 'http://127.0.0.1:8080/v1',
+      api: 'openai-completions',
+      model: 'test'
+    }
+    const input = {
+      root: tempDir('dsh-pending-'),
+      sessionId: 'pending',
+      inheritedEnv: {},
+      gateway,
+      launchEnv: { ORCA_DSH_GATEWAY_API_KEY: 'pending-test' }
+    }
+    const launch = await resolveDshLaunch(input)
+    try {
+      expect(() => assertAcpLaunchAllowed(launch)).not.toThrow()
+      input.launchEnv.ORCA_DSH_GATEWAY_API_KEY = ''
+      expect(() => assertAcpLaunchAllowed(launch)).toThrow('DeepSeek Harness')
+      input.launchEnv.ORCA_DSH_GATEWAY_API_KEY = 'pending-test'
+      input.gateway = { ...gateway, enabled: false }
+      expect(() => assertAcpLaunchAllowed(launch)).toThrow('DeepSeek Harness')
+      input.gateway = { ...gateway, baseUrl: 'http://localhost:9000/v1' }
+      expect(() => assertAcpLaunchAllowed(launch)).toThrow('DeepSeek Harness')
+    } finally {
+      await launch.release?.()
+    }
+  })
+
+  it('refuses a pending launch when inheritance of its shell key is revoked', async () => {
+    const input = {
+      root: tempDir('dsh-shell-'),
+      sessionId: 'inherited',
+      inheritedEnv: {},
+      baseEnv: { ORCA_DSH_GATEWAY_API_KEY: 'shell-test' },
+      gateway: {
+        enabled: true,
+        baseUrl: 'http://localhost:8080/v1',
+        api: 'openai-responses' as const,
+        model: 'test'
+      },
+      nativeChatInheritShellEnvironment: true
+    }
+    const launch = await resolveDshLaunch(input)
+    try {
+      expect(() => assertAcpLaunchAllowed(launch)).not.toThrow()
+      input.nativeChatInheritShellEnvironment = false
+      expect(() => assertAcpLaunchAllowed(launch)).toThrow('DeepSeek Harness')
+    } finally {
+      await launch.release?.()
+    }
+  })
+
   it('keeps an explicitly cleared gateway key from falling back to the inherited secret', async () => {
     const inheritedEnv = { ORCA_DSH_GATEWAY_API_KEY: 'inherited-test-key' }
     const launch = await resolveDshLaunch({
@@ -491,6 +545,7 @@ async function openSavedDshSession(
 function resolveDshLaunch(input: {
   root: string
   gateway?: DshLocalGateway
+  nativeChatInheritShellEnvironment?: boolean
   inheritedEnv: NodeJS.ProcessEnv
   sessionId: string
   permissionMode?: AgentChatPermissionChoice
@@ -560,7 +615,11 @@ function resolveDshLaunch(input: {
       }),
       resolveAgentEnvironment: async () => ({}),
       resolveAgentLaunchEnv: () => launchEnv ?? {},
-      resolveCommandSettings: () => ({ dshLocalGateway: input.gateway }),
+      resolveCommandSettings: () => ({
+        dshLocalGateway: input.gateway,
+        agentDefaultEnv: { dsh: input.launchEnv ?? {} },
+        nativeChatInheritShellEnvironment: input.nativeChatInheritShellEnvironment
+      }),
       ...(sessionEnv ? { resolveSessionEnv: async () => sessionEnv } : {}),
       ...(readOnly ? { readOnlySession: () => readOnly } : {})
     },

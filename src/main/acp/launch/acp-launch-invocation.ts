@@ -7,6 +7,8 @@ import type {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { DSH_GATEWAY_KEY_ENV, dshGatewayInheritsShellKey } from '#shared/settings/dsh-local-gateway'
+import { cachedLoginShellVariable } from '../../startup/shell-environment/login-shell-environment-cache'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
 import {
@@ -107,7 +109,14 @@ export type AcpStructuredLaunchPartDeps = {
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
-  Partial<Pick<GlobalSettings, 'antigravityChatAuth'>>
+  Partial<
+    Pick<
+      GlobalSettings,
+      | 'antigravityChatAuth'
+      | 'nativeChatInheritShellEnvironment'
+      | 'nativeChatShellEnvironmentVariables'
+    >
+  >
 
 export type AcpLaunchInvocationDeps = {
   operation?: StructuredAgentResolutionOperation
@@ -141,12 +150,45 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function acpLaunchSettingsKey(agent: string, settings?: AcpLaunchSettings): string {
-  const cmd = settings?.agentCmdOverrides?.[agent]?.trim() ?? ''
-  const env = Object.entries(settings?.agentDefaultEnv?.[agent] ?? {}).sort(([a], [b]) =>
-    a.localeCompare(b)
-  )
-  return JSON.stringify([cmd, env, agent === 'dsh' ? settings?.dshLocalGateway : null])
+function acpLaunchSettingsKey(agent: string, settings: AcpLaunchSettings): string {
+  const cmd = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
+  const agentEnv = settings.agentDefaultEnv?.[agent] ?? {}
+  const env = Object.entries(agentEnv).sort(([a], [b]) => a.localeCompare(b))
+  const gateway = agent === 'dsh' ? settings.dshLocalGateway : undefined
+  const inheritsKey =
+    gateway?.enabled &&
+    readEnvironmentVariable(agentEnv, DSH_GATEWAY_KEY_ENV) === undefined &&
+    dshGatewayInheritsShellKey(settings, process.platform)
+  return JSON.stringify([cmd, env, gateway, inheritsKey])
+}
+
+function inheritedGatewayKey(settings: AcpLaunchSettings): string | undefined {
+  if (
+    !settings.dshLocalGateway?.enabled ||
+    readEnvironmentVariable(settings.agentDefaultEnv?.dsh ?? {}, DSH_GATEWAY_KEY_ENV) !== undefined
+  ) {
+    return undefined
+  }
+  const shellKey = dshGatewayInheritsShellKey(settings, process.platform)
+    ? cachedLoginShellVariable(DSH_GATEWAY_KEY_ENV)
+    : undefined
+  return shellKey ?? readEnvironmentVariable(process.env, DSH_GATEWAY_KEY_ENV)
+}
+
+export function acpLaunchSettingsCheck(
+  agent: string,
+  settings: AcpLaunchSettings,
+  read: () => AcpLaunchSettings
+): () => boolean {
+  const settingsKey = acpLaunchSettingsKey(agent, settings)
+  const gatewayKey = agent === 'dsh' ? inheritedGatewayKey(settings) : undefined
+  return () => {
+    const latest = read()
+    return (
+      acpLaunchSettingsKey(agent, latest) === settingsKey &&
+      (agent !== 'dsh' || inheritedGatewayKey(latest) === gatewayKey)
+    )
+  }
 }
 
 /** Publishes an ACP auth observation only when the launch's command/env settings are still current. */
@@ -217,10 +259,15 @@ export async function resolveAcpLaunchUserOverrides(
   return { userArgs, kept, fullAccess, allowUserOverrides }
 }
 
-/** The team's rule can arrive while a launch waits, after its arguments already grant full access. */
-export function assertAcpFullAccessAllowed(launch: { fullAccess: boolean }): void {
+/** Recheck permissions and the prepared DSH route at the last synchronous spawn boundary. */
+export function assertAcpLaunchAllowed(
+  launch: Pick<AcpLaunchInvocation, 'spec' | 'isSettingsCurrent'> & { fullAccess?: boolean }
+): void {
   if (launch.fullAccess && isAgentFullAccessBlocked()) {
     throw new Error('Your team turned off Full access. Send your message again to continue.')
+  }
+  if (launch.spec.agent === 'dsh' && launch.isSettingsCurrent?.() === false) {
+    throw new Error('DeepSeek Harness settings changed before launch. Please try again.')
   }
 }
 

@@ -11,7 +11,7 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
-import type { DshLocalGateway } from '../../shared/settings/dsh-local-gateway'
+import type { DshLocalGateway } from '#shared/settings/dsh-local-gateway'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'

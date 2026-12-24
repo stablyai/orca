@@ -99,6 +99,8 @@ export type StructuredAgentLaunchBasis = Pick<
   /** After launch, when the agent turned the linked skill roots down. */
   linkedSkillsRefused(linkedSkills: string | null): void
   commandSettings(): StructuredAgentCommandSettings
+  /** Re-read before handing a prepared launch to a child process. */
+  currentCommandSettings?: StructuredAgentLaunchSources['resolveCommandSettings']
   /** After a missing program, refresh both environment reads together; absent means no retry. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** The permission mode the host decided this start runs with; absent asks. */
@@ -232,6 +234,7 @@ async function composedPart<L>(
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
     commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
+    currentCommandSettings: sources.resolveCommandSettings,
     ...(refresh
       ? {
           refreshAfterMissingProgram: async (askedAt) => {

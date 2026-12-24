@@ -1,5 +1,5 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
-import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
+import { assertAcpLaunchAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
@@ -113,6 +113,7 @@ export async function launchRelayedAcpAgent(
     | 'release'
     | 'appBoundGrants'
     | 'fullAccess'
+    | 'isSettingsCurrent'
     | 'toolFree'
     | 'toolsKey'
     | 'spec'
@@ -147,15 +148,14 @@ export async function launchRelayedAcpAgent(
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },
     keep: { ...acpRelayKeep(spec.dialect), note },
-    // The team's rule can arrive while the relay prepares.
-    assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
+    assertBeforeSpawn: () => assertAcpLaunchAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
   }
   try {
     input.assertRestart?.()
-    assertAcpFullAccessAllowed(launch)
+    assertAcpLaunchAllowed(launch)
   } catch (error) {
     return refuse(error)
   }

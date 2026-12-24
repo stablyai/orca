@@ -37,6 +37,7 @@ import { prepareAcpListingLaunchAccount, resolveAcpListingInvocation } from './a
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import {
   acpProcessCwd,
+  assertAcpLaunchAllowed,
   notifyAcpAuthObserved,
   type AcpLaunchInvocationDeps
 } from '../launch/acp-launch-invocation'
@@ -112,6 +113,7 @@ export function createAcpModelCatalogProbe(
       ) => {
         const operation = runOperation
         assertStructuredAgentResolutionCurrent(operation)
+        assertAcpLaunchAllowed(resolved)
         const release = await checkAcpLaunchVersion(
           spec,
           { command, prefixArgs, cwd, env, operation },
@@ -196,14 +198,14 @@ export function createAcpModelCatalogProbe(
                 const args = [...prefixArgs, ...listed]
                 assertStructuredAgentResolutionCurrent(operation)
                 const launchedAtMs = Date.now()
+                const connect = deps.connectSession ?? createAcpAgentConnection
                 return await runAgentModelCatalogSession(
-                  () =>
-                    (listingProcess = gate.retain(
-                      (deps.connectSession ?? createAcpAgentConnection)(
-                        { ...launch, args },
-                        connectionOptions
-                      )
-                    )),
+                  () => {
+                    assertAcpLaunchAllowed(resolved)
+                    const connection = gate.retain(connect({ ...launch, args }, connectionOptions))
+                    listingProcess = connection
+                    return connection
+                  },
                   (connection, ready) => {
                     const hooks = discoveryPolicy.acpSessionPublishHooks(publish, coverage)
                     const sessionReady =

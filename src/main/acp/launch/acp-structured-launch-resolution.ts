@@ -47,7 +47,8 @@ export {
   type AcpStructuredLaunchPartDeps
 } from './acp-launch-invocation'
 import {
-  acpLaunchSettingsKey,
+  acpLaunchSettingsCheck,
+  assertAcpLaunchAllowed,
   resolveAcpLaunchUserOverrides,
   withOpenCodeBackgroundCompactionEnv,
   type AcpLaunchInvocation,
@@ -84,10 +85,9 @@ async function readAcpLaunchInvocation(
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
-  const settingsKey = commandSettings ? acpLaunchSettingsKey(baseSpec.agent, commandSettings) : null
   const isSettingsCurrent =
-    deps.resolveCommandSettings && settingsKey !== null
-      ? () => acpLaunchSettingsKey(baseSpec.agent, deps.resolveCommandSettings!()) === settingsKey
+    deps.resolveCommandSettings && commandSettings
+      ? acpLaunchSettingsCheck(baseSpec.agent, commandSettings, deps.resolveCommandSettings)
       : undefined
   const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth
@@ -143,11 +143,12 @@ export function acpStructuredLaunchPart(
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
     const accountHome = movedHome ?? record.accountHome
+    const liveSettings = agentSpec.agent === 'dsh' ? basis.currentCommandSettings : undefined
     const invocation = await resolveAcpLaunchInvocation(agentSpec, accountHome, {
       chat: identity.sessionId,
       resolveEnvironment: basis.baseEnvironment,
       resolveLaunchEnv: () => basis.launchEnv(),
-      resolveCommandSettings: basis.commandSettings,
+      resolveCommandSettings: liveSettings ?? basis.commandSettings,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
@@ -165,6 +166,7 @@ export function acpStructuredLaunchPart(
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
+    assertAcpLaunchAllowed(invocation)
     const versioned = await resolveAcpVersionedSpec(
       invocation,
       basis,

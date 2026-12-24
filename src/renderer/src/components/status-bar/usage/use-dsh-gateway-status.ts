@@ -10,10 +10,10 @@ import {
   dshGatewayConfigKey,
   dshGatewayInheritsShellKey,
   type DshGatewayCheck
-} from '../../../../../shared/settings/dsh-local-gateway'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { readEnvironmentVariable } from '../../../../../shared/shell/launch/environment-overlay'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/settings/dsh-local-gateway'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 const POLL_INTERVAL_MS = 60_000
 
@@ -61,7 +61,8 @@ export function useDshGatewayStatus(settings: GlobalSettings | null, visible: bo
         return
       }
       if (manual) {
-        request.nextPoll = Date.now() + POLL_INTERVAL_MS
+        // The confirmation dialog can stay open for longer than a polling interval.
+        request.nextPoll = Infinity
       }
       const id = ++request.id
       let result: DshGatewayCheck | null
@@ -73,7 +74,11 @@ export function useDshGatewayStatus(settings: GlobalSettings | null, visible: bo
         result = { configKey, status: 'unreachable' }
       }
       if (request.id === id) {
-        setReading(result?.configKey === configKey ? { ...result, updatedAt: Date.now() } : null)
+        const updatedAt = Date.now()
+        if (manual) {
+          request.nextPoll = updatedAt + POLL_INTERVAL_MS
+        }
+        setReading(result?.configKey === configKey ? { ...result, updatedAt } : null)
       }
     },
     [configKey]
