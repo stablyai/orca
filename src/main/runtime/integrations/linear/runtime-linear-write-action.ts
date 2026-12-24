@@ -1,4 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   linearError,
   sanitizeLinearErrorMessage,
@@ -71,10 +72,7 @@ export async function runLinearWriteAction<Owner, Result>(
       (signal.aborted || (error instanceof LinearWriteFailure && error.kind === 'unconfirmed'))
     ) {
       const cause = error instanceof LinearWriteFailure ? (error.cause ?? error) : error
-      throw unconfirmed(
-        owner,
-        sanitizeLinearErrorMessage(cause instanceof Error ? cause.message : String(cause))
-      )
+      throw unconfirmed(owner, sanitizeLinearErrorMessage(errorMessage(cause)))
     }
     if (signal.aborted || discoveryExpired) {
       throw timeout()

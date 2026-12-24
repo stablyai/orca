@@ -15,6 +15,7 @@ import type {
   BrowserTypeResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   parseCdpKeyEvent,
   imeFallbackKeyEvent,
@@ -206,7 +207,7 @@ export class AgentBrowserKeyCommands {
       }
       throw new BrowserError(
         'browser_error',
-        `Failed to send keys to browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to send keys to browser page ${target.browserPageId}: ${errorMessage(error)}`
       )
     } finally {
       releaseDebugger()
