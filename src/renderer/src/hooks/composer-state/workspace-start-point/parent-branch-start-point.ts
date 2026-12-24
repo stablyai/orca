@@ -6,7 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { DEFAULT_BASE_REF_PROBES } from '../../../../../shared/git/refs/git-default-base-ref'
-import { deriveLegacyLocalBranchName } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
+import { gitRefTargetsBranchName } from '../../../../../shared/git/remotes/git-remote-branch-name'
 import type { ComposerModel } from '../composer-model'
 
 /** Set while the base is still the parent's branch as prefilled; any pick drops it. */
@@ -22,8 +22,7 @@ type ParentProject = {
 
 /** A local default branch can lag its remote, so a parent on it keeps the project default. */
 function decideParentBranchBase(parentBranch: string, projectDefault: string | null): ComposerBase {
-  return projectDefault &&
-    `refs/heads/${deriveLegacyLocalBranchName(projectDefault)}` === parentBranch
+  return gitRefTargetsBranchName(projectDefault, parentBranch.replace(/^refs\/heads\//, ''))
     ? { branch: undefined }
     : { branch: parentBranch, parentPrefill: 'kept' }
 }
