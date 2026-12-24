@@ -109,7 +109,10 @@ it.each([
             if (request.type === 'cancelCreateOrAttach') {
               answerCancel = () => resolve({ canceled: true })
             } else {
-              answerCreate = () => resolve(route(clientId, request))
+              answerCreate = () => {
+                answerCreate = () => {}
+                resolve(route(clientId, request))
+              }
             }
           })
         : route(clientId, request)
