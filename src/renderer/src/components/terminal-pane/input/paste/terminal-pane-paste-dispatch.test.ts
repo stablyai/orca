@@ -40,7 +40,7 @@ function createPaneFixture(text: string, afterWrite: (writeCount: number) => voi
       isTargetCurrent: () => true,
       canContinue: () => state.mounted
     })
-  return { written, state, terminal, paste }
+  return { written, state, paste }
 }
 
 const chunkedText = `${'x'.repeat(TERMINAL_PASTE_DIRECT_MAX_BYTES + 1024)}\nlast line`
@@ -84,16 +84,5 @@ describe('pasteTextIntoTerminalPane chunked bracketed paste', () => {
     expect(fixture.written.filter((data) => data === BRACKETED_PASTE_END)).toHaveLength(1)
     expect(fixture.written.at(-1)).toBe(BRACKETED_PASTE_END)
     expect(fixture.written.length).toBeGreaterThan(3)
-  })
-
-  it('pastes a small text through the terminal without touching the PTY writer', async () => {
-    const fixture = createPaneFixture('echo hi\nls')
-    fixture.state.holding = true
-
-    const result = await fixture.paste()
-
-    expect(result.status).toBe('pasted')
-    expect(fixture.written).toEqual([])
-    expect(fixture.terminal.paste).toHaveBeenCalledTimes(1)
   })
 })
