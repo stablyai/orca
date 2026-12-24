@@ -26606,7 +26606,11 @@
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
         "thisComputer": "這台電腦",
-        "aRemoteServer": "遠端伺服器"
+        "aRemoteServer": "遠端伺服器",
+        "wslDistroBadge": "WSL：{{distro}}",
+        "wslRuntimeBadge": "執行環境：WSL ({{distro}})",
+        "wslRuntimeCheckingBadge": "執行環境：檢查中…",
+        "wslRuntimeUnknownBadge": "執行環境：未知"
       },
       "orcaAccount": {
         "server": {

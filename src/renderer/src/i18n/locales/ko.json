@@ -25461,7 +25461,11 @@
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
         "thisComputer": "이 컴퓨터",
-        "aRemoteServer": "원격 서버"
+        "aRemoteServer": "원격 서버",
+        "wslDistroBadge": "WSL: {{distro}}",
+        "wslRuntimeBadge": "런타임: WSL ({{distro}})",
+        "wslRuntimeCheckingBadge": "런타임: 확인 중…",
+        "wslRuntimeUnknownBadge": "런타임: 알 수 없음"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}}의 Git 사용자 이름"

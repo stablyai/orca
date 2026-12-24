@@ -26731,7 +26731,11 @@
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}.",
         "thisComputer": "This computer",
-        "aRemoteServer": "a remote server"
+        "aRemoteServer": "a remote server",
+        "wslDistroBadge": "WSL: {{distro}}",
+        "wslRuntimeBadge": "Runtime: WSL ({{distro}})",
+        "wslRuntimeCheckingBadge": "Runtime: Checking…",
+        "wslRuntimeUnknownBadge": "Runtime: Unknown"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"

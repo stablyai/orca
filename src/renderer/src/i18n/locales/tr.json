@@ -26562,7 +26562,11 @@
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
         "thisComputer": "Bu bilgisayar",
-        "aRemoteServer": "uzak bir sunucu"
+        "aRemoteServer": "uzak bir sunucu",
+        "wslDistroBadge": "WSL: {{distro}}",
+        "wslRuntimeBadge": "Çalışma zamanı: WSL ({{distro}})",
+        "wslRuntimeCheckingBadge": "Çalışma zamanı: Kontrol ediliyor…",
+        "wslRuntimeUnknownBadge": "Çalışma zamanı: Bilinmiyor"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} üzerindeki Git kullanıcı adı"
