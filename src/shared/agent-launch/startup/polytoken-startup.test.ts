@@ -15,6 +15,17 @@ it('passes flag-like Polytoken prompts as a single literal value', () => {
   expect(plan?.followupPrompt).toBeNull()
 })
 
+it('adds new to a Settings executable path without treating global option values as commands', () => {
+  const command = "'/opt/my app/polytoken' --working-dir 'new'"
+  const plan = buildAgentStartupPlan({
+    agent: 'polytoken',
+    prompt: 'hello',
+    platform: 'linux',
+    cmdOverrides: { polytoken: command }
+  })
+  expect(plan?.launchCommand).toBe(`${command} new --prompt='hello'`)
+})
+
 it('replaces the Polytoken session command without replaying launch-only options or a stale id', () => {
   const argv = getAgentResumeArgv('polytoken', { key: 'session_id', id: 'new-id' })
   expect(argv).toEqual(['polytoken', 'continue', 'new-id'])

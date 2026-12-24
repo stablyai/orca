@@ -6,6 +6,31 @@ import {
 } from './agent-executable-args'
 import { quoteStartupArg, type AgentStartupShell } from './tui-agent-startup-shell'
 
+function parsePolytokenCommand(base: string, shell: AgentStartupShell) {
+  return parseSafeAgentInvocation(base, shell, (tokens, target) =>
+    findAgentExecutableIndex(tokens, target, (token) =>
+      isAgentExecutableToken(token, ['polytoken'])
+    )
+  )
+}
+
+export function polytokenLaunchCommand(base: string, shell: AgentStartupShell): string {
+  const invocation = parsePolytokenCommand(base, shell)
+  if (!invocation) {
+    return base
+  }
+  const {
+    parsed: { tokens, spans },
+    head,
+    start
+  } = invocation
+  if (polytokenSubcommandIndex(tokens, head) !== tokens.length) {
+    return base
+  }
+  const end = start + spans[tokens.length - 1].end
+  return `${base.slice(0, end)} new${base.slice(end)}`
+}
+
 // continue is a sibling of new, not a flag. Never replay a prompt or --no-attach.
 export function polytokenResumeCommand(
   base: string,
@@ -18,11 +43,7 @@ export function polytokenResumeCommand(
   }
   const resume = `continue ${quoteStartupArg(id, shell)}`
   const fallback = `polytoken ${resume}`
-  const invocation = parseSafeAgentInvocation(base, shell, (tokens, target) =>
-    findAgentExecutableIndex(tokens, target, (token) =>
-      isAgentExecutableToken(token, ['polytoken'])
-    )
-  )
+  const invocation = parsePolytokenCommand(base, shell)
   if (!invocation) {
     return fallback
   }

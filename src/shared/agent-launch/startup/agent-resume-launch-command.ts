@@ -1,4 +1,4 @@
-import { polytokenResumeCommand } from './polytoken-resume-command'
+import { polytokenResumeCommand } from './polytoken-launch-command'
 import type { ResumableTuiAgent } from '../../agent-session/lifecycle/agent-session-resume'
 import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import {
