@@ -42,6 +42,11 @@ it.each<[string, string[], number]>([
     ['https://a.com', '', '中文', '', 'https://b.com/y', '', '中文'],
     13
   ],
+  [
+    'https://a.com**和**https://b.com**',
+    ['https://a.com**', '', '和', '', '**https://b.com**'],
+    15
+  ],
   ['https://a.com/www.2024年', ['https://a.com/www.2024年'], -1],
   ['https://a.com/wiki/(abc中文)', ['https://a.com/wiki/(abc中文)'], -1],
   ['https://a.com/?q=abc中文', ['https://a.com/?q=abc中文'], -1],
