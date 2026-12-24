@@ -61,7 +61,12 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
       const env = { ...shellEnv, ...spec.env }
       inheritWindowsDiscoveryPath(shellEnv, env)
       const options = { commandSettings, dataDirectory: getProfileUserDataPath() }
-      return { ...(await resolveAcpLaunchCommandAsync(spec, env, options)), env }
+      return {
+        ...(spec.bundledProgram
+          ? await spec.bundledProgram(env)
+          : await resolveAcpLaunchCommandAsync(spec, env, options)),
+        env
+      }
     },
     ...(managedRuntime ? { installable: () => managedRuntime.pin() !== null } : {}),
     // Hosts without the user's own install can install Orca's copy.

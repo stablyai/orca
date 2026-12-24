@@ -41,6 +41,7 @@ describe('standing instructions on every start', () => {
       gemini: true,
       droid: true,
       'qwen-code': true,
+      qwenwork: false,
       cline: true,
       devin: false,
       codebuddy: true,
