@@ -17,6 +17,7 @@ import {
 } from './__tests__/lark-topic-test-harness'
 import { larkChatActions } from './lark-actions'
 import { larkReplyAccount } from './lark-message-text'
+import { larkRequests } from './lark-own-answers'
 import { LarkRestClient } from './lark-rest-client'
 
 const DM = 'oc_dm_ada'
@@ -274,6 +275,49 @@ describe('Lark direct message topics', () => {
     recalledMessageIds.push('om_g1')
     w.emit(`${APP_SCOUT}:omt_group`, question())
     expect((await w.card('topic', 'om_g2', 'Which colour (agent)?')).content).toContain('Blue')
+  })
+
+  it('asks a non-blocking question in its topic past a recalled first message and takes the answer there', async () => {
+    const recalledMessageIds: string[] = []
+    const w = await world({ scout: { recalledMessageIds } })
+    await w.ask('om_1', 'why?', 'bug')
+    await w.card('topic', 'om_root_bug')
+    recalledMessageIds.push('om_root_bug')
+    const answer = vi.spyOn(w.fake.seam, 'answer')
+    w.fake.seam.openAsyncQuestion = async () => ({ itemId: 'q_agent', text: 'Which colour?' })
+    w.emit(BUG, { kind: 'turn-started', at: 1, answers: ['om_1'] })
+    const ask = question()
+    w.emit(BUG, { ...ask, prompt: { ...ask.prompt, byReply: true, outlivesTurn: true } })
+    const { messageId, content } = await w.card('topic', 'om_1', 'Which colour (agent)?')
+    expect(content).toContain(BUG)
+    w.emit(BUG, { kind: 'turn-ended', turnId: null, stopReason: 'success', stateOnly: true, at: 2 })
+
+    const tap = (openMessageId: string) =>
+      w.server.pushEvent(APP_SCOUT, 'card.action.trigger', {
+        operator: { open_id: 'ou_owner_ada' },
+        action: {
+          tag: 'button',
+          value: { action: 'answer', promptId: 'q_agent', optionId: 'a', externalId: BUG }
+        },
+        context: { open_message_id: openMessageId, open_chat_id: DM }
+      })
+    expect((await tap(messageId)).ackData).toEqual({
+      toast: { type: 'success', content: 'Response sent.' }
+    })
+    expect(
+      answer.mock.calls.map(([, key, , , meta]) => [key.externalId, meta?.asker?.place])
+    ).toEqual([[BUG, { kind: 'direct_message', id: DM }]])
+    // Whoever tapped may be another person, so the turn's words are no longer credited to one.
+    const fill = { answerDeliveryId: 'post:1', turnStartedAt: 1 }
+    const row = { conversation: { source: 'lark' as const, externalId: BUG }, fill }
+    expect(larkRequests(row, ['post:1'])).toEqual([
+      'om_1',
+      expect.stringMatching(/^prompt-answer:q_agent:/)
+    ])
+    // A reply in the main chat would reach another chat of the assistant.
+    expect((await tap('om_before_restart')).ackData).toMatchObject({
+      toast: { content: 'Reply in this topic to answer.' }
+    })
   })
 
   it('stops only the topic whose Stop was pressed, and passes /new to that topic alone', async () => {

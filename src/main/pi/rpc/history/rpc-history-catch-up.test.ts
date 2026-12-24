@@ -75,7 +75,7 @@ it('imports terminal turns after adoption and leaves unfinished prompts pending 
       sessionFile,
       lineage,
       claim: null,
-      sink: createAtRestHistorySink(journal, 1),
+      sink: createAtRestHistorySink({ journal, record: { currentFence: 1 } }),
       signal: new AbortController().signal,
       assertCurrent: () => {},
       logger: recordingStructuredAgentSessionLogger().logger
