@@ -2348,6 +2348,8 @@
         "sentAsGoal": "作为目标发送"
       },
       "connectorAsker": {
+        "captionPlace": "来自 {{place}}",
+        "caption": "{{name}}，来自 {{place}}",
         "directMessage": "{{source}} 私信",
         "groupMessage": "{{source}} 群组私信",
         "you": "你",
@@ -2361,6 +2363,10 @@
         "via": "{{name}}（通过 {{bot}}）"
       },
       "slackMirror": {
+        "copyText": "复制文本",
+        "reasonEmpty": "没有可发布的内容",
+        "reasonTooLong": "消息过长，无法发布到 Slack",
+        "reasonFile": "文件过大，无法发布到 Slack",
         "switch": "将此聊天发布到 Slack",
         "delete": "从 Slack 中删除",
         "channel": "同时发布到 {{channel}} 中的话题",

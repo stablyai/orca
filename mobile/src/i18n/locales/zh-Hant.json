@@ -2346,6 +2346,8 @@
         "sentAsGoal": "作為目標傳送"
       },
       "connectorAsker": {
+        "captionPlace": "來自 {{place}}",
+        "caption": "{{name}}，來自 {{place}}",
         "directMessage": "{{source}} 私訊",
         "groupMessage": "{{source}} 群組私訊",
         "you": "你",
@@ -2400,6 +2402,10 @@
         "unavailable": "狀態未知"
       },
       "slackMirror": {
+        "copyText": "複製文字",
+        "reasonEmpty": "沒有可張貼的內容。",
+        "reasonTooLong": "訊息過長，無法張貼到 Slack。",
+        "reasonFile": "檔案過大，無法張貼到 Slack。",
         "switch": "將此聊天張貼到 Slack",
         "delete": "從 Slack 刪除",
         "channel": "同時張貼到 {{channel}} 討論串",

@@ -2348,6 +2348,8 @@
         "sentAsGoal": "ゴールとして送信されました"
       },
       "connectorAsker": {
+        "captionPlace": "{{place}} 経由",
+        "caption": "{{place}} 経由の {{name}}",
         "directMessage": "{{source}} DM",
         "groupMessage": "{{source}} グループ DM",
         "you": "あなた",
@@ -2361,6 +2363,10 @@
         "via": "{{bot}} 経由の {{name}}"
       },
       "slackMirror": {
+        "copyText": "テキストをコピー",
+        "reasonEmpty": "投稿する内容がありませんでした。",
+        "reasonTooLong": "メッセージが長すぎて Slack に投稿できません。",
+        "reasonFile": "ファイルが大きすぎて Slack に投稿できません。",
         "switch": "このチャットを Slack に投稿",
         "delete": "Slack から削除",
         "channel": "{{channel}} のスレッドにも投稿します",
