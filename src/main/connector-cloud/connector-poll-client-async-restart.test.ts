@@ -9,12 +9,14 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+import { journalDomainDatabasePath } from '../native-chat/agent-session-journal/database/journal-host-database'
 import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/journal-sql-store'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import Database from '../sqlite/sync-database'
 import {
   chatPaneKey,
   type ConversationChat
@@ -54,7 +56,11 @@ const sentEvents = (fake: FakeConnectorCloud): ConnectorEvent[] =>
   fake.events as ConnectorEvent[]
 
 describe('ConnectorPollClient real restart start order for async questions', () => {
-  it('warms open Slack questions before the first hello snapshot, keeps answered/skipped/approval closed, answers taps, and skips reconnect scans', async () => {
+  it.each([
+    { lookup: 'indexed lookup', alsoRead: [] },
+    { lookup: 'no index', alsoRead: ['sess-approval'] },
+    { lookup: 'failed lookup', alsoRead: ['sess-approval'] }
+  ])('restores open questions before the snapshot ($lookup)', async ({ lookup, alsoRead }) => {
     const root = mkdtempSync(join(tmpdir(), 'orca-slack-restart-'))
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-slack-outbox-'))
     const journalDb = await openTestAgentSessionDatabase(root)
@@ -136,7 +142,12 @@ describe('ConnectorPollClient real restart start order for async questions', () 
           { id: 'allow', label: 'Allow' },
           { id: 'deny', label: 'Deny' }
         ],
-        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+        resolution: {
+          state: 'pending',
+          selectedOptionId: null,
+          resolvedBy: null,
+          resolvedAt: null
+        }
       },
       { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
@@ -152,11 +163,11 @@ describe('ConnectorPollClient real restart start order for async questions', () 
     await jTg.close()
 
     const links = [
-      link('slack', 'T1:C1:1700.1:U1', 'sess-open'),
       link('slack', 'T1:C1:1700.2:U1', 'sess-answered'),
       link('slack', 'T1:C1:1700.3:U1', 'sess-skipped'),
       link('slack', 'T1:C1:1700.4:U1', 'sess-approval'),
-      link('telegram', 'telegram:bot-1:chat-1:dm', 'sess-tg')
+      link('telegram', 'telegram:bot-1:chat-1:dm', 'sess-tg'),
+      link('slack', 'T1:C1:1700.1:U1', 'sess-open')
     ]
     const folder = { id: FOLDER_ID, externalConversations: links }
     const store: ExternalConversationLinkStore = {
@@ -230,6 +241,13 @@ describe('ConnectorPollClient real restart start order for async questions', () 
     }
 
     const paneListeners = new Set<(change: AgentPaneChange) => void>()
+    if (lookup === 'no index') {
+      const raw = new Database(journalDomainDatabasePath(root))
+      raw.exec('DROP INDEX journal_items_async_question')
+      raw.close()
+    } else if (lookup === 'failed lookup') {
+      vi.spyOn(journalDb.readers, 'database').mockRejectedValueOnce(new Error('disk I/O error'))
+    }
     const pointSpy = vi.spyOn(journalDb.readers, 'point')
     const seam = new ExternalConversationSeam({
       store,
@@ -259,11 +277,10 @@ describe('ConnectorPollClient real restart start order for async questions', () 
         expect(sentEvents(fake).some((e) => e.kind === 'snapshot')).toBe(true)
       })
 
-      // Telegram was NOT queried during cloud warm; only the 4 Slack sessions were read.
-      expect(pointSpy).toHaveBeenCalledTimes(4)
+      // Never Telegram; the chat that never asked is read only when the lookup can't rule it out.
       expect(pointSpy.mock.calls.map((c) => c[0].sessionId).sort()).toEqual([
         'sess-answered',
-        'sess-approval',
+        ...alsoRead,
         'sess-open',
         'sess-skipped'
       ])

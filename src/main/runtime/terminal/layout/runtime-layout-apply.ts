@@ -5,6 +5,7 @@ import type {
   CommandOf,
   LayoutApplyReply,
   LayoutCommand,
+  LayoutCommandResult,
   RenameTabsCommand,
   UntitledTab
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -50,7 +51,11 @@ export type WindowLayoutCommandFollowUps = {
   /** Agent status and orchestration records follow a pane moved to another tab. */
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */
-  onUserPaneClose?: (close: CommandOf<'closePane'>, effects: LayoutEffects) => void
+  onUserPaneClose?: (
+    close: CommandOf<'closePane'>,
+    effects: LayoutEffects,
+    result: LayoutCommandResult
+  ) => void
   /** Someone named a terminal's tab, or reset its name (null); only a tab's sole pane takes it. */
   onTabNamed?: (terminalTabId: string, title: string | null) => void
 }
@@ -62,7 +67,7 @@ export async function applyWindowLayoutCommand(
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
   followUps: WindowLayoutCommandFollowUps = {},
-  /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
+  /** Main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
@@ -171,9 +176,9 @@ export async function applyWindowLayoutCommand(
     ? {
         ...run,
         // Retire before the run's own effects start stopping the closed terminal.
-        onEffects: (effects: LayoutEffects) => {
-          onUserPaneClose(closeCommand, effects)
-          run?.onEffects?.(effects)
+        onEffects: (effects: LayoutEffects, result: LayoutCommandResult) => {
+          onUserPaneClose(closeCommand, effects, result)
+          run?.onEffects?.(effects, result)
         }
       }
     : run
