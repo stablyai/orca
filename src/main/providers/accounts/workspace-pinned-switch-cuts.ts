@@ -31,7 +31,8 @@ export async function switchAroundWorkspacePins<
   request: R,
   switchUnpinned: (request: R) => Promise<AutomaticAccountSwitchResult | undefined>
 ): Promise<AutomaticAccountSwitchResult | undefined> {
-  const runsOwn = (cut: AutomaticAccountSwitchCut): boolean => cutRunsOwnAccount(request.provider, cut)
+  const runsOwn = (cut: AutomaticAccountSwitchCut): boolean =>
+    cutRunsOwnAccount(request.provider, cut)
   const pinned = request.cuts.filter(runsOwn)
   // A workspace pinned while the switch prepares supersedes it before it commits; pinned cuts
   // only record their source limit, so they keep the caller's currentness.

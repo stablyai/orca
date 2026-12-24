@@ -44,10 +44,7 @@ import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
-import {
-  switchAroundWorkspacePins,
-  workspacePinsStamp
-} from '../../../providers/accounts/workspace-pinned-switch-cuts'
+import { switchAroundWorkspacePins } from '../../../providers/accounts/workspace-pinned-switch-cuts'
 import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
 
 export type HostAutomaticSwitchAdapterDeps = {
@@ -143,8 +140,7 @@ export function createHostAutomaticSwitchAdapters(
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
-      stateKey: (now, cuts = []) =>
-        deps.stateKey(provider, now, workspacePinsStamp(provider, cuts)),
+      stateKey: (now) => deps.stateKey(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),

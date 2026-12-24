@@ -236,8 +236,7 @@ export type AutomaticSwitchAdapter = {
   label: string
   after(): number
   idle(): boolean
-  /** Unchanged while a repeat switch of `cuts` would decide the same. */
-  stateKey(now: number, cuts?: readonly AutomaticAccountSwitchCut[]): string
+  stateKey(now: number): string
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
   holdsAcquire?: boolean
