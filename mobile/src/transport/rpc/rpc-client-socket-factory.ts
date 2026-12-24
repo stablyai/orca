@@ -1,6 +1,7 @@
 import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectE2EEFramingPolicy } from '../encryption/direct-e2ee-framing-policy'
 import { publicKeyFromBase64 } from '../encryption/e2ee'
+import type { AuthRejectionSource } from './rpc-client-authentication-retry'
 import { RpcClientSocketSession } from './rpc-client-socket-session'
 import { redactSocketEndpoint } from '../../diagnostics/connection/socket-event-debug'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
@@ -12,6 +13,7 @@ type SocketFactoryOptions = {
   endpoint: string
   deviceToken: string
   serverPublicKeyB64: string
+  discoveredLan?: boolean
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
   getCurrentSocket: () => WebSocket | null
   getState: () => ConnectionState
@@ -21,7 +23,7 @@ type SocketFactoryOptions = {
   emitLog: ConnectionLogEmitter
   onHandshakeStarted: () => void
   onAuthenticated: (session: RpcClientSocketSession) => void
-  onAuthRejected: (reason: string) => void
+  onAuthRejected: (source: AuthRejectionSource) => void
   onRpcResponse: (session: RpcClientSocketSession, response: RpcResponse) => void
   onBinary: (bytes: Uint8Array) => void
   onAuthenticatedInbound: (session: RpcClientSocketSession) => void
@@ -61,12 +63,14 @@ export class RpcClientSocketFactory {
       this.options.getReconnectAttempt() > 0
         ? `Reconnecting (attempt ${this.options.getReconnectAttempt() + 1})`
         : 'Opening WebSocket',
-      redactSocketEndpoint(this.options.endpoint)
+      redactSocketEndpoint(this.options.endpoint),
+      { code: 'direct-dial' }
     )
     return new RpcClientSocketSession({
       endpoint: this.options.endpoint,
       deviceToken: this.options.deviceToken,
       serverPublicKeyB64: this.options.serverPublicKeyB64,
+      discoveredLan: this.options.discoveredLan,
       prepareDeviceKeyAuth: this.options.prepareDeviceKeyAuth,
       shouldPreferBearerToken: () => this.fallbackToBearerToken,
       onDeviceKeyFallbackToToken: () => {

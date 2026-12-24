@@ -288,17 +288,18 @@ export async function updateHostNameAndEndpoint(
       throw new Error('Host not found')
     }
     const current = hosts[index]!
-    let updated: StoredHostProfile
-    if (updates.endpoint === undefined) {
-      updated = current
-    } else if (updates.endpoint !== current.endpoint) {
-      endpointChanged = true
-      // Pointing this host at a new address may reach another clone; wait for its own status.get.
-      const { lastKnownInstallationId: _staleInstallationId, ...rest } = current
-      updated = { ...rest, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
-    } else {
+    let updated = current
+    if (updates.endpoint !== undefined) {
+      endpointChanged = updates.endpoint !== current.endpoint
       // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
-      updated = { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+      updated = {
+        ...current,
+        endpoint: updates.endpoint,
+        directEndpointOrigin: 'manual',
+        gatewayLanEndpoint: undefined,
+        // Pointing this host at a new address may reach another clone; wait for its own status.get.
+        lastKnownInstallationId: endpointChanged ? undefined : current.lastKnownInstallationId
+      }
     }
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)

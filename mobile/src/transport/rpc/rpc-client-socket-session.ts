@@ -4,7 +4,7 @@ import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runt
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
-import { AUTH_REJECTED } from './rpc-client-authentication-retry'
+import type { AuthRejectionSource } from './rpc-client-authentication-retry'
 import { isStaleRpcSocketEvent, logRpcSocketClose } from './rpc-socket-close-evidence'
 import {
   describeSocketEvent,
@@ -24,6 +24,7 @@ type SocketSessionOptions = {
   endpoint: string
   deviceToken: string
   serverPublicKeyB64: string
+  discoveredLan?: boolean
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
   shouldPreferBearerToken?: () => boolean
   onDeviceKeyFallbackToToken?: () => void
@@ -35,7 +36,7 @@ type SocketSessionOptions = {
   emitLog: ConnectionLogEmitter
   onHandshakeStarted: () => void
   onAuthenticated: (session: RpcClientSocketSession) => void
-  onAuthRejected: (reason: string) => void
+  onAuthRejected: (source: AuthRejectionSource) => void
   onRpcResponse: (session: RpcClientSocketSession, response: RpcResponse) => void
   onBinary: (bytes: Uint8Array) => void
   onAnyInbound: (receivedAt: number) => void
@@ -182,7 +183,13 @@ export class RpcClientSocketSession {
 
   // Before v2 ready, old hosts answer 4001 to an unsupported hello; treat it as auth failure only after prior v2 proof.
   private classifyClose(closeCode: number | undefined): number | undefined {
-    if (this.framingKind !== 'v2' || this.readyAccepted || closeCode !== UNAUTHORIZED_CLOSE_CODE) {
+    if (closeCode !== UNAUTHORIZED_CLOSE_CODE) {
+      return closeCode
+    }
+    if (this.options.discoveredLan && !this.authenticated) {
+      return undefined
+    }
+    if (this.readyAccepted || this.framingKind !== 'v2') {
       return closeCode
     }
     const policy = this.options.framingPolicy
@@ -238,11 +245,15 @@ export class RpcClientSocketSession {
             this.options.onBinary(plaintext)
           }
         },
-        onAuthRejected: (error) => {
+        onAuthRejected: (source, error) => {
           if (!isCurrent()) {
             return
           }
           this.deadlines.clearHandshake()
+          if (this.options.discoveredLan && !this.readyAccepted) {
+            this.options.onForcedClose(this)
+            return
+          }
           const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
           if (disposition === 'fallback-to-token') {
             this.options.onDeviceKeyFallbackToToken?.()
@@ -253,7 +264,7 @@ export class RpcClientSocketSession {
             this.options.onForcedClose(this)
             return
           }
-          this.options.onAuthRejected(AUTH_REJECTED)
+          this.options.onAuthRejected(source)
         },
         onProtocolError: (error) => {
           if (isCurrent()) {

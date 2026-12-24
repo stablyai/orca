@@ -25,9 +25,12 @@ vi.mock('../connection/mobile-runtime-capability-negotiation', () => ({
 }))
 
 import { watchHostRevocation } from '../connection/host-revocation-watch'
+import { MobileDirectFallback } from '../connection/mobile-direct-fallback'
 import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import { createUndialableDirectClient } from '../connection/undialable-direct-endpoint'
 import {
   hydrateE2EEV2HostLatch,
+  latchHostToE2EEV2,
   resetE2EEV2HostLatchForTests
 } from '../encryption/e2ee-v2-host-latch'
 import { connect } from './direct-rpc-connect'
@@ -91,6 +94,13 @@ function createHostSession(socket: MockWebSocket, secretKey = desktopKeys.secret
   return host!
 }
 
+async function sendEncryptedRefusal(socket: MockWebSocket): Promise<void> {
+  const host = createHostSession(socket)
+  socket.receive(JSON.stringify(host.ready))
+  await flush()
+  socket.receive(host.sealText(JSON.stringify({ type: 'e2ee_error', message: 'revoked' })))
+}
+
 describe('direct E2EE v2 handshake error routing', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
@@ -151,8 +161,10 @@ describe('direct E2EE v2 handshake error routing', () => {
     logical.close()
   })
 
-  it('latches auth-failed and triggers revocation after three explicit encrypted e2ee_error rejections', async () => {
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+  it.each([false, true])('honors encrypted revocation (LAN learned: %s)', async (discoveredLan) => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan
+    })
     const logical = createStableLogicalRpcClient(client, 'lan')
     const revocations: boolean[] = []
     const stopWatch = watchHostRevocation(logical, (revoked) => revocations.push(revoked))
@@ -160,11 +172,7 @@ describe('direct E2EE v2 handshake error routing', () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       const socket = attempt === 0 ? sockets[0]! : await nextSocket()
       socket.open()
-      const host = createHostSession(socket)
-      socket.receive(JSON.stringify(host.ready))
-      await flush()
-
-      socket.receive(host.sealText(JSON.stringify({ type: 'e2ee_error', message: 'revoked' })))
+      await sendEncryptedRefusal(socket)
       await flush()
     }
 
@@ -175,8 +183,83 @@ describe('direct E2EE v2 handshake error routing', () => {
     logical.close()
   })
 
-  it('still latches auth-failed when a re-keyed host sends a mismatched e2ee_ready', async () => {
-    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+  it.each([
+    { bareCloses: 3, revoked: false },
+    { bareCloses: 1, revoked: false },
+    { bareCloses: 0, revoked: true }
+  ])(
+    'requires verified refusals to revoke during Relay recovery ($bareCloses bare closes)',
+    async ({ bareCloses, revoked }) => {
+      latchHostToE2EEV2(desktopPublicKeyB64)
+      const logical = createStableLogicalRpcClient(createUndialableDirectClient(), 'relay')
+      const states: string[] = []
+      const fallback = new MobileDirectFallback(
+        logical,
+        null,
+        () => 'wss://gateway.invalid',
+        (endpoint) =>
+          connect(endpoint, 'device-token', desktopPublicKeyB64, (state) => states.push(state))
+      )
+      try {
+        const pending = fallback.openBestDirect(new AbortController().signal)
+        await flush()
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const socket = attempt === 0 ? sockets[0]! : await nextSocket()
+          socket.open()
+          if (attempt < bareCloses) {
+            socket.onclose?.({ code: 4001 })
+          } else {
+            await sendEncryptedRefusal(socket)
+          }
+          await flush()
+        }
+        expect(await pending).toBeNull()
+        expect(states).toContain('auth-failed')
+        expect(logical.isPairingRejected()).toBe(revoked)
+      } finally {
+        fallback.stop()
+        logical.close()
+      }
+    }
+  )
+
+  it('keeps v2 after a bare 4001 before ready on an unverified LAN address', async () => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan: true
+    })
+    const socket = sockets[0]!
+    socket.open()
+    socket.onclose?.({ code: 4001 })
+    const retry = await nextSocket()
+    expect(retry).not.toBe(socket)
+    retry.open()
+    expect(JSON.parse(String(retry.sent[0]))).toMatchObject({ type: 'e2ee_hello', v: 2 })
+    client.close()
+  })
+
+  it('does not revoke a pairing on a bare 4001 after ready from an unverified LAN address', async () => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan: true
+    })
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const socket = attempt === 0 ? sockets[0]! : await nextSocket()
+      socket.open()
+      socket.receive(JSON.stringify(createHostSession(socket).ready))
+      await flush()
+      socket.onclose?.({ code: 4001 })
+      await flush()
+    }
+    expect(client.getState()).toBe('reconnecting')
+    client.close()
+  })
+
+  it.each([
+    { discoveredLan: false, state: 'auth-failed' },
+    { discoveredLan: true, state: 'reconnecting' }
+  ])('wrong host key: $state when learned=$discoveredLan', async ({ discoveredLan, state }) => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan
+    })
     const rekeyed = nacl.box.keyPair()
 
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -188,7 +271,7 @@ describe('direct E2EE v2 handshake error routing', () => {
       expect(socket.sent).toHaveLength(1)
     }
 
-    expect(client.getState()).toBe('auth-failed')
+    expect(client.getState()).toBe(state)
     client.close()
   })
 })

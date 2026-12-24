@@ -17,7 +17,7 @@ import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
 import { attachLogicalSubscription } from '../rpc/rpc-client-terminal-subscription'
 
-export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay'
+export type MobileConnectionPath = 'lan' | 'tailscale' | 'fallback' | 'relay'
 
 type SubscriptionRecord = {
   method: string
@@ -43,7 +43,7 @@ export type StableLogicalRpcClient = RpcClient & {
   getPendingPath(): MobileConnectionPath | null
   setRecoveryPath(path: MobileConnectionPath | null, attempt?: number): void
   setRecoveryAttempt(attempt: number): void
-  // Latched when the desktop has repeatedly refused this device's relay credential.
+  // Latched when the desktop has repeatedly refused this device's credential.
   setPairingRejected(rejected: boolean): void
   isPairingRejected(): boolean
   // Latch authoritative relay close reasons or repeated identical failures naming the desktop’s state.
@@ -277,6 +277,10 @@ export function createStableLogicalRpcClient(
     },
 
     getActivePath: () => activePath,
+    getActiveEndpoint: () =>
+      state === 'connected' && activePath !== 'relay'
+        ? (activeSession.getActiveEndpoint?.() ?? null)
+        : null,
     // Clear pending path when the previous session recovers mid-dial.
     getPendingPath: () => connectionPath.pending(),
     setRecoveryPath: (path, attempt) => connectionPath.setRecovery(path, attempt),

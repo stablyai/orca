@@ -1,7 +1,7 @@
 import type { RelayOriginKind } from '../../../../src/shared/remote-runtime/relay/client/relay-origin-kind'
 export type ConnectionLogLevel = 'info' | 'success' | 'warn' | 'error'
 
-export type MobileConnectionDiagnosticPath = 'lan' | 'tailscale' | 'relay'
+export type MobileConnectionDiagnosticPath = 'lan' | 'tailscale' | 'fallback' | 'relay'
 
 export type ConnectionDiagnosticCode =
   | 'native-render-failed'
@@ -19,6 +19,7 @@ export type ConnectionDiagnosticCode =
   | 'relay-dial-failed'
   | 'relay-session-failed'
   | 'relay-connected'
+  | 'direct-dial'
   | 'direct-connected'
   // A direct connection took over from Relay; 'direct-connected' alone may be a speed check.
   | 'direct-adopted'

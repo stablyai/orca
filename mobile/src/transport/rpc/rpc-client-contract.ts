@@ -20,6 +20,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
     viewport: { cols: number; rows: number }
   ) => void
   getState: () => ConnectionState
+  hasVerifiedPairingRejection?: () => boolean
   getReconnectAttempt: () => number
   getLastConnectedAt: () => number | null
   getLastInboundAt?: () => number | null
@@ -28,6 +29,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getGeneration?: () => number
   // Logical clients name the path they use and the one they are dialing; physical clients have one path.
   getActivePath?: () => MobileConnectionPath
+  getActiveEndpoint?: () => string | null
   getPendingPath?: () => MobileConnectionPath | null
   getRelayHostReachability?: () => RelayHostReachability
   onConnectionPathChange?: (listener: () => void) => () => void
