@@ -12,6 +12,7 @@ import { REINSTALL_MIN_INTERVAL_MS, type WslHookRelayManagerDeps } from './wsl-h
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import { openCodePluginSettingsKey } from '../installation/opencode-plugin-settings'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
+import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 
 type GuestInstallDeps = {
   installHooks: typeof installRemoteManagedAgentHooks
@@ -19,6 +20,7 @@ type GuestInstallDeps = {
   managedHookSettings: () => ManagedHookDetectionSettings
   pluginSources: () => PluginSources
   warn: (message: string) => void
+  onHookInstallOutcome?: (distro: string, outcome: WslHookInstallProps) => void
 }
 
 type GuestInstallState = {
@@ -88,7 +90,7 @@ async function installGuestHooksAndPlugins(
   state.lastInstallMux = mux
   state.lastInstallAt = Date.now()
   state.lastAttemptOpenCodeSettings = openCodePluginSettingsKey(deps.managedHookSettings())
-  await installWslGuestHooks({
+  const outcome = await installWslGuestHooks({
     mux,
     guestHome,
     codexHomePath: state.codexHomePath ?? null,
@@ -98,6 +100,9 @@ async function installGuestHooksAndPlugins(
     settings: deps.managedHookSettings(),
     warn: deps.warn
   })
+  if (outcome) {
+    deps.onHookInstallOutcome?.(state.distro, outcome)
+  }
   // Record plugin overlays for PTY environments only while this relay still owns the state.
   const kinds = requestedKinds(state)
   for (const kind of kinds) {

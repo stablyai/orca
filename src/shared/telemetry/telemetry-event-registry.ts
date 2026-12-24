@@ -8,11 +8,7 @@ import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-sc
 import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
-import {
-  onboardingLanguagePickerOpenedSchema,
-  onboardingLanguageChangedSchema,
-  onboardingLanguageRequestedSchema
-} from './schemas/telemetry-onboarding-language-schemas'
+import * as onboardingLanguage from './schemas/telemetry-onboarding-language-schemas'
 import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
@@ -163,6 +159,7 @@ import {
   wslMoveOrchestratorSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
+import { orchestrationOutcomeEventSchemas } from './schemas/telemetry-orchestration-outcome-event-schemas'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -255,9 +252,9 @@ export const eventSchemas = {
   feature_wall_feature_selected: featureWallFeatureSelectedSchema,
   feature_wall_docs_clicked: featureWallDocsClickedSchema,
 
-  onboarding_language_picker_opened: onboardingLanguagePickerOpenedSchema,
-  onboarding_language_changed: onboardingLanguageChangedSchema,
-  onboarding_language_requested: onboardingLanguageRequestedSchema,
+  onboarding_language_picker_opened: onboardingLanguage.onboardingLanguagePickerOpenedSchema,
+  onboarding_language_changed: onboardingLanguage.onboardingLanguageChangedSchema,
+  onboarding_language_requested: onboardingLanguage.onboardingLanguageRequestedSchema,
   onboarding_started: onboardingStartedSchema,
   onboarding_step_viewed: onboardingStepViewedSchema,
   onboarding_step_completed: onboardingStepCompletedSchema,
@@ -318,6 +315,8 @@ export const eventSchemas = {
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
+
+  ...orchestrationOutcomeEventSchemas,
 
   ...browserExtensionsEventSchemas
 } as const

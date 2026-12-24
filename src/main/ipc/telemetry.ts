@@ -21,7 +21,7 @@ import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property
 let storeRef: Store | null = null
 let bannerInitializedStore: Store | null = null
 
-const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
+export const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_dashboard_enabled',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
@@ -61,7 +61,10 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_attempt',
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
-  'automatic_account_switching_setting_changed'
+  'automatic_account_switching_setting_changed',
+  'orchestration_outcomes_daily',
+  'automation_runs_daily',
+  'wsl_hook_install'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */

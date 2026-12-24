@@ -42,6 +42,16 @@ export async function reclaimOrchestrationFreePagesAtQuit(
   return { pages: before - free(), ms: Math.round(performance.now() - started) }
 }
 
+export type BeforeOrchestrationRetirement = (
+  filename: string | undefined,
+  lastPrunedAt: number | null,
+  signal: AbortSignal
+) => Promise<void>
+let beforeRetirementHook: BeforeOrchestrationRetirement | undefined
+export function setOrchestrationPreRetirementHook(hook?: BeforeOrchestrationRetirement): void {
+  beforeRetirementHook = hook
+}
+
 /** Prunes settled internal history every hour, at a tenth of the thread; free pages return at quit. */
 export class OrchestrationDbMaintenance {
   private readonly stopped = new AbortController()
@@ -155,6 +165,21 @@ export class OrchestrationDbMaintenance {
 
   /** False when stopped mid-way. */
   private async prune(): Promise<boolean> {
+    if (beforeRetirementHook && !this.stopped.signal.aborted) {
+      const last = Math.max(this.prunedAt, this.lastPersistedPruneAt() ?? Number.NEGATIVE_INFINITY)
+      await beforeRetirementHook(
+        this.filename,
+        Number.isFinite(last) ? last : null,
+        this.stopped.signal
+      ).catch((error) => {
+        if (!this.stopped.signal.aborted) {
+          console.warn('[orchestration] pre-retirement hook failed', error)
+        }
+      })
+      if (this.stopped.signal.aborted) {
+        return false
+      }
+    }
     const { pruneSettledChatOutputCopies } = await import('./settled-chat-output-copy-prune')
     if (this.stopped.signal.aborted) {
       return false
@@ -238,16 +263,21 @@ export class OrchestrationDbMaintenance {
     return true
   }
 
-  private pruneIsDue(): boolean {
-    if (Date.now() - this.prunedAt < PRUNE_INTERVAL_MS) {
-      return false
-    }
+  private lastPersistedPruneAt(): number | null {
     const row = this.orchestrationDb.db.withoutActivityTracking(() =>
       this.orchestrationDb.db
         .prepare('SELECT pruned_at FROM orchestration_maintenance WHERE id = 1')
         .get()
     )
-    return !row || Date.now() - Number(row.pruned_at) >= PRUNE_INTERVAL_MS
+    return row && Number.isFinite(Number(row.pruned_at)) ? Number(row.pruned_at) : null
+  }
+
+  private pruneIsDue(): boolean {
+    if (Date.now() - this.prunedAt < PRUNE_INTERVAL_MS) {
+      return false
+    }
+    const persisted = this.lastPersistedPruneAt()
+    return persisted === null || Date.now() - persisted >= PRUNE_INTERVAL_MS
   }
 
   private recordPrune(): void {

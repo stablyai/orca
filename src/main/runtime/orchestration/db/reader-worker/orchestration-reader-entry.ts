@@ -28,6 +28,10 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import {
+  readAutomationRunsDailyOutcomes,
+  readOrchestrationDailyOutcomes
+} from '../telemetry/orchestration-outcomes-daily-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -59,8 +63,18 @@ function connectionFor(path: string): OrchestrationDbConnection {
 export function handleOrchestrationRead(
   request: OrchestrationReaderRequest
 ): OrchestrationReaderResponse {
+  const transient = request.read === 'automationRunsDailyOutcomes'
+  let local: Database.Database | null = null
   try {
-    const connection = connectionFor(request.path)
+    const connection = transient
+      ? {
+          db: (local = new Database(request.path, {
+            readonly: true,
+            fileMustExist: true,
+            timeout: BUSY_TIMEOUT_MS
+          }))
+        }
+      : connectionFor(request.path)
     // One snapshot per read, so its queries agree; it ends before the answer leaves.
     connection.db.exec('BEGIN')
     try {
@@ -69,12 +83,16 @@ export function handleOrchestrationRead(
       connection.db.exec('COMMIT')
     }
   } catch (error) {
-    // A connection left inside a transaction would refuse every later read; the next one reopens it.
-    closeOrchestrationReader()
-    return {
-      id: request.id,
-      ok: false,
-      error: errorMessage(error)
+    if (!transient) {
+      // A connection left inside a transaction would refuse every later read; the next one reopens it.
+      closeOrchestrationReader()
+    }
+    return { id: request.id, ok: false, error: errorMessage(error) }
+  } finally {
+    try {
+      local?.close()
+    } catch {
+      // Ignore close errors on transient readonly handles.
     }
   }
 }
@@ -126,6 +144,10 @@ function runRead(
       }
     case 'inboxReply':
       return readInboxReply(connection, request.args)
+    case 'orchestrationDailyOutcomes':
+      return readOrchestrationDailyOutcomes(connection, request.args)
+    case 'automationRunsDailyOutcomes':
+      return readAutomationRunsDailyOutcomes(connection.db, request.args)
   }
 }
 

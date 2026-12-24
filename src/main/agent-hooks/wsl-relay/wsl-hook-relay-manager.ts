@@ -34,12 +34,17 @@ import {
 } from './wsl-hook-relay-state-machine'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import { createWslRelayIdleStopForManager, type WslRelayIdleStop } from './wsl-hook-relay-idle-stop'
+import { createWslHookInstallTracker } from './wsl-hook-fs-adapter'
 export class WslHookRelayManager {
   private deps: WslHookRelayManagerDeps
   private recovery: WslRelayRecovery
   private idle: WslRelayIdleStop
   private states = new Map<string, WslRelayDistroState>()
   private stoppedByHooksOff = new Map<string, string | undefined>()
+  private hookOutcomes = createWslHookInstallTracker(
+    wslHookRelayStateKey,
+    () => this.deps.reportHookInstall
+  )
   private defaultDistro: string | null = null
   private disposed = false
   private warnedBundleMissing = false
@@ -148,7 +153,7 @@ export class WslHookRelayManager {
         existing.lastInstallAt = 0
       }
       if (existing.phase === 'running') {
-        await maybeRerunWslRelayGuestInstall(this.deps, existing)
+        await maybeRerunWslRelayGuestInstall(this.installDeps(), existing)
         return
       }
       if (existing.phase !== 'failed' || Date.now() < existing.cooldownUntil) {
@@ -167,6 +172,7 @@ export class WslHookRelayManager {
         this.warnedBundleMissing = true
         this.deps.warn('[agent-hooks] WSL hook relay bundle not found; run build:wsl-guest')
       }
+      this.hookOutcomes.fail(distro, 'bundle_missing')
       return
     }
     const instanceKey =
@@ -200,24 +206,28 @@ export class WslHookRelayManager {
       onChild: (child) => {
         state.child = child
       },
-      onNoNode: () =>
+      onNoNode: () => {
+        this.hookOutcomes.fail(state.distro, 'no_node')
         this.markFailed(
           state,
           `no node >= 18 found in distro '${state.distro}'; agent hooks stay degraded there`,
           { cooldownBaseMs: NO_NODE_COOLDOWN_MS }
-        ),
-      onFailure: (message) =>
-        this.markFailed(state, message, {
-          cooldownBaseMs: FAILURE_COOLDOWN_BASE_MS
-        }),
+        )
+      },
+      onFailure: (message) => {
+        this.hookOutcomes.fail(state.distro, 'relay_start')
+        this.markFailed(state, message, { cooldownBaseMs: FAILURE_COOLDOWN_BASE_MS })
+      },
       connect: (transport, child) => this.connect(state, transport, child, instanceKey)
     }).catch((err) => {
+      const hadMux = state.mux !== undefined
       state.child?.kill()
       state.mux?.dispose()
+      if (!this.disposed && state.phase !== 'running') {
+        this.hookOutcomes.fail(state.distro, hadMux ? 'connection_lost' : 'relay_start')
+      }
       if (state.phase !== 'failed') {
-        this.markFailed(state, errorMessage(err), {
-          cooldownBaseMs: FAILURE_COOLDOWN_BASE_MS
-        })
+        this.markFailed(state, errorMessage(err), { cooldownBaseMs: FAILURE_COOLDOWN_BASE_MS })
       }
     })
     await state.startup
@@ -246,6 +256,9 @@ export class WslHookRelayManager {
         }
         state.mux = undefined
         const wasRunning = state.phase === 'running'
+        if (!wasRunning) {
+          this.hookOutcomes.fail(state.distro, 'connection_lost')
+        }
         if (
           wasRunning &&
           state.connectedAt !== undefined &&
@@ -258,7 +271,7 @@ export class WslHookRelayManager {
         })
       }
     })
-    await installWslRelayGuestFromHome(this.deps, state, mux, instanceKey)
+    await installWslRelayGuestFromHome(this.installDeps(), state, mux, instanceKey)
     if (state.phase === 'failed' || state.mux !== mux) {
       return
     }
@@ -266,9 +279,12 @@ export class WslHookRelayManager {
     state.connectedAt = Date.now()
     this.idle.update(state)
     this.recovery.scheduleOneShotReinstall(state, REINSTALL_ONE_SHOT_DELAY_MS, () => {
-      void maybeRerunWslRelayGuestInstall(this.deps, state)
+      void maybeRerunWslRelayGuestInstall(this.installDeps(), state)
     })
     void mux.request(AGENT_HOOK_REQUEST_REPLAY_METHOD).catch(() => {})
+  }
+  private installDeps() {
+    return { ...this.deps, onHookInstallOutcome: this.hookOutcomes.report }
   }
   /** Keep retrying failed relaunches while distro-running checks prevent unwanted VM starts. */
   private markFailed(
