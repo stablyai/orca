@@ -1,4 +1,5 @@
 import { EmulatorError } from '../emulator-errors'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 
 export type DeviceScreenSize = { width: number; height: number }
 
@@ -30,10 +31,11 @@ export function normalizedToDevicePixels(
 // editing keys the emulator pane's keyboard sends.
 const BUTTON_KEYCODES: Record<string, number> = {
   enter: 66,
-  escape: 111,
   tab: 61,
   backspace: 67,
   forward_delete: 112,
+  escape: 111,
+  space: 62,
   dpad_up: 19,
   dpad_down: 20,
   dpad_left: 21,
@@ -62,4 +64,25 @@ export function androidButtonKeycode(name: string): number {
     throw new EmulatorError('emulator_error', `Unknown Android hardware button: ${name}`)
   }
   return keycode
+}
+
+const EMULATOR_KEY_BUTTONS: Record<EmulatorKeyName, string> = {
+  Backspace: 'backspace',
+  Delete: 'forward_delete',
+  Enter: 'enter',
+  Tab: 'tab',
+  Escape: 'escape',
+  Space: 'space',
+  ArrowUp: 'dpad_up',
+  ArrowDown: 'dpad_down',
+  ArrowLeft: 'dpad_left',
+  ArrowRight: 'dpad_right',
+  Home: 'move_home',
+  End: 'move_end',
+  PageUp: 'page_up',
+  PageDown: 'page_down'
+}
+
+export function androidButtonNameForKey(key: EmulatorKeyName): string {
+  return EMULATOR_KEY_BUTTONS[key]
 }

@@ -1,3 +1,8 @@
+import { EmulatorError } from '../../emulator/emulator-errors'
+import {
+  normalizeEmulatorKeyName,
+  unknownEmulatorKeyMessage
+} from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
 import {
@@ -16,10 +21,6 @@ import {
   RuntimeEmulatorDeviceActions,
   type EmulatorTargetParams
 } from './runtime-emulator-device-actions'
-import {
-  runSimulatorKeyboardAction,
-  type SimulatorKeyboardParams
-} from './runtime-simulator-keyboard'
 import {
   isNonOwnerManagedEmulatorShutdown,
   sendEmulatorRendererFallback,
@@ -80,12 +81,18 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorButton(params: {
-    name: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorKey(params: EmulatorTargetParams & { key: string }): Promise<{ ok: true }> {
+    const key = normalizeEmulatorKeyName(params.key)
+    if (!key) {
+      throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(params.key))
+    }
+    const bridge = this.requireEmulatorBridge()
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    await bridge.key(key, { device: params.device ?? params.emulator, worktreeId })
+    return RuntimeEmulatorCommands.OK
+  }
+
+  async emulatorButton(params: EmulatorTargetParams & { name: string }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.button(params.name, { device: params.device ?? params.emulator, worktreeId })
@@ -121,13 +128,6 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await assertWorktreeInputNotShadowedByDeviceHub(this.requireEmulatorBridge(), worktreeId)
     return RuntimeEmulatorCommands.OK
-  }
-
-  async emulatorKeyboard(
-    params: SimulatorKeyboardParams
-  ): Promise<{ hardwareKeyboard: boolean | null }> {
-    const bridge = this.requireEmulatorBridge()
-    return runSimulatorKeyboardAction(bridge, await this.resolveWorktreeId(params.worktree), params)
   }
 
   async emulatorExec(params: {

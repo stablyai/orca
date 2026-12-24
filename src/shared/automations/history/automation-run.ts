@@ -110,6 +110,8 @@ export type AutomationRunUsage = {
   totalTokens: number | null
   estimatedCostUsd: number | null
   estimatedCostSource: 'api_equivalent' | null
+  /** Some of the run's tokens have no price, so `estimatedCostUsd` leaves them out. Older hosts and records omit it. */
+  hasUnpricedModels?: true
   providerSessionId: string | null
   attribution: AutomationRunUsageAttribution | null
   collectedAt: number
