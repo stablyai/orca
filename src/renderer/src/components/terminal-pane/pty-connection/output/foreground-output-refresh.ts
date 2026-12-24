@@ -29,6 +29,34 @@ import { terminalInputEchoAllowanceMs } from './terminal-input-echo-delay'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type ForegroundOutputRefresh = {
+  foregroundRewriteChunkEndedWithCarriageReturn: boolean
+  foregroundRewriteCsiScanTail: string
+  syncHiddenRendererPtyDelivery: (relayReplayNeeded?: boolean) => void
+  releaseHiddenRendererPtyDelivery: () => void
+  handleRemoteOutputPauseChanged: (
+    paused: boolean,
+    supported: boolean,
+    dropsReported?: boolean
+  ) => void
+  handleRemotePausedOutputDropped: () => void
+  remoteOutputGatedPtyId: string | null
+  remoteOutputFactConsumerPtyId: string | null
+  hiddenDeliverySyncedPtyId: string | null
+  releaseHiddenDeliveryClaim: (() => void) | null
+  noteHiddenOutputRestoreFloodBackpressure: () => void
+  beforeTerminalOutputWrite: (data: string) => void
+  consumeForegroundImmediateBudget: (dataLength: number) => boolean
+  isActiveSplitPane: () => boolean
+  isLatencySensitiveForegroundOutput: (data: string) => boolean
+  containsNonAsciiOutput: (data: string) => boolean
+  foregroundRewriteOutputPrefersRenderRefresh: (data: string) => boolean
+  shouldForceForegroundRenderRefresh: (data: string) => {
+    refresh: boolean
+    inPlaceRewrite: boolean
+  }
+}
+
 export function bindForegroundOutputRefresh(session: ConnectPanePtySession): void {
   // Extends the suppression window; every backpressure signal resets the timer so the deferred repaint fires once, SUPPRESS_MS after the last signal.
   session.noteHiddenOutputRestoreFloodBackpressure = function (): void {

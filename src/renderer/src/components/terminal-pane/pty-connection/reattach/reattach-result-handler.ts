@@ -56,6 +56,7 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'cancelSavedResumeStartup'
     | 'registerPaneSerializerFor'
     | 'registerSideEffectFactConsumerForPty'
+    | 'remotePtyIncarnationId'
     | 'reportPanePtyVisibility'
     | 'retryUnverifiableParkRevealSnapshot'
     | 'sampleVisiblePaneForegroundAgent'
@@ -70,7 +71,7 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'clearExitedPanePtyLayoutBinding'
     | 'syncHiddenRendererPtyDelivery'
     | 'transportStreamGeneration'
-  > & { remotePtyIncarnationId?: string | null }
+  >
 
 export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): void {
   const session = sessionBag as unknown as ReattachResultSession

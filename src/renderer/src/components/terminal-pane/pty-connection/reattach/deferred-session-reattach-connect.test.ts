@@ -45,6 +45,7 @@ import {
 } from '../lifecycle/hibernated-pane-wake'
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
 const WORKTREE = 'repo::/wt'
 const TAB_ID = 'tab-1'
@@ -125,7 +126,7 @@ function makeSession(
         onData: () => {},
         onExit: () => {},
         onError: () => {},
-        onSpawnDeferred: (reason: string) => {
+        onSpawnDeferred: (reason: SpawnDeferralReason) => {
           session.pendingSpawnDeferral = reason
         }
       }

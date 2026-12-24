@@ -47,6 +47,19 @@ function isRemoteAttachOrRecoveryActive(session: ConnectPanePtySession): boolean
   return phase === 'connecting' || phase === 'recovering' || phase === 'backoff'
 }
 
+export type HibernatedWakeTarget = {
+  ptyId: string | null
+  record: SleepingAgentSessionRecord
+  wake?: () => Promise<string | null>
+}
+
+export type HibernatedPaneWake = {
+  hibernatedWakeInFlightClaimKey: string | null
+  consumeHibernatedAgentWake: (claimedProviderSessions?: Set<string>) => string | null
+  hibernatedWakeTarget: HibernatedWakeTarget | null
+  pendingHibernatedWakeTarget: HibernatedWakeTarget | null
+}
+
 export function installHibernatedPaneWake(session: ConnectPanePtySession): void {
   // Suppressed hidden hibernation exits still owe a wake; retain the exact PTY/record so a later session cannot be adopted.
   session.hibernatedWakeTarget = null
