@@ -47,39 +47,43 @@ export function HostScopedPortsPanel({
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
   const scan = scanned?.key === hostKey ? scanned.scan : null
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true)
-    try {
-      const next = await scanWorkspacePortsOnExecutionHost(host)
-      setScanned({ key: hostKey, scan: next })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setScanned({
-        key: hostKey,
-        scan: {
-          executionHostId: host.executionHostId,
-          platform: 'unknown',
-          scannedAt: Date.now(),
-          ports: [],
-          unavailableReason:
-            message ||
-            translate(
-              'auto.components.right.sidebar.PortsPanel.740aca88ab',
-              'Workspace port scan failed.'
-            )
-        }
-      })
-    } finally {
-      setRefreshing(false)
-    }
-  }, [host, hostKey])
+  const refresh = useCallback(
+    async (options: { background?: boolean } = {}) => {
+      setRefreshing(true)
+      try {
+        const next = await scanWorkspacePortsOnExecutionHost(host, options)
+        setScanned({ key: hostKey, scan: next })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        setScanned({
+          key: hostKey,
+          scan: {
+            executionHostId: host.executionHostId,
+            platform: 'unknown',
+            scannedAt: Date.now(),
+            ports: [],
+            unavailableReason:
+              message ||
+              translate(
+                'auto.components.right.sidebar.PortsPanel.740aca88ab',
+                'Workspace port scan failed.'
+              )
+          }
+        })
+      } finally {
+        setRefreshing(false)
+      }
+    },
+    [host, hostKey]
+  )
 
   useEffect(() => {
     if (!isVisible) {
       return
     }
     return installWindowVisibilityInterval({
-      run: () => void refresh(),
+      // A panel left open is no use of an idle WSL host.
+      run: () => void refresh({ background: true }),
       slowWhileUnfocused: true,
       intervalMs: HOST_SCOPED_PORT_SCAN_INTERVAL_MS
     })
