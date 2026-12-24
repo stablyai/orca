@@ -159,28 +159,29 @@ async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
   return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
 }
 
-/** Chats share a server only when the binary, flags, account home and login, base env and skill
- *  roots match. */
+/** Chats share a server only when the binary, flags, account home, base env and skill roots match,
+ *  plus the login if Codex unloads a released thread at once: else the old server keeps its lock. */
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
   codexVersion: string | null = null,
   launchAccount?: CodexLaunchAccountBinding
 ): Promise<CodexSharedServerSpec> {
-  const [generation, login] = await Promise.all([
-    launchGeneration(launch, codexVersion),
-    launchLogin(launch)
-  ])
   const configs = configValues(launch.args)
   const version = parseCodexCliVersion(codexVersion)
-  // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
-  const args =
-    version &&
+  const unloadsAtOnce =
+    version !== null &&
     compareAppVersions(version, '0.154.0') >= 0 &&
     launch.args.at(-1) === 'app-server' &&
     !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
-      ? [...launch.args.slice(0, -1), '-c', `${THREAD_UNLOAD_DELAY}=0`, 'app-server']
-      : launch.args
+  const [generation, login] = await Promise.all([
+    launchGeneration(launch, codexVersion),
+    unloadsAtOnce ? launchLogin(launch) : undefined
+  ])
+  // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
+  const args = unloadsAtOnce
+    ? [...launch.args.slice(0, -1), '-c', `${THREAD_UNLOAD_DELAY}=0`, 'app-server']
+    : launch.args
   // A --config value may be a path Codex resolves from its folder, so such a launch keeps its own.
   const cwd = configs.some((value) => value !== DISABLE_PLUGINS && !isOrcaHooksState(value))
     ? launch.cwd
