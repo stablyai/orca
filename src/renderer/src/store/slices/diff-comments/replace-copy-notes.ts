@@ -3,6 +3,10 @@ import type { DiffComment } from '../../../../../shared/file-review/diff-comment
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { DiffCommentOwner } from './diff-comment-owner'
 import { findDetectedCopyRows, findListedCopyRows } from './worktree-diff-comments-selector'
 
@@ -22,17 +26,19 @@ export function replaceCopyNotes(
     rows.some((row) => targets.has(row))
       ? rows.map((row) => (targets.has(row) ? { ...row, diffComments } : row))
       : null
-  const listing = state.detectedWorktreesByRepo[repoId]
-  const listedRows = withNotes(state.worktreesByRepo[repoId])
+  const listed = selectWorktreesByRepo(state)
+  const detected = selectDetectedWorktreesByRepo(state)
+  const listing = detected[repoId]
+  const listedRows = withNotes(listed[repoId])
   const detectedRows = withNotes(listing?.worktrees)
   // Returning the state itself when no row is left keeps `set` from notifying.
   return listedRows || detectedRows
     ? {
         ...(listedRows && {
-          worktreesByRepo: replaceRecordEntries(state.worktreesByRepo, [[repoId, listedRows]])
+          worktreesByRepo: replaceRecordEntries(listed, [[repoId, listedRows]])
         }),
         ...(detectedRows && {
-          detectedWorktreesByRepo: replaceRecordEntries(state.detectedWorktreesByRepo, [
+          detectedWorktreesByRepo: replaceRecordEntries(detected, [
             [repoId, { ...listing, worktrees: detectedRows }]
           ])
         })
