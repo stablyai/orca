@@ -1,5 +1,6 @@
 {
   "extends": "./tsconfig.cli.json",
+  "compilerOptions": { "removeComments": true },
   "exclude": [
     "../src/**/*.test.ts",
     "../src/**/*.test.tsx",

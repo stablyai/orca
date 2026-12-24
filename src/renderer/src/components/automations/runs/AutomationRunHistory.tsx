@@ -4,19 +4,13 @@ import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { getAutomationUsageStatusLabel } from './automation-usage-model'
 import {
   AUTOMATION_RUN_OCCURRENCE_LINE_PX,
   AUTOMATION_RUN_TABLE_GRID_CLASS,
-  AutomationRunIdentityCell,
-  AutomationRunResultCell,
-  AutomationRunSpendCell,
-  AutomationRunTableHeaderCells,
-  AutomationRunWorkspaceCell
+  AutomationRunTableCells,
+  AutomationRunTableHeaderCells
 } from './AutomationRunTableCells'
 import { isAutomationRunFolded } from './automation-run-occurrences'
-import { getAutomationPrecheckSkipDetail } from '../../../../../shared/automations/launch/automation-precheck'
-import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import { useRevealAutomationRun } from './use-reveal-automation-run'
 import { AutomationOwnerConflictNotice } from '../hosts/AutomationOwnerConflictNotice'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
@@ -26,7 +20,7 @@ import {
   isAutomationRunHistoryArrowKey,
   shouldHandleAutomationRunHistoryKey
 } from './automation-run-history-keyboard-navigation'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 
 // Base height covers date/workspace/padding; only folded occurrence text adds a line.
 const RUN_ROW_HEIGHT_PX = 57
@@ -71,7 +65,6 @@ export function AutomationRunHistory({
   onOpenRun
 }: AutomationRunHistoryProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const containerRef = React.useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
@@ -264,14 +257,6 @@ export function AutomationRunHistory({
                 return null
               }
               const runWorktree = run.workspaceId ? (worktreeMap.get(run.id) ?? null) : null
-              const workspaceLabel = getAutomationRunWorkspaceDisplay(
-                {
-                  run,
-                  worktree: runWorktree
-                },
-                t
-              )
-              const usageLabel = getAutomationUsageStatusLabel(run.usage, t, intlLocale)
               return (
                 <div
                   key={virtualRow.key}
@@ -298,17 +283,7 @@ export function AutomationRunHistory({
                       onOpenRun(run)
                     }}
                   >
-                    <AutomationRunIdentityCell run={run} />
-                    <AutomationRunResultCell
-                      status={run.status}
-                      precheckSkipDetail={getAutomationPrecheckSkipDetail(run)}
-                    />
-                    <AutomationRunWorkspaceCell display={workspaceLabel} />
-                    <AutomationRunSpendCell
-                      estimatedCostUsd={run.usage?.estimatedCostUsd}
-                      usageKnown={run.usage?.status === 'known'}
-                      title={usageLabel}
-                    />
+                    <AutomationRunTableCells run={run} worktree={runWorktree} />
                   </button>
                 </div>
               )

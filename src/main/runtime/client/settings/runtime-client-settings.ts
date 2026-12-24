@@ -21,7 +21,6 @@ import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/termi
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
   agentLaunchSettingsMutationUpdates,
@@ -58,10 +57,7 @@ export class RuntimeClientSettingsController {
   private reconciliationTail: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation' | 'isWritesFrozen'
-    > | null,
+    private readonly store: hookReconcile.SettingsStore | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -180,16 +176,23 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
-    const beforeSettings = this.store.getSettings()
     const heldProof = hookReconcile.pendingBirthProof()
-    // Legacy clients can select an agent or a shell, but cannot select None.
-    this.store.updateSettings(
-      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
-      { notifyListeners: true }
-    )
+    const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
+    const hooks = pending ? await pending : null
+    let beforeSettings = this.store.getSettings()
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    if (hooks) {
+      const saved = await hooks.saveAgentHookEdit(this.store, patch)
+      beforeSettings = saved.before
+      if (!hookReconcile.isModeOnlyHookEdit(updates)) {
+        await saved.hookResult
+      }
+    } else {
+      this.store.updateSettings(patch, { notifyListeners: true })
+    }
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
-    await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store)
+    await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store, heldProof)
     // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.
     if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()

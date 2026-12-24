@@ -28,15 +28,22 @@ type AutoHeightProps = {
    * once closed, so a collapse never shows an empty box closing.
    */
   open?: boolean
+  /** A lazily mounted disclosure opening from zero already knows its starting height. */
+  startCollapsed?: boolean
 }
 
 /**
  * Eases its height to whatever its content measures, so a sheet that gains or loses rows grows
  * and shrinks instead of jumping. The first measurement lands without motion.
  */
-export function AutoHeight({ children, maxHeight, open = true }: AutoHeightProps) {
+export function AutoHeight({
+  children,
+  maxHeight,
+  open = true,
+  startCollapsed = false
+}: AutoHeightProps) {
   const reducedMotion = useReduceMotion()
-  const [measured, setMeasured] = useState(false)
+  const [measured, setMeasured] = useState(startCollapsed)
   // The first measured height as a plain style: the animated height lands a frame after the commit
   // that takes the content out of flow, and the frame would have no height for that frame.
   const [firstHeight, setFirstHeight] = useState(0)

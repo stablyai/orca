@@ -1,9 +1,10 @@
 import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
+  automationRunBlockedPrompt,
   type AutomationRunFailureCode
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
-import { getAutomationPrecheckSkipDetail } from '../../../src/shared/automations/launch/automation-precheck'
 import type { Translate } from '../i18n/mobile-i18n'
+import { blockedAgentText } from './automation-blocked-agent-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
@@ -25,22 +26,6 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
     dispatch_failed: t('automations.mobile.couldNotStart', 'Could not start')
   }
   return runStatusLabels[status] ?? t('automations.mobile.unknownResult', 'Unknown result')
-}
-/** A skipped precheck's exit code and last stderr line; null for an ordinary skip with no stderr. */
-export function automationRunPrecheckSkipText(
-  run: Pick<MobileAutomationRun, 'status' | 'precheckResult'>,
-  t: Translate
-): string | null {
-  const detail = getAutomationPrecheckSkipDetail(run)
-  if (!detail) {
-    return null
-  }
-  return detail.exitCode == null
-    ? detail.stderrLine
-    : t('automations.runFailures.precheckExitLine', 'Exit {{exitCode}} · {{line}}', {
-        exitCode: detail.exitCode,
-        line: detail.stderrLine
-      })
 }
 export function automationDate(
   timestamp: number | null | undefined,
@@ -154,6 +139,10 @@ const COPY: Record<
     t('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: (_params, t) =>
     t('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentStoppedOnError: (params, t) =>
+    withParam(params, 'agent', (agent) =>
+      t('automations.runFailures.agentStoppedOnError', EN.agentStoppedOnError, { agent })
+    ),
   agentDidNotReceiveQueuedPrompt: (params, t) =>
     withParam(params, 'agent', (agent) =>
       t(
@@ -302,8 +291,12 @@ export function automationRunErrorText(
   run: Pick<MobileAutomationRun, 'error' | 'errorCode' | 'errorParams'>,
   t: Translate
 ): string | null {
-  if (run.error === null || !isAutomationRunFailureCode(run.errorCode)) {
-    return run.error
+  if (run.error === null) {
+    return null
+  }
+  if (!isAutomationRunFailureCode(run.errorCode)) {
+    const blocked = automationRunBlockedPrompt(run.error)
+    return blocked ? blockedAgentText(blocked, t) : run.error
   }
   return COPY[run.errorCode](run.errorParams, t) ?? run.error
 }

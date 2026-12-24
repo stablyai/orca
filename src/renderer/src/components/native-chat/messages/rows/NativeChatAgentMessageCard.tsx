@@ -44,7 +44,6 @@ import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
-import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import {
   NATIVE_CHAT_READABLE_MIN,
@@ -52,6 +51,7 @@ import {
 } from '../events/native-chat-inline-chip'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
+import { NativeChatMergedAgentMessages } from './NativeChatMergedAgentMessages'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
 import {
   agentMessageRowLead,
@@ -163,8 +163,11 @@ function SingleAgentMessageCard({
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
+  // A message from before the worker failed doesn't carry the failure; its start stands for the whole run.
+  const sentBeforeFailure =
+    !message.agentStartDispatchId && (message.timestamp ?? Infinity) < (worker?.settledAt ?? 0)
   const badge = worker
-    ? worker.state === 'failed'
+    ? worker.state === 'failed' && !sentBeforeFailure
       ? 'failed'
       : sessionWorkerActivityBadge(worker)
     : sender?.party.address.startsWith('dispatch:')
@@ -307,56 +310,11 @@ function SingleAgentMessageCard({
                 />
               )}
             />
-            {merged.map((earlier) => (
-              <MergedAgentMessage key={earlier.id} message={earlier} newerLead={words} />
-            ))}
+            <NativeChatMergedAgentMessages merged={merged} newerLead={words} />
           </>
         ) : null
       }
     />
-  )
-}
-
-/** An earlier message about the same Dispatch, under the newer row it merged into: its time (and
- *  its lead when it differs, as "Started", with the items its start was for), then its words. */
-function MergedAgentMessage({
-  message,
-  newerLead
-}: {
-  message: NativeChatMessage
-  newerLead: string
-}): React.JSX.Element {
-  const t = useTranslate()
-  const from = message.from
-  const heading = from && agentMessageHeading(from, message)
-  const text = agentMessageTranscriptText(message.blocks, from, message.shortened)
-  return (
-    <>
-      <p className="flex min-w-0 items-center gap-1 text-xs text-chat-foreground-faint">
-        {heading && agentMessageRowLead(heading, t) !== newerLead ? (
-          <span>{agentMessageRowLead(heading, t, true)}</span>
-        ) : null}
-        {message.agentStartItems?.length ? (
-          <>
-            <span>{t('components.native-chat.agentMessage.row.forItems', 'for')}</span>
-            {message.agentStartItems.map((item) => (
-              <ItemChip key={item.uid} item={item} />
-            ))}
-          </>
-        ) : null}
-        <NativeChatMessageTimestamp timestamp={message.timestamp} />
-      </p>
-      {text.trim() ? (
-        <NativeChatMarkdown
-          rowKey={message.id}
-          data-native-chat-find-entry={message.id}
-          content={text}
-          variant="document"
-          className="text-sm"
-          renderCodeBlock={NativeChatCodeBlock}
-        />
-      ) : null}
-    </>
   )
 }
 

@@ -162,7 +162,8 @@ export function agentLaunchSetupOptionRows(
                             }
                           ]
                         : []),
-                      ...(entry.textGeneration.defaultLabel !== undefined
+                      ...(entry.textGeneration.defaultLabel !== undefined ||
+                      (option.id === 'effort' && liveModel && !liveModel.defaultEffort)
                         ? [textEffortDefaultChoice(option.kind, t)]
                         : []),
                       ...option.kind.choices
@@ -264,7 +265,6 @@ export function agentLaunchSetupCatalogState(
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }
 }
 
-/** Visible model rows, the expanded legacy rows above their toggle, and the model the list starts on. */
 export function agentLaunchSetupModelRows(
   agent: string,
   models: readonly AgentPickerModel[],

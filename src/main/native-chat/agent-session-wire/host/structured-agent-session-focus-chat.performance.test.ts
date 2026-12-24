@@ -163,16 +163,13 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
     }
   })
   await snapshotSeen.promise
-  await host.serialize(SESSION, async () => {})
-  await host.drainStatusWrites()
-  // The snapshot is emitted before the subscriber finishes publishing work and live text.
-  const { subscribers, sessions } = host.collaboratorsForTests()
-  await vi.waitFor(() => expect(subscribers.retention(new Set())).toHaveLength(0), {
-    interval: 5,
-    timeout: 10_000
+  // Setup's commits start status and send-settlement reads the host exposes no promise for.
+  await io.settled(async () => {
+    await host.serialize(SESSION, async () => {})
+    await host.drainStatusWrites()
   })
-  // Appending the seeded turns can make an in-flight activity read retry on the new cursor.
-  await sessions.get(SESSION)?.activityRead
+  const { subscribers } = host.collaboratorsForTests()
+  expect(subscribers.retention(new Set())).toHaveLength(0)
   expect(subscribers.subscriberCount(SESSION)).toBe(1)
   expect(host.hasSession(SESSION)).toBe(true)
 

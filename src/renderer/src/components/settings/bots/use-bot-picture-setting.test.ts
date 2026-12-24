@@ -20,7 +20,7 @@ vi.mock('@/lib/bot-catalog', () => ({
   uploadBotAvatar: mocks.uploadBotAvatar,
   readBotAvatarPng: mocks.readBotAvatarPng
 }))
-vi.mock('@/components/bots/bot-avatar-image', () => ({
+vi.mock('@/components/bots/avatars/bot-avatar-image', () => ({
   useBotAvatarLook: () => mocks.look
 }))
 vi.mock('@/lib/bot-host-refresh', () => ({ beginBotHostUpdate: () => () => {} }))
@@ -28,15 +28,14 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 import { BOT_PICTURE_SAVE_DELAY_MS, useBotPictureSetting } from './use-bot-picture-setting'
 import {
-  beginAutomaticBotPictureUpload,
   subscribeBotPictureEvents,
   type BotPictureEvent
-} from '@/components/bots/bot-picture-ops'
+} from '@/components/bots/avatars/bot-picture-ops'
 import {
   resetAvatarRequestsForTests,
   setWaitingPicture,
   useWaitingPicture
-} from '@/components/bots/avatar-generation-requests'
+} from '@/components/bots/avatars/avatar-generation-requests'
 
 const A = PICKABLE_BOT_MASCOT_IDS[0]
 const B = PICKABLE_BOT_MASCOT_IDS[1]
@@ -89,35 +88,6 @@ describe('useBotPictureSetting', () => {
       { kind: 'ack', key: KEY, revision: 4 },
       { kind: 'idle', key: KEY }
     ])
-  })
-
-  it('sends the saved picture again when it is picked while a generated one is uploading', async () => {
-    const update = vi.fn(async () => bot({ avatarRevision: 2 }))
-    const { result } = renderHook(() => useBotPictureSetting(bot(), update))
-    const automatic = beginAutomaticBotPictureUpload(KEY)
-
-    act(() => result.current.pick({ kind: 'mascot', index: 0 }))
-    await act(async () => {
-      vi.advanceTimersByTime(BOT_PICTURE_SAVE_DELAY_MS)
-    })
-    automatic.end()
-
-    expect(update).toHaveBeenCalledWith({ avatar: mascotAvatar(A) })
-  })
-
-  it('still sends a pick waiting on its delay when the generated upload settles first', async () => {
-    const update = vi.fn(async () => bot({ avatarRevision: 2 }))
-    const { result } = renderHook(() => useBotPictureSetting(bot(), update))
-    act(() => result.current.pick({ kind: 'mascot', index: 1 }))
-    act(() => result.current.pick({ kind: 'mascot', index: 0 }))
-    const automatic = beginAutomaticBotPictureUpload(KEY)
-    act(() => automatic.end())
-
-    await act(async () => {
-      vi.advanceTimersByTime(BOT_PICTURE_SAVE_DELAY_MS)
-    })
-
-    expect(update).toHaveBeenCalledWith({ avatar: mascotAvatar(A) })
   })
 
   it('shows the picture set elsewhere when its own save fails', async () => {

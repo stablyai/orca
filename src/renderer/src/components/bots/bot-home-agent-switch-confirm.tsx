@@ -4,19 +4,6 @@ import { persistConfirmationSkipPreference } from '@/components/dismiss/confirma
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAppStore } from '@/store'
-import { BOTS_SETTINGS_SECTION_ID } from '../settings/bots/bot-settings-section-ids'
-
-function skipBotAgentSwitchConfirm(): void {
-  const { updateSettings, openSettingsPage, openSettingsTarget } = useAppStore.getState()
-  persistConfirmationSkipPreference({
-    updates: { skipBotAgentSwitchConfirm: true },
-    settingsSectionId: BOTS_SETTINGS_SECTION_ID,
-    updateSettings,
-    openSettingsPage,
-    // The switch to ask again lives in Settings › Bots, not General.
-    openSettingsTarget: () => openSettingsTarget({ pane: 'bots', repoId: null })
-  })
-}
 
 /** The owner's Home Chat sets the bot's default agent, so switching its agent asks first. */
 export function useConfirmBotHomeAgentSwitch(): (
@@ -53,7 +40,7 @@ export function useConfirmBotHomeAgentSwitch(): (
         aboveMenus: true
       })
       if (confirmed && dontAskAgain) {
-        skipBotAgentSwitchConfirm()
+        persistConfirmationSkipPreference('skipBotAgentSwitchConfirm')
       }
       return confirmed
     },

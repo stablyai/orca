@@ -5,11 +5,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
   focusRendererTerminalHandle,
-  focusRuntimeTerminalHandle
+  focusRuntimeTerminalHandle,
+  provesTerminalGone
 } from '@/components/terminal-pane/links/handles/terminal-handle-links'
 import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
 import {
@@ -31,18 +31,6 @@ import type { LocatedAgentSender } from '@/runtime/native-chat/agent-senders/age
 export type LookupFailure = 'older-host' | 'update' | 'unreachable'
 /** The click's own resolution, read again after an asynchronous step, and a fresh click. */
 type Click = { current: () => AgentMessageSenderTarget; reopen: () => Promise<void> }
-
-/** The answers that prove the terminal is gone; anything else proves nothing about it. */
-const TERMINAL_GONE_CODES = new Set([
-  'terminal_exited',
-  'terminal_gone',
-  'terminal_handle_stale',
-  'terminal_not_found'
-])
-/** A host names a missing terminal by code, or by message under runtime_error as its runtime throws. */
-const provesTerminalGone = (error: unknown) =>
-  error instanceof RuntimeRpcCallError &&
-  (TERMINAL_GONE_CODES.has(error.code) || TERMINAL_GONE_CODES.has(error.message))
 
 export function openLocatedAgentMessageSender(
   location: LocatedAgentSender,

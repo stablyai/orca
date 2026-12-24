@@ -3,11 +3,12 @@ import { useEffect, useState, type ComponentType, type ComponentProps } from 're
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
-import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
-import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
+import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import type { SlackBrowserHandoff, SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { forgetOpenedSlackPages } from './slack-opened-pages'
 
@@ -41,6 +42,7 @@ export function SlackSetupDialogSurface({
   onOpenChange,
   onLocalBrowserOpen
 }: SlackSetupDialogProps & { Flow: ComponentType<SlackSetupFlowProps> }): React.JSX.Element {
+  useConnectorSetupOpen('slack', open)
   const t = useTranslate()
   const [tokenPage, setTokenPage] = useState<{ local?: BrowserOpenResult } | null>(null)
   const [tokenDraft, setTokenDraft] = useState<string>()

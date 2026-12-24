@@ -1,5 +1,10 @@
 // Telegram attachment adapter (20 MB Bot API limit) on the shared inbound pipeline, and reply.md upload.
-import { isConnectorFileId } from '../../shared/connectors/connector-file-line'
+import {
+  formatConnectorFileLines,
+  isConnectorFileId
+} from '../../shared/connectors/connector-file-line'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
@@ -7,7 +12,12 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import { telegramReplyAccount, type TelegramRoutedMessage } from './telegram-addressing'
+import { formatTelegramMessageRef } from './telegram-action-refs'
+import {
+  telegramReplyAccount,
+  type TelegramConversationTarget,
+  type TelegramRoutedMessage
+} from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -25,7 +35,10 @@ export function hasTelegramAttachments(msg: TelegramMessage): boolean {
   return listTelegramAttachments(msg).length > 0
 }
 
-export function listTelegramAttachments(msg: TelegramMessage): TelegramAttachmentEntry[] {
+export const listTelegramAttachments = (msg: TelegramMessage): TelegramAttachmentEntry[] =>
+  (msg.album ?? [msg]).flatMap(listOwnAttachments)
+
+function listOwnAttachments(msg: TelegramMessage): TelegramAttachmentEntry[] {
   const out: TelegramAttachmentEntry[] = []
   if (msg.photo && msg.photo.length > 0) {
     const largest = msg.photo.reduce((best, cur) =>
@@ -132,7 +145,7 @@ export async function downloadTelegramFile(
 export async function prepareInboundTelegramText(
   client: TelegramBotApiClient,
   msg: TelegramMessage,
-  target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
+  target: TelegramConversationTarget,
   parts: (string | undefined)[],
   claimNotices: () => Promise<boolean>,
   options?: {
@@ -141,9 +154,18 @@ export async function prepareInboundTelegramText(
     signal?: AbortSignal
   }
 ): Promise<{ text: string; images: string[] }> {
+  const threadId = target.kind === 'topic' ? target.threadId : undefined
+  const { telegramBotId, chatId } = target
+  const ref = formatTelegramMessageRef(telegramBotId, chatId, msg.message_id, threadId)
   const resolved = await resolveInboundAttachments(
     {
       listAttachments: listTelegramAttachments,
+      listMore: (more) =>
+        formatConnectorFileLines(
+          more.map((file) => ({ ...file, type: file.mimeType })),
+          ref,
+          'telegram'
+        ),
       async downloadAttachment(item, { maxBytes, signal }) {
         try {
           return await downloadTelegramFile(client, item.key, maxBytes, signal)
@@ -158,7 +180,6 @@ export async function prepareInboundTelegramText(
   if (options?.signal?.aborted) {
     return { text: '', images: [] }
   }
-  const threadId = target.kind === 'topic' ? target.threadId : undefined
   // Claimed once per message, so a retried update does not post its skip notice again.
   if (resolved.notice && (await claimNotices())) {
     await client
@@ -203,26 +224,57 @@ export function sendReplyDocument(
   })
 }
 
+/** Whether the sender's own words @mention the assistant. Narrower than isBotAddressed, which admits
+ *  messages: only what Telegram marked as a mention or a command to it, outside quotes, forwards and
+ *  inline results. */
+function senderMentionsTelegramBot(
+  msg: TelegramMessage,
+  { telegramBotId, botUsername }: TelegramRoutedMessage['botRef']
+): boolean {
+  const target = `@${botUsername.toLowerCase()}`
+  return (msg.album ?? [msg]).some((item) => {
+    const text = item.text ?? item.caption ?? ''
+    const entities = item.entities ?? item.caption_entities ?? []
+    const quotes = entities.filter((e) => e.type.endsWith('blockquote'))
+    return (
+      !item.from?.is_bot &&
+      !item.forward_origin &&
+      !item.via_bot &&
+      entities.some((e) => {
+        const words = text.slice(e.offset, e.offset + e.length).toLowerCase()
+        return (
+          ((e.type === 'mention' && words === target) ||
+            (e.type === 'bot_command' && words.endsWith(target)) ||
+            (e.type === 'text_mention' && String(e.user?.id) === telegramBotId)) &&
+          !quotes.some((q) => e.offset >= q.offset && e.offset < q.offset + q.length)
+        )
+      })
+    )
+  })
+}
+
 export function buildTelegramStartInput(
   routed: TelegramRoutedMessage,
   text: string,
   images: string[]
 ): ConnectorStartInput {
+  const asker: ConnectorAsker = {
+    userId: routed.senderId,
+    name: routed.senderName,
+    role: routed.role,
+    place: {
+      kind: routed.isDm ? 'direct_message' : 'group_message',
+      id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
+    },
+    text,
+    context: routed.context
+  }
+  const mentioned = !routed.isDm && senderMentionsTelegramBot(routed.message, routed.botRef)
   return {
     agent: routed.bot.agent,
     target: { kind: 'bot', botId: routed.bot.id },
     prompt: text,
-    asker: {
-      userId: routed.senderId,
-      name: routed.senderName,
-      role: routed.role,
-      place: {
-        kind: routed.isDm ? 'direct_message' : 'group_message',
-        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
-      },
-      text,
-      context: routed.context
-    },
+    asker: { ...asker, ...deliveryNote({ mentioned, asker }, [], null) },
     reply: {
       account: telegramReplyAccount(routed.target.telegramBotId),
       ...(routed.botRef.installationId ? { bindingId: routed.botRef.installationId } : {})

@@ -59,6 +59,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   rowUser: {
     alignItems: 'flex-end'
   },
+  // The turn line brings its own inset, so inside a row it steps back out of the row's.
+  statusWithin: { marginHorizontal: -spacing.lg },
   content: {
     maxWidth: '100%'
   },
@@ -160,7 +162,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   imageThumb: {
     width: 200,
-    height: 150,
+    maxWidth: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radii.surface,
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
