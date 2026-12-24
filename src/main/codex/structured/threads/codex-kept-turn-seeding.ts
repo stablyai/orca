@@ -183,7 +183,7 @@ export function settleRestoredHelpers(
     threadId: string
   },
   turns: KeptCodexTurn[],
-  { helpers, unrebuilt, inheritedBy }: Awaited<ReturnType<typeof rebuildKeptCodexHelpers>>,
+  { helpers, unrebuilt, inheritedBy, retry }: Awaited<ReturnType<typeof rebuildKeptCodexHelpers>>,
   coalesced: ReadonlyMap<string, CombinedHelper>,
   running?: ReadonlySet<string>
 ) {
@@ -213,6 +213,7 @@ export function settleRestoredHelpers(
           agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, item.id))
         )
         const ended =
+          (retry.has(threadId) && item.status !== 'inProgress') ||
           (item.type === 'agentMessage' && imported?.replies.has(item.id)) ||
           (imported && item.type === 'fileChange' && item.status === 'completed') ||
           ((command || item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') &&
@@ -243,6 +244,7 @@ export function settleRestoredHelpers(
     }
     // An interrupted command can still be open. A coalesced import also needs its former fallback error.
     if (
+      retry.has(threadId) ||
       items.some((item) => item.status === 'inProgress') ||
       (!inherited && coalesced.has(threadId) && (turn.error != null || status === 'failed'))
     ) {

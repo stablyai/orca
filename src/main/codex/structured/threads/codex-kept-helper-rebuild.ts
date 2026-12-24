@@ -132,6 +132,7 @@ export async function rebuildKeptCodexHelpers(input: {
   const rebuilt: string[] = []
   /** Claimed but not caught up (past the budget, or its catch-up failed or was skipped). */
   const unrebuilt = new Set<string>()
+  const retry = new Set<string>()
   const rebuild = async (threadId: string) => {
     if (input.signal?.aborted) {
       return
@@ -149,7 +150,7 @@ export async function rebuildKeptCodexHelpers(input: {
       return
     }
     const inherited = inheritedBy(threadId)
-    // Wait for the parent's turn IDs before treating copied context as the helper's own.
+    // Without its parent's turns, copied context would import as its own: the snapshot settles it.
     if (!inherited) {
       unrebuilt.add(threadId)
       return
@@ -168,8 +169,9 @@ export async function rebuildKeptCodexHelpers(input: {
         input.onError(threadId, error)
         return false
       })
-    if (!caughtUp && (!helper.partial || helper.partial === 'empty')) {
-      unrebuilt.add(threadId)
+    if (!caughtUp) {
+      const fallback = helper.partial === 'snapshot' ? retry : unrebuilt
+      fallback.add(threadId)
     }
   }
   const helperLinkage = (threadId: string, turnId: string): AgentJournalProducerLinkage => {
@@ -270,7 +272,8 @@ export async function rebuildKeptCodexHelpers(input: {
         labels.get(child) ?? input.executions?.label(child) ?? null
       )
   )
-  return { helpers: rebuilt, spawns: parentsFirst(registered, primary), unrebuilt, inheritedBy }
+  const ordered = parentsFirst(registered, primary)
+  return { helpers: rebuilt, spawns: ordered, unrebuilt, inheritedBy, retry }
 }
 
 /** Loaded spawned threads no chat here owns and the tree doesn't hold, by their metadata; each

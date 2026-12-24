@@ -117,7 +117,7 @@ export function resolveCodexHelperTool(
           (view.storedTextJsonBytes?.(row) ?? 0)
         : 0,
     app: old,
-    refresh: (!!item.guarded && !!old && changed) || (item.appData && !old?.hasAppData)
+    refresh: item.appData && !old?.hasAppData
   })
   // A known invocation can use the normal completion rules, including filling absent text.
   const recover = item.guarded !== 'capture' && (!owner || owner === turnId)
@@ -142,7 +142,7 @@ export function resolveCodexHelperTool(
     return { ...skip, reason: 'item-settled', retainedOutput: retained(!after) }
   }
   if (app) {
-    const changedUri = expected === undefined && old?.resourceUri !== app.resourceUri
+    const changedUri = old?.resourceUri !== app.resourceUri
     const moved = old && (old.server !== app.server || old.tool !== app.tool || changedUri)
     if (!sameTool || moved || isDeepStrictEqual(old, app)) {
       return skip

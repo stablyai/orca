@@ -183,7 +183,7 @@ export async function catchUpCodexThread(input: {
         helper.partial = latest ? 'snapshot' : 'empty'
       }
       const turnIds = helper ? [...new Set([...view.known, ...missing.order])] : missing.order
-      if (!helper?.partial) {
+      if (!helper?.partial || view.known.size) {
         input.onTurnIds?.(turnIds, missing.starts)
       }
       const order = new Map(missing.order.map((id, index) => [id, index]))
