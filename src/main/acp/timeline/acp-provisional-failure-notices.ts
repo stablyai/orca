@@ -16,7 +16,7 @@ export type PendingAcpFailureNotice = {
 
 type PendingTurn = {
   entries: PendingAcpFailureNotice[]
-  messageIds: Set<string>
+  messages: Map<string, string | undefined>
 }
 
 function chunkMessageId(update: SessionUpdate | undefined): string | undefined {
@@ -51,7 +51,7 @@ export class AcpProvisionalFailureNotices {
 
   private continuesPendingMessage(turn: string, update: SessionUpdate | undefined): boolean {
     const messageId = chunkMessageId(update)
-    return messageId !== undefined && this.pending.get(turn)?.messageIds.has(messageId) === true
+    return messageId !== undefined && this.pending.get(turn)?.messages.has(messageId) === true
   }
 
   private hold(
@@ -67,7 +67,7 @@ export class AcpProvisionalFailureNotices {
     if (
       messageId !== undefined &&
       (this.seenMessageIds.get(turn)?.has(messageId) === true ||
-        queued?.messageIds.has(messageId) === true)
+        queued?.messages.has(messageId) === true)
     ) {
       return false
     }
@@ -86,13 +86,25 @@ export class AcpProvisionalFailureNotices {
     ) {
       return false
     }
-    const pending: PendingTurn = queued ?? { entries: [], messageIds: new Set<string>() }
+    const pending: PendingTurn = queued ?? {
+      entries: [],
+      messages: new Map<string, string | undefined>()
+    }
     if (messageId !== undefined) {
-      pending.messageIds.add(messageId)
+      pending.messages.set(messageId, text)
     }
     pending.entries.push({ turn, at, standard, extension, join })
     this.pending.set(turn, pending)
     return true
+  }
+
+  repeats(turn: string, update: SessionUpdate | undefined): boolean {
+    return (
+      update?.sessionUpdate === 'agent_message_chunk' &&
+      !!update.messageId &&
+      update.content.type === 'text' &&
+      this.pending.get(turn)?.messages.get(update.messageId) === update.content.text
+    )
   }
 
   take(turn: string): PendingAcpFailureNotice[] {
@@ -119,7 +131,7 @@ export class AcpProvisionalFailureNotices {
     },
     emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[],
     commit: (turn: string) => ProviderTimelineEvent[]
-  ): { handled: boolean; events: ProviderTimelineEvent[] } {
+  ): { handled: boolean; held?: true; events: ProviderTimelineEvent[] } {
     const { turn, at, standard, update, extension, join } = input
     if (
       turn !== undefined &&
@@ -129,7 +141,7 @@ export class AcpProvisionalFailureNotices {
       standard
     ) {
       if (this.hold(turn, at, standard, extension, join)) {
-        return { handled: true, events: [] }
+        return { handled: true, held: true, events: [] }
       }
       return {
         handled: true,

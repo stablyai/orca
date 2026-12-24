@@ -2,6 +2,8 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
+  isAcpCompactionReplay,
+  isAcpStatusOnly429,
   type AcpCompaction
 } from '../turns/acp-compaction-turn'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
@@ -15,6 +17,8 @@ import {
 import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
+type Notice = PendingAcpFailureNotice['extension']
+
 export type AcpPromptTurn = {
   clientMessageId: string
   turn: string
@@ -22,7 +26,11 @@ export type AcpPromptTurn = {
   opened: boolean
   durationMs?: number
   // A command can quote a session-loss notice. Its text informs the row, never session recovery.
-  compaction?: AcpCompaction & { notices: AcpProvisionalFailureNotices }
+  compaction?: AcpCompaction & {
+    notices: AcpProvisionalFailureNotices
+    beforeStart?: { first?: Notice; onRejection?: Notice }
+    onRejection?: Notice
+  }
 }
 
 /**
@@ -59,6 +67,9 @@ export class AcpPromptTurns {
       return this.last?.clientMessageId === clientMessageId && failures.has(this.last.turn)
         ? failures.row(this.last.turn, ending)
         : []
+    }
+    if (this.current.compaction && isAcpStatusOnly429(error)) {
+      this.current.compaction.statusOnly429 = true
     }
     return ending
   }
@@ -130,26 +141,20 @@ export class AcpPromptTurns {
     }
     const { extension, update } = input
     const mapped = extension?.disposition === 'map' ? extension : undefined
-    const { notices, completedId } = prompt.compaction
-    if (update?.sessionUpdate === 'agent_message_chunk') {
-      if (this.dialect.providerRetry?.(update)) {
-        return true
-      }
-      if (mapped?.provisionalFailure) {
-        const completion = completedId ?? null
-        if (update.messageId) {
-          // A replay from before recovery cannot turn a newer refusal into a quotation.
-          const messages = (prompt.compaction.completionByMessage ??= new Map())
-          const prior = messages.get(update.messageId)
-          if (prior !== undefined && prior !== completion) {
-            return true
-          }
-          messages.set(update.messageId, completion)
-        }
-        prompt.compaction.completionAtNotice = completion
-      }
+    const { compaction } = prompt
+    const { notices, completedId, onRejection } = compaction
+    const hardFailure = !mapped?.provisionalFailure && (mapped?.failure || mapped?.failureDetail)
+    if (
+      (update?.sessionUpdate === 'agent_message_chunk' && this.dialect.providerRetry?.(update)) ||
+      (!hardFailure && isAcpCompactionReplay(compaction, update)) ||
+      (mapped?.provisionalFailure && notices.repeats(prompt.turn, update))
+    ) {
+      return true
     }
-    const { handled } = notices.resolve(
+    if (mapped?.provisionalFailure) {
+      compaction.completionAtNotice = completedId ?? null
+    }
+    const { handled, held } = notices.resolve(
       { ...input, turn: prompt.turn },
       (entry) => {
         const appended = this.appendCompactionNoticeText(prompt, entry)
@@ -162,6 +167,10 @@ export class AcpPromptTurns {
       }
     )
     if (handled) {
+      // Older OMP rejects with a status alone, even after streaming additional details.
+      if (held && mapped?.commitOnlyOnFailure) {
+        compaction.onRejection ??= mapped
+      }
       return true
     }
     if (
@@ -171,13 +180,20 @@ export class AcpPromptTurns {
       this.settleCompactionNotices(prompt, true)
     }
     const consumed = absorbAcpCompactionFrame(prompt, mapped, update, this.dialect)
-    if (prompt.compaction.completedId !== completedId) {
-      notices.take(prompt.turn)
+    if (compaction.completedId !== completedId) {
+      const [first] = notices.take(prompt.turn)
+      notices.clearTurn(prompt.turn)
+      // A later start can show that this completion belonged to an earlier command.
+      compaction.beforeStart =
+        compaction.startedId === undefined ? { first: first?.extension, onRejection } : undefined
+      compaction.onRejection = undefined
+    } else if (compaction.beforeStart && compaction.startedId === compaction.completedId) {
+      compaction.beforeStart = undefined
     }
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
       update.content.type === 'text' &&
-      !prompt.compaction.reply
+      !compaction.reply
     if (update && !leadingWhitespace && !mapped?.failure && !mapped?.failureDetail) {
       notices.observeEmitted(prompt.turn, update, true)
     }
@@ -200,13 +216,26 @@ export class AcpPromptTurns {
   }
 
   private settleCompactionNotices(prompt: AcpPromptTurn, failed: boolean): void {
-    for (const entry of prompt.compaction?.notices.take(prompt.turn) ?? []) {
+    const compaction = prompt.compaction
+    if (!compaction) {
+      return
+    }
+    const { beforeStart, startedId, statusOnly429 } = compaction
+    const prior = beforeStart?.first ?? (statusOnly429 ? beforeStart?.onRejection : undefined)
+    if (prior && startedId !== undefined && (failed || !prior.commitOnlyOnFailure)) {
+      absorbAcpCompactionFrame(prompt, prior, undefined, this.dialect)
+      compaction.beforeStart = undefined
+    }
+    for (const entry of compaction.notices.take(prompt.turn)) {
       const { extension, standard } = entry
       if (extension.commitOnlyOnFailure && !failed) {
         this.appendCompactionNoticeText(prompt, entry)
         continue
       }
       absorbAcpCompactionFrame(prompt, extension, standard.update, this.dialect)
+    }
+    if (statusOnly429 && !compaction.failure && compaction.onRejection) {
+      absorbAcpCompactionFrame(prompt, compaction.onRejection, undefined, this.dialect)
     }
   }
 

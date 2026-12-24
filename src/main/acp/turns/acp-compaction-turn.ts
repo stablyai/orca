@@ -22,6 +22,8 @@ import {
   type AcpTurnFailureReport
 } from './acp-turn-failure-evidence'
 import type { AcpTurnFailures } from '../timeline/acp-turn-failures'
+import { AcpAgentError } from '../transport/acp-errors'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { acpUsedEstimate } from '../timeline/acp-context-usage'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 
@@ -35,6 +37,7 @@ export type AcpCompaction = {
   startedId?: string
   completedId?: string
   cancelledIds?: Set<string>
+  statusOnly429?: true
   // null means the notice preceded the first completion.
   completionAtNotice?: string | null
   completionByMessage?: Map<string, string | null>
@@ -47,6 +50,35 @@ export type AcpCompactionFrame = {
   failure?: AcpTurnFailureReport
   end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
   usage?: AgentSessionContextUsage
+}
+
+/** Older OMP sends the 429 status on the RPC and the provider's words in a reply. */
+export function isAcpStatusOnly429(error: Error): boolean {
+  return (
+    error instanceof AcpAgentError &&
+    error.message.endsWith('Provider request failed') &&
+    isRecord(error.data) &&
+    error.data.httpStatus === 429
+  )
+}
+
+/** A replay from before recovery cannot turn a newer refusal into a quotation. */
+export function isAcpCompactionReplay(compaction: AcpCompaction, update?: SessionUpdate): boolean {
+  if (
+    (update?.sessionUpdate !== 'agent_message_chunk' &&
+      update?.sessionUpdate !== 'agent_thought_chunk') ||
+    !update.messageId
+  ) {
+    return false
+  }
+  const messages = (compaction.completionByMessage ??= new Map())
+  const completion = compaction.completedId ?? null
+  const previous = messages.get(update.messageId)
+  if (previous !== undefined) {
+    return previous !== completion
+  }
+  messages.set(update.messageId, completion)
+  return false
 }
 
 /** Returns true when the update belongs to the compaction. */
