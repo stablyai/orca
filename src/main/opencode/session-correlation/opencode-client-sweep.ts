@@ -203,5 +203,8 @@ async function execFileText(
   if (result.timedOut || result.code !== 0) {
     throw new Error(`${program} exited ${result.code ?? 'on timeout'}`)
   }
+  if (result.outputTruncated) {
+    throw new Error(`${program} output was truncated`)
+  }
   return result.stdout
 }
