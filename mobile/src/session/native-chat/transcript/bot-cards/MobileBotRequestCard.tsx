@@ -174,7 +174,6 @@ function MobileBotRequestFace({
             : title
         }
         preview={failed ? failure : preview}
-        trailing={time?.short}
         dimmed={dimmed && !failed}
         onPress={opens ? sheet.show : undefined}
         accessibilityLabel={failed ? undefined : accessibilityLabel}
@@ -182,7 +181,11 @@ function MobileBotRequestFace({
         testID={testID}
       />
       {opens ? (
-        <MobileNativeChatDetailsSheet sheet={sheet} title={sheetTitle} subtitle={sheetSubtitle}>
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={sheetTitle}
+          subtitle={[sheetSubtitle, time?.short].filter(Boolean).join(' · ')}
+        >
           {typeof details === 'function' ? details(sheet.close) : details}
         </MobileNativeChatDetailsSheet>
       ) : null}

@@ -9,6 +9,7 @@ import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
+import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -96,12 +97,7 @@ export function structuredChatNamingDeps(
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
-      if (
-        useChatAgent &&
-        (record.provider === 'grok' ||
-          record.provider === 'antigravity' ||
-          record.provider === 'zcode')
-      ) {
+      if (useChatAgent && chatAgentNamingPath(record.provider) === 'native') {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {

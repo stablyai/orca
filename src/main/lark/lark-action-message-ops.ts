@@ -17,7 +17,12 @@ import {
   updateLarkMessage,
   type LarkActionHost
 } from './lark-action-context'
-import { formatLarkMessageRef, mapLarkActionError, type ParsedLarkRef } from './lark-action-refs'
+import {
+  formatLarkMessageRef,
+  mapLarkActionError,
+  NO_SUCH_LARK_REACTION,
+  type ParsedLarkRef
+} from './lark-action-refs'
 import { larkMentionText } from './lark-mentions'
 
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
@@ -85,11 +90,7 @@ export async function handleLarkReact(
   }
   const emojiType = args.emoji ? normalizeLarkEmoji(args.emoji) : null
   if (!emojiType) {
-    return {
-      ok: false,
-      refusal: 'invalid_args',
-      message: 'Pass a valid emoji or Feishu reaction name (e.g. 👍, :thumbsup:, or THUMBSUP).'
-    }
+    return { ok: false, refusal: 'invalid_args', message: NO_SUCH_LARK_REACTION }
   }
   const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {

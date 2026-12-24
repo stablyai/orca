@@ -89,7 +89,7 @@ describe('materializeCompanionMembersForWorktree', () => {
     const anchorCheckout = path.join(taskRoot, 'api')
     git(apiPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
 
-    await materializeCompanionMembersForWorktree({
+    const { members } = await materializeCompanionMembersForWorktree({
       plan: {
         projectId: 'proj',
         anchor: member('api', apiPath),
@@ -106,6 +106,7 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(revParse(path.join(taskRoot, 'web'), 'HEAD')).toBe(
       revParse(webPath, 'origin/feature/foo')
     )
+    expect(members[1].baseRef).toBe('refs/remotes/origin/feature/foo')
   })
 
   it('rejects an unresolvable member base override and rolls back created companions', async () => {

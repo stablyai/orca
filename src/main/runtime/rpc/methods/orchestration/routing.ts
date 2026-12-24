@@ -95,7 +95,8 @@ export function resolveMessageRun(
   const resolvedRunId = params.runId ?? targetRunId ?? dispatch?.run_id
   let run = resolvedRunId ? db.getRun(resolvedRunId) : undefined
 
-  if (!run) {
+  // Why: an explicit --run that does not exist must fail, not reroute into the sender's own Run.
+  if (!run && !params.runId) {
     run = db.getCurrentRunForCoordinator(params.sender)
   }
   if (resolvedRunId && (!run || run.legacy === 1)) {
