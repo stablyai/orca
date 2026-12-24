@@ -693,7 +693,7 @@
 1 src/main/mcp-servers/terminal/terminal-mcp-servers.ts # wslGuestOrcaLauncher: the managed WSL CLI launcher, resolved once per data folder per run
 3 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run; settleWslAutomountRoot reads a distro mount root once per distro start (cached after)
 1 src/main/memory/hydrate-local-pty-registry.ts
-14 src/main/mimo/hook-service.ts # MiMo launch only: the status plugin is replaced whole, and only when it changed (sync-fs row 13 -> 12)
+13 src/main/mimo/hook-service.ts
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
@@ -747,7 +747,7 @@
 3 src/main/opencode/startup-prompts/opencode-startup-prompt-installer.ts
 10 src/main/opencode/status-hooks/hook-service.ts
 2 src/main/opencode/status-hooks/legacy-plugin-acl-retry.ts
-3 src/main/opencode/status-hooks/opencode-overlay-manifest.ts # overlay mirror only: the manifest is replaced whole, and only when it changed (sync-fs row 2 -> 1)
+2 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
 7 src/main/opencode/status-hooks/opencode-plugin-config-writer.ts
 1 src/main/opencode/status-hooks/overlay-dir-gc-lifecycle.ts
 3 src/main/opencode/status-hooks/overlay-dir-gc.ts
@@ -1425,7 +1425,7 @@
 4 src/shared/agent-hook-listener/transport/agent-hook-spool.ts
 1 src/shared/agent-hook-listener/transport/endpoint-publication.ts
 2 src/shared/agent-launch/plugins/opencode/opencode-installed-plugin.ts
-6 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts # updateOverlayOpenCodeFileWithoutWaiting: MiMo/OpenCode launch only; skips unchanged files and never sleeps on a locked one
+4 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 9 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
