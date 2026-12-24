@@ -1,4 +1,4 @@
-import { resolveCodexHelperTool } from '../../../codex/structured/journal/codex-kept-tool'
+import * as helperTool from '../../../codex/structured/journal/codex-kept-tool'
 import { isDeepStrictEqual } from 'node:util'
 import {
   agentJournalItemKey,
@@ -54,7 +54,7 @@ type TimelineItemResolution =
       change: 'open' | 'update' | 'close'
       keepsSavedCall?: true
     }
-  | { kind: 'codex-kept-tool'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
+  | helperTool.CodexHelperToolWrite
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only over its own row still there: a late addition that a rewind since may have cut. */
   | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
@@ -119,7 +119,7 @@ export type JournalTimelineItemResult = (
   | { kind: 'resolved'; item: JournalResolvedItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
   | { kind: 'dropped'; reason: 'item-settled' | 'request-pending' }
-  | { kind: 'dropped'; reason?: 'item-settled'; settlementId: string }
+  | helperTool.CodexHelperToolDrop
   | { kind: 'dropped' }
 ) & { stopped?: true }
 
@@ -158,7 +158,7 @@ function resolveTimelineItem(
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
     case 'codex-kept-tool':
-      return resolveCodexHelperTool(view, resolution)
+      return helperTool.resolveCodexHelperTool(view, resolution)
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
     case 'literal-if-present':

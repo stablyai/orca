@@ -12,7 +12,22 @@ import type {
 } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { digestPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
+import { journalStoredTextJsonBytes } from '../../../native-chat/agent-session-journal/journal-stored-output'
 import { withSavedCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+
+export type CodexHelperToolWrite = JournalResolvedItem & {
+  kind: 'codex-kept-tool'
+  capture?: boolean
+  retainedRevision?: number
+}
+
+export type CodexHelperToolDrop = {
+  kind: 'dropped'
+  reason?: 'item-settled'
+  settlementId?: string
+  retainedOutput?: JournalRetainedOutput
+}
 
 // Old rows omit the turn ID. A sparse snapshot can also omit command classification and output.
 function matchesOldCall(saved: AgentJournalToolCallItem, incoming: AgentJournalToolCallItem) {
@@ -36,10 +51,11 @@ function matchesOldCall(saved: AgentJournalToolCallItem, incoming: AgentJournalT
 // The latest snapshot can be older than a completion already queued by the reconnect.
 export function resolveCodexHelperTool(
   view: Pick<JournalTimelineView, 'item' | 'settlementValue'>,
-  item: JournalResolvedItem
+  item: CodexHelperToolWrite
 ): JournalTimelineItemResult {
   const incoming = item.body
-  const row = view.item(agentJournalItemKey(item.identity), 'preview')
+  const id = agentJournalItemKey(item.identity)
+  const row = view.item(id, 'stored')
   const saved = row?.body
   const write = { kind: 'resolved', item } as const
   const skip = { kind: 'dropped' } as const
@@ -55,15 +71,27 @@ export function resolveCodexHelperTool(
     : `codex-kept-tool:${digestPayload(JSON.stringify([row.itemId, row.revision]))}`
   const owner = key ? view.settlementValue?.(key) : saved.codexHelperTurnId
   const sameCall = owner ? owner === incoming.codexHelperTurnId : matchesOldCall(saved, incoming)
-  const sameResult =
+  const sameTool =
+    (item.capture || incoming.mcpApp) &&
     sameCall &&
-    saved.output?.digest === incoming.output?.digest &&
     saved.state === incoming.state &&
     saved.name === incoming.name &&
     isDeepStrictEqual(saved.input, incoming.input)
-  // An earlier capture can finish while a later turn's snapshot is queued.
+  const sameResult = sameTool && saved.output?.digest === incoming.output?.digest
   if (incoming.mcpApp) {
-    return sameResult && !saved.mcpApp ? write : skip
+    if (!sameTool || saved.mcpApp) {
+      return skip
+    }
+    if (item.retainedRevision !== undefined) {
+      if (row.revision !== item.retainedRevision) {
+        return skip
+      }
+      const body = view.item(id)?.body
+      return body?.kind === 'tool-call' && body.output
+        ? { kind: 'resolved', item: { ...item, body: { ...incoming, output: body.output } } }
+        : skip
+    }
+    return sameResult ? write : skip
   }
   if (!sameCall || (!saved.output && !saved.mcpApp) || saved.state === 'running' || saved.endedAs) {
     return write
@@ -72,12 +100,23 @@ export function resolveCodexHelperTool(
   if (saved.state === 'failed' && saved.exitCode === undefined && incoming.exitCode !== undefined) {
     return write
   }
-  // Let a matching snapshot retry an app capture lost when the helper detached.
-  const result =
-    sameResult && !saved.mcpApp ? ({ kind: 'dropped', reason: 'item-settled' } as const) : skip
-  return key && !owner && incoming.codexHelperTurnId
-    ? { ...result, settlementId: `${key}:${incoming.codexHelperTurnId}` }
-    : result
+  const result: CodexHelperToolDrop = { kind: 'dropped' }
+  if (key && !owner && incoming.codexHelperTurnId) {
+    result.settlementId = `${key}:${incoming.codexHelperTurnId}`
+  }
+  // A structured MCP result can supply its app without repeating the saved text.
+  if (item.capture && sameTool && !saved.mcpApp && (sameResult || !incoming.output)) {
+    result.reason = 'item-settled'
+    if (!incoming.output && saved.output) {
+      result.retainedOutput = {
+        revision: row.revision,
+        bytes:
+          Buffer.byteLength(JSON.stringify({ output: saved.output })) +
+          journalStoredTextJsonBytes(row)
+      }
+    }
+  }
+  return result
 }
 
 // Different turns can reuse a row. Never revise it just to change the turn marker.

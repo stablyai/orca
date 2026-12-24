@@ -13,11 +13,12 @@ import {
 } from './writing/journal-writer-step'
 import { resolveJournalTimelineItem } from './writing/journal-timeline-resolution'
 import { resolveProviderTimelineSettlement } from '../agent-session-timeline/provider-timeline-writer-resolution'
-import { applyJournalDomainItem, assertJournalDomainItemAuthority } from './journal-domain-item'
+import { applyJournalDomainItem } from './journal-domain-item'
 import { journalDomainTimelineReads } from './journal-domain-timeline-reads'
 import {
   applyJournalDomainLifecycle,
   hasJournalDomainSettlement,
+  claimJournalSettlementFence,
   recordJournalDomainSettlement,
   journalDomainLifecycleCommit,
   type JournalDomainLifecycleCommit
@@ -229,10 +230,11 @@ function writeStep(
       step.reservedBytes
     )
     if (resolved.kind === 'dropped') {
-      if ('settlementId' in resolved) {
-        assertJournalDomainItemAuthority(db, target, step.options.fence)
-        recordJournalDomainSettlement(db, target, resolved.settlementId)
-        return { outcome: { kind: 'dropped', reason: resolved.reason } }
+      if ('settlementId' in resolved && resolved.settlementId) {
+        const { settlementId, ...outcome } = resolved
+        claimJournalSettlementFence(db, target, step.options.fence)
+        recordJournalDomainSettlement(db, target, settlementId)
+        return { outcome }
       }
       return { outcome: resolved }
     }

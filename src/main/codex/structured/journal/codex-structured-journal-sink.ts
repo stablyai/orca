@@ -1,3 +1,4 @@
+import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
@@ -211,7 +212,7 @@ export function appendCodexTranslatedItem(
   live?: { mcpApps?: CodexMcpAppCapture; attributionFor: CodexRowAttribution }
 ): CodexJournalTranslationAdmission {
   const { threadId, method } = event
-  const capture = () => {
+  const capture = (retainedOutput?: JournalRetainedOutput) => {
     if (live && identity.provider === 'orca') {
       live.mcpApps?.observe(
         threadId,
@@ -224,7 +225,8 @@ export function appendCodexTranslatedItem(
               identity,
               { ...body, mcpApp },
               live.attributionFor(threadId, turnId),
-              attribution.agentId ? 'codex-kept-tool' : 'literal-if-present'
+              attribution.agentId ? 'codex-kept-tool' : 'literal-if-present',
+              retainedOutput
             )
           }
         },
@@ -239,11 +241,12 @@ export function appendCodexTranslatedItem(
       sink.tryReviseResolvedItemAndPublish &&
       ['commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(item.type)
     ) {
+      const onOutcome = live?.mcpApps?.afterSnapshot(threadId, item, capture)
       return sink.tryReviseResolvedItemAndPublish(
         estimateStructuredAgentSessionItemBytes(identity, body),
-        { kind: 'codex-kept-tool', identity, body },
+        { kind: 'codex-kept-tool', identity, body, capture: !!onOutcome },
         { ...attribution, lifecycle: true },
-        live?.mcpApps?.afterSnapshot(threadId, item, capture)
+        onOutcome
       )
     }
   }

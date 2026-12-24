@@ -15,7 +15,10 @@ import {
   isRecord,
   type CodexMcpRequest
 } from '../session-lifecycle/codex-mcp-server-status'
-import type { JournalStepOutcome } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
+import type {
+  JournalRetainedOutput,
+  JournalStepOutcome
+} from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 
 // Codex asks no one before an app-server tool call; the person may take a while to confirm.
@@ -93,7 +96,11 @@ export class CodexMcpAppCapture {
   constructor(private readonly request: () => CodexMcpRequest | null) {}
 
   /** A newer live write can arrive before the journal acknowledges the snapshot. */
-  afterSnapshot(threadId: string, item: CodexThreadItem, capture: () => void) {
+  afterSnapshot(
+    threadId: string,
+    item: CodexThreadItem,
+    capture: (output?: JournalRetainedOutput) => void
+  ) {
     if (item.type !== 'mcpToolCall' || item.status !== 'completed' || !appResourceUri(item)) {
       return undefined
     }
@@ -104,7 +111,7 @@ export class CodexMcpAppCapture {
         rowWriters.get(key)?.live === previous &&
         (result.kind === 'committed' || result.reason === 'item-settled')
       ) {
-        capture()
+        capture(result.kind === 'dropped' ? result.retainedOutput : undefined)
       }
     }
   }
@@ -158,7 +165,14 @@ export class CodexMcpAppCapture {
             )
           )
       )
-      this.queue = capture.catch(() => null).finally(() => this.queued--)
+      this.queue = capture
+        .catch(() => null)
+        .then((app) => {
+          this.queued--
+          if (!app && captures.get(key) === capture) {
+            captures.delete(key)
+          }
+        })
       keep(captures, key, capture, 256)
     }
     void capture

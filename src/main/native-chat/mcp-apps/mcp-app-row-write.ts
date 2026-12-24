@@ -1,3 +1,4 @@
+import type { JournalRetainedOutput } from '../agent-session-journal/writing/journal-writer-step'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -13,12 +14,18 @@ export function writeMcpAppRow(
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
   options: StructuredAgentSessionItemAppendOptions,
-  kind: 'literal-if-present' | 'codex-kept-tool' = 'literal-if-present'
+  kind: 'literal-if-present' | 'codex-kept-tool' = 'literal-if-present',
+  retainedOutput?: JournalRetainedOutput
 ): void {
   if (sink.tryReviseResolvedItemAndPublish) {
     sink.tryReviseResolvedItemAndPublish(
-      estimateStructuredAgentSessionItemBytes(identity, body),
-      { kind, identity, body },
+      estimateStructuredAgentSessionItemBytes(identity, body) + (retainedOutput?.bytes ?? 0),
+      {
+        kind,
+        identity,
+        body,
+        ...(retainedOutput ? { retainedRevision: retainedOutput.revision } : {})
+      },
       options
     )
     return

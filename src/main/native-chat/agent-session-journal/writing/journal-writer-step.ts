@@ -86,6 +86,8 @@ export type JournalWriterStep =
       resolution: JournalWriterSettlementResolution
     }
 
+export type JournalRetainedOutput = { revision: number; bytes: number }
+
 export type JournalStepOutcome =
   | {
       kind: 'committed'
@@ -96,6 +98,7 @@ export type JournalStepOutcome =
       kind: 'dropped'
       reason?: 'turn-settled' | 'item-settled' | 'request-pending'
       turnItemId?: string
+      retainedOutput?: JournalRetainedOutput
       stopped?: true
     }
 

@@ -1,3 +1,4 @@
+import { assertJournalDomainItemAuthority } from './journal-domain-item'
 import { applyJournalDomainLifecycleDispatches } from './journal-domain-lifecycle-dispatch'
 import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../sqlite/sync-database'
@@ -58,6 +59,22 @@ export function hasJournalDomainSettlement(
       )
       .get(target.sessionId, target.epoch, settlementId)
   )
+}
+
+/** Metadata-only writes have no journal event to advance the fence. */
+export function claimJournalSettlementFence(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  fence: number
+): void {
+  const head = assertJournalDomainItemAuthority(db, target, fence)
+  if (fence > Number(head.highest_fence)) {
+    db.prepare('UPDATE journal_chat_state SET highest_fence=? WHERE session_id=? AND epoch=?').run(
+      fence,
+      target.sessionId,
+      target.epoch
+    )
+  }
 }
 
 export function recordJournalDomainSettlement(
