@@ -1,3 +1,4 @@
+import { isolateTransfers, resumeTransfers } from './recover-thread-transfer'
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
@@ -155,6 +156,7 @@ function applyLoaded(
   for (const [scopeKey, appends] of load.appendsBeforeLoad) {
     // Appended with nothing saved before: an empty draft is what the load would have read.
     if (
+      !nativeChatComposerDraftStorage().thread?.protectedScope(scopeKey) &&
       !drafts.has(scopeKey) &&
       appends.some(
         (entry) => !entry.committed || (moves.has(scopeKey) && entry.sequence > readAtSequence)
@@ -294,7 +296,10 @@ export function hydrateNativeChatComposerDrafts(): Promise<void> {
     )
     const storage = nativeChatComposerDraftStorage()
     const receipts = new Map<string, number>()
-    applyLoaded(await storage.loadAll(receipts), readAtSequence, journal, receipts)
+    const loaded = await storage.loadAll(receipts, (key) => !load.editedBeforeLoad.has(key))
+    const { available, safe } = isolateTransfers(storage, loaded, journal)
+    applyLoaded(available, readAtSequence, safe, receipts)
+    resumeTransfers(storage)
     if (receipts.size) {
       const stale = expiredPaneDraftReceipts(receipts, journal)
       if (stale.length) {

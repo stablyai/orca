@@ -1,3 +1,5 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { threadFolderRegistration } from './thread-folder-registration'
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
@@ -47,8 +49,43 @@ export function registerRepoCreationHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar,
+  runtime?: OrcaRuntimeService
 ): void {
+  // 两个入口共享注册、通知与索引更新。切换目录时不重开旧项目或还原历史。
+  async function registerPickedRepo(
+    path: string,
+    kind?: 'folder' | 'git',
+    displayName?: string,
+    beforeRegister?: () => Promise<() => void>
+  ) {
+    const result = await addLocalRepoFromPath(
+      store,
+      path,
+      kind,
+      displayName,
+      beforeRegister ? { preserveExistingKind: true, beforeRegister } : undefined
+    )
+    if ('error' in result || (beforeRegister && result.alreadyExisted)) {
+      return result
+    }
+    if (!beforeRegister) {
+      if (result.alreadyExisted) {
+        await prepareLocalWorktreeRootForRepo(store, result.repo)
+      } else {
+        void restoreOrphanedChats(store, result.repo)
+      }
+    }
+    invalidateAuthorizedRootsCache()
+    notifyReposChanged(mainWindow)
+    enqueueMetadata([result.repo])
+    emitRepoAdded('folder_picker', result.alreadyExisted, result.repo.kind === 'git')
+    return result
+  }
+  const choose = threadFolderRegistration(store, runtime, registerPickedRepo)
+  ipc.handle('repos:threadFolder', (event, args: Parameters<typeof choose>[1]) =>
+    choose(event.sender.id, args)
+  )
   ipc.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
   ipc.handle('repos:getDefaultCreateProjectParent', () =>
     getDefaultCreateProjectParent(store.getSettings())
@@ -60,20 +97,8 @@ export function registerRepoCreationHandlers(
       _event,
       args: { path: string; kind?: 'git' | 'folder'; displayName?: string }
     ): Promise<{ repo: Repo } | { error: string }> => {
-      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
-      if ('error' in result) {
-        return result
-      }
-      if (result.alreadyExisted) {
-        await prepareLocalWorktreeRootForRepo(store, result.repo)
-      } else {
-        void restoreOrphanedChats(store, result.repo)
-      }
-      invalidateAuthorizedRootsCache()
-      notifyReposChanged(mainWindow)
-      enqueueMetadata([result.repo])
-      emitRepoAdded('folder_picker', result.alreadyExisted, result.repo.kind === 'git')
-      return { repo: result.repo }
+      const result = await registerPickedRepo(args.path, args.kind, args.displayName)
+      return 'error' in result ? result : { repo: result.repo }
     }
   )
 

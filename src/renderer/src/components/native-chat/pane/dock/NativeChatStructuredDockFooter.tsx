@@ -44,6 +44,14 @@ export function NativeChatStructuredDockFooter({
       {composerShown ? (
         <NativeChatComposer
           ref={composerRef}
+          newThreadSessionId={
+            messages.length === 0 &&
+            transport?.runtime === 'local' &&
+            transport.runtimeEnvironmentId === null &&
+            !transport.pendingCreationId
+              ? pane.sessionId
+              : undefined
+          }
           terminalTabId={pane.tabId}
           paneKey={paneKey}
           draftScopeKey={structuredAgentSessionDraftScopeKey(pane.sessionId)}

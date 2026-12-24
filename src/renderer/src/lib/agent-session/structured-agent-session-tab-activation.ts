@@ -1,3 +1,4 @@
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../workspace/ownership/worktree-runtime-owner'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
@@ -40,6 +41,7 @@ export function activateStructuredAgentSessionTab(args: {
   target?: RuntimeClientTarget
   /** Rim-flash the chat's pane, as locating a terminal pane flashes it. */
   flashPane?: boolean
+  waitForOwner?: (activation: Promise<void>) => void
 }): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[args.worktreeId] ?? []).find(
@@ -58,9 +60,19 @@ export function activateStructuredAgentSessionTab(args: {
   state.activateTab(tab.id, { worktreeId: args.worktreeId })
   state.setActiveTabType('agent-session', args.worktreeId)
   requestNativeChatComposerFocus(tab.id)
-  void activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target, {
-    shownHere: true
-  }).catch(() => undefined)
+  const activation = activateStructuredAgentSessionTabOnOwner(
+    args.worktreeId,
+    tab.entityId,
+    args.target,
+    {
+      shownHere: true
+    }
+  )
+  if (args.waitForOwner) {
+    args.waitForOwner(activation)
+  } else {
+    void activation.catch(() => undefined)
+  }
   if (args.flashPane) {
     flashChatPaneRim(tab.id)
   }
@@ -106,4 +118,31 @@ export function activateStructuredAgentSessionById(args: {
         target: args.target
       })
     : false
+}
+
+// RPC 的创建回执可能先于窗口布局到达，只等待同一宿主和会话的标签。
+export function waitForThreadTab(workspaceId: string, sessionId: string) {
+  const find = () =>
+    findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
+      workspaceId,
+      sessionId,
+      target: { kind: 'local' }
+    })
+  const tab = find()
+  if (tab) {
+    return Promise.resolve(tab)
+  }
+  return new Promise<ReturnType<typeof find>>((resolve) => {
+    const cleanup = () => {
+      clearTimeout(timer)
+      unsubscribe()
+      resolve(find())
+    }
+    const timer = setTimeout(cleanup, 5000)
+    const unsubscribe = subscribeAppStoreKeys(['unifiedTabsByWorktree'], () => {
+      if (find()) {
+        cleanup()
+      }
+    })
+  })
 }

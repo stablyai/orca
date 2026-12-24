@@ -30,6 +30,41 @@ export class AttachedWindowPublishers {
   private readonly pendingMobileResyncByWindow = new Map<number, Set<string>>()
   private secondaryReloadRevision = 0
 
+  // 归属报告必须来自仍存活的同一代渲染器。
+  threadWindowGeneration(
+    worktreeId: string,
+    authoritativeWindowId: number | null,
+    rendererGeneration: string | null,
+    ready: boolean
+  ) {
+    const id = this.views.windowIdFor(worktreeId)
+    if (id === null) {
+      return null
+    }
+    const generation = this.requestingWindowGeneration(
+      id,
+      authoritativeWindowId,
+      rendererGeneration,
+      ready
+    )
+    return generation === JSON.stringify([id, this.views.generationOf(id)]) ? generation : null
+  }
+
+  // 首次打开 Home 时工作区还没有视图，请求窗口本身已完成握手。
+  requestingWindowGeneration(
+    id: number,
+    authoritativeWindowId: number | null,
+    rendererGeneration: string | null,
+    ready: boolean
+  ) {
+    const publisher = this.get(id)
+    const current =
+      id === authoritativeWindowId ? rendererGeneration : publisher?.rendererGeneration
+    return current && (id === authoritativeWindowId ? ready : publisher?.status === 'ready')
+      ? JSON.stringify([id, current])
+      : null
+  }
+
   ensure(windowId: number): AttachedWindowPublisher {
     let publisher = this.entries.get(windowId)
     if (!publisher) {

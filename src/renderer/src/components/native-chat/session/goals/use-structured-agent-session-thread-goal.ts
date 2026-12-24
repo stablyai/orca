@@ -32,7 +32,10 @@ export type StructuredAgentSessionThreadGoal = {
   /** An agent-owned goal resumes through the agent's `/goal resume`. */
   agentResumes: boolean
   /** A change not accepted has its error shown separately. */
-  change: (change: AgentSessionThreadGoalChange) => Promise<AgentSessionThreadGoalOutcome>
+  change: (
+    change: AgentSessionThreadGoalChange,
+    operationId?: string
+  ) => Promise<AgentSessionThreadGoalOutcome>
 }
 
 /** Null unless the host advertises goal changes or goal reports for this session. */
@@ -59,7 +62,10 @@ export function useStructuredAgentSessionThreadGoal(args: {
   )
   const hostChanges = support !== undefined
   const change = useCallback(
-    async (next: AgentSessionThreadGoalChange): Promise<AgentSessionThreadGoalOutcome> => {
+    async (
+      next: AgentSessionThreadGoalChange,
+      operationId?: string
+    ): Promise<AgentSessionThreadGoalOutcome> => {
       if (!hostChanges) {
         const command = agentOwnedThreadGoalCommand(next, agentResumes)
         return command !== null && send(command) !== false ? 'accepted' : 'refused'
@@ -71,7 +77,8 @@ export function useStructuredAgentSessionThreadGoal(args: {
           const outcome = await write<AgentSessionThreadGoalResult>(
             'agentSession.threadGoal',
             'agentSession.threadGoal',
-            { change: next }
+            { change: next },
+            operationId
           )
           if (outcome.kind === 'done') {
             return 'accepted'

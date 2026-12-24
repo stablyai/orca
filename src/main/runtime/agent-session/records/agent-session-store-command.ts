@@ -1,3 +1,4 @@
+import { retireUnsentThread, type TabVisibilityCommand } from './thread-retirement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionOperationClaim,
@@ -81,17 +82,7 @@ export type AgentSessionStoreCommand =
   | { kind: 'tabs-initialize'; legacyTabIds: readonly string[] }
   | { kind: 'tabs-hide'; sessionIds: readonly string[]; legacyTabIds: readonly string[] }
   | { kind: 'tabs-show'; sessionIds: readonly string[]; legacyTabIds: readonly string[] }
-  | {
-      kind: 'tab-visibility'
-      writerFence?: Int32Array
-      sessionId: string
-      visible: boolean
-      tabId?: string
-      legacyTabIds: readonly string[]
-      /** Hide the tab but keep the chat open. */
-      background?: true
-      now?: number
-    }
+  | TabVisibilityCommand
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
   | { kind: 'permission-backfill'; fullAccess: ReadonlyMap<string, boolean> }
   | ({
@@ -180,9 +171,9 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
         allCallers: command.args.operationIdScope === 'global',
         pruneAt: command.args.now
       }
-    case 'tabs-hide':
     case 'tabs-initialize':
       return { recordIds: [], legacyRecordIds: command.legacyTabIds, tabs: true }
+    case 'tabs-hide':
     case 'tabs-show':
       return {
         recordIds: [...command.sessionIds],
@@ -190,7 +181,14 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
         tabs: true
       }
     case 'tab-visibility':
-      return { recordIds: [command.sessionId], legacyRecordIds: command.legacyTabIds, tabs: true }
+      return {
+        recordIds: [
+          command.sessionId,
+          ...(command.onlyIfUnsent ? [command.onlyIfUnsent.targetId] : [])
+        ],
+        legacyRecordIds: command.legacyTabIds,
+        tabs: true
+      }
     case 'tabs-background-backfill':
       return { recordIds: [...command.sessionIds], tabs: true }
     case 'permission-backfill':
@@ -269,6 +267,12 @@ export function applyAgentSessionStoreCommand(
     case 'tabs-show':
       return showAgentSessionTabs(state, command.sessionIds, command.legacyTabIds)
     case 'tab-visibility': {
+      if (command.onlyIfUnsent) {
+        if (command.visible || command.background) {
+          throw new Error('thread_invalid_retirement')
+        }
+        retireUnsentThread(state, command.sessionId, command.onlyIfUnsent)
+      }
       const retired =
         effectiveAgentSessionTabs(state, command.legacyTabIds).tabIdFor(command.sessionId) ?? null
       setAgentSessionTabVisibility(

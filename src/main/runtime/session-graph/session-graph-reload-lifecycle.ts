@@ -1,3 +1,4 @@
+import { revokeAgentSessionPublicationFences } from '../agent-session/agent-session-publication-fence'
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as TransitionGraphReloadToTerminalStateMethods } from './session-graph-authority'
 import { OrcaRuntimeWithSessionTitleAuthority } from '../session-tabs/publication/session-title-publisher'
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
@@ -74,6 +75,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   }
 
   markRendererReloading(windowId: number): RuntimeRendererReloadFence | null {
+    revokeAgentSessionPublicationFences(['thread-desktop'])
     if (
       windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
       this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID &&
@@ -228,6 +230,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
   }
 
   markGraphUnavailable(windowId: number): void {
+    revokeAgentSessionPublicationFences(['thread-desktop'])
     const titleAuthority = this.captureSessionTitleAuthority()
     if (this.hasHeadlessAuthority && windowId === this.pendingHeadlessPromotionWindowId) {
       this.pendingHeadlessPromotionWindowId = null

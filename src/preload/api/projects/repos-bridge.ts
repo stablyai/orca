@@ -31,6 +31,7 @@ export const reposApi = {
 
   update: (args) => ipcRenderer.invoke('repos:update', args),
 
+  threadFolder: (args) => ipcRenderer.invoke('repos:threadFolder', args),
   pickFolder: () => ipcRenderer.invoke('repos:pickFolder'),
 
   pickFolders: () => ipcRenderer.invoke('repos:pickFolders'),

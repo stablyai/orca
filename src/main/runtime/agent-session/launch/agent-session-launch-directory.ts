@@ -1,3 +1,4 @@
+import { assertThreadDirectory } from './thread-directory'
 import { stat } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -45,6 +46,12 @@ export async function resolveAgentSessionLaunchDirectory(
   deps: AgentSessionLaunchDirectoryDeps,
   record: AgentSessionRecord
 ): Promise<string> {
+  if (record.threadDirectory) {
+    await assertThreadDirectory(record, deps.resolveWorkspacePath).catch(() => {
+      throw agentSessionLaunchFolderMissing(record.threadDirectory!.path)
+    })
+    return record.threadDirectory.path
+  }
   const pinned = agentSessionPinnedLaunchDirectory(record)
   if (pinned !== undefined) {
     if (!(await isDirectory(pinned))) {
@@ -77,4 +84,25 @@ export async function resolveAgentSessionLaunchDirectory(
     }
   }
   return resolved
+}
+
+// seal 等待期间可能替换目录或工作区映射，不再复用最初解析的路径。
+export async function verifySealedDirectory(
+  record: AgentSessionRecord,
+  latest: AgentSessionRecord,
+  deps: AgentSessionLaunchDirectoryDeps,
+  cwd: string
+) {
+  if (
+    record.threadDirectory &&
+    (!latest.threadDirectory || (await resolveAgentSessionLaunchDirectory(deps, latest)) !== cwd)
+  ) {
+    throw new Error('thread_launch_directory_changed')
+  }
+}
+
+/** The first call's arguments decide. */
+export function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => T {
+  let result: { value: T } | null = null
+  return (...args) => (result ??= { value: read(...args) }).value
 }

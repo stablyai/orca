@@ -138,8 +138,8 @@ it('lands words after the handover once, in the chat the draft moved to', async 
   deliver('Keep its filters', target)
   await deliver.settled()
   // Another creation finishing first must not take this dictation with it.
-  moveNativeChatComposerDraft('pending-worktree-creation:two', OTHER_CHAT)
-  moveNativeChatComposerDraft(PENDING, CHAT)
+  await moveNativeChatComposerDraft('pending-worktree-creation:two', OTHER_CHAT)
+  await moveNativeChatComposerDraft(PENDING, CHAT)
   pending.close()
   // The user has already moved on to another chat.
   openComposer(OTHER_CHAT)
@@ -171,7 +171,7 @@ it('lands words held for cleanup once, in the chat the draft moved to', async ()
   const target = captureInsertionTarget()
   const deliver = createDictationTranscriptDelivery(true)
   deliver('um keep its filters', target)
-  moveNativeChatComposerDraft(PENDING, CHAT)
+  await moveNativeChatComposerDraft(PENDING, CHAT)
   openComposer(CHAT)
   pending.close()
   removePendingCreation()
@@ -196,7 +196,7 @@ it('holds a Send made after the handover for the last words, then sends once', a
   const dictation = renderHook(() => useDictationQueuedSend(sessionRef, keptRef))
   deliver('Fix the search page.', target)
   await deliver.settled()
-  moveNativeChatComposerDraft(PENDING, CHAT)
+  await moveNativeChatComposerDraft(PENDING, CHAT)
   const sent: string[] = []
   const chat = openComposer(CHAT, {
     onSend: () => sent.push(readNativeChatComposerDraft(CHAT).text)
@@ -214,7 +214,7 @@ it('keeps the pill above the composer that replaces the one it started in', asyn
   const pending = openComposer(PENDING)
   const pill = renderPill()
   await act(async () => {
-    moveNativeChatComposerDraft(PENDING, CHAT)
+    await moveNativeChatComposerDraft(PENDING, CHAT)
     openComposer(CHAT, { top: 500 })
     pending.close()
   })

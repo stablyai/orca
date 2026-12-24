@@ -80,7 +80,10 @@ function isGitRepoFromProbe(
 }
 
 /** Only a clean pair of negative Git answers is a definitive non-repo. */
-function* probeGitRepo(path: string, includeLocation = false): GitRepoCommands<GitRepoProbe> {
+export function* probeGitRepo(
+  path: string,
+  includeLocation = false
+): GitRepoCommands<GitRepoProbe> {
   try {
     const records = readGitPathOutput(
       yield* gitRepoOutput(
@@ -200,7 +203,7 @@ function* inspectGitRepoForRegistrationCommands(
 }
 
 /** A tracked subfolder is a monorepo package (#32868); an untracked one is not part of the repo. */
-function* isRepoRootOrTrackedFolder(path: string): GitRepoCommands<boolean> {
+export function* isRepoRootOrTrackedFolder(path: string): GitRepoCommands<boolean> {
   // Git reports the prefix from its physical cwd, so symlink aliases need no comparison.
   if (!readGitPathOutput(yield* gitRepoOutput(['rev-parse', '--show-prefix'], { cwd: path }))) {
     return true

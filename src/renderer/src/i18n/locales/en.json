@@ -36354,6 +36354,16 @@
     "port": "Enter a port from 1 to 65535."
   },
   "threads": {
+    "switchLocation": "Change thread folder",
+    "copyName": "Copy folder name",
+    "otherFolder": "Choose another folder…",
+    "addFolder": "Add this folder to Projects?",
+    "folderDescription": "Orca will add {{path}} to your projects and open this thread there.",
+    "addAndSwitch": "Add and switch",
+    "switchFailed": "Could not switch folders. Your draft was kept.",
+    "recoverDraft": "A conflicting draft was saved. Copy its text and attachment paths to recover it.",
+    "copyDraft": "Copy draft",
+    "checkInput": "Delivery could not be confirmed. Your draft was kept.",
     "untitled": "New thread",
     "error": "Could not start thread",
     "reopenError": "Could not reopen thread",

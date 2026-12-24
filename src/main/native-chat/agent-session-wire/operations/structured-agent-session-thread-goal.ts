@@ -1,3 +1,4 @@
+import { assertThreadDirectory } from '../../../runtime/agent-session/launch/thread-directory'
 import {
   refuse,
   type AgentSessionWireRefusal
@@ -53,12 +54,17 @@ function startsGoalWork(change: AgentSessionThreadGoalChange): boolean {
   return change.kind === 'set' || (change.kind === 'status' && change.status === 'active')
 }
 
-export function prepareThreadGoalAgent(
+// 设置或恢复目标前先确认当前目录可用。
+export async function prepareThreadGoalAgent(
   context: StructuredAgentSessionMutationContext,
   params: { envelope: AgentSessionMutationEnvelope; change: AgentSessionThreadGoalChange },
   agent: string | undefined
 ) {
   if (startsGoalWork(params.change)) {
+    await assertThreadDirectory(
+      context.deps.store.getRecord(params.envelope.sessionId),
+      context.deps.resolveWorkspacePath
+    )
     assertUpdateAllowsSend(context, params.envelope.sessionId, false)
   }
   return refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, agent)
@@ -71,7 +77,12 @@ function objectiveIdentity(clientOperationId: string): AgentJournalItemIdentity 
 
 export async function performThreadGoalChange(
   ctx: AgentSessionTurnContext,
-  input: { clientOperationId: string; change: AgentSessionThreadGoalChange; signal?: AbortSignal }
+  input: {
+    checkDirectory?: () => Promise<void>
+    clientOperationId: string
+    change: AgentSessionThreadGoalChange
+    signal?: AbortSignal
+  }
 ): Promise<TurnOutcome<AgentSessionThreadGoalResult>> {
   if (
     !ctx.adapter.changeThreadGoal ||
@@ -100,6 +111,9 @@ export async function performThreadGoalChange(
     replacesGoal = (await ctx.journal.reads.threadGoalSource()).goal !== null
   }
   try {
+    if (startsGoalWork(change)) {
+      await input.checkDirectory?.()
+    }
     // Journal first: active goals start work immediately, which must follow the objective in the transcript.
     throwIfSignalAborted(input.signal)
     if (change.kind === 'set') {
@@ -137,6 +151,9 @@ export async function performThreadGoalChange(
     }
     try {
       throwIfSignalAborted(input.signal)
+      if (startsGoalWork(change)) {
+        await input.checkDirectory?.()
+      }
     } catch (error) {
       await withdrawObjective()
       throw error
@@ -163,17 +180,28 @@ export async function performThreadGoalChange(
   }
 }
 
-export function threadGoalPlan(params: {
-  envelope: AgentSessionMutationEnvelope
-  change: AgentSessionThreadGoalChange
-  signal?: AbortSignal
-}): MutationPlan<AgentSessionThreadGoalResult> {
+// 目录复核随目标操作进入实际执行阶段。
+export function threadGoalPlan(
+  params: {
+    envelope: AgentSessionMutationEnvelope
+    change: AgentSessionThreadGoalChange
+    signal?: AbortSignal
+  },
+  context?: StructuredAgentSessionMutationContext
+): MutationPlan<AgentSessionThreadGoalResult> {
   const value: AgentSessionThreadGoalResult = { change: params.change.kind }
   return {
     method: 'agentSession.threadGoal',
     fields: { change: params.change },
     run: (ctx) =>
       performThreadGoalChange(ctx, {
+        checkDirectory: context
+          ? () =>
+              assertThreadDirectory(
+                context.deps.store.getRecord(params.envelope.sessionId),
+                context.deps.resolveWorkspacePath
+              )
+          : undefined,
         clientOperationId: params.envelope.clientOperationId,
         change: params.change,
         signal: params.signal

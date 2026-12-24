@@ -1,3 +1,4 @@
+import type { ThreadAdmission } from '../../runtime/agent-session/launch/thread-directory-generation'
 import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
@@ -184,7 +185,8 @@ export abstract class SqlJournalAppends {
     input: JournalSubmissionInput,
     consume?: JournalSubmissionConsume,
     receipt?: JournalOperationReceipt,
-    admitting?: () => void
+    admitting?: () => void,
+    threadAdmission?: ThreadAdmission
   ): Promise<AgentJournalCursor> {
     const owed = consume?.owed
     let selection: (Omit<JournalSubmissionConsume, 'owed'> & { owed?: true }) | undefined
@@ -194,7 +196,12 @@ export abstract class SqlJournalAppends {
     }
     return this.answerOf(
       this.write(
-        { kind: 'submission', input, ...(selection ? { consume: selection } : {}) },
+        {
+          kind: 'submission',
+          input,
+          threadAdmission,
+          ...(selection ? { consume: selection } : {})
+        },
         () => {
           admitting?.()
           return {
@@ -207,7 +214,7 @@ export abstract class SqlJournalAppends {
   }
 
   claimAutomaticSubmission(
-    input: { clientMessageId: string; fence: number },
+    input: { clientMessageId: string; fence: number; threadAdmission?: ThreadAdmission },
     capture: () => JournalAutomaticSelection | Promise<JournalAutomaticSelection>,
     owed: (source: AgentMessageSource) => QueuedMessageOwed,
     receipt?: JournalOperationReceipt,
@@ -221,14 +228,21 @@ export abstract class SqlJournalAppends {
     batch: AgentSessionQueueBatch,
     clientMessageId: string,
     fence: number,
-    capture: () => JournalCurrentWorkAuthority,
+    capture: () => JournalCurrentWorkAuthority | Promise<JournalCurrentWorkAuthority>,
     receipt?: JournalOperationReceipt,
-    picksApply = false
+    picksApply = false,
+    threadAdmission?: ThreadAdmission
   ): Promise<AgentJournalCursor> {
-    const operation = { kind: 'queue-batch' as const, batch, clientMessageId, fence }
+    const operation = {
+      kind: 'queue-batch' as const,
+      batch,
+      clientMessageId,
+      fence,
+      threadAdmission
+    }
     return this.answerOf(
-      this.write(picksApply ? { ...operation, picksApply: true } : operation, () => ({
-        facts: { send: capture() },
+      this.write(picksApply ? { ...operation, picksApply: true } : operation, async () => ({
+        facts: { send: await capture() },
         receipt
       }))
     )

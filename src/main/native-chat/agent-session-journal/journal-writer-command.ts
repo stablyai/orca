@@ -1,3 +1,4 @@
+import type { ThreadAdmission } from '../../runtime/agent-session/launch/thread-directory-generation'
 import type { JournalForkInstall } from './journal-fork-stages'
 import type { JournalSendAdmission } from './journal-send-admission'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -115,10 +116,20 @@ export type JournalWriterCommand = {
 }
 
 export type JournalWriterInputOperation =
-  | ({ kind: 'send-admission'; owesWork?: true } & JournalSendAdmission)
-  | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
+  | ({
+      kind: 'send-admission'
+      threadAdmission?: ThreadAdmission
+      owesWork?: true
+    } & JournalSendAdmission)
+  | {
+      kind: 'automatic-submission'
+      threadAdmission?: ThreadAdmission
+      clientMessageId: string
+      fence: number
+    }
   | {
       kind: 'queue-batch'
+      threadAdmission?: ThreadAdmission
       batch: AgentSessionQueueBatch
       clientMessageId: string
       fence: number
@@ -128,6 +139,7 @@ export type JournalWriterInputOperation =
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {
       kind: 'submission'
+      threadAdmission?: ThreadAdmission
       input: JournalSubmissionInput
       /** `owed` asks the host, after validation, whether mail is still owed at handover. */
       consume?: Omit<JournalSubmissionConsume, 'owed'> & { owed?: true }

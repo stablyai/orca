@@ -31,12 +31,27 @@ async function latestHandoff(
   return latest
 }
 
+// 拆批会撤掉原始行，指向仍可执行的合并卡片。只沿持久化的拆批边查找。
+async function executableCard(journal: Pick<SendAnswerJournal, 'queuedMessages'>, id: string) {
+  const seen = new Set<string>()
+  let card = await journal.queuedMessages.get(id)
+  while (card?.state === 'withdrawn' && card.consumedAs && /:split:\d+$/.test(card.consumedAs)) {
+    const next = card.consumedAs
+    if (seen.has(next)) {
+      throw new Error('cyclic_queue_split')
+    }
+    seen.add(next)
+    card = await journal.queuedMessages.get(next)
+  }
+  return card
+}
+
 /** Refused conversions replay as returned cards, avoiding duplicate Retry rows; null means never queued. */
 export async function queuedSendAnswer(
   journal: SendAnswerJournal,
   clientMessageId: string
 ): Promise<AgentSessionSendResult | null> {
-  const draft = await journal.queuedMessages.get(clientMessageId)
+  const draft = await executableCard(journal, clientMessageId)
   if (draft) {
     const consumed =
       draft.state === 'dispatched' && draft.consumedAs !== null
@@ -115,7 +130,7 @@ export async function structuredSendAnswer(
   sessionId: string,
   operationId: string
 ): Promise<StructuredSendAnswer> {
-  const card = await journal.queuedMessages.get(operationId)
+  const card = await executableCard(journal, operationId)
   if (card) {
     if (card.state === 'withdrawn') {
       return { kind: 'withdrawn' }

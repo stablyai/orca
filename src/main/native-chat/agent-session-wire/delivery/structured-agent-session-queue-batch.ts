@@ -1,3 +1,4 @@
+import { prepareQueueDirectory } from './thread-queue-directory'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
@@ -134,13 +135,15 @@ export function sendAllQueuedStructuredAgentMessages(
           }
         }
       }
+      const directory = await prepareQueueDirectory(context.deps, ctx.sessionId, ctx.journal)
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {
         await ctx.journal.appendQueueBatch(
           batch,
           clientMessageId,
           ctx.fence,
-          (): JournalBatchAuthority => {
+          async (): Promise<JournalBatchAuthority> => {
+            await directory.validate()
             assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
             if (batch.liveTurnId === undefined) {
               return captureHostStructuredAgentSessionWork(
@@ -159,12 +162,14 @@ export function sendAllQueuedStructuredAgentMessages(
             return { ...authority, live }
           },
           ctx.operationReceipt,
-          picksApply
+          picksApply,
+          directory.admission
         )
       } catch (error) {
         if (batch.liveTurnId !== undefined && !ctx.operationReceipt?.isCommitted()) {
           unbindLiveBatchTurn(ctx.journal, clientMessageId)
         }
+        await directory.pause(error)
         throw error
       }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId, true)

@@ -1,3 +1,4 @@
+import { invalidateThreadDirectory } from '../../runtime/agent-session/launch/thread-directory-generation'
 import { FOLDER_WORKSPACE_REMOVAL_DOMAINS, type ProfileSaveDomains } from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
@@ -186,6 +187,7 @@ export class FolderWorkspacePersistenceOperations {
       const previous = workspace.folderPath
       workspace.folderPath = updates.folderPath
       if (previous !== workspace.folderPath) {
+        invalidateThreadDirectory(folderWorkspaceKey(workspace.id))
         retireAtRestCommandContext(folderWorkspaceKey(workspace.id))
       }
     }
@@ -264,13 +266,13 @@ export class FolderWorkspacePersistenceOperations {
 
   removeFolderWorkspace(id: string): boolean {
     const existing = this.state.folderWorkspaces?.find((workspace) => workspace.id === id)
-    const before = this.state.folderWorkspaces?.length ?? 0
-    this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
-      (workspace) => workspace.id !== id
-    )
-    if ((this.state.folderWorkspaces?.length ?? 0) === before) {
+    if (!existing) {
       return false
     }
+    this.state.folderWorkspaces = this.state.folderWorkspaces!.filter(
+      (workspace) => workspace.id !== id
+    )
+    invalidateThreadDirectory(folderWorkspaceKey(id))
     // A moved folder loses its local row only; its chats and the host's live copy stay.
     const keepSessions = keepsWslMovedFolderSessions(existing)
     if (!keepSessions) {

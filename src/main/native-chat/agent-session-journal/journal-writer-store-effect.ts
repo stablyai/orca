@@ -31,6 +31,22 @@ export function applyJournalWriterStoreEffect(
   )
   const input = effect.mutation.input
   if (input.kind === 'command' && input.command.kind === 'tab-visibility') {
+    if (input.command.onlyIfUnsent) {
+      if (!input.command.writerFence || input.command.onlyIfUnsent.expires <= Date.now()) {
+        throw new Error('thread_switch_expired')
+      }
+      // 每个 epoch 都查，包含冷会话、尚未启动的队列和已接收记录。
+      const check =
+        db.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM journal_items WHERE session_id=?)
+       OR EXISTS(SELECT 1 FROM journal_queue_cards WHERE session_id=?)
+       OR EXISTS(SELECT 1 FROM journal_submission_attempts WHERE session_id=?)
+       OR EXISTS(SELECT 1 FROM journal_send_receipts WHERE session_id=?)`)
+      for (const id of [input.command.sessionId, input.command.onlyIfUnsent.targetId]) {
+        if (check.get(id, id, id, id)) {
+          throw new Error('thread_has_input')
+        }
+      }
+    }
     commitAgentSessionPublicationFence(input.command.writerFence)
   }
   writeAgentSessionStoreRows(db, resolved.writes)

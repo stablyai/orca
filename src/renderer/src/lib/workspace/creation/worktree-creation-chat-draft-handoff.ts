@@ -48,11 +48,14 @@ export async function handOffWorktreeCreationChatDraft(args: {
     captureNativeChatComposerFocusIntent().request(tab.id)
   }
   const executionHostId = tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(tab.entityId)
-  if (executionHostId) {
-    moveStructuredAgentLaunchDraft(
+  if (
+    !executionHostId ||
+    !(await moveStructuredAgentLaunchDraft(
       { sessionId: tab.entityId, worktreeId: args.worktreeId, executionHostId },
       args.sourceScope,
       selection
-    )
+    ))
+  ) {
+    throw new Error('draft_handoff_blocked')
   }
 }

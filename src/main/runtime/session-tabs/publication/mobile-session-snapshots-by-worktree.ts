@@ -1,3 +1,4 @@
+import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { KeyedChangeJournal } from '../../../../shared/collections/keyed-change-journal'
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
@@ -230,6 +231,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
           previous.publicationEpoch !== value.publicationEpoch ||
           !mobileSnapshotVisibleContentUnchanged(previous, value))
       ) {
+        revokeAgentSessionPublicationFences([`thread-layout:${key}`])
         this.contentRevisions.set(key, (this.contentRevisions.get(key) ?? 0) + 1)
         if (
           !previous ||
@@ -260,6 +262,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   }
 
   override delete(key: string): boolean {
+    revokeAgentSessionPublicationFences([`thread-layout:${key}`])
     this.owedVersions.delete(key)
     this.deliveryMarks.delete(key)
     this.contentRevisions.delete(key)
@@ -283,6 +286,7 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   }
 
   override clear(): void {
+    revokeAgentSessionPublicationFences(['thread-desktop'])
     if (this.size > 0) {
       this.changes.publish(null)
       this.contentChanges.publish(null)

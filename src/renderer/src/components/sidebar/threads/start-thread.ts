@@ -1,3 +1,4 @@
+import { beginNewThread } from '@/lib/agent-session/unsent-thread'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { toast } from 'sonner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
@@ -116,8 +117,15 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     return
   }
   let opening = false
+  const requestId = createNonSecureContextUuid()
+  if (host.id === LOCAL_EXECUTION_HOST_ID) {
+    await beginNewThread(requestId, destinationId)
+    if (superseded()) {
+      return
+    }
+  }
   const result = launchAgentInNewTabWithOutcome({
-    requestId: createNonSecureContextUuid(),
+    requestId,
     agent,
     worktreeId: destinationId,
     workspaceExecutionHostId: host.id,

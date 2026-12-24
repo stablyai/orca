@@ -1,23 +1,25 @@
+import {
+  captureThreadAdmission,
+  verifyThreadAdmission
+} from '../../../runtime/agent-session/launch/thread-directory-generation'
+import {
+  assertThreadDirectory,
+  assertThreadAvailable
+} from '../../../runtime/agent-session/launch/thread-directory'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   USER_MESSAGE_SOURCE,
   AGENT_MESSAGE_SOURCE
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   structuredAgentSessionSendDelivery,
   structuredAgentSessionSendSwitchesAgent
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
-import type {
-  JournalContinuationLaunch,
-  JournalSendAdmissionResult
-} from '../../agent-session-journal/journal-send-admission'
+import type { JournalSendAdmissionResult } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -36,43 +38,17 @@ import {
   resolveAdmittedTargetSelection
 } from '../operations/structured-agent-session-target-selection'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { callerReadsAgentRefusal } from './structured-agent-session-queued-send-pick'
 import {
   compactionAdmissionBlocked,
   type ConversationCommandAdmissionContext
 } from '../operations/structured-conversation-command-admission'
 
-export type StructuredSendAdmissionParams = {
-  envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
-  body: AgentJournalMessageItem
-  steerIntoTurnItemId?: string
-  delivery?: 'queue-if-active'
-  queuedImageCards?: boolean
-  options?: Readonly<Record<string, string>>
-  selection?: Readonly<Record<string, string>>
-  optionsAgent?: StructuredAgentId
-  targetSelection?: StructuredAgentSessionTargetSelection
-  userSend?: true
-  personsMessage?: true
-  continuation?: true
-  usageLimitContinuationOfTurnItemId?: string
-  failedTurnContinuationOfTurnItemId?: string
-  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
-  expectedContinuationLaunch?: JournalContinuationLaunch
-  expectedEpoch?: string
-  /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
-  admitting?: () => void
-} & Pick<StructuredAgentSessionCaller, 'readsAgent'>
-
-export type StructuredSendHostParams = Pick<
+import type { StructuredSendAdmissionParams } from './structured-agent-session-send-params'
+export type {
   StructuredSendAdmissionParams,
-  | 'steerIntoTurnItemId'
-  | 'expectedContinuationLaunch'
-  | 'expectedEpoch'
-  | 'admitting'
-  | 'failedTurnContinuationOfTurnItemId'
->
+  StructuredSendHostParams
+} from './structured-agent-session-send-params'
 
 type SendContext = Pick<
   AgentSessionTurnContext,
@@ -208,6 +184,8 @@ export async function admitStructuredAgentSessionSend(
     ))
       ? 'queue'
       : requested
+  const threadAdmission = captureThreadAdmission(record)
+  await assertThreadDirectory(record, context.deps.resolveWorkspacePath)
   // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
   assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
   let refused: { error: unknown } | undefined
@@ -215,6 +193,7 @@ export async function admitStructuredAgentSessionSend(
     const commit = await ctx.journal.write(
       {
         kind: 'send-admission',
+        threadAdmission,
         input: {
           clientMessageId: params.envelope.clientOperationId,
           body: params.body,
@@ -248,9 +227,14 @@ export async function admitStructuredAgentSessionSend(
           : {}),
         ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },
-      () => {
+      async () => {
         try {
+          if (threadAdmission) {
+            await assertThreadDirectory(record, context.deps.resolveWorkspacePath)
+            verifyThreadAdmission(threadAdmission, context.deps.store.getRecord(ctx.sessionId))
+          }
           assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
+          assertThreadAvailable(context.deps.store.getRecord?.(ctx.sessionId))
           params.admitting?.()
         } catch (error) {
           refused = { error }

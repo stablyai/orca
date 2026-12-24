@@ -1,8 +1,3 @@
-import {
-  indexedDbConnection,
-  settledRequest,
-  committedTransaction
-} from '@/app-shell/storage/indexeddb-connection'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
@@ -48,33 +43,7 @@ export type SidebarThread = AgentPaneThread & {
   standInTitle?: boolean
 }
 
-const STORE = 'threads'
-let connect: (() => Promise<IDBDatabase>) | undefined
-function database() {
-  connect ??= indexedDbConnection(indexedDB, 'orca-thread-history', 1, (db) => {
-    db.createObjectStore(STORE, { keyPath: ['profile', 'key'] }).createIndex('profile', 'profile')
-  })
-  return connect()
-}
-
-export async function readHistory(profile: string): Promise<SavedThread[]> {
-  const db = await database()
-  return settledRequest(db.transaction(STORE).objectStore(STORE).index('profile').getAll(profile))
-}
-
-export async function saveChanges(profile: string, rows: SavedThread[], removed: string[]) {
-  const db = await database()
-  const tx = db.transaction(STORE, 'readwrite')
-  const store = tx.objectStore(STORE)
-  for (const key of removed) {
-    store.delete([profile, key])
-  }
-  for (const row of rows) {
-    store.put({ ...row, profile })
-  }
-  await committedTransaction(tx)
-}
-
+export { readHistory, saveChanges, retireThreadHistory } from './thread-history-storage'
 export function describe(
   thread: AgentPaneThread,
   reported: string | undefined

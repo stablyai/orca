@@ -36216,6 +36216,16 @@
     "port": "请输入 1 到 65535 之间的端口号。"
   },
   "threads": {
+    "switchLocation": "切换会话目录",
+    "copyName": "复制目录名",
+    "otherFolder": "选择其他文件夹…",
+    "addFolder": "将此文件夹添加到项目列表？",
+    "folderDescription": "Orca 将把 {{path}} 添加到项目列表，并在该目录中打开当前会话。",
+    "addAndSwitch": "添加并切换",
+    "switchFailed": "无法切换目录，草稿已保留。",
+    "recoverDraft": "已保存冲突草稿。复制正文和附件路径即可取回。",
+    "copyDraft": "复制草稿",
+    "checkInput": "无法确认是否已送达，草稿已保留。",
     "untitled": "新对话",
     "error": "无法发起对话",
     "reopenError": "无法重新打开对话",

@@ -1,3 +1,14 @@
+import { setEnvironmentData } from 'node:worker_threads'
+import { identifyThreadDirectory } from '../../../../runtime/agent-session/launch/thread-directory'
+import {
+  captureThreadAdmission,
+  invalidateThreadDirectory
+} from '../../../../runtime/agent-session/launch/thread-directory-generation'
+import { captureHostStructuredAgentSessionWork } from '../../observations/structured-agent-session-read-work'
+import {
+  initializeJournalDomainDatabase,
+  openJournalDomainDatabase
+} from '../../../agent-session-journal/database/journal-domain-database'
 import { PiRpcTurns } from '../../../../pi/rpc/rpc-turns'
 import { dispatchPiRpcMessage } from '../../../../pi/rpc/rpc-message-dispatch'
 import type { PiRpcSession } from '../../../../pi/rpc/rpc-session'
@@ -16,6 +27,7 @@ import { agentSessionFailureFact } from '../../../../../shared/agent-session/fai
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { typedOnAnotherDevice } from '../../../../bots/bot-typed-in-orca'
 import {
+  QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueueBatch
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -578,3 +590,99 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   }
 )
+
+// 在 SQL 和宿主投影设置相同的切换目录，之后使用正常的队列准入和写线程。
+async function pinBatchDirectory(current: QueuedMessageTestRig) {
+  const dir = await identifyThreadDirectory(current.root)
+  // 队列初始化可能替换宿主投影，等它落库后再绑定最新记录。
+  await current.store.drain()
+  await withTestAgentSessionDatabase(current.root, (db) =>
+    db
+      .prepare(
+        "UPDATE agent_session_records SET record_json=json_set(record_json,'$.threadDirectory',json(?)) WHERE session_id=?"
+      )
+      .run(JSON.stringify(dir), SESSION)
+  )
+  const record = current.store.getRecord(SESSION)!
+  record.threadDirectory = dir
+  return record
+}
+
+it('holds drifted cards even with agent picks off until an explicit retry', async () => {
+  let path = ''
+  const finish = await seedQueue(['keep one', 'keep two'].map(hostTestMessage), undefined, {
+    hostDeps: { isProviderSwitchReleased: () => false, resolveWorkspacePath: async () => path }
+  })
+  const current = rig!
+  const batch = await snapshot()
+  await pinBatchDirectory(current)
+  expect(await sendAll(batch)).toMatchObject({
+    ok: false,
+    refusal: { code: 'execution_owner_reconciling' }
+  })
+  const held = () => journal().queuedMessages.list()
+  expect((await held()).map((card) => card.holdReason)).toEqual([
+    QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+    QUEUED_MESSAGE_PAUSED_SEND_FAILED
+  ])
+  path = current.root
+  await finish('success')
+  await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  expect((await held()).map((card) => card.state)).toEqual(['waiting', 'waiting'])
+  expect(await current.sendNow(batch.messageIds[0]!)).toMatchObject({ ok: true })
+  expect((await held()).find((card) => card.messageId === batch.messageIds[1])?.holdReason).toBe(
+    QUEUED_MESSAGE_PAUSED_SEND_FAILED
+  )
+})
+
+it('rolls back a batch when the workspace is rebound after the writer reaches its SQL lock', async () => {
+  const lock = new Int32Array(new SharedArrayBuffer(4))
+  setEnvironmentData('orca:writer-lock', lock)
+  try {
+    const finish = await seedQueue(['persist one', 'persist two'].map(hostTestMessage))
+    await finish()
+    const current = rig!
+    const batch = await snapshot()
+    const record = await pinBatchDirectory(current)
+    const token = captureThreadAdmission(record)!
+    const { db } = openJournalDomainDatabase(await initializeJournalDomainDatabase(current.root))
+    try {
+      const source = {
+        store: current.store,
+        sessions: current.host.collaboratorsForTests().sessions
+      }
+      const id = hostTestOperationId()
+      const write = journal().appendQueueBatch(
+        batch,
+        id,
+        current.store.getConversation(SESSION)!.currentFence,
+        () => {
+          const authority = captureHostStructuredAgentSessionWork(source, SESSION, journal())
+          db.exec('BEGIN IMMEDIATE')
+          Atomics.store(lock, 0, 1)
+          return authority
+        },
+        undefined,
+        false,
+        token
+      )
+      const rejected = expect(write).rejects.toThrow('thread_directory_changed')
+      try {
+        await expect.poll(() => Atomics.load(lock, 0)).toBe(2)
+        invalidateThreadDirectory(record.location.workspaceId)
+      } finally {
+        db.exec('ROLLBACK')
+      }
+      await rejected
+      expect((await journal().queuedMessages.list()).map((card) => card.state)).toEqual([
+        'waiting',
+        'waiting'
+      ])
+      expect(await current.submission(id)).toBeFalsy()
+    } finally {
+      db.close()
+    }
+  } finally {
+    setEnvironmentData('orca:writer-lock', undefined)
+  }
+})

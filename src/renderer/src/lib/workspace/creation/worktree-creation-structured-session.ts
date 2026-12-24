@@ -205,7 +205,7 @@ export async function launchStructuredWorktreeSession(
           () => tabOpen.resolve(tabId),
           (error: unknown) => {
             console.error('worktree create: draft handoff failed', args.worktreeId, error)
-            tabOpen.resolve(tabId)
+            tabOpen.reject(error)
           }
         )
       }

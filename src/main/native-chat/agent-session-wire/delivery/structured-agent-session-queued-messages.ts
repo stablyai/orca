@@ -1,3 +1,4 @@
+import { threadQueueDirectory, rejectChangedDirectory } from './thread-queue-directory'
 import { randomUUID } from 'node:crypto'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
@@ -29,6 +30,7 @@ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session
 
 export type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
@@ -152,27 +154,52 @@ export class StructuredAgentSessionQueuedMessageDrain {
           }
         }
       : undefined
-    const result = await journal.claimAutomaticSubmission(
-      { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
-      async () => {
-        const selection = await this.deps.captureSelection(sessionId, journal)
-        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
-          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
-        }
-        return selection
-      },
-      (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
-      this.deps.submissionReceipt?.(sessionId),
-      admit,
-      async () => {
-        const owes = (await this.deps.owedWork?.(sessionId)) ?? false
-        // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
-        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
-          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
-        }
-        return owes
-      }
+    const { validate, pause, admission } = threadQueueDirectory(
+      journal,
+      () => this.deps.getRecord(sessionId),
+      this.deps.resolveWorkspacePath
     )
+    let result
+    try {
+      await validate()
+      result = await journal.claimAutomaticSubmission(
+        {
+          clientMessageId: createStructuredAgentSessionOperationId(randomUUID),
+          fence,
+          threadAdmission: admission
+        },
+        async () => {
+          const selection = await this.deps.captureSelection(sessionId, journal)
+          if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+            throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+          }
+          await validate()
+          return selection
+        },
+        (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
+        this.deps.submissionReceipt?.(sessionId),
+        admit,
+        async () => {
+          const owes = (await this.deps.owedWork?.(sessionId)) ?? false
+          // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
+          if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+            throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+          }
+          return owes
+        }
+      )
+      if (result.kind === 'claimed') {
+        try {
+          await validate()
+        } catch (error) {
+          await rejectChangedDirectory(session, result.clientMessageId, fence)
+          throw error
+        }
+      }
+    } catch (error) {
+      await pause(error)
+      throw error
+    }
     const retry = this.retries.get(session)
     if (retry) {
       clearTimeout(retry.timer)

@@ -1,3 +1,4 @@
+import { takeNewThreadOrigin } from './new-thread-origin'
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
@@ -157,6 +158,20 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
     }
     const workspaceId = prepared.tab?.workspaceId
+    if (
+      workspaceId &&
+      'atRest' in prepared &&
+      prepared.atRest &&
+      'worktree' in params &&
+      !params.resumeFrom &&
+      !params.forkFrom &&
+      !params.firstMessage
+    ) {
+      const origin = takeNewThreadOrigin(ctx, params.envelope.sessionId, workspaceId, params.tabId)
+      if (origin) {
+        prepared.atRest.thread = { threadOrigin: origin }
+      }
+    }
     const selects =
       workspaceId === undefined ||
       selectsInList(

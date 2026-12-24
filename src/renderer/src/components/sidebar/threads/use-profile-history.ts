@@ -40,6 +40,35 @@ export function useProfileHistory() {
       disposed = true
     }
   }, [profile, persistent])
+  useEffect(() => {
+    const retire = ({ profile: owner, key }: { profile: string; key: string }) => {
+      if (owner !== profile) {
+        return
+      }
+      setHistory((prev) => {
+        const rows = new Map(prev.rows)
+        const live = new Map(prev.live)
+        rows.delete(key)
+        live.delete(key)
+        return { ...prev, rows, live }
+      })
+    }
+    const listen = (event: Event) => {
+      if (event instanceof CustomEvent) {
+        retire(event.detail)
+      }
+    }
+    window.addEventListener('orca-thread-retired', listen)
+    if (typeof BroadcastChannel === 'undefined') {
+      return () => window.removeEventListener('orca-thread-retired', listen)
+    }
+    const channel = new BroadcastChannel('orca-thread-retired')
+    channel.onmessage = (event) => retire(event.data)
+    return () => {
+      window.removeEventListener('orca-thread-retired', listen)
+      channel.close()
+    }
+  }, [profile])
   const writer = writable && profile ? writerForProfile(profile) : null
   return { profile, persistent, history, setHistory, ready, writer }
 }

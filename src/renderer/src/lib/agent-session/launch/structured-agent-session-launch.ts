@@ -1,3 +1,4 @@
+import { takeNewThreadSession } from '../unsent-thread'
 import { useAppStore } from '@/store/index'
 import { reserveStructuredLaunchSlot } from './structured-agent-session-launch-surface'
 import {
@@ -145,9 +146,10 @@ function joinStructuredLaunchState(
   } else if (!retained && !options.resumeFrom?.cliSource) {
     releaseStructuredLaunchSource(existing)
   }
-  if (!retrying && !retained && !repeat) {
-    launchDraft.seedStructuredAgentLaunchDraft(existing, joined)
-  }
+  const seeded =
+    !retrying && !retained && !repeat
+      ? launchDraft.seedStructuredAgentLaunchDraft(existing, joined)
+      : undefined
   // A re-delivery waits on the text its action staged, if any, and never stages its own.
   const {
     prompt: _retryPrompt,
@@ -160,7 +162,15 @@ function joinStructuredLaunchState(
     retrying || retained || (repeat && !repeat.stagedPrompt) ? joinedWithoutPrompt : joined
   const caller = addStructuredLaunchCaller({
     group: existing.callers,
-    launchResult: existing.promise,
+    launchResult:
+      seeded && joined.draftFromScope
+        ? Promise.all([existing.promise, seeded]).then(([result, ok]) => {
+            if (!ok) {
+              throw new Error('draft_handoff_blocked')
+            }
+            return result
+          })
+        : existing.promise,
     target: existing.intent.target,
     options: callerOptions,
     stagedPrompt
@@ -188,7 +198,8 @@ function structuredAgentLaunchState(
     options.resumeFrom,
     options.hostSeedOptions,
     options.activate,
-    options.forkFrom
+    options.forkFrom,
+    takeNewThreadSession(options.requestId)
   )
   // A fork inherits its source's options.
   intent.explicitLaunchOptions =
@@ -218,7 +229,12 @@ function structuredAgentLaunchState(
     callers,
     selection: initialStructuredLaunchSelection(intent)
   }
-  launchDraft.seedStructuredAgentLaunchDraft(state, options)
+  const seeded = launchDraft.seedStructuredAgentLaunchDraft(state, options)
+  if (options.draftFromScope) {
+    intent.createAfter = Promise.all([options.createAfter ?? true, seeded]).then(([gate, ok]) =>
+      ok ? gate : false
+    )
+  }
   state.onHostSeed = (seedOptions) => adoptPairedHostSeed(state, seedOptions)
   callers.onSettled = () => maybeCleanupLaunchState(state)
   structuredLaunchSelectionController(state)

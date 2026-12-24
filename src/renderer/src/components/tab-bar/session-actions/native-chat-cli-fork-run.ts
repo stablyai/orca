@@ -96,7 +96,7 @@ export async function reopenNativeChatCliForkOrigin(
     return false
   }
   if (standInChatSessionId) {
-    moveStructuredAgentLaunchDraft(
+    return moveStructuredAgentLaunchDraft(
       {
         sessionId: origin.sessionId,
         worktreeId: origin.workspaceId,

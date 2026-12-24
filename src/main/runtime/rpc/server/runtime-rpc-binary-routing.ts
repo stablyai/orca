@@ -1,9 +1,13 @@
+import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
-import { isPairedRemoteClientDevice } from './pairing/device-entry'
-import { hasPersistedPairedRemoteClients } from './pairing/device-registry-file-read'
+import { isPairedRemoteClientDevice, hasIndependentDraftWriter } from './pairing/device-entry'
+import {
+  hasPersistedPairedRemoteClients,
+  confirmsExclusiveDesktopDrafts
+} from './pairing/device-registry-file-read'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
@@ -24,6 +28,15 @@ import {
 export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
   constructor(options: OrcaRuntimeRpcServerOptions) {
     super(options)
+    this.runtime.desktopDraftGuard = async () => {
+      const exclusive = await confirmsExclusiveDesktopDrafts(this.userDataPath)
+      return () =>
+        exclusive &&
+        !this.pairingInitializationFailure &&
+        (!this.deviceRegistry ||
+          (this.deviceRegistry.isReadable() &&
+            !hasIndependentDraftWriter(this.deviceRegistry.listDevices())))
+    }
     this.runtime.setHasPairedRemoteClients?.(() =>
       this.deviceRegistry
         ? this.deviceRegistry.listDevices({ fresh: true }).some(isPairedRemoteClientDevice)
@@ -146,6 +159,7 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     this.pairingInitializationFailure = identity.ok ? null : identity.failure
     this.deviceRegistry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
+        revokeAgentSessionPublicationFences(['thread-desktop'])
         this.runtime.republishClientHostedBrowserRows()
       }
       this.announcePairedDevicesChanged(change)

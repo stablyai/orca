@@ -62,7 +62,7 @@ export function commitAgentSessionFounding(
     throw error
   }
   assertReservedTabUnheld(state, request, legacyIds)
-  const founded = foundAgentSessionRecord(request, request)
+  const founded = { ...foundAgentSessionRecord(request, request), ...request.thread }
   const record = request.adoptedHandleLink
     ? { ...founded, providerHandleChain: [request.adoptedHandleLink] }
     : founded

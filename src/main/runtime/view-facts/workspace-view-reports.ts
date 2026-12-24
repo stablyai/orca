@@ -1,3 +1,4 @@
+import { revokeAgentSessionPublicationFences } from '../agent-session/agent-session-publication-fence'
 // What each client last reported it shows of the workspaces main owns (in memory only). Precedence per
 // workspace: the host window's report; another client's only when the host has no window or the window
 // has not reported that workspace. Among those, a live report outranks a reconnect refresh, then the later wins.
@@ -59,6 +60,7 @@ export class WorkspaceViewReports {
       state = { generation, views: new Map() }
       this.byWindow.set(windowId, state)
     } else if (generation !== state.generation) {
+      revokeAgentSessionPublicationFences(['thread-desktop'])
       reset = true
       for (const workspace of state.views.keys()) {
         prevEffective.set(workspace, this.latestByWorkspace.get(workspace)?.view)
@@ -85,6 +87,9 @@ export class WorkspaceViewReports {
           order: ++this.order
         }
         state.views.set(workspace, entry)
+        if (this.windowIdFor(workspace) !== windowId) {
+          revokeAgentSessionPublicationFences([`thread-layout:${workspace}`])
+        }
         this.upsertWindowWorkspace(workspace, entry)
         if (unchanged) {
           changed.delete(workspace)
@@ -101,6 +106,7 @@ export class WorkspaceViewReports {
 
   /** Forgets a closed or failed window's reports; returns the workspaces whose view may have changed. */
   dropWindow(windowId: number): string[] {
+    revokeAgentSessionPublicationFences(['thread-desktop'])
     const state = this.byWindow.get(windowId)
     if (!state) {
       return []
@@ -119,6 +125,7 @@ export class WorkspaceViewReports {
 
   /** Clears every desktop window's reports (when transitioning to headless / windowless). */
   clearWindows(): string[] {
+    revokeAgentSessionPublicationFences(['thread-desktop'])
     const affected = [...this.latestByWorkspace.keys()]
     this.byWindow.clear()
     this.latestByWorkspace.clear()

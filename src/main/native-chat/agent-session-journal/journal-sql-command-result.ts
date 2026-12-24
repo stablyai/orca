@@ -1,3 +1,6 @@
+import { verifyThreadAdmission } from '../../runtime/agent-session/launch/thread-directory-generation'
+import { JournalSqlScope } from './journal-sql-scope'
+import { journalDomainInputRecord } from './journal-domain-input-eligibility'
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { readAntigravityPlanFrame } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
@@ -106,6 +109,12 @@ export function finishJournalSqlCommand(
   )
     ? readJournalDomainWaitingCardCount(db, command.target.sessionId, queue.epoch)
     : undefined
+  if ('threadAdmission' in command.operation && command.operation.threadAdmission) {
+    verifyThreadAdmission(
+      command.operation.threadAdmission,
+      journalDomainInputRecord(new JournalSqlScope(db, command.target.sessionId, physicalEpoch))
+    )
+  }
   return {
     cursor,
     ...(planWrite ? { planWrite } : {}),

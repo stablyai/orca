@@ -1,3 +1,4 @@
+import { sendThreadGoal, threadDraftBusy } from './dispatch-thread-text'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -76,8 +77,7 @@ export function useNativeChatComposerSubmit(args: {
   orcaCommand: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
-  const held = args.held === true
-  const heldReason = args.heldReason
+  const { held = false, heldReason } = args
   const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
     args
   const reportedMentionHold = useRef(false)
@@ -166,7 +166,7 @@ export function useNativeChatComposerSubmit(args: {
             )
           : draft
       )
-      if (!structuredTransport || objective === '') {
+      if (!structuredTransport || objective === '' || threadDraftBusy(draftScopeKey)) {
         return
       }
       if (imageAttachments.length > 0) {
@@ -189,15 +189,23 @@ export function useNativeChatComposerSubmit(args: {
       }
       structuredTransport.onSubmitted?.()
       const isCurrent = structuredTransport.capturePresentation()
-      void threadGoal.setObjective(objective).then((outcome) => {
+      void sendThreadGoal(
+        draftScopeKey,
+        threadGoal,
+        objective,
+        structuredTransport.runtime === 'local'
+      ).then((result) => {
         // Goals stay off until the agent's config changes, so the kept draft goes out as a message next.
-        if (outcome === 'goalsDisabled') {
+        if (result?.outcome === 'goalsDisabled') {
           setEntered(false)
         }
-        if (outcome !== 'accepted') {
-          return
-        }
-        if (!clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {
+        // 相同文字可能来自新的引用节点或另一轮编辑，必须仍是提交时的记录。
+        if (
+          result?.outcome !== 'accepted' ||
+          result.clear !== true ||
+          readNativeChatComposerDraft(draftScopeKey) !== submitted ||
+          !clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)
+        ) {
           return
         }
         setEntered(false)

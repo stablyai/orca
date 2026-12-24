@@ -1,3 +1,4 @@
+import { invalidateThreadOrigin, type AgentSessionTabVisibilityOptions } from './thread-retirement'
 import { AgentSessionRecordPublication } from './agent-session-record-publication'
 import { isAgentSessionSurfaceTabId } from '../../../../shared/agent-session/view/agent-session-surface-tab-id'
 import type { AgentSessionReserveRequest } from '../ownership/agent-session-reservation-admission'
@@ -153,15 +154,7 @@ export function backfillAgentSessionBackground(
   return added
 }
 
-export type AgentSessionTabVisibilityOptions = {
-  writerFence?: Int32Array
-  check?: () => void
-  capture?: (tabId: string | null) => void
-  /** Hide the tab but keep the chat open (see `isSessionInBackground`). */
-  background?: boolean
-  now?: number
-}
-
+export type { AgentSessionTabVisibilityOptions } from './thread-retirement'
 /** Derive the complete legacy selection only at a real ownership/visibility boundary. */
 export function effectiveAgentSessionTabs(
   state: AgentSessionStoreState,
@@ -223,6 +216,7 @@ export function setAgentSessionTabVisibility(
     legacyIds,
     visible && tabId !== undefined ? sessionId : undefined
   )
+  invalidateThreadOrigin(state, sessionId, visible)
   if (visible) {
     state.sessionTabs.show(sessionId, tabId)
   } else if (background) {
@@ -337,6 +331,7 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
     return this.commitStoreCommand(
       {
         kind: 'tab-visibility',
+        ...(options.onlyIfUnsent ? { onlyIfUnsent: options.onlyIfUnsent } : {}),
         sessionId,
         visible,
         tabId,

@@ -1,3 +1,4 @@
+import { adoptForeignChange } from './draft-broadcast'
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -6,15 +7,12 @@ import {
   dirtyScopes,
   deferredRemovals,
   isNativeChatSetupDraft,
-  hasLocalChange,
   load,
   nextSavedAt,
   notifyScope,
   records,
-  installNativeChatDraftRecord,
   refusedScopes,
   unconfirmed,
-  reconcileRestoredImageChecks,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
@@ -80,6 +78,9 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
   if (unconfirmed.get(scopeKey) !== change) {
     return
   }
+  if (scopeKey.startsWith('agent-session:')) {
+    journalNativeChatComposerDraftChanges(new Map([[scopeKey, change]]))
+  }
   unconfirmed.delete(scopeKey)
   dirtyScopes.add(scopeKey)
   markScopeRefused(scopeKey, error)
@@ -115,6 +116,11 @@ function persist(scopeKey: string): void {
       return true
     },
     (error: unknown) => {
+      if (error instanceof Error && error.message === 'thread_draft_changed' && storage.thread) {
+        void import('./thread-conflict-recovery').then(({ offerThreadConflicts }) =>
+          offerThreadConflicts(storage.thread!)
+        )
+      }
       refuse(scopeKey, change, error)
       return false
     }
@@ -244,37 +250,6 @@ export function deleteLoadingNativeChatComposerDraftsWhere(
   if (!load.hydrated) {
     load.deletionsBeforeLoad.push(matches)
   }
-}
-
-// Adopt another window’s write only while this window has no unsaved local change.
-function adoptForeignChange(message: unknown): void {
-  const scopeKey =
-    typeof message === 'object' && message !== null && 'scopeKey' in message
-      ? message.scopeKey
-      : null
-  if (typeof scopeKey !== 'string' || hasLocalChange(scopeKey)) {
-    return
-  }
-  void nativeChatComposerDraftStorage()
-    .read(scopeKey)
-    .then((value) => {
-      if (hasLocalChange(scopeKey)) {
-        return
-      }
-      if (isNativeChatSetupDraft(scopeKey) && value != null) {
-        return
-      }
-      const draft = parseStoredNativeChatComposerDraft(value)
-      if (draft) {
-        reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
-        installNativeChatDraftRecord(scopeKey, draft)
-      } else {
-        installNativeChatDraftRecord(scopeKey)
-        reconcileRestoredImageChecks(scopeKey, [])
-      }
-      notifyScope(scopeKey)
-    })
-    .catch(() => {})
 }
 
 export function installNativeChatComposerDraftBroadcast(): void {

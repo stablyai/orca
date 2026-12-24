@@ -11,7 +11,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import * as visuals from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
+import * as directories from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
@@ -151,12 +151,6 @@ export type StructuredAgentLaunchReader<L> = (
   identity: AgentSessionJournalIdentity
 ) => Promise<ComposedStructuredLaunch<L>>
 
-/** The first call's arguments decide. */
-function once<A extends unknown[], T>(read: (...args: A) => T): (...args: A) => T {
-  let result: { value: T } | null = null
-  return (...args) => (result ??= { value: read(...args) }).value
-}
-
 async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
@@ -168,15 +162,17 @@ async function composedPart<L>(
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
-  const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
-  const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
+  const launchEnv = directories.once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
+  const launchDirectory = directories.once(() =>
+    directories.resolveAgentSessionLaunchDirectory(sources, record)
+  )
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !relayFront.takeProviderRelayFrontRefused(record.sessionId)
   const pin = (front: string | null) =>
     !read && relayFront.pinProviderRelayFront({ chatKey: record.sessionId, spawnToken }, front)
   const readEnvironments = () => ({
-    base: once(sources.resolveBaseEnvironment),
-    agent: once(() => sources.resolveAgentEnvironment(definition.agent))
+    base: directories.once(sources.resolveBaseEnvironment),
+    agent: directories.once(() => sources.resolveAgentEnvironment(definition.agent))
   })
   let environments = readEnvironments()
   const refresh = sources.refreshAfterMissingProgram
@@ -193,7 +189,7 @@ async function composedPart<L>(
     sessionEnv: sources.resolveSessionEnv,
     environment: () => environments.agent(),
     // A read-only session gets no visuals folder, which is a place it could write.
-    visuals: once(async () =>
+    visuals: directories.once(async () =>
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
     // A launch asks once; the section is the first call's.
@@ -211,7 +207,7 @@ async function composedPart<L>(
             : linkedSkills)())
     })(),
     // A read-only session gets none: Look around keeps every tool off.
-    toolServers: once(async (relays: boolean = false) => {
+    toolServers: directories.once(async (relays: boolean = false) => {
       const cwd = await launchDirectory()
       const tools =
         readOnly || !sources.resolveToolServers
@@ -221,17 +217,17 @@ async function composedPart<L>(
       pin(tools.front)
       return tools
     }),
-    linkedSkills: once(async () =>
+    linkedSkills: directories.once(async () =>
       toolFree
         ? NO_LINKED_SKILLS
         : ((await sources.resolveLinkedSkills?.(record)) ?? NO_LINKED_SKILLS)
     ),
-    ownSkills: once(async () =>
+    ownSkills: directories.once(async () =>
       toolFree ? [] : ((await sources.resolveOwnSkills?.(record)) ?? [])
     ),
     linkedSkillsRefused: (linkedSkills) =>
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
-    commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
+    commandSettings: directories.once(() => sources.resolveCommandSettings?.() ?? {}),
     ...(refresh
       ? {
           refreshAfterMissingProgram: async (askedAt) => {
@@ -248,6 +244,9 @@ async function composedPart<L>(
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
   await sources.prepareLaunch?.(record, await launchDirectory())
+  if (record.threadDirectory) {
+    await directories.resolveAgentSessionLaunchDirectory(sources, record)
+  }
   const composed = await part(basis, identity)
   return {
     ...composed,
@@ -270,7 +269,7 @@ export function composeStructuredLaunch<L>(
     }
     const sources =
       target && definition.agent === 'codex' && base.resolveSessionEnv
-        ? { ...base, resolveSessionEnv: once(base.resolveSessionEnv) }
+        ? { ...base, resolveSessionEnv: directories.once(base.resolveSessionEnv) }
         : base
     const resolved = await composedPart(definition, sources, part, input)
     try {
@@ -288,7 +287,8 @@ export function composeStructuredLaunch<L>(
         prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
         logger: sources.logger
       })
-      admittedRecord(definition, sources.store, identity.sessionId)
+      const latest = admittedRecord(definition, sources.store, identity.sessionId)
+      await directories.verifySealedDirectory(record, latest, sources, resolved.cwd)
       return {
         ...resolved.launch,
         cwd: resolved.cwd,

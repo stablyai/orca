@@ -1,3 +1,4 @@
+import { prepareQueueDirectory } from './thread-queue-directory'
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
@@ -136,6 +137,7 @@ export async function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
+      const directory = await prepareQueueDirectory(context.deps, ctx.sessionId, ctx.journal)
       const prepared = await queuedPick.prepareQueuedSendDispatch({
         context,
         caller,
@@ -157,6 +159,7 @@ export async function sendQueuedStructuredAgentMessage(
       }
       const submissionId = operationId
       try {
+        await directory.validate()
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         await ctx.journal.appendSubmission(
           {
@@ -171,9 +174,11 @@ export async function sendQueuedStructuredAgentMessage(
           },
           { messageId, expect: row.state, ...(owed && { owed }) },
           ctx.operationReceipt,
-          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
+          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent),
+          directory.admission
         )
       } catch (error) {
+        await directory.pause(error)
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }

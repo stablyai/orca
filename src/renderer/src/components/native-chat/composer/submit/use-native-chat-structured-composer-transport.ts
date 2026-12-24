@@ -148,11 +148,14 @@ export function useNativeChatStructuredComposerTransport(args: {
       : undefined
     // A held host takes no turn; pausing or clearing a goal starts none.
     const changeThreadGoal = threadGoal?.hostChanges
-      ? (change: AgentSessionThreadGoalChange): Promise<AgentSessionThreadGoalOutcome> =>
+      ? (
+          change: AgentSessionThreadGoalChange,
+          operationId?: string
+        ): Promise<AgentSessionThreadGoalOutcome> =>
           sendBlockedReason === null ||
           change.kind === 'clear' ||
           (change.kind === 'status' && change.status === 'paused')
-            ? threadGoal.change(change)
+            ? threadGoal.change(change, operationId)
             : Promise.resolve('refused')
       : null
     return {
@@ -228,7 +231,8 @@ export function useNativeChatStructuredComposerTransport(args: {
       ...(changeThreadGoal
         ? {
             threadGoal: {
-              setObjective: (objective: string) => changeThreadGoal({ kind: 'set', objective })
+              setObjective: (objective: string, operationId?: string) =>
+                changeThreadGoal({ kind: 'set', objective }, operationId)
             }
           }
         : {}),

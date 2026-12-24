@@ -1,3 +1,4 @@
+import { invalidateThreadDirectory } from '../../../runtime/agent-session/launch/thread-directory-generation'
 import {
   invalidateLocalTaskFolderRootsIndex,
   invalidateWorktreeMetaStructureIndex
@@ -108,6 +109,13 @@ function applyWorktreeMetaUpdateForHost(
     (beforeLegacy?.hostId ?? LOCAL_EXECUTION_HOST_ID) ===
       (afterLegacy?.hostId ?? LOCAL_EXECUTION_HOST_ID) &&
     beforeLegacy?.taskFolderRoot === afterLegacy?.taskFolderRoot
+  if (
+    executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    (existing?.taskFolderRoot !== updated.taskFolderRoot ||
+      existing?.instanceId !== updated.instanceId)
+  ) {
+    invalidateThreadDirectory(worktreeId)
+  }
   const singleWorkspaceUnmoved =
     !migrated &&
     identityKeys.length <= 1 &&

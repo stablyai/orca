@@ -30,7 +30,13 @@ export function agentSessionNeverStarted({
 }
 
 export function agentSessionConversationView(record: ConversationFacts) {
-  const { lease, acquiredAccount: _acquiredAccount, ...conversation } = record
+  const {
+    lease,
+    acquiredAccount: _acquiredAccount,
+    threadOrigin: _origin,
+    threadDirectory: _directory,
+    ...conversation
+  } = record
   const {
     claimStatus,
     handoffStage,

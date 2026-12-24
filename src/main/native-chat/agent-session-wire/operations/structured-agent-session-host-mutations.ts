@@ -305,7 +305,7 @@ export async function changeStructuredAgentSessionThreadGoal(
         context,
         caller,
         params.envelope,
-        threadGoalPlan({ ...params, signal: selection.signal }),
+        threadGoalPlan({ ...params, signal: selection.signal }, context),
         openWithReadyStructuredAgentSessionChild(context, params.envelope, selection)
       ),
     {

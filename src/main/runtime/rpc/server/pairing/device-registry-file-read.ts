@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   hardenExistingSecureFile,
   isUnreadableError
 } from '../../../../../shared/secure-storage/secure-file'
 import { corruptRegistryCopyExists } from './device-registry-corruption'
-import { isPairedRemoteClientDevice, type DeviceEntry } from './device-entry'
+import {
+  hasIndependentDraftWriter,
+  isPairedRemoteClientDevice,
+  type DeviceEntry
+} from './device-entry'
 import { normalizeLoadedDeviceRow } from './device-registry-row-validation'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { isFileMissing } from '../../../../../shared/errors/errno-code'
@@ -82,5 +86,27 @@ export async function hasPersistedPairedRemoteClients(userDataPath: string): Pro
     })
   } catch {
     return false
+  }
+}
+
+// 本机浏览器也有独立的草稿库。磁盘状态无法确认时，不授予迁移资格。
+export async function confirmsExclusiveDesktopDrafts(userDataPath: string): Promise<boolean> {
+  try {
+    const entries = await readdir(userDataPath)
+    if (entries.some((name) => name.startsWith(`${DEVICE_REGISTRY_FILENAME}.corrupt-`))) {
+      return false
+    }
+    const raw: unknown = JSON.parse(
+      await readFile(join(userDataPath, DEVICE_REGISTRY_FILENAME), 'utf-8')
+    )
+    return (
+      Array.isArray(raw) &&
+      raw.every((row) => {
+        const device = normalizeLoadedDeviceRow(row)
+        return device !== null && !hasIndependentDraftWriter([device])
+      })
+    )
+  } catch (error) {
+    return isFileMissing(error)
   }
 }

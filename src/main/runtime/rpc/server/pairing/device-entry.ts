@@ -266,3 +266,10 @@ export function withPushRegistration(
       }
     : rest
 }
+
+// 即使只在本机连接，浏览器和配对客户端也使用各自的 IndexedDB。
+export function hasIndependentDraftWriter(
+  devices: readonly Pick<DeviceEntry, 'lastSeenAt' | 'pairingReach'>[]
+): boolean {
+  return devices.some((device) => device.lastSeenAt > 0)
+}
