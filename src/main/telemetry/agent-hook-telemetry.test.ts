@@ -29,7 +29,13 @@ import type { AsyncProfileStateAuthority } from '../persistence/loading-store/pr
 import { Store } from '../persistence/loading-store/store'
 import { firstHookHeardObserver } from './agent-hook-telemetry'
 import { consumeBurstToken } from './burst-cap'
-import { initTelemetry, setOptIn, shutdownTelemetry, trackAppOpenedOnce } from './client'
+import {
+  initTelemetry,
+  onTelemetryAvailable,
+  setOptIn,
+  shutdownTelemetry,
+  trackAppOpenedOnce
+} from './client'
 
 type Captured = { distinctId: string; event: string; properties: Record<string, unknown> }
 type IpcHandler = (event: never, ...args: unknown[]) => unknown
@@ -393,7 +399,6 @@ describe('hooks telemetry on the real hook server', () => {
 
     wslServer.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
     expect(firstHookHeardObserver.onHook).toBeNull()
-    wslServer.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
     expectFirstHeard({ agent: 'claude', host: 'wsl', hook_profile: 'new', first_run: 'yes' })
   })
 
@@ -444,12 +449,51 @@ describe('hooks telemetry on the real hook server', () => {
     expect(optOut.getSettings().telemetry?.agentHookMilestones).toBeUndefined()
 
     await setOptIn('settings', true)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
+    const optOutAgain = setOptIn('settings', false)
+    expect(firstHookHeardObserver.onHook).toBeNull()
+    await optOutAgain
+    await postLocal(server, {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 's-o',
+      prompt: 'hi'
+    })
+    expect(eventsNamed('agent_hook_first_heard')).toEqual([])
+
+    await setOptIn('settings', true)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
     await postLocal(server, {
       hook_event_name: 'UserPromptSubmit',
       session_id: 's-o',
       prompt: 'hi'
     })
     expectFirstHeard({ agent: 'claude', host: 'local', hook_profile: 'new', first_run: 'unknown' })
+  })
+
+  it('clears the first-heard listener and isolates settings read errors at startup and notify', async () => {
+    const store = createTestStore({ savedState: serializedProfile(newTerminalSettings) })
+    const origGetSettings = store.getSettings.bind(store)
+    let failSyncRead = true
+    vi.spyOn(store, 'getSettings').mockImplementation(() => {
+      if (failSyncRead && new Error('stack').stack?.includes('syncFirstHookHeardListener')) {
+        throw new Error('observer settings')
+      }
+      return origGetSettings()
+    })
+    expect(() => initTelemetry(store, () => {})).not.toThrow()
+    expect(firstHookHeardObserver.onHook).toBeNull()
+
+    failSyncRead = false
+    await startTelemetry(store)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
+
+    const laterListener = vi.fn()
+    const stopLater = onTelemetryAvailable(laterListener)
+    failSyncRead = true
+    await setOptIn('settings', true)
+    expect(firstHookHeardObserver.onHook).toBeNull()
+    expect(laterListener).toHaveBeenCalledTimes(1)
+    stopLater()
   })
 })
 

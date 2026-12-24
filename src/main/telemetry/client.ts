@@ -13,7 +13,7 @@ import {
   telemetryEventSampleRate
 } from './event-sampling'
 import * as protectedMilestones from './protected-milestones'
-import { bindAgentHookTelemetrySession } from './agent-hook-telemetry'
+import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './agent-hook-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
@@ -126,7 +126,8 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
     getClient: () => posthog,
     getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
-    onTelemetryEnabled: () => telemetryAdmissionListeners.notify()
+    onTelemetryEnabled: () => telemetryAdmissionListeners.notify(),
+    onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
   telemetryAdmissionListeners.notify()
@@ -282,20 +283,18 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   if (!storeRef) {
     return
   }
-  optOutPending ||= !optedIn
+  if (!optedIn) {
+    optOutPending = true
+    syncFirstHookHeardListener()
+  }
   try {
     // Start before consent changes: opt-out must flush held events and enqueue its own event first.
     await startPostHogClient()
-    const settings = storeRef.getSettings()
     // Deep-merge opt-in without clobbering installation identity or cohort.
-    storeRef.updateSettings(
-      { telemetry: telemetryWithOptIn(settings, optedIn) },
-      { notifyListeners: true }
-    )
+    const telemetry = telemetryWithOptIn(storeRef.getSettings(), optedIn)
+    storeRef.updateSettings({ telemetry }, { notifyListeners: true })
   } finally {
-    if (!optedIn) {
-      optOutPending = false
-    }
+    optOutPending &&= optedIn
   }
 
   const client = posthog
