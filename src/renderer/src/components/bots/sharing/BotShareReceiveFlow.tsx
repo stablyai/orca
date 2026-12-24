@@ -19,11 +19,11 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
 import { parseBotShareId } from '../../../../../shared/skills/sharing/skill-share-link'
 import { botShareErrorMessage } from './bot-share-error-copy'
-import { BotAvatar } from '../BotAvatar'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { closeBotShareLink, type BotShareReceiveRequest } from './bot-share-receive-open'
 import { reviewBotShare } from './bot-share-rpc'
 import { BotShareReviewDialog } from './BotShareReviewDialog'
-import { NewBotDialog } from '../NewBotDialog'
+import { NewBotDialog } from '../create/NewBotDialog'
 import type { NewBotShareSource } from './new-bot-from-share'
 
 type Step =

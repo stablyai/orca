@@ -77,7 +77,13 @@ export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpda
 export type AgentCliUpdateRunResult =
   | { ok: true }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
-  | { ok: false; output: string; command?: string }
+  | {
+      ok: false
+      output: string
+      command?: string
+      /** The release the update aimed for; absent when unread or the host predates it. */
+      latestVersion?: string
+    }
 
 /** Models on Orca's list that even the newest release on this install channel does not yet bring. */
 export type AgentCliChannelLag = {
