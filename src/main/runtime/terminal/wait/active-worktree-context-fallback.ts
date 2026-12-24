@@ -223,7 +223,10 @@ export async function resolveWorkspaceContextTarget(input: {
   if (!worktreeId) {
     return null
   }
-  for (const scope of activeWorkspaceSelectorScopes(hostId)) {
+  // Explicit window targets stay host-scoped so a missing local row never falls back to a same-ID remote row.
+  const scopes =
+    input.target && hostId ? [{ requiredHostId: hostId }] : activeWorkspaceSelectorScopes(hostId)
+  for (const scope of scopes) {
     try {
       const resolved = await input.resolveCatalog(`id:${worktreeId}`, scope)
       const resolvedHostId = resolved.hostId ?? hostId

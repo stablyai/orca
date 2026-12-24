@@ -126,6 +126,10 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       activeWorkspace: { hostId: 'ssh:box-1', workspaceKey: 'folder:shared' },
       activeRepoId: null
     })
+    ownership.viewsByWindow.set('win-5', {
+      activeWorkspace: { hostId: 'local', workspaceKey: 'folder:gone-local' },
+      activeRepoId: null
+    })
     const listTerminals = vi.fn(
       async (
         _selector?: string,
@@ -169,6 +173,14 @@ describe('per-window workspace.readContext and workspace.changed', () => {
                   git: { path: '/remote/box', branch: 'ssh-box' }
                 }
               }
+              if (selector === 'id:folder:gone-local' && scope === undefined) {
+                return {
+                  id: 'folder:gone-local',
+                  hostId: 'ssh:box-1',
+                  displayName: 'wrong-remote-twin',
+                  git: { path: '/remote/gone-local', branch: 'wrong-remote-twin' }
+                }
+              }
               throw new Error('not in local catalog')
             },
             store: null,
@@ -195,7 +207,16 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       },
       () => [],
       undefined,
-      (wcId) => (wcId === 2 ? 'win-2' : wcId === 3 ? 'win-3' : wcId === 4 ? 'win-4' : null)
+      (wcId) =>
+        wcId === 2
+          ? 'win-2'
+          : wcId === 3
+            ? 'win-3'
+            : wcId === 4
+              ? 'win-4'
+              : wcId === 5
+                ? 'win-5'
+                : null
     )
     const services = bindPluginHostServices({ delegate, pluginsDataDir: '/tmp/unused' })
 
@@ -228,6 +249,8 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       displayName: 'ssh-box',
       terminals: [{ id: 'term-ssh', title: 'ssh-zsh' }]
     })
+    // A missing explicit local window target must stay null rather than matching an unscoped remote twin.
+    expect(await read('panel', 5)).toBeNull()
     expect(listTerminals).toHaveBeenCalledTimes(2)
     expect(listTerminals).toHaveBeenNthCalledWith(1, 'id:folder:shared', 50, {
       includeVisualLayouts: false,
@@ -426,7 +449,9 @@ describe('per-window workspace.readContext and workspace.changed', () => {
   it('rejects stale in-flight reads, reconciles bounced replays, and never strands a microtask-interleaved replay', async () => {
     vi.useFakeTimers()
     const resolvers: ((value: ActiveWorkspaceContext | null) => void)[] = []
+    const sessionListeners = new Set<() => void>()
     const ownershipListeners = new Set<() => void>()
+    const targetByWindow = new Map<string, string | null>([['win-2', 'local\0a']])
     const ws = (id: string, displayName: string): ActiveWorkspaceContext => ({
       worktreeId: id,
       identityKey: `wt2:local:${id}`,
@@ -441,6 +466,7 @@ describe('per-window workspace.readContext and workspace.changed', () => {
           resolvers.push(resolve)
         }),
       windowKeyForWebContents: (wcId) => (wcId === 2 ? 'win-2' : null),
+      windowTargetKey: (wk) => targetByWindow.get(wk) ?? null,
       listTerminals: async () => ({ terminals: [] }),
       sendTerminal: async () => ({ accepted: false }),
       dispatchPluginNotification: async () => ({ delivered: false })
@@ -469,7 +495,10 @@ describe('per-window workspace.readContext and workspace.changed', () => {
         },
         setWorkspaceReplayHandler: (handler) => bridge.setWorkspaceReplayHandler(handler)
       },
-      onSessionWritten: () => () => {},
+      onSessionWritten: (fn) => {
+        sessionListeners.add(fn)
+        return () => sessionListeners.delete(fn)
+      },
       onStateWritten: () => () => {},
       onWindowOwnershipChanged: (fn) => {
         ownershipListeners.add(fn)
@@ -501,6 +530,7 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       // Stale in-flight read discarded on close + switch + re-subscribe.
       const first = openPanel('p-1', 2)
       bridge.close('p-1')
+      targetByWindow.set('win-2', 'local\0b')
       ownershipListeners.forEach((fn) => fn())
       const second = openPanel('p-2', 2)
       resolvers.shift()!(ws('a', 'alpha'))
@@ -513,6 +543,7 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       // Delayed replay gets current workspace even when focus returns to last published beta,
       // and a replay queued in a microtask during drain completion is never stranded.
       let latePushes: PluginPanelPush[] = []
+      targetByWindow.set('win-2', 'local\0c')
       ownershipListeners.forEach((fn) => fn())
       const newcomer = openPanel('p-3', 2, () => {
         if (latePushes.length === 0) {
@@ -521,6 +552,7 @@ describe('per-window workspace.readContext and workspace.changed', () => {
           })
         }
       })
+      targetByWindow.set('win-2', 'local\0b')
       ownershipListeners.forEach((fn) => fn())
       resolvers.shift()!(ws('c', 'charlie'))
       await vi.advanceTimersByTimeAsync(150)
@@ -529,9 +561,21 @@ describe('per-window workspace.readContext and workspace.changed', () => {
       expect(workspaceNames(second)).toEqual(['beta'])
       expect(workspaceNames(newcomer)).toEqual(['beta'])
       expect(resolvers).toHaveLength(1)
+      // An unrelated ownership event for another window must not invalidate win-2's in-flight read.
+      ownershipListeners.forEach((fn) => fn())
       resolvers.shift()!(ws('b', 'beta'))
       await vi.advanceTimersByTimeAsync(0)
       expect(workspaceNames(latePushes)).toEqual(['beta'])
+      expect(resolvers).toHaveLength(0)
+
+      // Continuous unrelated session writes overlapping every read cannot starve an initial replay.
+      const busyPushes = openPanel('p-5', 2)
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        sessionListeners.forEach((fn) => fn())
+        resolvers.shift()!(ws('b', 'beta'))
+        await vi.advanceTimersByTimeAsync(150)
+      }
+      expect(workspaceNames(busyPushes)).toEqual(['beta'])
     } finally {
       stop()
     }

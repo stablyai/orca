@@ -13,6 +13,8 @@ import {
 } from '../workers/host-api/plugin-workspace-projection'
 
 const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
+// Cap consecutive stale-read discards so continuous unrelated writes cannot starve delivery.
+const MAX_STALE_READ_DISCARDS = 2
 
 export type PluginWorkspaceChangeSnapshot = {
   change: { context: PluginWorkspaceContext }
@@ -62,6 +64,8 @@ type WindowTrack = {
   hasScheduledChange: boolean
   timer: ReturnType<typeof setTimeout> | null
   draining: boolean
+  discardedReads: number
+  lastTargetKey: string | null | undefined
   lastSignature: string | null
   lastWorkerSignature: string | null
   pendingReplays: Set<string>
@@ -88,6 +92,8 @@ export function watchPluginWorkspaceContext(input: {
         hasScheduledChange: false,
         timer: null,
         draining: false,
+        discardedReads: 0,
+        lastTargetKey: undefined,
         lastSignature: null,
         lastWorkerSignature: null,
         pendingReplays: new Set()
@@ -131,6 +137,9 @@ export function watchPluginWorkspaceContext(input: {
           const readGeneration = track.generation
           const readScheduledChange = track.hasScheduledChange
           track.hasScheduledChange = false
+          if (windowKey !== null && input.delegate.windowTargetKey) {
+            track.lastTargetKey = input.delegate.windowTargetKey(windowKey)
+          }
           const replayTargets = new Set(track.pendingReplays)
           const { change, worktreeId, hostId } = await readPluginWorkspaceChange(
             input.delegate,
@@ -140,10 +149,16 @@ export function watchPluginWorkspaceContext(input: {
             return
           }
           if (track.generation !== readGeneration) {
-            if (track.timer !== null) {
-              return
+            if (track.discardedReads < MAX_STALE_READ_DISCARDS) {
+              track.discardedReads += 1
+              if (track.timer !== null) {
+                return
+              }
+              continue
             }
-            continue
+            track.discardedReads = 0
+          } else {
+            track.discardedReads = 0
           }
           const signature = JSON.stringify({ worktreeId, hostId, change })
           // A first panel replay seeds the panel baseline without waking dormant workers.
@@ -197,32 +212,28 @@ export function watchPluginWorkspaceContext(input: {
     }
   }
 
-  const scheduleAll = (): void => {
-    const targets = new Set<string | null>(input.events.subscribedPanelsByWindow().keys())
-    if (input.events.workersWantWorkspaceChanged()) {
+  const scheduleTargets = (secondaryOnly: boolean): void => {
+    const targets = new Set<string | null>([
+      ...input.events.subscribedPanelsByWindow().keys(),
+      ...tracks.keys()
+    ])
+    if (!secondaryOnly && input.events.workersWantWorkspaceChanged()) {
       targets.add(null)
     }
-    for (const key of tracks.keys()) {
-      targets.add(key)
-    }
     for (const key of targets) {
-      scheduleWindow(key)
-    }
-  }
-
-  const scheduleSecondaryWindows = (): void => {
-    const targets = new Set<string>()
-    for (const key of input.events.subscribedPanelsByWindow().keys()) {
-      if (key !== null) {
-        targets.add(key)
+      if (secondaryOnly) {
+        if (key === null) {
+          continue
+        }
+        const track = tracks.get(key)
+        if (
+          input.delegate.windowTargetKey &&
+          track?.lastTargetKey !== undefined &&
+          input.delegate.windowTargetKey(key) === track.lastTargetKey
+        ) {
+          continue
+        }
       }
-    }
-    for (const key of tracks.keys()) {
-      if (key !== null) {
-        targets.add(key)
-      }
-    }
-    for (const key of targets) {
       scheduleWindow(key)
     }
   }
@@ -237,15 +248,15 @@ export function watchPluginWorkspaceContext(input: {
     drainWindow(windowKey)
   })
 
-  const stopSession = input.onSessionWritten(scheduleAll)
+  const stopSession = input.onSessionWritten(() => scheduleTargets(false))
   // A folder workspace rename reaches the context through the catalog, not the session.
   const stopCatalog = input.onStateWritten((domains) => {
     if (savedWorkspaceCatalog(domains)) {
-      scheduleAll()
+      scheduleTargets(false)
     }
   })
   // Ownership changes only update secondary window views; main's focus comes from session writes.
-  const stopOwnership = input.onWindowOwnershipChanged?.(scheduleSecondaryWindows)
+  const stopOwnership = input.onWindowOwnershipChanged?.(() => scheduleTargets(true))
 
   return () => {
     disposed = true

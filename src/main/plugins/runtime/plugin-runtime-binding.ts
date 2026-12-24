@@ -91,6 +91,14 @@ export function pluginRuntimeDelegate(
   return {
     ...(callRuntime ? { callRuntime } : {}),
     ...(windowKeyForWebContents ? { windowKeyForWebContents } : {}),
+    ...(runtime.windowOwnership
+      ? {
+          windowTargetKey: (windowKey: string) => {
+            const active = runtime.windowOwnership?.activeWorkspaceOf(windowKey) ?? null
+            return active ? `${active.hostId}\0${active.workspaceKey}` : null
+          }
+        }
+      : {}),
     resolveActiveWorktreeContext: (windowKey?: string) => {
       if (windowKey) {
         const active = runtime.windowOwnership?.activeWorkspaceOf(windowKey) ?? null

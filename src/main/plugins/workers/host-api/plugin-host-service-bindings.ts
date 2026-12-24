@@ -49,6 +49,8 @@ export type PluginRuntimeDelegate = {
   } | null>
   /** Desktop main only: maps a calling frame's WebContents to its non-main full window key. */
   windowKeyForWebContents?(webContentsId: number | undefined): string | null
+  /** Desktop main only: stable target key for a secondary window's active workspace (`null` when empty). */
+  windowTargetKey?(windowKey: string): string | null
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
