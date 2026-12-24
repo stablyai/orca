@@ -3,6 +3,7 @@
 import type { AgentIdleStatus } from '../../agent-status/title/agent-title-status'
 import type { ParsedAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
 import type { TerminalGitHubPRLink } from '../links/terminal-github-pr-link-detector'
+import type { TerminalCommandRun } from '../../notifications/long-running-command'
 
 /** Timer stale-clears restore title/cache only; a >3s pause is not task completion and must not create unread/notification attention. */
 export type TerminalSideEffectFact =
@@ -17,8 +18,8 @@ export type TerminalSideEffectFact =
       status?: AgentIdleStatus
     }
   | { kind: 'agent-exited' }
-  /** OSC 133;D — foreground shell command exited (exit code best-effort). */
-  | { kind: 'command-finished'; exitCode: number | null }
+  /** OSC 133;D — foreground shell command exited (exit code best-effort); run is absent when main missed its C. */
+  | { kind: 'command-finished'; exitCode: number | null; run?: TerminalCommandRun }
   /** Carry the parsed URL to avoid renderer parse drift breaking per-PTY dedupe. */
   | { kind: 'pr-link'; link: TerminalGitHubPRLink }
   /** Command Code lacks hooks: scrape working to seed status, but settle-check done against the live row before completing. */

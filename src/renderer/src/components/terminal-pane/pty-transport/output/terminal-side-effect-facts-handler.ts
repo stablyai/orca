@@ -6,6 +6,7 @@ import type {
   ParsedAgentStatusPayload
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalGitHubPRLink } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
+import type { TerminalCommandRun } from '../../../../../../shared/notifications/long-running-command'
 import type {
   TerminalSideEffectBatch,
   TerminalSideEffectFact
@@ -72,7 +73,7 @@ export type TerminalSideEffectFactConsumerCallbacks = {
   onAgentExited?: () => void
   /** OSC 133;D — same policy hook the byte-mode commandLifecycle drove
    *  (stale agent-status row drop + interrupt-inference coordination). */
-  onCommandFinished?: (bestEffortExitCode: number | null) => void
+  onCommandFinished?: (bestEffortExitCode: number | null, run?: TerminalCommandRun) => void
   onPrLink?: (link: TerminalGitHubPRLink) => void
   /** Command Code output scrape (no hooks): working seeds the status row;
    *  done is settle-checked by the pane policy before completing the turn. */
@@ -122,7 +123,7 @@ function applyLiveNonTitleFact(
       entry.callbacks.onAgentExited?.()
       return
     case 'command-finished':
-      entry.callbacks.onCommandFinished?.(fact.exitCode)
+      entry.callbacks.onCommandFinished?.(fact.exitCode, fact.run)
       return
     case 'pr-link':
       entry.callbacks.onPrLink?.(fact.link)

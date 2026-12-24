@@ -92,3 +92,45 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(deliverNative).not.toHaveBeenCalled()
   expect(announced.hasAnnouncement(request)).toBe(false)
 })
+
+// A keyed command notice must neither swallow nor be swallowed by an unkeyed alert in the same workspace.
+it('collapses only repeats of a command notice key, never other alerts in the workspace', () => {
+  const deliverNative = vi.fn(() => ({ delivered: true }) as const)
+  const service = createNotificationDeliveryService({
+    readNotificationSettings: () => ({
+      ...getDefaultNotificationSettings(),
+      longRunningCommand: true,
+      terminalBell: true,
+      suppressWhenFocused: false
+    }),
+    findActiveWindow: () => null,
+    isWindowVisible: () => true,
+    isAppFocused: () => true,
+    setTrayAttention: () => {},
+    isNotificationSupported: () => true,
+    dispatchMobileNotification: vi.fn(),
+    readAuthorizationStatus: async () => 'authorized',
+    recordDeliveryOutcome: () => {},
+    deliverNative,
+    platform: 'linux',
+    now: () => 1
+  })
+  const notice: NotificationDispatchRequest = {
+    source: 'long-running-command',
+    worktreeId: 'ws',
+    isActiveWorktree: false,
+    attentionKey: 'long-running-command:pane-1:100'
+  }
+  const bell: NotificationDispatchRequest = {
+    source: 'terminal-bell',
+    worktreeId: 'ws',
+    isActiveWorktree: false
+  }
+  expect(service.dispatch(notice)).toEqual({ delivered: true })
+  expect(service.dispatch(bell)).toEqual({ delivered: true })
+  expect(service.dispatch(notice)).toMatchObject({ delivered: false })
+  expect(service.dispatch({ ...notice, attentionKey: 'long-running-command:pane-1:200' })).toEqual({
+    delivered: true
+  })
+  expect(deliverNative).toHaveBeenCalledTimes(3)
+})

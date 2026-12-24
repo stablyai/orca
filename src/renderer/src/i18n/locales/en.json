@@ -2751,6 +2751,17 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
+      },
+      "longRunningCommand": {
+        "label": "Long-running command finished",
+        "description": "A shell command finishes after running longer than the threshold. Agents and full-screen programs are skipped.",
+        "threshold": "Threshold",
+        "seconds": "seconds",
+        "search": {
+          "command": "command",
+          "duration": "duration",
+          "build": "build"
+        }
       }
     },
     "automaticUpdates": {
@@ -27952,7 +27963,11 @@
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
     },
-    "agentFallback": "Agent"
+    "agentFallback": "Agent",
+    "longRunningCommand": {
+      "finishedWithExit": "Command finished (exit {{exitCode}}) after {{duration}}",
+      "finished": "Command finished after {{duration}}"
+    }
   },
   "sessionSearch": {
     "panel": {

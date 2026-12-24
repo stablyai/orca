@@ -1,6 +1,8 @@
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
 import { isUserQuitExitStatus } from '../../../../shared/terminal/shell/user-quit-exit-status'
+import { measureCommandRun } from '../../../../shared/notifications/long-running-command'
+import { AlternateScreenCommandTracker } from './alternate-screen-command-tracker'
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -74,10 +76,24 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.commandFinishes.noteCommandStarted(ptyId, 'authority')
     // After the settle above: a mark it releases belongs to the command before this one.
     this.commandStartedAtByPtyId.set(ptyId, Date.now())
+    this.alternateScreenCommands.forget(ptyId)
   }
 
   /** When each PTY's running command started (OSC 133;C), until its finish mark or exit. */
   protected readonly commandStartedAtByPtyId = new Map<string, number>()
+  protected readonly alternateScreenCommands = new AlternateScreenCommandTracker()
+
+  /** Call after the chunk's markers: a chunk can start a command and enter its alternate screen. */
+  protected noteCommandOutput(ptyId: string, data: string): void {
+    if (this.commandStartedAtByPtyId.has(ptyId)) {
+      this.alternateScreenCommands.note(ptyId, data)
+    }
+  }
+
+  protected forgetCommandRun(ptyId: string): void {
+    this.commandStartedAtByPtyId.delete(ptyId)
+    this.alternateScreenCommands.forget(ptyId)
+  }
 
   protected noteCommandPaintMarks(ptyId: string, marks: CommandPaintMarks): void {
     if (marks.heldFinishStarted) {
@@ -91,7 +107,13 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
   private applyShellCommandFinished(ptyId: string, exitCode: number | null): void {
     // Before the probe the mark starts: its status tells a user's quit from a signal (#9827).
     const commandStartedAt = this.commandStartedAtByPtyId.get(ptyId)
-    this.commandStartedAtByPtyId.delete(ptyId)
+    const run = measureCommandRun(commandStartedAt, this.alternateScreenCommands.has(ptyId))
+    const pty = this.ptysById.get(ptyId)
+    // Read before retirePtyAgentLaunchAuthority clears the launch evidence.
+    if (run && pty && commandMarkAgent(pty)) {
+      run.agent = true
+    }
+    this.forgetCommandRun(ptyId)
     if (isUserQuitExitStatus(exitCode)) {
       for (const paneKey of this.collectAgentStatusPaneKeysForPty(ptyId)) {
         this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, {
@@ -107,7 +129,11 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     void this.recheckHookAgentPresenceForPty(ptyId)
     this.retirePtyAgentLaunchAuthority(ptyId, true)
     this.releaseScreenIdle(ptyId, null)
-    this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
+    this.recordTerminalSideEffectFact(ptyId, {
+      kind: 'command-finished',
+      exitCode,
+      ...(run ? { run } : {})
+    })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }
 
@@ -163,6 +189,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.oscTitleScanTailByPtyId.delete(ptyId)
     this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
+    this.alternateScreenCommands.dropCarry(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.disposeHeadlessTerminal(ptyId)
   }
