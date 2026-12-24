@@ -11,6 +11,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { EditorFormatResult } from '../../../../../../shared/editor/formatting/editor-formatter'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AppStoreApi } from '../queue/editor-save-queue-contract'
 import type { EditorSaveTrigger } from '../queue/editor-save-disk-precondition'
 import { hasEditorBytesDraft } from '../bytes/editor-bytes-documents'
@@ -66,7 +67,7 @@ export function editorFormatOnSave(
           'Could not format {{file}}. Saving without formatting: {{reason}}',
           {
             file: file.relativePath,
-            reason: error instanceof Error ? error.message : String(error)
+            reason: errorMessage(error)
           }
         ),
         { id: `format-on-save:${file.id}` }
