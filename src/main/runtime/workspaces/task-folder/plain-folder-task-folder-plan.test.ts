@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { sanitizeWorktreeBranchName } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+import { sanitizeWorktreeBranchName } from '../../../workspaces/paths/worktree-name-sanitization'
 import { resolvePlainFolderTaskRootPath } from './plain-folder-task-folder-plan'
 
 const originalPlatform = process.platform

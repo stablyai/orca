@@ -23,7 +23,7 @@ import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import {
   resolveLocalWorktreeCreateBase,
   type RemoteTrackingBaseProbes

@@ -21,7 +21,7 @@ import {
   syncWorktreeBaseDirectoryWatchers
 } from '../creation/worktree-base-directory-watcher'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
-import { registerWorktreeChangeInvalidator } from './worktree-change-invalidators'
+import { registerWorktreeChangeInvalidator } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { invalidateDetectedWorktreeScanCache } from './detected-worktree-scan-cache'
 import { closeAllWatchers } from '../../filesystem/watchers/filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from '../../filesystem/watchers/filesystem-watcher-handlers'
