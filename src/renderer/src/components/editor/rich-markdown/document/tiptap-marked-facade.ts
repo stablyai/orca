@@ -24,6 +24,9 @@ import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundar
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
 
+// The paragraph ends at a blank line; scanning on would reread the whole document for each paragraph.
+const BLANK_LINE_OR_SETEXT_UNDERLINE = /\n(?:\s*?\n| {0,3}(=+|-+) *(?:\n|$))/
+
 function expandColumns(text: string, startColumn = 0): number {
   let column = startColumn
   for (const char of text) {
@@ -76,6 +79,12 @@ class RichMarkdownTokenizer extends Tokenizer {
       }
     }
     return undefined
+  }
+
+  // Marked's own rule is far slower at finding no underline, and a list item asks once per line.
+  lheading(source: string): Tokens.Heading | undefined {
+    const underline = BLANK_LINE_OR_SETEXT_UNDERLINE.exec(source)?.[1]
+    return underline ? super.lheading(source) : undefined
   }
 
   inlineText(source: string): Tokens.Text | undefined {

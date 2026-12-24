@@ -11,7 +11,6 @@ import {
   KNOWN_MARKDOWN_HTML_TAG_NAMES,
   stripMarkdownCode
 } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
-import { hasRichMarkdownReferenceDefinition } from '@/components/editor/markdown/render-mode/markdown-round-trip'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
@@ -110,12 +109,9 @@ export function useGitHubMarkdownPaste(
 
 /** Text the editor would drop or rewrite, by the rule that opens a description as plain text. */
 function wouldRewrite(source: string): boolean {
-  const withoutCode = stripMarkdownCode(source)
   return (
-    PLUS_LINE.test(withoutCode) ||
-    getMarkdownRichModeUnsupportedReason(source, { frontMatter: false }) !== null ||
-    // That rule misses a definition inside a list or quote, such as `- [ERROR]: timeout`.
-    (withoutCode.includes(']:') && hasRichMarkdownReferenceDefinition(source))
+    PLUS_LINE.test(stripMarkdownCode(source)) ||
+    getMarkdownRichModeUnsupportedReason(source, { frontMatter: false }) !== null
   )
 }
 
@@ -223,7 +219,10 @@ function parsePastedMarkdown(
   let content: Fragment
   try {
     const encoded = encodeRawMarkdownHtmlForRichEditor(source, codec)
-    if (misreadsBlock(new codec.marked.Lexer().blockTokens(encoded))) {
+    const lexer = new codec.marked.Lexer()
+    const blocks = lexer.blockTokens(encoded, lexer.tokens)
+    // `wouldRewrite` misses a definition inside a list or quote, such as `- [ERROR]: timeout`.
+    if (Object.keys(lexer.tokens.links).length > 0 || misreadsBlock(blocks)) {
       return null
     }
     const parsed = showUnknownTags(editor.markdown.parse(encoded))

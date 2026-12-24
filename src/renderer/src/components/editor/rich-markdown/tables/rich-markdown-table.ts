@@ -9,6 +9,16 @@ import {
 
 const tokenizer = Table.config.markdownTokenizer
 
+const TABLE_SEPARATOR = /^[ \t|:]*-[ \t|:-]*$/
+
+// Upstream splits the whole paragraph before testing this line, for every line of a list item.
+function hasTableSeparator(source: string): boolean {
+  const start = source.indexOf('\n') + 1
+  const end = source.indexOf('\n', start)
+  const line = source.slice(start, end === -1 ? undefined : end)
+  return start > 0 && line.includes('|') && TABLE_SEPARATOR.test(line)
+}
+
 // NUL is the placeholder itself; Tiptap would collapse the non-ASCII spaces.
 const SAVED_IN_CELL = /\0|[^\S\t\n\v\f\r ]/g
 const CELL_PIPE = /(?<!\\)((?:\\\\)*)\|/g
@@ -100,7 +110,9 @@ const RichMarkdownTable = Table.extend({
             // Upstream tests only two lines, but splits the entire remaining document.
             const prefix = secondEnd === -1 ? source : source.slice(0, secondEnd)
             return typeof tokenizer.start === 'function' ? tokenizer.start(prefix) : -1
-          }
+          },
+          tokenize: (source, tokens, lexer) =>
+            hasTableSeparator(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
         }
       : tokenizer
 })
