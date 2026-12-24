@@ -32,6 +32,10 @@ export type WorkerTurnStopReason =
   /** The turn ended while background tasks the worker started still run: passive presence, not a stop alert. */
   | 'background-wait'
 
+/** Who closed it in Orca, when a close ended it: `user` for a person closing its chat;
+ *  `unrecorded` when Orca knows a close was asked for but not by whom. */
+export type WorkerClosedBy = 'user' | 'unrecorded'
+
 export type WorkerTurnStop = {
   /** The worker's own mailbox identity: terminal handle, chat address or structured worker handle. */
   from: string
@@ -51,6 +55,8 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
+  /** A close asked for through Orca ended it, never its own end; absent when it ended on its own. */
+  closedBy?: WorkerClosedBy
   /** Optional sanitized warning attached to a `start-failed` stop. */
   warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
@@ -192,6 +198,7 @@ export function sendWorkerReport(
     dispatchId,
     handle: stop.from,
     ...(stop.requestError ? stop.requestError.facts : { stopReason: stop.reason }),
+    ...(stop.closedBy ? { closedBy: stop.closedBy } : {}),
     ...(stop.approval ? { approval: stop.approval } : {})
   }
   // A worker_done its Run home has not acknowledged yet is still a report.

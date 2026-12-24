@@ -28,6 +28,8 @@ export type WorkerShowResult = {
     taskId: string
     runId?: string
     status: string
+    /** Why its process is gone, when Orca could establish it (e.g. `operator_close`). */
+    terminationReason?: string | null
     followUpOf?: string | null
     progressNote?: string | null
     progressUpdatedAt?: string | null

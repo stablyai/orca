@@ -20,10 +20,11 @@ can still have live or unverifiable resources.
   verdict. `exited` confirms process exit. `lost` is non-exhaustive — it can
   follow a deliberate pane close, restart recovery that cannot confirm exit or
   continuation (including a chat with no terminal), a failed start, or an
-  app-server drop. The original agent may still be running: inspect
-  `worker-show` before sending mail or retrying, and if liveness remains
-  `unverifiable`, stop automatic recovery and report the uncertainty rather than
-  launching a second agent.
+  app-server drop. A close carries `closedBy`: `user` when the user closed its
+  chat, `unrecorded` when its terminal was closed on request. The original agent
+  may still be running: inspect `worker-show` before sending mail or retrying,
+  and if liveness remains `unverifiable`, stop automatic recovery and report the
+  uncertainty rather than launching a second agent.
 - Three consecutive Dispatch failures in one `--retry-of` chain trip
   `circuit_broken` and fail the Task (a worker's own `worker_done --outcome
   failed` report does not advance that count); see

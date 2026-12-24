@@ -35,6 +35,12 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (settings) {
         lines.push(formatFieldPairs({ settings }))
       }
+      const termination = value.dispatch?.terminationReason
+      if (termination) {
+        lines.push(
+          `Ended by: ${termination}${value.worker.lastError ? ` (${value.worker.lastError})` : ''}`
+        )
+      }
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)
       }

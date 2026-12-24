@@ -162,7 +162,10 @@ Never:
   may still be running, and `unverifiable` liveness does not authorize sending
   mail or retrying (report the uncertainty instead); for `exited`, process exit
   is confirmed — stop if needed, then retry it or tell the user; for other stop
-  reasons, steer it with `send`, stop and retry it, or tell the user.
+  reasons, steer it with `send`, stop and retry it, or tell the user. A `closedBy`
+  of `user` means the user stopped it in Orca, and `unrecorded` that it was closed
+  in Orca on request: neither is a crash, so do not start it again unless the user
+  asks.
 - A `worker_done` settles its Task; never mark a reported failure completed.
 - When every worker has settled, report to the user per Task: outcome,
   evidence, open blockers.

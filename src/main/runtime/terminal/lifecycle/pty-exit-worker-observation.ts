@@ -260,7 +260,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     ending: {
       error: string
       options?: TerminalWorkerExit['options']
-      gone: Pick<WorkerGone, 'reason' | 'cause'>
+      gone: Pick<WorkerGone, 'reason' | 'cause' | 'closedBy'>
       /** A start still deciding reports its own outcome; an agent in its pane before then may be another's. */
       startDecides?: true
     }
