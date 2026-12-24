@@ -96,7 +96,9 @@ function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
   let own = runOwnSends.get(sessionId)
   if (own === undefined) {
     // Only a prompt its launch receipt shows accepted is the run's; an unconfirmed one never was.
+    // The receipt is for the run's own session: every send to a successor (after /clear) is a person's.
     own =
+      sessionId === run.chatSessionId &&
       (run.startedAt ?? run.createdAt) >= processStartedAt &&
       resolveAutomationChatRunMessageId(store, run, false) !== null
         ? Math.min(count, 1)
