@@ -103,17 +103,24 @@ describe('paired desktop view report', () => {
     expect(viewCalls.length).toBeGreaterThan(1)
     const reported = new Set<string>()
     for (const call of viewCalls) {
-      const params = call.params as {
-        activeGroupByWorkspace: Record<string, string>
-        refresh?: boolean
-        viewId?: string
-        liveViewIds?: string[]
-      }
       expect(new TextEncoder().encode(JSON.stringify(call.params)).byteLength).toBeLessThanOrEqual(
         PAIRED_REQUEST_PARAMS_MAX_BYTES
       )
-      expect(params).toMatchObject({ refresh: true, viewId: 'main', liveViewIds: ['main'] })
-      for (const key of Object.keys(params.activeGroupByWorkspace)) {
+      expect(call.params).toMatchObject({
+        refresh: true,
+        viewId: 'main',
+        liveViewIds: ['main']
+      })
+      if (
+        typeof call.params !== 'object' ||
+        call.params === null ||
+        !('activeGroupByWorkspace' in call.params) ||
+        typeof call.params.activeGroupByWorkspace !== 'object' ||
+        call.params.activeGroupByWorkspace === null
+      ) {
+        throw new Error('layout.reportView params missing activeGroupByWorkspace')
+      }
+      for (const key of Object.keys(call.params.activeGroupByWorkspace)) {
         reported.add(key)
       }
     }
