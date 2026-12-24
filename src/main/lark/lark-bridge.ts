@@ -15,7 +15,7 @@ import { isLarkSendPermissionError } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { asLarkAsker } from './lark-own-answers'
+import { asLarkAsker, noteLarkNews } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router'
@@ -220,7 +220,6 @@ export class LarkBridge {
     })
     if (delivery.outcome === 'accepted') {
       markAccepted()
-      this.turns.took(externalId, messageId)
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))
       } else if (turn && delivery.inTurn) {
@@ -241,8 +240,7 @@ export class LarkBridge {
       router: this.deps.getRouter(),
       prompt,
       optionId,
-      actorOpenId: actor,
-      took: (id) => this.turns.took(prompt.externalId, id)
+      actorOpenId: actor
     })
 
   cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
@@ -250,6 +248,7 @@ export class LarkBridge {
   }
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
+    noteLarkNews(event)
     if (event.kind === 'snapshot') {
       for (const { conversation, turnId, answers } of event.conversations) {
         const { source, externalId: id } = conversation

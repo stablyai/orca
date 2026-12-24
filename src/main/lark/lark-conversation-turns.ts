@@ -4,7 +4,7 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
-import { endLarkTurn, noteLarkRequest, noteLarkTurn } from './lark-own-answers'
+import { forgetLarkTurns } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import { releaseLarkTurn, type LarkTurnSlot, type LarkTurnUi } from './lark-status-cards'
@@ -58,26 +58,13 @@ export class LarkConversationTurns {
     [...this.runs].some((run) => run.opening && run.externalId === externalId)
 
   clear(appId?: string): void {
+    forgetLarkTurns(appId ? `${appId}:` : '')
     for (const run of this.runs) {
       run.live &&= appId !== undefined && !run.externalId.startsWith(`${appId}:`)
     }
     for (const externalId of this.running.keys()) {
-      void ((!appId || externalId.startsWith(`${appId}:`)) && this.over(externalId))
+      void ((!appId || externalId.startsWith(`${appId}:`)) && this.running.delete(externalId))
     }
-  }
-
-  private over(externalId: string, answers?: readonly string[]): void {
-    const at = this.running.get(externalId)
-    this.running.delete(externalId)
-    void (at !== undefined && endLarkTurn(externalId, at, answers))
-  }
-
-  /** The chat took a message, which may join the running turn. */
-  took(externalId: string, id: string): void {
-    const note = () => noteLarkRequest(externalId, this.running.get(externalId), id)
-    note()
-    // Again after the news before it, which can be the start of the turn it joined.
-    void this.run(externalId, async () => note())
   }
 
   private slotOf({ externalId }: LarkRun, ids: readonly string[]): LarkTurnSlot | undefined {
@@ -150,8 +137,7 @@ export class LarkConversationTurns {
         await this.openCard(run, ids)
       }
     }
-    // Under its own date: a turn this Orca never saw start may have requests nobody noted.
-    void (turnId !== null && run.live && this.started(run, turnId, answers, turnId))
+    void (turnId !== null && run.live && this.started(run, turnId, answers))
   }
 
   /** Repeats a card's post that got no answer. */
@@ -224,20 +210,14 @@ export class LarkConversationTurns {
   }
 
   /** A turn's start, or its start told again under another date: the card of its requests follows. */
-  started(
-    run: LarkRun,
-    turnId: number,
-    ids: readonly string[],
-    running = this.running.get(run.externalId)
-  ): void {
-    noteLarkTurn(run.externalId, turnId, ids, running)
+  started(run: LarkRun, turnId: number, ids: readonly string[]): void {
     this.running.set(run.externalId, turnId)
     const slot = this.slotOf(run, ids)
     void (slot && (slot.turnId = turnId))
   }
 
   unlinked({ externalId }: LarkRun): void {
-    this.over(externalId)
+    this.running.delete(externalId)
     const { turnUi } = this.deps
     ;[...(turnUi.turns.get(externalId) ?? [])].forEach((slot) => turnUi.shiftTurn(externalId, slot))
   }
@@ -249,7 +229,7 @@ export class LarkConversationTurns {
   ): Promise<LarkTurnSlot | undefined> {
     const { turnUi } = this.deps
     if (this.running.get(run.externalId) === turnId) {
-      this.over(run.externalId, answers)
+      this.running.delete(run.externalId)
     }
     const slot = this.slotOf(run, answers)
     if (!slot || !turnUi.trimSlotDeliveries(slot, new Set(answers))) {

@@ -7,7 +7,9 @@ import {
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
 import { createTurnWorld } from './__tests__/lark-turn-world'
+import { larkReplyAccount } from './lark-message-text'
 import { asLarkAsker, larkRequests, sendOwnLarkAnswer } from './lark-own-answers'
+import { LarkRestClient } from './lark-rest-client'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 type World = Awaited<ReturnType<typeof createTurnWorld>>
@@ -20,6 +22,24 @@ const requestsOf = (externalId: string, turnStartedAt: number) =>
     },
     ['post:1']
   )
+
+/** Who another assistant hears asking in this message of ours. */
+async function askerOf(messageId: string, people: Record<string, object[]>) {
+  const event = {
+    appId: APP_SCOUT,
+    messageId,
+    chatId: 'oc_topic_grp',
+    chatType: 'group',
+    msgType: 'text',
+    content: '{}',
+    senderOpenId: 'ou_bot',
+    senderType: 'bot',
+    mentions: []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getMessage is called
+  const client = { getMessage: async (id: string) => people[id] } as never
+  return (await asLarkAsker(event, client)).writtenFor
+}
 
 describe('whom an interim reply is credited to', () => {
   const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
@@ -150,6 +170,80 @@ describe('whom an interim reply is credited to', () => {
     await vi.waitFor(() => expect(t.credited(2)).toEqual(['om_b', 'om_c']))
   })
 
+  it('names no one for a message that joined a continued turn, though its cards lag behind', async () => {
+    const t = await asked()
+    const release: (() => void)[] = []
+    const reply = LarkRestClient.prototype.replyMessage
+    vi.spyOn(LarkRestClient.prototype, 'replyMessage').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      if (JSON.stringify(input.content).includes('Which colour')) {
+        await new Promise<void>((resolve) => release.push(resolve))
+      }
+      return reply.call(this, input)
+    })
+    t.pause(['om_a'])
+    t.ended(1, { answers: ['om_a'], paused: true })
+    t.ask('p_1')
+    await vi.waitFor(() => expect(release).toHaveLength(1))
+    t.start(2, ['om_a'])
+    t.step(2, 'Reading on')
+    t.ask('p_2')
+    await t.send('om_b')
+    release[0]!()
+    await vi.waitFor(() => expect(release).toHaveLength(2))
+    await world.outbox.journal.enqueueFilled!({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'post:interim',
+      conversation: { source: 'lark', externalId: t.externalId },
+      sessionId: 's',
+      prose: 'Interim words',
+      filledAt: 1,
+      turnStartedAt: 2
+    })
+    world.wake()
+    const sent = await vi.waitFor(() => {
+      const op = t.ops().find((o) => o.content?.includes('Interim words'))
+      expect(op).toBeDefined()
+      return op!
+    })
+    const people = {
+      om_a: [{ senderType: 'user', senderId: 'ou_ada' }],
+      om_b: [{ senderType: 'user', senderId: 'ou_sam' }]
+    }
+    expect(await askerOf(sent.messageId!, people)).toBeUndefined()
+    expect(t.credited(2)).toEqual(['om_a', 'om_b'])
+    release[1]!()
+  })
+
+  it.each([
+    { outcome: 'accepted', after: ['om_a', 'om_b'] },
+    { outcome: 'unknown', reason: 'writer_failed', after: ['om_a', 'om_b'] },
+    { outcome: 'refused', reason: 'disk_full', after: ['om_a'] },
+    { outcome: 'fails', after: ['om_a'] }
+  ])(
+    'counts a message on its way to the turn until it is refused or lost: $outcome',
+    async ({ after, ...delivery }) => {
+      const t = await asked()
+      let arrive = () => {}
+      const arrived = new Promise<void>((resolve) => (arrive = resolve))
+      const send = vi.spyOn(world.seam, 'send').mockImplementationOnce(async () => {
+        await arrived
+        if (delivery.outcome === 'fails') {
+          throw new Error('lost')
+        }
+        return delivery
+      })
+      // Only a message that is taken settles this.
+      void t.send('om_b').catch(() => undefined)
+      await vi.waitFor(() => expect(send).toHaveBeenCalled())
+      expect(t.credited(1)).toEqual(['om_a', 'om_b'])
+      arrive()
+      await vi.waitFor(() => expect(t.credited(1)).toEqual(after))
+    }
+  )
+
   it('keeps those who joined under the turn’s new date, and both dates have who joins later', async () => {
     const t = await asked()
     await t.send('om_b')
@@ -176,27 +270,14 @@ describe('whom an interim reply is credited to', () => {
   it('names no one for a turn whose first message was recalled, nor for two people', async () => {
     const t = await asked()
     await t.send('om_b')
-    const people: Record<string, object[]> = {
+    const people: Parameters<typeof askerOf>[1] = {
       om_a: [{ senderType: 'user', senderId: 'ou_ada', deleted: true }],
       om_b: [{ senderType: 'user', senderId: 'ou_sam' }]
     }
     const credit = async (messageId: string) => {
       const answer = { appId: APP_SCOUT, botName: 'Scout', requests: t.credited(1) }
       await sendOwnLarkAnswer(answer, async () => messageId)
-      const event = {
-        appId: APP_SCOUT,
-        messageId,
-        chatId: 'oc_topic_grp',
-        chatType: 'group',
-        msgType: 'text',
-        content: '{}',
-        senderOpenId: 'ou_bot',
-        senderType: 'bot',
-        mentions: []
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getMessage is called
-      const client = { getMessage: async (id: string) => people[id] } as never
-      return (await asLarkAsker(event, client)).writtenFor
+      return askerOf(messageId, people)
     }
     expect(await credit('om_reply_1')).toBeUndefined()
     people.om_a = [{ senderType: 'user', senderId: 'ou_ada' }]
