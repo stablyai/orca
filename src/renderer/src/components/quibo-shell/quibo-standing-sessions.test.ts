@@ -63,4 +63,16 @@ describe('findStandingSessions', () => {
     ).toEqual([])
     expect(found([session()], [tab({ name: '-lead' })], '東京')).toEqual([])
   })
+
+  it('keeps a standing agent whose terminal was continued in chat', () => {
+    expect(
+      findStandingSessions('Acme Robotics', [session({ live: false })], () => [
+        tab({ id: 'lead-chat', chat: true })
+      ]).map(({ role, tabId, chat }) => ({ role, tabId, chat }))
+    ).toEqual([{ role: 'lead', tabId: 'lead-chat', chat: true }])
+  })
+
+  it('still needs the tab itself to be there', () => {
+    expect(found([session({ live: false })], [tab({ live: false })])).toEqual([])
+  })
 })

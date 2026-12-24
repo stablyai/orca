@@ -46,6 +46,7 @@ import { useQuiboShellCommands } from './use-quibo-shell-commands'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSignOut } from './use-quibo-sign-out'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
+import { useQuiboOrgSwitch } from './use-quibo-org-switch'
 import { useQuiboStandingSessions } from './use-quibo-standing-sessions'
 import { useQuiboWorkspaceView } from './use-quibo-workspace-view'
 import { useQuiboTicketDrawer } from './use-quibo-ticket-drawer'
@@ -204,7 +205,8 @@ export function QuiboShell({
     showList,
     forgetFactoryRequest
   ])
-  useQuiboShellCommands(state, goToSection, settingsWindow)
+  const { selectOrg, orgSwitchState } = useQuiboOrgSwitch(state, goToSection)
+  useQuiboShellCommands(orgSwitchState, goToSection, settingsWindow)
   useQuiboNotices(state, drawer.list.close)
   const orgBadges = useQuiboOrgBadges(state, attention, otherOrgs)
 
@@ -239,7 +241,7 @@ export function QuiboShell({
           badges={orgBadges}
           loading={state.orgsLoading && !state.orgsError}
           activeOrgName={state.activeOrg?.name ?? null}
-          onSelectOrg={state.selectOrg}
+          onSelectOrg={selectOrg}
           addActions={addOrganisation.actions}
           addButtonRef={addOrganisation.addButtonRef}
           online={state.activeComputer.online}
@@ -250,7 +252,7 @@ export function QuiboShell({
 
         {!sidebarCollapsed ? (
           <QuiboShellSidebar
-            state={state}
+            state={orgSwitchState}
             goToSection={goToSection}
             settings={settingsWindow}
             notionConnected={notionConnected}
@@ -358,7 +360,7 @@ export function QuiboShell({
               onOpenCloudSession={openCloudSession}
               onTeleport={handleTeleport}
               onSelectComputer={state.selectComputer}
-              onSelectOrg={state.selectOrg}
+              onSelectOrg={selectOrg}
               onSelectSession={handleSelectSession}
               onNewSession={handleNewSession}
               onNavigate={goToSection}

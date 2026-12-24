@@ -84,7 +84,10 @@ export function buildSmokeEngineData(now = Date.now()) {
     ],
     'members.projects': [
       { id: 'p1', name: 'acme-web' },
-      { id: 'p2', name: 'acme-api' }
+      // A test may put acme-api on this computer, so its terminals belong to Acme Robotics.
+      process.env.QUIBO_SMOKE_ACME_API_PATH
+        ? { id: 'p2', name: 'acme-api', repo: process.env.QUIBO_SMOKE_ACME_API_PATH }
+        : { id: 'p2', name: 'acme-api' }
     ],
     'members.list': [
       { id: 'u1', name: 'Ada Sample', role: 'owner' },

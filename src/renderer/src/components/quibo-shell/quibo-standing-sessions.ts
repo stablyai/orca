@@ -8,8 +8,10 @@ export { STANDING_ROLES, type QuiboStandingRole }
 export type QuiboStandingSession = {
   key: string
   role: QuiboStandingRole
-  /** The terminal tab it runs in; the workspace may have others. */
+  /** The terminal or chat tab it runs in; the workspace may have others. */
   tabId: string
+  /** The tab is a chat. */
+  chat: boolean
   session: QuiboSessionTab
 }
 
@@ -17,7 +19,14 @@ export const standingKey = (workspaceId: string, role: QuiboStandingRole): strin
   `${role}:${workspaceId}`
 
 /** `name` is the one given to the tab, never the title its program shows. */
-export type QuiboNamedTab = { id: string; name: string | null; live: boolean; createdAt: number }
+export type QuiboNamedTab = {
+  id: string
+  name: string | null
+  live: boolean
+  createdAt: number
+  /** A chat tab (the agent continued in chat). For it, name is the name its terminal had. */
+  chat?: boolean
+}
 
 /** `Acme Robotics` as in `acme-robotics-lead`; empty when nothing of the name can be in one. */
 function orgSlug(orgName: string): string {
@@ -30,9 +39,10 @@ function orgSlug(orgName: string): string {
 }
 
 /** Only a project's own folder qualifies: a ticket's worker always gets a workspace made for it. */
+// The session need not be live: a Lead continued in chat closes its terminal, and each tab
+// says whether it is still there.
 const mayHoldStandingAgent = (session: QuiboSessionTab): boolean =>
   session.owner === 'org' &&
-  session.live &&
   session.ownFolder &&
   session.ticketSlug === null &&
   sourceCardId(session.label) === null
@@ -57,7 +67,17 @@ export function findStandingSessions(
       const [newest] = tabsOf(session.id)
         .filter(({ name, live }) => live && name?.trim().toLowerCase() === `${slug}-${role}`)
         .toSorted((left, right) => right.createdAt - left.createdAt)
-      return newest ? [{ key: standingKey(session.id, role), role, tabId: newest.id, session }] : []
+      return newest
+        ? [
+            {
+              key: standingKey(session.id, role),
+              role,
+              tabId: newest.id,
+              chat: newest.chat === true,
+              session
+            }
+          ]
+        : []
     })
   )
 }

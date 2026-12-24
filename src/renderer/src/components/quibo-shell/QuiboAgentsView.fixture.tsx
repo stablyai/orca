@@ -322,7 +322,9 @@ const LEAD_SESSION = tab('robots', 'robots', { subtitle: 'robots', ownFolder: tr
 const leadView = (overrides: Partial<ViewProps> = {}): ComponentFixture => {
   const fixture = view({
     sessionTabs: [...SESSIONS, LEAD_SESSION],
-    standing: [{ key: 'lead:robots', role: 'lead', tabId: 'lead', session: LEAD_SESSION }],
+    standing: [
+      { key: 'lead:robots', role: 'lead', tabId: 'lead', chat: false, session: LEAD_SESSION }
+    ],
     runningAgentsCount: 3,
     ...overrides
   })
