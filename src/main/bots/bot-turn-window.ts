@@ -120,10 +120,9 @@ export function readTurnWindow(
   const carried = window.flatMap((item) =>
     carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   )
-  const typedByAnother = window.some(typedOnAnotherDevice)
-  const typedByUnnamed = readings.some(
-    ({ item, reading }) => typedOnAnotherDevice(item) && !isSharedTeammate(reading)
-  )
+  const fromOtherDevices = readings.filter(({ item }) => typedOnAnotherDevice(item))
+  const typedByAnother = fromOtherDevices.length > 0
+  const typedByUnnamed = fromOtherDevices.some(({ reading }) => !isSharedTeammate(reading))
   const requestIds = readings.flatMap((entry) =>
     entry.reading.kind === 'request' ? entry.reading.messageIds : []
   )
