@@ -8,6 +8,7 @@ import {
 } from '../acp/discovery/acp-model-catalog-probe'
 import { acpListingNeedsChatFolder } from '../acp/discovery/acp-model-discovery-policy'
 import type { AcpSessionStartOptions } from '../acp/protocol/acp-session-setup'
+import { AcpAuthRequiredError } from '../acp/transport/acp-errors'
 import { createAgentModelCatalogService } from '../native-chat/agent-model-catalog/agent-model-catalog-service'
 import { AgentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { agentReadsProjectModelConfig } from '../native-chat/agent-model-catalog/agent-project-model-override'
@@ -180,8 +181,7 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
     expect(runListing).not.toHaveBeenCalled()
   })
 
-  it('offers the models a chat reported to every other folder of the account', async () => {
-    const session = makeSession()
+  function makeChatService(probe: ReturnType<typeof makeProbe>) {
     const record = agentSessionRecordFixture({
       sessionId: 'chat',
       provider: 'qwen-code',
@@ -199,12 +199,22 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
       listsInChatFolder: new Set(
         acpListingNeedsChatFolder(QWEN_CODE_LAUNCH_SPEC.modelDiscovery) ? ['qwen-code'] : []
       ),
-      probes: { 'qwen-code': makeProbe('0.30.0', vi.fn(), session.connect) }
+      probes: { 'qwen-code': probe }
     })
     onTestFinished(() => service.stop())
-    service.recordLiveListing(record.sessionId, {
-      models: [{ id: 'qwen4-max(openai)', label: 'Max', isDefault: false, efforts: [] }]
-    })
+    const reportChatModels = () =>
+      service.recordLiveListing(record.sessionId, {
+        models: [{ id: 'qwen4-max(openai)', label: 'Max', isDefault: false, efforts: [] }]
+      })
+    return { service, reportChatModels }
+  }
+
+  it('offers the models a chat reported to every other folder of the account', async () => {
+    const session = makeSession()
+    const { service, reportChatModels } = makeChatService(
+      makeProbe('0.30.0', vi.fn(), session.connect)
+    )
+    reportChatModels()
 
     for (const folder of [{ workspacePath: '/work/b' }, {}]) {
       const read = await service.read({ agent: 'qwen-code', waitForListing: true, ...folder })
@@ -213,6 +223,27 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
       ])
     }
     expect(session.connect).not.toHaveBeenCalled()
+  })
+
+  it('keeps the models a chat reported when its sign-in lives in the project', async () => {
+    const session = makeSession()
+    session.start.mockRejectedValue(new AcpAuthRequiredError('Authentication failed'))
+    const { service, reportChatModels } = makeChatService(
+      makeProbe('0.31.1', vi.fn(), session.connect)
+    )
+    await service.read({ agent: 'qwen-code', waitForListing: true, workspacePath: '/work/b' })
+    expect(session.start).toHaveBeenCalled()
+    reportChatModels()
+
+    const read = await service.read({
+      agent: 'qwen-code',
+      waitForListing: true,
+      workspacePath: '/work/b'
+    })
+    expect(read).not.toHaveProperty('unavailable')
+    expect(read.origin === 'unknown' ? [] : read.models.map((model) => model.id)).toEqual([
+      'qwen4-max(openai)'
+    ])
   })
 
   it('fails cleanly when --list-models exits non-zero or returns no models', async () => {

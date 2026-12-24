@@ -66,6 +66,7 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
       hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION),
     otherReleasesListInSession: {
       inPrivateFolder: true,
+      signInMayComeFromProject: true,
       supportsVersion: (version) => hasReachedAppVersion(version, '0.30.8'),
       // Deleting a session leaves its empty project folder, which would pile up in QWEN_HOME.
       envInSessionFolder: (folder) => ({ QWEN_RUNTIME_DIR: folder })

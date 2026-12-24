@@ -128,7 +128,7 @@ export type AcpModelDiscovery =
       /** `true` lists in the chat's folder; the private form lists once per account. */
       otherReleasesListInSession?:
         | true
-        | (Pick<AcpSessionModelDiscovery, 'envInSessionFolder'> & {
+        | (Pick<AcpSessionModelDiscovery, 'envInSessionFolder' | 'signInMayComeFromProject'> & {
             inPrivateFolder: true
             supportsVersion(version: string): boolean
           })
@@ -153,6 +153,8 @@ export type AcpSessionModelDiscovery = {
   envInSessionFolder?(folder: string): Record<string, string>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
+  /** A refusal in the private folder does not show that the account is signed out. */
+  signInMayComeFromProject?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
@@ -224,7 +226,8 @@ export function acpModelListingForRelease(
   return {
     ...listing,
     inPrivateFolder: true,
-    envInSessionFolder: inSession.envInSessionFolder
+    envInSessionFolder: inSession.envInSessionFolder,
+    signInMayComeFromProject: inSession.signInMayComeFromProject
   }
 }
 
