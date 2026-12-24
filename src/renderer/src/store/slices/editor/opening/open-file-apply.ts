@@ -106,6 +106,7 @@ export function applyOpenFileToState(
     ? s.openFiles.find((candidate) => candidate.id === reopenDiffId)
     : (matched ??
       (aliasInState &&
+      (!options?.resolveFileAliases || aliasInState === alias) &&
       isLocalEditorFile(s, aliasInState) &&
       isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
         ? aliasInState

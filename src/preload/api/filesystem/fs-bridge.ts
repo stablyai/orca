@@ -62,6 +62,7 @@ export const fsApi = {
     filePath: string
     connectionId?: string
     includeLocalLogMetadata?: boolean
+    includeFileIdentity?: boolean
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean

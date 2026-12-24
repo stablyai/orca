@@ -38,6 +38,8 @@ import type {
 } from './restored-editor-owner'
 
 export type OpenFileOptions = {
+  /** Compare local file identities when the caller can pass a symlink's resolved target. */
+  resolveFileAliases?: boolean
   placementWorkspaceId?: string
   executionHostId?: ExecutionHostId
   preview?: boolean
@@ -175,7 +177,11 @@ export type EditorFilesSlice = {
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
   setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void
   /** `undefined` un-records a baseline a failed operation stamped provisionally. */
-  setLastKnownDiskSignature: (fileId: string, signature: string | undefined) => void
+  setLastKnownDiskSignature: (
+    fileId: string,
+    signature: string | undefined,
+    loadedFileIdentity?: string
+  ) => void
   /** Host grant for a file outside every workspace; grants lapse, so reads and saves renew them. */
   setTerminalArtifactGrant: (fileId: string, grantId: string) => void
   clearSelfMoveEcho: (fileId: string) => void

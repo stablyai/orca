@@ -1,11 +1,12 @@
 import type * as Monaco from 'monaco-editor'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../../types'
-import { link, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store/index'
 import {
   clearPendingNavigationRestore,
@@ -135,6 +136,28 @@ function delayNextIdentity() {
   })
   return () => ready.resolve()
 }
+
+it('keeps a dirty buffer when a plugin opens its file by a different name', async () => {
+  const source = join(root, 'policy.md')
+  const alias = join(root, 'AGENTS.md')
+  await writeFile(source, 'original')
+  // Creating a Windows symlink can require elevation. Both links share the target identity.
+  const createAlias = process.platform === 'win32' ? link : symlink
+  await createAlias(source, alias)
+  await open(alias)
+  const identity = (await statFile({ filePath: alias })).fileIdentity
+  store.getState().setLastKnownDiskSignature(alias, getDiskBaselineSignature('original'), identity)
+  store.getState().setEditorDraft(alias, 'unsaved')
+  const plugin = { preview: false, resolveFileAliases: true }
+  expect(await open(source, plugin)).toBe(alias)
+
+  const replacement = join(root, 'replacement.md')
+  await writeFile(replacement, 'original')
+  await rm(alias)
+  await createAlias(replacement, alias)
+  expect(await open(replacement, plugin)).toBe(replacement)
+  expect(store.getState().editorDrafts[alias]).toBe('unsaved')
+})
 
 describe('opening Unicode-equivalent and case-variant local Mac filenames', () => {
   it.each([

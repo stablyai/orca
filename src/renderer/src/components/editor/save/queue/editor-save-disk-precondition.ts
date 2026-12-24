@@ -46,7 +46,8 @@ export function editorModelDraftHolder(state: AppState, file: OpenFile): OpenFil
 export function setEditorDiskBaseline(
   state: AppState,
   fileId: string,
-  signature: string | undefined
+  signature: string | undefined,
+  loadedFileIdentity?: string
 ): OpenFile[] {
   const file = state.openFiles.find((openFile) => openFile.id === fileId)
   if (!file) {
@@ -55,7 +56,7 @@ export function setEditorDiskBaseline(
   const moved = editorModelSiblingTabs(state, file).filter(
     (tab) => tab.id !== fileId && tab.lastKnownDiskSignature !== signature
   )
-  state.setLastKnownDiskSignature(fileId, signature)
+  state.setLastKnownDiskSignature(fileId, signature, loadedFileIdentity)
   return moved
 }
 
