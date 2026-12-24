@@ -59,6 +59,13 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   })
 }
 
+function isWorkerLossError(error: unknown): boolean {
+  return (
+    isAbandonedWorkerChildError(error) ||
+    (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
+  )
+}
+
 export function installMainProcessLaunchers(): void {
   setSyncSpawnBoundary({ enter: enterSyncCall, exit: exitSyncCall })
   if (process.platform !== 'win32') {
@@ -69,9 +76,7 @@ export function installMainProcessLaunchers(): void {
   }
   // Disabled discovery reports unavailable without moving a launch back onto main.
   setWindowsDiscovery({
-    abandoned: (error) =>
-      isAbandonedWorkerChildError(error) ||
-      (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE'),
+    abandoned: isWorkerLossError,
     runVersion,
     query: queryWindowsDiscovery,
     spawnShell(spec) {
@@ -121,10 +126,6 @@ export function installMainProcessLaunchers(): void {
     if (childHasExited(root)) {
       throw new Error('Tree root already exited')
     }
-    // Without a worker, start taskkill here while the native handle still pins the PID.
-    if (!owned && !canSpawnOnWorkerThread()) {
-      return launchSystemTaskkill(pid, root)
-    }
     // A native child still holds its PID at admission. Reject any process born since then.
     const creationTimeMs = owned?.creationTimeMs
     const createdBefore = owned ? undefined : Date.now()
@@ -143,12 +144,20 @@ export function installMainProcessLaunchers(): void {
     const first = launch({ pid, id: owned?.id, creationTimeMs, createdBefore })
     return Object.assign(first, {
       async recover(error: unknown) {
-        if (first.pid || !isAbandonedWorkerChildError(error) || childHasExited(root)) {
+        const workerLost = owned ? isAbandonedWorkerChildError(error) : isWorkerLossError(error)
+        if (first.pid || !workerLost || childHasExited(root)) {
           return
         }
         let born = creationTimeMs
         if (createdBefore !== undefined && root.pid === pid) {
-          const result = await queryWindowsDiscovery({ kind: 'identity', pid })
+          const result = await queryWindowsDiscovery({ kind: 'identity', pid }).catch(() => null)
+          if (!result) {
+            // No worker can run taskkill; start it here while the live native handle still pins the PID.
+            return () =>
+              !childHasExited(root) && canSignalNumericPid({ pid })
+                ? launchSystemTaskkill(pid, root)
+                : undefined
+          }
           if (result.kind !== 'identity' || result.born === null || result.born >= createdBefore) {
             return
           }
