@@ -8,10 +8,9 @@ import { prepareClaudeLaunchAccount } from './claude-launch-account'
 export async function resolveClaudeStructuredLaunchHome(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
-  recordHome: string,
-  explicitEnv?: Readonly<Record<string, string>>
+  recordHome: string
 ): Promise<string> {
-  return (await prepareClaudeLaunchAccount(router, env, recordHome, explicitEnv)).home
+  return (await prepareClaudeLaunchAccount(router, env, recordHome)).home
 }
 
 async function claudeTranscriptExists(input: {

@@ -69,7 +69,7 @@ export function claudeNamingInvocation(
           : policy.configDir
         : savedHome
       if (policy) {
-        applyClaudeEnvPatch(env, policy.envPatch, { explicitEnv: resolved.overlay })
+        applyClaudeEnvPatch(env, policy.envPatch)
       }
       Object.assign(env, claudeConfigDirEnvPatch(home, { env }))
       return {

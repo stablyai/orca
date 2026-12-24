@@ -20,49 +20,34 @@ export type ClaudeEnvPatch = {
   ANTHROPIC_CUSTOM_HEADERS?: string
 }
 
-/** Settings that send Claude to a gateway or cloud provider, whose credentials the shell supplies. */
-const CLAUDE_PROVIDER_ROUTING_ENV_VARS = [
-  'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
-  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
-  'CLAUDE_CODE_USE_MANTLE',
-  'CLAUDE_CODE_USE_GATEWAY'
-] as const
-
-type ClaudeEnvPatchOptions = {
-  stripAuthEnv?: boolean
-  /** The user's Orca agent env, whose auth outranks a managed account's login. */
-  explicitEnv?: Readonly<Record<string, string>>
-  platform?: NodeJS.Platform
-}
-
 export function applyClaudeEnvPatch(
   baseEnv: Record<string, string>,
   patch: ClaudeEnvPatch,
-  options?: ClaudeEnvPatchOptions
+  options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
 ): Record<string, string>
 export function applyClaudeEnvPatch(
   baseEnv: Record<string, string | undefined>,
   patch: ClaudeEnvPatch,
-  options?: ClaudeEnvPatchOptions
+  options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
 ): Record<string, string | undefined>
 export function applyClaudeEnvPatch(
   baseEnv: Record<string, string | undefined>,
   patch: ClaudeEnvPatch,
-  options?: ClaudeEnvPatchOptions
+  options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
 ): Record<string, string | undefined> {
-  const platform = options?.platform ?? process.platform
   if (options?.stripAuthEnv) {
-    deleteClaudeAuthEnv(baseEnv, platform)
-  } else if (patch[CLAUDE_INJECTED_CONFIG_DIR_ENV]) {
-    const readBase = envReader(baseEnv, platform)
-    if (!CLAUDE_PROVIDER_ROUTING_ENV_VARS.some((key) => readBase(key)?.trim())) {
-      // Inherited shell credentials would outrank the managed account's login.
-      const readExplicit = envReader(options?.explicitEnv ?? {}, platform)
-      deleteClaudeAuthEnv(baseEnv, platform, (key) => readExplicit(key) !== undefined)
+    for (const key of CLAUDE_AUTH_ENV_VARS) {
+      delete baseEnv[key]
+    }
+    const platform = options.platform ?? process.platform
+    for (const key of Object.keys(baseEnv)) {
+      const normalized = platform === 'win32' ? key.toUpperCase() : key
+      if (
+        (platform === 'win32' && CLAUDE_AUTH_ENV_VARS.some((authKey) => authKey === normalized)) ||
+        (normalized === 'ANTHROPIC_CUSTOM_HEADERS' && isAuthLikeCustomHeaders(baseEnv[key]))
+      ) {
+        delete baseEnv[key]
+      }
     }
   }
 
@@ -97,35 +82,6 @@ export function isHostManagedClaudeAccount(
   return (
     (accounts ?? []).find((account) => account.id === activeAccountId)?.managedAuthRuntime !== 'wsl'
   )
-}
-
-function deleteClaudeAuthEnv(
-  env: Record<string, string | undefined>,
-  platform: NodeJS.Platform,
-  keep: (key: string) => boolean = () => false
-): void {
-  for (const key of Object.keys(env)) {
-    const normalized = platform === 'win32' ? key.toUpperCase() : key
-    if (
-      (CLAUDE_AUTH_ENV_VARS.some((authKey) => authKey === normalized) ||
-        (normalized === 'ANTHROPIC_CUSTOM_HEADERS' && isAuthLikeCustomHeaders(env[key]))) &&
-      !keep(normalized)
-    ) {
-      delete env[key]
-    }
-  }
-}
-
-/** Reads by name; Windows names are case-insensitive, so lookups take upper case there. */
-function envReader(
-  env: Readonly<Record<string, string | undefined>>,
-  platform: NodeJS.Platform
-): (name: string) => string | undefined {
-  if (platform !== 'win32') {
-    return (name) => env[name]
-  }
-  const upper = new Map(Object.entries(env).map(([key, value]) => [key.toUpperCase(), value]))
-  return (name) => upper.get(name)
 }
 
 function isAuthLikeCustomHeaders(value: string | undefined): boolean {
