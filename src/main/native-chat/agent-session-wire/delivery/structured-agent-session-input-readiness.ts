@@ -1,7 +1,6 @@
 import { staleUsageLimitRejection } from '../recovery/structured-agent-session-usage-limit-target'
 import { isUnsettledQueuedMessage } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { JournalWriterPublication } from '../../agent-session-journal/journal-writer-changes'
-import { verifiedSuccessor } from '../host/structured-agent-session-account-move-transition'
 import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
 import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -201,7 +200,7 @@ export async function assertStructuredAgentSessionInputReady(input: {
     (replayAccount && !replayIdentityValid) ||
     (selection?.messageId === next.clientMessageId &&
       !('targetAccount' in selection
-        ? verifiedSuccessor(selection.targetAccount, session, deps.record(sessionId))
+        ? selection.verifiedSuccessor(session, deps.record(sessionId))
         : selection.current(
             binding.accountTarget ?? binding.accountKey,
             deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
