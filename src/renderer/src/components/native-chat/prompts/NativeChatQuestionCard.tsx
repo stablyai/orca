@@ -304,7 +304,7 @@ export function NativeChatQuestionCard({
         }
       }}
     >
-      <div className={cn(column, 'flex min-h-0 flex-col')}>
+      <div className={cn(column, 'native-chat-question-card-column flex min-h-0 flex-col')}>
         <div
           className={cn(
             'flex min-h-0 flex-col',
