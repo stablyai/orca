@@ -1,6 +1,7 @@
 // Live activity PATCH throttling, no-op patch skipping, and trailing-edge flush timer lifecycle.
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
 import type { ActiveTurnSlot } from '../local-connectors/turn-ui'
+import { MAX_RATE_LIMIT_WAIT_SEC } from './lark-http-transport'
 import {
   LARK_WORKING_STATUS_TEXT,
   buildStatusCard,
@@ -20,14 +21,17 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-function liveActivityRenderState(turn: LarkTurnActivityState): { statusText: string; key: string } {
+export function liveActivityRenderState(turn: LarkTurnActivityState): {
+  statusText: string
+  key: string
+} {
   const statusText = turn.currentActivity || LARK_WORKING_STATUS_TEXT
   const planMarkdown = turn.planSteps?.length ? formatPlanStepsMarkdown(turn.planSteps) : ''
   const commandKey = turn.currentIsCommand ? '\0command' : ''
   return { statusText, key: `${statusText}\0${planMarkdown}${commandKey}` }
 }
 
-function buildLiveActivityCard(
+export function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
   statusText: string,
@@ -57,6 +61,8 @@ export async function dispatchLarkActivityPatch<
 >(params: {
   turns: Map<string, ActiveTurnSlot<TMeta, string>[]>
   externalId: string
+  /** The event's own card; without it, the conversation's newest. */
+  slot?: ActiveTurnSlot<TMeta, string>
   event: {
     text?: string
     command?: true
@@ -75,7 +81,7 @@ export async function dispatchLarkActivityPatch<
   ) => Promise<LarkLivePatchOutcome>
 }): Promise<void> {
   const { turns, externalId, event, now, patchThrottleMs, getClient, patchCard } = params
-  const slot = turns.get(externalId)?.at(-1)
+  const slot = params.slot ?? turns.get(externalId)?.at(-1)
   if (!slot) {
     return
   }
@@ -87,15 +93,12 @@ export async function dispatchLarkActivityPatch<
   if (!slot.statusRef) {
     return
   }
+  const intervalMs = (): number => turn.rateLimit?.waitMs ?? patchThrottleMs
   const scheduleTrailing = (minDelayMs = 1): void => {
     if (!getClient(slot.accountId) || turn.trailingPatchTimer) {
       return
     }
-    const delayMs = Math.max(
-      1,
-      minDelayMs,
-      patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt)
-    )
+    const delayMs = Math.max(1, minDelayMs, intervalMs() - Math.max(0, now() - slot.lastUpdatedAt))
     const timer = setTimeout(() => {
       turn.trailingPatchTimer = undefined
       const liveClient = getClient(slot.accountId)
@@ -152,6 +155,16 @@ export async function dispatchLarkActivityPatch<
       turn.lastPatchedKey = render.key
       turn.failedPatchRetries = 0
     }
+    if (typeof outcome === 'object') {
+      const count = (turn.rateLimit?.count ?? 0) + 1
+      const waitSec = Math.max(outcome.retryAfterSec ?? 0, 2 ** (count - 1))
+      turn.rateLimit = { count, waitMs: Math.min(MAX_RATE_LIMIT_WAIT_SEC, waitSec) * 1_000 }
+      slot.lastUpdatedAt = now()
+      // One set before the refusal would fire inside the wait.
+      clearTrailingPatchTimer(turn)
+    } else if (outcome !== 'skipped') {
+      turn.rateLimit = undefined
+    }
     if (turn.pendingPatch?.messageId === messageId) {
       return
     }
@@ -165,12 +178,16 @@ export async function dispatchLarkActivityPatch<
     }
     if (latest.key !== render.key) {
       const activeClient = getClient(slot.accountId)
-      if (activeClient && now() - slot.lastUpdatedAt >= patchThrottleMs) {
+      if (activeClient && now() - slot.lastUpdatedAt >= intervalMs()) {
         clearTrailingPatchTimer(turn)
         void sendPatch(activeClient, latest)
       } else {
         scheduleTrailing()
       }
+      return
+    }
+    if (typeof outcome === 'object') {
+      scheduleTrailing()
       return
     }
     if (
@@ -189,7 +206,7 @@ export async function dispatchLarkActivityPatch<
     clearTrailingPatchTimer(turn)
     return
   }
-  if (client && nowMs - slot.lastUpdatedAt >= patchThrottleMs) {
+  if (client && nowMs - slot.lastUpdatedAt >= intervalMs()) {
     clearTrailingPatchTimer(turn)
     await sendPatch(client, next)
     return

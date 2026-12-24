@@ -25,7 +25,15 @@ function gitLabMergeRequestRow(state: string, draft = false) {
 }
 
 function actions(item: ReturnType<typeof gitLabMergeRequestRow>) {
-  render(<GitLabItemDialog item={item} repoPath="/repo" repoId="repo" onClose={() => {}} />)
+  render(
+    <GitLabItemDialog
+      item={item}
+      repoPath="/repo"
+      repoId="repo"
+      onClose={() => {}}
+      onItemChanged={() => {}}
+    />
+  )
   // The header's X is also named "Close"; the state action is the one with visible text.
   const close = screen.queryAllByRole('button', { name: 'Close' }).find((b) => b.textContent)
   return {

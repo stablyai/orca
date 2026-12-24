@@ -304,8 +304,9 @@ function AntigravitySwitcherForOwner({
 
   const liveReadingRow = liveAccountId ? rows.find((row) => row.id === liveAccountId) : undefined
   const activeRow = rows.find((row) => row.active)
+  const chatBilling = antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)
   const accountLabel =
-    antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)?.name ??
+    chatBilling?.name ??
     liveReadingRow?.inlineLabel ??
     antigravity.usageMetadata?.account?.email ??
     activeRow?.inlineLabel ??
@@ -380,7 +381,7 @@ function AntigravitySwitcherForOwner({
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={rows}
-          panelShowsActiveAccount={Boolean(accountLabel)}
+          panelShowsActiveAccount={Boolean(accountLabel) && !chatBilling}
           onOpenSettings={openAccountSettings}
         >
           {rows.map((row) => (

@@ -1,4 +1,4 @@
-// Layout-owner build: a window tab's agent launch and startup draft, run by main as its pane would.
+// A window tab's agent launch and startup draft, run by main as its pane would.
 import {
   beginPaneAgentLaunch,
   endPaneAgentLaunch,
