@@ -11,16 +11,15 @@ import { refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../../shared/connectors/connector-cloud-contract'
 import {
-  rememberSlackAdmin,
   settleSlackSetup,
-  slackAdminAsked,
+  slackErrorPasses,
+  type SlackAdminStep,
   type SlackOrcaStep
 } from '../../../../../shared/bots/slack-orca-setup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { useShownSlackStep } from './slack-setup-shown-step'
-import { useSlackAdminReturn } from './use-slack-admin-return'
+import { useShownSlackStep, useSlackAdminWait } from './slack-setup-shown-step'
 import { useSlackLinkCopy } from './use-slack-link-copy'
 import { handOffSlackApp } from './slack-hand-off-request'
 import { useDesktopSlackTeamNames } from './slack-setup-teams'
@@ -127,16 +126,16 @@ export function useBotSlackSetup(
     async (
       teamId: string,
       mount: SetupMount | null,
-      { sharedAccountId, only, unasked, orca, admin, quiet }: SlackSetUpOptions = {}
+      { sharedAccountId, only, unasked, orca, admin, accountId }: SlackSetUpOptions = {}
     ) => {
       if (mount === null || mounted.current !== mount) {
         return
       }
       const attempt = (lastSetUp.current = {})
       const current = (): boolean => mounted.current === mount && lastSetUp.current === attempt
-      const adding = quiet || admin ? () => {} : () => setStep({ kind: 'adding', teamId })
+      const adding = admin ? () => {} : () => setStep({ kind: 'adding', teamId })
       if (admin === 'send') {
-        setStep({ kind: 'admin', teamId, approval: 'needed', busy: true, sharedAccountId })
+        setStep({ kind: 'admin', teamId, approval: 'needed', busy: true })
       } else if (unasked) {
         adding()
       } else {
@@ -144,7 +143,7 @@ export function useBotSlackSetup(
       }
       const host = botSlackCalls(bot.hostId)
       const viaOrca = only ? {} : { viaOrca: true as const, adminRequest: admin ?? 'offer' }
-      const args = { botId: bot.id, teamId, ...viaOrca }
+      const args = { botId: bot.id, teamId, expectedAccountId: accountId, ...viaOrca }
       const result = await settleSlackSetup(
         teamId,
         () =>
@@ -165,7 +164,6 @@ export function useBotSlackSetup(
           const open = !unasked && (orca !== undefined || bot.hostId === LOCAL_EXECUTION_HOST_ID)
           await showOrca(result.step, mount, open)
         } else {
-          rememberSlackAdmin(bot.id, result.step)
           void refreshBotSlack(bot)
           setStep({ ...result.step, ...(sharedAccountId ? { sharedAccountId } : {}) })
         }
@@ -176,8 +174,7 @@ export function useBotSlackSetup(
         setStep({ kind: 'token', reconnect: false, error: null, only })
         return
       }
-      // Without an answer on return, the wait goes on.
-      if (admin !== 'offer' || result.error === 'grant_expired') {
+      if (admin !== 'offer' || !slackErrorPasses(result.error)) {
         setStep(refusedSlackSetupStep(bot, teamId, sharedAccountId, only, result))
       }
     },
@@ -222,14 +219,10 @@ export function useBotSlackSetup(
       const next = await initialSlackSetupStep(bot, view.slack, teamId, resume, viaHandOff, signal)
       if (mounted.current === mount) {
         const idle = ['pick', 'prepare', 'orca', 'adding'].includes(next.kind)
-        // A permissions update waits for its button.
-        const asks = next.kind === 'prepare' && !next.update
         if (returningToTokenForm && idle) {
           setStep({ kind: 'token', reconnect: false, error: null })
         } else if (next.kind === 'adding') {
           void setUp(next.teamId, mount, { unasked: true })
-        } else if (asks && slackAdminAsked(bot.id, next.teamId)) {
-          void setUp(next.teamId, mount, { ...next, unasked: true, quiet: true })
         } else {
           setStep(next)
         }
@@ -280,8 +273,8 @@ export function useBotSlackSetup(
       void setUp(allowedTeam, mounted.current, { unasked: true })
     }
   }, [allowedTeam, setUp])
-  useSlackAdminReturn(shown, ({ teamId: waitingTeam, sharedAccountId }) =>
-    setUp(waitingTeam, mounted.current, { sharedAccountId, unasked: true, admin: 'offer' })
+  useSlackAdminWait(shown, (waitingTeam, accountId) =>
+    setUp(waitingTeam, mounted.current, { accountId, unasked: true, admin: 'offer' })
   )
   const continueInSlack = (): void => {
     const mount = mounted.current
@@ -321,8 +314,12 @@ export function useBotSlackSetup(
     connectOnly: (setupTeam: string, sharedAccountId?: string) =>
       setUp(setupTeam, mounted.current, { sharedAccountId, only: true }),
     continueInSlack,
-    askAdmin: (adminTeam: string, sharedAccountId?: string) =>
-      setUp(adminTeam, mounted.current, { sharedAccountId, admin: 'send' }),
+    /** Once Slack refused, it only looks again: that asks nobody. */
+    askAdmin: ({ teamId: adminTeam, approval, accountId }: SlackAdminStep) =>
+      setUp(adminTeam, mounted.current, {
+        accountId,
+        ...(approval === 'denied' ? {} : { admin: 'send' as const })
+      }),
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,
     pasteToken,

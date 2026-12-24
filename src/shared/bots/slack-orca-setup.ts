@@ -35,8 +35,8 @@ export type SlackAdminStep = {
   approval: 'needed' | 'requested' | 'denied'
   /** Asking them. */
   busy?: true
-  /** Desktop: the Orca account the setup began with, which it stays on. */
-  sharedAccountId?: string
+  /** The computer's Orca account that asks: the next ones are refused under another. */
+  accountId?: string
 }
 
 const ADDING_POLL_MS = 3_000
@@ -100,15 +100,20 @@ export function slackOrcaStart(
 export function slackOrcaShown(
   step: SlackOrcaStep,
   state: ConnectorBotSlackStateResponse | null
-): SlackOrcaStep | SlackAddingStep | LostStep | OwnApprovalStep {
-  if (!state || step.busy) {
+): SlackOrcaStep | SlackAddingStep | LostStep {
+  const created = state !== null && slackTeamState(state, step.teamId).state === 'created'
+  // A bot with an app gets a link when Orca's approval is gone: it stays until it is used.
+  if (!state || step.busy || (step.link && created)) {
     return step
   }
   const next = slackOrcaStart(state, step.teamId)
   if (next && next.kind !== 'orca') {
     return next
   }
-  return slackTeamState(state, step.teamId).state === 'created' ? ownApproval(step.teamId) : step
+  const place = state.viaOrca?.find((entry) => entry.teamId === step.teamId)?.step
+  return created && place !== 'waiting' && place !== 'allow'
+    ? { kind: 'adding', teamId: step.teamId }
+    : step
 }
 
 /** A refusal's reason that is Orca's own limit on bots it adds; connecting only this one still works. */
@@ -116,20 +121,46 @@ export function slackOrcaLimit(reason: string | undefined): boolean {
   return reason === 'too_many_new_bots' || reason === 'too_many_bots'
 }
 
-/** Bots whose admin was asked since the app started: their setup, opened again, goes on by itself. */
-const adminAsked = new Set<string>()
-const adminAskedKey = (botId: string, teamId: string): string => `${botId}\0${teamId}`
-export const slackAdminAsked = (botId: string, teamId: string): boolean =>
-  adminAsked.has(adminAskedKey(botId, teamId))
-export function rememberSlackAdmin(
-  botId: string,
-  { teamId, approval }: { teamId: string; approval?: SlackAdminStep['approval'] }
-): void {
-  adminAsked.delete(adminAskedKey(botId, teamId))
-  if (approval === 'requested') {
-    adminAsked.add(adminAskedKey(botId, teamId))
+// One check is three calls at Slack, each allowed 20 times a minute for everyone in the workspace.
+const ADMIN_CHECK_MS = 30_000
+const ADMIN_RETURN_GAP_MS = 5_000
+
+/** Slack doesn't report an admin's answer: checks for it while Orca is in sight, and on a return to it.
+ *  Returns the stop. */
+export function followSlackAdmin(
+  check: () => Promise<void>,
+  visible: () => boolean,
+  onReturn: (returned: () => void) => () => void
+): () => void {
+  let last = Date.now()
+  let since = last
+  let timer = setTimeout(run, ADMIN_CHECK_MS)
+  function run(): void {
+    const late = Date.now() - since >= 10 * 60_000
+    timer = setTimeout(run, late ? 4 * ADMIN_CHECK_MS : ADMIN_CHECK_MS)
+    if (visible()) {
+      last = Date.now()
+      void check()
+    }
+  }
+  const stopReturns = onReturn(() => {
+    since = Date.now()
+    clearTimeout(timer)
+    timer = setTimeout(run, Math.max(0, last + ADMIN_RETURN_GAP_MS - since))
+  })
+  return () => {
+    clearTimeout(timer)
+    stopReturns()
   }
 }
+
+/** The step's request that waits for an admin, if it is one. */
+export const slackAdminAsked = (step: { kind: string } | SlackAdminStep): Partial<SlackAdminStep> =>
+  'approval' in step && step.approval === 'requested' ? step : {}
+
+/** Whether a failed check is worth another one: the network, a server or the computer is away. */
+export const slackErrorPasses = (error: string): boolean =>
+  [NO_ANSWER, 'rate_limited', 'host_offline', 'cloud_unreachable', 'cloud_error'].includes(error)
 
 /** Sends a setup until it settles: again while Orca adds this bot, or another one before it. The next
  *  step, or today's link to open; null once `current` says nobody waits for it. */
@@ -139,9 +170,8 @@ export async function settleSlackSetup(
   /** `unasked`: nobody pressed, so a link is not opened. */
   options: { current: () => boolean; onAdding: () => void; unasked?: true }
 ): Promise<
-  | {
-      step: SlackOrcaStep | SlackAdminStep | OwnApprovalStep | { kind: 'installed'; teamId: string }
-    }
+  | { step: SlackOrcaStep | OwnApprovalStep | { kind: 'installed'; teamId: string } }
+  | { step: SlackAdminStep }
   | { app: ConnectorBotSlackAppResponse }
   | Extract<BotSlackResult<never>, { ok: false }>
   | null
@@ -158,7 +188,8 @@ export async function settleSlackSetup(
     const { value } = result
     if (!('state' in value)) {
       if (value.adminApproval) {
-        return { step: { kind: 'admin', teamId, approval: value.adminApproval } }
+        const { adminApproval: approval, accountId } = value
+        return { step: { kind: 'admin', teamId, approval, accountId } }
       }
       return options.unasked ? { step: ownApproval(teamId) } : { app: value }
     }

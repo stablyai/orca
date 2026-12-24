@@ -17,6 +17,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { readSlack, type PhoneSlackView } from './use-phone-bot-slack'
 import {
   slackOrcaWorkspace,
+  type SlackAdminStep as AdminStep,
   type SlackOrcaStep as OrcaStep
 } from '../../../../src/shared/bots/slack-orca-setup'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -210,6 +211,60 @@ export function SlackOrcaStep(props: {
       {step.already && step.teamName ? null : (
         <SlackConnectOnly botName={name} disabled={disabled} onPress={props.onOnly} />
       )}
+    </>
+  )
+}
+
+/** An admin has to approve this bot by itself, as the desktop's SlackAdminStep draws it. */
+export function SlackAdminStep({
+  step: { approval, busy },
+  botName,
+  online,
+  onAsk
+}: {
+  step: AdminStep
+  botName: string
+  online: boolean
+  onAsk: () => void
+}) {
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const disabled = !online || busy === true
+  if (approval === 'requested') {
+    return (
+      <SettingsSection first>
+        <ListRow
+          title={t('bots.slack.admin.waiting', 'Waiting for your Slack admin…')}
+          accessory={<ActivityIndicator size="small" color={colors.textSecondary} />}
+        />
+      </SettingsSection>
+    )
+  }
+  const denied = approval === 'denied'
+  return (
+    <>
+      <SettingsNote alert={denied}>
+        {denied
+          ? t(
+              'bots.slack.admin.denied',
+              'Slack didn’t allow this. Only your Slack admin can change that.'
+            )
+          : t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+              name: botName
+            })}
+      </SettingsNote>
+      <SettingsSection>
+        <ListRow
+          title={
+            denied
+              ? t('bots.slack.setup.retry', 'Try again')
+              : t('bots.slack.admin.ask', 'Ask your admin')
+          }
+          accent
+          disabled={disabled}
+          onPress={onAsk}
+        />
+      </SettingsSection>
     </>
   )
 }

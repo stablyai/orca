@@ -45,14 +45,6 @@ export function phoneSlackShownStep(
   view: PhoneSlackView,
   expired: boolean
 ): PhoneSlackSetupStep {
-  const waited =
-    (step.kind === 'prepare' ||
-      step.kind === 'admin' ||
-      step.kind === 'orca' ||
-      (step.kind === 'ready' && step.opened)) &&
-    view.status === 'ready'
-      ? slackTeamState(view.slack, step.teamId)
-      : null
   if (
     step.kind !== 'ready' &&
     step.kind !== 'prepare' &&
@@ -61,6 +53,9 @@ export function phoneSlackShownStep(
   ) {
     return step
   }
+  const followed = step.kind !== 'ready' || step.opened
+  const waited =
+    followed && view.status === 'ready' ? slackTeamState(view.slack, step.teamId) : null
   // Still behind on permissions: the approval this flow waits for isn't in.
   if (waited?.state === 'installed' && !waited.updateNeeded && !waited.updateAvailable) {
     return { kind: 'installed', teamId: step.teamId }

@@ -105,8 +105,8 @@ export type SlackSetUpOptions = {
   orca?: SlackOrcaStep
   /** From the admin step, which stays until the answer. */
   admin?: SlackAdminRequest
-  /** Nothing shows until the answer. */
-  quiet?: true
+  /** Refused as another Orca account of the bot's computer. */
+  accountId?: string
 }
 
 export async function initialSlackSetupStep(

@@ -1,9 +1,13 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { useMemo } from 'react'
+import { useEffect, useEffectEvent, useMemo } from 'react'
 import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
-import { slackOrcaShown } from '../../../../../shared/bots/slack-orca-setup'
+import {
+  followSlackAdmin,
+  slackAdminAsked,
+  slackOrcaShown
+} from '../../../../../shared/bots/slack-orca-setup'
 import type { ConnectorBotSlackStateResponse } from '../../../../../shared/connector-bot-slack-contract'
 import { slackInstallState, useSlackLinkExpired } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
@@ -105,4 +109,26 @@ export function useShownSlackStep(
     [step, installed, otherUser, uncertain, expired, slack]
   )
   return { shown, view }
+}
+
+const windowVisible = (): boolean => document.visibilityState === 'visible'
+const onWindowReturn = (returned: () => void): (() => void) => {
+  window.addEventListener('focus', returned)
+  return () => window.removeEventListener('focus', returned)
+}
+
+/** Checks for the admin's answer while the shown step waits for it. */
+export function useSlackAdminWait(
+  shown: BotSlackSetupStep,
+  check: (teamId: string, accountId?: string) => Promise<void>
+): void {
+  const { teamId, accountId } = slackAdminAsked(shown)
+  const onCheck = useEffectEvent(check)
+  useEffect(
+    () =>
+      teamId
+        ? followSlackAdmin(() => onCheck(teamId, accountId), windowVisible, onWindowReturn)
+        : undefined,
+    [teamId, accountId]
+  )
 }

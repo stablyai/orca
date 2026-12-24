@@ -30,6 +30,7 @@ import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
 import { slackErrorMessage } from './mobile-slack-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import {
+  SlackAdminStep,
   SlackConnectOnly,
   SlackOrcaStep,
   SlackPickStep,
@@ -37,7 +38,6 @@ import {
   SlackProblemStep,
   SlackUncertainStep
 } from './MobileSlackSetupSteps'
-import { SlackAdminStep } from './MobileSlackAdminStep'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import { usePhoneSlackSetup } from './use-phone-slack-setup'
 
@@ -146,6 +146,8 @@ export function MobileBotSlackSetup(props: {
       />
     )
   }
+  // Slack has the request, or refused: there is nothing left to cancel.
+  const asked = step.kind === 'admin' && step.approval !== 'needed'
   const header = (
     <SheetHeader
       title={
@@ -154,7 +156,10 @@ export function MobileBotSlackSetup(props: {
           : t('bots.slack.setup.connect', 'Connect Slack')
       }
       subtitle={t('bots.setup.for', 'for {{name}}', { name: props.botName })}
-      leading={{ label: t('bots.slack.setup.cancel', 'Cancel'), onPress: props.onClose }}
+      leading={{
+        label: asked ? t('common.close', 'Close') : t('bots.slack.setup.cancel', 'Cancel'),
+        onPress: props.onClose
+      }}
       trailing={
         tokenStep
           ? {
@@ -201,7 +206,12 @@ export function MobileBotSlackSetup(props: {
         )
       case 'admin':
         return (
-          <SlackAdminStep step={step} botName={props.botName} online={props.online} setup={setup} />
+          <SlackAdminStep
+            step={step}
+            botName={props.botName}
+            online={props.online}
+            onAsk={() => setup.askAdmin(step)}
+          />
         )
       case 'prepare':
         return (

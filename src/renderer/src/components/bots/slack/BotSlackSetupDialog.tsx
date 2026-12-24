@@ -34,9 +34,8 @@ import {
   useResumeWhenHostReturns
 } from './SlackSetupProblem'
 import { SlackHandOffLines, SlackHandOffAside, SlackHandOffOfferStep } from './slack-hand-off-parts'
-import { SlackAdminStep } from './SlackAdminStep'
 import { SlackApproveStep } from './SlackApproveStep'
-import { SlackConnectOnlyButton, SlackOrcaStep } from './SlackOrcaStep'
+import { SlackAdminStep, SlackConnectOnlyButton, SlackOrcaStep } from './SlackOrcaStep'
 import { SlackSetupPrepare } from './SlackSetupPrepare'
 import { SlackSetupProgress } from './SlackSetupProgress'
 import { SlackUncertainStep } from './SlackUncertainStep'
@@ -306,7 +305,9 @@ function BotSlackSetupFlow({
           />
         )
       case 'admin':
-        return <SlackAdminStep botName={bot.name} step={step} setup={setup} onClose={onClose} />
+        return (
+          <SlackAdminStep botName={bot.name} step={step} onAsk={setup.askAdmin} onClose={onClose} />
+        )
       case 'ready':
         return (
           <SlackApproveStep

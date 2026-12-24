@@ -10,6 +10,17 @@ export const installLink = (app: ConnectorBotSlackAppResponse): InstallLink => (
   expiresAt: app.expiresAt ?? null
 })
 
+export const phoneVisible = (): boolean => AppState.currentState === 'active'
+/** Also after iOS only covered the app, which never puts it in the background. */
+export function onPhoneReturn(returned: () => void): () => void {
+  const change = AppState.addEventListener('change', (state) => {
+    if (state === 'active') {
+      returned()
+    }
+  })
+  return () => change.remove()
+}
+
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
 
@@ -29,15 +40,11 @@ export function followInstall(refresh: () => Promise<unknown>): () => void {
     }, INSTALL_POLL_MS)
   }
   poll()
-  const foreground = AppState.addEventListener('change', (state) => {
-    if (state === 'active') {
-      void refresh()
-    }
-  })
+  const stopReturns = onPhoneReturn(() => void refresh())
   return () => {
     stopped = true
     clearTimeout(timer)
-    foreground.remove()
+    stopReturns()
   }
 }
 

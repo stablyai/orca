@@ -48,10 +48,18 @@ it('goes on where a setup was left, also after its link ended or the app restart
   expect(slackOrcaStart(at('waiting', created), 'T1')).toBeNull()
 })
 
-it('leaves the wait once Slack answered: added by Orca, or approved by itself', () => {
+it('leaves the wait once Slack answered: Orca adds the bot, or asks how it stands', () => {
   expect(slackOrcaShown(waiting, at('waiting'))).toBe(waiting)
   expect(slackOrcaShown(waiting, at('ready'))).toEqual({ kind: 'adding', teamId: 'T1' })
-  expect(slackOrcaShown(waiting, at('ready', created))).toMatchObject({ ownApproval: true })
+  expect(slackOrcaShown(waiting, at('ready', created))).toEqual({ kind: 'adding', teamId: 'T1' })
+})
+
+it('keeps the wait for Orca, and a link nobody used, though the bot has an app', () => {
+  const fresh = { ...waiting, link }
+  expect(slackOrcaShown(fresh, at('waiting', created))).toBe(fresh)
+  expect(slackOrcaShown(fresh, at('ready', created))).toBe(fresh)
+  expect(slackOrcaShown(waiting, at('waiting', created))).toBe(waiting)
+  expect(slackOrcaShown(waiting, at('allow', created))).toBe(waiting)
 })
 
 type Answer = [status: number, body: { [field: string]: unknown; error?: string; message?: string }]
