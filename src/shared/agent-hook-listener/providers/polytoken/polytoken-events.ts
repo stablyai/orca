@@ -60,18 +60,19 @@ export function normalizePolytokenEvent(
       const hostKey = previous?.hostTurn?.currentTurnKey
       const activePromptId =
         previous?.nativeTurnKey ?? (hostKey?.startsWith('turn:') ? hostKey.slice(5) : undefined)
+      const activeCall = previous?.hookEventName === 'pre_tool_use' ? previous.toolUseId : undefined
+      const session = previous?.providerSession?.id
       const sameCall =
-        !activePromptId &&
-        previous?.hookEventName === 'pre_tool_use' &&
-        previous.toolUseId &&
-        previous.toolUseId === readString(body, 'call_id') &&
-        previous.providerSession?.id &&
-        previous.providerSession.id === readString(body, 'session_id')
+        activeCall &&
+        activeCall === readString(body, 'call_id') &&
+        session &&
+        session === readString(body, 'session_id')
       if (
         previous?.payload.agentType === 'polytoken' &&
         !previous.providerSessionOnly &&
         (previous.payload.state === 'done' ||
-          (promptId && promptId !== activePromptId && !sameCall))
+          (activeCall && !sameCall) ||
+          (promptId && (activePromptId ? promptId !== activePromptId : !sameCall)))
       ) {
         return null
       }

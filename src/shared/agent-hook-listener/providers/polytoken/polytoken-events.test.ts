@@ -76,6 +76,10 @@ it('keeps idle identity separate and tracks a question through failure and compl
   }
   expect(post('post_tool_use_failure', { ...failure, call_id: 'old' })).toBeNull()
   expect(post('post_tool_use_failure', { ...failure, session_id: 'another' })).toBeNull()
+  expect(post('post_tool_use_failure', failure)?.payload.state).toBe('working')
+  upsertBoundedAgentHookStatus(state, { ...question, nativeTurnKey: 'turn-3' })
+  expect(post('post_tool_use_failure', { ...failure, call_id: 'old' })).toBeNull()
+  expect(post('post_tool_use', { ...failure, call_id: 'old' })).toBeNull()
   expect(post('post_tool_use_failure', failure)?.payload).toMatchObject({
     state: 'working',
     lastAssistantMessage: 'question failed'
