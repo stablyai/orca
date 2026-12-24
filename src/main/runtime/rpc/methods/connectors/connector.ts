@@ -111,7 +111,8 @@ export const CONNECTOR_METHODS = [
           replyId,
           key: target.key,
           text: text!,
-          turnId: target.turnId
+          turnId: target.turnId,
+          provenRequest: target.provenRequest
         })
         wakeReplyDrainers(context.runtime)
         return { status: 'queued' as const, place: target.place, local: true as const }

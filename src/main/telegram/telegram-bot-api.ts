@@ -42,16 +42,20 @@ export type TelegramBotApiClientOptions = {
   requestTimeoutMs?: number
 }
 
-type TelegramMediaUploadCommon = {
+type TelegramPostCommon = {
   chatId: number | string
   chatType?: TelegramChatType
-  filename: string
-  mimeType?: string
-  caption?: string
   parseMode?: TelegramParseMode
   messageThreadId?: number
   replyToMessageId?: number
+  disableNotification?: boolean
   signal?: AbortSignal
+}
+
+type TelegramMediaUploadCommon = TelegramPostCommon & {
+  filename: string
+  mimeType?: string
+  caption?: string
   timeoutMs?: number
 }
 
@@ -136,18 +140,14 @@ export class TelegramBotApiClient {
     )
   }
 
-  sendMessage(params: {
-    chatId: number | string
-    chatType?: TelegramChatType
-    text: string
-    parseMode?: TelegramParseMode
-    messageThreadId?: number
-    replyToMessageId?: number
-    explicitReply?: boolean
-    replyMarkup?: TelegramInlineKeyboardMarkup
-    disableWebPagePreview?: boolean
-    signal?: AbortSignal
-  }): Promise<TelegramMessage> {
+  sendMessage(
+    params: TelegramPostCommon & {
+      text: string
+      explicitReply?: boolean | 'if_present'
+      replyMarkup?: TelegramInlineKeyboardMarkup
+      disableWebPagePreview?: boolean
+    }
+  ): Promise<TelegramMessage> {
     return this.transport.callJson(
       'sendMessage',
       stripUndefined({
@@ -155,6 +155,7 @@ export class TelegramBotApiClient {
         text: params.text,
         parse_mode: params.parseMode,
         message_thread_id: params.messageThreadId,
+        disable_notification: params.disableNotification,
         reply_parameters: buildTelegramReplyParameters(params),
         reply_markup: params.replyMarkup,
         link_preview_options: params.disableWebPagePreview ? { is_disabled: true } : undefined

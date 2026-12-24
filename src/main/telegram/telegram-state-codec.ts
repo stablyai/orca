@@ -1,4 +1,5 @@
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { parseSentAnswers } from './telegram-answer-progress'
 
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
 export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -19,7 +20,11 @@ export type TelegramSentAnswerProgress = {
   posted: boolean
   updatedAt: number
   lastHandledMessageId?: number
+  /** The turn's newest post, sent without a sound and not yet followed by one that rings. */
+  silentMessageId?: number
 }
+
+export type TelegramAnswerProgressWrite = Omit<TelegramSentAnswerProgress, 'updatedAt'>
 
 export type TelegramSeenPerson = {
   userId: string
@@ -144,7 +149,7 @@ export function pruneSentAnswers(
 export function recordSentAnswerProgress(
   map: Record<string, TelegramSentAnswerProgress>,
   answerKey: string,
-  progress: { chunksSent: number; posted: boolean },
+  progress: TelegramAnswerProgressWrite,
   now: number
 ): void {
   pruneSentAnswers(map, now)
@@ -152,7 +157,8 @@ export function recordSentAnswerProgress(
   map[answerKey] = {
     chunksSent: Math.max(prev?.chunksSent ?? 0, progress.chunksSent),
     posted: Boolean(prev?.posted || progress.posted),
-    updatedAt: now
+    updatedAt: now,
+    ...(progress.silentMessageId === undefined ? {} : { silentMessageId: progress.silentMessageId })
   }
 }
 
@@ -206,6 +212,20 @@ function parsePeople(raw: unknown): Record<string, TelegramSeenPerson> {
     }
   }
   return out
+}
+
+export function mergeSeenPerson(
+  prev: TelegramSeenPerson | undefined,
+  { seenInDm: incomingDm, ...rest }: Omit<TelegramSeenPerson, 'lastSeenAt'>,
+  now: number
+): TelegramSeenPerson {
+  const seenInDm =
+    incomingDm === true || prev?.seenInDm === true
+      ? true
+      : incomingDm === false && !(prev && prev.seenInDm === undefined)
+        ? false
+        : prev?.seenInDm
+  return { ...rest, ...(seenInDm !== undefined ? { seenInDm } : {}), lastSeenAt: now }
 }
 
 function parseSeenMessages(raw: unknown): Record<string, number> {
@@ -294,22 +314,4 @@ function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[
       }
     ]
   })
-}
-
-function parseSentAnswers(raw: unknown): Record<string, TelegramSentAnswerProgress> {
-  if (!isPlainRecord(raw)) {
-    return {}
-  }
-  const out: Record<string, TelegramSentAnswerProgress> = {}
-  for (const [k, v] of Object.entries(raw)) {
-    if (
-      isPlainRecord(v) &&
-      typeof v.chunksSent === 'number' &&
-      typeof v.posted === 'boolean' &&
-      typeof v.updatedAt === 'number'
-    ) {
-      out[k] = { chunksSent: v.chunksSent, posted: v.posted, updatedAt: v.updatedAt }
-    }
-  }
-  return out
 }

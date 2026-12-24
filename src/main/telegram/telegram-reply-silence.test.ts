@@ -1,0 +1,270 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
+import { queueLocalReply } from '../external-conversations/local-connector-replies'
+import {
+  enqueueFilledJournalConnectorReply,
+  sentJournalConnectorReplies
+} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import {
+  readJournalConnectorReplies,
+  readOwedJournalConnectorReplies
+} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
+import Database from '../sqlite/sync-database'
+import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import { TelegramBotApiClient } from './telegram-bot-api'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
+import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
+import { TelegramStateStore } from './telegram-state-store'
+
+const BOT_ID = '100001002'
+const TOKEN = `${BOT_ID}:TEST_ONLY_silence_${'a'.repeat(20)}`
+const NOW = 1_700_000_100_000
+const KEY = { source: 'telegram', externalId: `telegram:${BOT_ID}:500001:dm` }
+
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
+    await cleanup()
+  }
+})
+
+const REQUEST = `tg:${BOT_ID}:500001:7`
+const INTERIM = { paneKey: 'chat:silence', key: KEY, turnId: 1, provenRequest: REQUEST }
+const REFUSED = {
+  status: 403,
+  errorCode: 403,
+  description: 'Forbidden: bot was blocked by the user'
+}
+const SERVER_ERROR = { status: 500, errorCode: 500, description: 'Internal Server Error' }
+
+async function telegramChat() {
+  const dir = mkdtempSync(join(tmpdir(), 'tg-silence-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  const fake = new FakeTelegramServer()
+  await fake.start()
+  cleanups.push(() => fake.close())
+  fake.registerBot(TOKEN, { id: Number(BOT_ID), is_bot: true, first_name: 'Scout' })
+  // Orca's memory of posts it tried ends with each run, so every reply id is new to the next one.
+  let replies = 0
+
+  /** One run of Orca: opens its saved files, does `work`, drains, and quits. */
+  const run = async (
+    work: (chat: {
+      journal: ConnectorReplyJournal
+      stateStore: TelegramStateStore
+      interim: (
+        text: string,
+        more?: Partial<Parameters<typeof queueLocalReply>[1]>
+      ) => Promise<void>
+      end: (
+        outcome: 'answered' | 'quiet' | 'no_answer' | 'unattributed',
+        prose?: string,
+        request?: string
+      ) => Promise<void>
+      drain: () => Promise<boolean>
+    }) => Promise<unknown>
+  ) => {
+    const db = new Database(join(dir, 'journal.db'))
+    try {
+      migrateJournalDomainSchema(db)
+      const journal: ConnectorReplyJournal = {
+        read: async () => readJournalConnectorReplies(db),
+        readOwed: async (...page) => readOwedJournalConnectorReplies(db, ...page),
+        fillOutcomes: async () => false,
+        enqueueFilled: async (row) => enqueueFilledJournalConnectorReply(db, row),
+        sent: async (keys) => sentJournalConnectorReplies(db, keys, NOW)
+      }
+      const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+      const progress = new TelegramAnswerProgress()
+      const drain = () =>
+        drainTelegramOutboxForBot({
+          journal,
+          telegramBotId: BOT_ID,
+          client: new TelegramBotApiClient({ token: TOKEN, apiBaseUrl: fake.baseUrl }),
+          stateStore,
+          getBot: () => null,
+          finishSlot: async () => undefined,
+          progress,
+          now: () => NOW
+        })
+      await work({
+        journal,
+        stateStore,
+        drain,
+        interim: (text, more) =>
+          queueLocalReply(journal, {
+            ...INTERIM,
+            replyId: `r-${(replies += 1)}-${dir}`,
+            text,
+            ...more
+          }),
+        end: async (outcome, prose = '', request = REQUEST) => {
+          await journal.enqueueFilled?.({
+            account: telegramReplyAccount(BOT_ID),
+            deliveryId: request,
+            conversation: KEY,
+            sessionId: 'silence',
+            prose,
+            filledAt: NOW
+          })
+          db.prepare('UPDATE journal_connector_replies SET outcome=? WHERE delivery_id=?').run(
+            outcome,
+            request
+          )
+        }
+      })
+      await drain()
+      await stateStore.flush()
+    } finally {
+      db.close()
+    }
+  }
+  const posts = () =>
+    fake.recordedCalls
+      .filter((call) => call.method === 'sendMessage')
+      .map((call) => [
+        call.body.text,
+        call.body.disable_notification === true ? 'silent' : 'rings',
+        ...(call.body.reply_parameters ? [call.body.reply_parameters] : [])
+      ])
+  return { fake, run, posts }
+}
+
+const NOTICE = "<i>I've replied above.</i>"
+const quoting = (messageId: unknown) => ({
+  message_id: messageId,
+  allow_sending_without_reply: true
+})
+
+it('keeps an interim reply silent, and the final answer audible, across a failed send and a restart', async () => {
+  const { fake, run, posts } = await telegramChat()
+  const replyId = 'same-reply'
+  fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
+  await run(({ interim }) => interim('Halfway there', { replyId }))
+  // That note lives in memory only, so a restarted Orca has none.
+  connectorPostAttempts.attempted(INTERIM.paneKey, replyId)()
+  await run(async ({ interim, end }) => {
+    // The agent's own retry, after its turn could no longer be proven.
+    await interim('Halfway there', { replyId, provenRequest: undefined })
+    await end('answered', 'All done')
+  })
+  expect(posts()).toEqual([
+    ['Halfway there', 'silent'],
+    ['Halfway there', 'silent'],
+    ['All done', 'rings']
+  ])
+})
+
+it('rings once, quoting the last silent post, when a turn ends with no words', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ interim, drain }) => {
+    await interim('Looking')
+    await drain()
+    await interim('Here is the answer')
+  })
+  await run(async ({ journal, end, drain }) => {
+    // A crash after Telegram took the notice, before the journal heard.
+    const { sent } = journal
+    journal.sent = async () => {
+      throw new Error('crashed')
+    }
+    await end('quiet')
+    await drain()
+    journal.sent = sent
+  })
+  await run(async () => {})
+  expect(posts()).toEqual([
+    ['Looking', 'silent'],
+    ['Here is the answer', 'silent'],
+    [NOTICE, 'rings', quoting(expect.any(Number))]
+  ])
+})
+
+it('holds the notice until the silent post is sent, and drops it when that post is refused', async () => {
+  const waited = await telegramChat()
+  waited.fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
+  await waited.run(async ({ interim, end }) => {
+    await interim('Here is the answer')
+    await end('quiet')
+  })
+  expect(waited.posts()).toEqual([['Here is the answer', 'silent']])
+  await waited.run(async () => {})
+  expect(waited.posts().slice(1)).toEqual([
+    ['Here is the answer', 'silent'],
+    [NOTICE, 'rings', quoting(expect.any(Number))]
+  ])
+
+  const refused = await telegramChat()
+  refused.fake.injectNextError(TOKEN, 'sendMessage', REFUSED)
+  await refused.run(async ({ interim, end }) => {
+    await interim('Here is the answer')
+    await end('quiet')
+  })
+  await refused.run(async () => {})
+  expect(refused.posts()).toEqual([['Here is the answer', 'silent']])
+})
+
+it('points at a long silent post whose last part Telegram refused', async () => {
+  const { fake, run, posts } = await telegramChat()
+  await run(async ({ interim, end, stateStore }) => {
+    const save = stateStore.saveAnswerProgress.bind(stateStore)
+    let refused = false
+    stateStore.saveAnswerProgress = async (...progress) => {
+      if (!refused) {
+        refused = true
+        fake.injectNextError(TOKEN, 'sendMessage', REFUSED)
+      }
+      return save(...progress)
+    }
+    await interim(`${'A'.repeat(3_500)}\n\n${'B'.repeat(3_500)}`)
+    await end('quiet')
+  })
+  expect(posts()).toEqual([
+    [expect.stringContaining('AAA'), 'silent'],
+    [expect.stringContaining('BBB'), 'silent'],
+    [NOTICE, 'rings', quoting(expect.any(Number))]
+  ])
+})
+
+it('points at the silent answer when the turn ends empty, and says there was none only without one', async () => {
+  const { fake, run, posts } = await telegramChat()
+  fake.injectNextError(TOKEN, 'sendMessage', SERVER_ERROR)
+  await run(async ({ interim, end }) => {
+    await interim('Here is the answer')
+    await end('no_answer')
+  })
+  expect(posts()).toEqual([['Here is the answer', 'silent']])
+  await run(({ end }) => end('no_answer', '', `tg:${BOT_ID}:500001:8`))
+  expect(posts().slice(1)).toEqual([
+    ['Here is the answer', 'silent'],
+    [NOTICE, 'rings', quoting(expect.any(Number))],
+    [expect.stringContaining('No reply was written'), 'rings']
+  ])
+})
+
+it('stays quiet for a turn whose silent posts belong to another request, were followed by a ring, or whose answer is still to come', async () => {
+  const { run, posts } = await telegramChat()
+  await run(async ({ interim, end, drain }) => {
+    await end('quiet', '', `tg:${BOT_ID}:500001:5`)
+    await interim('For request 7')
+    await end('quiet', '', `tg:${BOT_ID}:500001:6`)
+    await drain()
+    await interim('A post that rings', { provenRequest: undefined })
+    await drain()
+    await end('quiet')
+    const taken = `tg:${BOT_ID}:500001:8`
+    await interim('Still checking', { provenRequest: taken })
+    await drain()
+    await end('unattributed', '', taken)
+  })
+  expect(posts()).toEqual([
+    ['For request 7', 'silent'],
+    ['A post that rings', 'rings'],
+    ['Still checking', 'silent']
+  ])
+})

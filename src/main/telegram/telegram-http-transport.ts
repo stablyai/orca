@@ -23,24 +23,25 @@ export type TelegramReplyParameters = {
   allow_sending_without_reply?: true
 }
 
-/** Private chats omit quote-replies unless `explicitReply` is set (refused when that message is gone). */
+/** Private chats omit quote-replies unless `explicitReply` is set (refused when that message is gone,
+ *  unless 'if_present'). */
 export function buildTelegramReplyParameters(params: {
   chatId: number | string
   chatType?: TelegramChatType
   replyToMessageId?: number
-  explicitReply?: boolean
+  explicitReply?: boolean | 'if_present'
 }): TelegramReplyParameters | undefined {
   if (params.replyToMessageId === undefined) {
     return undefined
   }
-  if (params.explicitReply) {
+  if (params.explicitReply === true) {
     return { message_id: params.replyToMessageId }
   }
   const isPrivate =
     params.chatType !== undefined
       ? params.chatType === 'private'
       : isPrivateTelegramChatId(params.chatId)
-  return isPrivate
+  return isPrivate && !params.explicitReply
     ? undefined
     : { message_id: params.replyToMessageId, allow_sending_without_reply: true }
 }
@@ -143,6 +144,7 @@ export class TelegramHttpTransport {
       parseMode?: 'HTML'
       messageThreadId?: number
       replyToMessageId?: number
+      disableNotification?: boolean
       signal?: AbortSignal
       timeoutMs?: number
     }
@@ -157,6 +159,9 @@ export class TelegramHttpTransport {
     }
     if (params.messageThreadId !== undefined) {
       form.append('message_thread_id', String(params.messageThreadId))
+    }
+    if (params.disableNotification) {
+      form.append('disable_notification', 'true')
     }
     const replyParameters = buildTelegramReplyParameters(params)
     if (replyParameters !== undefined) {

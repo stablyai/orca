@@ -203,9 +203,14 @@ export async function deliverTelegramAnswer(p: {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  disableNotification?: boolean
+  /** Quotes `replyToMessageId` in a private chat too, while it still exists. */
+  explicitReply?: 'if_present'
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
+  /** Each message Telegram took, reply.md included. */
+  onSent?: (messageId: number) => Promise<void>
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
@@ -249,6 +254,7 @@ export async function deliverTelegramAnswer(p: {
       console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)
     }
     if (docMsg) {
+      await p.onSent?.(docMsg.message_id)
       await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
       return [docMsg]
     }
@@ -263,9 +269,12 @@ export async function deliverTelegramAnswer(p: {
         plainFallback: stripTelegramHtml(html),
         disableWebPagePreview: true,
         messageThreadId,
-        replyToMessageId: i === 0 ? reply : undefined
+        replyToMessageId: i === 0 ? reply : undefined,
+        explicitReply: p.explicitReply,
+        disableNotification: p.disableNotification
       })
     )
+    await p.onSent?.(msg.message_id)
     await p.onChunkSent?.()
     sent.push(msg)
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)

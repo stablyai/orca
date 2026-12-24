@@ -17,6 +17,7 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
 - **Albums**: Several pictures or files sent at once are one request. The bot waits about a second for the last one, then attaches the first 4 files and lists the others for the bot to download when needed.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.
+- **Notification sounds**: "Working on it…" and the progress text a bot posts while answering your Telegram request arrive silently, including text long enough to be sent as `reply.md`. The final answer, question and approval cards, failure notices, and files the bot attaches still notify you. If a bot ends its turn without a final message and its last post was silent, one line that does notify you, "I've replied above.", quotes the last one.
 
 ## Group Privacy Mode
 

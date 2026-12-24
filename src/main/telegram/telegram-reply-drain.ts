@@ -1,5 +1,8 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type {
+  JournalConnectorReplyOutcome,
+  JournalConnectorReplyRow
+} from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
@@ -20,46 +23,17 @@ import {
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
-export type TelegramFinishedSlot = { startedAt: number; meta: { replyToMessageId: number } }
 import type { TelegramStateStore } from './telegram-state-store'
+import type {
+  AnswerProgress,
+  TelegramAnswerProgress,
+  TelegramFinishedSlot
+} from './telegram-answer-progress'
+
+export { TelegramAnswerProgress, type TelegramFinishedSlot } from './telegram-answer-progress'
 
 const PAGE_ROWS = 50
-const REMEMBERED_ANSWERS = 500
-
-/** One answer's progress, kept across drains so a retry neither resends what Telegram took nor
- *  closes another message's status. */
-type AnswerProgress = {
-  rows: Set<string>
-  slot?: TelegramFinishedSlot
-  chunksSent: number
-  posted: boolean
-}
-
-/** Progress per answer; oldest forgotten first. */
-export class TelegramAnswerProgress {
-  private readonly answers = new Map<string, AnswerProgress>()
-
-  get(key: string): AnswerProgress {
-    let entry = this.answers.get(key)
-    if (!entry) {
-      entry = { rows: new Set(), chunksSent: 0, posted: false }
-      this.answers.set(key, entry)
-      if (this.answers.size > REMEMBERED_ANSWERS) {
-        this.answers.delete(this.answers.keys().next().value!)
-      }
-    }
-    return entry
-  }
-
-  clearBot(telegramBotId?: string): void {
-    const prefix = telegramBotId ? `telegram:${telegramBotId}:` : ''
-    for (const key of this.answers.keys()) {
-      if (key.startsWith(prefix)) {
-        this.answers.delete(key)
-      }
-    }
-  }
-}
+const SILENT_ANSWER_NOTICE = "I've replied above."
 
 function parseTelegramDeliveryMessageId(
   deliveryId: string,
@@ -158,6 +132,8 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
           (!p.getInstallationId || p.getInstallationId(p.telegramBotId) === installationId)
       : undefined)
   let after: string | null = null
+  // Requests with a silent post still owed: their wordless end waits, as it may have to point at it.
+  const waiting = new Set<string>()
   for (;;) {
     let page: JournalConnectorReplyRow[]
     let pageLength: number
@@ -177,14 +153,21 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
     const groups = new Map<string, JournalConnectorReplyRow[]>()
     for (const row of page) {
       if (row.fill && parseTelegramConversationExternalId(row.conversation.externalId)) {
-        const key = `${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
+        const key = answerKeyOf(row, row.fill.answerDeliveryId)
         groups.set(key, [...(groups.get(key) ?? []), row])
       }
     }
     for (const [key, group] of groups) {
+      const { outcome: ended, silentFor } = group[0]!.fill!
+      if (endsWithoutWords(ended) && waiting.has(key)) {
+        continue
+      }
       const outcome = await drainAnswer(p, key, p.progress.get(key), group)
       if (outcome === 'stop') {
         return false
+      }
+      if (outcome === 'next' && silentFor) {
+        waiting.add(answerKeyOf(group[0]!, silentFor))
       }
     }
     if (pageLength < PAGE_ROWS) {
@@ -193,6 +176,13 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
   }
 }
 
+const answerKeyOf = (row: JournalConnectorReplyRow, answerDeliveryId: string): string =>
+  `${row.conversation.externalId}\0${answerDeliveryId}`
+
+const endsWithoutWords = (outcome: JournalConnectorReplyOutcome): boolean =>
+  outcome === 'quiet' || outcome === 'no_answer'
+
+/** 'next': still owed a send, with its retry scheduled. */
 async function drainAnswer(
   p: DrainTelegramOutboxParams,
   answerKey: string,
@@ -227,10 +217,14 @@ async function drainAnswer(
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
     const botName = p.getBot()?.name ?? 'Orca'
+    // A turn that ended with no words may have answered in its silent posts, so one line rings.
+    // Not 'unattributed': a later turn still owes that answer.
+    const silentMessageId = endsWithoutWords(fill.outcome) ? saved?.silentMessageId : undefined
+    const notice = silentMessageId === undefined ? null : SILENT_ANSWER_NOTICE
     const sentence =
       progress.posted || leaveLineOutdated({ source: 'telegram', externalId }, first)
         ? null
-        : localReplyText(fill, botName, botName)
+        : (notice ?? localReplyText(fill, botName, botName))
     if (sentence) {
       const durationSec =
         fill.tookMs !== undefined
@@ -239,6 +233,7 @@ async function drainAnswer(
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
       const replyToMessageId =
+        silentMessageId ??
         parseTelegramDeliveryMessageId(fill.answerDeliveryId, target) ??
         parseTelegramDeliveryMessageId(first.deliveryId, target) ??
         progress.slot?.meta.replyToMessageId
@@ -247,11 +242,28 @@ async function drainAnswer(
         stateStore: p.stateStore,
         externalId,
         target,
-        markdown: !fill.prose?.trim() && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
+        markdown:
+          notice || (!fill.prose?.trim() && fill.outcome === 'no_answer')
+            ? `_${sentence}_`
+            : sentence,
         botName,
         replyToMessageId,
         durationSec,
+        ...(notice ? { explicitReply: 'if_present' as const } : {}),
+        disableNotification: fill.silentFor ? true : undefined,
         fromChunk: progress.chunksSent,
+        onSent: async (messageId) => {
+          if (fill.silentFor) {
+            await p.stateStore
+              .saveAnswerProgress(
+                p.telegramBotId,
+                answerKeyOf(first, fill.silentFor),
+                { chunksSent: 0, posted: false, silentMessageId: messageId },
+                p.now()
+              )
+              .catch(() => undefined)
+          }
+        },
         onChunkSent: async () => {
           progress.chunksSent += 1
           await p.stateStore
@@ -264,6 +276,9 @@ async function drainAnswer(
             .catch(() => undefined)
         }
       })
+      if (!fill.silentFor && isLocalDirectDeliveryId(first.deliveryId)) {
+        await p.stateStore.clearSilentPosts(p.telegramBotId, externalId).catch(() => undefined)
+      }
     }
     progress.posted = true
     if (sentence) {
@@ -286,12 +301,12 @@ async function drainAnswer(
     if (progress.posted) {
       // Telegram has the answer; only the journal write is owed again.
       p.onRetryAfter?.(15_000)
-      return 'next'
+      return 'done'
     }
     if (isPermanentSendFailure(error)) {
       await ack().catch(() => p.onRetryAfter?.(15_000))
       clearAcks()
-      return 'next'
+      return 'done'
     }
     if (error instanceof TelegramApiError && error.kind === 'rate_limit') {
       p.onRetryAfter?.(Math.max(1000, (error.retryAfterSec ?? 1) * 1000))

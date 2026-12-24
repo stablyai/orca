@@ -229,7 +229,12 @@ export async function prepareInboundTelegramText(
 
 /** Sends a long answer as reply.md with a short summary caption. */
 export function sendReplyDocument(
-  p: { client: TelegramBotApiClient; target: { chatId: number }; markdown: string },
+  p: {
+    client: TelegramBotApiClient
+    target: { chatId: number }
+    markdown: string
+    disableNotification?: boolean
+  },
   footer: string,
   messageThreadId: number | undefined,
   replyToMessageId: number | undefined
@@ -249,7 +254,8 @@ export function sendReplyDocument(
     caption: `${summary}${footer}`,
     parseMode: 'HTML',
     messageThreadId,
-    replyToMessageId
+    replyToMessageId,
+    disableNotification: p.disableNotification
   })
 }
 

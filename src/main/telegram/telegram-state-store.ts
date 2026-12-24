@@ -2,9 +2,11 @@
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
+import { forgetSilentPosts } from './telegram-answer-progress'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
+  mergeSeenPerson,
   migrateBotThreads,
   parsePersistedTelegramState,
   pruneSeenMessages,
@@ -12,6 +14,7 @@ import {
   removePendingStatusMessage,
   upsertPendingStatusMessage,
   type PersistedTelegramState,
+  type TelegramAnswerProgressWrite,
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
@@ -145,19 +148,7 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    const prev = bot.seenPeople[person.userId]
-    const { seenInDm: incomingDm, ...rest } = person
-    const seenInDm =
-      incomingDm === true || prev?.seenInDm === true
-        ? true
-        : incomingDm === false && !(prev && prev.seenInDm === undefined)
-          ? false
-          : prev?.seenInDm
-    bot.seenPeople[person.userId] = {
-      ...rest,
-      ...(seenInDm !== undefined ? { seenInDm } : {}),
-      lastSeenAt: now
-    }
+    bot.seenPeople[person.userId] = mergeSeenPerson(bot.seenPeople[person.userId], person, now)
     if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
       const entries = Object.entries(bot.seenPeople).sort(
         (a, b) => b[1].lastSeenAt - a[1].lastSeenAt
@@ -261,11 +252,18 @@ export class TelegramStateStore {
   async saveAnswerProgress(
     telegramBotId: string,
     answerKey: string,
-    progress: { chunksSent: number; posted: boolean },
+    progress: TelegramAnswerProgressWrite,
     now = Date.now()
   ): Promise<void> {
     await this.load()
     recordSentAnswerProgress(this.ensureBot(telegramBotId).sentAnswers, answerKey, progress, now)
+    this.schedulePersist()
+  }
+
+  /** A post that rings reached the conversation, so its earlier silent ones need no notice. */
+  async clearSilentPosts(telegramBotId: string, conversationId: string): Promise<void> {
+    await this.load()
+    forgetSilentPosts(this.state.bots[telegramBotId], conversationId)
     this.schedulePersist()
   }
 
