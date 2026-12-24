@@ -34,7 +34,7 @@ import {
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import {
   openWslHostSetAsideDialog,
-  selectWslHostToSetAside
+  useWslHostToSetAside
 } from '@/runtime/hosts/wsl/wsl-host-set-aside'
 import { getSetAsideButtonLabel } from '../../../wsl-host-set-aside/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
@@ -116,7 +116,7 @@ export function HostSectionHeaderMenuBody({
   const stoppedWslDistro = useAppStore((s) =>
     selectStartableStoppedWslDistro(s, runtimeEnvironmentId)
   )
-  const distroToSetAside = useAppStore((s) => selectWslHostToSetAside(s, runtimeEnvironmentId))
+  const distroToSetAside = useWslHostToSetAside(runtimeEnvironmentId)
   const model = buildHostHeaderMenuModel({
     kind: row.kind,
     health: row.health,

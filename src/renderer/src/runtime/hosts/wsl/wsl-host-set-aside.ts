@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { wslHostStatusDetailMessage } from '@/components/sidebar/host-admission/wsl/wsl-host-failure-text'
@@ -35,6 +36,13 @@ export function selectWslHostToSetAside(
 ): string | null {
   const status = environmentId ? state.wslHostStatuses[environmentId] : undefined
   return status && hasLeftoverServerFiles(status) ? status.distro : null
+}
+
+/** The distro whose old server files the user may set aside; null for any other host. */
+export function useWslHostToSetAside(environmentId: string | null | undefined): string | null {
+  return useAppStoreEntry('wslHostStatuses', environmentId ?? null, (status) =>
+    status && hasLeftoverServerFiles(status) ? status.distro : null
+  )
 }
 
 /** Null once connected, else why not, in words the user can act on. */
