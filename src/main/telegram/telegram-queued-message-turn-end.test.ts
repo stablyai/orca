@@ -328,8 +328,8 @@ it('leaves a message sent after a restart alone when the turn the restart cut en
 
 it('drops a waiting message that no turn takes, ten minutes after the turn before it ended', async () => {
   const w = await world()
-  w.start(report, 1_500)
   await w.say(40)
+  w.start(report, 1_500)
   w.clock.now += 15 * 60_000
   w.end({ opener: report, stamps: [] })
   await w.settled()
