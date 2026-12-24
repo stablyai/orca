@@ -20,17 +20,14 @@ import type {
   ElectronSidecarPageMetaPatch,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 function isSidecarScreencastStreamOptions(value: unknown): value is SidecarScreencastStreamOptions {
-  return isRecord(value) && typeof value.sendBinary === 'function'
+  return isPlainRecord(value) && typeof value.sendBinary === 'function'
 }
 
 export function sidecarTabMetaPatch(raw: Record<string, unknown>): ElectronSidecarPageMetaPatch {
-  const err = isRecord(raw.loadError) ? raw.loadError : null
+  const err = isPlainRecord(raw.loadError) ? raw.loadError : null
   const loadError =
     err &&
     typeof err.code === 'number' &&
@@ -187,7 +184,7 @@ export async function publishSidecarCreatedTab(
   original: Record<string, unknown>,
   rawCaller: unknown
 ): Promise<void> {
-  const caller = isRecord(rawCaller) ? rawCaller : undefined
+  const caller = isPlainRecord(rawCaller) ? rawCaller : undefined
   host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
   const nav = original.navigation
   const focus = resolveBrowserTabCreateFocus({
@@ -294,22 +291,25 @@ export async function invokeElectronSidecarScreencast(input: {
   }
 }
 
-export function syncSidecarTabMetadata(
+export async function syncSidecarTabMetadata(
   host: RuntimeBrowserCommandHost,
   tabs: ElectronSidecarTabRegistry,
   targetPage: ElectronSidecarPage | undefined,
   rewritten: unknown,
   canStream: boolean,
   worktreeId?: string
-): unknown {
-  if (!isRecord(rewritten)) {
+): Promise<unknown> {
+  if (!isPlainRecord(rewritten)) {
     return rewritten
   }
-  const source = isRecord(rewritten.tab) ? rewritten.tab : rewritten
-  if (targetPage && tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source))) {
-    if (canStream && targetPage.worktreeId) {
-      host.notifyHeadlessBrowserSessionTabsChanged?.(targetPage.worktreeId)
-    }
+  const source = isPlainRecord(rewritten.tab) ? rewritten.tab : rewritten
+  if (
+    targetPage &&
+    tabs.updateMetadata(targetPage.publicPageId, sidecarTabMetaPatch(source)) &&
+    canStream &&
+    targetPage.worktreeId
+  ) {
+    host.notifyHeadlessBrowserSessionTabsChanged?.(targetPage.worktreeId)
   }
   return stripWithheldActionEffectsPage(rewritten, {
     browserPageId: targetPage?.publicPageId,

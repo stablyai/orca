@@ -10,6 +10,7 @@ import { CheckMailReconciliation } from './check-mail-reconciliation'
 import { callerMailTaker } from '../../../../orchestration/db/messages/mail-taker'
 import {
   checkedMailboxes,
+  finishedDispatchReceipt,
   handsOverBatch,
   withReplyFollowUps,
   withReportItems
@@ -28,7 +29,10 @@ import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers
 import {
   callerHoldsDispatchPane,
   dispatchFenced,
-  isSupersededDispatch
+  findCheckedDispatch,
+  findCompletedDispatchMailbox,
+  isSupersededDispatch,
+  namedDispatchRefused
 } from './dispatch-mailbox-fence'
 
 export const ORCHESTRATION_CHECK_METHODS = [
@@ -38,7 +42,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
       kind: 'writes',
       caller: 'terminal',
       callerPane: 'terminalPaneKey',
-      targets: { run: 'run', ack: 'message' },
+      targets: { run: 'run', dispatch: 'dispatch', ack: 'message' },
       collection: true
     },
     permission: 'workspace',
@@ -65,7 +69,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from: handle,
         authority: undefined,
-        hasSessionCaller: Boolean(orchestrationCaller),
+        sessionCaller: orchestrationCaller,
         evidence: orchestrationCompatibilityEvidence
       })
       const caller = orchestrationCallerIdentity(runtime, {
@@ -135,7 +139,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         signal
       )
       try {
-        if (!unboundOnly && (params.run || boundRun)) {
+        if (!unboundOnly && !params.dispatch && (params.run || boundRun)) {
           const result = await checkRunMailbox({
             params,
             runtime,
@@ -179,7 +183,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
           )
         }
 
-        const activeDispatch = db.getActiveDispatchForIdentity(handle, paneKey)
+        const activeDispatch = findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
         // Why: reading another pane's Dispatch mail is wrong in every mode, so peek is fenced too.
         if (activeDispatch && !callerHoldsDispatchPane(activeDispatch, paneKey)) {
           throw dispatchFenced()
@@ -193,6 +197,26 @@ export const ORCHESTRATION_CHECK_METHODS = [
         }
         const remoteAttachment =
           !activeDispatch && paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+        // A named Dispatch is read only by the worker that holds it, never replaced by another inbox.
+        if (
+          params.dispatch &&
+          !activeDispatch &&
+          remoteAttachment?.dispatch_id !== params.dispatch
+        ) {
+          // A wake queued mid-turn can run after worker_done; its worker may still coordinate a helper Run.
+          const completed = findCompletedDispatchMailbox(
+            db,
+            { ...caller, processIncarnation: () => reporter.processIncarnation() ?? undefined },
+            params.dispatch
+          )
+          if (!completed) {
+            throw namedDispatchRefused(params.dispatch)
+          }
+          return finishedDispatchReceipt(
+            completed,
+            params.format === true || params.inject === true
+          )
+        }
         if (
           remoteAttachment &&
           ((recovered && remoteAttachment.dispatch_id !== recovered.dispatchId) ||

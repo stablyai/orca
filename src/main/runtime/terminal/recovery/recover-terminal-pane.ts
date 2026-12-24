@@ -75,7 +75,7 @@ export abstract class OrcaRuntimeWithRecoverTerminalPane extends OrcaRuntimeWith
       throw new Error('terminal_not_recoverable')
     }
     // Expired leases and disconnected records prove only lost routing; live/unverifiable verdicts refuse duplicate spawns.
-    // Do not require exited: host-certified exits terminate leases, while reachable not-found can follow relay restart (docs/reference/ssh-execution-boundary.md).
+    // Do not require exited: host-certified exits terminate leases, while reachable not-found can follow relay restart (docs/agents-md-refs/ssh-execution-boundary.md).
     const liveness = this.getPtyLivenessVerdict(pty.ptyId)
     if (liveness?.status === 'unverifiable' || liveness?.status === 'live') {
       throw new Error('terminal_not_recoverable')

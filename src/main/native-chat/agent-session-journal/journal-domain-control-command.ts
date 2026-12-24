@@ -29,7 +29,7 @@ import { applyJournalDomainInputRecovery } from './journal-domain-input-recovery
 import { withdrawStopTakenBackReplies } from './connector-replies/journal-connector-stop-withdrawal'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { observeJournalDomainInputStop } from './journal-domain-input-ends'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import {
   journalDomainQueueAwaitsReopen,
   readJournalDomainQueuePauses

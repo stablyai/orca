@@ -210,7 +210,12 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
 }
 
 export function canEndResourcePty(row: ResourcePtyRow): boolean {
-  return !!row.session.incarnationId && !!row.session.fencedTermination && !row.session.exiting
+  return (
+    !!row.session.incarnationId &&
+    !!row.session.fencedTermination &&
+    !row.session.exiting &&
+    !row.session.heldByOtherWindow
+  )
 }
 
 /** A PTY whose tab moved to another workspace during an End all check or dialog is no longer its target. */

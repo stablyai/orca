@@ -67,6 +67,10 @@ export type TelegramMessage = {
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
   quote?: { text: string }
+  /** Set on a forwarded message, whose words are someone else's. */
+  forward_origin?: unknown
+  /** Set on a message the sender posted through an inline bot, which wrote its words. */
+  via_bot?: TelegramUser
   text?: string
   caption?: string
   entities?: TelegramMessageEntity[]

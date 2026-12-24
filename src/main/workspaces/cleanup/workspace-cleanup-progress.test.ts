@@ -353,6 +353,7 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
         notifyWorkspaceCleanupRunFinished: () => {}
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [repo],
         getSettings: () => ({
           workspaceCleanupPolicy: {

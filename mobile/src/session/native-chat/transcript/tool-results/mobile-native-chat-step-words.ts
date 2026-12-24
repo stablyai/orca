@@ -12,9 +12,10 @@ export function mobileNativeChatLoadedSkill(name: string, input: unknown): strin
 
 /** The first sentence of a result, on one line. */
 export function mobileNativeChatFirstSentence(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  const end = line.search(/[.!?](?:\s|$)/)
-  return end > 0 ? line.slice(0, end + 1) : line
+  const report = text.trim()
+  // The period of a list number ("1. ") opening a line does not end a sentence.
+  const end = report.search(/[.!?](?=\s|$)(?<!^[ \t]*\d+\.)/m)
+  return (end > 0 ? report.slice(0, end + 1) : report).replace(/\s+/g, ' ')
 }
 
 /** A preview with its sender's name dropped from the front, as mail often opens with its own title. */
@@ -30,20 +31,6 @@ export function mobileNativeChatWithoutLeadingName(preview: string, name: string
   }
   const rest = after.replace(/^[\s:,·—-]+/, '')
   return rest.length > 0 ? rest : preview
-}
-
-/** A subagent's answer from the result its spawn call returned: Claude frames it with a column-zero
- *  `[Subagent hand-back]` line (a note for the model), then indents every report line two spaces. */
-export function mobileNativeChatSubagentReport(output: string): string {
-  const lines = output.split('\n')
-  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
-  return frame === -1
-    ? output.trim()
-    : lines
-        .slice(frame + 1)
-        .map((line) => line.replace(/^ {2}/, ''))
-        .join('\n')
-        .trim()
 }
 
 /** A step's run time for its row and sheet; null under a second, which is not worth a word. */

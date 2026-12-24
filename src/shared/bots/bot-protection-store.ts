@@ -2,7 +2,7 @@
 // `botsProtected`, by bot id). A build that predates protection saves records back without the flag;
 // it leaves a profile key it doesn't know as it was.
 import type { Bot } from '../bot-types'
-import { isRecord } from '../orcad-migration/orcad-migration-manifest-fields'
+import { isPlainRecord } from '../validation/plain-record'
 
 export type BotProtectionStore = Record<string, true>
 
@@ -15,7 +15,7 @@ export function readBotProtection(
   if (saved === undefined) {
     return undefined
   }
-  const entries = isRecord(saved) ? Object.entries(saved) : []
+  const entries = isPlainRecord(saved) ? Object.entries(saved) : []
   const kept = entries.filter((entry): entry is [string, true] => entry[1] === true)
   if (kept.length === 0 || kept.length < entries.length) {
     onDropped()
