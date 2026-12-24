@@ -24,7 +24,7 @@ export function installBrowserExtensionSenderTabActive(
   const isCallable = (value: unknown): value is ExtensionCallable => typeof value === 'function'
   const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
     isObject(value) && isCallable(value.then)
-  const root: { chrome?: unknown; browser?: unknown } = globalThis
+  const root: { chrome?: unknown; browser?: unknown; clients?: unknown } = globalThis
   const chromeApi = root.chrome
   const runtime = isObject(chromeApi) ? chromeApi.runtime : null
   if (!isObject(runtime)) {
@@ -73,16 +73,13 @@ export function installBrowserExtensionSenderTabActive(
     }
   }
 
-  const hasSenderTab = (sender: unknown): boolean =>
+  const hasSenderTab = (
+    sender: unknown
+  ): sender is ApiObject & { tab: ApiObject & { id: number } } =>
     isObject(sender) && isObject(sender.tab) && typeof sender.tab.id === 'number'
 
   const patchSenderTab = (sender: unknown): unknown => {
-    if (
-      !hasSnapshot ||
-      !isObject(sender) ||
-      !isObject(sender.tab) ||
-      typeof sender.tab.id !== 'number'
-    ) {
+    if (!hasSnapshot || !hasSenderTab(sender)) {
       return sender
     }
     const active = activeTabIds.has(sender.tab.id)
@@ -122,24 +119,26 @@ export function installBrowserExtensionSenderTabActive(
 
   const wrapPerListener = (
     nativeEvent: ApiObject,
-    buildWrapper: (callback: ExtensionCallable) => ExtensionCallable
+    buildWrapper: (callback: ExtensionCallable, isActive: () => boolean) => ExtensionCallable
   ): ApiObject => {
-    const wrapped = new Map<ExtensionCallable, ExtensionCallable>()
+    const wrapped = new Map<ExtensionCallable, { listener: ExtensionCallable; active: boolean }>()
     return {
       addListener: (callback: unknown) => {
         if (!isCallable(callback) || wrapped.has(callback)) {
           return
         }
         ensureSubscribed()
-        const listener = buildWrapper(callback)
-        wrapped.set(callback, listener)
-        callNative(nativeEvent, 'addListener', listener)
+        const entry = { listener: callback, active: true }
+        entry.listener = buildWrapper(callback, () => entry.active)
+        wrapped.set(callback, entry)
+        callNative(nativeEvent, 'addListener', entry.listener)
       },
       removeListener: (callback: unknown) => {
-        const listener = isCallable(callback) ? wrapped.get(callback) : undefined
-        if (listener && isCallable(callback)) {
+        const entry = isCallable(callback) ? wrapped.get(callback) : undefined
+        if (entry && isCallable(callback)) {
+          entry.active = false
           wrapped.delete(callback)
-          callNative(nativeEvent, 'removeListener', listener)
+          callNative(nativeEvent, 'removeListener', entry.listener)
         }
       },
       hasListener: (callback: unknown) => isCallable(callback) && wrapped.has(callback),
@@ -147,52 +146,111 @@ export function installBrowserExtensionSenderTabActive(
     }
   }
 
-  const wrapMessageEvent = (nativeEvent: ApiObject): ApiObject =>
-    wrapPerListener(nativeEvent, (callback) => (message, ...rest) => {
+  const hasOtherExtensionContexts = async (): Promise<boolean> => {
+    try {
+      const clients = root.clients
+      if (isObject(clients) && isCallable(clients.matchAll)) {
+        const list = await Promise.resolve(
+          callNative(clients, 'matchAll', { type: 'window', includeUncontrolled: true })
+        )
+        return Array.isArray(list) && list.length > 0
+      }
+    } catch {
+      return true
+    }
+    return true
+  }
+
+  const wrapMessageEvent = (nativeEvent: ApiObject): ApiObject => {
+    let pendingBatch: {
+      message: unknown
+      rest: unknown[]
+      entries: Map<ExtensionCallable, () => boolean>
+    } | null = null
+
+    return wrapPerListener(nativeEvent, (callback, isActive) => (message, ...rest) => {
       const [sender, respond] = rest
-      // On cold worker wakeup, wait briefly for line 1 of /api/events so sender.tab.active is authoritative.
+      // On cold wakeup, wait briefly for the initial active-tab snapshot so sender.tab.active is authoritative.
       if (!readySettled && activeTabs.whenReady && hasSenderTab(sender)) {
-        void activeTabs.whenReady().then(() => {
-          readySettled = true
-          const patchedSender = patchSenderTab(sender)
-          let responded = false
-          const trackedRespond: ExtensionCallable = (...args) => {
-            responded = true
-            return isCallable(respond) ? respond(...args) : undefined
-          }
-          const callRest =
-            rest.length >= 2
-              ? [patchedSender, isCallable(respond) ? trackedRespond : respond, ...rest.slice(2)]
-              : rest.length === 1
-                ? [patchedSender]
-                : rest
-          let result: unknown
-          try {
-            result = callback(message, ...callRest)
-          } catch (error) {
-            console.error(error)
-            return
-          }
-          // Never call respond(undefined) when ignored/rejected: another extension context may answer.
-          if (isPromiseLike(result)) {
-            void Promise.resolve(result).then(
-              (value) => {
-                if (!responded && isCallable(respond)) {
-                  responded = true
-                  respond(value)
-                }
-              },
-              (error: unknown) => {
-                console.error(error)
-              }
-            )
-          }
+        if (
+          pendingBatch !== null &&
+          pendingBatch.rest[0] === sender &&
+          pendingBatch.rest[1] === respond &&
+          (isCallable(respond) || Object.is(pendingBatch.message, message)) &&
+          !pendingBatch.entries.has(callback)
+        ) {
+          pendingBatch.entries.set(callback, isActive)
+          return undefined
+        }
+        const batch = { message, rest, entries: new Map([[callback, isActive]]) }
+        pendingBatch = batch
+        queueMicrotask(() => {
+          pendingBatch = pendingBatch === batch ? null : pendingBatch
         })
-        return true
+        const waitReady = activeTabs.whenReady
+        return new Promise<unknown>((resolve, reject) => {
+          let settled = false
+          const settle = (ok: boolean, value: unknown): void => {
+            if (!settled) {
+              settled = true
+              ;(ok ? resolve : reject)(value)
+            }
+          }
+          void Promise.resolve()
+            .then(() => waitReady())
+            .catch(() => undefined)
+            .then(() => {
+              readySettled = true
+              let keptOpen = false
+              let syncTurnDone = false
+              const trackedRespond: ExtensionCallable = (...args) => {
+                if (!syncTurnDone || keptOpen) {
+                  settle(true, args[0])
+                }
+              }
+              const callRest = batch.rest.slice()
+              callRest[0] = patchSenderTab(callRest[0])
+              if (callRest.length >= 2 && isCallable(callRest[1])) {
+                callRest[1] = trackedRespond
+              }
+              for (const [entry, entryActive] of batch.entries) {
+                if (entryActive()) {
+                  try {
+                    const result = entry(batch.message, ...callRest)
+                    if (result === true) {
+                      keptOpen = true
+                    } else if (isPromiseLike(result)) {
+                      keptOpen = true
+                      void Promise.resolve(result).then(
+                        (value) => settle(true, value),
+                        (error: unknown) => (settled ? console.error(error) : settle(false, error))
+                      )
+                    }
+                  } catch (error) {
+                    if (!settled) {
+                      settle(false, error)
+                    } else {
+                      console.error(error)
+                    }
+                  }
+                }
+              }
+              syncTurnDone = true
+              if (!settled && !keptOpen) {
+                // Settle ignored cold-start messages only when no other extension context can answer.
+                void hasOtherExtensionContexts().then((other) => {
+                  if (!other) {
+                    settle(true, undefined)
+                  }
+                })
+              }
+            })
+        })
       }
       const patchedSender = patchSenderTab(sender)
       return callback(message, ...(rest.length >= 1 ? [patchedSender, ...rest.slice(1)] : rest))
     })
+  }
 
   const wrapConnectEvent = (nativeEvent: ApiObject): ApiObject =>
     wrapPerListener(nativeEvent, (callback) => (port, ...rest) => {
@@ -205,10 +263,14 @@ export function installBrowserExtensionSenderTabActive(
         hasSenderTab(port.sender)
       ) {
         // Cannot delay onConnect without dropping queued port messages; patch for async port.onMessage reads.
-        void activeTabs.whenReady().then(() => {
-          readySettled = true
-          patchPortSender(port)
-        })
+        const waitReady = activeTabs.whenReady
+        void Promise.resolve()
+          .then(() => waitReady())
+          .catch(() => undefined)
+          .then(() => {
+            readySettled = true
+            patchPortSender(port)
+          })
       }
       return callback(port, ...rest)
     })

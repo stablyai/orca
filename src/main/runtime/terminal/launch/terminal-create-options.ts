@@ -49,6 +49,7 @@ export type TerminalCreateOptions = {
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
   startupFollowup?: WorktreeStartupFollowup & {
+    manualContinuation?: { signal: AbortSignal; unconfirmed: () => void }
     workerBound?: Promise<boolean>
     assertBeforePromptWrite?: () => void
     onSettled?: (accepted: boolean) => void
@@ -125,6 +126,7 @@ export type TerminalCreateOptions = {
   onPtySpawnCommitted?: () => void
   /** Right before the provider spawn, after admission and preflight; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
+  assertManualResume?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {
     launchConfig?: SleepingAgentLaunchConfig

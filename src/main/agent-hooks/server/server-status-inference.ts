@@ -31,7 +31,7 @@ import {
 
 export abstract class AgentHookServerStatusInference extends AgentHookServerQuestionAnswered {
   private remoteInterruptListeners = new Set<(command: RemoteAgentInterruptDispatch) => void>()
-  private readonly claudePermissionDismissals = new ClaudePermissionDismissalCheck(this.state, {
+  protected readonly claudePermissionDismissals = new ClaudePermissionDismissalCheck(this.state, {
     isActive: (paneKey) =>
       this.statusHooksEnabled && !this.terminalPaneLifecycle?.isStopping(paneKey),
     soleLeadPermissionCallId: (paneKey) => this.claudeLeadPermissionCall(paneKey)?.toolUseId,

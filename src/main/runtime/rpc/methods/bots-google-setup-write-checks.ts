@@ -181,6 +181,12 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
   }
 }
 
+export async function savedGoogleSetup<T>(result: T, botId: string): Promise<T> {
+  // Await the bot's decision. An independent card retry cannot undo a saved choice.
+  await googleSetupRuns().load(botId)
+  return result
+}
+
 /** Runs pre-write refusals, page-workspace ownership check, and run-unchanged verification. */
 export async function checkGoogleSetupWrite(
   context: RpcContext,
@@ -279,6 +285,7 @@ export async function requireGoogleSetupRun(
   botId: string,
   runId?: string
 ): Promise<string> {
+  await googleSetupRuns().load(botId)
   const run = googleSetupRuns().get(botId)
   await requireSetupCaller(context, 'google', botId)
   if (!run || (runId && run.id !== runId) || googleSetupRuns().get(botId)?.id !== run.id) {

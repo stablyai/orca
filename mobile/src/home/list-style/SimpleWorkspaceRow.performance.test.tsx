@@ -20,6 +20,10 @@ const { workspaceActivityAtSpy, splitInactiveWorkspacesSpy } = vi.hoisted(() => 
   splitInactiveWorkspacesSpy: vi.fn()
 }))
 
+vi.mock('../../components/motion/css-transition', () => ({
+  MotionView: 'View',
+  cssTransition: () => ({})
+}))
 vi.mock('./simple-workspace-fold', async (importOriginal) => {
   const actual = await importOriginal<typeof SimpleWorkspaceFold>()
   workspaceActivityAtSpy.mockImplementation(actual.workspaceActivityAt)

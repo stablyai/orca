@@ -27,6 +27,7 @@ import {
 } from '../../native-chat/conversation-adoption/structured-conversation-key'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  agentSessionLeasePossiblyWriting,
   listStructuredProviderSessionOwnership,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -246,7 +247,7 @@ export function resumesOwnedSession(
   }
   // A targetless resume could open any owned session, so require a provably different target.
   if (invocation.target === null) {
-    return true
+    return !invocation.opensPicker || agentSessionLeasePossiblyWriting(ownership)
   }
   const matches = invocation.history.resumeTargetMatches ?? sameIdInAnyCase
   return matches(invocation.target, ownership.providerSessionId)
