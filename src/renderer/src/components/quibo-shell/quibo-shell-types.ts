@@ -13,6 +13,7 @@ export type QuiboSectionId =
   | 'tasks'
   | 'agents'
   | 'factory'
+  | 'workflows'
   | 'apps'
   | 'automations'
 

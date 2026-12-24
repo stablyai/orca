@@ -6,6 +6,7 @@ import {
   Home,
   KeyRound,
   LayoutGrid,
+  Waypoints,
   Workflow,
   Zap
 } from 'lucide-react'
@@ -130,6 +131,11 @@ export function QuiboSidebar({
       label: t('quibo.shell.nav.factory', 'Pipeline'),
       icon: <Workflow className="size-3.5 shrink-0" />,
       badge: counts?.factory && <QuiboNavCountLabel count={counts.factory} />
+    },
+    {
+      id: 'workflows',
+      label: t('quibo.shell.nav.workflows', 'Workflows'),
+      icon: <Waypoints className="size-3.5 shrink-0" />
     },
     {
       id: 'apps',

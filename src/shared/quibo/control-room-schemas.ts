@@ -317,7 +317,12 @@ export const QuiboOrgWorkflowsSchema = lazyZodSchema(() =>
           name: z.string(),
           // A step without a kind is an agent's.
           kind: z.string().optional(),
-          needsApproval: z.boolean().optional()
+          needsApproval: z.boolean().optional(),
+          role: z.string().optional(),
+          // The earlier step a rejected or failed one goes back to.
+          returnsTo: z.string().optional(),
+          verdict: z.boolean().optional(),
+          passesOn: z.string().optional()
         })
       )
     })

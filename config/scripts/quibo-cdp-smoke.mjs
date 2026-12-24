@@ -70,6 +70,7 @@ export const LAYOUT_B_SECTIONS = [
   { id: 'tasks', name: 'Tasks', view: '[data-testid="quibo-tasks-view"]' },
   { id: 'agents', name: 'Agents', view: '[data-testid="quibo-agents-view"]' },
   { id: 'factory', name: 'Pipeline', view: '[data-testid="quibo-factory-view"]' },
+  { id: 'workflows', name: 'Workflows', view: '[data-testid="quibo-workflows-view"]' },
   { id: 'apps', name: 'Apps', view: '[data-testid="quibo-apps-view"]' },
   { id: 'automations', name: 'Automations', view: '[data-rail-page]', more: true }
 ]

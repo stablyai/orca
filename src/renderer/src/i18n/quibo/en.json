@@ -4525,7 +4525,8 @@
         "more": "More",
         "label": "Sections",
         "countUnread": "Could not be read",
-        "countPartial": "Some could not be read, so there may be more"
+        "countPartial": "Some could not be read, so there may be more",
+        "workflows": "Workflows"
       },
       "age": {
         "justNow": "just now",
@@ -5519,6 +5520,21 @@
         "off": "Off: no agent takes a ticket on {{computer}}. The system asks you to confirm each change.",
         "group": "Agents",
         "thisComputer": "this computer"
+      },
+      "workflows": {
+        "person": "Person",
+        "check": "CI and reviews",
+        "agent": "Agent",
+        "passesOnMerge": "Passes when merged",
+        "needsApproval": "Waits for approval",
+        "verdict": "Ends with pass or fail",
+        "rejected": "If rejected: {{step}}",
+        "failed": "If it fails: {{step}}",
+        "canvas": "Workflow graph",
+        "zoomOut": "Zoom out",
+        "zoomIn": "Zoom in",
+        "fit": "Fit to width",
+        "readOnly": "Read-only"
       }
     },
     "ticket": {

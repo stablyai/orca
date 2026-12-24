@@ -76,8 +76,8 @@ export function buildSmokeEngineData(now = Date.now()) {
         steps: [
           { name: 'Spec', kind: 'agent', needsApproval: false },
           { name: 'Build', kind: 'agent', needsApproval: false },
-          { name: 'Test', kind: 'agent', needsApproval: false },
-          { name: 'Merge', kind: 'person', needsApproval: true }
+          { name: 'Test', kind: 'agent', needsApproval: false, returnsTo: 'Build', verdict: true },
+          { name: 'Merge', kind: 'person', needsApproval: true, passesOn: 'merge' }
         ]
       }
     ],

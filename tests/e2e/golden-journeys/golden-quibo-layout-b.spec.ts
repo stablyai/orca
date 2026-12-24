@@ -172,6 +172,14 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       ).toBeFocused()
     })
 
+    await test.step('Workflows draws the steps of the organisation', async () => {
+      await page.getByTestId('quibo-nav-workflows').click()
+      const steps = page.getByTestId('quibo-workflows-view').getByRole('listitem')
+      await expect(steps).toHaveCount(4)
+      await expect(steps.nth(2)).toContainText('If it fails: Build')
+      await expect(steps.nth(3)).toContainText('Merge')
+    })
+
     await test.step('A stuck ticket says why and opens from its banner', async () => {
       await page.getByTestId('quibo-nav-factory').click()
       const list = page.getByTestId('quibo-pipeline')

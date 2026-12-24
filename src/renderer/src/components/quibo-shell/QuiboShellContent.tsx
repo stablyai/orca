@@ -4,6 +4,7 @@ import { QuiboControlRoomHome } from './QuiboControlRoomHome'
 import { QuiboNeedsYouView, type QuiboNeedsYouRequest } from './QuiboNeedsYouView'
 import { QuiboNoOrgWelcome } from './QuiboNoOrgWelcome'
 import { QuiboTasksView } from './QuiboTasksView'
+import { QuiboWorkflowsView } from './QuiboWorkflowsView'
 import type { QuiboAttention } from './quibo-attention-items'
 import type { QuiboStandingAgentsReading } from './quibo-internal-ticket-choice'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
@@ -39,7 +40,8 @@ const ORGANISATION_SECTIONS: ReadonlySet<QuiboSectionId> = new Set([
   'home',
   'needs-you',
   'tasks',
-  'factory'
+  'factory',
+  'workflows'
 ])
 
 /** The active section's view. Agents renders nothing here: QuiboShell keeps its terminal mounted. */
@@ -141,6 +143,8 @@ export function QuiboShellContent({
     />
   ) : state.section === 'agents' ? null : state.section === 'factory' ? (
     factorySlot
+  ) : state.section === 'workflows' ? (
+    <QuiboWorkflowsView state={state} />
   ) : state.section === 'apps' ? (
     appsSlot
   ) : (
