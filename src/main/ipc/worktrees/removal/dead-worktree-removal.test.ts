@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, symlink, unlink, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import {
@@ -23,8 +23,6 @@ import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import type * as ArchiveHookConfigLookup from '../../../workspace-hooks/archive-hook-config-lookup'
-import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/removal/runtime-interrupted-local-worktree-removal'
 import {
@@ -40,26 +38,6 @@ import { executeWorktreeRemoval } from './execute-worktree-removal'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
-
-const { runHookSpy } = vi.hoisted(() => ({
-  runHookSpy: vi.fn(async () => ({ success: true, output: '' }))
-}))
-
-vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
-  const actual = await importOriginal<typeof WorkspaceHooks>()
-  return {
-    ...actual,
-    getEffectiveHooksAsync: async () => ({
-      scripts: { setup: '', archive: 'echo should-not-run' }
-    }),
-    runHook: runHookSpy
-  }
-})
-
-vi.mock('../../../workspace-hooks/archive-hook-config-lookup', async (importOriginal) => ({
-  ...(await importOriginal<typeof ArchiveHookConfigLookup>()),
-  hasEffectiveArchiveScriptAsync: async () => true
-}))
 
 let scratchDir = ''
 
@@ -77,6 +55,7 @@ async function initRepo(path: string): Promise<void> {
   await writeFile(join(path, 'seed.txt'), 'seed\n')
   await git(['add', '-A'], path)
   await git(['commit', '-qm', 'seed'], path)
+  await writeFile(join(path, 'orca.yaml'), 'scripts:\n  archive: exit 1\n')
 }
 
 function createTestContext(
@@ -112,7 +91,6 @@ function createTestContext(
 
 beforeEach(async () => {
   scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-dead-wt-removal-')))
-  runHookSpy.mockClear()
 })
 
 afterEach(async () => {
@@ -191,7 +169,6 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       branchDeleted: true,
       branchDeleteOutcome: 'deleted'
     })
-    expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
     expect(
@@ -239,7 +216,6 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       branchDeleted: true,
       branchDeleteOutcome: 'deleted'
     })
-    expect(runHookSpy).not.toHaveBeenCalled()
     expect(metadataRemoved).toBe(true)
     expect(existsSync(worktreePath)).toBe(false)
     expect(
@@ -484,7 +460,6 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
     expect(accepted.warning).toBeUndefined()
-    expect(runHookSpy).not.toHaveBeenCalled()
     expect(result).toEqual({
       archiveHookSkipped: { reason: 'checkout-missing' },
       branchDeleted: true,

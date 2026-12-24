@@ -142,7 +142,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         if (clearedError !== undefined) {
           this.clearedLoadErrorsByGuestId.delete(guest.id)
           this.loadErrorsByGuestId.set(guest.id, clearedError)
-          this.forwardOrQueueGuestLoadFailure(guest.id, clearedError)
+          this.guestEvents.reportLoadFailure(guest.id, clearedError)
           this.notifyBrowserGuestStateChanged(guest.id)
         }
         return
@@ -155,7 +155,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         validatedURL || guest.getURL() || 'about:blank'
       )
       this.loadErrorsByGuestId.set(guest.id, loadError)
-      this.forwardOrQueueGuestLoadFailure(guest.id, loadError)
+      this.guestEvents.reportLoadFailure(guest.id, loadError)
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
@@ -186,7 +186,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.
-      this.pendingLoadFailuresByGuestId.delete(guest.id)
+      this.guestEvents.dropPendingLoadFailure(guest.id)
       const activeError = this.loadErrorsByGuestId.get(guest.id)
       if (activeError === undefined) {
         // Discard stale errors so a later abort cannot resurrect them.
