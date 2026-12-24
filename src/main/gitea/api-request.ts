@@ -42,13 +42,15 @@ export async function requestJsonAtBase<T>(
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
     if (!response.ok) {
-      if (response.status === 404 && options.allowNotFound === 'api') {
-        // Older servers return a router 404 for the missing exact-lookup route.
-        if (response.headers.get('content-type')?.includes('application/json')) {
-          const error: { message?: unknown; url?: unknown } | null = await response.json()
-          if (typeof error?.message === 'string' && typeof error.url === 'string') {
-            return null
-          }
+      // Older servers return a router 404 for the missing exact-lookup route.
+      if (
+        response.status === 404 &&
+        options.allowNotFound === 'api' &&
+        response.headers.get('content-type')?.includes('application/json')
+      ) {
+        const error: { message?: unknown; url?: unknown } | null = await response.json()
+        if (typeof error?.message === 'string' && typeof error.url === 'string') {
+          return null
         }
       }
       await cancelUnreadResponseBody(response)

@@ -83,8 +83,7 @@ const POWERSHELL_ENVIRONMENT_DUMP =
 
 function shellProbe(shell: string): string[] | null {
   if (process.platform !== 'win32') {
-    const command =
-      `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; ` + `printf '\\0${END_MARKER}\\0'`
+    const command = `printf '\\0${START_MARKER}\\0'; /usr/bin/env -0; printf '\\0${END_MARKER}\\0'`
     return ['-ilc', command]
   }
   if (resolveWindowsShellStartupFamily(shell) === 'posix') {

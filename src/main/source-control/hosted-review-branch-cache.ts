@@ -91,10 +91,13 @@ function refreshIntervalMs(entry: CacheEntry, active: boolean): number {
 }
 
 function isFresh(entry: CacheEntry, headOid: string | null, active: boolean): boolean {
-  if (isHeadSensitive(entry) && headOid !== null && entry.headOid !== null) {
-    if (headOid !== entry.headOid) {
-      return false
-    }
+  if (
+    isHeadSensitive(entry) &&
+    headOid !== null &&
+    entry.headOid !== null &&
+    headOid !== entry.headOid
+  ) {
+    return false
   }
   return Date.now() - entry.fetchedAt < refreshIntervalMs(entry, active)
 }
