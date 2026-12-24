@@ -1,3 +1,5 @@
+import { dottedIPv4FromMappedTail } from './ipv4-mapped-address'
+
 /** Canonical dotted-quad IPv4 loopback (127.0.0.0/8), rejecting leading zeros. */
 export function isCanonicalIpv4Loopback(host: string): boolean {
   const octets = host.split('.')
@@ -25,7 +27,7 @@ export function isLoopbackAddress(address: string): boolean {
   }
   const mapped = host.match(/^::ffff:(.+)$/)
   if (mapped) {
-    return isLoopbackAddress(mappedIPv4(mapped[1]!))
+    return isLoopbackAddress(dottedIPv4FromMappedTail(mapped[1]!))
   }
   const octets = host.split('.')
   return (
@@ -42,15 +44,4 @@ export function isLoopbackEndpoint(endpoint: string): boolean {
   } catch {
     return false
   }
-}
-
-// WHATWG URLs serialize ::ffff:127.0.0.1 as ::ffff:7f00:1.
-function mappedIPv4(tail: string): string {
-  const hex = tail.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/)
-  if (!hex) {
-    return tail
-  }
-  const high = Number.parseInt(hex[1]!, 16)
-  const low = Number.parseInt(hex[2]!, 16)
-  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`
 }

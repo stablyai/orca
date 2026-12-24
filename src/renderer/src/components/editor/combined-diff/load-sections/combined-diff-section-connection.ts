@@ -1,4 +1,3 @@
-import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -40,15 +39,4 @@ export function combinedDiffSectionSaveOperation(
     throw new Error(getOwnerChangedMessage())
   }
   return reopened
-}
-
-/** Mixed local/SSH folder workspaces need child-repo path ownership to route section reads to the correct host. */
-export function getCombinedDiffSectionConnectionId(
-  worktreeId: string | null,
-  worktreeRootPath: string,
-  sectionPath: string
-): string | undefined {
-  return (
-    getConnectionIdForFile(worktreeId, joinGitFilePath(worktreeRootPath, sectionPath)) ?? undefined
-  )
 }
