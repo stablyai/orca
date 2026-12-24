@@ -1,4 +1,5 @@
 import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
+import { cancelPendingSshProjectCleanup } from '../../leasing-ssh-ptys/ssh-target-state'
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -99,6 +100,13 @@ export class RepoLifecycleOperations {
     bumpLocalWorktreeScanGeneration(repo.id)
     getRepoOrderOperations(this).addRepo(repo)
     const context = this[repoLifecycleOperationsContext]
+    const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+    if (
+      host?.kind === 'ssh' &&
+      cancelPendingSshProjectCleanup(context.runtime.state, host.targetId, repo.id)
+    ) {
+      scheduleSave(context.scheduling, ['sshTargets'])
+    }
     // Every add path lands here (clone, create, CLI, mobile); the desktop shows the notice once.
     const notice = applyNewWindowsDriveProjectDefault(
       () => context.runtime.state,

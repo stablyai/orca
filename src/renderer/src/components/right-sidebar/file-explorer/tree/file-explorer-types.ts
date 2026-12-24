@@ -68,7 +68,10 @@ export type FileExplorerTreeRefreshOptions = {
 }
 
 export type UseFileExplorerTreeResult = {
+  /** What the tree has read; right after a workspace switch it still belongs to the one being left. */
   dirCache: Record<string, DirCache>
+  /** The active workspace's listings to paint: `dirCache`, or its saved ones until the switch resets. */
+  shownDirCache: Record<string, DirCache>
   setDirCache: Dispatch<SetStateAction<Record<string, DirCache>>>
   /** Workspace whose committed root listing owns the rendered cache. */
   sourceWorkspaceId: string | null

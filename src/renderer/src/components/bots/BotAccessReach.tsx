@@ -29,7 +29,11 @@ import {
   GOOGLE_REACH_COPY,
   type GoogleReachArea
 } from '../../../../shared/bots/bot-access-reach'
-import { finalSentenceStop, joinSentences } from '../../../../shared/text/sentence-joining'
+import {
+  finalSentenceStop,
+  joinSentences,
+  sentenceSeparatorAfter
+} from '../../../../shared/text/sentence-joining'
 import { botAgentLabel } from './bot-presentation'
 import { useBotGoogleReach } from './google/google-connect-client'
 import { useBotAccessPlace } from './use-bot-access-place'
@@ -60,11 +64,14 @@ export function BotAccessControlLine({
   bot,
   others,
   brief: briefProp,
+  outsiders,
   className
 }: {
   bot: Bot
   others: readonly string[]
   brief?: boolean
+  /** What everyone else gets, said right after the brief line. */
+  outsiders?: string | null
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -75,7 +82,12 @@ export function BotAccessControlLine({
     const conditional = others.length === 0
     if (place.local) {
       return (
-        <p className={className}>{copy(t, conditional ? 'controlBriefIfAdded' : 'controlBrief')}</p>
+        <p className={className}>
+          {joinSentences([
+            copy(t, conditional ? 'controlBriefIfAdded' : 'controlBrief'),
+            outsiders ?? ''
+          ])}
+        </p>
       )
     }
     const id = conditional ? 'controlBriefIfAddedOnHost' : 'controlBriefOnHost'
@@ -83,13 +95,14 @@ export function BotAccessControlLine({
     const [before, after] = copy(t, id, { computer: computerSlot }).split(computerSlot)
     return (
       <p className={className}>
-        <span className="inline-flex max-w-full align-bottom">
-          <span className="shrink-0 whitespace-pre">{before}</span>
-          <bdi className="min-w-0 truncate" title={place.computer}>
+        <span className={conditional ? 'inline-flex max-w-full align-bottom' : 'wrap-anywhere'}>
+          <span className={conditional ? 'shrink-0 whitespace-pre' : undefined}>{before}</span>
+          <bdi className={conditional ? 'min-w-0 truncate' : undefined} title={place.computer}>
             {place.computer}
           </bdi>
-          <span className="shrink-0 whitespace-pre">{after}</span>
+          <span className={conditional ? 'shrink-0 whitespace-pre' : undefined}>{after}</span>
         </span>
+        {outsiders ? `${sentenceSeparatorAfter(after || place.computer)}${outsiders}` : null}
       </p>
     )
   }
