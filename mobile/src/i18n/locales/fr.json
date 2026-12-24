@@ -5381,6 +5381,7 @@
         "keptMany": "{{count}} lignes écrasées par d'autres chats ont été conservées",
         "keptOne": "Une ligne écrasée par un autre chat a été conservée",
         "owner": "Vous, dans les paramètres",
+        "cli": "Depuis la CLI d’Orca",
         "secret": "{{author}} · Annulation impossible : une ligne contenait un secret",
         "tidied_one": "{{count}} ligne rangée",
         "tidied_other": "{{count}} lignes rangées",
