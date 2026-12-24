@@ -21,9 +21,11 @@ export function insertNativeChatComposerDraftText(
     owner?: NativeChatComposerDraftOwner
     draftOnly?: boolean
     dictated?: boolean
+    paragraph?: boolean
   }
 ): void {
-  const mounted = options?.draftOnly ? null : nativeChatComposerScopeDestination(scope)
+  const mounted =
+    options?.draftOnly || options?.paragraph ? null : nativeChatComposerScopeDestination(scope)
   const insertMounted = options?.paste
     ? (mounted?.insertPastedText ?? mounted?.insertTypedText)
     : mounted?.insertTypedText
@@ -32,6 +34,9 @@ export function insertNativeChatComposerDraftText(
   }
   const inserted = options?.paste ? toLfPastedText(text) : text
   const separator = (draftText: string): string => {
+    if (options?.paragraph) {
+      return draftText ? '\n\n' : ''
+    }
     if (options?.dictated) {
       return dictationSeparators(draftText, inserted, '').leading
     }

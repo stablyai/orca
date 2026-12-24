@@ -29,14 +29,23 @@ export function useNativeChatQuickCommandsMenu(
   close: () => void,
   /** Where focus lands when the editor closes; its opener (a menu row) is gone by then. */
   onEditorCloseAutoFocus?: (event: Event) => void,
-  mode: QuickCommandMenuMode = 'submenu'
+  mode: QuickCommandMenuMode = 'submenu',
+  onInsertPrompt?: (prompt: string) => void,
+  insertPromptDisabled?: boolean
 ) {
   const [editor, setEditor] = useState<QuickCommandEditor | null>(null)
   // The dialog's unsaved text lives here; while it's open its workspace must keep its layout mounted.
   useQuickCommandEditorPresence(pane?.worktreeId ?? '', editor !== null && pane !== undefined)
   return {
     menu: pane ? (
-      <NativeChatQuickCommandsMenuItems pane={pane} mode={mode} onAdd={setEditor} onClose={close} />
+      <NativeChatQuickCommandsMenuItems
+        pane={pane}
+        mode={mode}
+        onAdd={setEditor}
+        onClose={close}
+        onInsertPrompt={onInsertPrompt}
+        insertPromptDisabled={insertPromptDisabled}
+      />
     ) : null,
     dialog: editor ? (
       <TerminalQuickCommandEditorDialog
@@ -56,12 +65,16 @@ function NativeChatQuickCommandsMenuItems({
   pane,
   mode,
   onAdd,
-  onClose
+  onClose,
+  onInsertPrompt,
+  insertPromptDisabled
 }: {
   pane: QuickCommandPane
   mode: QuickCommandMenuMode
   onAdd: (editor: QuickCommandEditor) => void
   onClose: () => void
+  onInsertPrompt?: (prompt: string) => void
+  insertPromptDisabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { worktreeId, groupId } = pane
@@ -77,9 +90,6 @@ function NativeChatQuickCommandsMenuItems({
   useEffect(() => {
     refreshRemoteHost()
   }, [refreshRemoteHost])
-  if (!repoId) {
-    return null
-  }
   if (mode === 'add-only') {
     return (
       <TerminalQuickCommandAddMenuItems
@@ -97,7 +107,9 @@ function NativeChatQuickCommandsMenuItems({
         onAdd={(hostId) =>
           onAdd({
             hostId,
-            command: createTerminalQuickCommandDraft({ type: 'repo', repoId })
+            command: createTerminalQuickCommandDraft(
+              repoId ? { type: 'repo', repoId } : { type: 'global' }
+            )
           })
         }
         onClose={onClose}
@@ -112,8 +124,15 @@ function NativeChatQuickCommandsMenuItems({
       repoLabel={repo?.displayName || repo?.path || null}
       // Chat menus run every command in a new tab, which runs it even without Enter.
       showInsertHint={false}
+      onInsertPrompt={onInsertPrompt}
+      insertPromptDisabled={insertPromptDisabled}
       onAdd={(hostId) =>
-        onAdd({ hostId, command: createTerminalQuickCommandDraft({ type: 'repo', repoId }) })
+        onAdd({
+          hostId,
+          command: createTerminalQuickCommandDraft(
+            repoId ? { type: 'repo', repoId } : { type: 'global' }
+          )
+        })
       }
       onClose={onClose}
       onRun={(command, historyId) =>
