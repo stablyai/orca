@@ -46,6 +46,7 @@ describe('parseArgs', () => {
     [['orchestration', 'send', '--subject', 'hi', '--interrupt=yes'], 'interrupt'],
     [['worktree', 'set', '--worktree', 'active', '--unread=x'], 'unread'],
     [['worktree', 'create', '--name', 'x', '--no-parent=true'], 'no-parent'],
+    [['orchestration', 'worker-start', '--terminal', 'term_x', '--owned=false'], 'owned'],
     [['worktree', 'set', '--worktree', 'active', '--no-parent=true'], 'no-parent'],
     [['google', 'disconnect', '--revoke=true'], 'revoke'],
     [['calendar', 'list', '--calendars=true'], 'calendars'],
@@ -54,8 +55,7 @@ describe('parseArgs', () => {
     [['bot', 'look-around', 'set', '--on=true'], 'on'],
     [['bot', 'look-around', 'set', '--off=true'], 'off'],
     [['bot', 'look-around', 'set', '--every-day=true'], 'every-day'],
-    [['mcp', 'exec', '--agent', 'codex', '--outside-workspace=true'], 'outside-workspace'],
-    [['orchestration', 'worker-start', '--terminal', 'term_x', '--owned=false'], 'owned']
+    [['mcp', 'exec', '--agent', 'codex', '--outside-workspace=true'], 'outside-workspace']
   ])('refuses a value for the switch in %j', (argv, flag) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parsed = parseArgs(argv, paths, COMMAND_SPECS)
