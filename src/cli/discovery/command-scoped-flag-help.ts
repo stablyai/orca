@@ -42,6 +42,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
   },
   'agent send': {
+    'resume-codex-goal':
+      '--resume-codex-goal <thread-id>  Resume a usage-limited native Codex goal locally',
     id: AGENT_ID_FLAG_HELP,
     text: '--text <text>          The message to send',
     now: '--now                  Steer the running turn instead of queueing behind it',
