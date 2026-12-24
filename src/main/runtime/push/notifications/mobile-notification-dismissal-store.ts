@@ -153,10 +153,13 @@ export class MobileNotificationDismissalStore {
     )
   }
 
-  liveDeliveries(): DeliveredNotificationRecord[] {
+  liveDeliveries(prefix?: string): DeliveredNotificationRecord[] {
     const now = Date.now()
     return this.entries
-      .filter((entry) => isLiveDismissalEntry(entry, now))
+      .filter(
+        (entry) =>
+          (!prefix || entry.notificationId.startsWith(prefix)) && isLiveDismissalEntry(entry, now)
+      )
       .map(toDeliveredNotificationRecord)
   }
 

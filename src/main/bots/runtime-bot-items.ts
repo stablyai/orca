@@ -7,8 +7,12 @@ import { allLinks } from '../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
+import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
 import { installBotItemSlackQuestionCardsReader } from './bot-item-question-origin-card'
+import {
+  createBotItemQuestionNotificationReconciler,
+  type BotItemQuestionNotificationsController
+} from './bot-item-question-notice'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   disposePrRefreshPool,
@@ -36,6 +40,8 @@ export function runtimeBotItems(runtime: {
 }): BotItemsHost & {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
+  setQuestionNotifications: (controller: BotItemQuestionNotificationsController | null) => void
+  dismissPriorQuestionNotifications: (itemUid: string, beforeEventId: number) => void
 } {
   const readSlackQuestionCards = () =>
     runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
@@ -47,6 +53,11 @@ export function runtimeBotItems(runtime: {
       ? createCanonicalOrcaSessionResolver(records)(sessionId)
       : sessionId
   }
+  const questionNotices = createBotItemQuestionNotificationReconciler({
+    openedStore: () => host.openedStore(),
+    existingStore: () => host.existingStore(false),
+    warn
+  })
   const host = new BotItemsHost({
     workRuntime: runtime.workRuntime,
     db: runtime.db,
@@ -73,7 +84,10 @@ export function runtimeBotItems(runtime: {
       (runtime.store()?.listAutomationRuns?.() ?? []).some((run) =>
         Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
       ) || Boolean(runtime.orchestrationDb()?.getBotConversationActsFor(chatId)?.automationId),
-    notify: runtime.notify,
+    notify: (scope) => {
+      runtime.notify(scope)
+      questionNotices.onScopeChanged(scope)
+    },
     sendMail: runtime.sendMail
   })
   const stopMailNotices = onBotItemMail(
@@ -90,11 +104,29 @@ export function runtimeBotItems(runtime: {
   })
   const refreshPrState = (ref: string, signal?: AbortSignal) =>
     fetchLiveBotItemPrState(ref, runtime.store(), Date.now, signal)
+  const startRecoveryHost = host.startRecovery.bind(host)
+  host.startRecovery = () => {
+    startRecoveryHost()
+    void questionNotices.reconcile().catch(warn)
+  }
+  const forgetBotHost = host.forgetBot.bind(host)
+  host.forgetBot = async (botId) => {
+    await forgetBotHost(botId)
+    await questionNotices.reconcile().catch(warn)
+  }
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
+    questionNotices.dispose()
     stopMailNotices()
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
-  return Object.assign(host, { numbers, refreshPrState })
+  return Object.assign(host, {
+    numbers,
+    refreshPrState,
+    setQuestionNotifications: (controller: BotItemQuestionNotificationsController | null) =>
+      questionNotices.attach(controller),
+    dismissPriorQuestionNotifications: (itemUid: string, beforeEventId: number) =>
+      questionNotices.dismissPrior(itemUid, beforeEventId)
+  })
 }

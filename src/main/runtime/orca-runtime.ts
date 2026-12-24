@@ -196,6 +196,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
     super(...args)
+    this.botItems.setQuestionNotifications(this.mobileNotifications)
     // Bot hosts install with the bot subsystems: at once for a profile that loaded them.
     const withBotHosts = BotHosts.botHostInstaller(this)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.

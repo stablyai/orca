@@ -8,97 +8,50 @@ import {
   type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
   structuredPromptNoLongerPending,
-  type StructuredAttentionOrigin,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
-  MobilePushTestResult,
   MobilePushRegisterInput,
-  MobilePushRegisterResult
+  MobilePushRegisterResult,
+  MobilePushTestResult
 } from '../../../../shared/notifications/mobile-push-contract'
 import {
   MobileNotificationReplayBuffer,
   recordMobileNotificationDelivery
 } from './mobile-notification-replay'
-// Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type * as Rpc from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners as notify } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
+import {
+  MobileNotificationDismissalStore,
+  type DeliveredNotificationRecord
+} from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
+import type {
+  MobileNotificationDispatchEvent,
+  MobileNotificationEvent,
+  MobilePushRegistrar,
+  OwnerNotice
+} from './mobile-notification-events'
 
-export type MobileNotificationDispatchEvent = {
-  type: 'notification'
-  legacySocketAllowed?: boolean
-  desktopAllowed?: boolean
-  desktopAway?: boolean
-  emittedAt?: number
-  source: 'agent-task-complete' | 'terminal-bell' | 'test' | 'plugin'
-  title: string
-  body: string
-  worktreeId?: string
-  workspaceExecutionHostId?: ExecutionHostId | null
-  /** The pane the phone opens on tap; old phones ignore it and open the workspace's default tab. */
-  paneKey?: string
-  /** See `NotificationDispatchRequest.executionHost`; old phones ignore it and open the desktop's. */
-  executionHost?: `runtime:${string}`
-  notificationId?: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  // Additive state distinguishes input-needed from finished in push; old clients ignore it.
-  agentState?: AgentStatusState
-  agentTurnId?: string
-  /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
-  attentionKey?: string
-  structuredOrigin?: StructuredAttentionOrigin
-}
-
-export type MobileNotificationDismissEvent = {
-  type: 'dismiss'
-  notificationId: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  dismissedDelivery?: DeliveredNotificationIdentity
-}
-
-export type MobileNotificationEvent =
-  | MobileNotificationDispatchEvent
-  | MobileNotificationDismissEvent
-
-/** The desktop push service, once it exists; absent on hosts that never started one. */
-export type MobilePushRegistrar = {
-  test(deviceId: string): Promise<MobilePushTestResult>
-  register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult>
-  unregister(deviceId: string): Promise<{ unregistered: boolean }>
-  coveredTokenDigests(request: Rpc.PushCoverageRequest): Promise<Rpc.PushCoverageResult>
-}
-
-/** Host news for its owner with no agent turn behind it; `id` keys its cooldown and its phone notice. */
-export type OwnerNotice = {
-  id: string
-  title: string
-  body: string
-  /** Where a tap on a phone or a click on the desktop banner opens; with `botId`, that bot's item or home. */
-  worktreeId?: string
-  paneKey?: string
-  botId?: string
-  /** False when the phone already hears it another way, like a failed turn's own push. */
-  phone?: false
-  /** False when this host's windows already show it, like an access request's toast. */
-  desktop?: false
-}
+export type {
+  MobileNotificationDispatchEvent,
+  MobileNotificationDismissEvent,
+  MobileNotificationEvent,
+  MobilePushRegistrar,
+  OwnerNotice
+} from './mobile-notification-events'
 
 export class RuntimeMobileNotificationController {
   private readonly ownerNoticeCooldown = new Map<string, number>()
   private readonly attentionReads = new NotificationAttentionReadFrontiers()
   private readonly listeners = new Set<(event: MobileNotificationEvent) => void>()
+  private readonly dismissalRecoveryListeners = new Set<() => void>()
   private readonly legacyCooldown = new Map<string, number>()
   private readonly replay = new MobileNotificationReplayBuffer()
   private pushRegistrar: MobilePushRegistrar | null = null
@@ -107,9 +60,25 @@ export class RuntimeMobileNotificationController {
 
   private readonly pending = new Recovery(() => this.dismissalStore, this.retireDelivery.bind(this))
 
-  configureDismissalStore(userDataPath: string): void {
-    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath, this.pending.recover)
+  onDismissalStoreRecovered(listener: () => void): () => void {
+    this.dismissalRecoveryListeners.add(listener)
+    return () => this.dismissalRecoveryListeners.delete(listener)
+  }
+
+  private notifyDismissalStoreRecovered(): void {
     this.pending.recover()
+    notify(
+      this.dismissalRecoveryListeners,
+      (listener) => listener(),
+      'notification-dismissal-recovery'
+    )
+  }
+
+  configureDismissalStore(userDataPath: string): void {
+    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath, () =>
+      this.notifyDismissalStoreRecovered()
+    )
+    this.notifyDismissalStoreRecovered()
   }
 
   recoverStructuredQuestions = this.pending.attach.bind(this.pending)
@@ -238,6 +207,16 @@ export class RuntimeMobileNotificationController {
       return
     }
     this.dispatch({ type: 'dismiss', notificationId })
+  }
+
+  liveDeliveriesWithPrefix(prefix: string): DeliveredNotificationRecord[] {
+    return this.dismissalStore?.liveDeliveries(prefix) ?? []
+  }
+
+  retireLiveDelivery(delivery: DeliveredNotificationIdentity): void {
+    if (this.dismissalStore?.hasLiveDelivery(delivery.notificationId, delivery)) {
+      this.retireDelivery(delivery)
+    }
   }
 
   private retireDelivery(delivery: DeliveredNotificationIdentity): void {
