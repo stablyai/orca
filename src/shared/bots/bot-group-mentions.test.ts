@@ -195,6 +195,13 @@ it.each([
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
 })
 
+it('never hides a mention behind a backtick run that no later run closes', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const text = 'Use ```` to wrap a block that has ``` inside, @Bob'
+  expect(botGroupAudience(text, room, bots)).toEqual(['bot-bob'])
+  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+})
+
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
