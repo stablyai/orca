@@ -178,6 +178,23 @@ describe('nativeChatRangeMarkdown', () => {
     expect(copy(draw(`before\n\n${image}\n\ntext`), 'before')).toBe('before')
   })
 
+  it('leaves out an image inside a closed disclosure', () => {
+    const image = '![Secret plan](https://example.com/plan.png)'
+    const root = draw(`before\n\n${image}\n\nafter`)
+    const paragraph = root.querySelectorAll('p')[1]
+    const details = document.createElement('details')
+    details.innerHTML = '<summary>Closed</summary>'
+    details.append(...paragraph.childNodes)
+    paragraph.replaceWith(details)
+    expect(copyAll(root)).not.toContain('plan')
+    const range = document.createRange()
+    range.setStart(details, 1)
+    range.setEnd(details, details.childNodes.length)
+    expect(nativeChatRangeMarkdown(range, root)).toBeNull()
+    details.open = true
+    expect(copyAll(root)).toContain(image)
+  })
+
   it('gives footnotes back as references and definitions', () => {
     const source =
       'One[^1] two[^my_note] one[^1]\n\n[^1]: First *note*.\n\n[^my_note]: Second.\n\n    More.'

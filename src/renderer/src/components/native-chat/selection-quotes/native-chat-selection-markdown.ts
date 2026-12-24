@@ -84,6 +84,10 @@ function convertNode(node: Node, walk: Walk): Nodes[] {
   if (!(node instanceof Element)) {
     return []
   }
+  // First, so nothing below recovers the source of what a closed disclosure hides.
+  if (isOwnSubtreeHidden(node, walk.caches)) {
+    return []
+  }
   const imageSource = node.getAttribute(IMAGE_SOURCE_ATTRIBUTE)
   if (imageSource !== null) {
     return imageNodes(imageSource, node.getAttribute('data-markdown-image-alt') ?? '')
@@ -92,11 +96,7 @@ function convertNode(node: Node, walk: Walk): Nodes[] {
     // An image that opens a larger view is drawn inside its button.
     return [...node.querySelectorAll('img')].flatMap(convertImage)
   }
-  if (
-    node.matches(HIDDEN_SELECTOR) ||
-    node.matches(CHROME_SELECTOR) ||
-    isOwnSubtreeHidden(node, walk.caches)
-  ) {
+  if (node.matches(HIDDEN_SELECTOR) || node.matches(CHROME_SELECTOR)) {
     return []
   }
   const math = node.getAttribute('data-math-source')

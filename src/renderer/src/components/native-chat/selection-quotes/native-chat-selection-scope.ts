@@ -29,8 +29,9 @@ const BLOCK_SELECTOR = [...LINE_BLOCK_TAGS, 'td', 'th'].join(',').toLowerCase()
 export function visibleRange(sourceRange: Range, root: Element): Range | null {
   const range = visibleTextRange(sourceRange, root)
   // An image that is not drawn yet is an empty box, which the shared edge search does not see.
-  const images = [...root.querySelectorAll(`[${IMAGE_SOURCE_ATTRIBUTE}]`)].filter((image) =>
-    containsNode(sourceRange, image)
+  const caches = createStyleCaches()
+  const images = [...root.querySelectorAll(`[${IMAGE_SOURCE_ATTRIBUTE}]`)].filter(
+    (image) => containsNode(sourceRange, image) && !isHiddenLeaf(image, caches)
   )
   const first = images[0]
   const last = images.at(-1)
