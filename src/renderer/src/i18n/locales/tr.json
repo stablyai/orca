@@ -8191,7 +8191,7 @@
           "b98718aaab": "Projeye göre",
           "95d2d89285": "En çok kullanılan model:",
           "5a0d1d69cd": "Modele göre",
-          "94ac1f1ee7": "Akıl yürütme token'ları görünürlük için gösterilir, ancak maliyet yalnızca önbelleğe alınmamış girdi, önbelleğe alınmış girdi ve çıktıdan hesaplanır.",
+          "94ac1f1ee7": "Akıl yürütme token'ları görünürlük için gösterilir, ancak maliyet yalnızca önbelleğe alınmamış girdi, önbelleğe alınmış girdi, önbelleğe yazma ve çıktıdan hesaplanır.",
           "1a18fbd56b": "Tahmini API eşdeğeri maliyet",
           "907b31865f": "Oturum / Olay",
           "6e18146e9b": "Akıl yürütme çıktısı",

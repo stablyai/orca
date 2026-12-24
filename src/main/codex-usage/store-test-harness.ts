@@ -19,12 +19,14 @@ export function createWorktreeUsageSession(worktreeId: string) {
     eventCount: 1,
     inputTokens: 1000,
     cachedInputTokens: 400,
+    cacheWriteTokens: 0,
     outputTokens: 250,
     reasoningOutputTokens: 100,
     totalTokens: 1250,
     hasInferredPricing: false,
     longContextInputTokens: 0,
     longContextCachedInputTokens: 0,
+    longContextCacheWriteTokens: 0,
     longContextOutputTokens: 0
   }
   return {
@@ -69,7 +71,7 @@ export function createStoreWithState(state: Partial<CodexUsagePersistedState>): 
   writeFileSync(
     join(activeUserData, 'orca-codex-usage.json'),
     JSON.stringify({
-      schemaVersion: 7,
+      schemaVersion: 8,
       worktreeFingerprint: null,
       processedFiles: [],
       sessions: [],

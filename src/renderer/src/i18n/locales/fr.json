@@ -7885,7 +7885,7 @@
           "b98718aaab": "Par projet",
           "95d2d89285": "Modèle principal :",
           "5a0d1d69cd": "Par modèle",
-          "94ac1f1ee7": "Les tokens de raisonnement sont affichés à titre indicatif, mais le coût est calculé uniquement à partir des entrées hors cache, des entrées en cache et des sorties.",
+          "94ac1f1ee7": "Les tokens de raisonnement sont affichés à titre indicatif, mais le coût est calculé uniquement à partir des entrées hors cache, des entrées en cache, des écritures en cache et des sorties.",
           "1a18fbd56b": "Coût estimé équivalent API",
           "907b31865f": "Sessions / Événements",
           "6e18146e9b": "Sortie de raisonnement",

@@ -19564,7 +19564,7 @@
           "b98718aaab": "Por projeto",
           "95d2d89285": "Principal modelo:",
           "5a0d1d69cd": "Por modelo",
-          "94ac1f1ee7": "Os tokens de raciocínio são mostrados para visibilidade, mas o custo é calculado apenas a partir da entrada não armazenada em cache, entrada em cache e saída.",
+          "94ac1f1ee7": "Os tokens de raciocínio são mostrados para visibilidade, mas o custo é calculado apenas a partir da entrada não armazenada em cache, entrada em cache, escrita de cache e saída.",
           "1a18fbd56b": "Custo est. equivalente de API",
           "907b31865f": "Sessões / Eventos",
           "6e18146e9b": "Saída de raciocínio",

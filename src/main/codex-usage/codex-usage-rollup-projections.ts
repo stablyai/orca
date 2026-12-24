@@ -126,8 +126,8 @@ export function buildBreakdown(
   kind: CodexUsageBreakdownKind
 ): CodexUsageBreakdownRow[] {
   const rows = new Map<string, CodexUsageBreakdownRow>()
-  // Keep billing-only long-context counts out of renderer-facing rows.
-  const longContextByKey = new Map<string, CodexLongContextTokens>()
+  // Keep billing-only counts out of renderer-facing rows.
+  const billingByKey = new Map<string, CodexLongContextTokens & { cacheWriteTokens: number }>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   if (filteredDaily.length === 0) {
     return []
@@ -158,15 +158,19 @@ export function buildBreakdown(
     existing.totalTokens += daily.totalTokens
     existing.hasInferredPricing ||= daily.hasInferredPricing
     rows.set(key, existing)
-    const longContext = longContextByKey.get(key) ?? {
+    const billing = billingByKey.get(key) ?? {
+      cacheWriteTokens: 0,
       longContextInputTokens: 0,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     }
-    longContext.longContextInputTokens += daily.longContextInputTokens
-    longContext.longContextCachedInputTokens += daily.longContextCachedInputTokens
-    longContext.longContextOutputTokens += daily.longContextOutputTokens
-    longContextByKey.set(key, longContext)
+    billing.cacheWriteTokens += daily.cacheWriteTokens
+    billing.longContextInputTokens += daily.longContextInputTokens
+    billing.longContextCachedInputTokens += daily.longContextCachedInputTokens
+    billing.longContextCacheWriteTokens += daily.longContextCacheWriteTokens
+    billing.longContextOutputTokens += daily.longContextOutputTokens
+    billingByKey.set(key, billing)
   }
 
   for (const session of filteredSessions) {
@@ -201,9 +205,9 @@ export function buildBreakdown(
   }
 
   for (const row of rows.values()) {
-    const longContext = longContextByKey.get(row.key)
+    const billing = billingByKey.get(row.key)
     row.estimatedCostUsd =
-      kind === 'model' && longContext ? estimateCostUsd(row.key, { ...row, ...longContext }) : null
+      kind === 'model' && billing ? estimateCostUsd(row.key, { ...row, ...billing }) : null
   }
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)

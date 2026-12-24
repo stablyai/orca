@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  appendFileSync,
   copyFileSync,
   mkdirSync,
   mkdtempSync,
@@ -21,7 +22,9 @@ vi.mock('node:os', async () => {
   return { ...actual, homedir: homedirMock }
 })
 
+import { MIN_RESUMABLE_PREFIX_BYTES } from './codex-rollout-resume-state'
 import { getCodexSessionDirectories } from './codex-session-file-discovery'
+import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { scanCodexUsageFiles } from './scanner'
 
 let fakeHomeDir: string
@@ -143,6 +146,46 @@ it('keeps Codex usage totals stable when an archived rollout is compressed to .j
   // Corrupt archives do not break scans.
   writeFileSync(corruptPath, Buffer.from('not-a-valid-zstd-frame'))
   expect(await scanTotals()).toEqual(expected)
+})
+
+it('prices cache writes and Fast turns, also when a scan continues in the middle of a rollout', async () => {
+  const sessionsDir = join(fakeHomeDir, '.codex', 'sessions', '2026', '12', '01')
+  const rollout = join(sessionsDir, 'rollout-2026-12-01T12-00-00-fast.jsonl')
+  const record = (type: string, payload: Record<string, unknown>) =>
+    `${JSON.stringify({ timestamp: '2026-12-01T12:00:00.000Z', type, payload })}\n`
+  const turn = (turnId: string, turnCount: number) => {
+    const usage = (count: number) => ({
+      input_tokens: 100_000 * count,
+      cached_input_tokens: 60_000 * count,
+      cache_write_input_tokens: 30_000 * count,
+      output_tokens: 1_000 * count,
+      total_tokens: 101_000 * count
+    })
+    const info = { last_token_usage: usage(1), total_token_usage: usage(turnCount) }
+    return (
+      record('turn_context', { turn_id: turnId, model: 'gpt-6.3-astra', cwd: fakeHomeDir }) +
+      record('event_msg', { type: 'token_count', info })
+    )
+  }
+  mkdirSync(sessionsDir, { recursive: true })
+  writeFileSync(
+    rollout,
+    record('session_meta', { id: 'fast', notes: 'x'.repeat(MIN_RESUMABLE_PREFIX_BYTES) }) +
+      turn('standard-turn', 1) +
+      record('event_msg', {
+        type: 'thread_settings_applied',
+        thread_settings: { service_tier: 'priority' }
+      })
+  )
+  const firstScan = await scanCodexUsageFiles([], [])
+  appendFileSync(rollout, turn('fast-turn', 2))
+  const { dailyAggregates } = await scanCodexUsageFiles([], firstScan.processedFiles)
+
+  const standardCost = (10_000 * 8 + 30_000 * 10 + 60_000 * 0.4 + 1_000 * 40) / 1_000_000
+  expect(dailyAggregates.map((row) => [row.model, estimateCostUsd(row.model, row)])).toEqual([
+    ['gpt-6.3-astra', expect.closeTo(standardCost, 10)],
+    ['gpt-6.3-astra (fast)', expect.closeTo(standardCost * 2, 10)]
+  ])
 })
 
 it('scans archived roots only where they are real directories', () => {

@@ -8257,7 +8257,7 @@
           "b98718aaab": "By project",
           "95d2d89285": "Top model:",
           "5a0d1d69cd": "By model",
-          "94ac1f1ee7": "Reasoning tokens are shown for visibility, but cost is calculated from uncached input, cached input, and output only.",
+          "94ac1f1ee7": "Reasoning tokens are shown for visibility, but cost is calculated from uncached input, cached input, cache writes, and output only.",
           "1a18fbd56b": "Est. API-equivalent cost",
           "907b31865f": "Sessions / Events",
           "6e18146e9b": "Reasoning output",

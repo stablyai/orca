@@ -1,54 +1,87 @@
-import { MODEL_PRICING, normalizeModelForPricing } from './codex-model-pricing'
+import {
+  CODEX_FAST_LABEL,
+  MODEL_PRICING,
+  getCodexPriceFactors,
+  normalizeModelForPricing,
+  type CodexTokenRates
+} from './codex-model-pricing'
 
 /** Long-context counts are subsets of the corresponding token totals. */
 export type CodexBillableTokens = {
   inputTokens: number
   cachedInputTokens: number
+  cacheWriteTokens: number
   outputTokens: number
   longContextInputTokens: number
   longContextCachedInputTokens: number
+  longContextCacheWriteTokens: number
   longContextOutputTokens: number
 }
 
 function priceTokens(
-  rates: { input: number; cachedInput: number; output: number },
+  rates: CodexTokenRates,
+  factors: { cacheWrite: number; fast: number },
   inputTokens: number,
   cachedInputTokens: number,
+  cacheWriteTokens: number,
   outputTokens: number
 ): number {
   const clampedCached = Math.min(Math.max(cachedInputTokens, 0), Math.max(inputTokens, 0))
   // Cached tokens are included in input; subtract them to avoid charging both rates.
   const nonCachedInputTokens = Math.max(inputTokens - clampedCached, 0)
   return (
-    nonCachedInputTokens * rates.input +
-    clampedCached * rates.cachedInput +
-    Math.max(outputTokens, 0) * rates.output
+    factors.fast *
+    (nonCachedInputTokens * rates.input +
+      cacheWriteTokens * rates.input * (factors.cacheWrite - 1) +
+      clampedCached * rates.cachedInput +
+      Math.max(outputTokens, 0) * rates.output)
   )
 }
 
 export function estimateCostUsd(model: string | null, tokens: CodexBillableTokens): number | null {
-  const normalized = normalizeModelForPricing(model)
+  const isFast = model !== null && model.endsWith(CODEX_FAST_LABEL)
+  const normalized = normalizeModelForPricing(
+    isFast ? model.slice(0, -CODEX_FAST_LABEL.length) : model
+  )
   if (!normalized) {
     return null
   }
   const pricing = MODEL_PRICING[normalized]
+  const { cacheWrite, fast } = getCodexPriceFactors(normalized)
+  const factors = { cacheWrite, fast: isFast ? fast : 1 }
   if (!pricing.longContext) {
     return (
-      priceTokens(pricing, tokens.inputTokens, tokens.cachedInputTokens, tokens.outputTokens) /
-      1_000_000
+      priceTokens(
+        pricing,
+        factors,
+        tokens.inputTokens,
+        tokens.cachedInputTokens,
+        tokens.cacheWriteTokens,
+        tokens.outputTokens
+      ) / 1_000_000
     )
   }
   const longInput = Math.min(tokens.longContextInputTokens, tokens.inputTokens)
   const longCached = Math.min(tokens.longContextCachedInputTokens, tokens.cachedInputTokens)
+  const longCacheWrite = Math.min(tokens.longContextCacheWriteTokens, tokens.cacheWriteTokens)
   const longOutput = Math.min(tokens.longContextOutputTokens, tokens.outputTokens)
   return (
     (priceTokens(
       pricing,
+      factors,
       tokens.inputTokens - longInput,
       tokens.cachedInputTokens - longCached,
+      tokens.cacheWriteTokens - longCacheWrite,
       tokens.outputTokens - longOutput
     ) +
-      priceTokens(pricing.longContext, longInput, longCached, longOutput)) /
+      priceTokens(
+        pricing.longContext,
+        factors,
+        longInput,
+        longCached,
+        longCacheWrite,
+        longOutput
+      )) /
     1_000_000
   )
 }
