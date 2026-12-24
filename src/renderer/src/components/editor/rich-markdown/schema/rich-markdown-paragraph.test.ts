@@ -10,7 +10,7 @@ function withEditor<T>(source: string, run: (editor: Editor) => T): T {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
     element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
+    extensions: createRichMarkdownExtensions({ codec, hidesIndentation: true }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
   })
