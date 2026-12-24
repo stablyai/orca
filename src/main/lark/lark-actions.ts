@@ -6,6 +6,8 @@ import type {
 } from '../../shared/bots/bot-connectors-view'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
+import { localLinksState } from '../local-connectors/local-links-state'
+import { larkProblem } from './lark-app-runtime-states'
 import { listLarkDirectory } from './lark-people-directory'
 import { abortedLarkAction, resolveLarkHost, type LarkActionHost } from './lark-action-context'
 import { handleLarkDelete, handleLarkEdit, handleLarkReact } from './lark-action-message-ops'
@@ -215,23 +217,27 @@ export const larkChatActions: LocalChatActions = {
     }
     const host = await resolveLarkHost(runtime)
     const states = host ? await host.listAppStates(bot.id).catch(() => []) : []
-    const hasClient = Boolean(host && apps.some((a) => host.getRestClient(a.appId) !== null))
     const allGroupReadActive =
       states.length > 0 && states.every((s) => s.groupMsgStatus === 'active')
     return {
       source: 'lark',
       tool: 'orca lark',
       actsAs: 'bot',
-      available: hasClient,
-      ...(!hasClient
-        ? { unavailableReason: 'Feishu / Lark connection is starting or offline.' }
-        : {}),
       verbs: ['find', 'read', 'post', 'attach', 'react', 'edit', 'delete'],
-      restrictions: [
-        'find lists groups & known people',
-        'edit/delete own messages only',
-        ...(!allGroupReadActive ? ['read: group read needs im:message.group_msg approval'] : [])
-      ]
+      ...localLinksState(
+        apps.map(({ appId }) =>
+          larkProblem(
+            states.find((s) => s.appId === appId),
+            Boolean(host?.getRestClient(appId))
+          )
+        ),
+        'Feishu / Lark connection is starting or offline.',
+        [
+          'find lists groups & known people',
+          'edit/delete own messages only',
+          ...(!allGroupReadActive ? ['read: group read needs im:message.group_msg approval'] : [])
+        ]
+      )
     }
   },
 
