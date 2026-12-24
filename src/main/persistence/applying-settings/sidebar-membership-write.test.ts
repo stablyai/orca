@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
-import { saveSidebarMemberships } from './sidebar-membership-write'
+import {
+  holdWslMoveWindowWritesForCommit,
+  setWslMoveReloadableWindow,
+  settleWslMoveWindowWriteHoldForCommit
+} from '../moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { drainSidebarMemberships, saveSidebarMemberships } from './sidebar-membership-write'
 import { rewriteWslMoveUiRouting } from '../moving-wsl-projects/desktop-state/wsl-move-ui-routing-rewrite'
 import type { WslMoveRewriteScope } from '../moving-wsl-projects/desktop-state/wsl-move-rewrite-scope'
 
@@ -60,4 +65,38 @@ it('adds WSL placement once while preserving local undo and unrelated registrati
   expect(
     rewriteWslMoveUiRouting({ ...ui, ...next }, scope).projectGroupMembershipOverrides
   ).toBeUndefined()
+})
+
+it('rolls back a failed in-flight placement before WSL copies the profile', async () => {
+  const ui = getDefaultUIState()
+  const started = Promise.withResolvers<void>()
+  const flush = Promise.withResolvers<void>()
+  const store = {
+    getUI: () => ui,
+    updateUI: (patch: Partial<typeof ui>) => {
+      Object.assign(ui, patch)
+    },
+    flushPendingOrThrowAsync: () => {
+      started.resolve()
+      return flush.promise
+    }
+  }
+  setWslMoveReloadableWindow(() => ({
+    isDestroyed: () => false,
+    reload: () => {},
+    allowUnload: () => () => {},
+    onLoadedOrGone: () => () => {}
+  }))
+  try {
+    const write = saveSidebarMemberships(store, { expected: [], entries: [placement] })
+    await started.promise
+    holdWslMoveWindowWritesForCommit()
+    const snapshot = drainSidebarMemberships(store).then(() => ui.projectGroupMembershipOverrides)
+    flush.reject(new Error('disk full'))
+    await expect(write).rejects.toThrow('disk full')
+    expect(await snapshot).toEqual([])
+  } finally {
+    settleWslMoveWindowWriteHoldForCommit(false)
+    setWslMoveReloadableWindow(() => null)
+  }
 })

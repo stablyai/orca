@@ -9,6 +9,11 @@ import { isWslMoveWindowWriteHeld } from '../moving-wsl-projects/quiescence/wsl-
 type Owner = Pick<Store, 'getUI' | 'updateUI' | 'flushPendingOrThrowAsync'>
 const pending = new WeakMap<Owner, Promise<void>>()
 
+// A WSL rewrite must see either the flushed edit or its completed rollback.
+export function drainSidebarMemberships(store: Owner): Promise<void> {
+  return pending.get(store) ?? Promise.resolve()
+}
+
 export function membershipHandler(store: Owner) {
   return (_event: unknown, write: MembershipWrite) => saveSidebarMemberships(store, write)
 }
@@ -31,10 +36,7 @@ export function saveSidebarMemberships(store: Owner, write: MembershipWrite) {
     try {
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     } catch (error) {
-      if (
-        !isWslMoveWindowWriteHeld() &&
-        persistedUIValuesEqual(store.getUI().projectGroupMembershipOverrides, entries)
-      ) {
+      if (persistedUIValuesEqual(store.getUI().projectGroupMembershipOverrides, entries)) {
         store.updateUI({ projectGroupMembershipOverrides: current })
       }
       throw error

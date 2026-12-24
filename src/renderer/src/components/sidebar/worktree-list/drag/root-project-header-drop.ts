@@ -183,7 +183,13 @@ export function rootInsertionRank(
     : !Number.isFinite(upper)
       ? lower + 1
       : lower / 2 + upper / 2
-  return Number.isFinite(rank) && rank > lower && rank < upper ? rank : null
+  // Independent catalogs may tie. Keep the requested side of the anchor even
+  // when no representable rank exists between it and its neighbour.
+  if (Number.isFinite(rank) && rank > lower && rank < upper) {
+    return rank
+  }
+  const fallback = anchor.after ? lower + 1 : upper - 1
+  return Number.isFinite(fallback) ? fallback : null
 }
 
 export function getRootProjectOrderForSidebarDrop(args: {

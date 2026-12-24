@@ -45,7 +45,7 @@ export function mergeWebUIState(
     ...base,
     ...safeUpdates,
     projectGroupMembershipOverrides: normalizeProjectGroupMembershipOverrides(
-      safeUpdates.projectGroupMembershipOverrides ?? base.projectGroupMembershipOverrides
+      base.projectGroupMembershipOverrides
     ),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       base.workspaceCleanup,
@@ -184,13 +184,16 @@ export function readLocalWebUIState<T>(
     )
   }
   const project: ProjectLocalWebUIState = (stored) =>
-    mergeWebUIState(base, {
-      ...stored,
-      rightSidebarOpen:
-        typeof stored.rightSidebarOpen === 'boolean'
-          ? stored.rightSidebarOpen
-          : storedSettings.rightSidebarOpenByDefault
-    })
+    mergeWebUIState(
+      { ...base, projectGroupMembershipOverrides: stored.projectGroupMembershipOverrides },
+      {
+        ...stored,
+        rightSidebarOpen:
+          typeof stored.rightSidebarOpen === 'boolean'
+            ? stored.rightSidebarOpen
+            : storedSettings.rightSidebarOpenByDefault
+      }
+    )
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }
 

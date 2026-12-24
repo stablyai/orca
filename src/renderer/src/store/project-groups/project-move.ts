@@ -50,10 +50,13 @@ export function createProjectMove(
         isProjectGroupJoinableFromCatalog([group], group.id, target)
       )
       const choices = own.length ? own : groups
-      if (groupId !== null && choices.length !== 1) {
+      if (!options?.nativeOnly && groupId !== null && choices.length !== 1) {
         return fail(notifyProjectMoveFailed)
       }
-      const localEdit = localMembershipEdit(get(), repo, target, choices[0], order)
+      // Folder refresh targets the importing catalog even while its group list is stale.
+      const localEdit = options?.nativeOnly
+        ? null
+        : localMembershipEdit(get(), repo, target, choices[0], order)
       if (localEdit) {
         await writeMemberships(localEdit)
         return true

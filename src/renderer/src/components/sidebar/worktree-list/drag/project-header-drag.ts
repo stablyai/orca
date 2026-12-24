@@ -110,16 +110,17 @@ export function useRepoHeaderDrag({
     [getLiveGroups]
   )
 
-  const applyDrop = useCallback((repoId: string, drop: RepoHeaderDropTarget | null) => {
+  const applyDrop = useCallback((repo: Repo, drop: RepoHeaderDropTarget | null) => {
     const nextState: RepoDragState = drop
       ? {
-          draggingRepoId: repoId,
+          draggingRepoId: repo.id,
+          draggingRepo: repo,
           dropIndex: drop.dropIndex,
           dropIndicatorY: drop.dropIndicatorY
         }
-      : { ...INITIAL_REPO_DRAG_STATE, draggingRepoId: repoId }
+      : { ...INITIAL_REPO_DRAG_STATE, draggingRepoId: repo.id, draggingRepo: repo }
     setState((prev) =>
-      prev.draggingRepoId === nextState.draggingRepoId &&
+      prev.draggingRepo === nextState.draggingRepo &&
       prev.dropIndex === nextState.dropIndex &&
       prev.dropIndicatorY === nextState.dropIndicatorY
         ? prev
@@ -212,7 +213,7 @@ export function useRepoHeaderDrag({
         refreshHeaderRects()
       }
 
-      applyDrop(session.repo.id, computeDrop(session.latestPoint.clientY))
+      applyDrop(session.repo, computeDrop(session.latestPoint.clientY))
 
       autoscrollFrameIdRef.current = window.requestAnimationFrame(runFrame)
     },
@@ -254,11 +255,11 @@ export function useRepoHeaderDrag({
         }
         dropHighlight.update(e, projectWindowDrop.getWindowDropSource(session.repo), session)
         if (!canReorderRef.current) {
-          applyDrop(session.repo.id, null)
+          applyDrop(session.repo, null)
           return
         }
         refreshHeaderRects()
-        applyDrop(session.repo.id, computeDrop(e.clientY))
+        applyDrop(session.repo, computeDrop(e.clientY))
         ensureAutoscroll()
       },
       onEnd: (commit, event) => {

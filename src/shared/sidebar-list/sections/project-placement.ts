@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId, getRepoSshConnectionId } from '../../execution-host/execution-host'
+import { needsProjectPlaceholder } from '../catalog/empty-project-placeholder-repos'
 import { isRepoHiddenFromProjects } from '../../project/catalog/hidden-projects'
 import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
@@ -78,7 +79,9 @@ export function projectPlacements(
         const anchor = repoMap.get(id)
         for (const repo of twins.get(id) ?? (anchor ? [anchor] : [])) {
           if (
-            (placeholders.has(id) && allowed.has(repo) && !isRepoHiddenFromProjects(repo)) ||
+            (needsProjectPlaceholder(placeholders, repo) &&
+              allowed.has(repo) &&
+              !isRepoHiddenFromProjects(repo)) ||
             (pending.has(id) && repo === anchor)
           ) {
             part(repo)

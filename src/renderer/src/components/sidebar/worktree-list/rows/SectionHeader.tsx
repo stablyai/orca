@@ -6,6 +6,7 @@ import React from 'react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
+import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
@@ -128,7 +129,8 @@ export function renderWorktreeSectionHeaderRow(
         : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)
             ?.length ?? 0) > 1))
   )
-  const isDraggingThis = headerDrag.repoDrag.state.draggingRepoId === projectIdForHeader
+  const dragging = headerDrag.repoDrag.state.draggingRepo
+  const isDraggingThis = !!dragging && !!headerRepo && isSameRepoRow(dragging, headerRepo)
   const isDraggingThisProjectGroup =
     headerDrag.canReorderProjectGroupHeaders &&
     headerDrag.projectGroupDrag.state.draggingGroupId === projectGroupDragIdForHeader

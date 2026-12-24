@@ -8,6 +8,20 @@ import {
 import type { Worktree } from '../../worktree/types'
 import type { WorktreeGroupBy } from '../row-types'
 
+// Section planning first groups by ID, then splits rows with different placements.
+class PlaceholderIds extends Set<string> {
+  readonly owners = new Set<Repo>()
+
+  include(repo: Repo): void {
+    this.add(repo.id)
+    this.owners.add(repo)
+  }
+}
+
+export function needsProjectPlaceholder(ids: ReadonlySet<string>, repo: Repo): boolean {
+  return ids instanceof PlaceholderIds ? ids.owners.has(repo) : ids.has(repo.id)
+}
+
 export function getEmptyProjectPlaceholderRepoIds(args: {
   groupBy: WorktreeGroupBy
   repos: readonly Repo[]
@@ -26,7 +40,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const listedFilterIds = withoutHiddenFilterRepoIds(args.filterRepoIds, args.hiddenProjects)
   const filterSet = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   let visibleRepoIds: Set<string> | undefined
-  const placeholderRepoIds = new Set<string>()
+  const placeholderRepoIds = new PlaceholderIds()
   const byId = new Map(args.repos.map((repo) => [repo.id, repo]))
   const repoOf = byId.size < args.repos.length ? createHostScopedRepoOf(args.repos, byId) : null
   const visibleOwners = repoOf ? new Set(args.visibleWorktrees.map(repoOf)) : null
@@ -48,11 +62,11 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
         occupied.set(repo.id, owners)
       }
       if (!owners.has(repo)) {
-        placeholderRepoIds.add(repo.id)
+        placeholderRepoIds.include(repo)
       }
     }
     if (hasNoWorktrees) {
-      placeholderRepoIds.add(repo.id)
+      placeholderRepoIds.include(repo)
       continue
     }
     // Workspace filters must not change persisted Project Group membership (#8865).
@@ -64,7 +78,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
         }
       }
       if (visibleOwners ? !visibleOwners.has(repo) : !visibleRepoIds.has(repo.id)) {
-        placeholderRepoIds.add(repo.id)
+        placeholderRepoIds.include(repo)
       }
     }
   }

@@ -164,7 +164,8 @@ export async function refreshFolderProjectGroup(
     if (
       repo &&
       (await dependencies.moveProjectToGroup(repo, resolveTargetGroup(repo.path).id, undefined, {
-        errorFeedback: 'silent'
+        errorFeedback: 'silent',
+        nativeOnly: true
       }))
     ) {
       movedCount++

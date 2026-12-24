@@ -388,3 +388,12 @@ it('does not let a concurrent flag-only write cancel an in-flight statusBarItems
 
   expect(olderHost.getHostItems()).not.toContain('ports')
 })
+
+it('preserves a newer browser placement when a stale preference snapshot is saved', async () => {
+  callRuntimeResult.mockResolvedValue({ ui: {} })
+  const ui = createWebUiApi()
+  const entries = [{ hostId: 'runtime:build', repoId: 'api', groupId: null, order: 7 }] as const
+  await ui.saveSidebarMemberships!({ expected: [], entries: [...entries] })
+  await ui.set({ projectGroupMembershipOverrides: [], uiZoomLevel: 2 })
+  expect((await createWebUiApi().get()).projectGroupMembershipOverrides).toEqual(entries)
+})

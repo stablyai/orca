@@ -10,6 +10,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export type RepoDragState = {
   draggingRepoId: string | null
+  draggingRepo?: Repo
   dropIndex: number | null
   dropIndicatorY: number | null
 }
