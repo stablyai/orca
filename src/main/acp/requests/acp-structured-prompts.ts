@@ -1,7 +1,6 @@
 // Claim requests through journal commit before replying so competing clients cannot answer twice.
 
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   AgentSessionPromptAnswerRejectedError,
   AgentSessionPromptUnavailableError
@@ -30,6 +29,7 @@ type OpenRequest = {
 
 export class AcpStructuredPrompts {
   private readonly open = new Map<string, OpenRequest>()
+  private _withdrawalGeneration = 0
 
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
@@ -39,6 +39,11 @@ export class AcpStructuredPrompts {
 
   get size(): number {
     return this.open.size
+  }
+
+  /** Advances on every Stop, prompt-end withdrawal, or clear so pre-await requests cannot outlive it. */
+  get withdrawalGeneration(): number {
+    return this._withdrawalGeneration
   }
 
   handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
@@ -66,13 +71,27 @@ export class AcpStructuredPrompts {
       // Reply cancelled without opening a card when nobody can answer.
       return Promise.resolve(translated.presentation.reply(null))
     }
-    lane.apply(translated.events)
-    const opened = translated.events.find((event) => event.type === 'request.open')
+    const openedIndex = translated.events.findIndex((event) => event.type === 'request.open')
+    const opened = openedIndex === -1 ? undefined : translated.events[openedIndex]
     if (!translated.presentation || opened?.type !== 'request.open') {
+      lane.apply(translated.events)
       throw new AcpRpcError(-32601, `Unsupported ACP client method: ${method}`)
     }
     const key = opened.request
     const presentation = translated.presentation
+    let dropped = false
+    let onDropped = (): void => {
+      dropped = true
+    }
+    const events = translated.events.map((event, index) =>
+      index === openedIndex && event.type === 'request.open'
+        ? { ...event, onDropped: () => onDropped() }
+        : event
+    )
+    lane.apply(events)
+    if (dropped) {
+      return Promise.resolve(presentation.reply(null))
+    }
     return new Promise((resolve) => {
       const entry: OpenRequest = {
         key,
@@ -92,6 +111,11 @@ export class AcpStructuredPrompts {
       }
       this.open.set(key, entry)
       lane.agentTurn.awaitRequests(true)
+      onDropped = () => {
+        if (this.open.get(key) === entry && !entry.claimed) {
+          entry.settle(entry.presentation.reply(null))
+        }
+      }
       // Unclaimed requests withdraw immediately; claimed answers finish their commit.
       context.signal.addEventListener(
         'abort',
@@ -148,11 +172,13 @@ export class AcpStructuredPrompts {
 
   /** Cancel unclaimed requests; let claimed answers finish saving. */
   withdrawAll(cause?: ProviderTimelineWithdrawalCause): void {
+    this._withdrawalGeneration += 1
     this.withdrawWhere(() => true, cause)
   }
 
   /** Cancel requests the agent abandoned when this prompt ended. */
   withdrawPrompt(clientMessageId: string): void {
+    this._withdrawalGeneration += 1
     this.withdrawWhere((entry) => entry.abandonedWithPrompt === clientMessageId)
   }
 
@@ -180,6 +206,7 @@ export class AcpStructuredPrompts {
   }
 
   clear(): void {
+    this._withdrawalGeneration += 1
     this.open.clear()
     this.lane()?.agentTurn.awaitRequests(false)
   }

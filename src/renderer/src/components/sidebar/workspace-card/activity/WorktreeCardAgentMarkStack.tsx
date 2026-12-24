@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo } from 'react'
 import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -10,6 +9,7 @@ import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { AgentMarkIcon } from './AgentMarkIcon'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
@@ -235,14 +235,18 @@ function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
   return false
 }
 
+// Cut a 5px circle from the 12px agent logo at the monitoring pulse's centre (12px,12px in the 14px mark) so row backgrounds show through.
+const MONITORING_LOGO_CUTOUT_CLASS =
+  'mask-[radial-gradient(circle_at_11px_11px,transparent_5px,#000_5.5px)]'
+
 function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): React.JSX.Element {
   if (badge === 'monitoring') {
     return (
       <Activity
         aria-hidden="true"
         data-agent-mark-badge="monitoring"
-        strokeWidth={2.4}
-        className="size-3 shrink-0 text-agent-working-text"
+        strokeWidth={3}
+        className="pointer-events-none absolute top-[7.5px] left-[7.5px] size-[9px] text-agent-working-text"
       />
     )
   }
@@ -365,18 +369,15 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
         {marks.map(({ paneKey, kind, badge }) => (
           <span
             key={paneKey}
-            className={cn(
-              'relative inline-flex shrink-0 items-center justify-center',
-              badge === 'monitoring' ? 'gap-0.5' : 'size-3.5'
-            )}
+            className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
           >
-            <AgentTypeIcon
+            <AgentMarkIcon
               agentType={kind}
-              size={12}
+              active={badge !== null}
               className={cn(
-                'size-3 shrink-0 grayscale contrast-125 transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
-                badge === null ? 'opacity-75' : 'opacity-90',
-                compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115'
+                'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
+                compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115',
+                badge === 'monitoring' && MONITORING_LOGO_CUTOUT_CLASS
               )}
             />
             {badge ? <MarkBadgeGlyph badge={badge} /> : null}
@@ -384,12 +385,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
         ))}
       </span>
       {totalCount > marks.length ? (
-        <span
-          className={cn(
-            'relative inline-flex shrink-0 items-center justify-center',
-            overflowBadge === 'monitoring' ? 'gap-0.5' : 'size-3.5'
-          )}
-        >
+        <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
           <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
           {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
         </span>
@@ -400,7 +396,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
           compactRootListExpanded
             ? 'opacity-100'
-            : 'opacity-0 -rotate-90 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
+            : 'hidden -rotate-90 group-hover/agent-stack:block group-focus-visible/agent-stack:block'
         )}
       />
     </Button>

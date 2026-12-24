@@ -5,6 +5,7 @@ import {
   type TaskTeardownSuffix
 } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
+import { isNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
 import {
   pairNativeChatToolResults,
@@ -48,6 +49,8 @@ function settledQuietly(status: NativeChatTurnStatus | undefined): boolean {
 type QuietTurnRow = {
   openedPullRequest: boolean
   hasImages: boolean
+  hasTools: boolean
+  hasVisibleOutput: boolean
   reply: 'marker' | 'prose' | undefined
 }
 const quietTurnRows = new WeakMap<NativeChatMessage, QuietTurnRow>()
@@ -63,6 +66,18 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
   const facts: QuietTurnRow = {
     openedPullRequest: nativeChatRowRunsPullRequestCreate(message),
     hasImages: content?.hasImages ?? false,
+    hasTools: (content?.tools.length ?? 0) > 0,
+    hasVisibleOutput: message.blocks.some(
+      (block) =>
+        isNativeChatAskCall(block) ||
+        (block.type === 'tool-call' && (block.mcpApp !== undefined || block.state === 'failed')) ||
+        (block.type === 'tool-result' && block.isError === true) ||
+        block.type === 'background-task' ||
+        block.type === 'subagent-group' ||
+        (message.role === 'system' &&
+          block.type === 'text' &&
+          (block.tone === 'error' || block.failure !== undefined))
+    ),
     reply: isQuietBotResult(words) ? 'marker' : words.trim() ? 'prose' : undefined
   }
   quietTurnRows.set(message, facts)
@@ -157,51 +172,61 @@ function turnHasReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): b
   return checkStep()
 }
 
-/** Settled turns that ended with only the quiet marker and that no person typed into. Their rows,
- *  "Worked for" bar and "Nothing to report" don't draw; what opened them (mail, an automation run)
- *  and the cards Orca drew during them (item changes, started workers) still do. A turn that ran a
- *  PR create command draws, as does one `keepsTurn` keeps for what else it left, such as a diff. A
- *  failed, interrupted or unconfirmed turn, and one holding someone's message (typed, steered in, or a connector
- *  delivery), draw. */
+/** Settled turns that ended with only the quiet marker (or, in a bot chat, ran only tools with no
+ *  text or visible output) and that no person typed into. Their rows, "Worked for" bar and
+ *  "Nothing to report" don't draw; what opened them (mail, an automation run) and the cards Orca
+ *  drew during them (item changes, started workers) still do. A turn that ran a PR create command
+ *  draws, as does one `keepsTurn` keeps for what else it left, such as a diff. A failed,
+ *  interrupted or unconfirmed turn, and one holding someone's message (typed, steered in, or a
+ *  connector delivery), draw. */
 export function nativeChatQuietTurns(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>,
-  keepsTurn: (turnKey: string) => boolean
+  keepsTurn: (turnKey: string) => boolean,
+  { botChat = false }: { botChat?: boolean } = {}
 ): { rows: ReadonlySet<number>; turns: ReadonlySet<string> } {
-  const asked = new Set<string>()
-  const openedPullRequest = new Set<string>()
+  const excluded = new Set<string>()
   const markerEnds = new Set<string>()
-  const showedImage = new Set<string>()
+  const usedTools = new Set<string>()
+  const notSilentToolOnly = new Set<string>()
   rows.forEach((message, index) => {
     const key = turnKeys[index]
     if (key === undefined) {
       return
     }
-    if (message.role === 'user' && !opensWithoutAsking(message)) {
-      asked.add(key)
-    }
     const facts = readQuietTurnRow(message)
-    if (facts.openedPullRequest) {
-      openedPullRequest.add(key)
+    if (
+      (message.role === 'user' && !opensWithoutAsking(message)) ||
+      facts.openedPullRequest ||
+      facts.hasImages
+    ) {
+      excluded.add(key)
     }
-    if (facts.hasImages) {
-      showedImage.add(key)
+    if (facts.hasTools) {
+      usedTools.add(key)
+    }
+    if (facts.hasVisibleOutput || message.orcaNotice === 'bot-created') {
+      notSilentToolOnly.add(key)
     }
     if (facts.reply === 'marker') {
       markerEnds.add(key)
     } else if (facts.reply === 'prose') {
       markerEnds.delete(key)
+      notSilentToolOnly.add(key)
     }
   })
+  const candidates = new Set(markerEnds)
+  if (botChat) {
+    for (const key of usedTools) {
+      if (!notSilentToolOnly.has(key)) {
+        candidates.add(key)
+      }
+    }
+  }
   const turns = new Set(
-    [...markerEnds].filter(
-      (key) =>
-        settledQuietly(completedByTurn[key]) &&
-        !asked.has(key) &&
-        !openedPullRequest.has(key) &&
-        !showedImage.has(key) &&
-        !keepsTurn(key)
+    [...candidates].filter(
+      (key) => settledQuietly(completedByTurn[key]) && !excluded.has(key) && !keepsTurn(key)
     )
   )
   const byTurn = new Map<string, NativeChatMessage[]>()
@@ -211,6 +236,7 @@ export function nativeChatQuietTurns(
     if (
       key === undefined ||
       !turns.has(key) ||
+      !markerEnds.has(key) ||
       (row?.role !== 'assistant' && !isAgentSessionReplyBoundary(row))
     ) {
       continue

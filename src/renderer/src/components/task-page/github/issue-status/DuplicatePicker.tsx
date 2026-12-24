@@ -30,6 +30,7 @@ export function TaskPageGitHubDuplicatePicker({
   setDuplicateSearch: React.Dispatch<React.SetStateAction<string>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const searchPlaceholder = t('auto.components.TaskPage.searchIssues', 'Search issues')
   return (
     <div>
       <div className="flex items-center gap-2 px-1 py-1.5">
@@ -64,7 +65,8 @@ export function TaskPageGitHubDuplicatePicker({
               handleDuplicateSearchSubmit()
             }
           }}
-          placeholder={t('auto.components.TaskPage.searchIssues', 'Search issues')}
+          aria-label={searchPlaceholder}
+          placeholder={searchPlaceholder}
           className="h-9 pl-8 text-[12px]"
           aria-invalid={duplicateError ? true : undefined}
         />

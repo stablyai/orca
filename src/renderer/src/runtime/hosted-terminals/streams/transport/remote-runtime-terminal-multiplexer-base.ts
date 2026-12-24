@@ -1,4 +1,5 @@
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   encodeTerminalStreamFrame,
@@ -12,14 +13,23 @@ import {
 import { disposeRemoteTerminalStreamState } from '../remote-terminal-stream-disposal'
 import type { RemoteRuntimeMultiplexedTerminalState } from '../remote-terminal-stream-state'
 import type { RuntimeEnvironmentSubscriptionHandle } from '../../../rpc/subscriptions/runtime-environment-subscription-handle'
-import { getRuntimeEnvironmentRevision } from '../../../rpc/environment-revisions/runtime-environment-revision'
-import { refreshRuntimeEnvironmentsAfterPairingChange } from '../../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import {
+  getRuntimeEnvironmentRegistration,
+  getRuntimeEnvironmentRevision
+} from '../../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  refreshRuntimeEnvironmentsAfterPairingChange,
+  runtimeEnvironmentPairingChangedError
+} from '../../../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { translate } from '@/i18n/i18n'
 
 const remoteConnectionClosed = (): string =>
   translate('auto.runtime.remoteTerminal.connectionClosed', 'Remote runtime connection closed.')
 
 export abstract class RemoteRuntimeTerminalMultiplexerBase {
+  readonly pairingId: string
+  private readonly registration
+  private readonly environmentRevision
   protected readonly streams = new Map<number, RemoteRuntimeMultiplexedTerminalState>()
   protected subscription: RuntimeEnvironmentSubscriptionHandle | null = null
   protected connectPromise: Promise<void> | null = null
@@ -31,18 +41,27 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
 
   constructor(
     protected readonly environmentId: string,
-    protected readonly environmentRevision: number | undefined,
     private readonly releaseIfCurrent: (
       environmentId: string,
       multiplexer: RemoteRuntimeTerminalMultiplexerBase
-    ) => void
-  ) {}
+    ) => void,
+    /** Set when this carries one terminal only (see the registry). */
+    protected readonly soleTerminal = false,
+    protected readonly onSharedStreamCut?: (environmentId: string) => void
+  ) {
+    this.pairingId = pairingEnvironmentId(environmentId)
+    this.registration = getRuntimeEnvironmentRegistration(this.pairingId)
+    this.environmentRevision = getRuntimeEnvironmentRevision(this.pairingId)
+  }
 
   protected abstract handleResponse(response: RuntimeRpcResponse<unknown>): void
   protected abstract handleBinary(bytes: Uint8Array<ArrayBufferLike>): void
 
   matchesCurrentEnvironmentRevision(): boolean {
-    return getRuntimeEnvironmentRevision(this.environmentId) === this.environmentRevision
+    // Registration identity already changes on every revision, including same-id retirement.
+    return this.registration
+      ? getRuntimeEnvironmentRegistration(this.pairingId) === this.registration
+      : getRuntimeEnvironmentRevision(this.pairingId) === this.environmentRevision
   }
 
   closeForEnvironmentReplacement(): void {
@@ -80,6 +99,12 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
   }
 
   protected ensureConnected(): Promise<void> {
+    if (
+      !this.matchesCurrentEnvironmentRevision() ||
+      (this.pairingId !== this.environmentId && this.environmentRevision === undefined)
+    ) {
+      return Promise.reject(runtimeEnvironmentPairingChangedError())
+    }
     if (this.ready && this.subscription) {
       return Promise.resolve()
     }
@@ -140,13 +165,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     streamId: number,
     opcode: TerminalStreamOpcode,
     payload: Uint8Array<ArrayBufferLike> = new Uint8Array(),
-    seq = 0
+    seq = 0,
+    flags = 0
   ): boolean {
     if (!this.matchesCurrentEnvironmentRevision() || !this.ready || !this.subscription) {
       return false
     }
     try {
-      this.subscription.sendBinary(encodeTerminalStreamFrame({ opcode, streamId, seq, payload }))
+      this.subscription.sendBinary(
+        encodeTerminalStreamFrame({ opcode, streamId, seq, ...(flags ? { flags } : {}), payload })
+      )
       recordE2eRemoteStreamFrame(opcode)
       return true
     } catch (error) {

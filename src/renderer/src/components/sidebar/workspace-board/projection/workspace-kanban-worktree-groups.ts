@@ -4,7 +4,6 @@ import type {
   Worktree
 } from '../../../../../../shared/worktree/types'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
-import '../../workspace-status/presentation/workspace-status'
 import { getPlacedWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-status-placement'
 import { getVisibleLineageAncestorRoots } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-placement'
 import { compareWorktreeDisplayName } from '../../../../../../shared/worktree/display-name-order'

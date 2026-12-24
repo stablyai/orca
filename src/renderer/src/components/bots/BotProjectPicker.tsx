@@ -5,7 +5,9 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../shared/project/project-types'
 import { getProjectHostIds } from '../../../../shared/project/catalog/project-compatibility-host-merge'
+import { composeQuickOpenText } from '../../../../shared/quick-open/quick-open-path-search'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { RepoMark, type RepoMarkRepo } from '@/components/repo/RepoMark'
@@ -70,9 +72,9 @@ export function BotHostedAddProjectDialog({
 
 /** Projects available on `hostId`, sorted by display name. */
 export function useBotHostProjects(hostId: ExecutionHostId): Project[] {
-  const projects = useAppStore((state) => state.projects)
-  const projectHostSetups = useAppStore((state) => state.projectHostSetups)
-  const repos = useAppStore((state) => state.repos)
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
 
   return useMemo(
     () =>
@@ -145,7 +147,7 @@ type BotProjectPickerProps = {
 }
 
 export function BotProjectMark({ project }: { project: Project }): React.JSX.Element {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const primaryRepo =
     repos.find((repo) => project.sourceRepoIds.includes(repo.id)) ??
     (project.members
@@ -233,7 +235,22 @@ export function BotProjectPicker({
           </PopoverTrigger>
         )}
 
-        <PopoverContent align="start" tone="panel" className="w-72">
+        <PopoverContent
+          align="start"
+          tone="panel"
+          scrollable
+          className="w-72 max-w-(--radix-popover-content-available-width)"
+        >
+          {availableProjects.length === 0 ? (
+            <div className="p-3 space-y-1 text-xs wrap-anywhere">
+              <p className="font-medium">
+                {t('bots.new.noProjectsOnHost', 'No projects on this host')}
+              </p>
+              <p className="text-muted-foreground">
+                {t('bots.new.addOrStandalone', 'Add a project or leave this bot standalone.')}
+              </p>
+            </div>
+          ) : null}
           <Command>
             {availableProjects.length > 0 ? (
               <CommandInput
@@ -254,19 +271,26 @@ export function BotProjectPicker({
                       </span>
                       {!selectedProject ? <Check className="size-3.5 text-foreground" /> : null}
                     </CommandItem>
-                    {availableProjects.map((project) => (
-                      <CommandItem
-                        key={project.id}
-                        value={`${project.displayName} ${project.id}`}
-                        onSelect={() => handleSelect(project.id)}
-                      >
-                        <BotProjectMark project={project} />
-                        <span className="flex-1 truncate">{project.displayName}</span>
-                        {selectedProject?.id === project.id ? (
-                          <Check className="size-3.5 shrink-0 text-foreground" />
-                        ) : null}
-                      </CommandItem>
-                    ))}
+                    {availableProjects.map((project) => {
+                      // macOS may store the name as NFD; the composed keyword lets typed (NFC) accents match.
+                      const composedName = composeQuickOpenText(project.displayName)
+                      return (
+                        <CommandItem
+                          key={project.id}
+                          value={`${project.displayName} ${project.id}`}
+                          keywords={
+                            composedName === project.displayName ? undefined : [composedName]
+                          }
+                          onSelect={() => handleSelect(project.id)}
+                        >
+                          <BotProjectMark project={project} />
+                          <span className="flex-1 truncate">{project.displayName}</span>
+                          {selectedProject?.id === project.id ? (
+                            <Check className="size-3.5 shrink-0 text-foreground" />
+                          ) : null}
+                        </CommandItem>
+                      )
+                    })}
                   </CommandGroup>
                 </>
               ) : null}

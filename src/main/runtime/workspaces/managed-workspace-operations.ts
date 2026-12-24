@@ -9,6 +9,7 @@ import type { DetectedWorktreeListResult, Worktree } from '../../../shared/workt
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
 import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
+import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
 import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility/visibility-sources'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
@@ -16,10 +17,17 @@ import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-aut
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
-import { RuntimeWorkspacePortOperations } from './ports/runtime-workspace-port-operations'
+import { RuntimeWorkspacePortCommands } from './ports/runtime-workspace-port-commands'
+import { RuntimeWorkspaceSleepOperations } from './sleep/runtime-workspace-sleep-operations'
 import { resolveKeyedFolderWorkspaceSelection } from './catalog/workspace-selector-candidates'
 const DEFAULT_WORKTREE_LIST_LIMIT = 200
-export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspacePortOperations {
+export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspaceSleepOperations {
+  readonly workspacePorts = new RuntimeWorkspacePortCommands({
+    requireStore: () => this.requireStore(),
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector)
+  })
+
   protected abstract resolveFolderWorkspaceSelector(
     selector: string,
     requiredHostId?: ExecutionHostId
@@ -83,16 +91,22 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     if (!detected.authoritative) {
       return { stoppedWorktreeIds: [] }
     }
-    return stopMissingWorktreeTerminals(
-      repo,
-      knownWorktreeIds,
-      detected.worktrees.map((worktree) => worktree.id),
-      {
+    const detectedIds = new Set(detected.worktrees.map((worktree) => worktree.id))
+    const missingIds = knownWorktreeIds.filter((id) => !detectedIds.has(id))
+    missingIds.forEach((id) => this.missingWorktreeStops.add(id))
+    try {
+      return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, [...detectedIds], {
         runtime: this,
         getLocalProvider: () => this.getLocalProvider(),
         onPtyStopped: this.onPtyStopped ?? undefined
-      }
-    )
+      })
+    } finally {
+      missingIds.forEach((id) => this.missingWorktreeStops.delete(id))
+    }
+  }
+
+  async isLocalWorktreeProvenRemoved(worktreeId: string): Promise<boolean> {
+    return this.store !== null && isLocalWorktreeProvenRemoved(this.store, worktreeId)
   }
 
   protected resolveRepoSelectorForConnection(
@@ -162,7 +176,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
 
   resolveManagedFolderWorkspace(selector: string, requiredHostId?: ExecutionHostId) {
     const store = this.requireStore()
-    const projectGroups = store.getProjectGroups?.() ?? []
+    const projectGroups = store.getProjectGroups()
     const repos = store.getRepos()
     const selected = resolveKeyedFolderWorkspaceSelection(
       { folderWorkspaces: store.getFolderWorkspaces?.() ?? [], projectGroups, repos },

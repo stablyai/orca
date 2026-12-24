@@ -48,9 +48,6 @@ export const KNOWN_LOAD_CHANGES: ReadonlySet<string> = new Set([
   'entry.isPreview',
   'file.isPreview',
   'file.worktreeId',
-  // Untitled flags no layout command clears; the window's saves keep them.
-  'file.isUntitled',
-  'file.deleteUntouchedOnClose',
   'browser.worktreeId',
   'sleeping.worktreeId',
   'closedTab.worktreeId',

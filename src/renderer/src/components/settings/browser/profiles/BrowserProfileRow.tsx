@@ -8,9 +8,8 @@ import type {
 import { Button } from '../../../ui/button'
 import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { useAppStore } from '../../../../store/index'
-import '../../../../../../shared/orca-profiles/constants'
 import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
-import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
@@ -75,7 +74,7 @@ export function BrowserProfileRow({
       const time =
         Math.abs(diffMs) < 60_000
           ? t('browser.cookieRefresh.justNow', 'just now')
-          : formatUiCoarseRelativeTime(diffMs)
+          : formatUiRelativeTime(diffMs)
       const when =
         refreshSource.lastRefreshedAt !== null &&
         refreshSource.lastRefreshedAt >= refreshSource.lastImportAt
@@ -97,6 +96,7 @@ export function BrowserProfileRow({
     <>
       <div
         role="button"
+        aria-pressed={isActive}
         tabIndex={0}
         onClick={onSelect}
         onKeyDown={(e) => {
@@ -108,16 +108,16 @@ export function BrowserProfileRow({
             onSelect()
           }
         }}
-        className={`flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+        className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2.5 text-left transition-colors cursor-pointer ${
           isActive
             ? 'border-foreground/20 bg-accent/15'
             : 'border-border/70 hover:border-border hover:bg-accent/8'
         }`}
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium">
-              {translateBrowserSessionProfileLabel(profile.label, profile.id)}
+        <div className="min-w-0 grow basis-44">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium wrap-anywhere">
+              {translateBrowserSessionProfileLabel(profile.label, profile.id, t)}
             </span>
             {isActive ? (
               <span className="shrink-0 rounded border border-border/50 px-1.5 text-3xs font-medium leading-4 text-foreground/80">
@@ -125,9 +125,12 @@ export function BrowserProfileRow({
               </span>
             ) : null}
           </div>
-          <p className="truncate text-2xs text-muted-foreground">{sourceLabel}</p>
+          <p className="wrap-anywhere text-2xs text-muted-foreground">{sourceLabel}</p>
         </div>
-        <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1"
+          onClick={(e) => e.stopPropagation()}
+        >
           {refreshSource ? (
             <Button
               type="button"
@@ -175,7 +178,7 @@ export function BrowserProfileRow({
                     t(
                       'auto.components.settings.BrowserProfileRow.8e636cae25',
                       'Profile "{{value0}}" removed.',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id) }
+                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
                     )
                   )
                 } else {
@@ -183,7 +186,7 @@ export function BrowserProfileRow({
                     t(
                       'auto.components.settings.BrowserProfileRow.removeFailed',
                       'Could not remove profile "{{value0}}".',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id) }
+                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
                     )
                   )
                 }

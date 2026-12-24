@@ -3,7 +3,7 @@ import {
   refreshDefaultLinkedLinearIssue
 } from '../../../lib/work-items/linear/linear-linked-issue-refresh'
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
-import { emitPairedBotsChanged, emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
+import { emitPairedBotsChanged } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '../workspace-catalog/worktree-metadata-set-events'
@@ -52,6 +52,12 @@ import {
 import type { WorktreeEventRuntime } from '../workspace-catalog/worktree-event-runtime'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
 import { readPublishedSortOrders } from '../../../store/slices/worktrees/listing/worktree-sort-order-patch'
+import {
+  catchUpHostAfterGap,
+  createRelayedStreamFollower,
+  refreshStreamHostStatus,
+  syncStreamsOnRelayedWslHostLists
+} from './relayed-wsl-host-client-events'
 
 const readSyncState = () =>
   pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
@@ -228,6 +234,8 @@ export function registerRuntimeClientIpcBridge(
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)
   }
+  const catchUpAfterGap = (id: string): void => catchUpHostAfterGap(id, requestProjectRefresh)
+  const followRelayedStream = createRelayedStreamFollower(catchUpAfterGap)
   const runtimeClientEventsSync = createRuntimeClientEventsSync({
     getDesiredEnvironmentIds: () => getRuntimeClientEventEnvironmentIds(readSyncState()),
     getSubscriptionKey: (environmentId) => buildRuntimeClientEventEnvironmentKey([environmentId]),
@@ -235,47 +243,38 @@ export function registerRuntimeClientIpcBridge(
       const sshGeneration = getEnvironmentSshStateGeneration(environmentId)
       const runtimeGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
       const runtimeRevision = getRuntimeEnvironmentRevision(environmentId)
-      void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
-      const subscription = subscribeRuntimeClientEvents(
-        environmentId,
-        (event) => {
-          if (
-            sshGeneration === getEnvironmentSshStateGeneration(environmentId) &&
-            runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
-            runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
-          ) {
-            onEvent(event)
-          }
-        },
-        onError,
-        () => {
-          if (!isCurrent()) {
-            return
-          }
-          invalidateRuntimeClientEventReplay({
-            getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
-            refreshRuntimeStatus: () => {
-              const snapshot = readRuntimeStatuses().get(environmentId)?.snapshot
-              if (!snapshot || snapshot.transport === 'unknown') {
-                void useAppStore.getState().refreshRuntimeEnvironmentStatus(environmentId)
-              }
-            },
-            requestProjectRefresh: () => {
-              requestProjectRefresh(environmentId)
-              // Changes during the outage were lost, not queued: reads from before prove nothing now.
-              emitPairedBotsStreamCameBack(environmentId)
-              useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
-            },
-            markEnvironmentSshStateStale: () =>
-              useAppStore.getState().markEnvironmentSshStateStale(environmentId),
-            hydrateEnvironmentSshState: () =>
-              hydrateRuntimeEnvironmentSshState(environmentId, { force: true }),
-            sync: () => runtimeClientEventsSync.sync([environmentId])
-          })
-        },
-        { hostsBrowserPages: hostsBrowserPagesFor(environmentId), onClose }
+      // The follower notes each stream's end, so a read waits for the next stream's admission.
+      return followRelayedStream(environmentId, { onError, onClose }, (stream, onStreamError) =>
+        subscribeRuntimeClientEvents(
+          environmentId,
+          (event) => {
+            if (
+              sshGeneration === getEnvironmentSshStateGeneration(environmentId) &&
+              runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
+              runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
+            ) {
+              onEvent(event)
+            }
+          },
+          onStreamError,
+          () => {
+            if (!isCurrent()) {
+              return
+            }
+            invalidateRuntimeClientEventReplay({
+              getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
+              refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
+              requestProjectRefresh: () => catchUpAfterGap(environmentId),
+              markEnvironmentSshStateStale: () =>
+                useAppStore.getState().markEnvironmentSshStateStale(environmentId),
+              hydrateEnvironmentSshState: () =>
+                hydrateRuntimeEnvironmentSshState(environmentId, { force: true }),
+              sync: () => runtimeClientEventsSync.sync([environmentId])
+            })
+          },
+          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
+        )
       )
-      return subscription
     },
     onEvent: handleRuntimeClientEvent
   })
@@ -285,9 +284,10 @@ export function registerRuntimeClientIpcBridge(
   const runtimeClientEventEnvironmentIds = getRuntimeClientEventEnvironmentIds(
     initialRuntimeEnvironmentState
   )
-  for (const environmentId of runtimeClientEventEnvironmentIds) {
-    requestProjectRefresh(environmentId)
-  }
+  // E9: a relayed host is read only once its stream is admitted; an earlier read may wake it.
+  const refreshOnceAdmitted = (id: string): void =>
+    followRelayedStream.afterAdmission(id, () => requestProjectRefresh(id))
+  runtimeClientEventEnvironmentIds.forEach(refreshOnceAdmitted)
   const reachableRuntimeEnvironmentIds = getReachableRuntimeEnvironmentIds(
     initialRuntimeEnvironmentState
   )
@@ -297,9 +297,8 @@ export function registerRuntimeClientIpcBridge(
     buildEnvironmentKey: buildRuntimeClientEventEnvironmentKey,
     getDesiredEnvironmentIds: getRuntimeClientEventEnvironmentIds,
     getReachableEnvironmentIds: getReachableRuntimeEnvironmentIds,
-    requestProjectRefresh: (environmentId) =>
-      // The scheduler coalesces bursts per environment.
-      requestProjectRefresh(environmentId),
+    // The scheduler coalesces bursts per environment.
+    requestProjectRefresh: refreshOnceAdmitted,
     markEnvironmentSshStateStale: (environmentId) => {
       // No-op when the environment has no SSH bucket (e.g. web client).
       useAppStore.getState().markEnvironmentSshStateStale(environmentId)
@@ -309,10 +308,10 @@ export function registerRuntimeClientIpcBridge(
   const unsubscribeRuntimeEnvironmentStore = subscribeAppStoreWithStatuses(
     runtimeEnvironmentSyncWrites(handleRuntimeEnvironmentStoreWrite)
   )
+  unsubs.push(syncStreamsOnRelayedWslHostLists(readSyncState, handleRuntimeEnvironmentStoreWrite))
   // Subscribe before streams start; replay invalidation can synchronously publish SSH buckets needing exactly one replacement subscription.
   runtimeClientEventsSync.sync()
-  unsubs.push(runtimeClientEventsSync.stop)
-  unsubs.push(runtimeProjectRefreshScheduler.stop)
+  unsubs.push(runtimeClientEventsSync.stop, runtimeProjectRefreshScheduler.stop)
 
   return unsubscribeRuntimeEnvironmentStore
 }

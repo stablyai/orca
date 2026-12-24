@@ -1,11 +1,12 @@
-import { readFile, stat } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
-import { findEnclosingGitDir, resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
+import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 
 /** Stamp HEAD, index, routing metadata and working-file inputs without Git; null forbids caching. */
 export type WorktreeDiffStamp = {
@@ -69,22 +70,6 @@ export async function readHeadAndIndexStampForGitDir(
   }
 }
 
-/** Stamp HEAD and index (including inode/ctime and freshness margin) without Git; null when unstampable. */
-export async function readWorktreeHeadAndIndexStamp(
-  worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<WorktreeDiffStamp | null> {
-  try {
-    const located = await findEnclosingGitDir(worktreePath, options)
-    if (!located) {
-      return null
-    }
-    return await readHeadAndIndexStampForGitDir(located.gitDir)
-  } catch {
-    return null
-  }
-}
-
 /** Stamp files by absolute host path (for example Git config); null when any cannot be stamped. */
 export async function readHostFilesStamp(
   filePaths: readonly string[]
@@ -132,11 +117,13 @@ async function readStamp(
       readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
       workingTreePaths.length > 0
         ? mapWithConcurrency(workingTreePaths, STAMP_STAT_CONCURRENCY, (filePath) =>
-            readWorkingTreeComponent(
+            // Git compares a symlink itself, not the file it points to.
+            readStatsComponent(
               joinWslUncGitPath(
                 hostWorktreePath,
                 gitReportedPath(filePath, worktreePath, options)
-              ) ?? path.join(hostWorktreePath, filePath)
+              ) ?? path.join(hostWorktreePath, filePath),
+              lstat
             )
           )
         : Promise.resolve([ABSENT]),
@@ -245,9 +232,16 @@ export async function readFileStampComponent(filePath: string): Promise<StampCom
   }
 }
 
-export async function readWorkingTreeComponent(filePath: string): Promise<StampComponent> {
+export function readWorkingTreeComponent(filePath: string): Promise<StampComponent> {
+  return readStatsComponent(filePath, stat)
+}
+
+async function readStatsComponent(
+  filePath: string,
+  readStats: (filePath: string) => Promise<Stats>
+): Promise<StampComponent> {
   try {
-    const stats = await stat(filePath)
+    const stats = await readStats(filePath)
     // Inodes detect atomic replacement, but zero/unstable network-redirector values cannot improve the stamp.
     const inode = isUsableInode(stats.ino) ? String(stats.ino) : MISSING
     const mtimeMs = requireTimestampMs(stats.mtimeMs)

@@ -131,14 +131,7 @@ export const codexServerLaunchedSchema = lazyZodSchema(() =>
     .object({
       mode: z.enum(['shared', 'dedicated', 'fallback']),
       reason: z
-        .enum([
-          'custom_command',
-          'windows',
-          'tool_front',
-          'app_bound',
-          'own_run_kept',
-          'uncontained'
-        ])
+        .enum(['custom_command', 'tool_front', 'app_bound', 'own_run_kept', 'uncontained'])
         .optional()
     })
     .strict()
@@ -181,11 +174,25 @@ export const codexSharedServerProblemSchema = lazyZodSchema(() =>
           'signal',
           'protocol',
           'stdin_closed',
+          'owner_lost',
           'relay_lost',
+          'relay_stopped',
           'journal',
           'other'
         ])
         .optional(),
+      relay_stop_reason: z
+        .enum([
+          'line_too_large',
+          'line_unreadable',
+          'line_undeliverable',
+          'spool_unreadable',
+          'idle_stopped',
+          'cap_stopped',
+          'closed'
+        ])
+        .optional(),
+      exit_code: z.enum(['0', '1', '2', '101', '128_plus', 'other']).optional(),
       exit_signal: z
         .enum(['SIGKILL', 'SIGTERM', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'other', 'none'])
         .optional(),
@@ -229,7 +236,7 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-// Measure paneKey routing failures; see docs/cli-terminal-hook-pane-key.md.
+// Measure paneKey routing failures.
 export const agentHookUnattributedSchema = lazyZodSchema(() =>
   z.object({ reason: z.enum(['empty_pane_key', 'unknown_tab_id']) }).strict()
 )

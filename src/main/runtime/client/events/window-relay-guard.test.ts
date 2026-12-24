@@ -46,6 +46,8 @@ const HOST = [
   'applyAgentPaneActivity'
 ]
 const NOTICES: Record<string, Census> = {
+  agentHookNotice: { fields: ['pty'], args: (n) => [n.pty, { kind: 'on' }] },
+  agentHeldForUnsentText: { fields: ['pty'], args: (n) => [n.pty, { agent: 'claude' }] },
   agentLaunchPaneVerdict: {
     fields: ['worktree'],
     args: (n) => [{ worktreeId: n.worktree, tabId: TAB, leafId: LEAF, verdict: 'started' }]
@@ -74,6 +76,14 @@ const NOTICES: Record<string, Census> = {
   clientHostedBrowserRowsChanged: {
     fields: ['worktree'],
     args: (n) => [{ worktreeId: n.worktree, rows: [] }]
+  },
+  emulatorPaneFocus: {
+    fields: ['worktree'],
+    args: (n) => [n.worktree]
+  },
+  emulatorSessionEnded: {
+    fields: ['worktree'],
+    args: (n) => [n.worktree, 'SIM-1', true]
   }
 }
 const ACTS: Record<string, Census> = {
@@ -117,7 +127,11 @@ const ACTS: Record<string, Census> = {
   closeTerminal: { fields: ['worktree'], args: (n) => [TAB, n.worktree] },
   closeTerminalPane: { fields: ['worktree'], args: (n) => [TAB, LEAF, n.worktree] },
   closeTerminalTab: { fields: ['worktree'], args: (n) => [TAB, n.worktree] },
-  resumeSleepingAgents: { fields: ['worktree'], args: (n) => [n.worktree, PANE] }
+  resumeSleepingAgents: { fields: ['worktree'], args: (n) => [n.worktree, PANE] },
+  emulatorAutoAttach: {
+    fields: ['worktree'],
+    args: (n) => [n.worktree, { deviceUdid: 'SIM-1', streamUrl: '', wsUrl: '', backend: 'ios' }]
+  }
 }
 const ASYNC = [
   'revealTerminalSession',
@@ -276,6 +290,7 @@ describe('the desktop channel table', () => {
     'browser:pane-focus': { kind: 'notice', fields: ['worktreeId', 'browserPageId'] },
     'emulator:pane-focus': { kind: 'notice', fields: ['worktreeId'] },
     'ui:emulatorAutoAttach': { kind: 'act', fields: ['worktreeId'] },
+    'emulator:session-ended': { kind: 'notice', fields: ['worktreeId'] },
     // Classified at their one source (owner-window-agent-status.ts), pushed and pulled alike.
     'agentStatus:set': { kind: 'notice', fields: [] },
     'agentStatus:clear': { kind: 'notice', fields: [] },

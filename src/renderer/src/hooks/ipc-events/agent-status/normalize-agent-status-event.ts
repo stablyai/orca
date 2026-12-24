@@ -14,6 +14,7 @@ export function normalizeAgentStatusEvent(
     prompt: data.prompt,
     agentType: data.agentType,
     model: data.model,
+    modelSwitchCommand: data.modelSwitchCommand,
     toolName: data.toolName,
     toolInput: data.toolInput,
     interactivePrompt: data.interactivePrompt,
@@ -21,6 +22,7 @@ export function normalizeAgentStatusEvent(
     lastAssistantMessageIsToolOutput: data.lastAssistantMessageIsToolOutput,
     interrupted: data.interrupted,
     sessionBoundary: data.sessionBoundary,
+    hasEarlierTurns: data.hasEarlierTurns,
     turnCompletedAt: data.turnCompletedAt,
     subagents: data.subagents,
     mainAgent: data.mainAgent

@@ -25,6 +25,7 @@ import {
   localAgentHostPlatform,
   type AgentLaunchRuntime
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export type MobileTerminalCommandOptions = {
   command?: string
@@ -55,6 +56,8 @@ export type MobileTerminalCommand = {
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   launchConfig?: SleepingAgentLaunchConfig
   launchAgent?: TuiAgent
+  /** Options `command` applies, shown on paired phones until the agent is typed into. */
+  sessionOptions?: Record<string, SessionOptionValue>
   /** What the command was quoted for; the create spawns with it. */
   launchRuntime?: AgentLaunchRuntime
 }
@@ -98,7 +101,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       agent: record.agent,
       providerSession,
       cmdOverrides: settings.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession),
+      ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession, settings),
       ...(sessionOptions
         ? {
             sessionOptions,
@@ -186,6 +189,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       envToDelete: opts.envToDelete,
       launchConfig: startupPlan.launchConfig,
       launchAgent: opts.agent,
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       startupCommandDelivery: startupPlan.startupCommandDelivery,
       launchRuntime
     }
