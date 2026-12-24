@@ -234,6 +234,33 @@ it.each(['shutdown-exit', 'new-bus-complete', 'same-file-resume'])(
   }
 )
 
+it.each([
+  ['managed', [getPiAgentStatusExtensionSource('pi')]],
+  ['fallback', [fallback]],
+  ['managed and fallback', [getPiAgentStatusExtensionSource('pi'), fallback]]
+])('reports how each `subagents:*` child ended (%s)', async (_, sources) => {
+  const pi = rosterHarness(...sources)
+  const { chat, evidence } = await captureRoster(pi)
+  const endings = [
+    ['done', 'completed', { status: 'steered' }, 'succeeded'],
+    ['error', 'failed', { status: 'error' }, 'failed'],
+    ['bare', 'failed', {}, 'failed'],
+    ['stopped', 'failed', { status: 'stopped' }, 'cancelled'],
+    ['aborted', 'failed', { status: 'aborted' }, 'cancelled']
+  ] as const
+  for (const [id, event, payload, outcome] of endings) {
+    pi.emitPiEvent('subagents:started', { id, type: 'Explore', description: 'Look' })
+    await Promise.resolve()
+    expect(evidence.at(-1)).toMatchObject({ type: 'live', child: { agentType: 'Explore' } })
+    pi.emitPiEvent(`subagents:${event}`, { id, type: 'Explore', ...payload })
+    await Promise.resolve()
+    expect(evidence.at(-1)).toMatchObject({ handle: { id }, outcome })
+  }
+  expect(chat.liveIds()).toEqual([])
+  expect(evidence).toHaveLength(endings.length * 2)
+  expect(pi.piEventListenerCount('subagents:failed')).toBe(1)
+})
+
 it('uses the roster fallback without writing managed Pi hooks while birth proof is pending', async () => {
   using dir = tempRoot()
   const root = dir.path

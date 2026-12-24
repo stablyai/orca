@@ -44,3 +44,36 @@ it('releases the hold when a `subagents:*` child fails', async () => {
   await vi.advanceTimersByTimeAsync(0)
   expect(agentEndCount(harness)).toBe(1)
 })
+
+// The add-on runs these children inside Pi and stops them on every session shutdown.
+it.each(['reload', 'resume'] as const)(
+  'does not bring a stopped `subagents:*` child back after %s',
+  async (reason) => {
+    vi.useFakeTimers()
+    const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
+    const session = (file: string) => ({
+      sessionManager: { getSessionId: () => file, getSessionFile: () => file }
+    })
+    await harness.callHook('session_start', { reason: 'startup' }, session('a'))
+    await harness.callHook('agent_start')
+    harness.emitPiEvent('subagents:started', { id: 'tw-3', type: 'Explore', description: 'Look' })
+    await endTurn(harness)
+    expect(agentEndCount(harness)).toBe(0)
+
+    if (reason === 'reload') {
+      await harness.reloadPi()
+    } else {
+      await harness.replacePiSession('new')
+      await harness.callHook('session_start', { reason: 'new' }, session('b'))
+      await harness.replacePiSession('resume', 'a')
+    }
+    await harness.callHook('session_start', { reason }, session('a'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(harness.rosterSizes()).toEqual([0, 0, 0])
+    expect(agentEndCount(harness)).toBe(1)
+    expect(posts(harness).at(-1)?.hook_event_name).toBe(
+      reason === 'reload' ? 'agent_end' : 'session_start'
+    )
+  }
+)

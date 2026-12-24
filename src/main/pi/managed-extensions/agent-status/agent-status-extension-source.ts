@@ -6,6 +6,7 @@ import { getPiAgentStatusHandlerSourceLines } from './agent-status-handler-sourc
 import { getPiAgentStatusRuntimeDetectionSourceLines } from './agent-status-runtime-detection-source'
 import { getPiAgentStatusWslCurlSourceLines } from './agent-status-wsl-curl-source'
 import { getPiSubagentSnapshotSourceLines } from './agent-status-subagent-roster-source'
+import { subagentsEventFamilyLines } from './agent-status-subagents-event-family-source'
 
 export const ORCA_PI_AGENT_STATUS_EXTENSION_FILE = 'orca-agent-status.ts'
 
@@ -29,6 +30,7 @@ export function getPiChatRosterExtensionSource(): string {
   return [
     'function isOmpRuntime(): boolean { return false }',
     ...getPiSubagentSnapshotSourceLines(),
+    ...subagentsEventFamilyLines,
     ...piSessionMetadata,
     ...getPiAgentStatusHandlerSourceLines('pi', false)
   ].join('\n')
@@ -136,6 +138,7 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     ...modelMetadataSourceLines,
     '',
     ...getPiSubagentSnapshotSourceLines(kind),
+    ...subagentsEventFamilyLines,
     ...sessionMetadataSourceLines,
     '',
     '// Stat/mtime caching avoids reparsing endpoint files during streaming events.',

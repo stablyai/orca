@@ -26,7 +26,7 @@ const PI_NATIVE_CHAT_ENDED_RESERVE_BYTES =
 // Build retried/coalesced posts from the roster live at delivery.
 export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): string[] {
   return [
-    `type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object${kind === 'pi' ? '; exitDeadline?: number; nativePublished?: boolean' : ''} }`,
+    `type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; inProcess?: boolean; parent?: string; registration?: object${kind === 'pi' ? '; exitDeadline?: number; nativePublished?: boolean' : ''} }`,
     ...(kind === 'pi' ? [nativeWindowType] : []),
     `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' shutdownOwner?: SubagentRoster["onEvent"]; detachFallback?: () => void; nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
     // Half the host body limit also bounds roster JSON structure tokens.
@@ -38,12 +38,6 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     'const NATIVE_CHAT_SUBAGENTS_BUDGET_BYTES = NATIVE_CHAT_ROSTER_MAX_BYTES - 1 - NATIVE_CHAT_ENDED_RESERVE_BYTES',
     'const NATIVE_CHAT_ENDED_FIELD_BYTES = Buffer.byteLength(\',"ended":{}\')',
     'let subagentRoster: SubagentRoster | null = null',
-    '',
-    'function namedByType(event: unknown): unknown {',
-    "  if (!event || typeof event !== 'object') return event",
-    '  const { type } = event as { type?: unknown }',
-    "  return typeof type === 'string' ? { ...event, agent: type } : event",
-    '}',
     '',
     // Exited runners and workflow leads hold the pane without contributing visible child rows.
     'function isVisibleSubagent(roster: SubagentRoster, id: string): boolean {',
@@ -191,10 +185,7 @@ function managedSubscriptions(): string[] {
     "    piEventBus.on('task:subagent:lifecycle', (event: unknown) => lifecycleState.onEvent?.(event))",
     "    piEventBus.on('subagent:async-started', (event: unknown) => lifecycleState.onEvent?.(event, 'started'))",
     "    piEventBus.on('subagent:async-complete', (event: unknown) => lifecycleState.onEvent?.(event, 'completed'))",
-    // `subagents:*` events name the agent in `type` and report stopped runs as failed.
-    "    piEventBus.on('subagents:started', (event: unknown) => lifecycleState.onEvent?.(namedByType(event), 'started'))",
-    "    piEventBus.on('subagents:completed', (event: unknown) => lifecycleState.onEvent?.(namedByType(event), 'completed'))",
-    "    piEventBus.on('subagents:failed', (event: unknown) => lifecycleState.onEvent?.(namedByType(event), (event as { status?: unknown } | null)?.status === 'failed' || (event as { status?: unknown } | null)?.status === 'error' ? 'failed' : 'aborted'))",
+    '    forwardSubagentsFamily((name, handler) => piEventBus.on?.(name, handler), (event, status) => lifecycleState.onEvent?.(event, status))',
     '  }',
     '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiRunnerExitsHeard && !busRoster?.runnerExitListener) {',
     '    piEventBus.__orcaPiRunnerExitsHeard = true',
@@ -282,7 +273,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     "  const readLabel = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined",
     '  lifecycleState.onEvent = (event: unknown, forcedStatus?: string): void => {',
     "    if (!event || typeof event !== 'object') return",
-    '    const record = event as { id?: unknown; runId?: unknown; agent?: unknown; description?: unknown; workflowKey?: unknown; mode?: unknown; parentWorkflowRunId?: unknown; success?: unknown; state?: unknown }',
+    '    const record = event as { id?: unknown; runId?: unknown; agent?: unknown; description?: unknown; workflowKey?: unknown; mode?: unknown; inProcess?: unknown; parentWorkflowRunId?: unknown; success?: unknown; state?: unknown }',
     "    const id = typeof record.id === 'string' && record.id ? record.id : typeof record.runId === 'string' ? record.runId : ''",
     '    const status = forcedStatus ?? (event as { status?: unknown }).status',
     '    if (!id) return',
@@ -291,7 +282,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     "    if (status === 'started') {",
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
-    `      if (!subagentDetails.has(id)) subagentDetails.set(id, { ${kind === 'pi' ? 'nativePublished: false, ' : ''}agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })`,
+    `      if (!subagentDetails.has(id)) subagentDetails.set(id, { ${kind === 'pi' ? 'nativePublished: false, ' : ''}agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', inProcess: record.inProcess === true, parent: readLabel(record.parentWorkflowRunId), registration })`,
     kind === 'pi'
       ? '      addNativeCandidate(lifecycleState, id)'
       : '      nativeChatRosterChanged()',
