@@ -113,6 +113,7 @@ function main() {
   const split: RuntimeSplitWorkspaces = new RuntimeSplitWorkspaces({
     ownership: service,
     sessionHostOf: () => HOST,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the partition layout, the one part the room opens tested here depend on
     readPartition: () => ({ layout: model }) as never,
     resolveWorkspace: () => WS_ID,
     apply: applyLayout
