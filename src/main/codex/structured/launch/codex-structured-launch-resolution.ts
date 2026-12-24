@@ -239,7 +239,8 @@ export function codexStructuredLaunchPart(
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
+    // A passive reattach asks too: without a front, a kept agent's tools read as ending with this app.
+    const offered = await basis.toolServers(!configuredProgram && !kept)
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await agentOwnMcpServerNames(
         'codex',
