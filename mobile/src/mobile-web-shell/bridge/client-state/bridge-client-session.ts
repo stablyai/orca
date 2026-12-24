@@ -42,6 +42,7 @@ export type BridgeShellSession = {
   storageOversize: readonly string[]
   ownsHostArea: boolean
   scopedAnnotations?: boolean
+  chatRecovery?: boolean
   /** The shell's proven host status at this init, unvalidated; null from shells that send none. */
   hostStatus: unknown
   /** True only when hostStatus is a full fresh desktop reply from this host mount. */
@@ -71,6 +72,7 @@ export function readShellSession(
     storageOversize: message.storageOversize ?? [],
     ownsHostArea: message.ownsHostArea === true,
     scopedAnnotations: message.scopedAnnotations === true,
+    chatRecovery: message.chatRecovery === true,
     hostStatus: message.hostStatus ?? null,
     hostStatusComplete: message.hostStatusComplete === true
   }

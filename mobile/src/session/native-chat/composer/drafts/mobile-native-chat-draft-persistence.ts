@@ -1,8 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
-  PAGE_STORAGE_MAX_VALUE_CHARS,
-  workspaceScopedKey
-} from '../../../../mobile-web-shell/page-storage/page-storage-keys'
+  recoverableChatRow,
+  readLegacyChatRow,
+  removeLegacyRecovery
+} from './mobile-native-chat-recovery-row'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { workspaceScopedKey } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
 import {
   emitPendingInactiveWork,
   onPageAppInactive
@@ -17,7 +19,6 @@ import {
 } from './mobile-native-chat-saved-drafts'
 import {
   deviceStoreDraftBackend,
-  fitsDeviceStore,
   durableDraftRow,
   durableDraftRowKey,
   type DurableDraftRow,
@@ -27,6 +28,7 @@ import {
   closeSavedMobileNativeChatAnnotations,
   flushMobileNativeChatAnnotationsSave,
   loadMobileNativeChatAnnotations,
+  markAnnotationTransfer,
   retainSavedMobileNativeChatAnnotations
 } from '../annotations/mobile-native-chat-annotations-persistence'
 
@@ -50,7 +52,6 @@ type Workspace = {
   closedTabs: Set<string>
   // Only unsaved composer text changes hold a staged page update.
   editedTabs: Set<string>
-  omittedText: Set<string>
 }
 
 const workspaces = new Map<string, Workspace>()
@@ -61,36 +62,19 @@ export function setMobileNativeChatDraftSource(next: MobileNativeChatDraftSource
   source = next
 }
 
-const encodeLegacySlot = (value: unknown): string | null =>
-  value === null ? null : JSON.stringify(value)
-
-async function readLegacySlot(key: string): Promise<Map<string, MobileNativeChatSavedDraft>> {
-  const raw = await AsyncStorage.getItem(key)
-  try {
-    return parseSavedDrafts(JSON.parse(raw ?? 'null'))
-  } catch {
-    return new Map()
-  }
-}
-
-function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBackend {
+function legacyBackend(key: string): DurableDraftRowBackend {
   return {
     read: async () => {
       try {
-        return { ok: true, value: savedDraftsValue(await readLegacySlot(key)) }
+        const raw = await AsyncStorage.getItem(key)
+        return { ok: true, value: JSON.parse(raw ?? 'null') }
       } catch {
         return { ok: false }
       }
     },
     write: async (value) => {
-      const fitted = fitSavedDrafts(
-        value,
-        encodeLegacySlot,
-        (encoded) => (encoded?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
-        omittedText
-      )
-      // Page stores can resolve a dropped write; reading back what stuck makes the next save retry it.
-      return (await persistMirroredReadBack(key, fitted)) === fitted
+      const raw = value === null ? null : JSON.stringify(value)
+      return (await persistMirroredReadBack(key, raw)) === raw
     }
   }
 }
@@ -98,33 +82,39 @@ function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBa
 // Each load imports the legacy slot (a document on an older build can write it again), store tabs winning, then deletes it.
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
+  const fit = (value: unknown, fits: (value: unknown) => boolean) =>
+    fitSavedDrafts(value, (value) => value, fits, new Set())
   if (!store?.available()) {
-    return legacyBackend(legacyKey, workspace.omittedText)
+    return recoverableChatRow(workspace, 'drafts', legacyBackend(legacyKey), null, fit)
   }
   const key = durableDraftRowKey('chat', workspace.worktreeId, '')
-  const row = deviceStoreDraftBackend(store, key)
+  const row = recoverableChatRow(
+    workspace,
+    'drafts',
+    deviceStoreDraftBackend(store, key),
+    store,
+    fit
+  )
   return {
     startEarlyWrite: (_, write) => store.startEarlyWrite?.(key, write),
     read: async () => {
       const [stored, legacy] = await Promise.all([
         row.read(),
-        readLegacySlot(legacyKey).catch(() => new Map<string, MobileNativeChatSavedDraft>())
+        readLegacyChatRow(workspace, 'drafts', legacyKey)
+          .then((raw) => parseSavedDrafts(JSON.parse(raw ?? 'null')))
+          .catch(() => new Map<string, MobileNativeChatSavedDraft>())
       ])
       if (!stored.ok || legacy.size === 0) {
         return stored
       }
       const merged = new Map([...legacy, ...parseSavedDrafts(stored.value)])
       const value = savedDraftsValue(merged)
-      if (await row.write(value)) {
+      if ((await row.write(value)) && (await removeLegacyRecovery(workspace, 'drafts'))) {
         await persistMirroredReadBack(legacyKey, null)
       }
       return { ok: true, value }
     },
-    write: (value, signal) =>
-      row.write(
-        fitSavedDrafts(value, (fitted) => fitted, fitsDeviceStore, workspace.omittedText),
-        signal
-      )
+    write: row.write
   }
 }
 
@@ -137,8 +127,10 @@ function draftBackend(workspace: Workspace, legacyKey: string): DurableDraftRowB
       if (result.ok && result.value) {
         // A save can initiate this read too. Do not start a restored hold before its notes load.
         const drafts = parseSavedDrafts(result.value)
-        const needsNotes = [...drafts.values()].some((draft) =>
-          draft.inFlight.some((send) => send.omitFromHistory)
+        const needsNotes = [...drafts.values()].some(
+          (draft) =>
+            draft.inFlight.some((send) => send.omitFromHistory) ||
+            draft.queued?.some((send) => send.submittedNotes?.length)
         )
         if (
           needsNotes &&
@@ -162,17 +154,12 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       retainedTabs: null,
       closedTabs: new Set(),
       editedTabs: new Set(),
-      omittedText: new Set(),
       row: durableDraftRow(legacyKey, {
         backend: () => draftBackend(created, legacyKey),
         snapshot: () => snapshot(created),
         saved: () => {
-          // A successful write may have left oversized drafts in memory.
-          for (const id of created.editedTabs) {
-            if (!created.omittedText.has(id)) {
-              created.editedTabs.delete(id)
-            }
-          }
+          created.editedTabs.clear()
+          markAnnotationTransfer(hostId, worktreeId, false)
         },
         restore: (value) => restore(created, value)
       })
@@ -238,14 +225,18 @@ export async function loadMobileNativeChatDrafts(
 export function saveMobileNativeChatDraft(
   scope: string,
   timing: 'immediate' | 'deferred',
-  editedText = false
+  editedText = false,
+  transferring = false
 ): void {
   const tab = source ? tabOf(scope) : null
   if (tab) {
     if (editedText) {
       markTextPending(tab.workspace, tab.tabId)
     }
-    tab.workspace.row.save(timing, editedText)
+    if (transferring) {
+      markAnnotationTransfer(tab.workspace.hostId, tab.workspace.worktreeId, true)
+    }
+    tab.workspace.row.save(timing, editedText || transferring)
   }
 }
 
@@ -256,7 +247,8 @@ export async function flushMobileNativeChatDraftSave(scope: string): Promise<voi
     return
   }
   tab.workspace.row.save('immediate')
-  await Promise.all([tab.workspace.row.load(), flushMobileNativeChatAnnotationsSave(scope)])
+  await tab.workspace.row.load()
+  await flushMobileNativeChatAnnotationsSave(scope)
 }
 
 // Both retirements also hold for a load still in flight, so a retired tab's saved draft never returns.

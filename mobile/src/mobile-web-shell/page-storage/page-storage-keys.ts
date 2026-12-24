@@ -18,6 +18,10 @@
  */
 const CLOSED_BOT_GROUP_THREADS_PREFIX = 'orca:closedBotGroupThreads:'
 export const CHAT_ANNOTATIONS_STORAGE_PREFIX = 'orca:chatAnnotations:v1:'
+export const CHAT_RECOVERY_PREFIXES = {
+  drafts: 'orca:chatDraftRecovery:v1:',
+  annotations: 'orca:chatNoteRecovery:v1:'
+} as const
 
 export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
   'orca:terminal-accessory-layout',
@@ -105,12 +109,14 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   CLOSED_BOT_GROUP_THREADS_PREFIX,
-  CHAT_ANNOTATIONS_STORAGE_PREFIX
+  CHAT_ANNOTATIONS_STORAGE_PREFIX,
+  ...Object.values(CHAT_RECOVERY_PREFIXES)
 ] as const
 
 const NEGOTIATED_PAGE_STORAGE_KEY_PREFIXES = [
   CLOSED_BOT_GROUP_THREADS_PREFIX,
-  CHAT_ANNOTATIONS_STORAGE_PREFIX
+  CHAT_ANNOTATIONS_STORAGE_PREFIX,
+  ...Object.values(CHAT_RECOVERY_PREFIXES)
 ] as const
 
 /** Whether a page that declared `storageKeys` (null: declared nothing) reads this key in `init`. */
@@ -142,6 +148,7 @@ export const PAGE_STORAGE_KEY_PREFIXES = [
   'orca:terminalLiveInputDisabled:',
   'orca:terminalDrafts:',
   CHAT_ANNOTATIONS_STORAGE_PREFIX,
+  ...Object.values(CHAT_RECOVERY_PREFIXES),
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
@@ -192,7 +199,8 @@ const WORKSPACE_KEY_PREFIXES = [
   'orca:nativeChatTabs:',
   'orca:terminalLiveInputDisabled:',
   'orca:terminalDrafts:',
-  CHAT_ANNOTATIONS_STORAGE_PREFIX
+  CHAT_ANNOTATIONS_STORAGE_PREFIX,
+  ...Object.values(CHAT_RECOVERY_PREFIXES)
 ] as const
 
 const HOST_SCOPED_KEY_PREFIXES = [

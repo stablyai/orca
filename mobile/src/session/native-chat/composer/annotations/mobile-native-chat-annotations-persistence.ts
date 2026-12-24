@@ -4,10 +4,7 @@ import {
   workspaceScopedKey
 } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
-import {
-  DEVICE_STORE_MAX_VALUE_LENGTH,
-  encodeDeviceStoreValue
-} from '../../../../device-store/device-store-value-codec'
+import { recoverableChatRow } from '../drafts/mobile-native-chat-recovery-row'
 import { mobileNativeChatAnnotationsDeviceKey } from '../../../../drafts/chat-annotation-key'
 import { restoreMobileAnnotations } from './mobile-native-chat-annotations'
 import {
@@ -46,6 +43,7 @@ type Workspace = {
   row: DurableDraftRow
   retainedTabs: ReadonlySet<string> | null
   legacyUnread?: boolean
+  transferring?: boolean
   closedTabs: Set<string>
 }
 
@@ -64,22 +62,20 @@ export function mobileNativeChatAnnotationsLegacyKey(hostId: string, worktreeId:
 
 export { mobileNativeChatAnnotationsDeviceKey }
 
-function fitDeviceSavedAnnotations(value: unknown): unknown {
-  return fitSavedAnnotations(
-    value,
-    (fitted) => fitted,
-    (fitted) =>
-      fitted === null || encodeDeviceStoreValue(fitted).length <= DEVICE_STORE_MAX_VALUE_LENGTH
-  )
-}
-
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
-  // A shell that only checks the paired host must never receive new annotation rows.
+  const fit = (value: unknown, fits: (value: unknown) => boolean) =>
+    fitSavedAnnotations(value, (value) => value, fits)
   if (!store?.available() || !store.scopedAnnotations) {
-    return legacyBackend(legacyKey)
+    return recoverableChatRow(workspace, 'annotations', legacyBackend(legacyKey), null, fit)
   }
-  const row = deviceStoreDraftBackend(store, workspace.row.key)
+  const row = recoverableChatRow(
+    workspace,
+    'annotations',
+    deviceStoreDraftBackend(store, workspace.row.key),
+    store,
+    fit
+  )
   let state: LegacyAnnotationsState | undefined
 
   async function reconcile(value: unknown, legacy: LegacySlotRead, loading: boolean) {
@@ -109,7 +105,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       if (loading && (state || !legacyAnnotationsState(value))) {
         return { value, clean: !state }
       }
-      const target = fitDeviceSavedAnnotations(savedAnnotationsValue(tabs, state))
+      const target = savedAnnotationsValue(tabs, state)
       const written = await row.write(target)
       return { value: target, clean: written && !state }
     }
@@ -153,7 +149,10 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
     const current = loading ? tabs : parseSavedAnnotations(snapshot(workspace))
     const pending = savedAnnotationsValue(current, state)
     // A fitted (truncated) migration is not a replacement for the original.
-    if (!(await row.write(pending)) || !(await tryClearLegacySlot(legacyKey, legacy.raw))) {
+    if (
+      !(await row.write(pending)) ||
+      !(await tryClearLegacySlot(legacyKey, legacy.raw, workspace))
+    ) {
       return { value: pending, clean: false }
     }
     const clean = savedAnnotationsValue(current)
@@ -166,7 +165,10 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
 
   return {
     read: async () => {
-      const [stored, legacy] = await Promise.all([row.read(), readLegacySlotRaw(legacyKey)])
+      const [stored, legacy] = await Promise.all([
+        row.read(),
+        readLegacySlotRaw(legacyKey, workspace)
+      ])
       if (!stored.ok || (stored.value !== null && !isSavedAnnotationsValue(stored.value))) {
         return { ok: false }
       }
@@ -176,9 +178,9 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
     },
     write: async (value) => {
       if (!state) {
-        return row.write(fitDeviceSavedAnnotations(value))
+        return row.write(value)
       }
-      const legacy = await readLegacySlotRaw(legacyKey)
+      const legacy = await readLegacySlotRaw(legacyKey, workspace)
       const result = await reconcile(snapshot(workspace), legacy, false)
       // DurableDraftRow remembers the pre-read snapshot only if it still matches what we wrote.
       return result.clean && JSON.stringify(result.value) === JSON.stringify(value)
@@ -196,7 +198,13 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       retainedTabs: null,
       closedTabs: new Set(),
       row: durableDraftRow(mobileNativeChatAnnotationsDeviceKey(hostId, worktreeId), {
-        backend: () => deviceStoreBackend(created, legacyKey),
+        backend: () => {
+          const backend = deviceStoreBackend(created, legacyKey)
+          return {
+            read: backend.read,
+            write: async (value) => !created.transferring && backend.write(value)
+          }
+        },
         snapshot: () => snapshot(created),
         restore: (value) => restore(created, value)
       })
@@ -237,6 +245,17 @@ function snapshot(workspace: Workspace): unknown {
     }
   }
   return savedAnnotationsValue(tabs)
+}
+
+// Keep the saved tray until its replacement in the queue or unconfirmed sends has landed.
+export function markAnnotationTransfer(hostId: string, worktreeId: string, pending: boolean): void {
+  const workspace = workspaces.get(mobileNativeChatAnnotationsLegacyKey(hostId, worktreeId))
+  if (workspace && (pending || workspace.transferring)) {
+    workspace.transferring = pending
+    if (!pending) {
+      workspace.row.save('immediate')
+    }
+  }
 }
 
 export async function loadMobileNativeChatAnnotations(

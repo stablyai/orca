@@ -22,6 +22,7 @@ export type MobileNativeChatInFlightSend = {
   targetUnavailable?: boolean
   text: string
   omitFromHistory?: boolean
+  submittedNotes?: readonly { id: string; updatedAt: number }[]
   legacyText?: string
   composerText?: string
   annotations?: readonly MobileNativeChatDraftAnnotation[]
@@ -50,6 +51,7 @@ export type MobileNativeChatSavedTargetSelection = {
 
 // A message queued while the desktop was out; it comes back paused, never sent by itself.
 export type MobileNativeChatSavedQueuedSend = {
+  submittedNotes?: MobileNativeChatInFlightSend['submittedNotes']
   sessionId?: string
   targetUnavailable?: boolean
   text: string

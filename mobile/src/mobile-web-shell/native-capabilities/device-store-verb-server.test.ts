@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import type { DeviceStore } from '../../device-store/device-store-contract'
-import { mobileNativeChatAnnotationsDeviceKey } from '../../drafts/chat-annotation-key'
+import {
+  mobileNativeChatAnnotationsDeviceKey,
+  chatRecoveryDeviceKey
+} from '../../drafts/chat-annotation-key'
 import { serveDeviceStoreVerb } from './device-store-verb-server'
 
 it('refuses a whole batch containing another workspace’s annotation row, including a hashed key', async () => {
@@ -37,6 +40,11 @@ it('refuses a whole batch containing another workspace’s annotation row, inclu
       { hostId: 'host', pathname: route, ownsHostArea: false },
       { action: 'write', table: 'draft', ops: keys.map((key) => ({ key, value: 'new' })) }
     )
+  for (const part of ['drafts', 'annotations'] as const) {
+    const recovery = chatRecoveryDeviceKey('host', 'b'.repeat(512), part)
+    expect(await read(route, [own, recovery])).toEqual({ refusal: 'unavailable' })
+    expect(await write([own, recovery])).toEqual({ written: false, refusal: 'unavailable' })
+  }
   expect(await read(route, [own, other])).toEqual({ refusal: 'unavailable' })
   expect(await read('/h/host/group/one', [own])).toEqual({ refusal: 'unavailable' })
   expect(await write([own, other])).toEqual({ written: false, refusal: 'unavailable' })

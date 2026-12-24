@@ -23,7 +23,21 @@ function historyPolicy(value: Record<string, unknown>, text: string) {
 export function parseBody(value: Record<string, unknown>) {
   if (typeof value.privateSuffix === 'string') {
     const prefix = typeof value.text === 'string' ? value.text : ''
-    return { text: prefix + value.privateSuffix, omitFromHistory: true }
+    const submittedNotes = Array.isArray(value.submittedNotes)
+      ? value.submittedNotes.flatMap((note) =>
+          note &&
+          typeof note.id === 'string' &&
+          typeof note.updatedAt === 'number' &&
+          Number.isFinite(note.updatedAt)
+            ? [{ id: note.id, updatedAt: note.updatedAt }]
+            : []
+        )
+      : []
+    return {
+      text: prefix + value.privateSuffix,
+      omitFromHistory: true,
+      ...(submittedNotes.length ? { submittedNotes } : {})
+    }
   }
   return typeof value.text === 'string'
     ? { text: value.text, ...historyPolicy(value, value.text) }

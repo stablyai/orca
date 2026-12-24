@@ -93,6 +93,11 @@ export function beginMobileNativeChatInFlightSend(
       id,
       kind,
       text,
+      ...(carriedAnnotations
+        ? {
+            submittedNotes: carriedAnnotations.items.map(({ id, updatedAt }) => ({ id, updatedAt }))
+          }
+        : {}),
       ...(carriedAnnotations && !origin.omitFromHistory
         ? { legacyText: carriedAnnotations.composerText.trim() }
         : {}),
@@ -116,7 +121,7 @@ export function beginMobileNativeChatInFlightSend(
       ...(targetSelection ? { targetSelection } : {})
     }
   })
-  saveMobileNativeChatDraft(scope, 'immediate')
+  saveMobileNativeChatDraft(scope, 'immediate', false, !!carriedAnnotations?.items.length)
   if (carriedAnnotations && carriedAnnotations.items.length > 0) {
     recordInFlightSendAnnotations(
       scope,

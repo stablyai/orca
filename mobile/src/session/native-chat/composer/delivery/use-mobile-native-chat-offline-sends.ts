@@ -177,6 +177,14 @@ export function useMobileNativeChatOfflineQueue(args: {
           }))
       queueMobileNativeChatOfflineSend(scope, {
         text,
+        ...(intent?.annotations
+          ? {
+              submittedNotes: intent.annotations.items.map(({ id, updatedAt }) => ({
+                id,
+                updatedAt
+              }))
+            }
+          : {}),
         ...(omitFromHistory ? { omitFromHistory: true } : {}),
         ...(targetSelection && args.structuredSessionId
           ? { sessionId: args.structuredSessionId }

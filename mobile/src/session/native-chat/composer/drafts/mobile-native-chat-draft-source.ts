@@ -25,11 +25,44 @@ import {
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
+import { consumeMobileNativeChatDraftAnnotations } from '../annotations/mobile-native-chat-draft-annotations'
+import { composeAnnotatedMessageText } from '../annotations/mobile-native-chat-annotations'
+import {
+  readInFlightSendAnnotations,
+  recordInFlightSendAnnotations
+} from '../annotations/mobile-native-chat-in-flight-annotations'
 import { setMobileNativeChatDraftSource } from './mobile-native-chat-draft-persistence'
 import {
   buildMobileNativeChatSavedDraft,
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
+
+// A crash after the queue write can leave the very same revisions in the old tray.
+function reconcileSubmittedNotes(scope: string, draft: MobileNativeChatSavedDraft) {
+  const items = readMobileNativeChatDraftInputs(scope).annotations
+  if (!items.length) {
+    return
+  }
+  const notes = new Map(items.map((note) => [note.id, note]))
+  for (const send of draft.inFlight) {
+    if (!send.submittedNotes?.length || readInFlightSendAnnotations(scope, send)) {
+      continue
+    }
+    const submitted = send.submittedNotes.flatMap(({ id, updatedAt }) => {
+      const note = notes.get(id)
+      return note?.updatedAt === updatedAt ? [note] : []
+    })
+    const prose = send.legacyText ?? ''
+    if (submitted.length && composeAnnotatedMessageText(prose, submitted) === send.text) {
+      const { id, kind, sessionId } = send
+      recordInFlightSendAnnotations(scope, { id, kind, sessionId }, prose, submitted)
+    }
+  }
+  consumeMobileNativeChatDraftAnnotations(
+    scope,
+    [...draft.inFlight, ...(draft.queued ?? [])].flatMap((send) => send.submittedNotes ?? [])
+  )
+}
 
 setMobileNativeChatDraftSource({
   saved: () => {
@@ -64,6 +97,7 @@ setMobileNativeChatDraftSource({
     return saved
   },
   restore: (scope, saved) => {
+    reconcileSubmittedNotes(scope, saved)
     registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
     restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
     const current = readMobileNativeChatDraft(scope, null)

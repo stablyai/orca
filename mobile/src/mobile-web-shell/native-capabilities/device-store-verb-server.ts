@@ -1,5 +1,6 @@
 import type { DeviceStore } from '../../device-store/device-store-contract'
 import {
+  chatRecoveryDeviceKey,
   isChatAnnotationKey,
   mobileNativeChatAnnotationsDeviceKey
 } from '../../drafts/chat-annotation-key'
@@ -25,9 +26,13 @@ export async function serveDeviceStoreVerb(
     const workspace = pageRouteWorkspace(pathname)
     const allowed =
       workspace?.hostId === hostId
-        ? mobileNativeChatAnnotationsDeviceKey(hostId, workspace.worktreeId)
-        : null
-    const refused = (key: string) => isChatAnnotationKey(key) && key !== allowed
+        ? [
+            mobileNativeChatAnnotationsDeviceKey(hostId, workspace.worktreeId),
+            chatRecoveryDeviceKey(hostId, workspace.worktreeId, 'drafts'),
+            chatRecoveryDeviceKey(hostId, workspace.worktreeId, 'annotations')
+          ]
+        : []
+    const refused = (key: string) => isChatAnnotationKey(key) && !allowed.includes(key)
     if (call.action === 'write' && call.ops.some(({ key }) => refused(key))) {
       return { written: false, refusal: 'unavailable' }
     }

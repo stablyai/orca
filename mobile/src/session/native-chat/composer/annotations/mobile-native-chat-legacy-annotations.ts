@@ -1,13 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
+import { readLegacyChatRow, removeLegacyRecovery } from '../drafts/mobile-native-chat-recovery-row'
+import type {
+  DurableDraftRowBackend,
+  WorkspaceDraftScope
+} from '../../../../drafts/durable-draft-rows'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
-import type { DurableDraftRowBackend } from '../../../../drafts/durable-draft-rows'
 import {
-  fitSavedAnnotations,
   isSavedAnnotationsValue,
   MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION,
   parseSavedAnnotations,
-  savedAnnotationsValue,
   type MobileNativeChatSavedTabAnnotations
 } from './mobile-native-chat-saved-annotations'
 
@@ -24,10 +25,15 @@ export type LegacySlotRead =
   | { readonly status: 'unsupported-version' }
   | { readonly status: 'read-error' }
 
-export async function readLegacySlotRaw(key: string): Promise<LegacySlotRead> {
+export async function readLegacySlotRaw(
+  key: string,
+  workspace?: WorkspaceDraftScope
+): Promise<LegacySlotRead> {
   let raw: string | null
   try {
-    raw = await AsyncStorage.getItem(key)
+    raw = await (workspace
+      ? readLegacyChatRow(workspace, 'annotations', key)
+      : AsyncStorage.getItem(key))
   } catch {
     return { status: 'read-error' }
   }
@@ -54,15 +60,11 @@ export function legacyBackend(key: string): DurableDraftRowBackend {
       }
       return {
         ok: true,
-        value: savedAnnotationsValue(read.status === 'ok' ? read.tabs : new Map())
+        value: read.status === 'ok' ? JSON.parse(read.raw) : null
       }
     },
     write: async (value) => {
-      const fitted = fitSavedAnnotations(
-        value,
-        encodeLegacySlot,
-        (encoded) => (encoded?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS
-      )
+      const fitted = encodeLegacySlot(value)
       return (await persistMirroredReadBack(key, fitted)) === fitted
     }
   }
@@ -75,8 +77,12 @@ export const clearedLegacy = JSON.stringify({
   tabs: {}
 })
 
-export async function tryClearLegacySlot(key: string, expected: string): Promise<boolean> {
-  const current = await readLegacySlotRaw(key)
+export async function tryClearLegacySlot(
+  key: string,
+  expected: string,
+  workspace: WorkspaceDraftScope
+): Promise<boolean> {
+  const current = await readLegacySlotRaw(key, workspace)
   if (current.status !== 'ok' || current.raw !== expected) {
     return false
   }
@@ -89,6 +95,9 @@ export async function tryClearLegacySlot(key: string, expected: string): Promise
       if (after !== expected && after !== clearedLegacy) {
         return false
       }
+    }
+    if (!(await removeLegacyRecovery(workspace, 'annotations'))) {
+      return false
     }
     const readBack = await persistMirroredReadBack(key, null)
     return !optimisticStorage && readBack === null

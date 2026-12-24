@@ -1229,6 +1229,7 @@
       "openReviewHint": "查看、编辑或删除已保存的批注",
       "sendAllHint": "将所有已保存的批注合并为一条消息发送",
       "commentAction": "批注",
+      "saveFailed": "部分聊天内容未能保存。请保持聊天打开，点此重新保存。",
       "commentHint": "在不离开当前阅读位置的情况下为所选片段添加批注"
     },
     "botCards": {

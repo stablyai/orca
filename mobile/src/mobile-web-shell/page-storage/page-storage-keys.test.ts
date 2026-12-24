@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createBridgeInitFrame } from '../bridge/protocol/bridge-init-frame'
 import {
   CHAT_ANNOTATIONS_STORAGE_PREFIX,
+  CHAT_RECOVERY_PREFIXES,
   closedBotGroupThreadsStorageKey,
   isHostWorkspaceStorageKey,
   isPageStorageKey,
@@ -118,6 +119,18 @@ describe('closed bot group thread preferences', () => {
 })
 
 describe('chat annotations storage slot', () => {
+  it.each(Object.values(CHAT_RECOVERY_PREFIXES))(
+    'restricts %s to this workspace and hides it from older pages',
+    (prefix) => {
+      const recovery = workspaceScopedKey(prefix, 'host-1', 'wt-1')
+      expect(isPageStorageKeyForRoute(recovery, 'host-1', SESSION_ROUTE)).toBe(true)
+      expect(isPageStorageKeyForRoute(recovery, 'host-2', SESSION_ROUTE)).toBe(false)
+      expect(isPageStorageKeyForRoute(recovery, 'host-1', '/h/host-1/session/wt-2')).toBe(false)
+      expect(pageReadsStorageKey(recovery, [CHAT_ANNOTATIONS_STORAGE_PREFIX])).toBe(false)
+      expect(pageReadsStorageKey(recovery, [prefix])).toBe(true)
+    }
+  )
+
   const key = workspaceScopedKey(CHAT_ANNOTATIONS_STORAGE_PREFIX, 'host-1', 'wt-1')
 
   it('scopes the isolated annotations slot per host/workspace and negotiates it for newer pages only', () => {

@@ -21,6 +21,7 @@ export type MobileNativeChatOfflineSend = {
   readonly id: string
   readonly sessionId?: string
   readonly omitFromHistory?: boolean
+  readonly submittedNotes?: MobileNativeChatSavedQueuedSend['submittedNotes']
   readonly targetUnavailable?: boolean
   /** Send order, kept so messages that come back late line up as they were sent. */
   readonly seq: number
@@ -49,7 +50,8 @@ function write(
   update: (
     current: readonly MobileNativeChatOfflineSend[]
   ) => readonly MobileNativeChatOfflineSend[],
-  persist = true
+  persist = true,
+  transferring = false
 ): void {
   const current = queues.get(scope) ?? NO_SENDS
   const next = update(current)
@@ -64,7 +66,7 @@ function write(
   listeners.notify()
   // Saved with the tab's chat draft, so a message queued before a kill comes back.
   if (persist) {
-    saveMobileNativeChatDraft(scope, 'immediate')
+    saveMobileNativeChatDraft(scope, 'immediate', false, transferring)
   }
 }
 
@@ -82,7 +84,12 @@ export function queueMobileNativeChatOfflineSend(
   scope: string,
   send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq' | 'editKey'>
 ): void {
-  write(scope, (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }])
+  write(
+    scope,
+    (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }],
+    true,
+    send.omitFromHistory
+  )
 }
 
 export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {
@@ -155,6 +162,7 @@ export function savedMobileNativeChatOfflineSends(
       : [
           {
             text: send.text,
+            ...(send.submittedNotes ? { submittedNotes: send.submittedNotes } : {}),
             ...(send.sessionId ? { sessionId: send.sessionId } : {}),
             ...(send.omitFromHistory ? { omitFromHistory: true } : {}),
             ...(send.targetUnavailable ? { targetUnavailable: true } : {}),
