@@ -80,6 +80,10 @@ export function applyRemoveWorktreeSuccessState(
         worktreeId,
         worktreeWorkspaceKey(worktreeId)
       ]),
+      restoredRuntimeHostIdByWorkspaceSessionKey: omitRecordKeys(
+        s.restoredRuntimeHostIdByWorkspaceSessionKey,
+        [worktreeId, worktreeWorkspaceKey(worktreeId)]
+      ),
       runtimePaneTitlesByTabId: omitByTabId(s.runtimePaneTitlesByTabId),
       runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
         s.runtimePaneTitleAuthoritativeRevisionByTabId

@@ -57,6 +57,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         !isAgentSessionClaimedSpawnResult(spawnResult.agentSessionEnsure)
       ) {
         // A malformed claimed response may follow a spawn; retire only the requested session before rejecting.
+        this.focusTracker.forget(requestedSessionId)
         await this.client.request('kill', { sessionId: requestedSessionId }).catch(() => {})
         throw new Error('agent_session_claim_unavailable')
       }
@@ -76,6 +77,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
     if (attachOnly && result.isNew) {
       operation.ignoreNextExit = true
+      this.focusTracker.forget(requestedSessionId)
       await retireUnexpectedAttachOnlySpawn(requestedSessionId, () =>
         this.client.request('kill', { sessionId: requestedSessionId, immediate: true })
       )
@@ -280,6 +282,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
 
     if (result.isNew || !result.snapshot) {
       return finalizeSpawnResult({
+        ...(result.appliedCell ? { appliedCell: result.appliedCell } : {}),
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,

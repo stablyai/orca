@@ -38,12 +38,12 @@ export function mockBrowserManager(
     getGuestWebContentsId: vi.fn(() => null),
     getSessionProfileIdForTab: vi.fn(() => null),
     getBrowserPageLoadError: vi.fn(() => null),
+    getBrowserPageHttpStatus: vi.fn(() => null),
     getInFlightNavigationUrl: () => null,
     getBrowserPageCertificateFailure: vi.fn(() => null),
     unregisterGuest: vi.fn(),
     holdPaintForCapture: () => () => {},
     holdGuestActive: () => () => {},
-    showAgentViewportInPane: () => {},
     beginAgentCommand: () => ({
       agent: false,
       run: (execute: () => Promise<unknown>) => execute(),

@@ -90,7 +90,7 @@ export async function scanSameFileDefinitions(
   symbolName: string,
   lineNumber: number,
   column: number,
-  { moduleScopeImportsOnly = false }: { moduleScopeImportsOnly?: boolean } = {}
+  { moduleScopeOnly = false }: { moduleScopeOnly?: boolean } = {}
 ): Promise<SameFileDefinitionScan> {
   const unavailable: SameFileDefinitionScan = { sites: [], importStatementsText: null }
   if (!symbolName || !sourceText.includes(symbolName)) {
@@ -101,7 +101,14 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const { definitionNodes, importNodes } = collectSymbolCaptures(tree, grammar, symbolName)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName)
+      if (!captures) {
+        return unavailable
+      }
+      const { importNodes } = captures
+      const definitionNodes = captures.definitionNodes.filter(
+        (node) => !moduleScopeOnly || !(node.parent && isInsidePythonLocalScope(node.parent))
+      )
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
         return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
@@ -112,7 +119,7 @@ export async function scanSameFileDefinitions(
         return { sites, importStatementsText: null }
       }
       const importStatementsText = importNodes
-        .filter((node) => !moduleScopeImportsOnly || !isInsidePythonLocalScope(node))
+        .filter((node) => !moduleScopeOnly || !isInsidePythonLocalScope(node))
         .map((node) => node.text)
         .filter((statement) => statement.includes(symbolName))
         .join('\n')
@@ -122,8 +129,8 @@ export async function scanSameFileDefinitions(
   )
 }
 
-function isInsidePythonLocalScope(importNode: Node): boolean {
-  for (let node = importNode.parent; node; node = node.parent) {
+function isInsidePythonLocalScope(statement: Node): boolean {
+  for (let node = statement.parent; node; node = node.parent) {
     if (node.type === 'function_definition' || node.type === 'class_definition') {
       return true
     }

@@ -1,5 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { loadedBotGroups } from '../../../../bots/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AgentJournalAgentHandoffItem,
@@ -8,12 +8,12 @@ import type {
 import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationError } from '../../orchestration-error'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../addressing/orchestration-caller-identity'
-import { OrchestrationError } from '../../orchestration-error'
 import { botWorkHostOf } from '../../../../bots/bot-work-runtime'
 import { prepareBotWorkerStart } from '../../../../bots/bot-work-start'
 
@@ -93,22 +93,17 @@ export async function prepareWorkerStartCard(
 ): Promise<{ recordStart: (args: WorkerStarted) => void; roomOperationId: string | null }> {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
-  const publish = prepareAgentCreationCard(callerSession?.sessionId)
-  const groupWork =
-    callerSession && isBotGroupMemberSession(callerSession.sessionId)
-      ? {
-          groups: runtimeBotGroups(runtime),
-          operation: runtimeBotGroups(runtime).captureLiveOperation(callerSession.sessionId)
-        }
-      : null
-  const roomOperationId = groupWork ? await groupWork.operation : null
-  if (groupWork && !roomOperationId) {
+  const sessionId = callerSession?.sessionId
+  const member = isBotGroupMemberSession(sessionId)
+  const groups = member ? loadedBotGroups(runtime, sessionId) : null
+  if (member && !groups) {
     throw new OrchestrationError(
-      'invalid_argument',
-      'This group member has no active room request to receive worker mail. Start the worker from a room request or a separate bot chat.',
-      { effectsApplied: false }
+      'runtime_unavailable',
+      'Could not verify the group room. Retry the worker start when the room is available.',
+      { effectsApplied: false, retryable: true }
     )
   }
+  const publish = prepareAgentCreationCard(sessionId)
   const botWork = prepareBotWorkerStart(
     {
       bots: runtime.bots,
@@ -117,6 +112,26 @@ export async function prepareWorkerStartCard(
     },
     callerSession
   )
+  let operationId: string | null = null
+  if (groups && sessionId) {
+    try {
+      operationId = await groups.captureLiveOperation(sessionId)
+    } catch (error) {
+      console.warn('[bot-groups] could not identify the turn starting a worker', error)
+      throw new OrchestrationError(
+        'runtime_unavailable',
+        'Could not verify the current group turn. Retry the worker start.',
+        { effectsApplied: false, retryable: true }
+      )
+    }
+  }
+  if (groups && !operationId) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'This group member has no active room request to receive worker mail. Start the worker from a room request or a separate bot chat.',
+      { effectsApplied: false }
+    )
+  }
   const recordStart = (args: WorkerStarted) => {
     if (args.ready && !args.reusedTerminal && publish) {
       publish(() => ({
@@ -132,16 +147,14 @@ export async function prepareWorkerStartCard(
         ...(args.followUp ? { followUp: args.followUp } : {})
       }))
     }
-    if (groupWork) {
-      void groupWork.groups
-        .recordWorker(groupWork.operation, args.dispatchId)
-        .catch(logStartCardFailure)
+    if (groups) {
+      void groups.recordWorker(operationId, args.dispatchId).catch(logStartCardFailure)
     }
     if (!args.reusedTerminal) {
       void botWork(args)
     }
   }
-  return { recordStart, roomOperationId }
+  return { recordStart, roomOperationId: operationId }
 }
 
 function logStartCardFailure(error: unknown): void {

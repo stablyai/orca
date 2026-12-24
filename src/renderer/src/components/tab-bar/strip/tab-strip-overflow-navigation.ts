@@ -56,9 +56,9 @@ export function useTabStripOverflowNavigation({
 } {
   const isTabDragActive = useTabDragActive()
   const tabStripRef = useRef<HTMLDivElement>(null)
-  // Why first: this hook's effects below are the ones that scroll the strip.
-  const commitStartScrollRef = useTabStripCommitStartScroll(tabStripRef)
   const stripResizeListenersRef = useRef<Set<() => void>>(new Set())
+  // Why first: this hook's effects below are the ones that scroll the strip.
+  const commitStartScrollRef = useTabStripCommitStartScroll(tabStripRef, stripResizeListenersRef)
   const subscribeToStripResize = useTabStripListenerSubscribe(stripResizeListenersRef)
   const prevStripRef = useRef<{ worktreeId: string; tabIds: ReadonlySet<string> } | null>(null)
   const stickToEndRef = useRef(false)
