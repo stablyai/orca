@@ -311,9 +311,9 @@ function MobileSameHostBotOfferCard({
         text={rename ? view.open?.note : view.line.text}
         problem={
           shownError
-            ? { tone: 'red', text: shownError }
+            ? { tone: 'red', text: shownError, keepText: true }
             : warning
-              ? { tone: 'amber', text: warning }
+              ? { tone: 'amber', text: warning, keepText: true }
               : null
         }
         later={{

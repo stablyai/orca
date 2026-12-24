@@ -92,6 +92,7 @@ export function MobileBotImportDoneCard({
                 <ListRow
                   key={`${entry.kind}:${entry.what}`}
                   title={entry.what}
+                  wrapTitle
                   subtitle={entry.detail}
                   navigates={open !== null}
                   onPress={open ? () => sheet.close(open) : undefined}

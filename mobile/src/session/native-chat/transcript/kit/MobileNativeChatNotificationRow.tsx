@@ -22,11 +22,11 @@ export type MobileNativeChatNotificationRowProps = {
   title: string
   preview?: string | null
   /** What went wrong in it, after the preview: the only colour a line has besides its glyph. */
-  warning?: string | null
+  warning?: ReactNode
   /** A time, or a state where the time goes ("Not taken yet"). */
   trailing?: string | null
   /** The line's one fix, where the time goes. */
-  action?: { label: string; onPress: () => void } | null
+  action?: { label: string; onPress: () => void; disabled?: boolean } | null
   /** Not taken yet, or waiting: the row is quieter. */
   dimmed?: boolean
   /** A whole sentence that wraps, rather than a line cut to fit. */
@@ -63,9 +63,12 @@ export function MobileNativeChatNotificationRow({
         accessibilityRole={onPress ? 'button' : undefined}
         accessibilityLabel={
           accessibilityLabel ??
-          [title, count > 1 ? String(count) : null, preview, warning, trailing]
-            .filter(Boolean)
-            .join(', ')
+          // A warning drawn by a component is read out as drawn.
+          (warning && typeof warning !== 'string'
+            ? undefined
+            : [title, count > 1 ? String(count) : null, preview, warning, trailing]
+                .filter(Boolean)
+                .join(', '))
         }
         disabled={!onPress}
         onPress={onPress}
@@ -113,8 +116,13 @@ export function MobileNativeChatNotificationRow({
         <Pressable
           accessibilityRole="button"
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          disabled={action.disabled}
+          accessibilityState={{ disabled: action.disabled === true }}
           onPress={action.onPress}
-          style={({ pressed }) => pressed && pressedStyle}
+          style={({ pressed }) => [
+            action.disabled && styles.dimmed,
+            pressed && !action.disabled && pressedStyle
+          ]}
         >
           <Text style={[styles.action, chatMetaType(fontScale)]}>{action.label}</Text>
         </Pressable>

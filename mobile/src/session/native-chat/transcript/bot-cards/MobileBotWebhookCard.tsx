@@ -1,7 +1,7 @@
 // The ::orca-webhook card: a webhook to point a service at. Copy fetches the key-bearing link from the bot's host. Only in the hook's own
 // bot's chats; anywhere else, the line that says where the URL is. Rotating stays in Settings.
 import { useContext, useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { AppState, View } from 'react-native'
 import { Webhook } from 'lucide-react-native'
 import {
   webhookCardShows,
@@ -11,6 +11,7 @@ import {
 import type { WebhookAdapterId } from '../../../../../../src/shared/connector-webhook-contract'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { webhookCardFallbackText } from '../../../../../../src/shared/webhook-card-fallback'
+import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { useHostBotById } from '../../../../bots/host-bot-store'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -83,31 +84,48 @@ export function MobileBotWebhookCard({
   const clipboard = useClipboardWriter()
   const [read, setRead] = useState<HookRead>({ status: 'loading' })
   const [copy, setCopy] = useState<MobileWebhookCopy>('idle')
+  // Until its first call it reads again on the host's notices and back in the app, so it settles then.
+  const uncalled =
+    read.status !== 'ready' ||
+    read.hook.state === 'pending' ||
+    (read.hook.state === 'live' && read.hook.lastCall === null)
   useEffect(() => {
-    if (!client) {
+    if (!client || !uncalled) {
       return
     }
     let live = true
-    void webhookCardRead
-      .request(client, { hookId: directive.hookId })
-      .then((response) => {
-        const hook = webhookCardRead.interpret(response)
-        if (live) {
-          setRead({
-            status: 'ready',
-            hook: {
-              ...hook,
-              adapter: hook.adapter ?? null,
-              lastCall: hook.lastCall ?? null
-            }
-          })
-        }
-      })
-      .catch(() => live && setRead({ status: 'failed' }))
+    const readHook = (): void =>
+      void webhookCardRead
+        .request(client, { hookId: directive.hookId })
+        .then((response) => {
+          const hook = webhookCardRead.interpret(response)
+          if (live) {
+            setRead({
+              status: 'ready',
+              hook: {
+                ...hook,
+                adapter: hook.adapter ?? null,
+                lastCall: hook.lastCall ?? null
+              }
+            })
+          }
+        })
+        // What was read before stays.
+        .catch(
+          () => live && setRead((now) => (now.status === 'ready' ? now : { status: 'failed' }))
+        )
+    // Listed from the start: a hook that is gone isn't asked for on every tick.
+    const stop = startHostBotRefresh({
+      client,
+      appState: AppState,
+      refresh: readHook,
+      listed: () => true
+    })
     return () => {
       live = false
+      stop()
     }
-  }, [client, directive.hookId])
+  }, [client, directive.hookId, uncalled])
   const hook = read.status === 'ready' ? read.hook : null
   const hookBot = useHostBotById(hook?.botId ?? '')
   const shows = webhookCardShows(read.status, chatBotId, hook?.botId ?? null)
@@ -154,7 +172,7 @@ export function MobileBotWebhookCard({
   }
   // The shown URL is masked; Copy carries the key, as on the computer.
   const copyUrl = () => {
-    if (!client) {
+    if (!client || copy === 'busy') {
       return
     }
     setCopy('busy')
@@ -186,6 +204,7 @@ export function MobileWebhookReadyCard({
   onCopy,
   onOpen,
   problem,
+  said = null,
   fontScale,
   testID
 }: {
@@ -198,6 +217,8 @@ export function MobileWebhookReadyCard({
   onCopy: () => void
   onOpen?: () => void
   problem?: MobileNativeChatCardProps['problem']
+  /** What the last press did, where that isn't the link. */
+  said?: string | null
   fontScale: number
   testID?: string
 }): React.JSX.Element {
@@ -225,7 +246,8 @@ export function MobileWebhookReadyCard({
       text={
         waiting
           ? t('chat.botCards.webhook.gettingLink', 'Getting its link…')
-          : t('chat.botCards.webhook.pasteLink', 'Paste its link into the service that calls it.')
+          : (said ??
+            t('chat.botCards.webhook.pasteLink', 'Paste its link into the service that calls it.'))
       }
       problem={problem}
       later={{
@@ -251,9 +273,9 @@ export function MobileWebhookReadyCard({
           <MobileNativeChatNotificationRow
             leading={mark(NOTIFICATION_MARK, colors.textMuted)}
             title={name}
-            preview={status}
-            warning={typeof problem?.text === 'string' ? problem.text : null}
-            action={{ label: copyLabel, onPress: onCopy }}
+            preview={said ?? status}
+            warning={problem?.text}
+            action={{ label: copyLabel, onPress: onCopy, disabled: copy === 'busy' || waiting }}
             onPress={onOpen}
             fontScale={fontScale}
             testID={testID}

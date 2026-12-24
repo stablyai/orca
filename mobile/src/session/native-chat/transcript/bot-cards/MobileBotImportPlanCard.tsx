@@ -153,6 +153,7 @@ export function MobileBotImportPlanCard({
                 <ListRow
                   key={item.index}
                   title={item.what}
+                  wrapTitle
                   subtitle={[item.to ? `→ ${item.to}` : null, item.why].filter(Boolean).join('. ')}
                   subtitleLines={4}
                   accessibilityRole="checkbox"

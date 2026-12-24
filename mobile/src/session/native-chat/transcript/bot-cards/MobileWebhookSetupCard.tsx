@@ -74,8 +74,10 @@ export function MobileWebhookSetupCard({
       keyScope.current += 1
     }
   }, [client, hookId])
-  // Until the hook is live it reads again on the host's notices, so Copy URL turns on by itself.
-  const waiting = hook === null || hook.state === 'pending'
+  // Until its first call it reads again on the host's notices, so the link turns on, then the card
+  // settles, by itself.
+  const waiting =
+    hook === null || hook.state === 'pending' || (hook.state === 'live' && hook.lastCall === null)
   useEffect(() => {
     if (!client || !waiting) {
       return
@@ -124,25 +126,30 @@ export function MobileWebhookSetupCard({
       ? { text: '', failed: true, hostUpdate: true as const }
       : { text: webhookErrorMessage(code, botName, t, ''), failed: true }
   // Copy or send, one at a time; a refusal or a sent sample is said under the card.
-  const settle = (work: Promise<{ text: string; failed: boolean } | null>): void => {
+  const running = useRef(false)
+  const settle = (work: () => Promise<{ text: string; failed: boolean } | null>): void => {
+    running.current = true
     setBusy(true)
     setNote(null)
-    void work
+    void work()
       .then(setNote, () =>
         setNote({
           text: webhookErrorMessage('failed', botName, t, ''),
           failed: true
         })
       )
-      .finally(() => setBusy(false))
+      .finally(() => {
+        running.current = false
+        setBusy(false)
+      })
   }
   const copy = (what: 'url' | 'key'): void => {
-    if (!client) {
+    if (!client || running.current) {
       return
     }
     const scope = keyScope.current
     setLinkFailed(what === 'url')
-    settle(
+    settle(() =>
       copyPhoneWebhookUrl(client, hookId, clipboard, () => scope === keyScope.current, what).then(
         (result) => {
           if (result.kind === 'refused') {
@@ -166,10 +173,10 @@ export function MobileWebhookSetupCard({
     )
   }
   const sendSample = (): void => {
-    if (!client) {
+    if (!client || running.current) {
       return
     }
-    settle(
+    settle(() =>
       webhookSample
         .request(client, { hookId, operationId: randomV4Uuid() }, WEBHOOK_WRITE)
         .then((reply) =>
@@ -195,6 +202,8 @@ export function MobileWebhookSetupCard({
             ? { tone: 'red', text: note.hostUpdate ? <WebhookHostUpdateLine /> : note.text }
             : null
         }
+        // A sample starts a real run, so the card says it went out even with the sheet closed.
+        said={note && !note.failed && !sheet.open ? note.text : null}
         fontScale={fontScale}
         testID={`webhook-setup-card:${hookId}`}
       />
