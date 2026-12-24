@@ -44,14 +44,13 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       // Dead replay screens can remain above shell prompts; require parsed parked-cursor screen or corroborating status/title before retaining agent focus behavior.
       if (
         !session.hasLiveAgentReattachStatusOrTitleSignal(imageTitle) &&
-        session.reattachReplayPayloadHasCursorAgentSignal
+        session.reattachReplayPayloadHasCursorAgentSignal &&
+        parsedViewportShowsParkedCursorAgentScreen(session.pane.terminal) === false
       ) {
-        if (parsedViewportShowsParkedCursorAgentScreen(session.pane.terminal) === false) {
-          session.reattachReplayPayloadHasCursorAgentSignal = false
-          // Plain shells never restore cursors hidden by a dead agent’s replay.
-          session.writeReplayData(`${CURSOR_SHOW_SEQUENCE}${FOCUS_REPORTING_DISABLE_SEQUENCE}`)
-          return
-        }
+        session.reattachReplayPayloadHasCursorAgentSignal = false
+        // Plain shells never restore cursors hidden by a dead agent’s replay.
+        session.writeReplayData(`${CURSOR_SHOW_SEQUENCE}${FOCUS_REPORTING_DISABLE_SEQUENCE}`)
+        return
       }
       // The host sent ESC[O on detach, and xterm's ESC[I for the replayed ?1004h was dropped as replay input; only live-owner resets keep ?1004h.
       if (

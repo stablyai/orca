@@ -183,5 +183,3 @@ export function createAutomationRunActions({
 
   return { runNow, rerunAutomationRun }
 }
-
-export type AutomationRunActions = ReturnType<typeof createAutomationRunActions>

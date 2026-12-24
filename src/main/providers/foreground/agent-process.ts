@@ -119,15 +119,6 @@ export async function confirmShellForegroundProcess(
   }
 }
 
-export async function resolveAgentForegroundProcess(
-  shellPid: number | null | undefined,
-  fallbackProcess: string | null,
-  options: AgentForegroundResolutionOptions = {}
-): Promise<string | null> {
-  return (await resolveAgentForegroundProcessWithAvailability(shellPid, fallbackProcess, options))
-    .processName
-}
-
 export async function resolveAgentForegroundProcessWithAvailability(
   shellPid: number | null | undefined,
   fallbackProcess: string | null,

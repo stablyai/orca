@@ -4,7 +4,6 @@ import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { LegacyQueueCardIndex } from './legacy-queue-card-index'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalRow, JournalSubmissionRow } from '../durable-rows/journal-row-schema'
 import type {
@@ -70,13 +69,6 @@ export function journalInputOrderChanged(
     readCount('receiptCount') !== state.receipts.size ||
     readCount('queueRevision') !== state.queue.revision
   )
-}
-
-export function isJournalInputOverride(
-  entry: AgentJournalSubmission,
-  recoveryPending: boolean
-): boolean {
-  return !recoveryPending && entry.origin === 'client' && entry.queuedMessageId !== undefined
 }
 
 export function recordJournalInputAdmission(

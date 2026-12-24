@@ -161,14 +161,15 @@ export async function readSingleTaskStream(args: {
     return taskListSnapshotFailure(snapshot)
   } catch (err) {
     if (err instanceof UnavailableGitLabInboxError) {
-      if (args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch) {
-        if (queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching') {
-          clearStreamSnapshotSource(queryClient, queryHash)
-          if (taskStreamStorage.persist) {
-            hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
-          }
-          await queryClient.resetQueries({ queryKey, exact: true })
+      if (
+        args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch &&
+        queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching'
+      ) {
+        clearStreamSnapshotSource(queryClient, queryHash)
+        if (taskStreamStorage.persist) {
+          hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
         }
+        await queryClient.resetQueries({ queryKey, exact: true })
       }
       return err.message
     }
