@@ -33,6 +33,18 @@ const MARKDOWN_LINK_CASES: [line: string, urls: string[]][] = [
   ['[https://x.com/a](https://x.com/b)', ['https://x.com/a', 'https://x.com/b']]
 ]
 
+describe('terminal http url glued CJK prose', () => {
+  it.each([
+    ['打开http://localhost:5173/dashboard页面', ['http://localhost:5173/dashboard']],
+    ['見https://a.com/x和https://b.com/y說明', ['https://a.com/x', 'https://b.com/y']],
+    ['https://ja.wikipedia.org/wiki/ジョン・スミス', ['https://ja.wikipedia.org/wiki/ジョン・スミス']],
+    ['検索 https://example.com/search?q=中文 です', ['https://example.com/search?q=中文']]
+  ])('finds the urls in %s', (line, urls) => {
+    const links = extractTerminalHttpLinks(line)
+    expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual(urls)
+  })
+})
+
 describe('terminal http url parentheses', () => {
   it.each(CASES)('finds the url in %s', (line, url) => {
     const links = extractTerminalHttpLinks(line)
