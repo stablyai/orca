@@ -79,6 +79,8 @@ function createSigningIdentity(scratch) {
   ])
   const keychain = file('keychain-db')
   run('/usr/bin/security', ['create-keychain', '-p', 'proof', keychain])
+  // Without this it locks after five minutes and the next codesign waits for someone to unlock it.
+  run('/usr/bin/security', ['set-keychain-settings', keychain])
   run('/usr/bin/security', ['unlock-keychain', '-p', 'proof', keychain])
   run('/usr/bin/security', [
     'import',
@@ -316,14 +318,19 @@ const runPhase = (phase, app = appPath) =>
     phase,
     join(process.env.RUNNER_TEMP, `launchd-proof-${phase}.json`)
   ])
-if (process.argv[2] === 'performance') {
-  runPhase('performance')
-} else {
+function proveBehavior() {
   timeHelperCopies(appPath, scratch)
   runPhase('lifecycle')
   runPhase('strike-planted')
   for (const kind of ['exits', 'hangs']) {
     runPhase(`strike-${kind}`, withBrokenJit(kind))
+  }
+}
+if (process.argv[2] === 'performance') {
+  runPhase('performance')
+} else {
+  if (process.argv[2] !== 'privacy') {
+    proveBehavior()
   }
   const released = await assembleApp(scratch, identity, entitlementsPath, { released: true })
   await provePrivacyAcrossUpdates({ scratch, proof, released, next: appPath })

@@ -19,9 +19,9 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: 'What to prove: behavior (default) or performance'
+        description: 'What to prove; behavior includes privacy'
         type: choice
-        options: [behavior, performance]
+        options: [behavior, privacy, performance]
 permissions:
   contents: read
 concurrency:
