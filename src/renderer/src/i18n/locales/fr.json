@@ -2715,6 +2715,9 @@
         "remoteHostUnsupported": "Mettez à jour Orca sur cet hôte ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> pour configurer l’URL du serveur Gitea.",
         "loadFailed": "Impossible de charger l’URL du serveur Gitea enregistrée pour cet hôte.",
         "retryLoad": "Réessayer"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Si vous auto-hébergez Azure DevOps Server, définissez aussi ORCA_AZURE_DEVOPS_API_BASE_URL."
       }
     },
     "shareSkills": {
@@ -25472,6 +25475,9 @@
           "noWorkspaces": "Aucun espace de travail trouvé.",
           "fallbackRepository": "un dépôt",
           "gitListFailed": "Git n'a pas pu lister les worktrees",
+          "sharedReasonWithMore_one": "Impossible de vérifier {{count}} dépôt ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
+          "sharedReasonWithMore_other": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
+          "sharedReasonWithMore_many": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_one": "Impossible de vérifier {{count}} dépôt ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_other": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_many": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
@@ -27969,7 +27975,9 @@
         "stackRegistrationFailed": "La pull request a été créée, mais GitHub n'a pas pu l'ajouter à la stack. Réessayez pour terminer l'enregistrement dans la stack."
       },
       "baseHeadTitleRequired": "la branche de base, la branche source et le titre sont requis.",
-      "baseAndTitleRequired": "la branche de base et le titre sont obligatoires."
+      "baseAndTitleRequired": "la branche de base et le titre sont obligatoires.",
+      "authRequiredAzureDevOps": "Azure DevOps n'est pas authentifié. Étape suivante : définissez ORCA_AZURE_DEVOPS_TOKEN dans cet environnement (et ORCA_AZURE_DEVOPS_API_BASE_URL pour les serveurs auto-hébergés).",
+      "signInHintAzureDevOps": "Définissez ORCA_AZURE_DEVOPS_TOKEN (et ORCA_AZURE_DEVOPS_API_BASE_URL pour les serveurs auto-hébergés)"
     },
     "thinking": {
       "off": "Désactivé",
@@ -29872,7 +29880,7 @@
     "wslMoveInstallHeld": "Un projet est en cours de déplacement vers son hôte WSL. Installez la mise à jour une fois le déplacement terminé.",
     "wslMoveUndoInstallHeld": "Un projet est en train de revenir de son hôte WSL. Installez la mise à jour une fois l'opération terminée.",
     "failure": {
-      "automaticInstallTerminalBusy": "Certains terminaux seraient fermés au redémarrage. Orca réessaiera lors d’une prochaine vérification des mises à jour.",
+      "automaticInstallTerminalBusy": "Un redémarrage interromprait le travail en cours. Orca réessaiera lors d’une prochaine recherche de mises à jour.",
       "macStagingTimeout": "macOS prépare toujours la mise à jour. Si cela persiste, quittez Orca et rouvrez-le.",
       "automaticInstallCheckpointFailed": "Orca n’a pas pu enregistrer la fenêtre actuelle avant le redémarrage. Réessayez d’installer la mise à jour.",
       "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard.",
@@ -31476,7 +31484,9 @@
       "avdBootTimeout": "L’AVD « {{avdName}} » n’a pas fini de démarrer à temps.",
       "avdExitedBeforeBoot": "L’AVD « {{avdName}} » s’est arrêté avant la fin du démarrage : {{detail}}",
       "scrcpyDownloadFailed": "Impossible de télécharger le serveur scrcpy : {{detail}}",
-      "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué."
+      "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué.",
+      "simulatorNotResponding": "Le simulateur ne répond plus (délai dépassé pour simctl {{command}}). Redémarrez le simulateur, puis réessayez.",
+      "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien."
     },
     "pane": {
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
@@ -31504,6 +31514,9 @@
       "missingOnServer": "L’appareil enregistré n’est plus sur {{host}}. Choisissez un autre appareil.",
       "firstUseOnServer": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur {{host}}."
     },
+    "menu": {
+      "chooseDevice": "Choisir un appareil d’émulateur…"
+    },
     "picker": {
       "choose": "Choisir un émulateur",
       "search": "Rechercher des appareils…",
@@ -31524,6 +31537,34 @@
       "keywordClipboard": "presse-papiers",
       "keywordCopy": "copier",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Mettez à jour Orca sur {{host}} pour utiliser cette fonction.",
+      "updateOrca": "Redémarrez Orca pour utiliser cette fonction."
+    },
+    "actions": {
+      "more": "Plus d'actions",
+      "shake": "Secouer",
+      "screenshot": "Faire une capture d'écran",
+      "openUrl": "Ouvrir une URL…",
+      "shakeFailed": "Impossible de secouer l'appareil.",
+      "screenshotFailed": "Impossible de faire une capture d'écran.",
+      "openUrlFailed": "Impossible d'ouvrir le lien.",
+      "failed": "L'appareil n'a pas répondu. Réessayez.",
+      "back": "Retour",
+      "recentApps": "Applications récentes",
+      "rotateLeft": "Pivoter à gauche",
+      "rotateRight": "Pivoter à droite",
+      "volumeUp": "Augmenter le volume",
+      "volumeDown": "Baisser le volume",
+      "power": "Bouton d'alimentation (verrouiller ou réveiller)"
+    },
+    "openUrl": {
+      "label": "Lien web ou lien profond",
+      "submit": "Ouvrir",
+      "recent": "Liens récents",
+      "clearRecent": "Effacer",
+      "invalid": "Saisissez un lien complet sans espaces, comme https://example.com ou myapp://path."
     }
   },
   "ephemeralVm": {
@@ -35578,6 +35619,7 @@
         "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application.",
         "manualGeneric": "Impossible de se connecter à {{service}}. Réessayez.",
         "apiRefused": "{{service}} a refusé la connexion : {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Corrigez ou supprimez cette variable d’environnement sur {{host}}, puis redémarrez Orca.",
         "platformPolicy": "{{service}} a bloqué cette application (politique de la plateforme).",
         "botFeatureDisabled": "Activez la fonctionnalité de bot pour cette application dans la console développeur {{service}}.",
         "network": "Impossible de joindre {{service}} (réseau ou proxy)."

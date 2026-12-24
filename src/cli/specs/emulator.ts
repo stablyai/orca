@@ -29,11 +29,33 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'tap'],
-    summary: 'Tap at normalized 0..1 coords (preferred for single taps)',
+    summary: 'Tap an element by its label, or at normalized 0..1 coords',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<x> <y>' },
-    usage: 'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y'],
+    usage:
+      'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]\n       orca emulator tap --label <text> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y', 'label'],
     positionalArgs: ['x', 'y']
+  },
+  {
+    path: ['emulator', 'wait'],
+    summary: 'Wait until an element with a label is on screen, or with --gone until it is not',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      args: '--label',
+      summary: 'Wait until a label is on screen (--gone: until it is not)'
+    },
+    usage:
+      'orca emulator wait --label <text> [--gone] [--timeout-ms <ms>] [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'device',
+      'emulator',
+      'worktree',
+      'label',
+      'gone',
+      'timeout-ms'
+    ],
+    notes: ['Waits 10000 ms by default.']
   },
   {
     path: ['emulator', 'type'],
@@ -42,6 +64,21 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
     positionalArgs: ['text']
+  },
+  {
+    path: ['emulator', 'key'],
+    summary: 'Press a keyboard key (Backspace, Enter, Tab, Escape, Delete, arrows)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<key>' },
+    usage: 'orca emulator key <key> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['key'],
+    notes: [
+      'Supported keys: Backspace, Delete, Enter, Tab, Escape, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown (case-insensitive; aliases include Return, Esc, Del, Up, Down, Left, Right).',
+      'iOS sends a hardware keyboard event over the active stream, so it needs an attached session.',
+      'Android sends the key over the live stream when attached, or with adb shell input keyevent.',
+      'Success means the key was sent, not that the app acted on it. Check with `orca emulator ax`.'
+    ],
+    examples: ['orca emulator key Backspace --json']
   },
   {
     path: ['emulator', 'gesture'],
@@ -85,6 +122,40 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['orientation']
   },
   {
+    path: ['emulator', 'shake'],
+    summary: 'Shake the device (iOS simulators and Android emulators)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', summary: 'Shake the device' },
+    usage: 'orca emulator shake [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+  },
+  {
+    path: ['emulator', 'open-url'],
+    summary: 'Open a web link or deep link on the device',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<url>' },
+    usage: 'orca emulator open-url <url> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'url', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['url'],
+    notes: [
+      'Quote the URL in your shell. Fails with `emulator_url_unhandled` when no app on the device opens it.'
+    ],
+    examples: ["orca emulator open-url 'myapp://orders/42?tab=items' --json"]
+  },
+  {
+    path: ['emulator', 'screenshot'],
+    summary: 'Save a full-resolution PNG of the device screen and print its path',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'Save a PNG of the device screen and print its path'
+    },
+    usage:
+      'orca emulator screenshot [--out <path>] [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'out', 'device', 'emulator', 'worktree'],
+    notes: [
+      'The file is saved on the computer running this command, also when the device is on a paired server.',
+      'Without --out it goes to a temporary folder, where later screenshots remove files over a day old.'
+    ]
+  },
+  {
     path: ['emulator', 'exec'],
     summary:
       'Raw passthrough (e.g. orca emulator exec --command "tap 0.5 0.7" or "ca-debug blended on")',
@@ -114,15 +185,15 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'install'],
-    summary: 'Install an APK onto the target Android device',
-    usage: 'orca emulator install <apkPath> [--reinstall] [--device <id>] [--json]',
+    summary: 'Install an app onto the target device (Android .apk, iOS simulator .app)',
+    usage: 'orca emulator install <path> [--reinstall] [--device <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'path', 'reinstall'],
     positionalArgs: ['path']
   },
   {
     path: ['emulator', 'launch'],
-    summary: 'Launch an Android app by package (and optional activity)',
-    usage: 'orca emulator launch <package> [--activity <name>] [--device <id>] [--json]',
+    summary: 'Launch an app by Android package (and optional activity) or iOS bundle id',
+    usage: 'orca emulator launch <package|bundleId> [--activity <name>] [--device <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'package', 'activity'],
     positionalArgs: ['package']
   },

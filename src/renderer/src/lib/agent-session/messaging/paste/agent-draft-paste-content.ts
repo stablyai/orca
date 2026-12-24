@@ -1,6 +1,5 @@
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { readUtf8CodePointAt } from '../../../../../../shared/text/utf8-byte-limits'
-import '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START,

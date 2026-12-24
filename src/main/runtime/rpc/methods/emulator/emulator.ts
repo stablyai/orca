@@ -12,12 +12,16 @@ import {
   EmulatorUnregisterActiveParams,
   ExecParams,
   GestureParams,
+  KeyParams,
   KillParams,
   LaunchParams,
   ListParams,
   LogcatParams,
+  OpenUrlParams,
   PermissionsParams,
+  ReadCaptureParams,
   RotateParams,
+  ScreenshotParams,
   ShutdownParams,
   TapParams,
   TypeParams,
@@ -73,6 +77,13 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: TypeParams,
     handler: async (params, { runtime }) => runtime.emulatorType(params)
+  }),
+  defineMethod({
+    name: 'emulator.key',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: KeyParams,
+    handler: async (params, { runtime }) => runtime.emulatorKey(params)
   }),
   defineMethod({
     name: 'emulator.button',
@@ -183,6 +194,27 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: LogcatParams,
     handler: async (params, { runtime }) => runtime.emulatorLogcat(params)
+  }),
+  defineMethod({
+    name: 'emulator.openUrl',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: OpenUrlParams,
+    handler: async (params, { runtime }) => runtime.emulatorOpenUrl(params)
+  }),
+  defineMethod({
+    name: 'emulator.screenshot',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ScreenshotParams,
+    handler: async (params, { runtime }) => runtime.emulatorScreenshot(params)
+  }),
+  defineMethod({
+    name: 'emulator.readCapture',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ReadCaptureParams,
+    handler: async (params, { runtime }) => runtime.emulatorReadCapture(params)
   }),
   defineMethod({
     name: 'emulator.unregisterActive',

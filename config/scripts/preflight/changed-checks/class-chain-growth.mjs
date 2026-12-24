@@ -95,14 +95,12 @@ function readTrees(root, changes) {
 function findChainGrowth(before, now) {
   const chainsBefore = chainsByName(before)
   const linksBefore = new Set(before.map(linkKey))
-  const names = new Set(now.map(({ name }) => name))
+  const chainsNow = chainsByName(now)
   // A chain may be renamed at its end: a class that is gone vouches for a new one no deeper.
-  const goneDepth = Math.max(
-    0,
-    ...[...chainsBefore].filter(([name]) => !names.has(name)).map(([, chain]) => chain.length)
-  )
+  const gone = [...chainsBefore].filter(([name]) => !chainsNow.get(name)?.length)
+  const goneDepth = Math.max(0, ...gone.map(([, chain]) => chain.length))
   const growthByLink = new Map()
-  for (const [name, chain] of chainsByName(now)) {
+  for (const [name, chain] of chainsNow) {
     const was = chainsBefore.get(name)?.length
     if (chain.length <= Math.max(MAX_FREE_DEPTH, was ?? goneDepth)) {
       continue
