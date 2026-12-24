@@ -160,7 +160,6 @@ export function createTerminalTabCloseActions(
             s.lastTerminalInputAtByPaneKey,
             tabId
           )
-          // Same pane-key/tab match as removeSleepingAgentSessionsForTab, as delete operations.
           const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
           if (retiresSession) {
             for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {
