@@ -47,6 +47,7 @@ async function pauseRemovedWorkspace(chats: AgentSessionWorkspaceSleepResult) {
     store,
     pausedIds: [],
     exitCheckFollows: true,
+    distroRunningState: async () => 'unverifiable',
     stopChats: (id) => runtime.stopLocalWorkspaceChats(id),
     refreshTerminals: async () => true,
     hasLiveTerminal: () => false
