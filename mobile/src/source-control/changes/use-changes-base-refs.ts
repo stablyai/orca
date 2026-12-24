@@ -34,7 +34,7 @@ const changesDefaultBaseRefQuery = defineHostQuery<BaseRefsInput, DefaultBaseRef
   gcTime: 60_000,
   fetch: (client, target) =>
     readMobileDefaultBaseRef(client, target.worktree ?? '').then(
-      (ref) => ({ ref, error: null }),
+      ({ baseRef }) => ({ ref: baseRef, error: null }),
       (error: unknown) => ({ ref: null, error: branchCompareFailureMessage(error) })
     )
 })

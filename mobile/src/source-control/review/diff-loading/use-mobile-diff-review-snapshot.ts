@@ -202,7 +202,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
           return compare ? withMobileDiffReviewBranch(base, compare, worktreeId) : base
         })
         if (loaded) {
-          setActionError(loaded.error ?? null)
+          setActionError(null)
         }
         settleWaiters()
       }

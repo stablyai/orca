@@ -21,25 +21,21 @@ export function registerWorktreeActivationIpcBridge(
           .then((opened) => opened || showBrowserOpenFailure(null))
         return
       }
-      const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface } = request
+      const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface, keepFolds } =
+        request
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         appStoreActions.setActiveView('terminal')
-        if (tabReveal.selectRevealedTabInWorktree(worktreeId, tabId)) {
+        if (tabReveal.selectRevealedTabInWorktree(worktreeId, tabId, request.leafId)) {
           return
         }
       }
-      const reveal = (activated = true) => {
-        if (activated) {
-          folder.reveal?.()
-        }
-        if (tabId) {
-          tabReveal.selectRevealedTabInWorktree(worktreeId, tabId)
-        }
-      }
+      const reveal = (activated = true) =>
+        tabReveal.finishWorktreeActivationReveal(folder, request, activated)
       if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
         const activated = activateAndRevealWorkspace(worktreeId, {
           ...(executionHostId ? { executionHostId } : {}),
           ...(providesInitialSurface ? { providesInitialSurface } : {}),
+          ...(keepFolds ? { keepFolds } : {}),
           fromOwnerRouting: true
         })
         reveal(Boolean(activated))
@@ -55,6 +51,7 @@ export function registerWorktreeActivationIpcBridge(
               (request.allowRuntimeEnvironment === true &&
                 executionHostId === LOCAL_EXECUTION_HOST_ID),
             ...(executionHostId ? { executionHostId } : {}),
+            ...(keepFolds ? { keepFolds } : {}),
             fromOwnerRouting: true
           }
         )

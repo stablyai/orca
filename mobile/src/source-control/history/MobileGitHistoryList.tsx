@@ -29,7 +29,7 @@ import {
   type MobileGitHistoryPages
 } from './mobile-git-history'
 import { resolveMobileHistoryScreenView } from './mobile-history-screen-state'
-import type { MobileGitHistoryItem } from './git-history-reply-schema'
+import type { MobileGitHistoryItem, MobileGitHistoryResult } from './git-history-reply-schema'
 import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
@@ -140,24 +140,31 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
         // A failed lookup is a load failure; only a repo with no base gets HEAD's whole history.
         const readBaseRefs = () =>
           resolveMobileBranchBaseRefs(client, worktreeId, { compareAgainstUpstream: false, review })
-        const baseRefs = await readBaseRefs()
-        let baseRef = baseRefs.compareBaseRef
-        let result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 }, wake)
-        // The host lists no branch range for a base it lacks, such as a PR base never fetched.
-        if (!result.branch && baseRefs.missingReviewBaseFallback) {
-          baseRef = baseRefs.missingReviewBaseFallback
-          result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
+        const readFrom = async (
+          baseRef: string | null,
+          fallback: string | null,
+          mayWake?: boolean
+        ): Promise<{ baseRef: string | null; result: MobileGitHistoryResult }> => {
+          const result = await fetchMobileGitHistory(
+            client,
+            worktreeId,
+            { baseRef, skip: 0 },
+            mayWake
+          )
+          // The host lists no branch range for a base it lacks, such as a PR base never fetched.
+          return !result.branch && fallback ? readFrom(fallback, null) : { baseRef, result }
         }
-        // The passive base lookup may have met the distro this read just started; ask once more.
-        const startedBase =
-          wake && baseRef === null
-            ? await readBaseRefs()
-                .then((refs) => refs.compareBaseRef)
-                .catch(() => null)
-            : null
-        if (startedBase !== null) {
-          baseRef = startedBase
-          result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
+        const baseRefs = await readBaseRefs()
+        let history = await readFrom(
+          baseRefs.compareBaseRef,
+          baseRefs.missingReviewBaseFallback,
+          wake
+        )
+        // The passive base lookup was refused by the distro this read just started; ask once more.
+        const started =
+          wake && baseRefs.defaultBaseRefused ? await readBaseRefs().catch(() => null) : null
+        if (started?.compareBaseRef) {
+          history = await readFrom(started.compareBaseRef, started.missingReviewBaseFallback)
         }
         if (generation.current === current) {
           reloadingFirstPage.current = false
@@ -166,8 +173,8 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
           setError(null)
           setMoreState('idle')
           setLoaded({
-            pages: appendMobileGitHistoryPage(null, result),
-            baseRef,
+            pages: appendMobileGitHistoryPage(null, history.result),
+            baseRef: history.baseRef,
             review,
             nowMs: Date.now()
           })
