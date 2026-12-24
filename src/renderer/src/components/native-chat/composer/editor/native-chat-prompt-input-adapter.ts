@@ -19,6 +19,7 @@ import {
   NativeChatFileReference,
   NativeChatImageReference,
   pastePromptContent,
+  plainPromptRange,
   promptText,
   promptTextOffset,
   promptTextPosition
@@ -123,6 +124,33 @@ export function createNativeChatPromptInput({
     return insertion
   }
   const input: NativeChatComposerInput = {
+    captureRewrite: () => {
+      if (input.disabled || editor.view.composing) {
+        return
+      }
+      const { doc, selection } = editor.state
+      const range = selection.empty
+        ? plainPromptRange(doc)
+        : plainPromptRange(doc, input.selectionStart, input.selectionEnd)
+      if (!range) {
+        return
+      }
+      const { from, to, text } = range
+      return {
+        text,
+        replace(replacement) {
+          // Even an edit followed by undo invalidates the pending range.
+          if (input.disabled || editor.view.composing || editor.state.doc !== doc) {
+            return false
+          }
+          const end = from + replacement.length
+          return applyPromptTextChanges(editor, {
+            changes: [{ from, to, text: replacement }],
+            selection: { start: end, end }
+          })
+        }
+      }
+    },
     captureInsertion: () =>
       isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>

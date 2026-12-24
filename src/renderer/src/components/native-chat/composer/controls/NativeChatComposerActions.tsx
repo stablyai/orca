@@ -1,6 +1,8 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import { memo, useContext } from 'react'
+import { memo, useContext, type RefObject } from 'react'
+import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
+import { useComposerRewrite } from './use-composer-rewrite'
 import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -44,6 +46,8 @@ export type NativeChatComposerActionsProps = {
   sendPending?: boolean
   /** Storage refused this draft; it is held in memory only. */
   draftNotSaved?: boolean
+  rewriteScope?: string
+  rewriteInput?: RefObject<NativeChatComposerInput | null>
   isWorking: boolean
   /** The draft holds text or images: while the agent works, Send takes Stop's place. */
   hasDraft?: boolean
@@ -89,6 +93,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   sendBlockedReason,
   sendPending = false,
   draftNotSaved,
+  rewriteScope,
+  rewriteInput,
   isWorking,
   hasDraft = false,
   alternateSend,
@@ -115,6 +121,19 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
+  const modelOption = sessionOptionsSnapshot.find((option) => option.category === 'model')
+  const selectedModel =
+    modelOption?.kind.type === 'select' && modelOption.valueSource !== 'unknown'
+      ? modelOption.kind.currentValue
+      : undefined
+  const rewrite = useComposerRewrite(
+    rewriteInput,
+    rewriteScope,
+    harnessSwitch?.selectedAgent ?? agent,
+    harnessSwitch?.pendingSwitch
+      ? (harnessSwitch.pickedTargetSelection?.options?.model ?? harnessSwitch.pendingSwitch.model)
+      : selectedModel
+  )
   useUiLanguageRevision()
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const saveReason =
@@ -317,6 +336,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           }
         ]
       : []),
+    ...(rewrite ? [{ id: 'rewrite', priority: 2, content: rewrite }] : []),
     { id: 'dictation', priority: 2, content: dictation },
     ...(draftNotSaved
       ? [{ id: 'draft', priority: 1, content: <NativeChatComposerDraftNotSavedIcon shown /> }]

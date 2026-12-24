@@ -389,6 +389,10 @@ export function NativeChatComposerField({
                 sendBlockedReason={sendBlockedReason}
                 sendPending={sendPending}
                 draftNotSaved={draftNotSaved}
+                rewriteScope={draftScopeKey}
+                rewriteInput={
+                  docked && !disabled && !isDictating && draft.trim() ? textareaRef : undefined
+                }
                 isWorking={isWorking}
                 hasDraft={hasDraft}
                 alternateSend={alternateSend}
