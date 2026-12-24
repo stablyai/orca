@@ -13,7 +13,7 @@ import {
   waitForActiveTerminalManager,
   waitForTerminalOutput
 } from '../terminal/layout/terminal-pane-operations'
-import { getTerminalContentForPtyId } from '../terminal/lifecycle/terminal-pty-readiness'
+import { waitForPtyOutput } from '../terminal/lifecycle/terminal-pty-readiness'
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../global-teardown'
 import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
@@ -595,12 +595,7 @@ test('@golden multi-window tab-window journey: pop tab out of popped-out workspa
       restoreSplitTab.ptyId,
       splitMarkerEchoCommand('mw-t3-rs', '-ok')
     )
-    // Focus can settle on the other half of the split, so read the terminal that was typed into.
-    await expect
-      .poll(() => getTerminalContentForPtyId(restoreTabWin1Page, restoreSplitTab.ptyId, 4000), {
-        timeout: 20_000
-      })
-      .toContain('mw-t3-rs-ok')
+    await waitForPtyOutput(restoreTabWin1Page, restoreSplitTab.ptyId, 'mw-t3-rs-ok', 20_000)
 
     const restoreTabWin2Key = await claimNewWindow(mainPage, {
       kind: 'tab',
