@@ -50,6 +50,7 @@ function renderPanel(machine: UsageMachineView) {
         <DropdownMenuContent>
           <UsageRosterPanel
             providers={[]}
+            resetNow={0}
             display="used"
             machine={machine}
             isRefreshing={false}

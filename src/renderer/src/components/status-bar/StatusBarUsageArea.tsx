@@ -247,6 +247,8 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                       </div>
                     }
                     controller={controller}
+                    providers={rosterProviders}
+                    resetNow={now}
                   />
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>

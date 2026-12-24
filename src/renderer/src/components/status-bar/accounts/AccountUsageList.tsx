@@ -27,22 +27,6 @@ function shownResets(p: ProviderRateLimits): (number | null | undefined)[] {
   )
 }
 
-/** One pair of clocks for every limit in a list: exact resets, and countdowns on a shared 10 s grid. */
-export function useUsageListClocks(readings: readonly (ProviderRateLimits | null | undefined)[]): {
-  resetNow: number
-  countdownNow: number
-} {
-  // Exact, apart from the countdowns: a limit drops to 0% the moment it resets.
-  const resetNow = useResetExpiryClock(readings.flatMap((p) => (p ? usageResetTimes(p) : [])))
-  const countdownNow = useResetCountdownClock(
-    readings
-      .flatMap((p) => (p ? shownResets(usageAfterReset(p, resetNow)) : []))
-      // Why: dozens of countdowns share ticks on a 10 s grid instead of redrawing the list for each one.
-      .map((resetsAt) => resetsAt && Math.ceil(resetsAt / 10_000) * 10_000)
-  )
-  return { resetNow, countdownNow: Math.max(countdownNow, resetNow) }
-}
-
 /** One column set and one pair of clocks for every account's limits. */
 export function AccountUsageList({
   readings,
@@ -57,7 +41,14 @@ export function AccountUsageList({
   display: UsagePercentageDisplay
   children: React.ReactNode
 }): React.JSX.Element {
-  const { resetNow, countdownNow } = useUsageListClocks(readings)
+  // Exact, apart from the countdowns: a limit drops to 0% the moment it resets.
+  const resetNow = useResetExpiryClock(readings.flatMap((p) => (p ? usageResetTimes(p) : [])))
+  const countdownNow = useResetCountdownClock(
+    readings
+      .flatMap((p) => (p ? shownResets(usageAfterReset(p, resetNow)) : []))
+      // Why: dozens of countdowns share ticks on a 10 s grid instead of redrawing the list for each one.
+      .map((resetsAt) => resetsAt && Math.ceil(resetsAt / 10_000) * 10_000)
+  )
   const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // Why a frame: the menu gets its height, and the keyboard its first row, right after this mounts.
@@ -74,7 +65,7 @@ export function AccountUsageList({
   return (
     <UsageListContext value={display}>
       <UsageListExpiryContext value={resetNow}>
-        <UsageListTimeContext value={countdownNow}>
+        <UsageListTimeContext value={Math.max(countdownNow, resetNow)}>
           <div
             ref={listRef}
             className="@container relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"

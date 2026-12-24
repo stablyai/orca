@@ -19,6 +19,7 @@ import { ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { sortUsageRosterProviders } from './usage-headline-sections'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageDisplayToggle } from './usage-meter'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -134,7 +135,8 @@ function RosterHarness({ providers }: { providers: ProviderRateLimits[] }): Reac
           className="w-max max-w-[min(520px,calc(100vw-1rem))] min-w-[min(368px,calc(100vw-1rem))]"
         >
           <UsageRosterPanel
-            providers={providers}
+            providers={sortUsageRosterProviders(providers)}
+            resetNow={0}
             display={display}
             isRefreshing={false}
             onRefresh={noop}

@@ -13,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { sortUsageRosterProviders } from './usage-headline-sections'
 import { isUsageOptionsMenuTarget } from './status-bar-menu-handoff'
 import {
   selectUsageMachineLabel,
@@ -89,7 +90,8 @@ function Harness({ follow }: { follow: ExecutionHostId }): React.JSX.Element {
           }}
         >
           <UsageRosterPanel
-            providers={PROVIDERS}
+            providers={sortUsageRosterProviders(PROVIDERS)}
+            resetNow={0}
             display="used"
             machine={machine}
             isRefreshing={false}

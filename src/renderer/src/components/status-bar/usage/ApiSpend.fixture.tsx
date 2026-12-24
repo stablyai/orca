@@ -12,6 +12,7 @@ import type {
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { sortUsageRosterProviders } from './usage-headline-sections'
 
 const NOW = Date.now()
 const HOUR = 60 * 60_000
@@ -124,7 +125,8 @@ const rosterFixture = (providers: ProviderRateLimits[]) =>
             className="w-max min-w-[368px] max-w-[520px]"
           >
             <UsageRosterPanel
-              providers={providers}
+              providers={sortUsageRosterProviders(providers)}
+              resetNow={0}
               display="used"
               isRefreshing={false}
               onRefresh={noop}

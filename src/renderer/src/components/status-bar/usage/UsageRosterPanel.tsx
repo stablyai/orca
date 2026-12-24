@@ -2,25 +2,24 @@ import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
-import { useUsageListClocks } from '../accounts/AccountUsageList'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { UsageProviderRefreshContext } from './UsageRefreshButton'
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getUsageRosterRowState } from './usage-roster-row-state'
-import { sortUsageRosterProviders } from './usage-headline-sections'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
-import { USAGE_ROSTER_GRID_CLASS, UsageRow } from './UsageRosterRow'
+import { useResetCountdownClock } from './useResetCountdownClock'
+import { USAGE_ROSTER_GRID_CLASS, UsageRow, getRowResets } from './UsageRosterRowSummary'
 
 type ProviderId = ProviderRateLimits['provider']
 
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
   providers,
+  resetNow,
   display,
   isRefreshing,
   onRefresh,
@@ -35,7 +34,10 @@ export function UsageRosterPanel({
   machine,
   renderRow
 }: {
+  /** As drawn: already sorted, and each limit at 0% once its reset passed. */
   providers: ProviderRateLimits[]
+  /** When a limit was last seen to reset; countdowns never lag behind it. */
+  resetNow: number
   display: UsagePercentageDisplay
   machine?: UsageMachineView
   isRefreshing: boolean
@@ -57,10 +59,11 @@ export function UsageRosterPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
-  const { resetNow, countdownNow } = useUsageListClocks(providers)
-  // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(
-    providers.map((provider) => usageAfterReset(provider, resetNow))
+  // Why a 10 s grid: agents' countdowns share ticks instead of redrawing the list for each one.
+  const countdownNow = useResetCountdownClock(
+    providers
+      .flatMap(getRowResets)
+      .map((resetsAt) => resetsAt && Math.ceil(resetsAt / 10_000) * 10_000)
   )
 
   const refreshContext = React.useMemo(
@@ -104,9 +107,7 @@ export function UsageRosterPanel({
       </div>
       <div className="border-t border-border/70" />
       <div className={USAGE_ROSTER_GRID_CLASS}>
-        {sorted.map((p) => {
-          // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
-          const reading = providers.find(({ provider }) => provider === p.provider) ?? p
+        {providers.map((p) => {
           const hasAnyWindow = hasUsageData(p)
           const state = getUsageRosterRowState(p, hasAnyWindow, t, 'verbose')
           const showSignInAction =
@@ -119,7 +120,7 @@ export function UsageRosterPanel({
               display={display}
               state={state}
               showSignInAction={showSignInAction}
-              now={countdownNow}
+              now={Math.max(countdownNow, resetNow)}
               isRefreshing={isProviderRefreshing?.(p.provider) ?? false}
               action={action}
             />
@@ -136,7 +137,7 @@ export function UsageRosterPanel({
               </DropdownMenuItem>
             )
           }
-          const custom = actionsAvailable ? renderRow?.(reading, rowNode, buildRow) : null
+          const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
           if (custom) {
             return (
               <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>

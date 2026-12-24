@@ -13,7 +13,7 @@ import { renderClaudeAccountRow } from '../../settings/accounts/claude/accounts-
 import { renderCodexAccountRow } from '../../settings/accounts/codex/accounts-pane-codex-account-row'
 import { formatResetCreditExpiry } from '../usage/provider-usage-labels'
 import { ProviderPanel } from '../usage/provider-usage-panel'
-import { USAGE_ROSTER_GRID_CLASS, UsageRow } from '../usage/UsageRosterRow'
+import { USAGE_ROSTER_GRID_CLASS, UsageRow } from '../usage/UsageRosterRowSummary'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { ProviderIdentityCard } from './ProviderIdentityCard'
 import {

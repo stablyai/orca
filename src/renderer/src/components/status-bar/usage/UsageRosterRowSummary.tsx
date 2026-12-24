@@ -1,14 +1,19 @@
 import React from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { ProviderIcon } from './provider-usage-labels'
 import { getUsageRowProviderName } from './usage-chip-title'
-import { getHeadlineLimits, getUsageHeadlineSection } from './usage-headline-sections'
+import {
+  getHeadlineLimits,
+  getUsageHeadlineSection,
+  type UsageSection
+} from './usage-headline-sections'
 import { formatPlanLabel } from './usage-roster-formatting'
 import type { UsageRosterRowState } from './usage-roster-row-state'
 import { UsageLimitLines, UsageListContext, UsageListTimeContext } from './UsageLimitLines'
@@ -20,6 +25,18 @@ export const USAGE_ROSTER_GRID_CLASS =
 
 /** Text that wraps inside the popover instead of widening it. */
 const WRAP_CLASS = 'w-0 min-w-full break-words'
+
+function getRowLimits(p: ProviderRateLimits, t?: Translate): UsageSection[] {
+  // Why 'all': the status bar's own number must be one of the two lines.
+  const headline = getUsageHeadlineSection(p, t, 'all')
+  return headline ? getHeadlineLimits(p, headline.window, t) : []
+}
+
+/** The resets a row counts down to; a blocked limit's is its blocker's. */
+export function getRowResets(p: ProviderRateLimits): (number | null)[] {
+  const blocked = getBlockedUsageWindows(p)
+  return getRowLimits(p).map(({ window }) => blocked.get(window)?.resetsAt ?? window.resetsAt)
+}
 
 /** An agent's name and plan beside the status bar's limit and its most-used other one. */
 export function UsageRow({
@@ -42,8 +59,7 @@ export function UsageRow({
   action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  // Why 'all': the status bar's own number must be one of the two lines.
-  const headline = getUsageHeadlineSection(p, t, 'all')
+  const limits = getRowLimits(p, t)
   const plan = formatPlanLabel(p.planType, p.provider)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
   const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
@@ -68,14 +84,10 @@ export function UsageRow({
           pulseClass
         )}
       >
-        {headline ? (
+        {limits.length > 0 ? (
           <UsageListContext value={display}>
             <UsageListTimeContext value={now}>
-              <UsageLimitLines
-                limits={p}
-                sections={getHeadlineLimits(p, headline.window, t)}
-                summary
-              />
+              <UsageLimitLines limits={p} sections={limits} summary />
             </UsageListTimeContext>
           </UsageListContext>
         ) : p.prepaidBalance || showSpend ? null : (
@@ -95,8 +107,15 @@ export function UsageRow({
           <span className={cn('block', WRAP_CLASS)}>{state.detail}</span>
         </span>
       ) : null}
-      {!headline && p.prepaidBalance ? (
-        <div className={cn('col-span-full', WRAP_CLASS, pulseClass)}>
+      {limits.length === 0 && p.prepaidBalance ? (
+        <div
+          className={cn(
+            'col-span-full',
+            WRAP_CLASS,
+            p.prepaidBalance.entries.length === 0 && 'pl-[30px] text-[11px]',
+            pulseClass
+          )}
+        >
           <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
         </div>
       ) : null}

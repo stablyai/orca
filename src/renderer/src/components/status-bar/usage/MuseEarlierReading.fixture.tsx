@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderSegment } from './StatusBarProviderSegment'
-import { USAGE_ROSTER_GRID_CLASS, UsageRow } from './UsageRosterRow'
+import { USAGE_ROSTER_GRID_CLASS, UsageRow } from './UsageRosterRowSummary'
 import { ProviderPanel } from './provider-usage-panel'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 

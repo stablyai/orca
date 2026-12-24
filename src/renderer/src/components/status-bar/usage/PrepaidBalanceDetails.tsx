@@ -88,7 +88,7 @@ export function PrepaidBalanceRosterSummary({
   const t = useTranslate()
   if (balance.entries.length === 0) {
     return (
-      <span className="block pl-[30px] text-[11px] text-muted-foreground">
+      <span className="text-[11px] text-muted-foreground">
         {balance.available
           ? t('auto.components.status.bar.prepaidBalance.noBalanceEntries', 'No balance reported')
           : t(

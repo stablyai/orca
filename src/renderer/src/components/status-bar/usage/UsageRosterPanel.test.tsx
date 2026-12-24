@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
+import type { CodexSwitcherMenu } from '../accounts/CodexSwitcherMenu'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { StatusBarUsageArea } from '../StatusBarUsageArea'
 import { ProviderSegment } from './StatusBarProviderSegment'
@@ -11,6 +12,17 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+
+const actionReadings: (ProviderRateLimits | null)[] = []
+vi.mock('../accounts/CodexSwitcherMenu', () => ({
+  CodexSwitcherMenu: ({
+    codex,
+    triggerContent
+  }: React.ComponentProps<typeof CodexSwitcherMenu>) => {
+    actionReadings.push(codex)
+    return <div role="menuitem">{triggerContent}</div>
+  }
+}))
 
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 11, 24, 12)
@@ -21,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  actionReadings.length = 0
 })
 
 it('does not mount account drill-ins while the owner cannot provide account actions', () => {
@@ -42,6 +55,7 @@ it('does not mount account drill-ins while the owner cannot provide account acti
                   usageMetadata: { unverifiableOwner: true }
                 }
               ]}
+              resetNow={0}
               display="used"
               actionsAvailable={available}
               isRefreshing={false}
@@ -151,6 +165,7 @@ it('keeps Antigravity in the popover with -- when signed out or switching', () =
           <DropdownMenuContent>
             <UsageRosterPanel
               providers={[provider]}
+              resetNow={0}
               display="used"
               isRefreshing={false}
               onRefresh={() => {}}
@@ -213,10 +228,7 @@ const spend = {
   spentPercent: null
 }
 
-function renderRow(
-  p: ProviderRateLimits,
-  renderAgent?: React.ComponentProps<typeof UsageRosterPanel>['renderRow']
-): HTMLElement {
+function renderRow(p: ProviderRateLimits): HTMLElement {
   render(
     <TooltipProvider>
       <DropdownMenu open>
@@ -224,16 +236,15 @@ function renderRow(
         <DropdownMenuContent>
           <UsageRosterPanel
             providers={[p]}
+            resetNow={0}
             display="used"
             isRefreshing={false}
             onRefresh={() => {}}
-            onRefreshProvider={() => {}}
             onOpenProvider={() => {}}
             onSignIn={() => {}}
             canSignIn={() => true}
             onManageAccounts={() => {}}
             onUsageDetails={() => {}}
-            renderRow={renderAgent}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -356,27 +367,25 @@ it.each<[string, ProviderRateLimits, string]>([
 it.each([
   ['alone', null, '0%'],
   ['under a used-up week', limit(100, 10_080, NOW + 24 * HOUR), '100%']
-])('drops an open 5h limit to 0% the moment it resets, %s', (_name, weekly, chip) => {
+])('drops an open 5h limit to 0% the moment it resets, %s', async (_name, weekly, chip) => {
   vi.useFakeTimers({ now: NOW })
   // Why: every width reads 0 here, which would collapse the chip.
   vi.stubGlobal('ResizeObserver', undefined)
   const reading = agent('codex', { session: limit(70, 300, NOW + 60_000), weekly })
-  const actionReadings: ProviderRateLimits[] = []
   const shown = {
+    canSignInFromUsageRow: (_id: ProviderRateLimits['provider']) => false,
     hasVisibleUsageMeters: true,
+    isProviderRefreshing: (_id: ProviderRateLimits['provider']) => false,
     remoteOwner: null,
     rosterProviders: [reading],
-    usageMenuOpen: false,
+    usageMenuOpen: true,
     usagePercentageDisplay: 'used',
     usageSurface: 'menu'
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with the menu closed, omitted fields are only falsy flags or uncalled handlers.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: omitted fields are only falsy flags or uncalled handlers.
   const controller = shown as React.ComponentProps<typeof StatusBarUsageArea>['controller']
   render(<StatusBarUsageArea controller={controller} />)
-  renderRow(reading, (p, row) => {
-    actionReadings.push(p)
-    return <div role="menuitem">{row}</div>
-  })
+  await act(() => vi.dynamicImportSettled())
   const line = (): string | null =>
     document.querySelector('[data-usage-limits] [role=img]')!.getAttribute('aria-label')
   expect(line()).toContain('5h: 70% used')
@@ -386,6 +395,7 @@ it.each([
   expect(line()).toContain('5h: 0% used')
   const trigger = document.querySelector('[data-usage-trigger]')
   expect(trigger?.textContent).toContain(chip)
+  expect(actionReadings.length).toBeGreaterThan(1)
   expect(actionReadings.every((p) => p === reading)).toBe(true)
   vi.unstubAllGlobals()
 })
