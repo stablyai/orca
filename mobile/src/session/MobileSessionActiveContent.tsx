@@ -218,10 +218,11 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activeBrowserTab ? (
+      // Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up.
       <View style={styles.browserFrame}>
-        {/* Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up. */}
         <MobileBrowserTabBody
           key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
+          hostId={hostId}
           // Starting the stream early can exhaust the guest registration timeout before create returns.
           client={openingPage && activeBrowserTab.browserPageId === openingPage ? null : client}
           worktreeId={worktreeId}

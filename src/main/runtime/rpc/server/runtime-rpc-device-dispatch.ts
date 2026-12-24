@@ -251,10 +251,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcMobileDevices {
         ...paired,
         signal,
         sendBinary: channel?.sendBinary ?? sendBinary,
-        registerBinaryStreamHandler: (streamId, handler) =>
-          this.registerBinaryStreamHandler(connectionId, streamId, handler),
-        registerBinaryMessageHandler: (handler) =>
-          this.registerBinaryMessageHandler(connectionId, handler)
+        ...this.connectionBinaryRegistrars(connectionId)
       })
     } finally {
       abortRegistration?.dispose()

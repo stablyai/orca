@@ -117,8 +117,9 @@ export class PairedE2EEV2PhysicalChannel {
     return true
   }
 
+  // Tunnel frames report a refused write so the browser tunnel can fail the stream at once.
   sendBinary(plaintext: Uint8Array): boolean {
-    return this.enqueueReady({ kind: 'binary', plaintext })
+    return this.state === 'ready' && this.outboundQueue.enqueue({ kind: 'binary', plaintext })
   }
 
   queuedBytes(): number {

@@ -398,6 +398,8 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.multiplex',
   'terminal.subscribeClaudeAgentViews',
   'terminal.viewClaudeAgent',
+  // Tells paired phones about files a terminal opened; no layout changes.
+  'terminal.documentsOpened',
   // Pane processes, input and viewport: the layout holds the pane either way; frames show starts.
   'layout.reopenHeldPanes',
   'layout.startWslHeldPanes',

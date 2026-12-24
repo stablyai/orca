@@ -20,19 +20,20 @@ import { warmBundledMobileWebBundle } from '../rpc/methods/mobile-delivery/bundl
 
 export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWithAttachWindow {
   protected abstract hasTerminalStatusListeners(): boolean
-  private readHasPairedRemoteClients: (() => boolean | Promise<boolean>) | null = null
+  private readHasPairedRemoteClients: ((scope?: 'mobile') => boolean | Promise<boolean>) | null =
+    null
 
   shouldRelayTerminalBrowserOpens(): boolean {
     return this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
   }
 
-  /** Reports whether this host has any authenticated off-computer paired clients (#74772). */
-  setHasPairedRemoteClients(read: () => boolean | Promise<boolean>): void {
+  /** Reports whether this host has any authenticated off-computer paired clients (#74772); 'mobile' asks for a paired phone. */
+  setHasPairedRemoteClients(read: (scope?: 'mobile') => boolean | Promise<boolean>): void {
     this.readHasPairedRemoteClients = read
   }
 
-  async hasPairedRemoteClients(): Promise<boolean> {
-    return (await this.readHasPairedRemoteClients?.()) === true
+  async hasPairedRemoteClients(scope?: 'mobile'): Promise<boolean> {
+    return (await this.readHasPairedRemoteClients?.(scope)) === true
   }
 
   syncRendererAgentStatus(windowId: number, batch: RendererStatusPublication): RendererStatusAck {

@@ -36,6 +36,7 @@ import {
   browserStop
 } from './page-interaction/mobile-browser-command-operations'
 import { resolveMobileBrowserAddressSync } from './pane-view/mobile-browser-address-sync'
+import type { MobileBrowserStreamedDrawing } from './mobile-browser-drawing-menu'
 import { MobileBrowserPaneView } from './pane-view/MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './page-interaction/use-mobile-browser-interactions'
 import type { BrowserPageCommandSend } from './page-interaction/use-mobile-browser-request'
@@ -43,6 +44,12 @@ import { useMobileBrowserStream } from './screencast/use-mobile-browser-stream'
 import { useMobileBrowserPagePrompts } from './page-interaction/use-mobile-browser-page-prompts'
 import { useBrowserBinaryScreencastGrant } from './screencast/use-browser-binary-screencast-grant'
 import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
+import {
+  failedNavigationOutcome,
+  useResumedDrawnPage,
+  type BrowserNavigationOutcome,
+  type DrawnPageHandoff
+} from './use-resumed-drawn-page'
 import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
 import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
@@ -60,6 +67,11 @@ type MobileBrowserPaneProps = {
   onToast: (message: string, durationMs?: number) => void
   bare?: boolean
   pageOverlay?: ReactNode
+  // Offered when this phone can draw the page itself instead of streaming it.
+  drawing?: MobileBrowserStreamedDrawing
+  // The page the user left the phone-drawn tab on; the host page goes there, and onResumed clears it once the host knows.
+  handoff?: DrawnPageHandoff | null
+  onResumed?: (ended: DrawnPageHandoff) => void
 }
 
 const DEFAULT_ZOOM: BrowserZoomState = { scale: 1, offsetX: 0, offsetY: 0 }
@@ -74,7 +86,10 @@ export function MobileBrowserPane({
   bottomInset,
   onToast,
   bare,
-  pageOverlay
+  pageOverlay,
+  drawing,
+  handoff = null,
+  onResumed
 }: MobileBrowserPaneProps) {
   const windowDimensions = useWindowDimensions()
   const isTabletWindow = getResponsiveLayoutMetrics(
@@ -224,11 +239,20 @@ export function MobileBrowserPane({
   })
 
   const navigateTo = useCallback(
-    async (url: string) => {
+    async (url: string): Promise<BrowserNavigationOutcome> => {
       cancelGestureRef.current()
+      let outcome: BrowserNavigationOutcome = 'unsent'
       const settled = await sendBrowserRequest(
-        async (rpc, page, options) =>
-          browserNavigate.interpret(await browserNavigate.request(rpc, { ...page, url }, options)),
+        async (rpc, page, options) => {
+          try {
+            const reply = await browserNavigate.request(rpc, { ...page, url }, options)
+            outcome = 'answered'
+            return browserNavigate.interpret(reply)
+          } catch (error) {
+            outcome = outcome === 'answered' ? outcome : failedNavigationOutcome(error)
+            throw error
+          }
+        },
         { showBusy: true, timeoutMs: 30_000 }
       )
       if (settled?.url !== undefined) {
@@ -236,9 +260,19 @@ export function MobileBrowserPane({
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
+      return outcome
     },
     [resetBrowserZoomState, sendBrowserRequest]
   )
+
+  useResumedDrawnPage({
+    client,
+    pageId: tab.browserPageId,
+    hostUrl: tab.url,
+    handoff,
+    onResumed,
+    navigateTo
+  })
 
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)
@@ -246,8 +280,12 @@ export function MobileBrowserPane({
       setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
       return
     }
+    // The user is going somewhere else, so a handoff still waiting for the host must not pull the page back.
+    if (handoff) {
+      onResumed?.(handoff)
+    }
     await navigateTo(url)
-  }, [addressValue, navigateTo])
+  }, [addressValue, handoff, navigateTo, onResumed])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
     useMobileBrowserInteractions({
@@ -372,6 +410,7 @@ export function MobileBrowserPane({
       goForward={goForward}
       keyboardLift={keyboardLift}
       layoutRef={layoutRef}
+      drawing={drawing}
       proceedCertificate={proceedCertificate}
       reconnectStream={reconnectStream}
       reloadPage={reloadPage}

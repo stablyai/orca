@@ -2,7 +2,7 @@ import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { DeviceRegistry } from './pairing/device-registry'
-import { isPairedRemoteClientDevice } from './pairing/device-entry'
+import { isPairedMobileDevice, isPairedRemoteClientDevice } from './pairing/device-entry'
 import { hasPersistedPairedRemoteClients } from './pairing/device-registry-file-read'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
@@ -24,13 +24,15 @@ import {
 export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
   constructor(options: OrcaRuntimeRpcServerOptions) {
     super(options)
-    this.runtime.setHasPairedRemoteClients?.(() =>
-      this.deviceRegistry
-        ? this.deviceRegistry.listDevices({ fresh: true }).some(isPairedRemoteClientDevice)
+    this.runtime.setHasPairedRemoteClients?.((scope) => {
+      // A phone paired on this computer (a simulator) still shows terminal previews.
+      const matches = scope === 'mobile' ? isPairedMobileDevice : isPairedRemoteClientDevice
+      return this.deviceRegistry
+        ? this.deviceRegistry.listDevices({ fresh: true }).some(matches)
         : this.enableWebSocket && !this.pairingInitializationFailure
-          ? hasPersistedPairedRemoteClients(this.userDataPath)
+          ? hasPersistedPairedRemoteClients(this.userDataPath, matches)
           : false
-    )
+    })
   }
 
   /** A channel closes like its stream's own socket would: its stream cleanups, then its handlers. */
@@ -52,6 +54,27 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     handler: (bytes: Uint8Array<ArrayBufferLike>) => void
   ): () => void {
     return this.binaryMessageRouter.registerRawMessage(connectionId, handler)
+  }
+
+  protected registerBrowserTunnelFrameHandler(
+    connectionId: string | undefined,
+    handler: (bytes: Uint8Array<ArrayBufferLike>) => void
+  ): () => void {
+    return this.binaryMessageRouter.registerBrowserTunnel(connectionId, handler)
+  }
+
+  // One call's registrars, bound to its connection: the router owns the connection these attach to.
+  protected connectionBinaryRegistrars(connectionId: string | undefined) {
+    return {
+      registerBinaryStreamHandler: (
+        streamId: number,
+        handler: (frame: TerminalStreamFrame) => void
+      ) => this.registerBinaryStreamHandler(connectionId, streamId, handler),
+      registerBinaryMessageHandler: (handler: (bytes: Uint8Array<ArrayBufferLike>) => void) =>
+        this.registerBinaryMessageHandler(connectionId, handler),
+      registerBrowserTunnelFrameHandler: (handler: (bytes: Uint8Array<ArrayBufferLike>) => void) =>
+        this.registerBrowserTunnelFrameHandler(connectionId, handler)
+    }
   }
 
   /** Binary frames are client data (terminal input, uploads), so they are use on every socket;

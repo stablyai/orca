@@ -22,6 +22,7 @@ import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-own
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
+import { useHostOpenedDocumentPreview } from '../../src/files/preview/use-host-opened-document-preview'
 
 // Keep at least this much room for the detail pane when resizing the sidebar.
 const MIN_DETAIL_WIDTH = 320
@@ -41,6 +42,8 @@ export default function HostGroupLayout() {
   // Wide layout = tablet/foldable canvas (see responsive-layout-metrics).
   const { isWideLayout, width: windowWidth } = useResponsiveLayout()
   const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
+  // The web shell's page owns its own routing; only the native app follows host `open` calls.
+  useHostOpenedDocumentPreview(Platform.OS === 'web' ? undefined : hostId)
   const pathname = usePathname()
   const overlayRoute = isOverlayPageRoute(pathname)
   const [sidebarOpen, setSidebarOpen] = useState(true)

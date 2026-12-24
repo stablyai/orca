@@ -127,6 +127,7 @@ describe('the workspace tier’s method table', () => {
         'settingsChanged',
         'sidebarInputsChanged',
         'sshStateChanged',
+        'terminalDocumentOpened',
         'workspaceCleanupRunFinished',
         'workspaceViewChanged'
       ].sort()

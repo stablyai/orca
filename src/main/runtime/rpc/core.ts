@@ -34,6 +34,7 @@ import type { OrchestrationEntryCaller } from '../orchestration/addressing/orche
 import type { RpcCallerIdentity } from './callers/rpc-caller-identity'
 import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
+import type { RawMessageHandler } from './server/runtime-binary-message-router'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
 import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
@@ -262,9 +263,9 @@ export type RpcContext = {
     handler: (frame: TerminalStreamFrame) => void
   ) => () => void
   // Why: non-terminal binary protocols own their dedicated authenticated subscription socket.
-  registerBinaryMessageHandler?: (
-    handler: (bytes: Uint8Array<ArrayBufferLike>) => void
-  ) => () => void
+  registerBinaryMessageHandler?: (handler: RawMessageHandler) => () => void
+  // Browser tunnel frames that share a phone's socket with its terminal streams.
+  registerBrowserTunnelFrameHandler?: (handler: RawMessageHandler) => () => void
 }
 
 // No schema means no params; the handler must not read its first argument.

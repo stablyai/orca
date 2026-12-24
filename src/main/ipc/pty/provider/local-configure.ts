@@ -20,6 +20,7 @@ import {
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { buildPtyHostEnv } from '../host-env/assembly'
+import { terminalOpenRelayDirFor } from '../../../pty/shell-startup/terminal-open-relay-shim'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -122,6 +123,10 @@ export function configureLocalPtyProvider(args: {
         runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
+    const terminalOpenRelayDir = await terminalOpenRelayDirFor(
+      runtime,
+      getAppEnvironment().getPath('userData')
+    )
     const env = buildPtyHostEnv(id, baseEnv, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
@@ -148,6 +153,7 @@ export function configureLocalPtyProvider(args: {
       explicitEnv: ctx?.explicitEnv,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
+      terminalOpenRelayDir,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
     // Supply terminal identity at process start so agents can address orchestration without another RPC.

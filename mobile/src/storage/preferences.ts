@@ -208,6 +208,31 @@ export function saveLinkOpenMode(mode: MobileLinkOpenMode): Promise<void> {
   return write
 }
 
+// Where pages the phone draws itself connect from: the paired host's network, or the phone's own.
+export type MobileLocalBrowserNetwork = 'host' | 'phone'
+// How browser tabs show: frames streamed from the host's browser, or drawn on the phone on one of the networks.
+export type MobileBrowserDrawing = 'stream' | MobileLocalBrowserNetwork
+
+const BROWSER_DRAWING_KEY = 'orca:localBrowserNetwork'
+export const DEFAULT_BROWSER_DRAWING: MobileBrowserDrawing = 'host'
+
+export async function loadBrowserDrawing(): Promise<MobileBrowserDrawing> {
+  try {
+    const raw = await AsyncStorage.getItem(BROWSER_DRAWING_KEY)
+    return raw === 'stream' || raw === 'host' || raw === 'phone' ? raw : DEFAULT_BROWSER_DRAWING
+  } catch {
+    return DEFAULT_BROWSER_DRAWING
+  }
+}
+
+// Saves run in order, so a rejected later write cannot settle before an earlier one's readback (as saveLinkOpenMode).
+let browserDrawingWrites: Promise<void> = Promise.resolve()
+export function saveBrowserDrawing(drawing: MobileBrowserDrawing): Promise<void> {
+  const write = browserDrawingWrites.then(() => persistMirrored(BROWSER_DRAWING_KEY, drawing))
+  browserDrawingWrites = write.catch(() => undefined)
+  return write
+}
+
 function stringArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
