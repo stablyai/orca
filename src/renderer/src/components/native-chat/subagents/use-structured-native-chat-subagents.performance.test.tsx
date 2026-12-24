@@ -118,8 +118,8 @@ function Layer({
   return <NativeChatSubagentSheetLayer {...layer}>{null}</NativeChatSubagentSheetLayer>
 }
 
-// Guards PR #80102: a new empty list on every streamed update rewrote the waiting store each time.
-it('leaves the waiting store alone while nobody waits, and clears it once', () => {
+// Guards PR #80102: a new list on every streamed update rewrote the waiting store each time.
+it('writes the waiting store only when who waits changes, and clears it once', () => {
   const view = render(<Layer prompts={[]} />)
   expect(waiting).toEqual({ writes: 1, notices: 0 })
   for (let update = 0; update < 50; update++) {
@@ -129,10 +129,16 @@ it('leaves the waiting store alone while nobody waits, and clears it once', () =
   view.rerender(<Layer prompts={[ask('a1')]} unconfirmed />)
   expect(waiting).toEqual({ writes: 1, notices: 0 })
 
-  view.rerender(<Layer prompts={[ask('a1')]} />)
+  for (let update = 0; update < 50; update++) {
+    view.rerender(<Layer prompts={[ask('a1')]} />)
+  }
   expect(waiting).toEqual({ writes: 2, notices: 1 })
+  for (let update = 0; update < 50; update++) {
+    view.rerender(<Layer prompts={[ask('a1'), ask(), ask('a2')]} />)
+  }
+  expect(waiting).toEqual({ writes: 3, notices: 2 })
   for (let update = 0; update < 50; update++) {
     view.rerender(<Layer prompts={[]} />)
   }
-  expect(waiting).toEqual({ writes: 3, notices: 2 })
+  expect(waiting).toEqual({ writes: 4, notices: 3 })
 })
