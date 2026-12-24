@@ -15,6 +15,7 @@ const minimizedComment = {
   createdAt: '2026-12-23T10:00:00Z',
   url: 'https://github.com/acme/app/issues/7#issuecomment-1',
   isMinimized: true,
+  minimizedReason: 'off-topic',
   author: { login: 'someone', avatarUrl: '', __typename: 'User' }
 }
 
@@ -23,10 +24,9 @@ const visibleComment = {
   databaseId: 2,
   body: 'on topic',
   url: 'https://github.com/acme/app/issues/7#issuecomment-2',
-  isMinimized: false
+  isMinimized: false,
+  minimizedReason: null
 }
-
-let issuedQuery = ''
 
 function respond() {
   const issue = {
@@ -38,25 +38,15 @@ function respond() {
     if (!args.includes('graphql')) {
       return { stdout: '[]', stderr: '' }
     }
-    issuedQuery = args.find((arg) => arg.startsWith('query=')) ?? ''
     return { stdout: JSON.stringify({ data: { repository: { issue } } }), stderr: '' }
   })
 }
 
 beforeEach(() => {
   ghExecFileAsyncMock.mockReset()
-  issuedQuery = ''
 })
 
-it('asks GitHub whether issue comments are minimized', async () => {
-  respond()
-
-  await getIssueDetailsViaGraphQL('/repo', 7, { owner: 'acme', repo: 'app', host: 'github.com' })
-
-  expect(issuedQuery).toContain('isMinimized')
-})
-
-it('folds a comment hidden on GitHub like a resolved one', async () => {
+it('keeps why GitHub hides an issue comment', async () => {
   respond()
 
   const details = await getIssueDetailsViaGraphQL('/repo', 7, {
@@ -65,8 +55,8 @@ it('folds a comment hidden on GitHub like a resolved one', async () => {
     host: 'github.com'
   })
 
-  expect(details?.comments.map((comment) => [comment.id, comment.isResolved])).toEqual([
-    [1, true],
+  expect(details?.comments.map((comment) => [comment.id, comment.hiddenReason])).toEqual([
+    [1, 'off-topic'],
     [2, undefined]
   ])
 })

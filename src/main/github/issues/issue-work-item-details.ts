@@ -1,4 +1,5 @@
 import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../attachments/body-image-urls'
+import { hiddenCommentFields } from '../comments/hidden-comment-fields'
 import type {
   GitHubIssueTimelineItem,
   PRComment
@@ -100,8 +101,7 @@ export async function getIssueDetailsViaGraphQL(
             url: comment.url ?? '',
             isBot: comment.author?.__typename === 'Bot',
             ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
-            // GitHub collapses a comment hidden as spam, off-topic or resolved; the activity list folds it.
-            ...(comment.isMinimized === true ? { isResolved: true } : {})
+            ...hiddenCommentFields(comment)
           }))
       )
     const { comments, add } = collectIssueComments(fresh)
