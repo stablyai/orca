@@ -113,12 +113,12 @@ it('ends every wait: backoff floor, deferral and mid-run caps, deadline, and cut
   }
   // The fifth deferral ends with a reason, and a later sweep finalizes it with no attempt.
   expect(deferral.defer([cut], NOW + 40_000, false)).toEqual({
-    reasons: [{ cut: cut.trigger, reason: 'could-not-check' }]
+    reasons: [{ cut: cut.trigger, reason: 'could-not-check', timedOut: true }]
   })
   expect(deferral.split([cut], NOW + 50_000)).toEqual({
     due: [],
     held: [],
-    expired: [{ cut: cut.trigger, reason: 'could-not-check' }]
+    expired: [{ cut: cut.trigger, reason: 'could-not-check', timedOut: true }]
   })
 
   const midRun = agySwitchDeferral({}, () => true)
@@ -231,7 +231,9 @@ it('ends a long wait with could-not-check and leaves the cut open for a later tu
     expect(await h.runSwitch([cut])).toEqual({ reasons: [], deferred: [cut] })
   }
   now = NOW + 40_000
-  expect(await h.runSwitch([cut])).toEqual({ reasons: [{ cut, reason: 'could-not-check' }] })
+  expect(await h.runSwitch([cut])).toEqual({
+    reasons: [{ cut, reason: 'could-not-check', timedOut: true }]
+  })
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
   expect(work.reads()).toBe(1)
   work.release()

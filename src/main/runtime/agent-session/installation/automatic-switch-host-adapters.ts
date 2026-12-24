@@ -160,12 +160,12 @@ export function createHostAutomaticSwitchAdapters(
         : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          const waited = await withTimeoutResult(inFlightSwitch, 15_000)
-          return { stopped: waited.ok ? 'person_or_newer_work' : 'timeout' }
+          await withTimeoutResult(inFlightSwitch, 15_000)
+          return input.stop?.('person_or_newer_work')
         }
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
-          return { stopped: selection ? 'person_or_newer_work' : 'could-not-check' }
+          return input.stop?.(selection ? 'person_or_newer_work' : 'could-not-check')
         }
         let releaseFlight!: () => void
         const flight = new Promise<void>((resolve) => {
@@ -240,11 +240,12 @@ export function createHostAutomaticSwitchAdapters(
     followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
     switch: async (input) => {
       const store = deps.requireStore()
-      if (!(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost()))) {
-        return { stopped: 'not_eligible' }
-      }
-      if (!store.flushPendingOrThrowAsync || !store.updateSettings) {
-        return { stopped: 'could-not-check' }
+      if (
+        !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
+        !store.flushPendingOrThrowAsync ||
+        !store.updateSettings
+      ) {
+        return input.stop?.('could-not-check')
       }
       const rateLimits = deps.usageRateLimits()
       const { switchAntigravityAfterLimit } =

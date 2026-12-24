@@ -140,7 +140,7 @@ describe.skipIf(process.platform === 'win32')(
         { from: 'Work', to: 'Personal' }
       ])
 
-      expect(await run(onProfile(A))).toEqual({ stopped: 'person_or_newer_work' })
+      expect(await run(onProfile(A))).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(C)
       expect(state.settings.accountCooldowns?.opencode).toEqual({ [A]: RESET })
     })
@@ -153,7 +153,7 @@ describe.skipIf(process.platform === 'win32')(
         return go()
       })
 
-      expect(result).toEqual({ stopped: 'person_or_newer_work' })
+      expect(result).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(B)
       expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({ [A]: RESET })
       expect(state.settings.automaticAccountSwitchHandledCuts?.opencode ?? []).toEqual([])
@@ -203,7 +203,7 @@ describe.skipIf(process.platform === 'win32')(
         state.now = RESET + 1
       }
 
-      expect(await run(onProfile(A))).toEqual({ stopped: 'person_or_newer_work' })
+      expect(await run(onProfile(A))).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(A)
     })
 
@@ -216,7 +216,7 @@ describe.skipIf(process.platform === 'win32')(
         }
       }
 
-      expect(await run(onProfile(A))).toEqual({ stopped: 'person_or_newer_work' })
+      expect(await run(onProfile(A))).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(A)
       expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({ [A]: RESET })
       expect(state.settings.automaticAccountSwitchHandledCuts?.opencode ?? []).toEqual([])
@@ -230,7 +230,7 @@ describe.skipIf(process.platform === 'win32')(
         return go()
       })
 
-      expect(result).toEqual({ stopped: 'person_or_newer_work' })
+      expect(result).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(C)
       expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({ [A]: RESET })
       expect(state.settings.automaticAccountSwitchHandledCuts?.opencode ?? []).toEqual([])

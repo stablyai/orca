@@ -44,7 +44,7 @@ function projectAccounts(accounts: AntigravityAccountUsage[], host: () => string
     after: () => 0,
     idle: () => true,
     stateKey: () => '',
-    switch: async () => ({ stopped: 'person_or_newer_work' }),
+    switch: async () => undefined,
     targetHold: switchTargetHold(
       'antigravity',
       () => settings,

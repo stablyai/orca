@@ -76,7 +76,7 @@ export function createManagedDataSwitchAdapter(
       const now = deps.now()
       const after = automaticAccountSwitchAfter(settings, provider)
       if (after >= now) {
-        return { stopped: 'person_or_newer_work' }
+        return
       }
       const service = deps.service()
       const state = service.list(provider)
@@ -110,7 +110,7 @@ export function createManagedDataSwitchAdapter(
           profiles: { from: labelOf(profiles.get(cut)!), to }
         }))
       if (!active) {
-        return { stopped: 'source_unknown' }
+        return
       }
       // Record verified source profile cooldowns independently of backup availability or switch outcome.
       const limits: Record<string, number> = {}
@@ -193,7 +193,7 @@ export function createManagedDataSwitchAdapter(
           ? { reasons: [...onActive, ...stays].map((cut) => ({ cut, reason })) }
           : stays.length
             ? { reasons: staysOn(stays, active.label) }
-            : { stopped: onActive.length ? 'no-other-account' : 'person_or_newer_work' }
+            : undefined
       }
       const target = next
       recordStays()
@@ -238,9 +238,7 @@ export function createManagedDataSwitchAdapter(
         }
         return applied
       })
-      return moved
-        ? { reasons: staysOn([...onActive, ...stays], target.label) }
-        : { stopped: 'person_or_newer_work' }
+      return moved ? { reasons: staysOn([...onActive, ...stays], target.label) } : undefined
     },
     // A profile this switch moved to failed to sign in: move on to the next one, at most 3 times.
     signedIn: (id) => {

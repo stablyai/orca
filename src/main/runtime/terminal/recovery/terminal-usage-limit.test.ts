@@ -4,7 +4,7 @@ import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/nat
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchOutcome,
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalPane
@@ -50,7 +50,7 @@ function makeClaudeHarness(options?: {
   laterPaneRestart?: Promise<void>
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
-  ) => Promise<AutomaticAccountSwitchOutcome>
+  ) => Promise<AutomaticAccountSwitchResult | undefined>
 }) {
   let hostAccount = options?.hostAccount !== undefined ? options.hostAccount : 'acc-a'
   const paneAccount = options && 'paneAccount' in options ? options.paneAccount : 'acc-a'
@@ -450,7 +450,7 @@ describe('TerminalUsageLimit', () => {
       cooldowns: { 'acc-a': NOW + 3600_000 },
       switchImpl: async () => {
         setHost('acc-b')
-        return { stopped: 'person_or_newer_work' }
+        return undefined
       }
     })
     setHost = concurrent.setHostAccount
@@ -505,7 +505,7 @@ describe('TerminalUsageLimit', () => {
             hostAccount: () => 'user-b@example.com',
             paneStillMoves: () => true
           },
-          switch: vi.fn(async () => ({ stopped: 'person_or_newer_work' as const }))
+          switch: vi.fn(async () => undefined)
         }
       ]
     ])
@@ -590,7 +590,7 @@ describe('TerminalUsageLimit', () => {
     const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
       await Promise.resolve()
       if (retry && switchSpy.mock.calls.length === 1) {
-        return { stopped: 'person_or_newer_work' as const }
+        return undefined
       }
       host = 'acc-b'
       return { ...req.cuts[0], movedTo: 'Account B' }

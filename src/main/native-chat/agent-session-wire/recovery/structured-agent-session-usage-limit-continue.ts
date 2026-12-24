@@ -61,7 +61,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly schedule: UsageLimitSweepSchedule
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
-  private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
+  private readonly limitReached: AutomaticSwitchLimitReachedDeduper
   private readonly startedAt: number
   private readonly told = new Set<(sessionId?: string) => void>()
 
@@ -74,6 +74,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   constructor(private readonly deps: UsageLimitSweepDeps) {
+    this.limitReached = deps.accountSwitch?.limits ?? new AutomaticSwitchLimitReachedDeduper()
     this.startedAt = deps.now()
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
     const switchReset = (id: string, cut: HostUsageLimitCut) =>
@@ -122,21 +123,18 @@ export class StructuredAgentSessionUsageLimitContinue {
           publishScheduled: this.publishScheduled
         })
     })
-    deps.accountSwitch?.bind(
-      {
-        running: () => !this.disposed,
-        cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
-        readCut: async (id) => {
-          // A sweep already in flight may have read the journal before this turn failed.
-          const c = deps.sessions.has(id)
-            ? await deps.readLoadedCut(id)
-            : await this.cold.readForSweep(id, true)
-          return c === 'unreadable' ? null : this.activeCut(id, c)
-        },
-        onHold: (sessionId) => this.schedule.wakeForHold(sessionId)
+    deps.accountSwitch?.bind({
+      running: () => !this.disposed,
+      cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
+      readCut: async (id) => {
+        // A sweep already in flight may have read the journal before this turn failed.
+        const c = deps.sessions.has(id)
+          ? await deps.readLoadedCut(id)
+          : await this.cold.readForSweep(id, true)
+        return c === 'unreadable' ? null : this.activeCut(id, c)
       },
-      this.limitReached
-    )
+      onHold: (sessionId) => this.schedule.wakeForHold(sessionId)
+    })
   }
 
   tick = (): Promise<void> => this.schedule.tick()
@@ -203,7 +201,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       noteChatUsageLimitReached(
         this.limitReached,
         id,
-        read.turnItemId,
+        read,
+        this.deps.now(),
         this.deps.host.store,
         this.switchingOn()
       )

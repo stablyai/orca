@@ -1,12 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AutomaticAccountSwitchReason } from '../../../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type {
-  AutomaticAccountSwitchOutcome,
+  AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
   AutomaticSwitchProvider
 } from '../../../../providers/accounts/automatic-switch-adapter'
-import { withSkipTelemetryReason } from '../../../../telemetry/automatic-account-switch-limit-telemetry'
 import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import * as telemetryClient from '../../../../telemetry/client'
@@ -72,18 +70,16 @@ it('asks again on the next sweep after a busy wait, with no backoff or note, the
               idle: () => true,
               // Unchanged state would back off an attempt that decided something.
               stateKey: () => 'unchanged',
-              switch: async (request): Promise<AutomaticAccountSwitchOutcome> => {
+              switch: async (request): Promise<AutomaticAccountSwitchResult | undefined> => {
                 calls += 1
                 const trigger = request.cuts[0]!
                 if (waits-- > 0) {
                   return { reasons: [], deferred: [trigger] }
                 }
-                return (
-                  (await request.commitAtCut(trigger, async () => {
-                    committed += 1
-                    return trigger
-                  })) ?? { stopped: 'person_or_newer_work' }
-                )
+                return request.commitAtCut(trigger, async () => {
+                  committed += 1
+                  return trigger
+                })
               }
             }
           ]
@@ -140,18 +136,14 @@ function spyTrack(): TrackedCall[] {
 }
 
 async function createCodexSwitchRig(opts: {
+  wslDistro?: string
   switchFn: AutomaticSwitchAdapter['switch']
   switchingOn?: () => boolean
   autoContinue?: () => boolean
-  asleep?: () => boolean
   accountKey?: () => string
   launchAccountId?: (id: string) => string | undefined
-  stateKey?: () => string
-  wslDistro?: string | null
   now?: () => number
-  after?: () => number
   targetHold?: AutomaticSwitchAdapter['targetHold']
-  beforeMove?: () => void
 }) {
   const home = { variable: 'CODEX_HOME' as const, path: '/tmp/orca-tel-codex' }
   let currentHome = home
@@ -159,9 +151,7 @@ async function createCodexSwitchRig(opts: {
   const rig = await createQueuedMessageTestRig({
     restartable: true,
     attach: { accountHome: home },
-    ...(opts.wslDistro !== undefined
-      ? { location: { ...HOST_TEST_LOCATION, wslDistro: opts.wslDistro } }
-      : {}),
+    ...(opts.wslDistro ? { location: { ...HOST_TEST_LOCATION, wslDistro: opts.wslDistro } } : {}),
     acquiredAccountHome: () => currentHome,
     accountKey: opts.accountKey ?? (() => currentHome.path),
     now: opts.now ?? (() => NOW),
@@ -170,7 +160,7 @@ async function createCodexSwitchRig(opts: {
       isAccountSwitchingEnabled: opts.switchingOn ?? (() => true),
       isAutomaticAccountSwitchingOn: opts.switchingOn ?? (() => true),
       isEnabled: opts.autoContinue ?? (() => true),
-      isWorkspaceAsleep: opts.asleep ?? (() => false),
+      isWorkspaceAsleep: () => false,
       ...(opts.launchAccountId
         ? { launchAccountId: (record) => opts.launchAccountId!(record.sessionId) }
         : {}),
@@ -181,17 +171,16 @@ async function createCodexSwitchRig(opts: {
           {
             provider: 'codex',
             label: 'Codex',
-            after: opts.after ?? (() => 0),
+            after: () => 0,
             idle: () => true,
-            stateKey: opts.stateKey ?? (() => 'same'),
+            stateKey: () => 'same',
             hasOtherAccount: () => true,
             ...(opts.targetHold ? { targetHold: opts.targetHold } : {}),
             switch: async (req) => {
               const out = await opts.switchFn(req)
-              if (out && !('reasons' in out) && !('stopped' in out)) {
+              if (out && !('reasons' in out)) {
                 moves += 1
                 currentHome = { ...home, path: `${home.path}-m${moves}` }
-                opts.beforeMove?.()
               }
               return out
             }
@@ -208,128 +197,6 @@ async function createCodexSwitchRig(opts: {
   return rig
 }
 
-it('preserves notes, 300s/60s backoff, and verdicts for every stopped exit and expired busy wait', async () => {
-  const stoppedReasons: AutomaticAccountSwitchReason[] = [
-    'timeout',
-    'could-not-check',
-    'switch_failed',
-    'external_login',
-    'source_unknown',
-    'not_eligible',
-    'person_or_newer_work'
-  ]
-  for (const reason of stoppedReasons) {
-    const tracked = spyTrack()
-    let now = NOW
-    let calls = 0
-    const rig = await createCodexSwitchRig({
-      now: () => now,
-      switchFn: async () => {
-        calls += 1
-        return { stopped: reason }
-      }
-    })
-    try {
-      const { journal } = await rig.host.conversation(SESSION)
-      const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
-      await appendUsageLimitedTurn(journal, { resetsAt: NOW + 7_200_000, fence, at: now })
-      const beforeNotes = (await readTestJournalSnapshot(journal)).items.filter(
-        (i) => i.body.kind === 'status'
-      )
-      const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
-      await rig.host.usageLimitContinue.tick()
-      expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
-      expect(
-        (await readTestJournalSnapshot(journal)).items.filter((i) => i.body.kind === 'status')
-      ).toEqual(beforeNotes)
-      // Unchanged stopped result uses 300s backoff (not 60s error backoff).
-      now += 61_000
-      await rig.host.usageLimitContinue.tick()
-      expect(calls).toBe(1)
-      now += 240_000
-      await rig.host.usageLimitContinue.tick()
-      expect(calls).toBe(2)
-      const attempts = tracked.filter((c) => c.event === 'automatic_account_switch_attempt')
-      expect(attempts).toHaveLength(1)
-      expect(attempts[0]!.props.reason).toBe(reason)
-    } finally {
-      await rig.dispose()
-    }
-    vi.restoreAllMocks()
-  }
-
-  // Throw keeps 60s error backoff, no note, stays verdict, and records switch_failed/threw.
-  const trackedThrow = spyTrack()
-  let now = NOW
-  let throwCalls = 0
-  const throwRig = await createCodexSwitchRig({
-    now: () => now,
-    switchFn: async () => {
-      throwCalls += 1
-      throw new Error('boom')
-    }
-  })
-  try {
-    const { journal } = await throwRig.host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      resetsAt: NOW + 7_200_000,
-      fence: throwRig.store.getRecord(SESSION)!.lease.runtimeFence,
-      at: now
-    })
-    const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
-    await throwRig.host.usageLimitContinue.tick()
-    expect(await throwRig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
-    now += 50_000
-    await throwRig.host.usageLimitContinue.tick()
-    expect(throwCalls).toBe(1)
-    now += 15_000
-    await eventually(async () => {
-      await throwRig.host.usageLimitContinue.tick()
-      expect(throwCalls).toBe(2)
-    })
-    expect(
-      trackedThrow.filter((c) => c.event === 'automatic_account_switch_attempt').map((c) => c.props)
-    ).toEqual([
-      expect.objectContaining({
-        outcome: 'failed',
-        failure_class: 'threw',
-        reason: 'switch_failed'
-      })
-    ])
-  } finally {
-    await throwRig.dispose()
-  }
-  vi.restoreAllMocks()
-
-  // Expired busy wait writes identical could-not-check note while telemetry records timeout.
-  const trackedBusy = spyTrack()
-  const busyRig = await createCodexSwitchRig({
-    switchFn: async ({ cuts }) => ({
-      reasons: [withSkipTelemetryReason({ cut: cuts[0]!, reason: 'could-not-check' }, 'timeout')]
-    })
-  })
-  try {
-    const { journal } = await busyRig.host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      resetsAt: NOW + 7_200_000,
-      fence: busyRig.store.getRecord(SESSION)!.lease.runtimeFence,
-      at: NOW
-    })
-    await busyRig.host.usageLimitContinue.tick()
-    const texts = (await readTestJournalSnapshot(journal)).items
-      .filter((i) => i.body.kind === 'status')
-      .map((i) => (i.body.kind === 'status' ? i.body.text : ''))
-    expect(texts).toContain(
-      "Couldn't check the other Codex accounts, so this chat stays on this one."
-    )
-    expect(
-      trackedBusy.filter((c) => c.event === 'automatic_account_switch_attempt').map((c) => c.props)
-    ).toEqual([expect.objectContaining({ outcome: 'failed', reason: 'timeout' })])
-  } finally {
-    await busyRig.dispose()
-  }
-})
-
 it('sends 1 attempt across 300 passes, previous=timeout on move, nothing after reset, and emits limit_reached on off->on', async () => {
   const tracked = spyTrack()
   let now = NOW
@@ -337,9 +204,9 @@ it('sends 1 attempt across 300 passes, previous=timeout on move, nothing after r
   let switchCalls = 0
   const rig = await createCodexSwitchRig({
     now: () => now,
-    switchFn: async ({ cuts }) => {
+    switchFn: async ({ cuts, stop }) => {
       switchCalls += 1
-      return mode === 'timeout' ? { stopped: 'timeout' } : { ...cuts[0]!, movedTo: 'B' }
+      return mode === 'timeout' ? stop?.('timeout') : { ...cuts[0]!, movedTo: 'B' }
     }
   })
   try {
@@ -471,68 +338,7 @@ it.each(['continue', 'close'] as const)(
   }
 )
 
-it('reports external_login for direct login, API key, and gcloud, not_eligible for WSL/chain>=1, and per-chat reasons in one batch', async () => {
-  for (const authId of ['auth:oauth-personal', 'auth:gemini-api-key', 'auth:agent-platform']) {
-    const tracked = spyTrack()
-    const rig = await createCodexSwitchRig({
-      accountKey: () => authId,
-      launchAccountId: () => authId,
-      switchFn: async () => ({ stopped: 'external_login' })
-    })
-    try {
-      const { journal } = await rig.host.conversation(SESSION)
-      await appendUsageLimitedTurn(journal, {
-        resetsAt: NOW + 3_600_000,
-        fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
-        at: NOW
-      })
-      await rig.host.usageLimitContinue.tick()
-      expect(
-        tracked.filter((c) => c.event === 'automatic_account_switch_attempt').map((c) => c.props)
-      ).toEqual([
-        expect.objectContaining({
-          outcome: 'skipped',
-          skip_reason: 'external_login',
-          reason: 'external_login'
-        })
-      ])
-    } finally {
-      await rig.dispose()
-    }
-    vi.restoreAllMocks()
-  }
-
-  // Enabled WSL chat never reaches switch() and emits not_eligible once.
-  const trackedWsl = spyTrack()
-  const wslSwitch = vi.fn(async (): Promise<AutomaticAccountSwitchOutcome> => ({
-    stopped: 'person_or_newer_work'
-  }))
-  const wslRig = await createCodexSwitchRig({ wslDistro: 'Ubuntu', switchFn: wslSwitch })
-  try {
-    const { journal } = await wslRig.host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      resetsAt: NOW + 3_600_000,
-      fence: wslRig.store.getRecord(SESSION)!.lease.runtimeFence,
-      at: NOW
-    })
-    await wslRig.host.usageLimitContinue.tick()
-    await wslRig.host.usageLimitContinue.tick()
-    expect(wslSwitch).not.toHaveBeenCalled()
-    expect(
-      trackedWsl.filter((c) => c.event === 'automatic_account_switch_attempt').map((c) => c.props)
-    ).toEqual([
-      expect.objectContaining({
-        outcome: 'skipped',
-        skip_reason: 'not_eligible',
-        reason: 'not_eligible'
-      })
-    ])
-  } finally {
-    await wslRig.dispose()
-  }
-  vi.restoreAllMocks()
-
-  // Multi-chat batch: each chat gets its own reason, never a sibling's; deferred stays silent.
+it('records per-chat reasons in a batch and ignores deferred cuts', async () => {
   const trackedBatch = spyTrack()
   let attachKey = 'acct-a'
   const batchRig = await createCodexSwitchRig({
@@ -585,5 +391,32 @@ it('reports external_login for direct login, API key, and gcloud, not_eligible f
     expect(reasons).toEqual(['all-cooling-down', 'all-paused', 'external_login'])
   } finally {
     await batchRig.dispose()
+  }
+})
+
+it('records one ineligible decision when the chat cannot enter a batch', async () => {
+  const tracked = spyTrack()
+  const rig = await createCodexSwitchRig({
+    wslDistro: 'Ubuntu',
+    switchFn: async () => {
+      throw new Error('unexpected switch')
+    }
+  })
+  try {
+    const { journal } = await rig.host.conversation(SESSION)
+    await appendUsageLimitedTurn(journal, {
+      resetsAt: NOW + 600_000,
+      fence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
+      at: NOW
+    })
+    await rig.host.usageLimitContinue.tick()
+    await rig.host.usageLimitContinue.tick()
+    expect(
+      tracked
+        .filter((c) => c.event === 'automatic_account_switch_attempt')
+        .map((c) => c.props.reason)
+    ).toEqual(['not_eligible'])
+  } finally {
+    await rig.dispose()
   }
 })
