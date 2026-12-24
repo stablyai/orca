@@ -1107,6 +1107,7 @@
       },
       "dockUnreadBadge": {
         "label": "Recuento de no leídos en el icono del Dock",
+        "taskbarLabel": "Recuento de no leídos en el icono de la barra de tareas",
         "description": "Cuenta los espacios de trabajo con actividad sin leer. Desactivado de forma predeterminada.",
         "search": {
           "dock": "dock",
@@ -2417,6 +2418,19 @@
           "cards": "tarjetas",
           "bots": "bots",
           "items": "elementos"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Mantener el acceso a la red local en los terminales",
+        "description": "Evita que los terminales de este Mac pierdan tu red local tras una actualización o un fallo de Orca.",
+        "copy": "Sin esta opción, los terminales de este Mac pueden perder tu red local («No route to host») cuando Orca se actualiza o falla su servicio de terminales. Activarla o desactivarla se aplica al reiniciar el servicio de terminales. Eso finaliza las sesiones en curso; salir de Orca no basta.",
+        "restartBanner": "Reinicia el servicio de terminales para aplicar el cambio. Esto finaliza las sesiones en curso.",
+        "restart": "Reiniciar terminales",
+        "kw": {
+          "localNetwork": "red local",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
         }
       }
     },
@@ -14226,7 +14240,7 @@
           "description": "Abre enlaces web en Orca. Las páginas de inicio de sesión y {{shortcut}} usan el navegador del sistema.",
           "descriptionBase": "Abre enlaces web en Orca. Las páginas de inicio de sesión siguen usando el navegador del sistema.",
           "shortcutMac": "⇧⌘-clic",
-          "shortcutOther": "Shift+Ctrl+clic"
+          "shortcutOther": "⇧+Ctrl+clic"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Mantenga presionada la tecla Mayús para abrir en su navegador web",
@@ -25127,6 +25141,13 @@
         "turnDiffsSearchEdits": "ediciones",
         "promptSuggestionsTitle": "Prompts sugeridos",
         "promptSuggestionsCopy": "Pulsa Tab para aceptar. Cada sugerencia cuenta como una solicitud adicional de Claude o Codex.",
+        "promptSuggestionsFallbackTitle": "Sugerir el siguiente prompt para otros agentes",
+        "promptSuggestionsFallbackCopy": "Predice el siguiente prompt en Antigravity, OpenCode, Grok y otros chats ACP mediante una solicitud rápida adicional a un agente habilitado.",
+        "promptSuggestionsFallbackRemoteCopy": "Predice el siguiente prompt en {{host}} para Antigravity, OpenCode, Grok y otros chats ACP. Requiere activar «Prompts sugeridos» en {{host}}.",
+        "promptSuggestionsPredictorTitle": "Agente de sugerencias",
+        "promptSuggestionsPredictorCopy": "Elige qué agente habilitado genera sugerencias mediante una solicitud adicional cuando está disponible. Los chats de Claude y Codex siempre usan sus propias sugerencias.",
+        "promptSuggestionsPredictorAuto": "Automático (el más rápido disponible)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (deshabilitado)",
         "promptSuggestionsSearchNext": "siguiente prompt",
         "promptSuggestionsSearchGhost": "texto fantasma",
         "linkPreviewsToggleLabel": "Activar o desactivar las vistas previas de enlaces",
@@ -25451,6 +25472,7 @@
         "orcaYamlApprovalDescription": "Aprueba los scripts compartidos del repositorio para que se puedan ejecutar sin pedir confirmación.",
         "orcaYamlApprovalTitle": "Scripts de orca.yaml",
         "orcaYamlApproved": "Aprobado",
+        "orcaYamlApprovalUnavailable": "Estado de aprobación no disponible",
         "orcaYamlNeedsApproval": "Requiere aprobación",
         "revokeOrcaYamlApproval": "Revocar",
         "revokeOrcaYamlApprovalAria": "Revocar la aprobación de los scripts de orca.yaml",
@@ -29132,6 +29154,7 @@
   "fileSearch": {
     "failed": "La búsqueda falló. Reintenta.",
     "filters": {
+      "textOnlyNote": "Los filtros y las opciones de coincidencia solo se aplican a «Texto», no a «Archivos».",
       "toggle": "Mostrar u ocultar detalles de búsqueda",
       "active": "{{count}} activos",
       "includeSummary": "Incluir: {{patterns}}",
@@ -29463,6 +29486,15 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Ocultos por el ámbito de repositorios: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "Se oculta {{count}} elemento porque su repositorio no se ha añadido a Orca o no se ha podido asociar a un remoto de GitHub.",
+      "unmatchedRepos_many": "Se ocultan {{count}} elementos porque sus repositorios no se han añadido a Orca o no se han podido asociar a un remoto de GitHub.",
+      "unmatchedRepos_other": "Se ocultan {{count}} elementos porque sus repositorios no se han añadido a Orca o no se han podido asociar a un remoto de GitHub.",
+      "unselectedRepos_one": "Se oculta {{count}} elemento porque su repositorio no está seleccionado en Orca.",
+      "unselectedRepos_many": "Se ocultan {{count}} elementos porque sus repositorios no están seleccionados en Orca.",
+      "unselectedRepos_other": "Se ocultan {{count}} elementos porque sus repositorios no están seleccionados en Orca."
+    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",
@@ -30875,6 +30907,12 @@
       "exportIncompletePreview": "Parte del estado guardado de estos proyectos aún no se puede mover:",
       "tooLarge": "Estos proyectos tienen demasiado estado guardado para moverlos de una vez. Mueve menos proyectos cada vez.",
       "pauseFailed": "Orca no pudo pausar las terminales de estos proyectos, así que no se movió nada. Las terminales en pausa se reinician al abrirlas. Inténtalo de nuevo.",
+      "terminalsStillOpen": "No se movió nada porque estas terminales siguen abiertas en las carpetas de los proyectos: {{names}}. Ciérralas y vuelve a intentarlo.",
+      "unknownTerminalsNamed": "No se movió nada porque Orca no puede determinar en qué carpeta están estas terminales: {{names}}. Ciérralas y vuelve a intentarlo.",
+      "unknownTerminals": "No se movió nada porque Orca no puede determinar en qué carpeta están algunas terminales abiertas. Cierra las terminales flotantes, de configuración y de inicio de sesión, y vuelve a intentarlo.",
+      "outsideTerminalsNamed": "No se movió nada porque Orca no puede determinar en qué carpeta están estas terminales: {{names}}. Ciérralas, o reinicia Orca para cerrarlas, y vuelve a intentarlo.",
+      "outsideTerminals": "No se movió nada porque Orca no puede determinar en qué carpeta están algunas terminales abiertas. Reinicia Orca para cerrarlas y vuelve a intentarlo.",
+      "terminalServiceSilent": "No se movió nada porque el servicio de terminales de Orca no respondió. Vuelve a intentarlo en un minuto. Si sigue ocurriendo, reinicia Orca.",
       "scopeChanged": "Un proyecto cambió mientras se preparaba el traslado, así que no se movió nada. Revisa los proyectos e inténtalo de nuevo.",
       "cancelled": "Traslado cancelado. No se movió nada.",
       "finishedEarlierMove": "Orca terminó primero un traslado anterior a {{distro}}. Recarga la ventana y vuelve a iniciar este traslado.",

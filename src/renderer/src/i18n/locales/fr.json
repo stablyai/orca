@@ -1763,6 +1763,7 @@
       },
       "dockUnreadBadge": {
         "label": "Nombre de non-lus sur l’icône du Dock",
+        "taskbarLabel": "Nombre de non-lus sur l’icône de la barre des tâches",
         "description": "Comptez les espaces de travail ayant une activité non lue. Désactivé par défaut.",
         "search": {
           "dock": "dock",
@@ -3073,6 +3074,19 @@
           "cards": "cartes",
           "bots": "bots",
           "items": "éléments"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Conserver l’accès au réseau local dans les terminaux",
+        "description": "Évite que les terminaux de ce Mac perdent votre réseau local après une mise à jour ou un plantage d’Orca.",
+        "copy": "Sans cette option, les terminaux de ce Mac peuvent perdre votre réseau local (« No route to host ») après une mise à jour d’Orca ou un plantage de son service de terminaux. L’activation ou la désactivation s’applique après le redémarrage du service de terminaux. Cela met fin aux sessions en cours ; quitter Orca ne suffit pas.",
+        "restartBanner": "Redémarrez le service de terminaux pour appliquer la modification. Cela met fin aux sessions en cours.",
+        "restart": "Redémarrer les terminaux",
+        "kw": {
+          "localNetwork": "réseau local",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
         }
       }
     },
@@ -14860,7 +14874,7 @@
           "description": "Ouvrez les liens web dans Orca. Les pages de connexion et {{shortcut}} utilisent votre navigateur système.",
           "descriptionBase": "Ouvrez les liens web dans Orca. Les pages de connexion utilisent toujours votre navigateur système.",
           "shortcutMac": "⇧⌘-clic",
-          "shortcutOther": "Maj+Ctrl+clic"
+          "shortcutOther": "⇧+Ctrl+clic"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Maintenez Shift pour ouvrir dans votre navigateur web",
@@ -25990,6 +26004,13 @@
         "turnDiffsSearchEdits": "modifications",
         "promptSuggestionsTitle": "Prompts suggérés",
         "promptSuggestionsCopy": "Appuyez sur Tab pour accepter. Chaque suggestion compte comme une requête Claude ou Codex supplémentaire.",
+        "promptSuggestionsFallbackTitle": "Suggérer le prochain prompt pour les autres agents",
+        "promptSuggestionsFallbackCopy": "Prédire le prochain prompt pour Antigravity, OpenCode, Grok et les autres chats ACP via une requête rapide supplémentaire à un agent activé.",
+        "promptSuggestionsFallbackRemoteCopy": "Prédire le prochain prompt sur {{host}} pour Antigravity, OpenCode, Grok et les autres chats ACP. L’option « Prompts suggérés » doit être activée sur {{host}}.",
+        "promptSuggestionsPredictorTitle": "Agent de suggestion",
+        "promptSuggestionsPredictorCopy": "Choisissez quel agent activé génère les suggestions via une requête supplémentaire lorsqu’il est disponible. Les chats Claude et Codex conservent toujours leurs propres suggestions.",
+        "promptSuggestionsPredictorAuto": "Automatique (le plus rapide disponible)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (désactivé)",
         "promptSuggestionsSearchNext": "prochain prompt",
         "promptSuggestionsSearchGhost": "texte fantôme",
         "usageLimitContinueForcedBySwitching": "Toujours activé tant que Changer de compte automatiquement est activé.",
@@ -26241,6 +26262,7 @@
         "orcaYamlApprovalDescription": "Approuvez les scripts partagés du dépôt pour qu’ils puissent s’exécuter sans demander de confirmation.",
         "orcaYamlApprovalTitle": "Scripts de orca.yaml",
         "orcaYamlApproved": "Approuvé",
+        "orcaYamlApprovalUnavailable": "Statut d’approbation indisponible",
         "orcaYamlNeedsApproval": "Approbation requise",
         "revokeOrcaYamlApproval": "Révoquer",
         "revokeOrcaYamlApprovalAria": "Révoquer l’approbation des scripts de orca.yaml",
@@ -29132,6 +29154,7 @@
   "fileSearch": {
     "failed": "La recherche a échoué. Essayer à nouveau.",
     "filters": {
+      "textOnlyNote": "Les filtres et les options de correspondance s’appliquent uniquement à « Texte », pas à « Fichiers ».",
       "toggle": "Afficher ou masquer les détails de la recherche",
       "active": "{{count}} actifs",
       "includeSummary": "Inclure : {{patterns}}",
@@ -29463,6 +29486,15 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Masqués par le périmètre des dépôts : {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "{{count}} élément est masqué car son dépôt n’a pas été ajouté à Orca ou n’a pas pu être associé à un dépôt distant GitHub.",
+      "unmatchedRepos_many": "{{count}} éléments sont masqués car leurs dépôts n’ont pas été ajoutés à Orca ou n’ont pas pu être associés à un dépôt distant GitHub.",
+      "unmatchedRepos_other": "{{count}} éléments sont masqués car leurs dépôts n’ont pas été ajoutés à Orca ou n’ont pas pu être associés à un dépôt distant GitHub.",
+      "unselectedRepos_one": "{{count}} élément est masqué car son dépôt n’est pas sélectionné dans Orca.",
+      "unselectedRepos_many": "{{count}} éléments sont masqués car leurs dépôts ne sont pas sélectionnés dans Orca.",
+      "unselectedRepos_other": "{{count}} éléments sont masqués car leurs dépôts ne sont pas sélectionnés dans Orca."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Feuille de route",
@@ -30877,6 +30909,12 @@
       "exportIncompletePreview": "Certaines données enregistrées de ces projets ne peuvent pas encore être déplacées :",
       "tooLarge": "Ces projets contiennent trop de données enregistrées pour être déplacés en une seule fois. Déplacez moins de projets à la fois.",
       "pauseFailed": "Orca n'a pas pu mettre en pause les terminaux de ces projets : rien n'a donc été déplacé. Les terminaux en pause redémarrent quand vous les ouvrez. Réessayez.",
+      "terminalsStillOpen": "Rien n'a été déplacé, car ces terminaux sont encore ouverts dans les dossiers des projets : {{names}}. Fermez-les, puis réessayez.",
+      "unknownTerminalsNamed": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent ces terminaux : {{names}}. Fermez-les, puis réessayez.",
+      "unknownTerminals": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent certains terminaux ouverts. Fermez les terminaux flottants, de configuration et de connexion, puis réessayez.",
+      "outsideTerminalsNamed": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent ces terminaux : {{names}}. Fermez-les, ou redémarrez Orca pour les fermer, puis réessayez.",
+      "outsideTerminals": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent certains terminaux ouverts. Redémarrez Orca pour les fermer, puis réessayez.",
+      "terminalServiceSilent": "Rien n'a été déplacé, car le service de terminaux d'Orca n'a pas répondu. Réessayez dans une minute. Si le problème persiste, redémarrez Orca.",
       "scopeChanged": "Un projet a changé pendant la préparation du déplacement : rien n'a donc été déplacé. Vérifiez les projets et réessayez.",
       "cancelled": "Déplacement annulé. Rien n'a été déplacé.",
       "finishedEarlierMove": "Orca a d'abord terminé un déplacement précédent vers {{distro}}. Rechargez la fenêtre, puis relancez ce déplacement.",

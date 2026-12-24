@@ -24,6 +24,7 @@ import {
   resolveColocatedJetBrainsGuiExecutable
 } from './jetbrains-windows-gui-launchers'
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
+import { showWindowsGuiExecutableWindow } from './windows-gui-executable'
 import { waitForEditorStart } from './external-editor-start'
 import {
   getCmdExePath,
@@ -289,13 +290,13 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
     }
   )
   if (!launchSpec.hideWindowsConsole) {
-    // process-host hides consoles; Windows terminal editors need a visible console.
+    // process-host hides consoles; Windows terminal editors need a visible console, GUI apps a visible first window.
     return spawn(spawnCmd, spawnArgs, { ...detachedOptions, windowsHide: false })
   }
   return spawnProcess({ program: spawnCmd, args: spawnArgs, ...detachedOptions })
 }
 
 export async function launchExternalEditor(launchSpec: ExternalEditorLaunchSpec): Promise<void> {
-  const child = startExternalEditorProcess(launchSpec)
+  const child = startExternalEditorProcess(await showWindowsGuiExecutableWindow(launchSpec))
   await waitForEditorStart(child, launchSpec.kind === 'shell' && process.platform !== 'win32')
 }

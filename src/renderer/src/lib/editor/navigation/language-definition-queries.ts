@@ -12,6 +12,8 @@ export const TS_COMMON_DEFINITIONS = `
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
+  (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (public_field_definition name: (property_identifier) @name)
   (public_field_definition name: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
@@ -71,6 +73,13 @@ export const GO_DEFINITIONS = `
   (const_spec (identifier) @name)
   (var_spec name: (identifier) @name)
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
+  (type_spec type: (struct_type (field_declaration_list
+    (field_declaration !name type: [
+      (type_identifier) @outline_name
+      (qualified_type name: (type_identifier) @outline_name)
+      (generic_type type: (type_identifier) @outline_name)
+      (generic_type type: (qualified_type name: (type_identifier) @outline_name))
+    ]))))
 `
 
 // Macro invocation and macro_rules! bodies are opaque token trees, so their `use crate::y::Z;` imports are read from the macro text.
@@ -134,6 +143,11 @@ export const CPP_DEFINITIONS = `
   (field_declaration declarator: (pointer_declarator declarator: (pointer_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (pointer_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (array_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
+  (declaration declarator: (identifier) @outline_name)
+  (init_declarator declarator: (identifier) @outline_name)
+  (pointer_declarator declarator: (identifier) @outline_name)
+  (array_declarator declarator: (identifier) @outline_name)
+  (reference_declarator (identifier) @outline_name)
 `
 
 export const CSHARP_DEFINITIONS = `
