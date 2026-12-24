@@ -1,5 +1,3 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { redactExtensionClientPageMetadata } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   MAX_CLIENT_HOSTED_POPUPS_PER_OPENER,
   type BrowserClientPopupStateSnapshot
@@ -12,9 +10,12 @@ import {
   browserPopupPageId,
   browserPopupPageWebContentsId
 } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
-import type {
-  RuntimeBrowserClientPage,
-  RuntimeBrowserClientPopup
+import {
+  freezeClientPopup,
+  type ClosePopupOutcome,
+  type LocalPopupConflictDetector,
+  type RuntimeBrowserClientPage,
+  type RuntimeBrowserClientPopup
 } from './runtime-browser-client-page'
 import {
   createRuntimeBrowserClientPopupAttachSync,
@@ -23,6 +24,7 @@ import {
   type RuntimeBrowserClientPopupAttachSync
 } from './runtime-browser-client-popup-sync'
 
+export type { ClosePopupOutcome, LocalPopupConflictDetector } from './runtime-browser-client-page'
 export type { RuntimeBrowserClientPopupAttachSync } from './runtime-browser-client-popup-sync'
 
 type UpsertPopupUpdate = {
@@ -47,7 +49,9 @@ export class RuntimeBrowserClientPopupStore {
     private readonly requireExactPage: (
       browserPageId: string,
       placement: RuntimeBrowserClientPlacement
-    ) => RuntimeBrowserClientPage
+    ) => RuntimeBrowserClientPage,
+    private readonly getLocalPopupConflictDetector: () => LocalPopupConflictDetector | null = () =>
+      null
   ) {}
 
   upsert(
@@ -74,6 +78,20 @@ export class RuntimeBrowserClientPopupStore {
     placement: RuntimeBrowserClientPlacement,
     revision?: number
   ): boolean {
+    return this.closeWithOutcome(
+      remoteOrPublicPopupPageId,
+      openerBrowserPageId,
+      placement,
+      revision
+    ).accepted
+  }
+
+  closeWithOutcome(
+    remoteOrPublicPopupPageId: string,
+    openerBrowserPageId: string,
+    placement: RuntimeBrowserClientPlacement,
+    revision?: number
+  ): ClosePopupOutcome {
     const opener = this.requireExactPage(openerBrowserPageId, placement)
     if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 1)) {
       throw new Error('browser_page_metadata_revision_invalid')
@@ -92,10 +110,10 @@ export class RuntimeBrowserClientPopupStore {
           revision
         )
       }
-      return false
+      return { accepted: false, reason: 'absent' }
     }
     if (revision !== undefined && revision <= existing.metadataRevision) {
-      return false
+      return { accepted: false, reason: 'stale', storedRevision: existing.metadataRevision }
     }
     this.removePopup(existing)
     this.recordLiveMutation(
@@ -104,7 +122,7 @@ export class RuntimeBrowserClientPopupStore {
       existing.remotePopupPageId,
       revision ?? Number.MAX_SAFE_INTEGER
     )
-    return true
+    return { accepted: true }
   }
 
   delete(browserPageId: string): boolean {
@@ -122,6 +140,9 @@ export class RuntimeBrowserClientPopupStore {
       if (!current || !sameRuntimeBrowserPlacement(current.placement, placement)) {
         return 0
       }
+    }
+    for (const sync of this.activeAttachSyncs) {
+      sync.retiredOpeners.add(openerBrowserPageId)
     }
     let removed = 0
     for (const popup of this.popups.values()) {
@@ -203,13 +224,23 @@ export class RuntimeBrowserClientPopupStore {
     }
   }
 
+  private isPublicPopupIdTaken(candidate: string): boolean {
+    const localDetector = this.getLocalPopupConflictDetector()
+    return (
+      this.popups.has(candidate) ||
+      this.pages.has(candidate) ||
+      Boolean(localDetector?.hasLocalPopupId(candidate))
+    )
+  }
+
   private allocatePublicPopupId(remotePopupPageId: string): string {
-    if (!this.popups.has(remotePopupPageId) && !this.pages.has(remotePopupPageId)) {
+    const hasLocalEngine = Boolean(this.getLocalPopupConflictDetector()?.hasLocalEngine?.())
+    if (!hasLocalEngine && !this.isPublicPopupIdTaken(remotePopupPageId)) {
       return remotePopupPageId
     }
     while (true) {
       const candidate = browserPopupPageId(this.nextDisambiguatedId++)
-      if (!this.popups.has(candidate) && !this.pages.has(candidate)) {
+      if (!this.isPublicPopupIdTaken(candidate)) {
         return candidate
       }
     }
@@ -239,26 +270,7 @@ export class RuntimeBrowserClientPopupStore {
       return false
     }
     const publicId = existing?.browserPageId ?? this.allocatePublicPopupId(update.browserPageId)
-    const sanitized = redactBrowserMetadata(
-      redactExtensionClientPageMetadata({ url: update.url, title: update.title })
-    )
-    this.popups.set(
-      publicId,
-      Object.freeze({
-        browserPageId: publicId,
-        remotePopupPageId: update.browserPageId,
-        openerBrowserPageId: opener.browserPageId,
-        workspaceId: opener.workspaceId,
-        browserProfileId: opener.browserProfileId,
-        executionHostKey: opener.executionHostKey,
-        placement: opener.placement,
-        ...(opener.pairedDeviceId ? { pairedDeviceId: opener.pairedDeviceId } : {}),
-        url: sanitized.url,
-        title: sanitized.title,
-        loading: update.loading,
-        metadataRevision: update.revision
-      })
-    )
+    this.popups.set(publicId, freezeClientPopup(opener, publicId, update))
     this.byRemoteKey.set(key, publicId)
     return true
   }

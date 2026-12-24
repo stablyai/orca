@@ -567,4 +567,95 @@ describe('browser route guest popups lifecycle and executor dispatch', () => {
 
     expect(remakeForCommand).not.toHaveBeenCalled()
   })
+
+  it('retains popup handle when native window.close throws and reports browser_error instead of browser_tab_not_found', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session identity is compared by reference only.
+    const session = {} as Session
+    const opener = createFakeWebContents(41, session, 'http://127.0.0.1:8000/')
+    const child = createFakeWebContents(95, session, 'http://127.0.0.1:8000/popup.html')
+    const events: BrowserRouteGuestPopupStateEvent[] = []
+    let shouldThrowOnClose = true
+
+    const controller = createBrowserRouteGuestPopupController({
+      opener: opener.contents,
+      partition,
+      isNavigationAllowed: () => true,
+      dependencies: {
+        getPartitionForSession: (s) => (s === session ? partition : null),
+        onPopupState: (event) => events.push(event),
+        openPopupWindow: (_options, _targetUrl, prepareContent) => {
+          expect(prepareContent(child.contents)).toBe(true)
+          return {
+            contentWebContents: child.contents,
+            close: () => {
+              if (shouldThrowOnClose) {
+                throw new Error('native_window_close_failed')
+              }
+              child.contents.close()
+            },
+            onClosed: () => {}
+          }
+        }
+      }
+    })
+
+    opener.emitter.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' })
+    opener.emitter.emit('before-mouse-event', {}, { type: 'mouseUp', button: 'left' })
+    const response = controller.windowOpenHandler({
+      url: 'about:blank',
+      frameName: 'popupWindow',
+      disposition: 'new-window',
+      features: 'width=600,height=400'
+    })
+    if (response.action !== 'allow' || !response.createWindow) {
+      throw new Error('expected createWindow callback')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createWindow only inspects options.webContents and its opener reference.
+    response.createWindow({
+      webContents: Object.assign(child.contents, { opener: {} })
+    } as unknown as Electron.BrowserWindowConstructorOptions)
+
+    // First close throws while window is still alive -> handle is retained, no closed event emitted.
+    expect(controller.closePopup('popup-95')).toBe(false)
+    expect(controller.hasPopup('popup-95')).toBe(true)
+    expect(controller.listPopups()).toHaveLength(1)
+    expect(events.some((event) => event.state === 'closed')).toBe(false)
+
+    // Executor maps failed close on a still-live popup to browser_error (not browser_tab_not_found).
+    const harness = createHarness()
+    Object.assign(harness.dependencies.routeWebContents, {
+      hasPopup: () => controller.hasPopup('popup-95'),
+      closePopup: () => controller.closePopup('popup-95')
+    })
+    try {
+      await harness.executor.handle(createCommand('createPage'), new AbortController().signal)
+      const failedClose = await harness.executor.handle(
+        createCommand('navigate', {
+          commandSequence: 2,
+          commandId: 'close-popup-fail',
+          command: { type: 'closePopup', popupPageId: 'popup-95' }
+        }),
+        new AbortController().signal
+      )
+      expect(failedClose).toMatchObject({ status: 'failed', errorCode: 'browser_error' })
+      expect(controller.hasPopup('popup-95')).toBe(true)
+
+      // Retry succeeds once native close no longer throws -> handle removed and closed event emitted.
+      shouldThrowOnClose = false
+      const succeededClose = await harness.executor.handle(
+        createCommand('navigate', {
+          commandSequence: 3,
+          commandId: 'close-popup-retry',
+          command: { type: 'closePopup', popupPageId: 'popup-95' }
+        }),
+        new AbortController().signal
+      )
+      expect(succeededClose).toEqual({ status: 'completed', value: { closed: true } })
+      expect(controller.hasPopup('popup-95')).toBe(false)
+      expect(events.at(-1)).toMatchObject({ browserPageId: 'popup-95', state: 'closed' })
+    } finally {
+      await harness.executor.close()
+      controller.dispose()
+    }
+  })
 })

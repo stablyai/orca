@@ -1,5 +1,3 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { redactExtensionClientPageMetadata } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   tabListOfPty,
   toWireWorkspaceId,
@@ -10,11 +8,16 @@ import {
   type RuntimeBrowserClientPlacement
 } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
-import type {
-  RuntimeBrowserClientPage,
-  RuntimeBrowserClientPageInput,
-  RuntimeBrowserPageMetadata,
-  RuntimeBrowserPageUpdate
+import {
+  assertClientPageIdentity,
+  assertClientPageInputIdentities,
+  createPublishedClientPage,
+  freezeClientPage,
+  type LocalPopupConflictDetector,
+  type RuntimeBrowserClientPage,
+  type RuntimeBrowserClientPageInput,
+  type RuntimeBrowserPageMetadata,
+  type RuntimeBrowserPageUpdate
 } from './runtime-browser-client-page'
 import { RuntimeBrowserClientPopupStore } from './runtime-browser-client-popup-store'
 import {
@@ -24,7 +27,6 @@ import {
 } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 
 const DEFAULT_MAX_RUNTIME_BROWSER_PAGES = 256
-const MAX_IDENTITY_LENGTH = 256
 
 export type {
   RuntimeBrowserClientPage,
@@ -33,8 +35,11 @@ export type {
 
 export class RuntimeBrowserPageRegistry {
   private readonly pages = new Map<string, RuntimeBrowserClientPage>()
-  readonly popups = new RuntimeBrowserClientPopupStore(this.pages, (id, placement) =>
-    this.requireExactPage(id, placement)
+  private localPopupConflictDetector: LocalPopupConflictDetector | null = null
+  readonly popups = new RuntimeBrowserClientPopupStore(
+    this.pages,
+    (id, placement) => this.requireExactPage(id, placement),
+    () => this.localPopupConflictDetector
   )
   private globalActivePageId: string | null = null
   // A person's pick per workspace, waiting for the agent's page to go idle.
@@ -61,6 +66,15 @@ export class RuntimeBrowserPageRegistry {
     this.holderOf = holderOf
   }
 
+  /** Prevents paired-desktop popups from colliding with or shadowing a runtime's local engine popups. */
+  setLocalPopupConflictDetector(detector: LocalPopupConflictDetector | null): void {
+    this.localPopupConflictDetector = detector
+  }
+
+  hasLocalPopupId(browserPageId: string): boolean {
+    return Boolean(this.localPopupConflictDetector?.hasLocalPopupId(browserPageId))
+  }
+
   /** The teammate's list holding a page, published or not (an adoption asks before it publishes). */
   heldBy(browserPageId: string): TeammateTabListKey | null {
     return this.holderOf(browserPageId)
@@ -76,14 +90,14 @@ export class RuntimeBrowserPageRegistry {
     input: RuntimeBrowserClientPageInput,
     picker?: BrowserPagePicker
   ): RuntimeBrowserClientPage {
-    assertIdentity(input.browserPageId)
-    assertIdentity(input.workspaceId)
-    assertIdentity(input.browserProfileId)
-    assertIdentity(input.executionHostKey)
-    if (this.pages.has(input.browserPageId)) {
+    assertClientPageInputIdentities(input)
+    if (
+      this.pages.has(input.browserPageId) ||
+      this.popups.get(input.browserPageId) ||
+      this.hasLocalPopupId(input.browserPageId)
+    ) {
       throw new Error('browser_page_replacement_requires_retirement')
     }
-    this.popups.delete(input.browserPageId)
     if (this.pages.size >= this.maxPages) {
       throw new Error('browser_runtime_page_capacity')
     }
@@ -96,16 +110,7 @@ export class RuntimeBrowserPageRegistry {
     if (active) {
       this.deactivateWorkspace(workspaceId)
     }
-    const page = freezePage({
-      ...input,
-      workspaceId,
-      active,
-      placement: Object.freeze({ ...input.placement }),
-      title: input.title ?? 'Browser',
-      canGoBack: input.canGoBack ?? false,
-      canGoForward: input.canGoForward ?? false,
-      metadataRevision: input.metadataRevision ?? 0
-    })
+    const page = createPublishedClientPage(input, workspaceId, active)
     this.pages.set(page.browserPageId, page)
     if (held) {
       this.heldPersonPicks.set(page.workspaceId, page.browserPageId)
@@ -124,7 +129,7 @@ export class RuntimeBrowserPageRegistry {
     update: RuntimeBrowserPageUpdate
   ): RuntimeBrowserClientPage {
     const current = this.requireExactPage(browserPageId, placement)
-    const next = freezePage({ ...current, ...update, placement: current.placement })
+    const next = freezeClientPage({ ...current, ...update, placement: current.placement })
     this.pages.set(browserPageId, next)
     return next
   }
@@ -144,7 +149,7 @@ export class RuntimeBrowserPageRegistry {
     const { revision, ...metadata } = update
     this.pages.set(
       browserPageId,
-      freezePage({
+      freezeClientPage({
         ...current,
         ...metadata,
         metadataRevision: revision,
@@ -182,7 +187,7 @@ export class RuntimeBrowserPageRegistry {
    *  server does); only a window's page is the global one unscoped commands follow. */
   private select(page: RuntimeBrowserClientPage, takesGlobal: boolean): RuntimeBrowserClientPage {
     this.deactivateWorkspace(page.workspaceId)
-    const next = freezePage({ ...page, active: true, placement: page.placement })
+    const next = freezeClientPage({ ...page, active: true, placement: page.placement })
     this.pages.set(page.browserPageId, next)
     this.globalActivePageId = takesGlobal ? page.browserPageId : this.globalActivePageId
     return next
@@ -240,13 +245,13 @@ export class RuntimeBrowserPageRegistry {
   ): RuntimeBrowserClientPage {
     const current = this.requireExactPage(browserPageId, expected)
     if (executionHostKey !== undefined) {
-      assertIdentity(executionHostKey)
+      assertClientPageIdentity(executionHostKey)
     }
     if (browserProfileId !== undefined) {
-      assertIdentity(browserProfileId)
+      assertClientPageIdentity(browserProfileId)
     }
     // Replacement hosts count revisions from zero; old high-water would suppress their first publishes.
-    const next = freezePage({
+    const next = freezeClientPage({
       ...current,
       ...(executionHostKey === undefined ? {} : { executionHostKey }),
       ...(browserProfileId === undefined ? {} : { browserProfileId }),
@@ -293,7 +298,7 @@ export class RuntimeBrowserPageRegistry {
       const active = page.browserPageId === this.globalActivePageId
       return page.active === active
         ? page
-        : freezePage({ ...page, active, placement: page.placement })
+        : freezeClientPage({ ...page, active, placement: page.placement })
     })
   }
 
@@ -316,7 +321,7 @@ export class RuntimeBrowserPageRegistry {
       if (page.workspaceId === workspaceId && page.active) {
         this.pages.set(
           browserPageId,
-          freezePage({ ...page, active: false, placement: page.placement })
+          freezeClientPage({ ...page, active: false, placement: page.placement })
         )
       }
     }
@@ -339,12 +344,3 @@ export class RuntimeBrowserPageRegistry {
 }
 
 export { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry-instance'
-
-const freezePage = (page: RuntimeBrowserClientPage): RuntimeBrowserClientPage =>
-  Object.freeze(redactBrowserMetadata(redactExtensionClientPageMetadata(page)))
-
-function assertIdentity(value: string): void {
-  if (typeof value !== 'string' || value.length < 1 || value.length > MAX_IDENTITY_LENGTH) {
-    throw new Error('browser_runtime_page_identity_invalid')
-  }
-}

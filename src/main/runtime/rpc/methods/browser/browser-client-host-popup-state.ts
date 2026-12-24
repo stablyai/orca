@@ -78,21 +78,22 @@ export const BROWSER_CLIENT_HOST_POPUP_STATE_METHOD = defineMethod({
     if (!pages.getPage(params.openerBrowserPageId)) {
       throw new Error('browser_runtime_page_required')
     }
-    const accepted =
-      params.state === 'open'
-        ? pages.popups.upsert(params.openerBrowserPageId, openerPlacement, {
-            browserPageId: params.browserPageId,
-            url: params.url,
-            title: params.title,
-            loading: params.loading,
-            revision: params.revision
-          })
-        : pages.popups.close(
-            params.browserPageId,
-            params.openerBrowserPageId,
-            openerPlacement,
-            params.revision
-          )
-    return { accepted }
+    if (params.state === 'open') {
+      return {
+        accepted: pages.popups.upsert(params.openerBrowserPageId, openerPlacement, {
+          browserPageId: params.browserPageId,
+          url: params.url,
+          title: params.title,
+          loading: params.loading,
+          revision: params.revision
+        })
+      }
+    }
+    return pages.popups.closeWithOutcome(
+      params.browserPageId,
+      params.openerBrowserPageId,
+      openerPlacement,
+      params.revision
+    )
   }
 })

@@ -1,9 +1,4 @@
-import {
-  BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY,
-  BROWSER_CLIENT_POPUP_STATE_METHOD,
-  type BrowserClientPopupStateParams,
-  type BrowserClientPopupStateSnapshot
-} from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
+import { BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import {
   BrowserClientHostAttachParams,
   type BrowserClientHostEvent,
@@ -12,6 +7,11 @@ import {
 import { prepareBrowserClientPageInventoryForAttach } from '../../client-pages/lifecycle/browser-client-page-inventory'
 import { prepareBrowserClientPopupInventoryForAttach } from '../../client-pages/lifecycle/browser-client-popup-inventory'
 import type { PairedRuntimeBrowserHostLeaseOptions } from '../leases/paired-runtime-browser-host-lease-options'
+
+export {
+  classifyPopupStateCloseResponse,
+  PreReadyPopupCloseReplayer
+} from './browser-client-host-popup-reconciler'
 
 export function browserHostLeaseAuthorityFromReady(
   options: PairedRuntimeBrowserHostLeaseOptions,
@@ -48,160 +48,6 @@ export function matchesOptionalLeaseProtocol(
   requested: 1 | undefined
 ): boolean {
   return actual === undefined || actual === requested
-}
-
-function closedPopupStateParams(
-  authority: Pick<BrowserClientHostLeaseAuthority, 'browserHostClientId' | 'browserHostGeneration'>,
-  snapshot: BrowserClientPopupStateSnapshot,
-  openerPageHostGeneration = snapshot.openerPageHostGeneration
-): BrowserClientPopupStateParams {
-  return {
-    browserHostClientId: authority.browserHostClientId,
-    browserHostGeneration: authority.browserHostGeneration,
-    browserPageId: snapshot.browserPageId,
-    openerBrowserPageId: snapshot.openerBrowserPageId,
-    openerPageHostGeneration,
-    revision: snapshot.revision + 1,
-    state: 'closed',
-    url: snapshot.url,
-    title: snapshot.title,
-    loading: false
-  }
-}
-
-function popupKey(
-  snapshot: Pick<BrowserClientPopupStateSnapshot, 'openerBrowserPageId' | 'browserPageId'>
-): string {
-  return `${snapshot.openerBrowserPageId}\0${snapshot.browserPageId}`
-}
-
-function popupKeySet(popups: readonly BrowserClientPopupStateSnapshot[] | undefined): Set<string> {
-  return new Set((popups ?? []).map(popupKey))
-}
-
-function addPendingPopupSnapshot(
-  byOpener: Map<string, Map<string, BrowserClientPopupStateSnapshot>>,
-  snapshot: BrowserClientPopupStateSnapshot
-): void {
-  let byPopup = byOpener.get(snapshot.openerBrowserPageId)
-  if (!byPopup) {
-    byPopup = new Map()
-    byOpener.set(snapshot.openerBrowserPageId, byPopup)
-  }
-  byPopup.set(snapshot.browserPageId, snapshot)
-}
-
-function invokePopupStateSend(
-  send: (method: string, params: BrowserClientPopupStateParams) => Promise<unknown>,
-  params: BrowserClientPopupStateParams
-): Promise<unknown> {
-  try {
-    return Promise.resolve(send(BROWSER_CLIENT_POPUP_STATE_METHOD, params))
-  } catch (error) {
-    return Promise.reject(error)
-  }
-}
-
-function isPopupStateSendAccepted(response: unknown): boolean {
-  if (response && typeof response === 'object' && 'ok' in response) {
-    return response.ok === true
-  }
-  return true
-}
-
-/** Tracks popups snapshotted on attach that closed before `ready` enabled popupState RPCs. */
-export class PreReadyPopupCloseReplayer {
-  private readonly pendingByOpener = new Map<string, Map<string, BrowserClientPopupStateSnapshot>>()
-  private readonly attachedLiveByOpener = new Map<
-    string,
-    Map<string, BrowserClientPopupStateSnapshot>
-  >()
-
-  constructor(
-    private readonly send: (
-      method: string,
-      params: BrowserClientPopupStateParams
-    ) => Promise<unknown>
-  ) {}
-
-  replayOnReady(
-    authority: BrowserClientHostLeaseAuthority,
-    attachedPopups: readonly BrowserClientPopupStateSnapshot[] | undefined,
-    livePopups: readonly BrowserClientPopupStateSnapshot[] | undefined
-  ): void {
-    this.pendingByOpener.clear()
-    this.attachedLiveByOpener.clear()
-    if (authority.popupStateProtocolVersion !== 1 || !attachedPopups?.length) {
-      return
-    }
-    const liveKeys = popupKeySet(livePopups)
-    for (const snapshot of attachedPopups) {
-      if (liveKeys.has(popupKey(snapshot))) {
-        addPendingPopupSnapshot(this.attachedLiveByOpener, snapshot)
-        continue
-      }
-      addPendingPopupSnapshot(this.pendingByOpener, snapshot)
-      void invokePopupStateSend(this.send, closedPopupStateParams(authority, snapshot)).catch(
-        () => undefined
-      )
-    }
-  }
-
-  handleCommandSettled(
-    authority: BrowserClientHostLeaseAuthority | null,
-    command: { command: { type: string }; browserPageId: string; pageHostGeneration: number },
-    result: { status: string },
-    livePopups?: readonly BrowserClientPopupStateSnapshot[]
-  ): void {
-    if (
-      command.command.type !== 'reclaimPage' ||
-      result.status !== 'completed' ||
-      !authority ||
-      authority.popupStateProtocolVersion !== 1
-    ) {
-      return
-    }
-    if (livePopups !== undefined) {
-      const attachedLive = this.attachedLiveByOpener.get(command.browserPageId)
-      if (attachedLive) {
-        this.attachedLiveByOpener.delete(command.browserPageId)
-        const liveKeys = popupKeySet(livePopups)
-        for (const snapshot of attachedLive.values()) {
-          if (!liveKeys.has(popupKey(snapshot))) {
-            addPendingPopupSnapshot(this.pendingByOpener, snapshot)
-          }
-        }
-      }
-    }
-    const pending = this.pendingByOpener.get(command.browserPageId)
-    if (!pending || pending.size === 0) {
-      return
-    }
-    for (const snapshot of pending.values()) {
-      void invokePopupStateSend(
-        this.send,
-        closedPopupStateParams(authority, snapshot, command.pageHostGeneration)
-      )
-        .then((response) => {
-          if (!isPopupStateSendAccepted(response)) {
-            return
-          }
-          const current = this.pendingByOpener.get(command.browserPageId)
-          if (current === pending && current.get(snapshot.browserPageId) === snapshot) {
-            current.delete(snapshot.browserPageId)
-            if (current.size === 0) {
-              this.pendingByOpener.delete(command.browserPageId)
-            }
-          }
-        })
-        .catch(() => undefined)
-    }
-  }
-
-  clear(): void {
-    this.pendingByOpener.clear()
-    this.attachedLiveByOpener.clear()
-  }
 }
 
 export function assertBrowserClientHostAttachOptions(

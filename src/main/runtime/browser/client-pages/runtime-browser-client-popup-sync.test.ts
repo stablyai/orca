@@ -142,4 +142,51 @@ describe('runtime browser client popup attach sync', () => {
     })
     expect(pages.popups.get('popup-11')).toBeUndefined()
   })
+
+  it('retires popups and drops adopted snapshots on a pure browserProfileId change without changing placement', () => {
+    const { pages, placement } = createOpenerRegistry()
+    const attachSnapshots = [
+      {
+        browserPageId: 'popup-95',
+        openerBrowserPageId: 'tab-1',
+        openerPageHostGeneration: placement.pageHostGeneration,
+        revision: 2,
+        url: 'http://127.0.0.1:8000/default-profile.html',
+        title: 'Default Profile Popup',
+        loading: false
+      }
+    ]
+    const sync = pages.popups.beginAttachSync(
+      placement.browserHostClientId,
+      placement.browserHostGeneration
+    )
+    sync.adoptOpener('tab-1', placement.pageHostGeneration, attachSnapshots)
+    expect(pages.popups.get('popup-95')).toMatchObject({
+      browserProfileId: 'default',
+      placement
+    })
+
+    // Switch ONLY browserProfileId while keeping the exact same placement.
+    pages.replaceClientPagePlacement('tab-1', placement, placement, undefined, 'work')
+    expect(pages.popups.get('popup-95')).toBeUndefined()
+
+    // A live popup under the new profile survives while finish must not resurrect popup-95.
+    expect(
+      pages.popups.upsert('tab-1', placement, {
+        browserPageId: 'popup-96',
+        url: 'http://127.0.0.1:8000/work-only.html',
+        title: 'Work Only Popup',
+        loading: false,
+        revision: 1
+      })
+    ).toBe(true)
+
+    sync.finish(attachSnapshots)
+    expect(pages.popups.get('popup-95')).toBeUndefined()
+    expect(pages.popups.get('popup-96')).toMatchObject({
+      browserPageId: 'popup-96',
+      browserProfileId: 'work',
+      placement
+    })
+  })
 })

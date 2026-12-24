@@ -98,31 +98,35 @@ export async function closeRuntimeBrowserClientPopup(
       }
     }
   }
-  if (currentPlacement && sameRuntimeBrowserPlacement(currentPlacement, popup.placement)) {
-    const issued = authority.issueClientPageCommand(
-      {
-        authorityRuntimeId: authority.authorityRuntimeId,
-        authorityEpoch: authority.authorityEpoch,
-        browserPageId: popup.openerBrowserPageId,
-        browserHostClientId: popup.placement.browserHostClientId,
-        browserHostGeneration: popup.placement.browserHostGeneration,
-        pageHostGeneration: popup.placement.pageHostGeneration
-      },
-      {
-        type: 'closePopup',
-        popupPageId: popup.remotePopupPageId
-      }
+  if (!currentPlacement || !sameRuntimeBrowserPlacement(currentPlacement, popup.placement)) {
+    throw new BrowserError(
+      'browser_error',
+      `Popup ${popup.browserPageId} cannot be closed because its host placement is unavailable.`
     )
-    const result = await issued.result
-    if (result.status === 'failed') {
-      if (result.errorCode === 'browser_tab_not_found') {
-        removeLocalPopup()
-      }
-      throw new BrowserError(
-        result.errorCode === 'browser_tab_not_found' ? 'browser_tab_not_found' : 'browser_error',
-        result.errorMessage ?? `Failed to close popup ${popup.browserPageId}`
-      )
+  }
+  const issued = authority.issueClientPageCommand(
+    {
+      authorityRuntimeId: authority.authorityRuntimeId,
+      authorityEpoch: authority.authorityEpoch,
+      browserPageId: popup.openerBrowserPageId,
+      browserHostClientId: popup.placement.browserHostClientId,
+      browserHostGeneration: popup.placement.browserHostGeneration,
+      pageHostGeneration: popup.placement.pageHostGeneration
+    },
+    {
+      type: 'closePopup',
+      popupPageId: popup.remotePopupPageId
     }
+  )
+  const result = await issued.result
+  if (result.status === 'failed') {
+    if (result.errorCode === 'browser_tab_not_found') {
+      removeLocalPopup()
+    }
+    throw new BrowserError(
+      result.errorCode === 'browser_tab_not_found' ? 'browser_tab_not_found' : 'browser_error',
+      result.errorMessage ?? `Failed to close popup ${popup.browserPageId}`
+    )
   }
   removeLocalPopup()
   return { closed: true }

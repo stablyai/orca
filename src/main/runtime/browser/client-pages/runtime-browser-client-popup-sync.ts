@@ -82,6 +82,8 @@ export type ActivePopupAttachSync = {
   browserHostGeneration: number
   // Tracks live popupState RPCs after `ready` so pre-attach inventory cannot delete or resurrect them.
   liveMutations: Map<string, number>
+  // Openers retired or profile-switched after attach sync began must not re-import pre-switch snapshots.
+  retiredOpeners: Set<string>
 }
 
 export function remotePopupKey(openerBrowserPageId: string, remotePopupPageId: string): string {
@@ -135,7 +137,8 @@ export function createRuntimeBrowserClientPopupAttachSync(
   const state: ActivePopupAttachSync = {
     browserHostClientId,
     browserHostGeneration,
-    liveMutations: new Map()
+    liveMutations: new Map(),
+    retiredOpeners: new Set()
   }
   const adoptedByOpener = new Map<string, AdoptedOpenerBinding>()
   hooks.activeAttachSyncs.add(state)
@@ -153,6 +156,7 @@ export function createRuntimeBrowserClientPopupAttachSync(
       ) {
         return
       }
+      state.retiredOpeners.delete(openerBrowserPageId)
       adoptedByOpener.set(openerBrowserPageId, {
         previousPageHostGeneration,
         placement: opener.placement,
@@ -180,6 +184,11 @@ export function createRuntimeBrowserClientPopupAttachSync(
           page.placement.browserHostClientId === browserHostClientId &&
           page.placement.browserHostGeneration === browserHostGeneration
         ) {
+          if (state.retiredOpeners.has(page.browserPageId)) {
+            adoptedByOpener.delete(page.browserPageId)
+            syncForOpener(hooks, page, [], state.liveMutations, undefined)
+            continue
+          }
           const adopted = adoptedByOpener.get(page.browserPageId)
           const adoptedPreviousGeneration =
             adopted && sameAdoptedOpenerBinding(page, adopted)

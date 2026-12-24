@@ -59,7 +59,17 @@ export const BrowserClientPopupStateParams = lazyZodSchema(() =>
 
 export type BrowserClientPopupStateParams = z.infer<typeof BrowserClientPopupStateParams>
 
-export const BrowserClientPopupStateAck = lazyZodSchema(() => z.object({ accepted: z.boolean() }))
+export const BrowserClientPopupStateRejectReason = lazyZodSchema(() =>
+  z.enum(['stale', 'absent', 'rejected'])
+)
+
+export const BrowserClientPopupStateAck = lazyZodSchema(() =>
+  z.object({
+    accepted: z.boolean(),
+    reason: BrowserClientPopupStateRejectReason.optional(),
+    storedRevision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional()
+  })
+)
 export type BrowserClientPopupStateAck = z.infer<typeof BrowserClientPopupStateAck>
 
 export const BrowserClientHostedPopupInventoryList = lazyZodSchema(() =>

@@ -1,6 +1,8 @@
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../../browser/browser-backend'
+import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { RuntimeWorkspaceNavigation } from '../../workspaces/startup/runtime-workspace-navigation'
+import { getRuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
 
 export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigation {
   private agentBrowserBridgeLoader: (() => Promise<AgentBrowserBridge>) | null = null
@@ -16,11 +18,13 @@ export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigat
     this.agentBrowserBridge = bridge
     this.agentBrowserBridgeLoader = null
     this.agentBrowserBridgePromise = null
+    this.syncLocalPopupConflictDetector()
   }
 
   setAgentBrowserBridgeLoader(loader: (() => Promise<AgentBrowserBridge>) | null): void {
     this.agentBrowserBridgeLoader = loader
     this.agentBrowserBridgePromise = null
+    this.syncLocalPopupConflictDetector()
   }
 
   getAgentBrowserBridge(): AgentBrowserBridge | null {
@@ -39,6 +43,7 @@ export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigat
       const pending = loader()
         .then((bridge) => {
           this.agentBrowserBridge = bridge
+          this.syncLocalPopupConflictDetector()
           return bridge
         })
         .catch((error: unknown) => {
@@ -54,9 +59,36 @@ export abstract class RuntimeBrowserHostBindings extends RuntimeWorkspaceNavigat
 
   setOffscreenBrowserBackend(backend: BrowserBackend | null): void {
     this.offscreenBrowserBackend = backend
+    this.syncLocalPopupConflictDetector()
   }
 
   getOffscreenBrowserBackend(): BrowserBackend | null {
     return this.offscreenBrowserBackend
+  }
+
+  private syncLocalPopupConflictDetector(): void {
+    const hasLocalEngine = () =>
+      Boolean(
+        this.agentBrowserBridge || this.agentBrowserBridgeLoader || this.offscreenBrowserBackend
+      )
+    getRuntimeBrowserPageRegistry(this).setLocalPopupConflictDetector(
+      hasLocalEngine()
+        ? {
+            hasLocalEngine,
+            hasLocalPopupId: (browserPageId) => {
+              const bridge = this.agentBrowserBridge
+              if (!bridge || browserPopupPageWebContentsId(browserPageId) === null) {
+                return false
+              }
+              if (typeof bridge.getRegisteredTabs === 'function') {
+                return bridge.getRegisteredTabs().has(browserPageId)
+              }
+              return typeof bridge.tabList === 'function'
+                ? bridge.tabList().tabs.some((tab) => tab.browserPageId === browserPageId)
+                : false
+            }
+          }
+        : null
+    )
   }
 }

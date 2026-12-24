@@ -122,6 +122,14 @@ type TrackedPopup = {
   cleanupListeners: () => void
 }
 
+function isPopupContentsDestroyed(contents: WebContents): boolean {
+  try {
+    return Boolean(contents.isDestroyed?.())
+  } catch {
+    return true
+  }
+}
+
 function readPopupFields(contents: WebContents): { url: string; title: string; loading: boolean } {
   let url = 'about:blank'
   let title = ''
@@ -269,15 +277,21 @@ export class BrowserRouteGuestPopupTracker {
     if (!entry || entry.closed) {
       return false
     }
+    let closeThrew = false
     try {
       if (entry.window) {
         entry.window.close()
       } else {
         entry.contents.close()
       }
-    } catch {}
-    this.markClosed(wcId)
-    return true
+    } catch {
+      closeThrew = true
+    }
+    if (isPopupContentsDestroyed(entry.contents)) {
+      this.markClosed(wcId)
+      return true
+    }
+    return !closeThrew
   }
 
   private emit(entry: TrackedPopup, state: 'open' | 'closed'): void {

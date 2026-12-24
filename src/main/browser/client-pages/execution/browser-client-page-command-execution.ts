@@ -59,6 +59,11 @@ export async function closeBrowserClientPagePopupCommand(
   assertBrowserClientPageCommandNotAborted(signal)
   assertCurrentBrowserClientPageRenderer(page.renderer)
   if (!routeWebContents.closePopup?.(page.lifecycleClaim, event.command.popupPageId)) {
+    if (routeWebContents.hasPopup?.(page.lifecycleClaim, event.command.popupPageId)) {
+      throw new BrowserClientPageCommandError('browser_error', {
+        detail: `Failed to close browser popup ${event.command.popupPageId}`
+      })
+    }
     throw new BrowserClientPageCommandError('browser_tab_not_found', {
       detail: `Browser page ${event.command.popupPageId} was not found`
     })
