@@ -20,6 +20,7 @@ import {
   type ComposerDecisions
 } from './composer-state/composer-decisions'
 import { useComposerTargetState } from './composer-state/composer-target-state'
+import type { BaseBranchStartPoint } from './composer-state/workspace-target/target-store-model'
 import { useComposerExternalSync } from './composer-state/composer-external-sync'
 import { useComposerSourceState } from './composer-state/composer-source-state'
 import { useComposerSubmitOrchestration } from './composer-state/composer-submit-orchestration'
@@ -42,7 +43,7 @@ export type UseComposerStateOptions = {
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
   initialBaseBranch?: string
-  initialBaseBranchIsStartPoint?: boolean
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   persistDraft: boolean
   onCreated?: () => void

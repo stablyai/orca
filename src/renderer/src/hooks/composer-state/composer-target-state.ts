@@ -97,7 +97,7 @@ export function useComposerTargetState(
       selectedProjectGroup: initialTargetState.selectedProjectGroup
     })?.target.workspace,
     initialBaseBranch: composerTargetStore.initialBaseBranch,
-    initialBaseBranchIsStartPoint: composerTargetStore.initialBaseBranchIsStartPoint,
+    initialBaseBranchStartPoint: composerTargetStore.initialBaseBranchStartPoint,
     initialParentWorktreeId: composerTargetStore.initialParentWorktreeId,
     initialLinearBranchName: sourceContextState.initialLinearBranchName,
     initialLinkedWorkItem: composerTargetStore.initialLinkedWorkItem,
