@@ -292,7 +292,7 @@ export async function moveAccount(
         await preserveMoveQueue(host, id, session, queued)
       }
       moving.delete(key)
-      if (session && child) {
+      if (session) {
         host.wakeQueuedMessages(id)
       }
     }
