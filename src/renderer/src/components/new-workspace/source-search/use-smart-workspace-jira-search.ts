@@ -1,20 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { searchJiraIssuesByKeyOrText } from '../../../../../shared/jira/jira-issue-input-search'
 import { isBareJiraIssueNumber } from '../../../../../shared/jira/jira-search-input-jql'
 import { restrictJiraQueryToProject } from '../../../../../shared/jira/jira-project-reference'
 import { searchScopedTaskPageJiraIssues } from '../../task-page/jira/listing/task-page-jira-scoped-search'
 import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
+import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
-export function useSmartWorkspaceJiraSearch({
-  foundation,
-  shouldQueryJira,
-  jiraSearchQuery
-}: {
-  foundation: ReturnType<typeof useWorkItemSourceFoundation>
-  shouldQueryJira: boolean
+export function useSmartWorkspaceJiraSearch(
+  foundation: ReturnType<typeof useWorkItemSourceFoundation>,
   jiraSearchQuery: string | null
-}): void {
+) {
   const {
     jiraSourceContext,
     jiraConnectionStatus,
@@ -24,47 +20,62 @@ export function useSmartWorkspaceJiraSearch({
     setJiraIssues,
     setJiraLoading
   } = foundation
-  const jiraKeyLookupProjects =
-    !jiraProject && jiraSearchQuery && isBareJiraIssueNumber(jiraSearchQuery)
-      ? jiraProjectInventory.projects
-      : null
-  const waitingForJiraProjects = jiraKeyLookupProjects !== null && jiraProjectInventory.loading
-
+  const needsKeyLookupProjects =
+    !jiraProject && jiraSearchQuery !== null && isBareJiraIssueNumber(jiraSearchQuery)
+  const waitingForProjects = needsKeyLookupProjects && jiraProjectInventory.loading
+  const keyLookupProjects =
+    needsKeyLookupProjects && !waitingForProjects ? jiraProjectInventory.projects : null
+  const siteId =
+    jiraProject?.siteId ??
+    jiraConnectionStatus?.selectedSiteId ??
+    jiraConnectionStatus?.activeSiteId ??
+    null
+  const scope = useMemo(
+    () =>
+      jiraSearchQuery && jiraSourceContext
+        ? { jiraSearchQuery, jiraSourceContext, jiraProject, siteId }
+        : null,
+    [jiraSearchQuery, jiraSourceContext, jiraProject, siteId]
+  )
+  const {
+    setFailed: setJiraFailed,
+    revision: jiraRevision,
+    failed,
+    retry
+  } = useSourceSearchRecovery(scope)
   useEffect(() => {
-    if (!shouldQueryJira || !jiraSourceContext || !jiraSearchQuery) {
+    if (!jiraSourceContext || !jiraSearchQuery) {
       setJiraIssues([])
       setJiraLoading(false)
       return
     }
+    setJiraFailed(false)
     setJiraLoading(true)
-    if (waitingForJiraProjects) {
+    if (waitingForProjects) {
       return
     }
     let stale = false
     const controller = new AbortController()
-    const siteId =
-      jiraProject?.siteId ??
-      jiraConnectionStatus?.selectedSiteId ??
-      jiraConnectionStatus?.activeSiteId ??
-      null
-    const search = (jql: string, searchSiteId?: string) =>
+    const search = (jql: string, searchSiteId = siteId) =>
       searchJiraIssues(
         jiraProject ? restrictJiraQueryToProject(jql, jiraProject) : jql,
         RESULT_LIMIT,
         {
           sourceContext: jiraSourceContext,
-          siteId: searchSiteId ?? siteId,
-          signal: controller.signal
+          siteId: searchSiteId,
+          signal: controller.signal,
+          force: jiraRevision > 0,
+          rejectCredentialError: true
         }
       )
-    const request = jiraKeyLookupProjects
+    const request = keyLookupProjects
       ? searchScopedTaskPageJiraIssues(
           jiraSearchQuery,
           search,
           'input',
           false,
           null,
-          jiraKeyLookupProjects,
+          keyLookupProjects,
           siteId,
           RESULT_LIMIT
         ).then((result) => result.issues)
@@ -81,6 +92,7 @@ export function useSmartWorkspaceJiraSearch({
       })
       .catch(() => {
         if (!stale) {
+          setJiraFailed(true)
           setJiraIssues([])
         }
       })
@@ -94,16 +106,17 @@ export function useSmartWorkspaceJiraSearch({
       controller.abort()
     }
   }, [
-    jiraConnectionStatus?.activeSiteId,
-    jiraConnectionStatus?.selectedSiteId,
+    siteId,
     jiraSearchQuery,
     jiraProject,
-    jiraKeyLookupProjects,
-    waitingForJiraProjects,
     jiraSourceContext,
     searchJiraIssues,
     setJiraIssues,
     setJiraLoading,
-    shouldQueryJira
+    setJiraFailed,
+    jiraRevision,
+    keyLookupProjects,
+    waitingForProjects
   ])
+  return { failed, retry }
 }

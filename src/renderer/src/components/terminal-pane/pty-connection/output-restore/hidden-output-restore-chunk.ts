@@ -16,6 +16,27 @@ import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-ter
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
 import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
 
+type RestoredSnapshotReconciliation =
+  | { action: 'write'; data: string; meta: PtyDataMeta | undefined }
+  | { action: 'drop-duplicate' }
+  | { action: 'force-fresh-restore' }
+
+export type HiddenOutputRestoreChunk = {
+  answerSnapshotCoveredQueries: (
+    chunk: PendingHiddenOutputRestoreChunk,
+    snapshotSeq: number | null | undefined
+  ) => void
+  queueLiveChunkDuringRestore: (data: string, meta?: PtyDataMeta) => void
+  getChunkDataAfterSnapshot: (
+    chunk: PendingHiddenOutputRestoreChunk,
+    snapshotSeq: number | undefined
+  ) => string | null
+  reconcileChunkAgainstRestoredSnapshot: (
+    data: string,
+    meta: PtyDataMeta | undefined
+  ) => RestoredSnapshotReconciliation
+}
+
 export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): void {
   let coveredQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   let coveredQueryPtyId: string | null = null
@@ -162,11 +183,6 @@ export function bindHiddenOutputRestoreChunk(session: ConnectPanePtySession): vo
     }
     return chunk.data.slice(offset)
   }
-
-  type RestoredSnapshotReconciliation =
-    | { action: 'write'; data: string; meta: PtyDataMeta | undefined }
-    | { action: 'drop-duplicate' }
-    | { action: 'force-fresh-restore' }
 
   // Why: same slicing as session.getChunkDataAfterSnapshot but for post-restore live chunks, which main's ACK backlog can still deliver at/before the snapshot seq (and can trim seq ranges silently).
   session.reconcileChunkAgainstRestoredSnapshot = function (

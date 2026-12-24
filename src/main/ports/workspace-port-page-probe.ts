@@ -12,6 +12,15 @@ import type {
   WorkspacePortPageProbeResult
 } from '../../shared/workspace/ports/workspace-ports'
 import { verifyPortListenerIdentity } from './workspace-port-listener-verify'
+import {
+  deleteVerifiedListenerDigest,
+  hasVerifiedListenerDigest,
+  invalidateMismatchedVerifiedListenerDigest,
+  listenerMetadataDigest,
+  setVerifiedListenerDigest,
+  verifiedListenerCacheGeneration,
+  verifiedListenerCacheKey
+} from './verified-listener-metadata-cache'
 
 const PROBE_TIMEOUT_MS = 3000
 const PROBE_IDLE_MS = 1500
@@ -39,14 +48,20 @@ export async function probeWorkspacePortPage(
   if (!origin) {
     return NOT_PAGE
   }
+  const cacheKey = verifiedListenerCacheKey(origin, request.expectedPid, request.expectedSocketId)
   const client = request.protocol === 'https' ? https : http
   const agent = new client.Agent({ keepAlive: true, maxSockets: 1, agentKeepAliveTimeoutBuffer: 0 })
   try {
-    return await probePage(
+    const result = await probePage(
       new URL('/', origin),
       { agent, budget: AbortSignal.timeout(12_000) },
-      request
+      request,
+      cacheKey
     )
+    if (result.kind === 'not-page' && cacheKey !== null) {
+      deleteVerifiedListenerDigest(cacheKey)
+    }
+    return result
   } finally {
     agent.destroy()
   }
@@ -55,7 +70,8 @@ export async function probeWorkspacePortPage(
 async function probePage(
   initialUrl: URL,
   connection: ProbeConnection,
-  request: WorkspacePortPageProbeRequest
+  request: WorkspacePortPageProbeRequest,
+  cacheKey: string | null
 ): Promise<WorkspacePortPageProbeResult> {
   let url = initialUrl
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
@@ -66,7 +82,12 @@ async function probePage(
       return NOT_PAGE
     }
     if (response.status >= 300 && response.status < 400 && response.location) {
-      const next = new URL(response.location, url)
+      let next: URL
+      try {
+        next = new URL(response.location, url)
+      } catch {
+        return NOT_PAGE
+      }
       // Redirects cannot turn a listener probe into a request to another origin.
       if (next.origin !== url.origin) {
         return NOT_PAGE
@@ -88,22 +109,41 @@ async function probePage(
       response,
       metadata?.title
     )
+    const title = metadata?.title ?? null
     const needsVerifyListener = Boolean(
       favicon.faviconDataUrl &&
       !metadata?.iconHref?.startsWith('data:') &&
       (!response.socket || response.socket.destroyed)
     )
-    const verifyListener =
-      needsVerifyListener &&
-      !(await verifyPortListenerIdentity({
-        port: request.port,
-        pid: request.expectedPid,
-        socketId: request.expectedSocketId,
-        signal: connection.budget
-      }))
+    let verifyListener = false
+    if (needsVerifyListener) {
+      const cached =
+        cacheKey !== null
+          ? { key: cacheKey, digest: listenerMetadataDigest(title, favicon.faviconDataUrl) }
+          : null
+      if (!cached || !hasVerifiedListenerDigest(cached.key, cached.digest)) {
+        const generation = cached ? verifiedListenerCacheGeneration() : 0
+        const verified = await verifyPortListenerIdentity({
+          port: request.port,
+          pid: request.expectedPid,
+          socketId: request.expectedSocketId,
+          signal: connection.budget
+        })
+        if (cached) {
+          if (verified) {
+            setVerifiedListenerDigest(cached.key, cached.digest, generation)
+          } else {
+            deleteVerifiedListenerDigest(cached.key)
+          }
+        }
+        verifyListener = !verified
+      }
+    } else if (cacheKey !== null) {
+      invalidateMismatchedVerifiedListenerDigest(cacheKey, title, favicon.faviconDataUrl)
+    }
     return {
       kind: 'page',
-      title: metadata?.title ?? null,
+      title,
       ...favicon,
       ...(verifyListener ? { verifyListener: true as const } : {}),
       ...(!metadata || response.timedOut ? { metadataUnavailable: true as const } : {})

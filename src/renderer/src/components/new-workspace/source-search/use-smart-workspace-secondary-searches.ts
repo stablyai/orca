@@ -1,5 +1,4 @@
 import { getSelectedWorkspaceId } from '@/store/slices/linear/linear-cache'
-import '@/store/slices/linear/linear-issue-read'
 import {
   observeLinearIssueRead,
   mapLinearIssueRead,
@@ -17,8 +16,8 @@ import { isIntegrationCredentialDecryptionError } from '../../../../../shared/se
 import { getSmartWorkspaceLinearSearchQuery } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
 import { getBranchSearchRequest } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
-import { useSmartWorkspaceJiraSearch } from './use-smart-workspace-jira-search'
 
 export function useSmartWorkspaceSecondarySearches({
   foundation,
@@ -26,9 +25,7 @@ export function useSmartWorkspaceSecondarySearches({
   shouldQueryLinear,
   linearQuery,
   linearUrlIntent,
-  linearUrlIntentOwnsInput,
-  shouldQueryJira,
-  jiraSearchQuery
+  linearUrlIntentOwnsInput
 }: {
   foundation: ReturnType<typeof useWorkItemSourceFoundation>
   excludedBranchCount?: number
@@ -36,9 +33,7 @@ export function useSmartWorkspaceSecondarySearches({
   linearQuery: string
   linearUrlIntent: Parameters<typeof lookupLinearIssueUrl>[0]['intent'] | null
   linearUrlIntentOwnsInput: boolean
-  shouldQueryJira: boolean
-  jiraSearchQuery: string | null
-}): void {
+}) {
   const {
     disabled,
     selectedRepo,
@@ -54,7 +49,6 @@ export function useSmartWorkspaceSecondarySearches({
     setSettledLinearUrlQuery,
     setLinearReadError
   } = foundation
-  useSmartWorkspaceJiraSearch({ foundation, shouldQueryJira, jiraSearchQuery })
   const linearReadMethodsRef = useRef(foundation)
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   linearReadMethodsRef.current = foundation
@@ -91,6 +85,15 @@ export function useSmartWorkspaceSecondarySearches({
   )
 
   const selectedRepoHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
+  const branchScope = useMemo(
+    () =>
+      branchSearchRequest && selectedRepoHostId
+        ? { branchSearchRequest, selectedRepoHostId }
+        : null,
+    [branchSearchRequest, selectedRepoHostId]
+  )
+  const branchesRecovery = useSourceSearchRecovery(branchScope)
+  const { setFailed: setBranchesFailed, takeRetry: takeBranchRetry } = branchesRecovery
   useEffect(() => {
     if (!branchSearchRequest || !selectedRepoHostId) {
       setBranches([])
@@ -100,8 +103,11 @@ export function useSmartWorkspaceSecondarySearches({
     }
     let stale = false
     const { repoId, query, limit } = branchSearchRequest
+    setBranchesFailed(false)
     setBranchesLoading(true)
-    void searchRuntimeRepoBaseRefDetails(selectedRepoHostId, repoId, query, limit)
+    void searchRuntimeRepoBaseRefDetails(selectedRepoHostId, repoId, query, limit, {
+      wakeWslDistro: takeBranchRetry()
+    })
       .then((results) => {
         if (!stale) {
           setBranches(results)
@@ -110,6 +116,7 @@ export function useSmartWorkspaceSecondarySearches({
       })
       .catch(() => {
         if (!stale) {
+          setBranchesFailed(true)
           setBranches([])
           setBranchResultsSource(null)
         }
@@ -124,7 +131,9 @@ export function useSmartWorkspaceSecondarySearches({
     }
   }, [
     branchSearchRequest,
+    takeBranchRetry,
     selectedRepoHostId,
+    setBranchesFailed,
     setBranches,
     setBranchResultsSource,
     setBranchesLoading
@@ -239,4 +248,6 @@ export function useSmartWorkspaceSecondarySearches({
     setSettledLinearUrlQuery,
     shouldQueryLinear
   ])
+
+  return branchesRecovery
 }
