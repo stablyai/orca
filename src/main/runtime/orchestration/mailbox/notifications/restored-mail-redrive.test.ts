@@ -1,5 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { RESTORED_MAIL_BATCH, RestoredMailRedrive } from './restored-mail-redrive'
+import {
+  RESTORED_MAIL_BATCH,
+  RestoredMailRedrive,
+  type RestoredChatAgent
+} from './restored-mail-redrive'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -252,21 +256,21 @@ it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, an
 it('after an ordinary delivery took a waiting mailbox, restricts only the chat recovery may start', () => {
   vi.useFakeTimers()
   const delivered: [string, boolean][] = []
-  const agents = {
-    'dispatch:untouched': 'running',
-    'dispatch:running': 'running',
-    'dispatch:idle-evicted': 'resumable',
-    'dispatch:stopped': 'cold'
-  } as const
+  const agents = new Map<string, RestoredChatAgent>([
+    ['dispatch:untouched', 'running'],
+    ['dispatch:running', 'running'],
+    ['dispatch:idle-evicted', 'resumable'],
+    ['dispatch:stopped', 'cold']
+  ])
   const redrive = new RestoredMailRedrive({
-    agent: (handle) => agents[handle as keyof typeof agents],
+    agent: (handle) => agents.get(handle) ?? 'none',
     deliver: (handle, ordinary) => {
       delivered.push([handle, ordinary])
     },
     stopped: () => false,
     now: () => Date.now()
   })
-  redrive.start(Object.keys(agents), new Set(['dispatch:stopped']))
+  redrive.start(agents.keys(), new Set(['dispatch:stopped']))
   redrive.taken('dispatch:running')
   redrive.taken('dispatch:idle-evicted')
   redrive.taken('dispatch:stopped')
