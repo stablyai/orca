@@ -13,7 +13,7 @@ export async function readAndroidGpuFlag(
   flags: Map<string, string | boolean>,
   device: string | undefined,
   client: RuntimeClient
-): Promise<AndroidGpuMode | undefined> {
+): Promise<{ gpu: AndroidGpuMode; preflightRuntimeId: string | null } | undefined> {
   const gpu = getPresentNonBlankStringFlag(flags, 'gpu')
   if (gpu === undefined) {
     return undefined
@@ -37,5 +37,5 @@ export async function readAndroidGpuFlag(
       'This Orca host does not support --gpu, so nothing was started. Update Orca on that host, or omit --gpu.'
     )
   }
-  return gpu
+  return { gpu, preflightRuntimeId: runtime.runtimeId }
 }

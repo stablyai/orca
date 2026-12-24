@@ -132,7 +132,8 @@ async function waitForNewBootedSerial(
       ) {
         // Our launch exits on the AVD lock when another instance is booting, so fail only when a
         // successful adb listing shows none.
-        const fallback = fallbacks.shift()
+        // Past the deadline nobody would wait for the fallback, leaving it running unseen.
+        const fallback = performance.now() < deadline ? fallbacks.shift() : undefined
         if (!fallback) {
           throw new EmulatorError(
             'emulator_helper_failed',

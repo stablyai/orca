@@ -128,13 +128,16 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   },
   'emulator attach': async ({ flags, client, cwd, json }) => {
     const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
-    const gpu = await readAndroidGpuFlag(flags, device, client)
+    const gpuFlag = await readAndroidGpuFlag(flags, device, client)
     const focus = flags.get('focus') === true
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree, focus, gpu },
-      { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
+      { device, worktree, focus, gpu: gpuFlag?.gpu },
+      {
+        timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS,
+        preflightRuntimeId: gpuFlag?.preflightRuntimeId
+      }
     )
     printResult(res, json, (r: unknown) => {
       const result = r as EmulatorAttachResult
