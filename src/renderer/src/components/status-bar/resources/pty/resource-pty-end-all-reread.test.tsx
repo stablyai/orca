@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { ComponentProps } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -98,7 +98,9 @@ function Harness({
 }) {
   const inventory = useResourceSessionInventory(true, active, true)
   const actions = useResourcePtyActions(inventory)
-  onInventory?.(inventory)
+  useEffect(() => {
+    onInventory?.(inventory)
+  }, [inventory, onInventory])
   return (
     <TooltipProvider>
       <ResourcePtyPanel
@@ -172,14 +174,15 @@ async function setupWaitingOnReread(options: {
   const bindings = makeBindings(options.ptyIds)
   const onConfirmEndAll = vi.fn<(confirmation: ResourcePtyEndAllConfirmation) => void>()
   let latestInventory!: ReturnType<typeof useResourceSessionInventory>
+  const handleInventory = (inv: ReturnType<typeof useResourceSessionInventory>) => {
+    latestInventory = inv
+  }
   const renderHarness = (nextBindings = bindings, active = true) => (
     <Harness
       active={active}
       bindings={nextBindings}
       onConfirmEndAll={onConfirmEndAll}
-      onInventory={(inv) => {
-        latestInventory = inv
-      }}
+      onInventory={handleInventory}
     />
   )
 
