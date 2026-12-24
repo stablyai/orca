@@ -20,9 +20,15 @@ type TurnStartClaim = {
   requestId: string
 }
 
+type HookTurnStartRecord = {
+  generation: number
+  workingStartedAt: number
+}
+
 export class AgentPromptRequestCorrelation {
   private readonly requestsByPty = new Map<string, AgentPromptRequestBaseline[]>()
   private readonly claimsByPty = new Map<string, TurnStartClaim[]>()
+  private readonly hookTurnStartsByPty = new Map<string, HookTurnStartRecord[]>()
 
   register(ptyId: string, request: AgentPromptRequestBaseline): void {
     const requests = this.requestsByPty.get(ptyId) ?? []
@@ -53,6 +59,25 @@ export class AgentPromptRequestCorrelation {
   clearForPty(ptyId: string): void {
     this.requestsByPty.delete(ptyId)
     this.claimsByPty.delete(ptyId)
+    this.hookTurnStartsByPty.delete(ptyId)
+  }
+
+  recordHookTurnStart(ptyId: string, generation: number, workingStartedAt: number): void {
+    if (!Number.isFinite(workingStartedAt) || workingStartedAt <= 0) {
+      return
+    }
+    const starts = this.hookTurnStartsByPty.get(ptyId) ?? []
+    const alreadyRecorded = starts.some(
+      (entry) => entry.generation === generation && entry.workingStartedAt === workingStartedAt
+    )
+    if (!alreadyRecorded) {
+      starts.push({ generation, workingStartedAt })
+      if (starts.length > REQUESTS_PER_PTY_LIMIT) {
+        starts.splice(0, starts.length - REQUESTS_PER_PTY_LIMIT)
+      }
+      this.hookTurnStartsByPty.set(ptyId, starts)
+    }
+    this.allocateHookClaims(ptyId, generation)
   }
 
   acceptTurnStart(
@@ -88,14 +113,8 @@ export class AgentPromptRequestCorrelation {
       this.allocateLifecycleClaims(ptyId, generation, evidence)
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
-      const first = requests.find(
-        (candidate) =>
-          candidate.generation === generation && isTurnStartAfterBaseline(evidence, candidate)
-      )
-      if (first && first.requestId !== requestId) {
-        return false
-      }
-      claim = this.nextFreeClaim(ptyId, generation, baselineWorkingSequence, evidence, requestId)
+      this.recordHookTurnStart(ptyId, generation, evidence.workingStartedAt)
+      claim = this.findClaim(ptyId, generation, requestId)
     }
     if (!claim) {
       return false
@@ -132,6 +151,41 @@ export class AgentPromptRequestCorrelation {
       )
       if (claim) {
         this.recordClaim(ptyId, claim)
+      }
+    }
+  }
+
+  private allocateHookClaims(ptyId: string, generation: number): void {
+    const hookStarts = (this.hookTurnStartsByPty.get(ptyId) ?? []).filter(
+      (entry) => entry.generation === generation
+    )
+    if (hookStarts.length === 0) {
+      return
+    }
+    for (const candidate of this.requestsByPty.get(ptyId) ?? []) {
+      if (
+        candidate.generation !== generation ||
+        this.findClaim(ptyId, generation, candidate.requestId)
+      ) {
+        continue
+      }
+      const claimedHookStarts = new Set(
+        (this.claimsByPty.get(ptyId) ?? [])
+          .filter((claim) => claim.generation === generation && claim.kind === 'hook')
+          .map((claim) => claim.value)
+      )
+      const available = hookStarts.find(
+        (entry) =>
+          !claimedHookStarts.has(entry.workingStartedAt) &&
+          entry.workingStartedAt > (candidate.baselineExplicitWorkingStartedAt ?? 0)
+      )
+      if (available) {
+        this.recordClaim(ptyId, {
+          generation,
+          kind: 'hook',
+          value: available.workingStartedAt,
+          requestId: candidate.requestId
+        })
       }
     }
   }

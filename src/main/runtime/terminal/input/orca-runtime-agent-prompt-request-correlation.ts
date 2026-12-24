@@ -16,9 +16,29 @@ import {
   type AgentStatusReport
 } from './agent-prompt-aftermath'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
   private readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
+
+  protected abstract getPtyRecordForPaneKey(
+    paneKey: string,
+    context?: TerminalIdentityReadContext
+  ): RuntimePtyWorktreeRecord | null
+
+  recordHookPromptTurnStart(
+    paneKey: string,
+    terminalHandle: string | undefined,
+    workingStartedAt: number
+  ): void {
+    const ptyId =
+      (terminalHandle ? this.getLivePtyForHandle(terminalHandle)?.pty.ptyId : undefined) ??
+      this.getPtyRecordForPaneKey(paneKey)?.ptyId
+    if (ptyId) {
+      this.recordAgentHookTurnStart(ptyId, this.getPtyLifecycleGeneration(ptyId), workingStartedAt)
+    }
+  }
 
   getTerminalPromptRequestBinding(handle: string): {
     ptyId: string
@@ -204,6 +224,14 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       baselineExplicitWorkingStartedAt,
       evidence
     )
+  }
+
+  protected recordAgentHookTurnStart(
+    ptyId: string,
+    generation: number,
+    workingStartedAt: number
+  ): void {
+    this.agentPromptCorrelation.recordHookTurnStart(ptyId, generation, workingStartedAt)
   }
 
   protected clearAgentPromptCorrelationForPty(ptyId: string): void {
