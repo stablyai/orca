@@ -1284,6 +1284,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock アイコンの未読数",
+        "taskbarLabel": "タスクバーアイコンの未読数",
         "description": "未読のアクティビティがあるワークスペースを数えます。デフォルトではオフです。",
         "search": {
           "dock": "ドック",
@@ -24897,6 +24898,13 @@
         "turnDiffsSearchEdits": "編集",
         "promptSuggestionsTitle": "プロンプトの提案",
         "promptSuggestionsCopy": "Tab で候補を採用します。候補ごとに Claude または Codex のリクエストが 1 回追加されます。",
+        "promptSuggestionsFallbackTitle": "他の Agent 向けに次のプロンプトを提案",
+        "promptSuggestionsFallbackCopy": "有効な Agent に高速な追加リクエストを送り、Antigravity、OpenCode、Grok などの ACP チャットで次のプロンプトを予測します。",
+        "promptSuggestionsFallbackRemoteCopy": "Antigravity、OpenCode、Grok などの ACP チャットで、{{host}} 上で次のプロンプトを予測します。{{host}} で「プロンプトの提案」を有効にする必要があります。",
+        "promptSuggestionsPredictorTitle": "提案を生成する Agent",
+        "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
+        "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
+        "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
         "composerSpellcheckTitle": "スペルチェックと自動修正",
@@ -25154,6 +25162,7 @@
         "orcaYamlApprovalDescription": "リポジトリで共有されているスクリプトを承認して、確認を求めずに実行できるようにします。",
         "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
         "orcaYamlApproved": "承認済み",
+        "orcaYamlApprovalUnavailable": "サーバーの承認状態を取得できません",
         "orcaYamlNeedsApproval": "承認が必要",
         "revokeOrcaYamlApproval": "承認を取り消す",
         "revokeOrcaYamlApprovalAria": "orca.yaml のスクリプトの承認を取り消す",
@@ -28792,6 +28801,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "リポジトリの範囲により {{count}} 件を非表示",
+    "empty": {
+      "unmatchedRepos_other": "リポジトリが Orca に追加されていないか、GitHub のリモートと照合できなかったため、{{count}} 件の項目が非表示になっています。",
+      "unselectedRepos_other": "リポジトリが Orca で選択されていないため、{{count}} 件の項目が非表示になっています。"
+    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
