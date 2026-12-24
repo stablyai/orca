@@ -53,7 +53,10 @@ export async function carryKeptAcpBackgroundWork(
   if (taskIds.length > 0) {
     const lastTurn = await history.reads.newestTurn().catch(() => null)
     // An open turn is activity now, however long ago it began.
-    const lastTurnAt = lastTurn?.state === 'running' ? Date.now() : (lastTurn?.completedAt ?? 0)
+    const lastTurnAt =
+      lastTurn?.state === 'running'
+        ? Date.now()
+        : (lastTurn?.completedAt ?? lastTurn?.startedAt ?? 0)
     for (let at = 0; at < taskIds.length; at += READ_BATCH) {
       const batch = taskIds.slice(at, at + READ_BATCH)
       for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
