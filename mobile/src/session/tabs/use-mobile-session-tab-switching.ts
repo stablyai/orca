@@ -8,6 +8,7 @@ import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
+import type { OpenTargetScope } from '../../terminal/session/streaming/mobile-terminal-stream-scopes'
 
 export type SwitchSessionTabOptions = {
   activate?: boolean
@@ -17,7 +18,38 @@ export type SwitchSessionTabOptions = {
   onActivationFailed?: () => void
 }
 
-export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateModel) {
+type MobileSessionTabSwitchingScope = Pick<
+  MobileSessionKeyboardStateModel,
+  | 'worktreeId'
+  | 'client'
+  | 'sessionTabs'
+  | 'setActiveHandle'
+  | 'setSplitTerminalHandles'
+  | 'setActiveSessionTabId'
+  | 'activeSessionTabId'
+  | 'markdownDocs'
+  | 'fileDocs'
+  | 'orphanedMarkdownTabIdsRef'
+  | 'terminalUnsubsRef'
+  | 'subscribingHandlesRef'
+  | 'terminalDiagnosticsRef'
+  | 'activeHandleRef'
+  | 'activeSessionTabIdRef'
+  | 'pendingBrowserFocusPageIdRef'
+  | 'tabSwitchSeqRef'
+  | 'visibleTerminalHandlesRef'
+  | 'activeSessionTabTypeRef'
+  | 'pendingSelectionRef'
+  | 'switchSessionTabRef'
+  | 'unsubscribeTerminal'
+  | 'subscribeToTerminal'
+  | 'readMarkdownTab'
+  | 'readFileTab'
+  | 'showToast'
+> &
+  OpenTargetScope
+
+export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingScope) {
   const {
     worktreeId,
     client,
