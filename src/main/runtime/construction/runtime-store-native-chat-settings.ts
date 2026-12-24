@@ -18,7 +18,6 @@ export type RuntimeNativeChatSettings = Partial<
     | 'nativeChatBackgroundCompaction'
     | 'nativeChatClaudeArtifactTool'
     | 'nativeChatInlineVisuals'
-    | 'nativeChatPromptSuggestions'
     | 'nativeChatInheritShellEnvironment'
     | 'nativeChatShellEnvironmentVariables'
   >

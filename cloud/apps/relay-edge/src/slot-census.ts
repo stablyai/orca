@@ -3,8 +3,10 @@
 //
 // The edge cannot ask a phone whether it is alive: a splice carries only end-to-end encrypted frames,
 // and the runtime offers no ping a hibernating object could send. A phone that only watches a busy
-// host also sends nothing for minutes. But shipped clients probe the host after 15-60 s without
-// hearing from it, so a splice silent in both directions for longer has no live client.
+// host also sends nothing for minutes. Most clients probe a silent host after 15-60 s, but Android
+// 0.0.30-0.0.64 and a phone's shared-agent links never do, so a splice silent both ways can still be
+// live. Taking it back is safe because only its own device may, and a device dials again only to
+// replace the connection it had.
 import type { Conn } from './host-relay-base'
 import type { CredentialReservation } from './edge-backend'
 import type { GuardAttachment } from './splice-state'
