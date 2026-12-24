@@ -89,6 +89,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       groupBy: props.groupBy,
       projectTree: showsProjectChats(args.settings, props.groupBy),
       collapsedGroups: props.collapsedGroups,
+      visibleWorktrees: props.worktrees,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,

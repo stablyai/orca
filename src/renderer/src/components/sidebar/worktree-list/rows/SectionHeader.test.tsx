@@ -49,6 +49,7 @@ function makeHeaderDrag(): SectionHeaderRowContext['headerDrag'] {
 function makeCtx(overrides: Partial<SectionHeaderRowContext> = {}): SectionHeaderRowContext {
   return {
     groupBy: 'repo',
+    visibleWorktrees: [],
     collapsedGroups: new Set(),
     workspaceStatuses: [],
     projectGroups: [],

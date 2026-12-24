@@ -15,6 +15,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import StatusIndicator from '../../workspace-card/surface/StatusIndicator'
 import { useHostScopedWorktreeActivityStatuses } from '../../workspace-card/activity/use-worktree-activity-statuses'
 import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import type { GroupHeaderRow } from '#shared/sidebar-list/row-types'
 import {
@@ -55,22 +56,27 @@ export function HeaderChevron({ collapsed }: { collapsed: boolean }): React.JSX.
 export const ProjectSummary = React.memo(function ProjectSummary({
   repo,
   hostRepos,
-  hostId
+  hostId,
+  visibleWorktrees
 }: {
   repo: Repo
   hostRepos: GroupHeaderRow['hostRepos']
   /** The header's host section; a project on several hosts summarizes each copy apart. */
   hostId: ExecutionHostId | undefined
+  /** The list's rows after its filters, collapsed ones included. */
+  visibleWorktrees: readonly Worktree[]
 }): React.JSX.Element {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const { hostOf, isShownHere } = useShownHere()
   const worktrees = useMemo(() => {
     const repoIds = new Set([repo.id, ...[...(hostRepos?.values() ?? [])].map(({ id }) => id)])
-    const copies = [...repoIds].flatMap((id) => worktreesByRepo[id] ?? [])
-    return copies.filter(
-      (worktree) => (!hostId || hostOf(worktree) === hostId) && isShownHere(worktree)
+    // As when open: Chats lists a main checkout even when its row is filtered out.
+    const homes = [...repoIds].flatMap((id) =>
+      (worktreesByRepo[id] ?? []).filter((home) => isProjectHome(home) && isShownHere(home))
     )
-  }, [worktreesByRepo, repo, hostRepos, hostId, hostOf, isShownHere])
+    const rows = visibleWorktrees.filter((row) => repoIds.has(row.repoId) && !isProjectHome(row))
+    return [...homes, ...rows].filter((worktree) => !hostId || hostOf(worktree) === hostId)
+  }, [worktreesByRepo, visibleWorktrees, repo, hostRepos, hostId, hostOf, isShownHere])
   const mains = useMemo(() => worktrees.filter(isProjectHome), [worktrees])
   const refs = useMemo(
     () => worktrees.map((row) => ({ id: row.id, hostId: getWorktreeExecutionHostId(row, repo) })),

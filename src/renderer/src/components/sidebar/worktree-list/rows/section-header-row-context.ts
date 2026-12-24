@@ -4,7 +4,8 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
   WorkspaceStatus,
-  WorkspaceStatusDefinition
+  WorkspaceStatusDefinition,
+  Worktree
 } from '../../../../../../shared/worktree/types'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
@@ -17,6 +18,7 @@ export type SectionHeaderRowContext = {
   projectTree?: boolean
   projectHeaderHostContexts?: ReadonlyMap<string, ProjectHeaderHostContext>
   collapsedGroups: Set<string>
+  visibleWorktrees: readonly Worktree[]
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectGroups: readonly ProjectGroup[]
   highlightedRevealRowKey: string | null

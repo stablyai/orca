@@ -275,7 +275,12 @@ export function renderWorktreeSectionHeaderRow(
 
             {projectTree && isHeaderCollapsed ? (
               row.repo ? (
-                <ProjectSummary repo={row.repo} hostRepos={row.hostRepos} hostId={row.hostId} />
+                <ProjectSummary
+                  repo={row.repo}
+                  hostRepos={row.hostRepos}
+                  hostId={row.hostId}
+                  visibleWorktrees={ctx.visibleWorktrees}
+                />
               ) : (
                 <span className="ml-auto pl-2 text-[11px] text-muted-foreground">{row.count}</span>
               )
