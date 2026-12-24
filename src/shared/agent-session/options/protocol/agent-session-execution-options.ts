@@ -23,6 +23,17 @@ export function readAgentSessionExecutionOptions(
   return parsed.success ? parsed.data : null
 }
 
+/** The options less their model and its effort. */
+export function withoutModelPick(
+  options: AgentSessionExecutionOptions | undefined
+): AgentSessionExecutionOptions | undefined {
+  if (!options) {
+    return undefined
+  }
+  const { model: _model, effort: _effort, ...rest } = options
+  return rest
+}
+
 /** Exact picker domain; personality remains host-captured. */
 export const AgentSessionSelectionSchema = lazyZodSchema(() =>
   AgentSessionExecutionOptionsSchema.omit({

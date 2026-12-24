@@ -30,6 +30,7 @@ import {
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
+import { withoutModelPick } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 /** Replay, queue eligibility, byte budget and acceptance share this writer position. */
 export function applyJournalSqlSendAdmission(
@@ -243,7 +244,7 @@ export function applyJournalSqlSendAdmission(
         input: {
           messageId: id,
           body: input.body,
-          options: input.options,
+          options: operation.followsChatModel ? withoutModelPick(input.options) : input.options,
           ...(input.options && eligibility.record
             ? { optionsAgent: eligibility.record.provider }
             : {}),

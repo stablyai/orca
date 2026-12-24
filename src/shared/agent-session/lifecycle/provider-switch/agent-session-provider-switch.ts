@@ -140,15 +140,21 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
 
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
  *  empty set: none). Otherwise the card's own, unless its saved `optionsAgent` differs from the
- *  chat's current agent (legacy untagged cards drop stale options once the chat has switched). */
+ *  chat's current agent (legacy untagged cards drop stale options once the chat has switched). An
+ *  unattended card saved without a model or effort takes the chat's current ones. */
 export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
   card: {
     readonly options?: T | null
     readonly optionsAgent?: string
+    readonly unattended?: boolean
     readonly targetSelection?: { readonly agent: string; readonly options?: T }
   },
   picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
-  chat?: { readonly provider?: string; readonly providerSwitchedAtFence?: number }
+  chat?: {
+    readonly provider?: string
+    readonly providerSwitchedAtFence?: number
+    readonly options?: Readonly<Record<string, string>>
+  }
 ): T | undefined {
   const pick = card.targetSelection
   if (picksApply && pick) {
@@ -162,12 +168,18 @@ export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>
   if (!card.options) {
     return undefined
   }
-  if (card.optionsAgent !== undefined) {
-    return chat?.provider !== undefined && card.optionsAgent !== chat.provider
-      ? undefined
-      : card.options
+  const stale =
+    card.optionsAgent !== undefined
+      ? chat?.provider !== undefined && card.optionsAgent !== chat.provider
+      : chat?.providerSwitchedAtFence !== undefined
+  if (stale) {
+    return undefined
   }
-  return chat?.providerSwitchedAtFence !== undefined ? undefined : card.options
+  if (!card.unattended || card.options.model || card.options.effort) {
+    return card.options
+  }
+  const { model, effort } = chat?.options ?? {}
+  return { ...card.options, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
 }
 
 export function isAgentSessionProviderHandoff(

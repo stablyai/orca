@@ -30,6 +30,8 @@ export type JournalAutomaticSelection = {
   provider?: string
   /** Runtime fence of the most recent switch; legacy untagged cards drop stale options once set. */
   providerSwitchedAtFence?: number
+  /** The chat's current options, for unattended cards that follow its model and effort. */
+  options?: Readonly<Record<string, string>>
   /** Switching is released, so a card's own pick decides its options; unreleased, picks are ignored. */
   cardPicksApply?: true
   /** Switching is released: the chat's agent, and once asked, whether it owes work. */
