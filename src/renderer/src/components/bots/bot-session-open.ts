@@ -5,8 +5,7 @@ import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
-import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import { isFromOwnerRouting, routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import {
@@ -14,11 +13,7 @@ import {
   watchChatOpenIntent,
   type ChatOpenIntent
 } from '@/lib/agent-session/open/chat-open-intent'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'
@@ -29,14 +24,21 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/agent-session-history-modal'
 import { openBotAutomation } from './bot-automation-open'
+import { admitServerBotHome } from './bot-home-admission'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   cancelBotItemQuestionOpen,
+  retireFailedQuestionReplacement,
   questionOwnershipUnavailable
 } from './items/bot-item-question-chat-target'
-import { botQuestionOpen, type BotQuestionOpen } from './bot-question-open'
+import {
+  botQuestionOpen,
+  retryBotQuestionOpen,
+  botQuestionFailureFeedback,
+  type BotQuestionOpen
+} from './bot-question-open'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
@@ -44,47 +46,6 @@ type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
 /** Why the open stopped, as the toast's one body line: the Home lives on the bot's host. */
 function homeDidNotLoad(): string {
   return translate('bots.chatOpen.homeDidNotLoad', "Bot's Home didn't load.")
-}
-
-function admitHome(bot: BotHome): ReturnType<typeof activateAndRevealFolderWorkspaceWithOutcome> {
-  return activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
-    executionHostId: bot.hostId,
-    // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false,
-    ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
-  })
-}
-
-/** A server bot's chat tabs reach this window only through its home's workspace stream, so the
- *  home opens here first, as a Slack link's does. This computer's bots publish their tabs directly.
- *  `notified`: the refusal already told the user why (a blocked folder path). `stale`: the user
- *  moved to another workspace since asking, so the window stays where they put it. */
-async function admitServerBotHome(
-  bot: BotHome,
-  intent: ChatOpenIntent
-): Promise<'opened' | 'refused' | 'notified' | 'stale'> {
-  if (intent.moved()) {
-    return 'stale'
-  }
-  if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
-    return 'opened'
-  }
-  let outcome = admitHome(bot)
-  if ('refused' in outcome && outcome.refused.reason === 'workspace-missing') {
-    // The home must be in the catalog before it can open; a failed read leaves it refused.
-    try {
-      await useAppStore
-        .getState()
-        .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
-    } catch {
-      /* Reported below as a home that did not open, with Retry. */
-    }
-    if (intent.moved()) {
-      return 'stale'
-    }
-    outcome = admitHome(bot)
-  }
-  return 'opened' in outcome ? 'opened' : outcome.refused.failureNotified ? 'notified' : 'refused'
 }
 
 /** The user's click on a bot chat. A pending thread link yields to it now, as to any newer
@@ -122,10 +83,9 @@ export async function openBotChatTab(
     twinOptions,
     deps: questionDeps
   } = botQuestionOpen(bot, sessionId, question)
-  const retry = (): Promise<boolean> =>
-    current()
-      ? openBotChatTab(bot, sessionId, undefined, undefined, question)
-      : Promise.resolve(false)
+  const retry = retryBotQuestionOpen(question, current, (next) =>
+    openBotChatTab(bot, sessionId, undefined, undefined, next)
+  )
   if (!current()) {
     intent.stop()
     return false
@@ -191,7 +151,13 @@ export async function openBotChatTab(
     return false
   }
   if (home !== 'opened') {
-    if (home === 'refused') {
+    if (home === 'refused' && current() && !signal?.aborted && !intent.linkOpened()) {
+      if (question) {
+        retireFailedQuestionReplacement(question.requestId)
+      }
+      if (!current()) {
+        return false
+      }
       showChatOpenUnavailable({
         message: homeDidNotLoad(),
         retry: () => void retry().catch(() => {})
@@ -209,12 +175,20 @@ export async function openBotChatTab(
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+  const deps = questionDeps(signal) ?? sessionOpenDeps(signal)
   return finish(
     await activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId } },
       {
         retry,
-        deps: questionDeps(signal) ?? sessionOpenDeps(signal),
+        deps,
+        feedback: botQuestionFailureFeedback(
+          question,
+          deps,
+          current,
+          questionOwned,
+          () => !signal?.aborted && !intent.linkOpened()
+        ),
         skipTwin: !!question,
         ...questionOptions
       },

@@ -6,9 +6,12 @@ import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { questionSessionOpenDeps } from './items/bot-question-session-deps'
+import type { StructuredSessionOpenFeedback } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
 import {
+  beginBotItemQuestionOpen,
+  retireFailedQuestionReplacement,
   isCurrentBotItemQuestionOpen,
   cancelBotItemQuestionOpen,
   questionOwnershipUnavailable,
@@ -84,4 +87,45 @@ export function botQuestionOpen(bot: BotHome, sessionId: string, question?: BotQ
   const deps = (signal?: AbortSignal) =>
     question ? questionSessionOpenDeps(bot.hostId, signal) : undefined
   return { current, owned, finish, options, twinOptions, deps }
+}
+
+export function retryBotQuestionOpen(
+  question: BotQuestionOpen | undefined,
+  current: () => boolean,
+  open: (question: BotQuestionOpen | undefined) => Promise<boolean>
+): () => Promise<boolean> {
+  return () => {
+    if (!current()) {
+      return Promise.resolve(false)
+    }
+    return open(question ? { ...question, requestId: beginBotItemQuestionOpen() } : undefined)
+  }
+}
+
+export function botQuestionFailureFeedback(
+  question: BotQuestionOpen | undefined,
+  deps: StructuredSessionOpenFeedback | undefined,
+  current: () => boolean,
+  owned: () => boolean,
+  allowed: () => boolean
+) {
+  if (!question || !deps) {
+    return undefined
+  }
+  return {
+    ...deps,
+    unavailable: (...args: Parameters<typeof deps.unavailable>) => {
+      if (!current() || !allowed()) {
+        return
+      }
+      if (!owned()) {
+        questionOwnershipUnavailable(question.requestId)
+        return
+      }
+      retireFailedQuestionReplacement(question.requestId)
+      if (current()) {
+        deps.unavailable(...args)
+      }
+    }
+  }
 }

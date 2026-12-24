@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => {
     listeners,
     fetchFolderWorkspaces: vi.fn(),
     admit: vi.fn(),
+    homeOwned: vi.fn(() => true),
     activate: vi.fn(),
     shownChat: vi.fn<() => { entityId: string; id: string } | null>(() => null),
     unavailable: vi.fn(),
@@ -67,6 +68,14 @@ vi.mock('@/store', () => ({
       return () => mocks.listeners.delete(listener)
     }
   }
+}))
+vi.mock('./items/bot-question-destination', () => ({
+  questionHomeOwned: mocks.homeOwned,
+  questionOpenedDestination: () => ({
+    workspaceId: 'folder:home-1',
+    hostId: 'runtime:env-1',
+    tabId: 'tab-1'
+  })
 }))
 vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealFolderWorkspaceWithOutcome: mocks.admit
@@ -111,7 +120,10 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotChatTab, openBotSession, startAndOpenBotChat } from './bot-session-open'
 import {
   beginBotItemQuestionOpen,
-  isCurrentBotItemQuestionOpen
+  isCurrentBotItemQuestionOpen,
+  retainQuestionResource,
+  cancelBotItemQuestionOpen,
+  consumeBotItemQuestionInChat
 } from './items/bot-item-question-chat-target'
 
 const opened = { opened: {} }
@@ -169,6 +181,7 @@ function reset(): void {
   mocks.state.unifiedTabsByWorktree = {}
   mocks.state.fetchFolderWorkspaces = mocks.fetchFolderWorkspaces
   mocks.fetchFolderWorkspaces.mockResolvedValue(undefined)
+  mocks.homeOwned.mockReturnValue(true)
   mocks.activate.mockResolvedValue(true)
   mocks.shownChat.mockReturnValue(null)
   mocks.callBotRpc.mockResolvedValue(undefined)
@@ -226,6 +239,211 @@ describe('openBotChatTab', () => {
     await vi.waitFor(() => expect(mocks.activate).toHaveBeenCalledTimes(1))
     expect(mocks.activate.mock.calls[0][0]).toEqual(chatOne)
     expect(hostStartsOrResets()).toEqual([])
+  })
+
+  it('retries a failed question after the suspended history deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = {
+        requestId: beginBotItemQuestionOpen(),
+        hostId: 'runtime:env-1' as const,
+        workspaceId: 'folder:home-1',
+        sessionId: 'chat-1',
+        tabId: 'tab-1',
+        itemUid: 'a',
+        questionId: 'a'
+      }
+      const disposed = vi.fn()
+      retainQuestionResource(first, disposed, () => true)
+      const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+      mocks.admit.mockReturnValue(missing)
+      mocks.fetchFolderWorkspaces.mockRejectedValueOnce(new Error('offline'))
+      await expect(
+        openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)
+      ).resolves.toBe(false)
+      const { retry } = mocks.unavailable.mock.calls[0][0]
+      await vi.advanceTimersByTimeAsync(30_001)
+      mocks.admit.mockReturnValue(opened)
+      retry()
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve()
+      }
+      expect(mocks.activate).toHaveBeenCalledOnce()
+      expect(disposed).toHaveBeenCalledOnce()
+    } finally {
+      cancelBotItemQuestionOpen()
+      vi.useRealTimers()
+    }
+  })
+
+  it('retires the checkpoint for reveal failure and permits a fresh retry', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = {
+        requestId: beginBotItemQuestionOpen(),
+        hostId: 'runtime:env-1' as const,
+        workspaceId: 'folder:home-1',
+        sessionId: 'chat-1',
+        tabId: 'tab-1',
+        itemUid: 'a',
+        questionId: 'a'
+      }
+      const disposed = vi.fn()
+      retainQuestionResource(first, disposed, () => true)
+      const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+      mocks.admit.mockReturnValue(opened)
+      mocks.activate.mockImplementationOnce(async (_source, options) => {
+        options.feedback.unavailable('', { retry: options.retry })
+        return false
+      })
+      await expect(
+        openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)
+      ).resolves.toBe(false)
+      const { retry } = mocks.unavailable.mock.calls[0][1]
+      await vi.advanceTimersByTimeAsync(30_001)
+      await retry()
+      expect(disposed).toHaveBeenCalledOnce()
+      expect(isCurrentBotItemQuestionOpen(question.requestId)).toBe(false)
+      expect(mocks.activate).toHaveBeenCalledTimes(2)
+    } finally {
+      cancelBotItemQuestionOpen()
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not retry after scoped reader navigation, but ignores a different tab', async () => {
+    const first = {
+      requestId: beginBotItemQuestionOpen(),
+      hostId: 'runtime:env-1' as const,
+      workspaceId: 'folder:home-1',
+      sessionId: 'chat-1',
+      tabId: 'tab-1',
+      itemUid: 'a',
+      questionId: 'a'
+    }
+    retainQuestionResource(
+      first,
+      () => {},
+      () => true
+    )
+    const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+    mocks.admit.mockReturnValue(missing)
+    mocks.fetchFolderWorkspaces.mockRejectedValueOnce(new Error('offline'))
+    await expect(openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)).resolves.toBe(
+      false
+    )
+    const { retry } = mocks.unavailable.mock.calls[0][0]
+    consumeBotItemQuestionInChat('runtime:env-1', 'folder:home-1', 'chat-1', 'other')
+    expect(isCurrentBotItemQuestionOpen(question.requestId)).toBe(true)
+    consumeBotItemQuestionInChat('runtime:env-1', 'folder:home-1', 'chat-1', 'tab-1')
+    retry()
+    await Promise.resolve()
+    expect(mocks.activate).not.toHaveBeenCalled()
+    expect(isCurrentBotItemQuestionOpen(question.requestId)).toBe(false)
+  })
+
+  it('revalidates destination ownership before an explicit retry', async () => {
+    const first = {
+      requestId: beginBotItemQuestionOpen(),
+      hostId: 'runtime:env-1' as const,
+      workspaceId: 'folder:home-1',
+      sessionId: 'chat-1',
+      tabId: 'tab-1',
+      itemUid: 'a',
+      questionId: 'a'
+    }
+    retainQuestionResource(
+      first,
+      () => {},
+      () => true
+    )
+    const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+    mocks.admit.mockReturnValue(missing)
+    mocks.fetchFolderWorkspaces.mockRejectedValueOnce(new Error('offline'))
+    await expect(openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)).resolves.toBe(
+      false
+    )
+    const { retry } = mocks.unavailable.mock.calls[0][0]
+    mocks.homeOwned.mockReturnValue(false)
+    retry()
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve()
+    }
+    expect(mocks.activate).not.toHaveBeenCalled()
+    expect(isCurrentBotItemQuestionOpen(question.requestId)).toBe(false)
+    cancelBotItemQuestionOpen()
+  })
+
+  it('ignores a late admission after its replacement deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const first = {
+        requestId: beginBotItemQuestionOpen(),
+        hostId: 'runtime:env-1' as const,
+        workspaceId: 'folder:home-1',
+        sessionId: 'chat-1',
+        tabId: 'tab-1',
+        itemUid: 'a',
+        questionId: 'a'
+      }
+      retainQuestionResource(
+        first,
+        () => {},
+        () => true
+      )
+      const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+      mocks.admit.mockReturnValue(missing)
+      const list = heldFolderList()
+      const open = openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)
+      await vi.advanceTimersByTimeAsync(30_001)
+      list.answer()
+      await expect(open).resolves.toBe(false)
+      expect(mocks.activate).not.toHaveBeenCalled()
+      expect(mocks.unavailable).not.toHaveBeenCalled()
+    } finally {
+      cancelBotItemQuestionOpen()
+      vi.useRealTimers()
+    }
+  })
+
+  it('ignores a late reveal failure and an old retry after a newer question', async () => {
+    const first = {
+      requestId: beginBotItemQuestionOpen(),
+      hostId: 'runtime:env-1' as const,
+      workspaceId: 'folder:home-1',
+      sessionId: 'chat-1',
+      tabId: 'tab-1',
+      itemUid: 'a',
+      questionId: 'a'
+    }
+    retainQuestionResource(
+      first,
+      () => {},
+      () => true
+    )
+    const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+    mocks.admit.mockReturnValue(opened)
+    let fail = (): void => {}
+    mocks.activate.mockImplementationOnce(
+      (_source, options) =>
+        new Promise<boolean>((resolve) => {
+          fail = () => {
+            options.feedback.unavailable('', { retry: options.retry })
+            resolve(false)
+          }
+        })
+    )
+    const open = openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)
+    await vi.waitFor(() => expect(mocks.activate).toHaveBeenCalledOnce())
+    const oldRetry = mocks.activate.mock.calls[0][1].retry
+    const newer = beginBotItemQuestionOpen()
+    fail()
+    await expect(open).resolves.toBe(false)
+    await expect(oldRetry()).resolves.toBe(false)
+    expect(mocks.unavailable).not.toHaveBeenCalled()
+    expect(isCurrentBotItemQuestionOpen(newer)).toBe(true)
+    expect(mocks.activate).toHaveBeenCalledOnce()
+    cancelBotItemQuestionOpen()
   })
 
   it('lets an ordinary Retry outlive the completed review', async () => {

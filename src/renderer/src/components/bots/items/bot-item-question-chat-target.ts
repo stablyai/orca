@@ -41,6 +41,7 @@ let questionResource:
     }
   | undefined
 let replacement: { requestId: number; timer: ReturnType<typeof setTimeout> } | undefined
+let retryScope: { requestId: number; target: BotItemQuestionChatTarget } | undefined
 
 function clearReplacement(): void {
   clearTimeout(replacement?.timer)
@@ -68,6 +69,15 @@ function disposeQuestionResource(): void {
   questionResource = undefined
   clearReplacement()
   resource?.dispose()
+}
+
+export function retireFailedQuestionReplacement(requestId: number): void {
+  if (replacement?.requestId !== requestId || !isCurrentBotItemQuestionOpen(requestId)) {
+    return
+  }
+  const target = questionResource?.target
+  retryScope = target ? { requestId, target } : undefined
+  disposeQuestionResource()
 }
 
 export function isQuestionReplacementPending(target: BotItemQuestionChatTarget): boolean {
@@ -126,6 +136,7 @@ export function questionOwnershipUnavailable(requestId: number): void {
 
 function cancelQuestion(preserve = false): number {
   latestRequest += 1
+  retryScope = undefined
   const token = latestRequest
   if (preserve && questionResource?.target.tabId) {
     clearReplacement()
@@ -244,7 +255,7 @@ export function consumeBotItemQuestionInChat(
 ): void {
   const target =
     useBotItemQuestionChatTarget.getState().target ??
-    (replacement ? questionResource?.target : undefined)
+    (replacement ? questionResource?.target : retryScope?.target)
   if (
     target &&
     target.hostId === hostId &&
