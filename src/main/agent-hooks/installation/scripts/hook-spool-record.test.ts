@@ -92,6 +92,7 @@ describe('POSIX hook spool record', () => {
         const preToolUse =
           '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"t1"}\n'
         await runSpool('codex', preToolUse, true)
+        await runSpool('muse', '{"hook_event_name":"PreLLMCall","messages":[]}\n')
         await runSpool('claude', preToolUse, false)
         await runSpool('claude', preToolUse, true)
 
