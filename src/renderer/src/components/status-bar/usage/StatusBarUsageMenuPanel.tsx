@@ -29,7 +29,7 @@ export function StatusBarUsageMenuPanel({
     isRefreshing,
     ownerUsage,
     remoteOwner,
-    rosterProviders,
+    availableProviders,
     statusBarUsageMode,
     usageMachine,
     usagePercentageDisplay
@@ -42,7 +42,7 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.environmentId !== null ||
         remoteOwner.wslDistro !== undefined
       }
-      providers={rosterProviders}
+      providers={availableProviders}
       display={usagePercentageDisplay}
       machine={usageMachine}
       statusBarUsageMode={statusBarUsageMode}

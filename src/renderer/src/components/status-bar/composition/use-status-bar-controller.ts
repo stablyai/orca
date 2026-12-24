@@ -31,6 +31,7 @@ import {
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
+import { useUsageOrder } from '../usage/use-usage-order'
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -38,6 +39,7 @@ import { appStoreActions } from '@/store/actions'
 export function useStatusBarController(floatingTerminalOpen: boolean) {
   const t = useTranslate()
   const floatingTerminalShortcut = useFloatingWorkspaceShortcutLabel('floatingTerminal.toggle')
+  const usageOrder = useUsageOrder()
   const localRateLimits = useAppStoreKey('rateLimits')
   // Why: with a remote account owner the agents run there, so its usage is the one to show.
   const usageMachine = useUsageMachine()
@@ -164,24 +166,23 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    [
-      showClaude ? visibleClaude : null,
-      showCodex ? visibleCodex : null,
-      showGemini ? visibleGemini : null,
-      showAntigravity ? visibleAntigravity : null,
-      credentialUsage('opencode-go', rateLimits.opencodeGo),
-      showKimi ? visibleKimi : null,
-      credentialUsage('minimax', rateLimits.minimax),
-      showGrok ? visibleGrok : null,
-      credentialUsage('cursor', rateLimits.cursor),
-      credentialUsage('copilot', rateLimits.copilot),
-      showZcode ? visibleZcode : null,
-      showMuse ? visibleMuse : null,
-      credentialUsage('deepseek', rateLimits.deepseek),
-      credentialUsage('mistral-vibe', rateLimits.mistralVibe)
-    ].filter((p): p is ProviderRateLimits => p !== null)
-  )
+  const availableProviders = [
+    showClaude ? visibleClaude : null,
+    showCodex ? visibleCodex : null,
+    showGemini ? visibleGemini : null,
+    showAntigravity ? visibleAntigravity : null,
+    credentialUsage('opencode-go', rateLimits.opencodeGo),
+    showKimi ? visibleKimi : null,
+    credentialUsage('minimax', rateLimits.minimax),
+    showGrok ? visibleGrok : null,
+    credentialUsage('cursor', rateLimits.cursor),
+    credentialUsage('copilot', rateLimits.copilot),
+    showZcode ? visibleZcode : null,
+    showMuse ? visibleMuse : null,
+    credentialUsage('deepseek', rateLimits.deepseek),
+    credentialUsage('mistral-vibe', rateLimits.mistralVibe)
+  ].filter((p): p is ProviderRateLimits => p !== null)
+  const rosterProviders = sortUsageRosterProviders(availableProviders, usageOrder)
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
@@ -282,6 +283,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,
+    availableProviders,
     rosterProviders,
     setMenuOpen,
     setMenuPoint,

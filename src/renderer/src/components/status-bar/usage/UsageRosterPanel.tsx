@@ -25,6 +25,7 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
+import { useUsageOrder } from './use-usage-order'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -273,7 +274,7 @@ export function UsageRosterPanel({
     })
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const sorted = sortUsageRosterProviders(providers)
+  const sorted = sortUsageRosterProviders(providers, useUsageOrder())
 
   const refreshContext = React.useMemo(
     () =>
@@ -310,7 +311,7 @@ export function UsageRosterPanel({
             isRefreshing={isRefreshing}
             onRefresh={onRefresh}
           />
-          <UsageOptionsMenu />
+          <UsageOptionsMenu providers={providers} />
         </div>
       </div>
       <div className="border-t border-border/70" />

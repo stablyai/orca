@@ -1,11 +1,12 @@
 import React, { useRef, useState } from 'react'
-import { RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { ArrowUpToLine, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -20,6 +21,12 @@ import {
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getUsageRowProviderName } from './usage-chip-title'
+import { sortUsageRosterProviders } from './usage-headline-sections'
+import { moveUsageProviderFirst, resetUsageOrder, useUsageOrder } from './use-usage-order'
+
+type UsageOptionsProps = { providers: readonly ProviderRateLimits[] }
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
 export const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
@@ -81,8 +88,7 @@ export function UsageHeaderRefreshButton({
   )
 }
 
-/** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */
-export function UsageOptionsMenu(): React.JSX.Element {
+export function UsageOptionsMenu({ providers }: UsageOptionsProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -105,12 +111,15 @@ export function UsageOptionsMenu(): React.JSX.Element {
           {title}
         </TooltipContent>
       </Tooltip>
-      {hasOpened ? <UsageOptionsMenuContent /> : null}
+      {hasOpened ? <UsageOptionsMenuContent providers={providers} /> : null}
     </DropdownMenu>
   )
 }
 
-function UsageOptionsMenuContent(): React.JSX.Element {
+function UsageOptionsMenuContent({ providers }: UsageOptionsProps): React.JSX.Element {
+  const t = useTranslate()
+  const order = useUsageOrder()
+
   return (
     <DropdownMenuContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -123,6 +132,40 @@ function UsageOptionsMenuContent(): React.JSX.Element {
     >
       <ViewToggle />
       <DisplayToggle />
+      {providers.length > 1 || order.length > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>
+            {t('auto.components.status.bar.UsageOptionsMenu.moveFirst', 'Move to front')}
+          </DropdownMenuLabel>
+          {sortUsageRosterProviders(providers, order).map((p) => (
+            <DropdownMenuItem
+              key={p.provider}
+              disabled={order[0] === p.provider}
+              onSelect={(event) => {
+                event.preventDefault()
+                moveUsageProviderFirst(
+                  p.provider,
+                  sortUsageRosterProviders(providers).map((item) => item.provider)
+                )
+              }}
+            >
+              <ArrowUpToLine />
+              {getUsageRowProviderName(p)}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem
+            disabled={!order.length}
+            onSelect={(event) => {
+              event.preventDefault()
+              resetUsageOrder()
+            }}
+          >
+            <RotateCcw />
+            {t('auto.components.status.bar.UsageOptionsMenu.resetOrder', 'Sort by usage')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
     </DropdownMenuContent>
   )
 }
