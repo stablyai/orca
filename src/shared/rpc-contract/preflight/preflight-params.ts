@@ -53,7 +53,11 @@ export const PreflightAgentDetection = lazyZodSchema(() =>
     })
 )
 
+/** Why opt-in: only a client that reads `incomplete` may get a list that can lack an agent. */
+const SkipSilentFolders = { skipSilentFolders: z.boolean().optional() }
+
 export const PreflightAgentRefresh = PreflightAgentDetection.safeExtend({
+  ...SkipSilentFolders,
   userInitiated: z.boolean().optional()
 })
 
@@ -72,6 +76,7 @@ export const PreflightAgentModels = lazyZodSchema(() =>
 
 export const PreflightProjectAgentDetection = lazyZodSchema(() =>
   PreflightAgentDetection.safeExtend({
+    ...SkipSilentFolders,
     project: RepoSelector.extend({ repo: RepoSelector.shape.repo.pipe(z.string().max(4096)) })
       .strict()
       .optional()
@@ -85,6 +90,12 @@ export const PreflightProjectAgentDetection = lazyZodSchema(() =>
     'Choose project, repository or worktree'
   )
 )
+
+/** Incomplete: a folder never answered, so an agent missing here may still be installed. */
+export type AgentScan = { agents: string[]; incomplete?: true }
+
+/** A complete list stays the plain array that older builds send and read. */
+export type AgentListReply = string[] | (AgentScan & { incomplete: true })
 
 /** Facts resolved by the same project owner that creates the workspace. */
 export type ProjectLaunchContext = {

@@ -5,6 +5,7 @@ import type {
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
+import { agentListForLaunch } from '@/store/slices/agent-inventory/incomplete-agent-lists'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
   readAgentLaunchPreferencesForWorktree,
@@ -50,7 +51,10 @@ export function readNewAgentTabDefault(state: AppState, worktreeId: string): Tui
   if (!preferences) {
     return null
   }
-  const detectedAgentIds = readDetectedAgentsForWorktree(state, worktreeId)
+  const detectedAgentIds = agentListForLaunch(
+    readDetectedAgentsForWorktree(state, worktreeId),
+    preferences.defaultTuiAgent
+  )
   const agent = resolveDefaultAgentForNewTab({
     ...preferences,
     detectedAgentIds,

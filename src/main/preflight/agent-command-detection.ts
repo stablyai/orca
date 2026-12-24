@@ -92,9 +92,7 @@ export async function detectAgentCommandsOnHost(
   const foundCommands = new Set(
     commands.filter((cmd) => onPathCommands.has(cmd) || installDirCommands.has(cmd))
   )
-  if (options.silentFolders) {
-    const { sawSilence } = options.silentFolders
-    keepUnansweredCommands({ commands, found: foundCommands, scan, sawSilence })
-  }
+  const sawSilence = options.silentFolders?.sawSilence === true
+  keepUnansweredCommands({ commands, found: foundCommands, scan, sawSilence })
   return foundCommands
 }

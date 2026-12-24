@@ -1,6 +1,9 @@
 import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { ProjectLaunchContext } from '../../shared/rpc-contract/preflight/preflight-params'
+import type {
+  AgentListReply,
+  ProjectLaunchContext
+} from '../../shared/rpc-contract/preflight/preflight-params'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { WORKSPACE_ON_OTHER_RUNTIME } from '../../shared/remote-runtime/protocol/preflight-runtime-capabilities'
@@ -47,8 +50,10 @@ import {
 } from './background-agent-revalidation'
 import {
   agentCommandOverrideDetectionOptions,
+  scanInstalledAgents,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
+import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
 
@@ -203,6 +208,19 @@ export async function detectAgentsOnHost(
     throw new SshHostNotServedError(host.connectionId)
   }
   return detectInstalledAgentsWithShellPathHydration(host.context, options)
+}
+
+/** For a client's own list, which `options.skipSilentFolders` may leave incomplete. */
+export async function listAgentsOnHost(
+  host: AgentDetectionHost,
+  options?: InstalledAgentDetectionOptions
+): Promise<AgentListReply> {
+  if (host.kind === 'ssh') {
+    throw new SshHostNotServedError(host.connectionId)
+  }
+  await hydrateShellPathForAgentDetection(host.context)
+  const { agents, incomplete } = await scanInstalledAgents(host.context, options)
+  return incomplete ? { agents, incomplete } : agents
 }
 
 /** Background detection in a WSL runtime refuses a stopped distro (E9); a user act for it passes. */

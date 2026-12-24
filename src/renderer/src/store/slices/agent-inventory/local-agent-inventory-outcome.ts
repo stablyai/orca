@@ -1,5 +1,6 @@
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { isIncompleteAgentList } from './incomplete-agent-lists'
 import type { AppState } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
@@ -24,7 +25,9 @@ export function readLocalAgentInventoryOutcome(
   const inFlight =
     state.isDetectingLocalAgentsByContext[key] || state.isRefreshingLocalAgentsByContext[key]
   const lastAttemptFailed =
-    failedContextKeys.has(key) || (ids !== null && keptThroughFailure.has(ids))
+    failedContextKeys.has(key) ||
+    (ids !== null &&
+      (keptThroughFailure.has(ids) || (ids.length === 0 && isIncompleteAgentList(ids))))
   return {
     ids,
     state: ids === null || inFlight ? 'pending' : lastAttemptFailed ? 'failed' : 'successful',

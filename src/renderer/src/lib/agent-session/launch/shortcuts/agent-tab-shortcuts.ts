@@ -89,20 +89,28 @@ export async function resolveDefaultAgentForWorktreeNewTab(
   worktreeId: string
 ): Promise<TuiAgent | null> {
   const workspace = worktreeLaunchWorkspace(worktreeId)
-  const [{ detected: detectedAgentIds }, preferences] = await Promise.all([
-    acquireAgentLaunchChoices(
-      workspace,
-      () => loadDetectedAgentsForWorktree(getState(), worktreeId),
-      undefined,
-      false,
-      getState
-    ),
-    ensureAgentLaunchPreferences(getState(), workspace).catch((error: unknown) => {
+  const pendingPreferences = ensureAgentLaunchPreferences(getState(), workspace).catch(
+    (error: unknown) => {
       if (error instanceof DOMException && error.name === 'AbortError') {
         return readAgentLaunchPreferencesForWorktree(getState(), worktreeId)
       }
       throw error
-    })
+    }
+  )
+  const [{ detected: detectedAgentIds }, preferences] = await Promise.all([
+    acquireAgentLaunchChoices(
+      workspace,
+      () =>
+        loadDetectedAgentsForWorktree(
+          getState(),
+          worktreeId,
+          async () => (await pendingPreferences).defaultTuiAgent
+        ),
+      undefined,
+      false,
+      getState
+    ),
+    pendingPreferences
   ])
   return resolveDefaultAgentForNewTab({
     ...preferences,
@@ -117,15 +125,21 @@ export async function resolveDefaultAgentForWorktree(
   worktreeId: string
 ): Promise<TuiAgent | null> {
   const workspace = worktreeLaunchWorkspace(worktreeId)
+  const pendingPreferences = ensureAgentLaunchPreferences(getState(), workspace)
   const [{ detected: detectedAgentIds }, preferences] = await Promise.all([
     acquireAgentLaunchChoices(
       workspace,
-      () => loadDetectedAgentsForWorktree(getState(), worktreeId),
+      () =>
+        loadDetectedAgentsForWorktree(
+          getState(),
+          worktreeId,
+          async () => (await pendingPreferences).defaultTuiAgent
+        ),
       undefined,
       false,
       getState
     ),
-    ensureAgentLaunchPreferences(getState(), workspace)
+    pendingPreferences
   ])
   return resolveDefaultAgentForWorkspace({
     ...preferences,

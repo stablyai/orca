@@ -49,10 +49,14 @@ type LaunchAgentSessionContinuationArgs = {
 }
 
 /** Detected agents, then those that open as a chat on the workspace's host without their CLI. */
-export function detectAgentSessionContinuationAgents(worktreeId: string, signal?: AbortSignal) {
+function detectAgentSessionContinuationAgents(
+  agent: TuiAgent,
+  worktreeId: string,
+  signal?: AbortSignal
+) {
   return acquireAgentLaunchChoices(
     worktreeLaunchWorkspace(worktreeId),
-    () => ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId),
+    () => ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId, () => agent),
     signal
   )
 }
@@ -81,7 +85,7 @@ async function ensureAgentAvailable(
 
   let choices: { detected: readonly TuiAgent[] | null; offered: readonly TuiAgent[] }
   try {
-    choices = await detectAgentSessionContinuationAgents(worktreeId, signal)
+    choices = await detectAgentSessionContinuationAgents(agent, worktreeId, signal)
   } catch (error) {
     if (error instanceof AgentLaunchChoiceCancelled) {
       return false

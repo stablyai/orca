@@ -75,14 +75,21 @@ export async function resolveDirectWorkItemAgent(args: {
 }): Promise<{ agent: TuiAgent | null; unavailable: boolean; store: AppState }> {
   // Why: the new workspace's own host answers; a paired server's project must not probe this client.
   const workspace = worktreeLaunchWorkspace(args.worktreeId)
-  const ids = (
-    await ensureDetectedAgentsForNewWorktree(args.latestStore, args.worktreeId, args.repoHost)
-  ).filter(isTuiAgent)
-  const current = useAppStore.getState()
-  const wanted =
+  const readWanted = () =>
     args.agentOverride ??
-    (args.agentLaunchPreferences ?? readAgentLaunchPreferencesForWorkspace(current, workspace))
-      .defaultTuiAgent
+    (
+      args.agentLaunchPreferences ??
+      readAgentLaunchPreferencesForWorkspace(useAppStore.getState(), workspace)
+    ).defaultTuiAgent
+  const ids = (
+    (await ensureDetectedAgentsForNewWorktree(
+      args.latestStore,
+      args.worktreeId,
+      args.repoHost,
+      readWanted
+    )) ?? []
+  ).filter(isTuiAgent)
+  const wanted = readWanted()
   // Chat facts can only change the pick when the wanted agent's CLI is not detected.
   const choices =
     wanted && wanted !== 'blank' && !ids.includes(wanted)

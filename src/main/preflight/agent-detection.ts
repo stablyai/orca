@@ -44,14 +44,12 @@ import { invalidateWslGuestEnvironment } from '../wsl/execution/wsl-guest-enviro
 import { prunePreflightWslCache } from '../wsl/discovery/preflight-wsl-cache'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import {
-  detectInstalledAgents,
+  scanInstalledAgentsOrThrow,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
+import type { AgentScan } from '../../shared/rpc-contract/preflight/preflight-params'
 export { detectAgentCommandsOnHost } from './agent-command-detection'
-export {
-  detectInstalledAgents,
-  detectInstalledAgentsWithShellPathHydration
-} from './installed-agent-detection'
+export { detectInstalledAgentsWithShellPathHydration } from './installed-agent-detection'
 
 import type { PreflightStatus, ProviderCliStatus } from './preflight-status'
 export type { PreflightStatus }
@@ -114,8 +112,7 @@ async function detectCommandRuntime(
     : { installed: false, absent: probe.status === 'absent' }
 }
 
-export type RefreshAgentsResult = {
-  agents: string[]
+export type RefreshAgentsResult = AgentScan & {
   addedPathSegments: string[]
   /** False means detection used existing PATH after shell failure. */
   shellHydrationOk: boolean
@@ -134,9 +131,9 @@ export async function refreshShellPathAndDetectAgents(
   if (wslTarget) {
     // Discard cached guest PATH before detecting a newly installed WSL CLI.
     invalidateWslGuestEnvironment(wslTarget.distro)
-    const agents = await detectInstalledAgents(context, options)
+    const scan = await scanInstalledAgentsOrThrow(context, options)
     return {
-      agents,
+      ...scan,
       addedPathSegments: [],
       shellHydrationOk: true,
       pathSource: 'sync_seed_only',
@@ -149,9 +146,9 @@ export async function refreshShellPathAndDetectAgents(
   if (force === true && process.platform === 'win32') {
     await refreshAgentCommandSearchPath(true, context)
   }
-  const agents = await detectInstalledAgents(context, options)
+  const scan = await scanInstalledAgentsOrThrow(context, options)
   return {
-    agents,
+    ...scan,
     addedPathSegments: added,
     shellHydrationOk: hydration.ok,
     pathSource: hydration.ok ? 'shell_hydrate' : 'sync_seed_only',

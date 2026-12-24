@@ -1,6 +1,7 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreflightRuntimeContext, RefreshAgentsResult } from './preflight-api'
+import type { AgentListReply } from '../../../shared/rpc-contract/preflight/preflight-params'
 import type { PreloadApi } from '../../api-types'
 import type { ZCodeInteractiveCapability } from '../../../shared/agent-launch/installation/zcode-missing-tui'
 
@@ -35,8 +36,9 @@ export const preflightApi = {
       enabledOnly?: boolean
       wakeWslDistro?: boolean
       userInitiated?: boolean
+      skipSilentFolders?: boolean
     }
-  ): Promise<string[]> => ipcRenderer.invoke('preflight:detectAgents', args),
+  ): Promise<AgentListReply> => ipcRenderer.invoke('preflight:detectAgents', args),
   onWslDistroRunning: (callback: (distro: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, distro: string): void => callback(distro)
     return subscribeToIpc('preflight:wslDistroRunning', listener)
@@ -48,6 +50,7 @@ export const preflightApi = {
       enabledOnly?: boolean
       wakeWslDistro?: boolean
       userInitiated?: boolean
+      skipSilentFolders?: boolean
       backgroundPreviousAgents?: readonly string[]
     }
   ): Promise<RefreshAgentsResult> => ipcRenderer.invoke('preflight:refreshAgents', args),

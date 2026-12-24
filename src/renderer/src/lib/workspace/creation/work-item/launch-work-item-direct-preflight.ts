@@ -147,28 +147,29 @@ export async function resolveDirectProspectiveAgent(
   args: Pick<LaunchWorkItemDirectArgs, 'agentOverride' | 'agentLaunchPreferences'>
 ) {
   const { agentOverride, agentLaunchPreferences } = args
-  const detectedAgentsPromise = projectContext
-    ? Promise.resolve(projectContext.agents)
-    : agentOverride
-      ? null
-      : ensureDetectedAgentsForRepo(store, repo)
-  const detectedAgentIds = ((await detectedAgentsPromise) ?? []).filter(isTuiAgent)
-  const current = useAppStore.getState()
   const workspace = {
     kind: projectContext?.workspaceKind ?? 'git-worktree',
     repoId: repo.id,
     executionHostId: getRepoExecutionHostId(repo),
     ...(projectContext ? { executionContext: projectContext.executionContext } : {})
   } as const
-  const preferences =
-    agentLaunchPreferences ?? readAgentLaunchPreferencesForWorkspace(current, workspace)
+  const readPreferences = () =>
+    agentLaunchPreferences ??
+    readAgentLaunchPreferencesForWorkspace(useAppStore.getState(), workspace)
+  const detectedAgentsPromise = projectContext
+    ? Promise.resolve(projectContext.agents)
+    : agentOverride
+      ? null
+      : ensureDetectedAgentsForRepo(store, repo, () => readPreferences().defaultTuiAgent)
+  const detectedAgentIds = ((await detectedAgentsPromise) ?? []).filter(isTuiAgent)
+  const preferences = readPreferences()
   const prospectiveAgent =
     agentOverride ??
     resolveDefaultAgentForWorkspace({
       defaultTuiAgent: preferences?.defaultTuiAgent,
       detectedAgentIds,
       disabledTuiAgents: preferences?.disabledTuiAgents,
-      chatIn: { store: current, workspace }
+      chatIn: { store: useAppStore.getState(), workspace }
     })
   const unavailable = Boolean(
     agentLaunchPreferences &&

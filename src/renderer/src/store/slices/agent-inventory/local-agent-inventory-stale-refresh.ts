@@ -1,5 +1,4 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   LOCAL_NATIVE_HOST_SCOPE_KEY,
@@ -8,9 +7,14 @@ import {
 } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
   publishedLocalAgents,
-  sameAgentList,
   type LocalAgentInventoryLifecycle
 } from './local-agent-inventory-refresh'
+import {
+  isIncompleteAgentList,
+  markAgentList,
+  readAgentListReply,
+  sameAgentList
+} from './incomplete-agent-lists'
 import type { StoreApi } from 'zustand'
 import type { AppState } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -67,7 +71,11 @@ export function refreshStaleLocalAgentInventory(
     return Promise.resolve()
   }
   const lastFreshAt = lifecycle.lastFreshAtByContext.get(contextKey)
-  if (lastFreshAt === undefined || Date.now() - lastFreshAt < LOCAL_AGENT_INVENTORY_STALE_MS) {
+  // An incomplete list is no finished answer, so every open asks again.
+  const fresh =
+    !isIncompleteAgentList(existing) &&
+    (lastFreshAt === undefined || Date.now() - lastFreshAt < LOCAL_AGENT_INVENTORY_STALE_MS)
+  if (fresh) {
     return Promise.resolve()
   }
   const requestGeneration = lifecycle.localDetectionGeneration
@@ -75,9 +83,9 @@ export function refreshStaleLocalAgentInventory(
   const refreshArgs = includeDisabled ? context : { ...context, enabledOnly: true }
   // Background revalidation: never wakes stopped WSL distros (E9) and never flips isRefreshing* UI flags.
   const pending: Promise<void> = window.api.preflight
-    .refreshAgents({ ...refreshArgs, backgroundPreviousAgents: existing })
+    .refreshAgents({ ...refreshArgs, backgroundPreviousAgents: existing, skipSilentFolders: true })
     .then((result) => {
-      const typed = result.agents.filter(isTuiAgent)
+      const typed = readAgentListReply(result)
       const published = publishedLocalAgents(
         typed,
         includeDisabled,
@@ -129,7 +137,7 @@ export function refreshStaleLocalAgentInventory(
           const resolved = reuseIfSame(current, nextIds)
           if (current !== resolved) {
             // Give each context its own array so keptThroughFailure on one sibling cannot poison another.
-            patchByContext[key] = [...nextIds]
+            patchByContext[key] = markAgentList([...nextIds], isIncompleteAgentList(nextIds))
             byContextChanged = true
           }
         }
@@ -148,7 +156,11 @@ export function refreshStaleLocalAgentInventory(
       const legacyChanged = exposeToLegacy && state.detectedAgentIds !== nextLegacyIds
       if (byContextChanged || legacyChanged) {
         set((latest) => ({
-          ...(legacyChanged ? { detectedAgentIds: [...published] } : {}),
+          ...(legacyChanged
+            ? {
+                detectedAgentIds: markAgentList([...published], isIncompleteAgentList(published))
+              }
+            : {}),
           ...(byContextChanged
             ? {
                 localDetectedAgentIdsByContext: {

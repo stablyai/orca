@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { readAgentListReply } from '@/store/slices/agent-inventory/incomplete-agent-lists'
 
 /** Report target-host agents, or null when unknown; remote detection must not infer absence from client-local probes. */
 export function useSkillInstallDetectedAgents(target: {
@@ -17,7 +18,9 @@ export function useSkillInstallDetectedAgents(target: {
       if (environmentId !== 'local') {
         return null
       }
-      return window.api.preflight.detectAgents(wslDistro ? { wslDistro } : undefined)
+      return readAgentListReply(
+        await window.api.preflight.detectAgents(wslDistro ? { wslDistro } : undefined)
+      )
     }
     void probe()
       .then((agents) => {

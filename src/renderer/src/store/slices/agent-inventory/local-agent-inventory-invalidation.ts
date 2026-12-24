@@ -24,6 +24,7 @@ export function clearLocalAgentLifecycle(lifecycle: LocalAgentInventoryLifecycle
   lifecycle.detectPromises.clear()
   lifecycle.refreshPromises.clear()
   lifecycle.staleRefreshPromises.clear()
+  lifecycle.completeScanPromises.clear()
   lifecycle.lastFreshAtByContext.clear()
   lifecycle.contextProbeSeq.clear()
   lifecycle.hostScopeByContextKey.clear()
@@ -43,6 +44,7 @@ export function deleteLocalAgentLifecycleContexts(
   for (const contextKey of contextKeys) {
     lifecycle.detectPromises.delete(contextKey)
     lifecycle.refreshPromises.delete(contextKey)
+    lifecycle.completeScanPromises.delete(contextKey)
     lifecycle.lastFreshAtByContext.delete(contextKey)
     lifecycle.contextProbeSeq.delete(contextKey)
     const scope = lifecycle.hostScopeByContextKey.get(contextKey)
@@ -87,6 +89,7 @@ export function dropEnabledLocalAgentInventories(
   forgetEnabledContexts(lifecycle.detectPromises)
   forgetEnabledContexts(lifecycle.refreshPromises)
   forgetEnabledContexts(lifecycle.staleRefreshPromises)
+  forgetEnabledContexts(lifecycle.completeScanPromises)
   forgetEnabledContexts(lifecycle.lastFreshAtByContext)
   forgetEnabledContexts(lifecycle.contextProbeSeq)
   forgetEnabledContexts(lifecycle.hostScopeByContextKey)

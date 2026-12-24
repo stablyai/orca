@@ -12,6 +12,7 @@ import { detectRemoteWindowsTerminalCapabilities } from '../../../../ipc/preflig
 import {
   assertAgentDetectionHostRunning,
   detectAgentsOnHost,
+  listAgentsOnHost,
   refreshAgentsOnHost
 } from '../../../../preflight/workspace-agent-detection'
 import {
@@ -76,7 +77,10 @@ export const PREFLIGHT_METHODS = [
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
       // A client's inventory read is background work: it must not start a stopped WSL distro (E9).
       await assertAgentDetectionHostRunning(host)
-      return detectAgentsOnHost(host, hostDetectionOptions(runtime))
+      return listAgentsOnHost(host, {
+        ...hostDetectionOptions(runtime),
+        skipSilentFolders: params.skipSilentFolders
+      })
     }
   }),
   defineMethod({
@@ -102,7 +106,11 @@ export const PREFLIGHT_METHODS = [
     handler: async (params, { runtime }) => {
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
       await assertAgentDetectionHostRunning(host)
-      return refreshAgentsOnHost(host, hostDetectionOptions(runtime), params.userInitiated)
+      return refreshAgentsOnHost(
+        host,
+        { ...hostDetectionOptions(runtime), skipSilentFolders: params.skipSilentFolders },
+        params.userInitiated
+      )
     }
   })
 ]

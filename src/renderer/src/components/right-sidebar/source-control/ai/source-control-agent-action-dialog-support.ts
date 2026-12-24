@@ -1,5 +1,3 @@
-import { useAppStore } from '@/store/index'
-import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -166,17 +164,4 @@ export function buildSourceControlAgentScopeNote(launchAgentScope: {
     effectiveAgentLabel: labelFor(launchAgentScope.effectiveAgentId),
     globalAgentLabel: labelFor(launchAgentScope.globalAgentId)
   }
-}
-
-/** The workspace owner answers detection, including a paired host's SSH workspace. */
-export function detectSourceControlActionAgents(
-  worktreeId: string | null | undefined,
-  connectionId: string | null | undefined
-): Promise<TuiAgent[]> {
-  const state = useAppStore.getState()
-  return worktreeId
-    ? ensureDetectedAgentsForWorktree(state, worktreeId)
-    : typeof connectionId === 'string'
-      ? state.ensureRemoteDetectedAgents(connectionId)
-      : state.ensureDetectedAgents()
 }

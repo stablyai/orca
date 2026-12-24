@@ -21,6 +21,7 @@ import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
+import type { AgentScan } from '../../shared/rpc-contract/preflight/preflight-params'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -106,10 +107,10 @@ function overrideProbeCommands(
   return probes
 }
 
-export async function detectInstalledAgents(
+export async function scanInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<AgentScan> {
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
@@ -145,11 +146,28 @@ export async function detectInstalledAgents(
       detected.push(id)
     }
   }
-  if (detected.length === 0 && silentFolders?.sawSilence) {
-    // An empty list would claim nothing is installed.
+  return silentFolders?.sawSilence && commands.some(({ id }) => !detected.includes(id))
+    ? { agents: detected, incomplete: true }
+    : { agents: detected }
+}
+
+/** Throws for an empty incomplete scan: its list would claim nothing is installed. */
+export async function scanInstalledAgentsOrThrow(
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
+): Promise<AgentScan> {
+  const scan = await scanInstalledAgents(context, options)
+  if (scan.incomplete && scan.agents.length === 0) {
     throw new Error('No agents found, and some folders never answered')
   }
-  return detected
+  return scan
+}
+
+export async function detectInstalledAgents(
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
+): Promise<string[]> {
+  return (await scanInstalledAgentsOrThrow(context, options)).agents
 }
 
 export async function detectInstalledAgentsWithShellPathHydration(

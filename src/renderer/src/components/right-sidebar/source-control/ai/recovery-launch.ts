@@ -130,11 +130,17 @@ export async function launchSourceControlRecoveryAgentWithDefault({
 
   const savedRecipe = structuredClone(getLaunchActionRecipe(actionId))
   const workspace = worktreeLaunchWorkspace(activeWorktreeId)
+  const savedAgent = readSourceControlLaunchRecipeAgentId(savedRecipe)
+  const pendingPreferences = ensureAgentLaunchPreferences(useAppStore.getState(), workspace)
   const inventory = await Promise.all([
     acquireAgentLaunchChoices(workspace, () =>
-      ensureDetectedAgentsForWorktree(getStoreState(), activeWorktreeId)
+      ensureDetectedAgentsForWorktree(
+        getStoreState(),
+        activeWorktreeId,
+        async () => savedAgent ?? (await pendingPreferences).defaultTuiAgent
+      )
     ),
-    ensureAgentLaunchPreferences(useAppStore.getState(), workspace)
+    pendingPreferences
   ]).catch((error) => {
     if (
       error instanceof AgentLaunchChoiceCancelled ||
@@ -182,7 +188,6 @@ export async function launchSourceControlRecoveryAgentWithDefault({
       choices.detected,
       resolveSourceControlActionPreferredSurface(savedRecipe, agent)
     )
-  const savedAgent = readSourceControlLaunchRecipeAgentId(savedRecipe)
   if (
     savedAgent &&
     ((!detectedAgents.includes(savedAgent) && !opensAsChat(savedAgent)) ||

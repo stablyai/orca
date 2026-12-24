@@ -1,4 +1,3 @@
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -7,6 +6,12 @@ import {
   localAgentInventoryHostScopeKey
 } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import * as contextEviction from './local-agent-context-eviction'
+import {
+  isIncompleteAgentList,
+  markAgentList,
+  readAgentListReply,
+  sameAgentList
+} from './incomplete-agent-lists'
 import { getLegacyLoadingPatch, getSupersededDetectPatch } from './local-agent-legacy-loading'
 import {
   isWslDistroNotRunningRefusal,
@@ -26,18 +31,10 @@ export const publishedLocalAgents = (
   typed: TuiAgent[],
   includeDisabled: boolean,
   disabledTuiAgents: readonly TuiAgent[] | undefined
-): TuiAgent[] => (includeDisabled ? filterEnabledTuiAgents(typed, disabledTuiAgents) : typed)
-
-export const sameAgentList = (
-  existing: readonly TuiAgent[] | null | undefined,
-  next: readonly TuiAgent[]
-): boolean => {
-  if (existing == null || existing.length !== next.length) {
-    return false
-  }
-  const existingSet = new Set(existing)
-  return existingSet.size === new Set(next).size && next.every((agent) => existingSet.has(agent))
-}
+): TuiAgent[] =>
+  includeDisabled
+    ? markAgentList(filterEnabledTuiAgents(typed, disabledTuiAgents), isIncompleteAgentList(typed))
+    : typed
 
 export function refreshLocalAgentInventory(
   set: StoreApi<AppState>['setState'],
@@ -124,12 +121,14 @@ export function refreshLocalAgentInventory(
   }))
   const refreshArgs = includeDisabled ? context : { ...context, enabledOnly: true }
   const pending = window.api.preflight
-    .refreshAgents({ ...refreshArgs, ...options })
+    .refreshAgents({ ...refreshArgs, ...options, skipSilentFolders: true })
     .then((result) => {
-      const typed = result.agents.filter(isTuiAgent)
-      const published = includeDisabled
-        ? filterEnabledTuiAgents(typed, get().settings?.disabledTuiAgents)
-        : typed
+      const typed = readAgentListReply(result)
+      const published = publishedLocalAgents(
+        typed,
+        includeDisabled,
+        get().settings?.disabledTuiAgents
+      )
       if (
         requestGeneration === lifecycle.localDetectionGeneration &&
         lifecycle.refreshPromises.get(contextKey) === pending

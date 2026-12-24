@@ -70,7 +70,7 @@ export function useSavedSourceControlActionStart() {
           const [choices, agentLaunchPreferences] = await Promise.all([
             acquireAgentLaunchChoices(
               workspace,
-              () => ensureDetectedAgentsForWorktree(store, worktreeId),
+              () => ensureDetectedAgentsForWorktree(store, worktreeId, () => agent),
               signal
             ),
             ensureAgentLaunchPreferences(store, workspace, signal)
