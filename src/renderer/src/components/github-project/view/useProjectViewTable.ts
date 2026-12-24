@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectViewCacheKey, projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import { WORK_ITEMS_CACHE_TTL } from '@/store/github/cache/cache-policy'
+import type { FetchOptions } from '@/store/github/cache/cache-model'
 import type {
   GitHubProjectSettings,
   GitHubProjectViewSummary
@@ -30,6 +31,7 @@ import { appStoreActions } from '@/store/actions'
 
 type TabRequest = { queryOverride: string | undefined } & (
   | { status: 'loading' | 'ready' }
+  | { status: 'invalidated'; requestId: number }
   | { status: 'failed'; failure: Extract<GetProjectViewTableResult, { ok: false }> }
 )
 
@@ -78,17 +80,23 @@ export function useProjectViewTable(
     cached?.error && request?.status !== 'ready' ? null : (cached?.data ?? null),
     sourceTarget
   )
+  const retryInvalidated =
+    request?.status === 'invalidated' && (!cached || cached.requestId <= request.requestId)
   const error =
-    request?.status === 'failed'
+    request?.status === 'failed' && !cached
       ? request.failure
-      : !request && cached?.error
+      : cached?.error &&
+          request?.status !== 'ready' &&
+          request?.status !== 'loading' &&
+          !retryInvalidated
         ? { error: cached.error, totalCount: cached.totalCount }
         : null
-  const needsFetch = !!currentCacheKey && !cached && !error && request?.status !== 'loading'
+  const needsFetch =
+    !!currentCacheKey && (retryInvalidated || (!cached && !error && request?.status !== 'loading'))
   const loading = needsFetch || request?.status === 'loading'
 
   const load = useCallback(
-    async (query: string | undefined, force: boolean) => {
+    async (query: string | undefined, options: FetchOptions) => {
       if (!activeProject || !viewId || !tabKey) {
         return
       }
@@ -105,7 +113,7 @@ export function useProjectViewTable(
           viewId,
           ...(queryOverride !== undefined ? { queryOverride } : {})
         },
-        { force }
+        options
       )
       if (!mountedRef.current) {
         return
@@ -114,9 +122,12 @@ export function useProjectViewTable(
         if (previous[tabKey] !== pending) {
           return previous
         }
-        const next: TabRequest = result.ok
-          ? { status: 'ready', queryOverride }
-          : { status: 'failed', queryOverride, failure: result }
+        const next: TabRequest =
+          'invalidated' in result
+            ? { status: 'invalidated', queryOverride, requestId: result.requestId }
+            : result.ok
+              ? { status: 'ready', queryOverride }
+              : { status: 'failed', queryOverride, failure: result }
         return { ...previous, [tabKey]: next }
       })
     },
@@ -133,13 +144,25 @@ export function useProjectViewTable(
       !cached.error &&
       (cached.fetchedAt === 0 ||
         (activated && Date.now() - cached.fetchedAt >= WORK_ITEMS_CACHE_TTL))
-    if (
-      needsFetch ||
-      (request?.status !== 'loading' && (picked || (stale && request?.status !== 'failed')))
-    ) {
-      void load(currentAppliedOverride, picked)
+    const recover =
+      activated &&
+      !calendarActive &&
+      (error?.error.type === 'network_error' || error?.error.type === 'unknown')
+    if (needsFetch || (request?.status !== 'loading' && (picked || stale || recover))) {
+      void load(currentAppliedOverride, { force: picked, noCache: retryInvalidated })
     }
-  }, [cached, currentAppliedOverride, load, needsFetch, request, selectionRevision, tabKey])
+  }, [
+    cached,
+    calendarActive,
+    currentAppliedOverride,
+    error?.error.type,
+    load,
+    needsFetch,
+    request,
+    retryInvalidated,
+    selectionRevision,
+    tabKey
+  ])
 
   useEffect(() => {
     if (!activeProject) {
@@ -267,8 +290,8 @@ export function useProjectViewTable(
       setCalendarKey(null)
       setSelectionRevision((revision) => revision + 1)
     },
-    applyQuery: (query: string | undefined) => void load(query, true),
-    refresh: () => void load(currentAppliedOverride, true),
+    applyQuery: (query: string | undefined) => void load(query, { force: true }),
+    refresh: () => void load(currentAppliedOverride, { force: true }),
     switchView
   }
 }

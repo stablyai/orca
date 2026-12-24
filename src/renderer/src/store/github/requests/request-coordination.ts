@@ -10,7 +10,7 @@ import type {
   PRInfo
 } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
+import type { ProjectViewLoadResult } from '../github-slice-contract'
 import type { LinkedReviewClearScope } from '../pull-requests/linked-review-clear'
 import type { AppState } from '../../types'
 import { matchesRepoCacheEviction, type RepoCacheEviction } from '../cache/cache-identity'
@@ -56,7 +56,7 @@ export type InflightWorkItems = {
   wakeWslDistro?: boolean
 }
 export type InflightProjectView = {
-  promise: Promise<GetProjectViewTableResult>
+  promise: Promise<ProjectViewLoadResult>
   requestId: number
   force: boolean
 }

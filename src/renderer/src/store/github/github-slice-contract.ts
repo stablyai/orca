@@ -45,6 +45,10 @@ import type {
 } from './projects/project-row-content'
 import type { PRRefreshState, PRRefreshStateClearToken } from './refresh/pr-refresh-state'
 
+export type ProjectViewLoadResult =
+  | GetProjectViewTableResult
+  | { invalidated: true; requestId: number }
+
 /** One repo in a work-item fan-out. */
 export type GitHubWorkItemRepoArg = {
   repoId: string
@@ -291,7 +295,7 @@ export type GitHubSlice = {
     sourceTarget: RuntimeClientTarget,
     args: GetProjectViewTableArgs,
     options?: FetchOptions
-  ) => Promise<GetProjectViewTableResult>
+  ) => Promise<ProjectViewLoadResult>
   updateProjectFieldValue: (
     cacheKey: string,
     rowId: string,
