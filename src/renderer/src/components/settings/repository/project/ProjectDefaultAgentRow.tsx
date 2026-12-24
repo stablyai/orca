@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { getCachedLocalProjectRuntimeWslContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
+import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { useMemo, useState } from 'react'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
@@ -38,10 +39,19 @@ export function ProjectDefaultAgentRow({
   const [saving, setSaving] = useState(false)
   const { target, detectionTarget } = sourceControlRepoAgentRows(repo)
   const scope = useMemo(() => ({ repoId: repo.id }), [repo.id])
-  const contextKey = useAppStateValue((s) =>
-    detectionTarget?.kind === 'local'
-      ? localAgentInventoryContextKey(getLocalAgentPreflightContext(s, undefined, undefined, scope))
-      : undefined
+  const contextKey = useAppStoreFieldsWhen(
+    detectionTarget?.kind === 'local',
+    ['projects', 'repos', 'settings'],
+    (state) => {
+      const projectRuntime = getLocalRepoProjectExecutionRuntimeContext(
+        state,
+        repo.id,
+        undefined,
+        getCachedLocalProjectRuntimeWslContext()
+      )
+      return localAgentInventoryContextKey({ projectRuntime })
+    },
+    undefined
   )
   const { model, preferences } = useAgentMenuObservation(
     target,

@@ -181,7 +181,8 @@ export function SparsePresetSettingsSection({
     } catch (error) {
       if (mountedRef.current) {
         setOperationError(
-          readIpcErrorDetail(error) ?? t('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset')
+          readIpcErrorDetail(error) ??
+            t('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset')
         )
         setConfirmingDeleteId(preset.id)
       }
@@ -270,9 +271,7 @@ export function SparsePresetSettingsSection({
                     setOperationError(null)
                     void fetchSparsePresets(repoId).catch((error: unknown) => {
                       if (mountedRef.current) {
-                        setOperationError(
-                          readIpcErrorDetail(error) ?? loadErrorFallback
-                        )
+                        setOperationError(readIpcErrorDetail(error) ?? loadErrorFallback)
                       }
                     })
                   }}

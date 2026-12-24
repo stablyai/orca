@@ -1,3 +1,4 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   agentMenuContextKeys,
   createAgentMenuTerminalPendingSelector,
@@ -225,7 +226,7 @@ export function useAgentMenuObservation(
     includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
-  const preferred = useAppStateValue((s) =>
+  const preferred = useAppStoreFields(['projects', 'projectHostSetups'], (s) =>
     projectNewTabAgent(s, options?.projectNewTabDefault ? worktreeId : undefined)
   )
   const projectDefault = rows.some((row) => row.agent === preferred && agentMenuRowReady(row))

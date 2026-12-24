@@ -2,7 +2,10 @@ import type { AppState } from '@/store/types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 
-export function projectNewTabAgent(state: AppState, worktreeId?: string) {
+export function projectNewTabAgent(
+  state: Pick<AppState, 'projects' | 'projectHostSetups'>,
+  worktreeId?: string
+) {
   if (!worktreeId) {
     return null
   }
