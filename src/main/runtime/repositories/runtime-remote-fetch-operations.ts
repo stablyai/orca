@@ -1,8 +1,8 @@
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
-import { RuntimeProvisionedWorkspaceAdoption } from '../workspaces/creation/runtime-provisioned-workspace-adoption'
+import { OrcaRuntimeWithCreateManagedWorktree } from '../workspaces/creation/workspace-creation'
 
-export abstract class RuntimeRemoteFetchOperations extends RuntimeProvisionedWorkspaceAdoption {
+export abstract class RuntimeRemoteFetchOperations extends OrcaRuntimeWithCreateManagedWorktree {
   async getCanonicalFetchKey(
     repoPath: string,
     remote: string,
