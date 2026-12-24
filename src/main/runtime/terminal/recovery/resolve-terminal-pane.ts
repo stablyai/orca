@@ -47,7 +47,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     ensurePaneStarted: (pane) => this.ensureRestoredPaneStarted(pane),
     getPty: (ptyId) => this.ptysById.get(ptyId),
     issuePtyHandle: (pty) => this.issuePtyHandle(pty),
-    hasLivePty: (handle) => this.getLivePtyForHandle(handle) !== null,
+    hasLivePty: (handle) => Boolean(this.getLivePtyForHandle(handle)),
     getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf,
     mainShowsWorkspace: (worktreeId) =>
       startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId) ?? false
