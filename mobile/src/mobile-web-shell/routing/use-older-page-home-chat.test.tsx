@@ -103,7 +103,7 @@ it.each([
 ])('never hands a page that cannot hold sends an unconfirmed chat in %s', async (_name, route) => {
   // The tap happens before anyone knows which page loads; then an older one does.
   await load(route, null)
-  await load(route, 7)
+  await load(route, 8)
   expect(page.held).toBe(true)
   expect(JSON.stringify(page.route)).not.toContain('old-home')
 
@@ -118,21 +118,21 @@ it.each([
 })
 
 it('names no chat when the host cannot confirm one', async () => {
-  await load(inOwnScreen, 7)
+  await load(inOwnScreen, 8)
   await answer({ ok: false, error: { code: 'bots_disabled', message: 'off' } })
   expect(page.held).toBe(false)
   expect(JSON.stringify(page.route)).not.toContain('old-home')
 })
 
 it('ends the tap it was asked for once the page took the confirmed chat', async () => {
-  await load(inOwnScreen, 7)
+  await load(inOwnScreen, 8)
   await answer({ ok: true, result: { sessionId: 'new-home' } })
   page.onRouteParamClear('paneKey', chatPaneKey('new-home'))
   expect(cleared).toEqual({ paneKey: chatPaneKey('old-home'), homeChat: 'bot-1/old-home' })
 })
 
 it('leaves the request to a page that holds sends itself', async () => {
-  await load(inHostDocument, 8)
+  await load(inHostDocument, 9)
   expect(page.held).toBe(false)
   expect(page.route).toBe(inHostDocument)
 })
@@ -140,9 +140,10 @@ it('leaves the request to a page that holds sends itself', async () => {
 it.each([
   ['is refused when another chat is confirmed', { sessionId: 'new-home' }, []],
   ['is refused when none is', null, []],
+  ['is refused when a newer request takes over first', 'newer request', []],
   ['goes out when its own chat is confirmed', { sessionId: 'old-home' }, ['agentSession.send']]
 ])('what an older page sent while held %s', async (_name, result, delivered) => {
-  await load(inOwnScreen, 7)
+  await load(inOwnScreen, 8)
   const client = createFakeRpcClient()
   const noop = () => undefined
   const posted: string[] = []
@@ -155,6 +156,8 @@ it.each([
     pageRoutes: ['/h/[hostId]/session/[worktreeId]'],
     routeGrants: [],
     readHostStatus: () => page.hostStatus,
+    // A shared agent's frames don't wait for the computer's verdict, but still wait for the check.
+    bypassesVerdict: () => true,
     sessionEstablished: false,
     host: { id: 'host-1', name: 'Host 1', endpoint: 'ws://127.0.0.1:4100', lastConnected: 0 },
     readClientIdentity: () => null,
@@ -173,6 +176,8 @@ it.each([
     onRouteParamClear: noop,
     onRouteRefused: noop
   })
+  // The bridge hook tells it of each change of the check, as here.
+  bridge.checkHomeChat(page.check)
   bridge.receive(clientFrame({ type: 'ready' }))
   bridge.receive(
     clientFrame({
@@ -189,10 +194,7 @@ it.each([
   await answer(
     result ? { ok: true, result } : { ok: false, error: { code: 'bots_disabled', message: 'off' } }
   )
-  // As the bridge hook does when the hold ends.
-  if (page.replacedChat) {
-    bridge.refuseHeldWritesTo(page.replacedChat)
-  }
+  bridge.checkHomeChat(page.check)
   bridge.publishHostStatus()
   expect(client.requests.map((request) => request.method)).toEqual(delivered)
   // A definite failure, so the page puts the text back instead of treating it as maybe sent.
@@ -205,7 +207,7 @@ it.each([
 
 it('waits for a slow host as long as the tap did before', async () => {
   vi.useFakeTimers()
-  await load(inOwnScreen, 7)
+  await load(inOwnScreen, 8)
   await act(async () => {
     vi.advanceTimersByTime(20_000)
   })

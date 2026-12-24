@@ -325,7 +325,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     publishSafeAreaInsets: (next) => routes.publishSafeAreaInsets(next, deliverable()),
     publishKeyboardInset: (next) => routes.publishKeyboardInset(next, deliverable()),
     publishStorage: () => sendInit(true),
-    refuseHeldWritesTo: verdict.refuseWritesTo,
+    checkHomeChat: (check) => verdict.checkHomeChat(check, dispatch),
     publishHostStatus: () => verdict.publish(() => deliverable() && sendInit(), dispatch),
     publishPageGeometry: (next) => routes.publishPageGeometry(next, deliverable()),
     publishFoldDivision: (next) => routes.publishFoldDivision(next, deliverable()),

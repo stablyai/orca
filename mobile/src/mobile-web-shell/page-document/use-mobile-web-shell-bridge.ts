@@ -28,6 +28,7 @@ import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-hap
 import { sharedAgentBridgeRoutes } from '../../bots/shared-agents/shared-agent-call-routing'
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
 import { createBridgeHost } from '../host-bridge/bridge-host'
+import type { HomeChatWriteCheck } from '../host-bridge/bridge-host-verdict-hold'
 import { latestBridgeCallbacks } from './bridge-latest-callbacks'
 import { usePageAppPresence } from './use-page-app-presence'
 import { useShellChatDismissZone } from './use-shell-chat-dismiss-zone'
@@ -112,8 +113,8 @@ export type MobileWebShellBridgeArgs = {
   ownsHostArea?: boolean
   /** The status this connection's verdict proved for the shown document; null holds desktop-bound frames. */
   hostStatus?: HostStatusReply | null
-  /** The chat an older page was held from, once the host didn't confirm it: nothing held is sent there. */
-  replacedChat?: string | null
+  /** The Home Chat check the shell runs for an older page. */
+  homeChatCheck?: HomeChatWriteCheck
   onNavigate: (href: string, replace: boolean) => void
   onExternalLink: (url: string) => void
   onHaptic: (kind: BridgeHapticsKind) => void
@@ -239,13 +240,13 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     }
   }, [buildId, client, sessionId, snapshot, args.pageGeometry])
 
-  // Declared before the verdict's publish, which sends what still waits.
-  const { replacedChat } = args
-  useEffect(() => {
-    if (replacedChat && hostRef.current?.sessionId === sessionId) {
-      hostRef.current.host.refuseHeldWritesTo(replacedChat)
+  // Before the verdict's publish, which sends what still waits; a rebuilt host is told again.
+  const { pending = null, confirmed = null } = args.homeChatCheck ?? {}
+  useLayoutEffect(() => {
+    if (hostRef.current?.sessionId === sessionId) {
+      hostRef.current.host.checkHomeChat({ pending, confirmed })
     }
-  }, [replacedChat, sessionId])
+  }, [buildId, client, confirmed, pending, sessionId, snapshot])
 
   // A rebuilt host already starts from the latest scheme, language and verdict; each publish re-sends init only when its value changed under a live page.
   const { colorScheme, uiLocale } = args

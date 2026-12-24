@@ -10,6 +10,7 @@ import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-pee
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import { useOlderPageHomeChat } from './use-older-page-home-chat'
+import type { HomeChatWriteCheck } from '../host-bridge/bridge-host-verdict-hold'
 import {
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   BRIDGE_OPEN_ROUTE_PARAM,
@@ -47,7 +48,7 @@ export function usePageOpenTarget(args: {
   /** The shell is confirming the Home Chat for an older page: nobody may use the page until then. */
   held: boolean
   hostStatus: HostStatusReply | null
-  replacedChat: string | null
+  homeChatCheck: HomeChatWriteCheck
   recordLocation: (href: string) => void
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
@@ -145,7 +146,7 @@ export function usePageOpenTarget(args: {
   return {
     pageRoute: homeChat.route,
     held: homeChat.held,
-    replacedChat: homeChat.replacedChat,
+    homeChatCheck: homeChat.check,
     hostStatus: homeChat.hostStatus,
     recordLocation: (rawHref) => {
       const href = stripOpenIntentParam(rawHref)

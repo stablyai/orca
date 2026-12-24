@@ -12,6 +12,8 @@ import {
 } from './native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import {
   readMobileNativeChatDraftText,
+  readMobileNativeChatSkillOrigin,
+  recordMobileNativeChatSkillPick,
   setMobileNativeChatDraftText
 } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
@@ -360,6 +362,16 @@ it.each([
   expect(readMobileNativeChatDraftInputs(draftOf(named)).targetSelection?.agent).toBe('gemini')
   expect(readMobileNativeChatDraftText(draftOf(named))).toBe('half a thought')
   expect(readMobileNativeChatDraftText(draftOf('new-home'))).toBe('')
+})
+
+it('keeps a picked skill a skill when its draft moves', async () => {
+  await show('old-home')
+  setMobileNativeChatDraftText(draftOf('old-home'), '/usage')
+  recordMobileNativeChatSkillPick(draftOf('old-home'), { token: '/usage', path: '/skills/usage' })
+  await answer('new-home')
+  await show('new-home')
+  // Without its origin, Send would open Orca's own Usage command and drop the draft.
+  expect(readMobileNativeChatSkillOrigin(draftOf('new-home'), null)).toBe('/usage')
 })
 
 it('still holds after its page reloads before the answer', async () => {
