@@ -11,6 +11,7 @@ import {
 } from '../view/terminal-surface-deadlines'
 import { isClientDisconnectedError } from '../../client/runtime-client-disconnect'
 import { deterministicAgentSessionUuid } from './runtime-agent-launch-resolution'
+import { isQoderLaunchAgent } from './qoder-terminal-command-resolution'
 import {
   assertMobileTerminalShellSupported,
   listMobileTerminalShellChoices
@@ -112,7 +113,11 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
     if (opts.signal?.aborted) {
       throw new Error('client_disconnected')
     }
-    if (opts.clientMutationId && startupCommand.command && startupCommand.launchAgent === 'qoder') {
+    if (
+      opts.clientMutationId &&
+      startupCommand.command &&
+      isQoderLaunchAgent(startupCommand.launchAgent)
+    ) {
       const clientIdentity = opts.clientNavigationId ?? 'local'
       const seed = `${clientIdentity}\0${worktreeId}\0${opts.clientMutationId}`
       // A command-bearing retry must reconcile the owning PTY before delivering the resume again.
