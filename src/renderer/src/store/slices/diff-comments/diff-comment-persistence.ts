@@ -173,7 +173,7 @@ export function enqueueDiffCommentPersist(
         : mutation.previous) ?? []
     ).map(normalizeDiffComment)
     let sent: DiffComment[] = []
-    let writeAttempted = false
+    let sentBase: DiffComment[] | undefined
     try {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder' && mutation.owner.kind === 'folder') {
@@ -202,7 +202,7 @@ export function enqueueDiffCommentPersist(
         normalize: normalizeDiffComment
       })
       const diffCommentsBase = base instanceof Promise ? await base : base
-      writeAttempted = true
+      sentBase = diffCommentsBase
       await writeDiffCommentsToHost(mutation.owner, { diffComments: requested, diffCommentsBase })
     } catch (err) {
       // Why: converge to what actually landed; rollback's identity guard no-ops when a later mutation owns the array.
@@ -215,8 +215,7 @@ export function enqueueDiffCommentPersist(
         state: get(),
         floorKey,
         owner: mutation.owner,
-        writeAttempted,
-        floor,
+        sentBase,
         sent
       })
       throw err

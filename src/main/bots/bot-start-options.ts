@@ -1,5 +1,11 @@
 // The model and options a bot's new conversation starts on.
 import type { Bot } from '../../shared/bot-types'
+import {
+  newChatPermissionMode,
+  newChatPermissionModeForSettings,
+  type AgentChatPermissionChoice,
+  type NewChatPermissionSettings
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import {
   explicitStructuredLaunchSeedOptions,
@@ -42,6 +48,32 @@ export function botEffectiveLaunchOptions(
   )
 }
 
+export function botEffectivePermissionMode(
+  settings: NewChatPermissionSettings | null,
+  bot: Pick<Bot, 'permissionMode'> & { agent: string }
+): AgentChatPermissionChoice | undefined {
+  return (
+    (bot.permissionMode
+      ? newChatPermissionMode(bot.agent, bot.permissionMode)
+      : newChatPermissionModeForSettings(bot.agent, settings)) ?? undefined
+  )
+}
+
+/** How a host's new chats start for a bot, its defaults included. */
+export type BotNewChatOptions = {
+  launchOptions: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  permissionMode: (bot: Pick<Bot, 'agent' | 'permissionMode'>) => string | undefined
+}
+
+export function botNewChatOptions(
+  settings: () => LaunchSettings & NewChatPermissionSettings
+): BotNewChatOptions {
+  return {
+    launchOptions: (bot) => botEffectiveLaunchOptions(settings(), bot),
+    permissionMode: (bot) => botEffectivePermissionMode(settings(), bot)
+  }
+}
+
 export function botLaunchOptionsMatch(
   agent: string,
   recordOptions: Readonly<Record<string, string>> | undefined,
@@ -57,26 +89,35 @@ export function botLaunchOptionsMatch(
 
 type ReusableChatStore = {
   isSessionInBackground?: (sessionId: string) => boolean
-  getRecord: (id: string) => { provider: string; options?: Readonly<Record<string, string>> } | null
+  getRecord: (id: string) => {
+    provider: string
+    permissionMode?: string
+    options?: Readonly<Record<string, string>>
+  } | null
 } | null
+
+/** A chat started in Auto runs in Ask once its agent or account turns Auto down, as a new one would. */
+function reusablePermissionMode(expected: string | undefined, actual: string | undefined): boolean {
+  return expected === undefined || actual === expected || (expected === 'auto' && actual === 'ask')
+}
 
 export function findReusableEmptyBotChat(
   chats: readonly { chatId: string; empty: boolean }[],
   tabbed: ReadonlySet<string>,
   store: ReusableChatStore,
-  bot: Pick<Bot, 'agent' | 'launch'>,
+  bot: Pick<Bot, 'agent' | 'launch' | 'permissionMode'>,
   reusable: (chatId: string) => boolean,
-  launchOptions?: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
+  { launchOptions, permissionMode }: BotNewChatOptions
 ): string | null {
-  const expected =
-    launchOptions?.(bot) ??
-    supportedStructuredSeedOptions(bot.agent, botLaunchSeedOptions(bot.launch))
+  const expected = launchOptions(bot)
+  const expectedPermissionMode = permissionMode(bot)
   return (
     chats.find((c) => {
       const open = tabbed.has(c.chatId) || store?.isSessionInBackground?.(c.chatId) === true
       const record = c.empty && open ? store?.getRecord(c.chatId) : null
       return (
         record?.provider === bot.agent &&
+        reusablePermissionMode(expectedPermissionMode, record.permissionMode) &&
         botLaunchOptionsMatch(bot.agent, record.options, expected) &&
         reusable(c.chatId)
       )

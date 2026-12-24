@@ -16,16 +16,22 @@ vi.mock('../source-search/use-work-item-source-search', () => ({
       mode,
       setMode,
       disabled,
-      crossRepoPrompt: null
+      crossRepoPrompt: null,
+      rows: [],
+      jiraSource: { boundSourceContext: null }
     }
   }
 }))
 
 import { useSmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
+import { useAppStore } from '@/store'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
 const pickedBranch: SmartWorkspaceNameSelection = { kind: 'branch', label: 'main' }
 
-function renderController() {
+function renderController(jiraHostEnvironmentId?: string) {
   const onClearSelectedSource = vi.fn()
   const hook = renderHook(() => {
     const [selectedSource, setSelectedSource] = useState<SmartWorkspaceNameSelection | null>(
@@ -41,6 +47,14 @@ function renderController() {
       onBranchSelect: vi.fn(),
       onLinearIssueSelect: vi.fn(),
       selectedSource,
+      jiraSourceContext: jiraHostEnvironmentId
+        ? {
+            kind: 'task-source',
+            provider: 'jira',
+            projectId: 'project-1',
+            hostId: toRuntimeExecutionHostId(jiraHostEnvironmentId)
+          }
+        : null,
       onClearSelectedSource: () => {
         onClearSelectedSource()
         setSelectedSource(null)
@@ -76,5 +90,23 @@ describe('useSmartWorkspaceNameFieldController', () => {
     expect(result.current.selectedSource).toBeNull()
     expect(result.current.mode).toBe('text')
     expect(result.current.open).toBe(false)
+  })
+
+  it('names the paired machine whose Orca connects Jira for a relayed WSL host’s source', () => {
+    const windows: Pick<PublicKnownRuntimeEnvironment, 'id' | 'name'> = {
+      id: 'windows',
+      name: 'Windows PC'
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the machine name lookup reads only id and name.
+    useAppStore.setState({ runtimeEnvironments: [windows as PublicKnownRuntimeEnvironment] })
+    const relayed = renderController(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'windows',
+        hostEnvironmentId: 'wsl:Ubuntu'
+      })
+    )
+    expect(relayed.result.current.jiraRelayedWslMachine).toBe('Windows PC')
+    expect(renderController('windows').result.current.jiraRelayedWslMachine).toBeNull()
+    useAppStore.setState({ runtimeEnvironments: [] })
   })
 })

@@ -9,6 +9,7 @@ import { Prose, userProseText } from './MobileNativeChatProse'
 
 vi.mock('react-native', () => ({
   Image: 'Image',
+  Platform: { OS: 'android' },
   Pressable: 'Pressable',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',

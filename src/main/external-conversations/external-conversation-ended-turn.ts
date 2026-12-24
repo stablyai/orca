@@ -17,6 +17,7 @@ import {
   latestStructuredAgentSessionFailure
 } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
 import type { ConversationChat } from './external-conversation-chat'
 import {
   endedChatTurnRow,
@@ -31,6 +32,8 @@ import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
   originOpener?: AgentJournalRenderItem | null
+  /** The background-task origin turn accepted a steer or paired-device send: never reuse its delivery id. */
+  originAttributionSuppressed?: boolean
   lastAssistantMessage?: string
   /** Why the turn failed, as the chat's typed failure says, when it did. */
   failure?: AgentSessionFailureFact
@@ -59,6 +62,24 @@ export type EndedChatTurn = {
   nonLiveMessageIds?: ReadonlySet<string>
   /** Submission/card message ids in this window whose request has already begun to run. */
   startedMessageIds?: ReadonlySet<string>
+  /** Recomputes this turn's reply without async-question rows whose cards were shown; null if none matched. */
+  withoutAsyncQuestions?: (
+    shownIds: ReadonlySet<string>
+  ) => Pick<EndedChatTurn, 'lastAssistantMessage' | 'turnProse' | 'turnBotProse'> | null
+  /** True once a shown async question's text was omitted from this turn's reply. */
+  promptShown?: true
+}
+
+function isTurnAsyncQuestion(item: AgentJournalRenderItem, turnItemId: string): boolean {
+  return (
+    item.turnScope?.kind === 'turn' &&
+    item.turnScope.turnItemId === turnItemId &&
+    item.body.kind === 'message' &&
+    item.body.role === 'assistant' &&
+    item.body.blocks.some(
+      (block) => block.type === 'tool-call' && block.name === CODEX_ASYNC_QUESTION_TOOL
+    )
+  )
 }
 
 export async function endedTurn(
@@ -94,10 +115,30 @@ export async function endedTurn(
   const items = journal.items.filter((item) => item.sequence <= cursor.sequence)
   const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
   const originId = readAgentJournalTurn(endedChatTurnRow(items, turnId)?.body)?.originTurnItemId
-  const originOpener = originId
-    ? ((await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)) ??
-      (await turnOpenerOf(chat, sessionId, originId)))
+  const originInWindow = originId
+    ? await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)
     : undefined
+  const originRead =
+    originId && !originInWindow
+      ? await chat
+          .journalReads(sessionId)
+          .then((reads) => reads.turnAttribution(originId, Number.MAX_SAFE_INTEGER))
+          .catch(() => null)
+      : null
+  const originOpener = originId ? (originInWindow ?? originRead?.opener) : undefined
+  const originRow = originId && originInWindow ? endedChatTurnRow(items, originId) : undefined
+  const originMessages = originRow
+    ? journalTurnAnsweredMessages(
+        { items, submissions: journal.submissions },
+        originInWindow,
+        originRow.itemId
+      )
+    : originRead?.messages
+  const originAttributionSuppressed = Boolean(
+    originOpener &&
+    originMessages &&
+    (originMessages.length > 1 || originMessages.some(typedOnAnotherDevice))
+  )
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
   return {
@@ -106,6 +147,7 @@ export async function endedTurn(
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
     ...(originOpener === undefined ? {} : { originOpener }),
+    ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
     ...outboxTurn(items, journal, opener, turnId)
   }
 }
@@ -161,6 +203,7 @@ function outboxTurn(
   | 'supersededEmpty'
   | 'nonLiveMessageIds'
   | 'startedMessageIds'
+  | 'withoutAsyncQuestions'
 > {
   const row = endedChatTurnRow(items, turnId)
   const turnItemId = row?.itemId
@@ -192,6 +235,7 @@ function outboxTurn(
       !body.connectorConversation &&
       !body.connectorClaim?.origin.length
   )
+  const hasAsync = items.some((item) => isTurnAsyncQuestion(item, turnItemId))
   return {
     turnItemId,
     ...(lifecycle?.startedAt !== undefined ? { turnStartedAt: lifecycle.startedAt } : {}),
@@ -205,7 +249,25 @@ function outboxTurn(
     ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {}),
     ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
     ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
-    ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {})
+    ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {}),
+    ...(hasAsync
+      ? {
+          withoutAsyncQuestions: (shownIds: ReadonlySet<string>) => {
+            const filtered = items.filter(
+              (item) => !(shownIds.has(item.itemId) && isTurnAsyncQuestion(item, turnItemId))
+            )
+            if (filtered.length === items.length) {
+              return null
+            }
+            const stripped = structuredAgentSessionTurnReply(filtered, turnItemId)
+            return {
+              lastAssistantMessage: stripped.prose || undefined,
+              turnProse: stripped.prose,
+              turnBotProse: stripped.botProse
+            }
+          }
+        }
+      : {})
   }
 }
 

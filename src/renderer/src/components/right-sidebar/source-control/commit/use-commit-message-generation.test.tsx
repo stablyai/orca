@@ -125,4 +125,34 @@ describe('useSourceControlCommitMessageGeneration', () => {
     expect(operationStore.getState().draft).toBe(row.expected)
     expect(useAppStore.getState().commitMessageGenerationRecords[worktreeId]?.hydrated).toBe(true)
   })
+
+  it('unwraps Electron IPC error details when commit message generation rejects', async () => {
+    mocks.generate.mockRejectedValue(
+      new Error(
+        "Error invoking remote method 'git:generateCommitMessage': Error: Worktree not registered"
+      )
+    )
+    const { operationStore, result } = renderGeneration()
+
+    await act(() => result.current.handleGenerate({ sourceControlAiResolvedParams: AI_PARAMS }))
+
+    expect(operationStore.getState().generateError).toBe('Worktree not registered')
+    expect(useAppStore.getState().commitMessageGenerationRecords[worktreeId]?.error).toBe(
+      'Worktree not registered'
+    )
+  })
+
+  it('falls back to the default message when a rejected IPC error has no detail', async () => {
+    mocks.generate.mockRejectedValue(
+      new Error("Error invoking remote method 'git:generateCommitMessage': Error:")
+    )
+    const { operationStore, result } = renderGeneration()
+
+    await act(() => result.current.handleGenerate({ sourceControlAiResolvedParams: AI_PARAMS }))
+
+    expect(operationStore.getState().generateError).toBe('Failed to generate commit message')
+    expect(useAppStore.getState().commitMessageGenerationRecords[worktreeId]?.error).toBe(
+      'Failed to generate commit message'
+    )
+  })
 })

@@ -1,5 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import { canonicalPeer, participantPattern } from '../../shared/imessage-address'
+import type { IMessageProblem } from '../../shared/connector-imessage-contract'
+import type { SelfChat } from './imessage-state'
 import type { Send } from './selfchat-engine'
 import { requireIMessageHost } from './imessage-switch'
 
@@ -11,7 +13,8 @@ on run
   set handlePattern to (payload's objectForKey:"handlePattern") as text
   set expectedAccount to (payload's objectForKey:"accountId") as text
   set targetChatGuid to (payload's objectForKey:"chatGuid") as text
-  set bodyText to (payload's objectForKey:"text") as text
+  set filePath to payload's objectForKey:"filePath"
+  if filePath is not missing value then set targetFile to (POSIX file (filePath as text)) as alias
   tell application "Messages"
     if not running then launch
     considering case, diacriticals, hyphens, punctuation, white space
@@ -30,13 +33,21 @@ on run
       if (|length| of matched) is 0 then error number 1006
       set marker to current application's NSString's stringWithString:"ORCA_SEND_STARTED"
       current application's NSFileHandle's fileHandleWithStandardError()'s writeData:(marker's dataUsingEncoding:4)
-      send bodyText to candidateChat
+      if filePath is not missing value then
+        send targetFile to candidateChat
+      else
+        send ((payload's objectForKey:"text") as text) to candidateChat
+      end if
     end considering
   end tell
   return ""
 end run`
 
-export const sendSelfChat: Send = async ({ address, accountId, chatGuid }, text) => {
+export async function runMessagesSend(
+  { address, accountId, chatGuid }: SelfChat,
+  payload: { text: string } | { filePath: string },
+  timeoutMs: number
+): Promise<void | IMessageProblem | 'permission' | 'rejected'> {
   requireIMessageHost()
   if (canonicalPeer(address) !== address) {
     return 'chat'
@@ -49,22 +60,30 @@ export const sendSelfChat: Send = async ({ address, accountId, chatGuid }, text)
       handlePattern: participantPattern(address),
       accountId,
       chatGuid,
-      text
+      ...payload
     }),
-    timeoutMs: 15000,
+    timeoutMs,
     maxOutputBytes: 4096
   })
   if (!result.timedOut && result.code === 0) {
     return
   }
-  if (result.stderrTruncated || result.stderr.includes('ORCA_SEND_STARTED')) {
+  if (result.timedOut || result.stderrTruncated || result.stderr.includes('ORCA_SEND_STARTED')) {
     throw new Error('IMESSAGE_DELIVERY_UNKNOWN')
   }
   if (/-174[34]/.test(result.stderr)) {
     return 'permission'
   }
+  if (/\(-1700\)|\(-43\)/.test(result.stderr)) {
+    return 'rejected'
+  }
   if (/\(100[156]\)/.test(result.stderr)) {
     return 'chat'
   }
   return /\(100[234]\)/.test(result.stderr) ? 'account' : 'not-ready'
+}
+
+export const sendSelfChat: Send = async (target, text) => {
+  const outcome = await runMessagesSend(target, { text }, 15_000)
+  return outcome === 'rejected' ? 'not-ready' : outcome
 }

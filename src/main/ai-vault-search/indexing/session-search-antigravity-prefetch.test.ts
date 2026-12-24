@@ -12,10 +12,8 @@ import { createAntigravityWorkspaceResolver } from '../../ai-vault/scanners/anti
 import { readAntigravityOpeningPrompt } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-parser'
 import type { SessionFileChoice } from '../../ai-vault/session-scanner-types'
 import type { SessionSearchFileRow } from '../storage/session-search-store-types'
-import {
-  AntigravityWorkspaceSearchCache,
-  backfillAntigravitySessionCwds
-} from './session-search-antigravity-cwd-backfill'
+import { backfillAntigravitySessionCwds } from './session-search-antigravity-backfill-columns'
+import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-workspace-cache'
 
 it('binary-searches prompt buckets, caps opening-prompt reads at 256 KiB, cohorts roots, and scopes prompt fallback to backfill', async () => {
   // Binary-searched prompt bucket handles 10k duplicate-prompt entries and preserves ±2s ambiguity.
@@ -259,7 +257,7 @@ it('binary-searches prompt buckets, caps opening-prompt reads at 256 KiB, cohort
           store: {
             retentionCutoff: null,
             acceptingReads: true,
-            updateSessionCwds: async (batch) => {
+            updateAntigravitySessions: async ({ values: batch }) => {
               resolved.push(...batch)
               return true
             }

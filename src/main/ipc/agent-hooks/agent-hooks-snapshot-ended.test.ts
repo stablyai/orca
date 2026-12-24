@@ -10,6 +10,7 @@ import {
   PANE,
   postHookEvent
 } from '../../agent-hooks/server/testing/server.test-fixtures'
+import { ipcMain } from 'electron'
 import { registerAgentHookHandlers } from './agent-hooks'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -100,7 +101,7 @@ describe('agentStatus:getSnapshot after cold restart', () => {
     expect(rawExited?.providerSessionOnly).toBe(true)
     expect(agentHookServer.paneAgentIdentity(PANE)?.ended).toBe(true)
 
-    registerAgentHookHandlers()
+    registerAgentHookHandlers(ipcMain)
     const snapshot = z
       .array(z.looseObject({ paneKey: z.string() }))
       .parse(handlers.get('agentStatus:getSnapshot')?.())

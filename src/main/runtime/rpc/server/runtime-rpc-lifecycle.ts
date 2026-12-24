@@ -1,7 +1,7 @@
+import { sharedHostOneLinkOn } from '../../../bots/team-share/shared-host-one-link-switch'
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcTransport } from '../transport'
@@ -236,6 +236,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       deviceRegistry,
       ...(this.botShareDevices ? { botShareDevices: this.botShareDevices } : {}),
       e2eeKeypair,
+      takesLanes: sharedHostOneLinkOn,
       onText: (socket, plaintext, reply, sendBinary) => {
         void this.trackSocketRequest(socket, plaintext, reply, () =>
           this.handleWebSocketMessage(
@@ -254,30 +255,40 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       },
       onReady: (socket, firstPairedDevice) => {
         connectionLog.record('connected', socket)
+        this.accountPhones.connected(socket)
+        this.teammatePhones.connected(socket)
         if (socket.transport.transport === 'direct') {
           this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
         }
         if (firstPairedDevice) {
-          this.emitDesktopPairingNotification({
-            kind: 'device-paired',
-            deviceId: firstPairedDevice.deviceId,
-            deviceName: firstPairedDevice.name,
-            scope: firstPairedDevice.scope,
-            source:
-              socket.transport.transport === 'relay'
-                ? 'relay'
-                : (socket.transport.sourceClass ?? 'private'),
-            pairedAt: Date.now()
-          })
+          const { accountPhone, deviceId, name, scope } = firstPairedDevice
+          const { transport } = socket
+          const tell = (): void =>
+            this.emitDesktopPairingNotification({
+              kind: 'device-paired',
+              deviceId,
+              deviceName: name,
+              scope,
+              source:
+                transport.transport === 'relay' ? 'relay' : (transport.sourceClass ?? 'private'),
+              pairedAt: Date.now(),
+              ...(accountPhone ? { viaAccount: true } : {})
+            })
+          if (accountPhone) {
+            const phones = this.runtime.phoneAccess?.phones
+            void phones?.announceOnce(accountPhone).then((first) => first && tell())
+          } else {
+            tell()
+          }
         }
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
         if (socket.clientCapabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {
           this.runtime.noteAgentLaunchClientReady?.()
         }
         // Publish every live host terminal as a tab on attach.
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          void placeUnshownLiveTerminalsBestEffort(this.runtime)
-        }
+
+        void placeUnshownLiveTerminalsBestEffort(this.runtime)
+
         // Update capabilities once per socket; only phones send their own later update. A
         // teammate's window never changes how this host raises its own unread flags.
         if (socket.device.scope === 'runtime' && !socket.device.botShare) {

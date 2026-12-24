@@ -30,10 +30,8 @@ import {
 import { agentHomeOwnerHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import {
-  applyWorktreeMetaToRow,
-  withoutErasedRequiredWorktreeFields
-} from '../metadata/worktree-meta-update-application'
+import { worktreeRowUpdater } from '../metadata/worktree-meta-update-application'
+import type { WorktreeMetaBatchUpdate } from '../metadata/worktree-meta-update-options'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   type WorkspaceRecordState,
@@ -51,36 +49,31 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
 const personWorkspaceWorktreeCache = new WeakMap<Worktree, Map<string, Worktree>>()
 
-import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
+/** Mirrors applyWorktreeUpdateBatch: detected rows feed the same palette. */
+export function applyDetectedWorktreeUpdateBatch(
+  detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'],
+  batch: readonly WorktreeMetaBatchUpdate[]
+): AppState['detectedWorktreesByRepo'] {
+  const updateRows = worktreeRowUpdater(batch)
+  let changed = false
+  const nextByRepo: AppState['detectedWorktreesByRepo'] = {}
+  for (const [repoId, result] of Object.entries(detectedWorktreesByRepo)) {
+    const worktrees = updateRows(result.worktrees)
+    changed ||= worktrees !== null
+    nextByRepo[repoId] = worktrees ? { ...result, worktrees } : result
+  }
+  return changed ? nextByRepo : detectedWorktreesByRepo
+}
 
 export function applyDetectedWorktreeUpdates(
   detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'],
   worktreeId: string,
-  rawUpdates: Partial<WorktreeMeta>,
+  updates: Partial<WorktreeMeta>,
   executionHostId?: ExecutionHostId
 ): AppState['detectedWorktreesByRepo'] {
-  // Why: mirrors applyWorktreeUpdates — detected rows feed the same palette.
-  const updates = withoutErasedRequiredWorktreeFields(rawUpdates)
-  let changed = false
-  const nextByRepo: AppState['detectedWorktreesByRepo'] = {}
-
-  for (const [repoId, result] of Object.entries(detectedWorktreesByRepo)) {
-    let repoChanged = false
-    const nextWorktrees = result.worktrees.map((worktree) => {
-      if (worktree.id !== worktreeId || !worktreeRowMatchesMetaHost(worktree, executionHostId)) {
-        return worktree
-      }
-      const next = applyWorktreeMetaToRow(worktree, updates)
-      if (next !== worktree) {
-        repoChanged = true
-        changed = true
-      }
-      return next
-    })
-    nextByRepo[repoId] = repoChanged ? { ...result, worktrees: nextWorktrees } : result
-  }
-
-  return changed ? nextByRepo : detectedWorktreesByRepo
+  return applyDetectedWorktreeUpdateBatch(detectedWorktreesByRepo, [
+    { worktreeId, updates, executionHostId }
+  ])
 }
 
 export function folderWorkspaceMatchesHost(

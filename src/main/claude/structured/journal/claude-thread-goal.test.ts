@@ -172,3 +172,40 @@ it('revises one goal row in place across repeated reopen and completion cycles',
   expect(goalRowTexts(items)).toEqual(settled.goalRows)
   expect(statusRows()).toEqual(settled.statusRows)
 })
+
+const checkInHeader =
+  'Goal check-in: «the user has typed the word banana in a later message» is still active'
+
+it.each([
+  {
+    tail: ', and evaluation has been deferred for 89 min because background work is still running:\n- b1 · shell · echo "«x» is still active, and done"\nCheck on their progress (e.g. read their output). If they are progressing, say so briefly and keep waiting; if they are stuck or no longer needed, fix or stop them and continue toward the goal.',
+    reason: 'Evaluation has been deferred for 89 min because background work is still running.'
+  },
+  {
+    tail: '. Its evaluation was deferred for 89 min while background work ran, and that work is no longer running (it finished or was stopped without reporting back). Continue toward the goal.',
+    reason:
+      'Its evaluation was deferred for 89 min while background work ran, and that work is no longer running (it finished or was stopped without reporting back). Continue toward the goal.'
+  },
+  {
+    tail: '. The last turn ended before the goal could be evaluated: the request was interrupted',
+    reason: 'The last turn ended before the goal could be evaluated: the request was interrupted.'
+  }
+])('reads a goal check-in meta turn as a goal check: $reason', ({ tail, reason }) => {
+  const items: AgentJournalRenderItem[] = []
+  const live = goalSession(items)
+  for (const frame of frames) {
+    live.send(frame)
+  }
+  live.send({
+    ...check,
+    uuid: 'check-in-1',
+    isSynthetic: undefined,
+    isMeta: true,
+    message: { role: 'user', content: `${checkInHeader}${tail}` }
+  })
+  expect(items.at(-1)?.body).toMatchObject({
+    presentation: 'goal-check',
+    text: `Stop hook feedback: ${reason}`
+  })
+  expect(goal(items)).toMatchObject({ status: 'active', lastCheck: reason })
+})

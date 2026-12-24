@@ -7,6 +7,8 @@ export type AgentSessionModelOption = {
   label: string
   description?: string
   isDefault: boolean
+  /** A running model its listing lacks; never folded, nor counted when folding listed rows. */
+  runningOnly?: true
   defaultEffort?: string
   /** Transient display declaration; null is observed unknown, absence supplies no evidence. */
   declaredDefaultEffort?: string | null

@@ -25,6 +25,7 @@ import {
   recordSearchKeywordImport,
   reportSearchKeywordTranslatorAliases
 } from './verify-localization-catalog-search-keywords.mjs'
+import * as rawElements from './verify-localization-catalog-raw-elements.mjs'
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
@@ -103,23 +104,18 @@ function reportAt(root, filePath, sourceFile, node, key, fallback) {
   }
 }
 
-function scanLocalizationFile(filePath, sourceText, root = process.cwd()) {
-  const sourceKind =
-    filePath.endsWith('.tsx') || filePath.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    sourceKind
-  )
+export { reportRawElementTranslationViolations } from './verify-localization-catalog-raw-elements.mjs'
+
+function scanLocalizationFile(filePath, sourceText, root = process.cwd(), rawElementViolations) {
   const references = []
   const diagnostics = { translatorAliases: [], keywordSpecs: [] }
   const tracker = createSearchKeywordImportTracker()
 
-  function visit(node) {
-    recordSearchKeywordImport(node, tracker)
-    if (ts.isCallExpression(node)) {
+  rawElements.scanSourceFileWithRawElementGuard(ts, filePath, sourceText, root, {
+    localizationFunctionNames: LOCALIZATION_FUNCTION_NAMES,
+    violations: rawElementViolations,
+    onNode: (node) => recordSearchKeywordImport(node, tracker),
+    onCall(node, sourceFile) {
       const name = expressionNameText(node.expression)
       const functionName = name?.split('.').at(-1)
       const firstArg = node.arguments[0]
@@ -153,16 +149,13 @@ function scanLocalizationFile(filePath, sourceText, root = process.cwd()) {
         }
       }
     }
+  })
 
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
   return { references, translatorAliases: diagnostics.translatorAliases }
 }
 
-export function collectLocalizationKeyReferences(filePath, sourceText, root = process.cwd()) {
-  return scanLocalizationFile(filePath, sourceText, root).references
+export function collectLocalizationKeyReferences(filePath, sourceText, root, rawElementViolations) {
+  return scanLocalizationFile(filePath, sourceText, root, rawElementViolations).references
 }
 
 function formatMissingReferences(missing) {
@@ -511,17 +504,25 @@ export async function collectLocalizationSourceScan(root, roots = LOCALIZATION_S
   const sourceRoots = roots.map((sourceRoot) => path.join(root, sourceRoot))
   const references = []
   const translatorAliases = []
+  const rawElementViolations = []
 
   for (const sourceRoot of sourceRoots) {
     const files = await collectSourceFiles(root, sourceRoot)
     for (const filePath of files) {
-      const scan = scanLocalizationFile(filePath, await fs.readFile(filePath, 'utf8'), root)
+      const scan = scanLocalizationFile(
+        filePath,
+        await fs.readFile(filePath, 'utf8'),
+        root,
+        rawElementViolations
+      )
       references.push(...scan.references)
       translatorAliases.push(...scan.translatorAliases)
     }
   }
 
-  return { references, translatorAliases }
+  const scan = { references, translatorAliases }
+  rawElements.attachRawElementScanViolations(scan, rawElementViolations)
+  return scan
 }
 
 export async function collectLocalizationReferences(root, roots = LOCALIZATION_SOURCE_ROOTS) {
@@ -567,7 +568,10 @@ export async function main(
     translatorAliases = scan.translatorAliases
   }
 
-  if (reportSearchKeywordTranslatorAliases(translatorAliases)) {
+  if (
+    reportSearchKeywordTranslatorAliases(translatorAliases) ||
+    rawElements.reportRawElementTranslationViolations(references)
+  ) {
     return 1
   }
 

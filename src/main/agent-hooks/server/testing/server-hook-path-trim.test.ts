@@ -52,6 +52,8 @@ function stubFirstWorkDeps(onReadSettings: () => void): FirstWorkBranchRenameDep
     getCurrentDisplayName: () => undefined,
     canRenameOrcaCreatedBranch: () => false,
     setDisplayName: () => {},
+    getTaskFolder: () => undefined,
+    setTaskFolderMembers: () => {},
     setRenameError: () => {},
     resolveWorktreeIdForTab: () => undefined,
     onRenamed: () => {},
@@ -149,6 +151,33 @@ describe('agent hook server main-path trim', () => {
     expect(mutations).toHaveLength(countAfterToolUse + 1)
 
     unsubscribe()
+  })
+
+  it('accepts a 1.2 MB tool response and resets over-cap posts so hook scripts spool them (#15791)', async () => {
+    const large = await postHookEvent(
+      server,
+      buildBody({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'Read',
+        tool_response: { stdout: 'x'.repeat(1_200_000) }
+      })
+    )
+    expect(large.status).toBe(204)
+
+    const env = server.buildPtyEnv()
+    const oversized = fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/claude`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Connection: 'close',
+        'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
+      },
+      body: Buffer.alloc(HOOK_REQUEST_MAX_BYTES + 1, 97)
+    })
+    await expect(oversized).rejects.toThrow()
+
+    const next = await postHookEvent(server, buildBody({ hook_event_name: 'Stop' }))
+    expect(next.status).toBe(204)
   })
 
   it('extracts pathnames identically for normal, query-string, and dot-segment hook routes', async () => {
