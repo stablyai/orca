@@ -74,8 +74,14 @@ export function EmulatorMoreActionsMenu({
     resumeCaptureRef.current = resume
     setResumeCapture(resume)
   }
+  // An open menu belongs to the device it was opened for; an attach can swap the pane to another.
+  const [openedFor, setOpenedFor] = useState(keyboard.deviceId)
+  if (menuOpen && openedFor !== keyboard.deviceId) {
+    setMenuOpen(false)
+  }
   const handleMenuOpenChange = (open: boolean): void => {
     if (open) {
+      setOpenedFor(keyboard.deviceId)
       changeResumeCapture(keyboard.captureRef.current?.active === true)
     }
     setMenuOpen(open)
@@ -123,7 +129,7 @@ export function EmulatorMoreActionsMenu({
             // The link form takes focus; giving it back to the button would close the form.
             if (urlFormOpen) {
               event.preventDefault()
-            } else if (resumeCaptureRef.current) {
+            } else if (resumeCaptureRef.current && openedFor === keyboard.deviceId) {
               event.preventDefault()
               keyboard.captureRef.current?.start()
             }
