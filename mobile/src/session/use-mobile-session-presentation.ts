@@ -1,7 +1,10 @@
 import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
 import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
+import {
+  useInitialSessionTerminalAutoCreate,
+  useRequestedSessionTerminal
+} from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
 import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
@@ -63,6 +66,13 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     stateRef: initialSessionAutoCreateRef,
     worktreeId,
     consumeCreationRoute: () => router.setParams({ created: undefined }),
+    createTerminal: () => void handleCreateTerminal()
+  })
+  useRequestedSessionTerminal({
+    client,
+    connState,
+    terminalsLoaded,
+    createInFlight: creating || creatingBrowser || creatingMarkdown,
     createTerminal: () => void handleCreateTerminal()
   })
 

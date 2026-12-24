@@ -1,4 +1,7 @@
-import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import {
+  BRIDGE_NEW_TERMINAL_ROUTE_PARAM,
+  BRIDGE_OPEN_INTENT_ROUTE_PARAM
+} from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 
 /** Names each accepted pane request: its page applies the request's bot item, or none, once per
  *  intent, and treats any later delivery of the same intent as an echo. */
@@ -17,7 +20,8 @@ export const SESSION_REQUEST_PARAMS = [
   'botItem',
   'homeDraft',
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
-  SESSION_PANE_INTENT_PARAM
+  SESSION_PANE_INTENT_PARAM,
+  BRIDGE_NEW_TERMINAL_ROUTE_PARAM
 ] as const
 
 /** The params that name a session screen: a new pane request updates its page instead of remounting it. */

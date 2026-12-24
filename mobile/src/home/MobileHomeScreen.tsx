@@ -33,6 +33,7 @@ import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
+import { useHomeHostTerminalTargets } from './use-home-host-terminal-targets'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { useHomeActivityHost } from './tabs/use-home-activity-host'
@@ -212,6 +213,10 @@ export function MobileHomeScreen() {
   const actionTargetPath = actionTarget ? data.hostConnections[actionTarget.id]?.path : undefined
   const actionTargetConnected =
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
+  const terminalTargets = useHomeHostTerminalTargets({
+    hostId: actionTarget?.id,
+    client: actionTarget && actionTargetConnected ? clientOf(actionTarget.id) : null
+  })
 
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
@@ -388,6 +393,7 @@ export function MobileHomeScreen() {
               data.router.push({ pathname: '/connection-log', params: { hostId } }),
             onEdit: openMobileHostEdit,
             onRemove: (host) => setConfirmRemove(host),
+            ...terminalTargets,
             t
           })}
           onClose={() => setActionTarget(null)}
