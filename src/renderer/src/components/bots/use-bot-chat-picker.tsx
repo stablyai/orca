@@ -20,7 +20,7 @@ import type {
   NativeChatMentionChat,
   NativeChatMentionChatsView
 } from '../native-chat/native-chat-mention-chats'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotChatStatusSlot } from './BotChatOriginIcon'
 import { BotChatLine } from './BotChatTreeGroup'
 import { useBotChatMentionTitle } from './BotChatMentionTitle'
