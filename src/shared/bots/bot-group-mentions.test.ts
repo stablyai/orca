@@ -29,7 +29,9 @@ it.each([
   ['www.example.org?to=@everyone', false],
   ['example.org#@everyone', false],
   ['[profile](https://example.org/@Alice) and @Alice', true],
-  ['@Alice see example.org/@everyone', true]
+  ['@Alice see example.org/@everyone', true],
+  ['https://x.org/?q="a"&to=@Alice', false],
+  ['Review https://x.org/?to=@everyone, owner=@Alice please', true]
 ])('%j addresses Alice: %s', (text, addressed) => {
   expect(botGroupAudience(text, group, bots)).toEqual([addressed ? 'bot-alice' : 'bot-bob'])
   expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual(
