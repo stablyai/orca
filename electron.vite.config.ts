@@ -56,10 +56,9 @@ const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL =
     ? JSON.stringify(orcaDiagnosticsTokenUrl)
     : 'null'
 
-const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
-  import.meta.url
-)('./config/dark-build-switches.cjs')
-const DARK_BUILD_DEFINES = darkBuildDefines()
+const DARK_BUILD_DEFINES: Record<string, string> = createRequire(import.meta.url)(
+  './config/dark-build-switches.cjs'
+).darkBuildDefines()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
