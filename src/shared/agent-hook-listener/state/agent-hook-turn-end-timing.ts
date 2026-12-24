@@ -29,9 +29,11 @@ export function readHostTurnSignals(
   const nativeTurnKey =
     source === 'codex'
       ? readString(hookPayload, 'turn_id')
-      : source === 'command-code'
-        ? promptInteractionKey
-        : undefined
+      : source === 'polytoken'
+        ? readString(hookPayload, 'prompt_id')
+        : source === 'command-code'
+          ? promptInteractionKey
+          : undefined
   return {
     ...(hookPayload.stop_hook_active === true && agentReportsStopHookContinuation(source)
       ? { stopHookActive: true }

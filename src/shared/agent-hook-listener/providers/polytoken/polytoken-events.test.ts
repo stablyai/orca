@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { reduceHostTurnEnd } from '../../state/agent-hook-turn-end-timing'
+import { upsertBoundedAgentHookStatus } from '../../state/agent-hook-status-cache'
 import { createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 
@@ -37,6 +39,21 @@ it('keeps idle identity separate and tracks a question through failure and compl
     lastAssistantMessage: 'failed',
     lastAssistantMessageIsToolOutput: true
   })
-  expect(post('stop')?.payload).toMatchObject({ state: 'done', prompt: 'read me' })
+  const stop = post('stop', { prompt_id: 'turn-1' })
+  expect(stop?.payload).toMatchObject({ state: 'done', prompt: 'read me' })
+  if (!stop) {
+    throw new Error('Missing stop')
+  }
+  upsertBoundedAgentHookStatus(state, stop)
+  expect(post('post_tool_use', { prompt_id: 'turn-1' })).toBeNull()
+  const next = post('pre_user_prompt', { prompt_id: 'turn-2', prompt: 'again' })
+  expect(next?.nativeTurnKey).toBe('turn-2')
+  if (!next) {
+    throw new Error('Missing next prompt')
+  }
+  const { hostTurn } = reduceHostTurnEnd(stop, next, 100, true)
+  upsertBoundedAgentHookStatus(state, { ...next, nativeTurnKey: undefined, hostTurn })
+  expect(post('post_tool_use', { prompt_id: 'turn-2' })?.payload.state).toBe('working')
+  expect(post('post_tool_use_failure', { prompt_id: 'turn-1', error: 'stale' })).toBeNull()
   expect(post('post_model_turn')).toBeNull()
 })

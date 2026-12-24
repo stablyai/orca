@@ -48,10 +48,27 @@ export function normalizePolytokenEvent(
   switch (event) {
     case 'pre_user_prompt':
     case 'pre_model_turn':
-    case 'post_tool_use':
-    case 'post_tool_use_failure':
       status = 'working'
       break
+    case 'post_tool_use':
+    case 'post_tool_use_failure': {
+      // Post-tool hooks run asynchronously and may arrive after stop or the next prompt.
+      const previous = state.lastStatusByPaneKey.get(paneKey)
+      const promptId = readString(body, 'prompt_id')
+      const hostKey = previous?.hostTurn?.currentTurnKey
+      const activePromptId =
+        previous?.nativeTurnKey ?? (hostKey?.startsWith('turn:') ? hostKey.slice(5) : undefined)
+      if (
+        previous?.payload.agentType === 'polytoken' &&
+        !previous.providerSessionOnly &&
+        (previous.payload.state === 'done' ||
+          (promptId && activePromptId && promptId !== activePromptId))
+      ) {
+        return null
+      }
+      status = 'working'
+      break
+    }
     case 'pre_tool_use':
       status = body.tool_name === 'ask_user_question' ? 'waiting' : 'working'
       break
