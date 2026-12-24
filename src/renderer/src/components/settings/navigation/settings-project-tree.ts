@@ -200,7 +200,7 @@ export function buildSettingsProjectTree(args: {
     {
       entries,
       projectGroups: args.projectGroups,
-      folderCountByGroupId: EMPTY_FOLDER_COUNTS,
+      directWorkspaceCounts: EMPTY_FOLDER_COUNTS,
       hideEmptyGroups: false,
       projectOrderBy,
       repoOrder

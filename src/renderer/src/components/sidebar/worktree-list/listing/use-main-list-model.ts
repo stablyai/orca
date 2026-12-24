@@ -76,6 +76,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     useShallow((s) => creationKeys(s, 'hidden'))
   )
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
+  const showProjectGroups = useAppStoreKey('showProjectGroups')
   const { setWorkspaceHostOrder } = appStoreActions
   const domains = useMemo(
     () =>
@@ -110,6 +111,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     () => ({
       groupBy,
       sortBy,
+      showProjectGroups,
       projectOrderBy: args.projectOrderBy,
       collapsedGroups: PLANNED_UNCOLLAPSED,
       filters: sidebarWorkspaceRowFilters(filterState),
@@ -125,6 +127,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [
       groupBy,
       sortBy,
+      showProjectGroups,
       args.projectOrderBy,
       filterState,
       args.workspaceStatuses,

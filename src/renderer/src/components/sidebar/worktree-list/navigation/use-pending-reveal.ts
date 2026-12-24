@@ -250,6 +250,7 @@ export function usePendingSidebarReveal(
     pendingRevealSidebarRow,
     args.agentSendTargetWorktreeId,
     args.groupBy,
+    args.showProjectGroups,
     args.worktrees,
     args.folderWorkspaces,
     args.repoMap,

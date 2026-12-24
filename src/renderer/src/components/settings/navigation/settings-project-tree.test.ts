@@ -273,7 +273,7 @@ describe('Settings project group tree', () => {
           }
         ]),
         projectGroups: [group],
-        folderCountByGroupId: new Map(),
+        directWorkspaceCounts: new Map(),
         projectOrderBy: 'recent',
         repoOrder: getLogicalRepoOrderRankById(repos.map((r) => r.id))
       },
