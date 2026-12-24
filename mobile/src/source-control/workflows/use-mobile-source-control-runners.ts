@@ -34,7 +34,7 @@ type Params = {
   unstageablePaths: string[]
   router: RouteHandoff
   sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   runGitSyncSteps: () => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>

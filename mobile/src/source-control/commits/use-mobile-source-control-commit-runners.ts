@@ -21,7 +21,7 @@ type Params = {
   commitMessage: string
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
   sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   cancelGenerateCommitMessage: () => void
   runGitSyncSteps: () => Promise<void>
   runGitWorkflow: RunGitWorkflow
@@ -104,11 +104,14 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       triggerSelection()
       let didCommit = false
       try {
-        await sendCommitRequest(message)
+        const { recovered } = await sendCommitRequest(message)
         didCommit = true
         // The commit landed: a kill during the push must not bring its message back, and text typed since stays.
         setCommitMessage((current) => (current.trim() === message ? '' : current))
-        await afterCommit()
+        // Minutes later another branch may be checked out, so a push or sync waits for a new tap.
+        if (!recovered) {
+          await afterCommit()
+        }
         if (!mountedRef.current) {
           return false
         }

@@ -62,11 +62,11 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
   )
 
   const sendCommitRequest = useCallback(
-    async (message: string): Promise<GitCommitResult> => {
+    async (message: string): Promise<{ recovered: boolean }> => {
       if (!client || connState !== 'connected') {
         throw waitingForHost()
       }
-      const reply = await sendMobileGitCommit(client, worktreeId, message)
+      const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message)
       const result = acceptGitReply<GitCommitResult>(reply)
       if (!result || result.success !== true) {
         throw new Error(
@@ -77,7 +77,7 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
           )
         )
       }
-      return result
+      return { recovered }
     },
     [client, connState, worktreeId]
   )

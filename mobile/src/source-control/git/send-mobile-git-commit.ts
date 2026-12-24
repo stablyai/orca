@@ -1,7 +1,10 @@
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
-import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import {
+  isWriteUnconfirmed,
+  sendRememberedWrite,
+  type RememberedReply
+} from '../../transport/rpc/remembered-write'
 import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { gitCommitRun } from './mobile-git-mutation-operations'
 
@@ -11,7 +14,7 @@ export async function sendMobileGitCommit(
   worktreeId: string,
   message: string,
   reconnectWaitMs?: number
-): Promise<RpcResponse> {
+): Promise<RememberedReply> {
   const options = { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
   try {
     return await sendRememberedWrite(

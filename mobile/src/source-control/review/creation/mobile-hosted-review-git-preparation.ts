@@ -129,7 +129,12 @@ export async function commitMobileHostedReviewStagedChanges(
 ): Promise<{ ok: true } | { ok: false; error: string; unconfirmed?: true }> {
   let reply: RpcResponse
   try {
-    reply = await sendMobileGitCommit(client, worktreeId, message, CREATE_SHEET_RECONNECT_WAIT_MS)
+    ;({ reply } = await sendMobileGitCommit(
+      client,
+      worktreeId,
+      message,
+      CREATE_SHEET_RECONNECT_WAIT_MS
+    ))
   } catch (error) {
     return {
       ok: false,
