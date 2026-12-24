@@ -34499,7 +34499,7 @@
       "errors": {
         "capacityReached": "Orca kann derzeit keinen weiteren Discord-Servern hinzugefügt werden. Versuche es später erneut.",
         "off": "Discord ist noch nicht verfügbar.",
-        "notAllowed": "Discord ist für dieses Orca-Konto noch nicht aktiviert.",
+        "notAllowed": "Discord ist für dieses Konto nicht verfügbar.",
         "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",
         "notInstalled": "Orca ist auf diesem Discord-Server nicht installiert.",
         "notConnected": "Dieser Discord-Server ist bereits getrennt.",
