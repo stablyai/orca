@@ -1,4 +1,4 @@
-import { normalizeRepoAgentAccountId } from '../../agent-accounts/agent-account-pin'
+import { AGENT_ACCOUNT_ID_PATTERN } from '../../agent-accounts/agent-account-pin'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
@@ -35,9 +35,10 @@ export const WorkerStartParams = lazyZodSchema(() =>
       baseBranch: OptionalString,
       displayName: OptionalString,
       comment: OptionalString,
-      /** `--account` resolved on this host; null clears an existing workspace's pin. */
-      claudeAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
-      codexAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),
+      /** `--account` resolved on this host; null clears an existing workspace's pin. A malformed id is
+       *  refused, so the worker never starts silently on another account. */
+      claudeAccountId: z.string().regex(AGENT_ACCOUNT_ID_PATTERN).nullable().optional(),
+      codexAccountId: z.string().regex(AGENT_ACCOUNT_ID_PATTERN).nullable().optional(),
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
