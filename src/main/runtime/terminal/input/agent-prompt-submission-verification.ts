@@ -57,11 +57,11 @@ export type TerminalSendSettlementAgent = 'antigravity' | 'claude' | 'codex' | '
 
 export function isTerminalSendSettlementAgent(
   agent: TerminalAgent | null | undefined,
-  reportsStatus: boolean
+  reportsTurnStart: boolean
 ): agent is TerminalSendSettlementAgent {
   // Not every Kimi reports its turns; from a silent one, a delivered brief would read as unobserved.
   if (agent === 'kimi') {
-    return reportsStatus
+    return reportsTurnStart
   }
   // dsh's turn start arrives as its UserPromptSubmit hook or its terminal status; a brief it never takes stays unobserved.
   return agent === 'antigravity' || agent === 'claude' || agent === 'codex' || agent === 'dsh'
@@ -81,9 +81,11 @@ export function buildAcceptedAgentPromptDelivery(args: {
   settlementAgent: TerminalSendSettlementAgent | null
   inputAccepted: RuntimeTerminalPromptDelivery
 } {
-  const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent, args.reportsStatus)
+  // A busy Kimi queues the brief and stays 'working', so it never reports that turn's start.
+  const reportsTurnStart = args.reportsStatus && args.baseline.status !== 'working'
+  const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent, reportsTurnStart)
     ? args.foregroundAgent
-    : isTerminalSendSettlementAgent(args.launchAgent, args.reportsStatus)
+    : isTerminalSendSettlementAgent(args.launchAgent, reportsTurnStart)
       ? args.launchAgent
       : null
   return {

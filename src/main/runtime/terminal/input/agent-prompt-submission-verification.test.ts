@@ -47,12 +47,18 @@ it.each([
 const silentKimi = '\x1b]133;C\x07\x1b]0;Kimi Code\x07\x1b[?2004h> '
 
 it.each([
-  { pane: 'has shown only its title', screens: [silentKimi] },
+  { kimi: 'a silent Kimi', pane: 'has shown only its title', screens: [silentKimi] },
   {
+    kimi: 'a silent Kimi',
     pane: 'follows a Kimi that reported and exited',
     screens: [`\x1b]133;C\x07${kimiStatus('idle')}`, `\x1b]133;D;0\x07$ ${silentKimi}`]
+  },
+  {
+    kimi: 'a busy Kimi',
+    pane: 'reported working before the brief',
+    screens: [kimi.atRest, kimi.working]
   }
-])('claims no turn start from a silent Kimi whose pane $pane', async ({ screens }) => {
+])('claims no turn start from $kimi whose pane $pane', async ({ screens }) => {
   const pane = await startHeldPromptPane({
     agent: 'kimi',
     idleScreen: '',
