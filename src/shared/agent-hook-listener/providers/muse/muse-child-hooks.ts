@@ -111,6 +111,8 @@ export function noteMuseMainHook(
   const isPollReplay = key === pane.lastMainHook?.key
   const turnId = readString(hookPayload, 'turn_id')
   pane.lastMainHook = { key, turnId }
+  // The poll now replays this hook; a child's Notifications share one key, so its next one is not a replay.
+  pane.publishedChildHook = undefined
   // An answered question sends no hook, but the run takes another step.
   const answered = pane.mainAgent?.state === 'waiting' && state !== 'waiting'
   if (!answered && (eventName === 'Stop' || eventName === 'StopFailure')) {

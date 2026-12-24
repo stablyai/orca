@@ -102,7 +102,8 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
     const shown = () => state.lastStatusByPaneKey.get(PANE_KEY)?.payload.state
     send({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
     boundary('SubagentStart')
-    return { send, agent, boundary, notify, shown }
+    const row = () => state.lastStatusByPaneKey.get(PANE_KEY)?.payload
+    return { send, agent, boundary, notify, shown, row }
   }
   const stop = { hook_event_name: 'Stop' }
 
@@ -212,6 +213,20 @@ describe('a pane with a Muse 1.5.5 child agent', () => {
     expect(boundary('SubagentStart')).toBe('working')
     boundary('SubagentStop')
     expect(boundary('SubagentStart')).toBe('done')
+  })
+
+  it.each([
+    ['Interrupt', 'cancellation'],
+    ['StopFailure', 'failure']
+  ])('keeps the verdict of %s after an agent rebuilds the row', (hook_event_name, verdict) => {
+    const { send, agent, notify, row } = openPane('agent-session', 'general-purpose')
+    send({ hook_event_name })
+    agent('PermissionRequest', 'a1')
+    notify('agent-session')
+    agent('PostToolUse', 'a1')
+    vi.setSystemTime(10 * MINUTE)
+    expect(agent('PostToolUse', 'a1')).toBe('done')
+    expect(agentMainAgentVerdict(row()!)).toBe(verdict)
   })
 
   it('ignores a late hook from a child of a replaced session', () => {

@@ -104,8 +104,6 @@ export function normalizeMuseEvent(
   }
   const interrupted =
     eventName === 'Interrupt' || (eventName === 'Stop' && hookPayload['is_interrupt'] === true)
-      ? true
-      : undefined
   if (!isChildHook || pane.mainAgent?.state !== stateName) {
     pane.mainAgent = continueMainAgentStatus(
       pane.mainAgent,
@@ -121,8 +119,7 @@ export function normalizeMuseEvent(
     promptText: isChildHook ? '' : promptText,
     model: step.model,
     toolEventName,
-    toolPayload,
-    interrupted
+    toolPayload
   })
 }
 
@@ -280,7 +277,6 @@ function buildMuseRow(
     model: string | undefined
     toolEventName: unknown
     toolPayload: Record<string, unknown>
-    interrupted?: true
   }
 ): ParsedAgentStatusPayload | null {
   const { eventName } = event
@@ -317,8 +313,8 @@ function buildMuseRow(
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    interrupted: event.interrupted,
-    // Published while held or on StopFailure so unheld Stop rows keep existing interrupt handling.
-    ...(heldOpen || eventName === 'StopFailure' ? { mainAgent } : {})
+    interrupted: mainAgent.outcome === 'cancellation' ? true : undefined,
+    // Published while held or after a failure so unheld Stop rows keep existing interrupt handling.
+    ...(heldOpen || mainAgent.outcome === 'failure' ? { mainAgent } : {})
   })
 }
