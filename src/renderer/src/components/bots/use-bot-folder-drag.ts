@@ -65,7 +65,17 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
     const rows = list.querySelectorAll<HTMLElement>(
       `[data-bot-folder="${key}"],[data-bot-parent-folder="${key}"]`
     )
-    return { element: rows[after ? rows.length - 1 : 0] ?? element, relativeTo, after }
+    const end = rows[after ? rows.length - 1 : 0] ?? element
+    if (!after) {
+      return { element: end, relativeTo, after }
+    }
+    // Overscan can mount the folder's end beyond the visible edge.
+    const last = list.lastElementChild
+    const tray =
+      last instanceof HTMLElement && last.hasAttribute('data-bot-no-folder') ? last : null
+    const edge = tray ? tray.getBoundingClientRect().top : list.getBoundingClientRect().bottom
+    const hidden = end.getBoundingClientRect().bottom > edge
+    return { element: hidden ? (tray ?? list) : end, relativeTo, after }
   }
   const relativeTo = element.dataset.botSidebarEntry
   if (!relativeTo || relativeTo === dragId) {
