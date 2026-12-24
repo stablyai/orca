@@ -51,8 +51,8 @@ const cases = {
     await step('start Orca, distro stopped, switch 0', () => q.startApp(tag, S0)); log('distro must stay stopped'); await watch(tag, w, 100000, null, true); await look('distro stopped', tag)
     q.hold('qarun'); log(`distro started by the user, running [${q.running()}]`)
     if (how === 'connect') { await row(tag + '-connect'); log('Connect: ' + await q.click(q.rect(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(b=>/^Connect$/.test(b.innerText.trim()))`))); await q.leaveSettings() } else log('a real click on the other project of the distro: ' + await row2(other(w)))
-    await watch(tag, w, 180000); await look('distro running again', tag); await step('typing works: open it', () => openIt(paths(w)[0]).catch(String)); await quit()
-    await step('restart, switch 0', () => q.startApp(tag, S0)); await watch(tag, w, 60000); await look('after a restart', tag); await kill(); q.hold('qarun')
+    await watch(tag, w, 180000, null, true); await look('distro running again', tag); await step('typing works: open it', () => openIt(paths(w)[0]).catch(String)); await quit()
+    await step('restart, switch 0', () => q.startApp(tag, S0)); await watch(tag, w, 60000, null, true); await look('after a restart', tag); await kill(); q.hold('qarun')
   },
   // a move in doubt, distro running, the host's Connect on launch off, that project on screen at the start: no connection until the user clicks it
   async nolaunch(tag, w) {
