@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -22,14 +23,13 @@ import {
   selectNativeChatViewState,
   structuredChatHistoryPhase
 } from './session/status/native-chat-view-state'
-import { useNativeChatFileLinkContext } from './links/actions/use-native-chat-file-link-context'
+import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-markdown-image-owner'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useBotChatOwner } from '../bots/use-bot-chat-identity'
 import {
   NativeChatSlackMirrorContext,
   useNativeChatSlackMirror
 } from './slack-mirror/native-chat-slack-mirror'
-import { useNativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
 import { useStructuredNativeChatPaneCommands } from './pane/actions/use-structured-native-chat-pane-commands'
 import { useNativeChatSurface } from './use-native-chat-surface'
 import { NativeChatHostFindContext } from './viewport/find/native-chat-host-find'
@@ -46,6 +46,7 @@ import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowAc
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -75,7 +76,9 @@ import {
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
   const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId, props.isVisible)
-  const fileLinkContext = useNativeChatFileLinkContext(props.tabId)
+  const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
+  const fileLinkContext = imageOwner?.fileLinkContext ?? null
+  const imageRuntimeContext = imageOwner?.runtimeContext ?? null
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, props.sessionId)
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
     useNativeChatStructuredSessionController(props, provisionalLaunch)
@@ -127,7 +130,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
       : null
   // Final read refusal replaces the pane because no existing action can succeed.
   const viewState = selectNativeChatViewState(session, { readRetries: readFailure?.final !== true })
-  const imageRuntimeContext = useNativeChatImageRuntimeContext(props.tabId)
   const handOff = useNativeChatHandOff({
     pane: activeProps,
     directory: fileLinkContext,
@@ -184,6 +186,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller,
     surface.find.isOpen
   )
+  useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,

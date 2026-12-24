@@ -17,10 +17,16 @@ export function botGroupCompactCommand(
     return from + (SEPARATORS.exec(text)?.[0].length ?? 0)
   }
   let at = skip(0)
+  let addressed = false
   for (const { start, end, match } of mentions) {
     if (start === at && match !== 'none') {
       at = skip(end)
+      addressed = true
     }
+  }
+  // Without a name, punctuation is the sentence's own, not a separator.
+  if (!addressed && text.slice(0, at).trim()) {
+    return null
   }
   const instructions = agentSessionCompactCommandArgument(text.slice(at))
   if (instructions === null || INDENTED_CODE.test(text.slice(0, at + 1))) {

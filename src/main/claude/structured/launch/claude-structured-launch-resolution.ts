@@ -193,6 +193,8 @@ export function claudeStructuredLaunchPart(
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
+    // Each start appends a resume, so what began the conversation is the link before them.
+    const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
     const { hasTranscript } = deps
     const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
@@ -207,6 +209,7 @@ export function claudeStructuredLaunchPart(
       claudeLaunchResumesTranscript({
         ...resumeCheck,
         leafUuid,
+        adopted: continuesChain && origin === 'adopted',
         providerSessionId,
         claudeConfigDir,
         cwdBucketOnly: head === null && !active.pendingClear,

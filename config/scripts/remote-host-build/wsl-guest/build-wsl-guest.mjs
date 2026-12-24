@@ -56,7 +56,7 @@ async function bundle(entry, outfile, extra = {}) {
       throw error
     }
     // Several helpers reject missing arguments after loading successfully.
-    if (signal || /MODULE_NOT_FOUND|Cannot find (module|package)/.test(stderr)) {
+    if (signal || /MODULE_NOT_FOUND|Cannot find (module|package)|^\w*Error\b/m.test(stderr)) {
       throw new Error(`WSL guest ${outfile} failed to load: ${signal ?? stderr}`)
     }
   } finally {

@@ -23,11 +23,9 @@ import {
 } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
 import { mergeWorktree } from '../metadata/worktree-metadata-merge'
 import { resolveWorktreeMetaWithDiscoveryBackfill } from './worktree-discovery-metadata'
+import { countRepoOwners } from './worktree-host-ownership'
 
 const META_DOMAINS: readonly string[] = WORKTREE_METADATA_DOMAINS
-const countRepoOwners = (store: Store, repoId: string): number =>
-  store.getRepoRegistrations?.(repoId).length ??
-  store.getRepos().filter((candidate) => candidate.id === repoId).length
 
 function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
   let allMeta: Record<string, WorktreeMeta> | undefined
