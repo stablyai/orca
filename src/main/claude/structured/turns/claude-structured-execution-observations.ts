@@ -1,5 +1,4 @@
 import {
-  claudeObservedEffort,
   claudeShownFallbackModel,
   observeClaudeFastModeFacts
 } from '../launch/claude-structured-session-options'
@@ -13,14 +12,11 @@ export function claudeExecutionObservations(session: ClaudeSession): Record<stri
     session.reportedModelMutation === session.optionMutationSequence
       ? (session.reportedOptions.model ?? session.appliedOptions?.model)
       : session.appliedOptions?.model
-  const effort = claudeObservedEffort(
-    session.appliedOptions?.effort,
-    session.appliedOptions?.ultracode
-  )
+  const { effort, ultracode } = session.appliedOptions ?? {}
   return {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
-    ...(session.ultracode === undefined ? {} : { ultracode: String(session.ultracode) })
+    ...(ultracode === undefined ? {} : { ultracode: String(ultracode) })
   }
 }
 
@@ -34,8 +30,8 @@ export function beginClaudeOptionMutation(session: ClaudeSession, key: string): 
     if (session.reportedModelMutation === previous) {
       session.reportedModelMutation = sequence
     }
-    if (key === 'effort' && session.appliedOptions) {
-      const { effort: _old, ...applied } = session.appliedOptions
+    if ((key === 'effort' || key === 'ultracode') && session.appliedOptions) {
+      const { effort: _effort, ultracode: _ultracode, ...applied } = session.appliedOptions
       session.appliedOptions = applied
     }
   }

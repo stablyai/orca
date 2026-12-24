@@ -192,9 +192,7 @@ export async function setClaudeStructuredOption(
     await apply()
     if (mutationSequence === session.optionMutationSequence) {
       session.appliedInputOptions.set(input.key, input.value)
-      if (ultracode || session.ultracode) {
-        session.ultracode = ultracode
-      }
+      session.ultracode = ultracode
     }
     // Notify the translator even if a newer write superseded this applied control.
     if (input.key === 'model' && input.value !== held) {

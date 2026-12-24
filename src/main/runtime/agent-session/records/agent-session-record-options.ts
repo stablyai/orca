@@ -131,9 +131,14 @@ export function recordAgentSessionRanOptions(
   if (saved.model !== undefined && saved.model !== model) {
     return record
   }
-  // A run's Ultracode can come from Claude's own settings, which later starts must read again.
+  // Claude's own settings can turn Ultracode on, and set the effort with it: later starts read them again.
+  const unsaved = [
+    'interactionMode',
+    'ultracode',
+    ...(options.ultracode === 'true' ? ['effort'] : [])
+  ]
   const added = Object.entries({ ...options, model }).filter(
-    ([key]) => key !== 'interactionMode' && key !== 'ultracode' && saved[key] === undefined
+    ([key]) => !unsaved.includes(key) && saved[key] === undefined
   )
   return added.length === 0
     ? record

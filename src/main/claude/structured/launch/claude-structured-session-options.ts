@@ -87,7 +87,13 @@ export function observeClaudeSettingsApplied(session: ClaudeSession, settings: u
   } else {
     delete session.appliedOptions
   }
-  session.ultracode = applied?.ultracode ?? session.ultracode
+  if (applied?.ultracode !== undefined) {
+    session.ultracode = applied.ultracode
+    // A switch Claude does not run is sent again with the next message.
+    if (session.appliedInputOptions.get('ultracode') !== String(applied.ultracode)) {
+      session.appliedInputOptions.delete('ultracode')
+    }
+  }
 }
 
 export function readClaudeSettingsFastMode(settings: unknown): boolean | null {

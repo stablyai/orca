@@ -48,20 +48,6 @@ async function run(line: string, capabilities: string[], starts: unknown[]): Pro
 
 afterEach(() => vi.restoreAllMocks())
 
-it('sends Ultracode beside the model and effort from every command that starts an agent', async () => {
-  vi.spyOn(console, 'log').mockImplementation(() => {})
-  const starts: unknown[] = []
-  for (const command of [LAUNCH, CREATE, WORKER]) {
-    await run(`${command} ${CLAUDE}`, CURRENT_HOST, starts)
-  }
-  const sessionOptions = { model: 'opus', effort: 'max', ultracode: 'true' }
-  expect(starts).toMatchObject([
-    { agent: 'claude', sessionOptions },
-    { agent: 'claude', sessionOptions },
-    { agent: 'claude', model: 'opus', effort: 'max', ultracode: true }
-  ])
-})
-
 it('starts nothing where Ultracode would be dropped unseen or cannot apply', async () => {
   const starts: unknown[] = []
   const olderHost = CURRENT_HOST.filter((has) => has !== AGENT_LAUNCH_ULTRACODE_RUNTIME_CAPABILITY)

@@ -169,7 +169,7 @@ export type ClaudeSession = {
   liveFullAccess?: ClaudeLiveFullAccess
   /** Fast was omitted from launch settings and must be applied before message input. */
   fastModeAtStart: boolean
-  /** Ultracode as Claude last reported or accepted it; its own settings can turn it on. */
+  /** Ultracode as Claude last reported or accepted it, for effort writes to keep; `appliedOptions` holds the proof. */
   ultracode?: boolean
   /** Read-only look-around sessions never toggle background compaction. */
   readOnly?: boolean

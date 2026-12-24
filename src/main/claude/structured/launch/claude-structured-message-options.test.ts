@@ -36,8 +36,13 @@ const EXECUTION_OPTIONS = {
   interactionMode: 'plan'
 } as const
 
-/** Claude's settings.json as it starts, and whether its model and workflows can run Ultracode. */
-type FakeClaude = { settingsUltracode?: boolean; available: boolean; effortFlag?: 'unknown' }
+/** Claude's settings.json as it starts, and whether Claude can run Ultracode and answers a settings read. */
+type FakeClaude = {
+  settingsUltracode?: boolean
+  available: boolean
+  refusesSettingsRead?: boolean
+  effortFlag?: 'unknown'
+}
 
 function openHarness(claude?: FakeClaude) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
@@ -52,7 +57,7 @@ function openHarness(claude?: FakeClaude) {
     live.ultracode =
       settings.ultracode === undefined
         ? live.ultracode && effort === live.effort
-        : settings.ultracode === true
+        : settings.ultracode === true && claude?.available === true
     live.effort = effort
   })
   const backgroundTask = vi.fn(async (_taskId: string) => false)
@@ -91,10 +96,7 @@ function openHarness(claude?: FakeClaude) {
             await beforeDispatch()
           }
           sent.push(message)
-          promptsRanWith.push({
-            effort: live.effort,
-            ultracode: live.ultracode && claude?.available === true
-          })
+          promptsRanWith.push({ ...live })
         },
         close: async () => true,
         interrupt: async () => undefined,
@@ -118,14 +120,10 @@ function openHarness(claude?: FakeClaude) {
             return {}
           }
           await answered()
-          return {
-            applied: {
-              effort: live.effort,
-              ultracode: live.ultracode && claude.available,
-              ultracodeRequested: live.ultracode,
-              ultracodeAvailable: claude.available
-            }
+          if (claude.refusesSettingsRead) {
+            throw new Error('settings unavailable')
           }
+          return { applied: { effort: live.effort, ultracode: live.ultracode } }
         },
         getContextUsage: async () => ({
           categories: [],
@@ -355,9 +353,7 @@ describe('dispatchClaudeMessage Ultracode', () => {
   it("keeps Ultracode on from Claude's own settings when Orca changes the effort", async () => {
     const h = openHarness({ settingsUltracode: true, available: true, effortFlag: 'unknown' })
     await h.startSession({ effort: 'medium' })
-    expect(await dispatch(h, 'first', { effort: 'medium' })).toMatchObject({
-      ranOptions: { ultracode: 'true' }
-    })
+    await dispatch(h, 'first', { effort: 'medium' })
     finishFirstTurn(h)
     await dispatch(h, 'second', { effort: 'low' })
     expect(h.promptsRanWith).toEqual([
@@ -366,34 +362,38 @@ describe('dispatchClaudeMessage Ultracode', () => {
     ])
   })
 
-  it("reports the Ultracode a first turn starts with when only Claude's settings asked for it", async () => {
+  it("reports Ultracode only Claude's settings asked for, until a pick away from its effort", async () => {
     const h = openHarness({ settingsUltracode: true, available: true })
     await h.startSession()
-    expect(await dispatch(h, 'first', {})).toMatchObject({ ranOptions: { ultracode: 'true' } })
-  })
-
-  it('turns off, and says so, with a pick away from the Ultracode effort those settings show', async () => {
-    const h = openHarness({ settingsUltracode: true, available: true })
-    await h.startSession()
-    await dispatch(h, 'first', {})
-    finishFirstTurn(h)
-    expect(await dispatch(h, 'second', { effort: 'high' })).toMatchObject({
-      ranOptions: { ultracode: 'false' }
+    expect(await dispatch(h, 'first', {})).toHaveProperty('ranOptions', {
+      effort: 'xhigh',
+      ultracode: 'true'
     })
+    finishFirstTurn(h)
+    expect(await dispatch(h, 'second', { effort: 'high' })).toHaveProperty('ranOptions', {})
     expect(h.promptsRanWith).toEqual([
       { effort: 'xhigh', ultracode: true },
       { effort: 'high', ultracode: false }
     ])
   })
 
-  it('is reported off where Claude accepts the switch but cannot run it', async () => {
-    const h = openHarness({ available: false })
+  it('is asked for again until Claude runs it, and reported only from its settings', async () => {
+    const claude: FakeClaude = { available: false }
+    const h = openHarness(claude)
     const saved = { effort: 'high', ultracode: 'true' }
     await h.startSession(saved)
-    expect(await dispatch(h, 'first', saved)).toMatchObject({
-      state: 'admitted',
-      ranOptions: { effort: 'high', ultracode: 'false' }
+    expect(await dispatch(h, 'first', saved)).toHaveProperty('ranOptions', {
+      effort: 'high',
+      ultracode: 'false'
     })
+    finishFirstTurn(h)
+    claude.available = true
+    claude.refusesSettingsRead = true
+    expect(await dispatch(h, 'second', saved)).toHaveProperty('ranOptions', {})
+    expect(h.promptsRanWith).toEqual([
+      { effort: 'high', ultracode: false },
+      { effort: 'high', ultracode: true }
+    ])
   })
 })
 
