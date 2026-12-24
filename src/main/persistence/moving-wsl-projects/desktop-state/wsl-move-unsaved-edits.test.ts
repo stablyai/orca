@@ -2,11 +2,14 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  PersistedOpenFile,
+  WorkspaceSessionState
+} from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
@@ -43,6 +46,8 @@ let committed: Set<string>
 let putBack: Set<string>
 /** The local session as it is now: typing goes on after the edits were kept. */
 let localFiles: PersistedOpenFile[]
+/** The host's saved session: windows save their edits there until the first settle. */
+let savedOnHost: WorkspaceSessionState
 let reloadPending: boolean
 let open: RemoteServerPureClientPartitions[]
 
@@ -66,22 +71,24 @@ const scope = {
   destinationEnvironmentId: ENV
 }
 
-async function launch(): Promise<RemoteServerPureClientPartitions> {
+async function launch(hasSettled = true): Promise<RemoteServerPureClientPartitions> {
   const partitions = new RemoteServerPureClientPartitions()
   partitions.initialize(profileDir, {
     getLiveWindowKeys: () => ['main'],
-    readStoredSession: () => getDefaultWorkspaceSession(),
+    readStoredSession: () => savedOnHost,
     readMovedDrafts: (id) =>
       putBack.has(id)
         ? 'put-back'
         : committed.has(id)
-          ? wslMoveUnsavedEdits(localSession(), scope)
+          ? wslMoveUnsavedEdits(localSession(), scope, true)
           : null,
     isMoveReloadPending: () => reloadPending
   })
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
-  partitions.setHandoverSettled(ENV, true, {}, getDefaultWorkspaceSession(), 'main')
+  if (hasSettled) {
+    partitions.setHandoverSettled(ENV, true, {}, getDefaultWorkspaceSession(), 'main')
+  }
   open.push(partitions)
   return partitions
 }
@@ -134,6 +141,7 @@ beforeEach(() => {
   committed = new Set()
   putBack = new Set()
   localFiles = []
+  savedOnHost = getDefaultWorkspaceSession()
   reloadPending = false
   open = []
 })
@@ -226,6 +234,67 @@ it('keeps the newest text, and every file, when the edits are kept again before 
   ])
 })
 
+it('drops an edit whose file was saved to disk before the edits were handed over', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('one')])
+  const { dirtyDraftContent: _saved, ...clean } = draft('one')
+  localFiles = [clean]
+  commit(partitions, 'move-1')
+  expect(read(partitions)).toEqual([])
+})
+
+/** A move to a host no window settled on: the seed put the edit in the host's saved session too. */
+async function moveBeforeFirstSettle(): Promise<void> {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('v1')])
+  committed.add('move-1')
+  saveBeforeSettle([draft('v1', HOST_FILE)])
+  expect(read(partitions)).toEqual([[HOST_FILE, 'v1']])
+}
+
+function saveBeforeSettle(files: PersistedOpenFile[]): void {
+  savedOnHost = {
+    ...getDefaultWorkspaceSession(),
+    unifiedTabs: { [HOST_ID]: [] },
+    openFilesByWorktree: {
+      [HOST_ID]: files.map((file) => ({
+        ...file,
+        worktreeId: HOST_ID,
+        runtimeEnvironmentId: ENV
+      }))
+    }
+  }
+}
+
+it.each([
+  ['typed on', [draft('v2', HOST_FILE)], [[HOST_FILE, 'v2']]],
+  ['discarded', [], []]
+])('reads an edit %s before the first settle as the window left it', async (_, saved, expected) => {
+  await moveBeforeFirstSettle()
+  saveBeforeSettle(saved)
+  const restarted = await launch(false)
+  expect(read(restarted)).toEqual(expected)
+  restarted.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  expect(read(restarted)).toEqual(expected)
+})
+
+it('lets a text the host already held keep the tab before the first settle', async () => {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('moved')])
+  committed.add('move-1')
+  saveBeforeSettle([draft('on host', HOST_FILE)])
+  expect(read(partitions)).toEqual([[HOST_FILE, 'on host', 'moved']])
+})
+
+it('puts the hand-over on disk at once, so a crash cannot repeat it', async () => {
+  const partitions = await launch()
+  keepEdits(partitions, 'move-1', [draft('one')])
+  commit(partitions, 'move-1')
+  read(partitions)
+  const released = readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
+  expect(released).toContain('__moved__:move-1')
+})
+
 it('leaves nothing of a move that was put back in the file', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('one')])
@@ -233,8 +302,7 @@ it('leaves nothing of a move that was put back in the file', async () => {
   expect(readFileSync(overlayFile, 'utf8')).toContain('move-1')
   putBack.add('move-1')
   expect(read(partitions)).toEqual([])
-  partitions.dispose()
-  await vi.waitFor(() => expect(readFileSync(overlayFile, 'utf8')).not.toContain('move-1'))
+  expect(readFileSync(overlayFile, 'utf8')).not.toContain('move-1')
 })
 
 it('throws when the edits cannot reach the disk', async () => {

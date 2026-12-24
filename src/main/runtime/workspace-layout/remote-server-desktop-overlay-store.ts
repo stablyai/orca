@@ -21,6 +21,8 @@ import {
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 import {
+  followSavedSession,
+  followsSavedSession,
   releaseStagedDrafts,
   stageMovedDrafts,
   type MovedDrafts
@@ -74,6 +76,10 @@ export class RemoteServerDesktopOverlayStore {
     readStoredSession: () => WorkspaceSessionState | null | undefined
   ): void {
     const existing = this.entries.get(environmentId)
+    if (existing && followsSavedSession(existing)) {
+      followSavedSession(existing, readStoredSession(), true)
+      this.saveMovedDrafts(environmentId)
+    }
     if (existing?.draftsInitialized) {
       return
     }
@@ -177,12 +183,7 @@ export class RemoteServerDesktopOverlayStore {
       this.mergedCache.delete(environmentId)
       return null
     }
-    const { readMovedDrafts } = this.moveHooks
-    if (readMovedDrafts && releaseStagedDrafts(entry, readMovedDrafts)) {
-      this.mergedCache.delete(environmentId)
-      this.file.markMutated(environmentId)
-      this.file.scheduleSave()
-    }
+    this.releaseStaged(environmentId, entry)
     const cached = this.mergedCache.get(environmentId)
     if (cached && cached.entry === entry) {
       return cached.merged
@@ -190,6 +191,40 @@ export class RemoteServerDesktopOverlayStore {
     const merged = mergeOverlayEntry(entry)
     this.mergedCache.set(environmentId, { entry, merged })
     return merged
+  }
+
+  /** Before a window settled on the server: windows still save their edits to its `saved` session. */
+  getMergedBeforeSettle(
+    environmentId: string,
+    saved: WorkspaceSessionState
+  ): PureClientDesktopOverlay | null {
+    const entry = this.entries.get(environmentId)
+    if (!entry) {
+      return null
+    }
+    this.releaseStaged(environmentId, entry)
+    if (followSavedSession(entry, saved, false)) {
+      this.saveMovedDrafts(environmentId)
+    }
+    return mergeOverlayEntry(entry, saved)
+  }
+
+  private releaseStaged(environmentId: string, entry: PersistedServerOverlay): void {
+    const { readMovedDrafts } = this.moveHooks
+    if (readMovedDrafts && releaseStagedDrafts(entry, readMovedDrafts)) {
+      this.saveMovedDrafts(environmentId)
+    }
+  }
+
+  /** At once: a crash within the usual delay would bring back an edit discarded since. */
+  private saveMovedDrafts(environmentId: string): void {
+    this.mergedCache.delete(environmentId)
+    this.file.markMutated(environmentId)
+    try {
+      this.file.flushOrThrow()
+    } catch {
+      this.file.scheduleSave()
+    }
   }
 
   remove(environmentId: string): void {

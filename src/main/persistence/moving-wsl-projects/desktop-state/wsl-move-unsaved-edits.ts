@@ -4,6 +4,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import {
   foldRepeatedEditorFiles,
+  holdsUnsavedText,
   unsavedDraftFiles
 } from '../../../../shared/workspace-session/repeated-editor-files'
 import type {
@@ -23,10 +24,14 @@ type UnsavedEditScope = Pick<WslMoveRewriteScope, 'inScope' | 'worktreeId' | 'pa
   destinationEnvironmentId: string
 }
 
-/** By host workspace id, one record per file; its further texts are stranded on it. */
+/**
+ * By host workspace id, one record per file; its further texts are stranded on it. `withSavedFiles`:
+ * also the listed files without unsaved text, which tells a saved file from one not listed.
+ */
 export function wslMoveUnsavedEdits(
   local: Pick<WorkspaceSessionState, 'openFilesByWorktree'>,
-  scope: UnsavedEditScope
+  scope: UnsavedEditScope,
+  withSavedFiles = false
 ): Record<string, PersistedOpenFile[]> {
   const edits: Record<string, PersistedOpenFile[]> = {}
   for (const [owner, files] of Object.entries(local.openFilesByWorktree ?? {})) {
@@ -34,7 +39,10 @@ export function wslMoveUnsavedEdits(
       continue
     }
     const worktreeId = scope.worktreeId(owner)
-    const texts = unsavedDraftFiles(files)
+    const savedFiles = withSavedFiles
+      ? files.filter((file) => file.readOnly !== true && !holdsUnsavedText(file))
+      : []
+    const texts = [...unsavedDraftFiles(files), ...savedFiles]
       .filter((file) => !isHostBoundOpenFile(file))
       .map((file) => ({
         ...file,
@@ -57,10 +65,11 @@ function currentUnsavedEdits(
   scope: WslMoveRewriteScope,
   { destinationEnvironmentId }: Pick<WslMoveCutover, 'destinationEnvironmentId'>
 ): Record<string, PersistedOpenFile[]> {
-  return wslMoveUnsavedEdits(profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), {
-    ...scope,
-    destinationEnvironmentId
-  })
+  return wslMoveUnsavedEdits(
+    profile.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
+    { ...scope, destinationEnvironmentId },
+    true
+  )
 }
 
 /**

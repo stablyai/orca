@@ -231,8 +231,8 @@ export class RemoteServerPureClientPartitions {
     }
     const workspaces = this.lastSeen.get(envId)
     if (!workspaces) {
-      const overlay = this.overlay.getMerged(envId)
       const base = storedSession ?? this.hooks.readStoredSession?.(toRuntimeExecutionHostId(envId))
+      const overlay = base && this.overlay.getMergedBeforeSettle(envId, base)
       return overlay && base
         ? { session: mergeDesktopOverlayIntoSession(envId, base, overlay), incomplete: false }
         : null

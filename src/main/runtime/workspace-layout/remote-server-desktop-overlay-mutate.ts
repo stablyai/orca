@@ -265,7 +265,10 @@ export function removeWorkspacesFromOverlayEntry(
   return changed
 }
 
-export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesktopOverlay | null {
+export function mergeOverlayEntry(
+  entry: PersistedServerOverlay,
+  saved?: WorkspaceSessionState
+): PureClientDesktopOverlay | null {
   const browserPagesByWorkspace: Record<string, readonly BrowserPage[]> = {}
   const browserTabMetaByWorkspace: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const draftsByKey = new Map<string, PersistedOpenFile>()
@@ -282,7 +285,7 @@ export function mergeOverlayEntry(entry: PersistedServerOverlay): PureClientDesk
       draftsByKey.set(tabKey, file)
     }
   }
-  mergeMovedDrafts(entry, draftsByKey)
+  mergeMovedDrafts(entry, draftsByKey, saved)
   const openFilesWithDrafts: Record<string, PersistedOpenFile[]> = {}
   for (const file of draftsByKey.values()) {
     ;(openFilesWithDrafts[file.worktreeId] ??= []).push(file)
