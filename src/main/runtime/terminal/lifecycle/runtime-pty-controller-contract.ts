@@ -249,7 +249,7 @@ export type RuntimePtyController = {
   ): Promise<PtyProviderBufferSnapshot | null>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
-  // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).
+  // Probe renderer authority before hydration.
   hasRendererSerializer?(ptyId: string): boolean
   getRendererSerializerGeneration?(ptyId: string): number
   waitForRendererSerializer?(

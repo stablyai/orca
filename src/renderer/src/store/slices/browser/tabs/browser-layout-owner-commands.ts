@@ -5,7 +5,7 @@ import {
   type WindowLayoutCommand
 } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import type { BrowserSliceGet } from '../browser-slice-contract'
+import type { AppStoreGet } from '../../../types'
 
 type BrowserLayoutCommand = Extract<
   WindowLayoutCommand,
@@ -14,7 +14,7 @@ type BrowserLayoutCommand = Extract<
 
 /** Return false for paired-owned layouts and use here directly. Main may route twins to paired servers; shown runs only after frames arrive. */
 export function sendBrowserLayoutCommand(
-  get: BrowserSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
   command: BrowserLayoutCommand,
   write: { here: () => void; shown?: () => void }

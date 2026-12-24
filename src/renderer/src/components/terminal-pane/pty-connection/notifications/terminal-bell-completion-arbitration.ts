@@ -8,7 +8,7 @@ import {
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function installTerminalBellCompletionArbitration(session: ConnectPanePtySession): void {
-  // BEL raises attention and OS notification; replay resets stale focus-report modes so shell clicks cannot generate false bells (shared/terminal-mode-reset-profiles.ts).
+  // BEL raises attention and OS notification; replay resets stale focus-report modes so shell clicks cannot generate false bells (src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts).
   session.onBell = (): void => {
     // Treat standalone restored-session BEL as authoritative output; any suppression belongs in explicit notification policy.
     session.deps.markTerminalBell({
