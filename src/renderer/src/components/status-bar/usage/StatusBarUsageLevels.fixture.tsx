@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -100,9 +101,11 @@ const ROWS: { label: string; providers: ProviderRateLimits[] }[] = [
   { label: '5h spent', providers: SESSION_SPENT }
 ]
 
-function levelsFixture(mode: StatusBarUsageMode) {
+function levelsFixture(mode: StatusBarUsageMode, compactResetCountdown = false) {
   return defineFixture({
     width: 960,
+    store: { statusBarUsageFormat: { template: '', compactResetCountdown } },
+    interact: () => setRendererUiLanguage('en'),
     render: () => (
       <div className="flex flex-col gap-2 bg-background p-3 text-xs">
         {ROWS.flatMap((row) =>
@@ -132,6 +135,8 @@ function levelsFixture(mode: StatusBarUsageMode) {
 
 export const detailed = levelsFixture('verbose')
 export const compact = levelsFixture('compact')
+
+export const compactWithResetCountdown = levelsFixture('compact', true)
 
 // Why: the unit label must sit at the same 11px as the bar's other text in every locale.
 function barFixture(uiLanguage: 'en' | 'zh', width: number) {

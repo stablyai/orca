@@ -6,6 +6,7 @@ import type {
   ProviderRateLimits
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
+import { useAppStore } from '@/store/index'
 import * as usageSections from '../composition/status-bar-usage-sections'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage-overflow-chip'
@@ -38,6 +39,39 @@ it('titles a compact chip from the sections it already derived', () => {
   )
   expect(chipTitle(container)).toBe('Claude Fable 96% used\nbuild-box')
   expect(usageSections.getStatusBarUsageSections).toHaveBeenCalledTimes(1)
+})
+
+it('shows the reset countdown in the compact status bar when enabled and there is room', () => {
+  const previous = useAppStore.getState().statusBarUsageFormat
+  const now = Date.UTC(2026, 5, 1)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  const limits: ProviderRateLimits = {
+    ...FABLE,
+    provider: 'codex',
+    session: {
+      usedPercent: 70,
+      windowMinutes: 300,
+      resetsAt: now + 65 * 60_000,
+      resetDescription: null
+    },
+    fableWeekly: null
+  }
+  try {
+    useAppStore.setState({ statusBarUsageFormat: { template: '' } })
+    const hidden = render(<ProviderSegment p={limits} mode="compact" display="remaining" />)
+    expect(hidden.container.textContent).toBe('30%')
+    hidden.unmount()
+
+    useAppStore.setState({ statusBarUsageFormat: { template: '', compactResetCountdown: true } })
+    const visible = render(<ProviderSegment p={limits} mode="compact" display="remaining" />)
+    expect(visible.container.textContent).toBe('30%1h 5m')
+    visible.rerender(<ProviderSegment p={limits} mode="compact" display="remaining" compact />)
+    expect(visible.container.textContent).toBe('30%')
+  } finally {
+    cleanup()
+    clock.mockRestore()
+    useAppStore.setState({ statusBarUsageFormat: previous })
+  }
 })
 
 it('builds no tooltip for an off-layout measuring chip', () => {
