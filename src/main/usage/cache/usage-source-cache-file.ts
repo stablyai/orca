@@ -91,12 +91,22 @@ export async function canKeepUsageSourceCache<T>(
   previous: LoadedUsageSourceCache<T>,
   processed: readonly T[]
 ): Promise<boolean> {
-  const original = previous.unchangedGzip
   if (
-    !original ||
     processed.length !== previous.sources.length ||
     !processed.every((file, index) => file === previous.sources[index])
   ) {
+    return false
+  }
+  return canKeepUsageSourceCacheStats(path, previous.unchangedGzip)
+}
+
+/** Stats-only keep check for scans that reuse every source record in place. */
+export async function canKeepUsageSourceCacheStats(
+  path: string,
+  unchangedGzip: Stats | undefined
+): Promise<boolean> {
+  const original = unchangedGzip
+  if (!original) {
     return false
   }
   const current = await lstat(path).catch(() => null)
