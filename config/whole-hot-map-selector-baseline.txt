@@ -372,7 +372,6 @@
 1 src/renderer/src/components/status-bar/composition/StatusBarAccountControls.tsx:wildcard
 1 src/renderer/src/components/status-bar/composition/use-status-bar-controller.ts:wildcard
 2 src/renderer/src/components/status-bar/plugins/PluginStatusBarItems.tsx:wildcard
-13 src/renderer/src/components/status-bar/resources/use-resource-usage-status-controller.ts:wildcard
 2 src/renderer/src/components/status-bar/usage/UsageMachine.fixture.tsx:wildcard
 1 src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.ts:wildcard
 4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
