@@ -12,7 +12,7 @@ import { removeInstalledConfig } from './hooks-json-bundle'
 /** agy runs a hook in the folder holding its hooks.json, so each copied command first returns to the user's. */
 function inUserFolder(command: string, folder: string, platform: NodeJS.Platform): string {
   if (platform !== 'win32') {
-    return `cd ${quotePosixShell(folder)} && ${command}`
+    return `cd ${quotePosixShell(folder)} || exit\n${command}`
   }
   // agy's `cmd /c` breaks nested quotes; `cd` takes spaces unquoted. agy expands only a leading `~`.
   const path = folder.replace(/[&^()]/g, '^$&')

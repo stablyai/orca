@@ -156,7 +156,9 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         await linkAntigravityUserSkills(home, user, process.platform, AGY_HOME_SKILL_FOLDERS)
         // agy reads the user's rules from its home, as from ~/.gemini.
         await copyAntigravityUserRules(home, user)
-        await copyAntigravityUserHooks(home, user, assertCurrent)
+        if (purpose !== 'listing') {
+          await copyAntigravityUserHooks(home, user, assertCurrent)
+        }
       }
       try {
         await (personalChat

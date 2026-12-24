@@ -1,10 +1,11 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -60,7 +61,11 @@ it.skipIf(process.platform === 'win32')(
           PreInvocation: [
             { type: 'command', command: './rel.sh' },
             { type: 'command', command: `"${absScript}"` },
-            { type: 'command', command: 'cat neighbour.txt' }
+            { type: 'command', command: 'cat neighbour.txt' },
+            { type: 'command', command: 'true & wait; pwd' },
+            { type: 'command', command: '# only a comment' },
+            { type: 'command', command: '   ' },
+            { type: 'command', command: 'echo one\necho two' }
           ]
         }
       })
@@ -73,10 +78,19 @@ it.skipIf(process.platform === 'win32')(
     }
     const commands = copied.user.PreInvocation.map((entry) => entry.command)
     const runDir = join(chatHome, 'config')
-    const outputs = commands.map((command) =>
-      execFileSync('/bin/sh', ['-c', command], { cwd: runDir, encoding: 'utf8' }).trim()
-    )
-    expect(outputs).toEqual(['rel-ok', 'abs:from-neighbour', 'from-neighbour'])
+    const outputs = commands
+      .slice(0, 6)
+      .map((command) =>
+        execFileSync('/bin/sh', ['-c', command], { cwd: runDir, encoding: 'utf8' }).trim()
+      )
+    expect(outputs.slice(0, 3)).toEqual(['rel-ok', 'abs:from-neighbour', 'from-neighbour'])
+    expect(realpathSync(outputs[3])).toBe(realpathSync(userConfig))
+    expect(outputs.slice(4)).toEqual(['', ''])
+
+    rmSync(userConfig, { recursive: true, force: true })
+    const removed = spawnSync('/bin/sh', ['-c', commands[6]], { cwd: runDir, encoding: 'utf8' })
+    expect(removed.status).not.toBe(0)
+    expect(removed.stdout).toBe('')
   }
 )
 
