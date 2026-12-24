@@ -195,9 +195,11 @@ it.each([
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
 })
 
-it('never hides a mention behind a backtick run that no later run closes', () => {
+it.each([
+  'Use ```` to wrap a block that has ``` inside, @Bob',
+  'Use ```` to wrap a block that has ``` inside, @Bob:\n````md\n```\n@everyone\n```\n````'
+])('never hides a mention behind a backtick run in the middle of a line: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
-  const text = 'Use ```` to wrap a block that has ``` inside, @Bob'
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-bob'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
 })
