@@ -27887,6 +27887,7 @@
       "createWorkspace": "Create workspace",
       "missingMember": "{{name}} is unavailable",
       "loadingOverview": "Checking repositories…",
+      "hideClean": "Hide clean repositories",
       "selectRepo": "Select repository",
       "repoNotLoaded": "This repository’s checkout isn’t loaded in Orca yet."
     },

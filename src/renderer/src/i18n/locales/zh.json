@@ -27456,6 +27456,7 @@
       "createWorkspace": "创建工作区",
       "missingMember": "{{name}} 不可用",
       "loadingOverview": "正在检查仓库…",
+      "hideClean": "隐藏无更改的仓库",
       "selectRepo": "选择仓库",
       "repoNotLoaded": "此仓库的检出尚未在 Orca 中加载。"
     },

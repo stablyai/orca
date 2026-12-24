@@ -27456,6 +27456,7 @@
       "createWorkspace": "Arbeitsbereich erstellen",
       "missingMember": "{{name}} ist nicht verfügbar",
       "loadingOverview": "Repositorys werden geprüft…",
+      "hideClean": "Saubere Repositories ausblenden",
       "selectRepo": "Repository auswählen",
       "repoNotLoaded": "Der Checkout dieses Repositorys ist in Orca noch nicht geladen."
     },

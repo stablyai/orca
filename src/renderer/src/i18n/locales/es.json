@@ -28790,6 +28790,7 @@
       "createWorkspace": "Crear espacio de trabajo",
       "missingMember": "{{name}} no está disponible",
       "loadingOverview": "Comprobando repositorios…",
+      "hideClean": "Ocultar repositorios sin cambios",
       "selectRepo": "Seleccionar repositorio",
       "repoNotLoaded": "El checkout de este repositorio aún no está cargado en Orca."
     },

@@ -27459,6 +27459,7 @@
       "createWorkspace": "Çalışma alanı oluştur",
       "missingMember": "{{name}} kullanılamıyor",
       "loadingOverview": "Repository'ler kontrol ediliyor…",
+      "hideClean": "Değişiklik olmayan depoları gizle",
       "selectRepo": "Depo seç",
       "repoNotLoaded": "Bu deponun çalışma kopyası henüz Orca’ya yüklenmedi."
     },

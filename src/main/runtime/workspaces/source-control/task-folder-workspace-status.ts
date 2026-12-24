@@ -21,6 +21,7 @@ import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 export type MultiRepoStatusRequest = {
   worktreeId?: string
   memberRootPath?: string
+  includeStatusTokens?: boolean
   workspaceRoot: string
   explicitMembers?: TaskFolderMemberCheckout[]
   discoverNested?: boolean
@@ -182,6 +183,7 @@ async function collectStatus(
     return collectMultiRepoWorkspaceStatus({
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
+      includeStatusTokens: args.includeStatusTokens,
       discoverNested: args.memberRootPath === undefined && args.discoverNested,
       discoveryOptions,
       refusedMembers
@@ -193,6 +195,7 @@ async function collectStatus(
   return collectMultiRepoWorkspaceStatus({
     workspaceRoot: path.resolve(args.workspaceRoot),
     explicitMembers: authorizedMembers,
+    includeStatusTokens: args.includeStatusTokens,
     discoverNested: args.discoverNested,
     discoveryOptions,
     refusedMembers

@@ -158,6 +158,7 @@ export type ProjectsApi = {
   getMultiRepoStatus: (args: {
     worktreeId?: string
     memberRootPath?: string
+    includeStatusTokens?: boolean
     workspaceRoot: string
     explicitMembers?: TaskFolderMemberCheckout[]
     discoverNested?: boolean

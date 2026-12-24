@@ -27427,6 +27427,7 @@
       "createWorkspace": "ワークスペースを作成",
       "missingMember": "{{name}} は利用できません",
       "loadingOverview": "リポジトリを確認中…",
+      "hideClean": "変更のないリポジトリを非表示",
       "selectRepo": "リポジトリを選択",
       "repoNotLoaded": "このリポジトリのチェックアウトはまだ Orca に読み込まれていません。"
     },

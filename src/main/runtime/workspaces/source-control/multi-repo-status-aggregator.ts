@@ -19,6 +19,8 @@ export type CollectMultiRepoStatusOptions = {
   workspaceRoot: string
   explicitMembers?: readonly TaskFolderMemberCheckout[]
   discoveryOptions?: NestedGitDiscoveryOptions
+  /** Read-only overviews need no per-file signatures for a later commit or push. */
+  includeStatusTokens?: boolean
   /** Set false when explicitMembers alone should be inspected without filesystem scanning. */
   discoverNested?: boolean
   /** Members the caller found in a blocked WSL distro, by memberId: reported, never touched (E9). */
@@ -186,7 +188,8 @@ function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRep
 
 async function queryRepoStatus(
   root: DiscoveredGitRepoRoot,
-  ceilingDir?: string
+  ceilingDir: string,
+  includeStatusTokens = true
 ): Promise<MultiRepoRepositoryStatus> {
   try {
     // A status poll is no user act: a member in a stopped WSL distro reports it, untouched (E9).
@@ -212,9 +215,7 @@ async function queryRepoStatus(
       ],
       cwd: root.rootPath,
       // Read-only polls must not take index.lock while a commit's `git add` runs.
-      env: gitOptionalLocksDisabledEnv(
-        ceilingDir ? { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } : process.env
-      )
+      env: gitOptionalLocksDisabledEnv({ ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir })
     })
     if (result.code !== 0) {
       return failedRepoStatus(
@@ -233,7 +234,9 @@ async function queryRepoStatus(
       relativePath: root.relativePath,
       displayName: root.displayName,
       ...(root.memberId ? { memberId: root.memberId } : {}),
-      statusToken: await statusToken(root.rootPath, result.stdout, parsed.changes),
+      ...(includeStatusTokens
+        ? { statusToken: await statusToken(root.rootPath, result.stdout, parsed.changes) }
+        : {}),
       ...parsed
     }
   } catch (error) {
@@ -307,7 +310,7 @@ export async function collectMultiRepoWorkspaceStatus(
         const ceilingDir = candidate.memberId
           ? path.dirname(await safeRealpath(candidate.rootPath))
           : discoveredCeilingDir
-        return queryRepoStatus(candidate, ceilingDir)
+        return queryRepoStatus(candidate, ceilingDir, options.includeStatusTokens)
       })
     )
     repositories.push(...batchResults)
