@@ -28,10 +28,12 @@ export function requestNativeChatWorktreeFork(
   }
 }
 
-/** Hands this pane its pending request once it can fork; `openLatest` is absent until then. */
+/** Hands this pane its pending request once it can fork; `openLatest` is absent until then.
+ *  A chat that can't run a subagent says so rather than opening an ordinary fork in its place. */
 export function useNativeChatWorktreeForkRequest(
   tabId: string,
-  openLatest: ((mode?: NativeChatForkWindowPreset) => boolean) | undefined
+  openLatest: ((mode?: NativeChatForkWindowPreset) => boolean) | undefined,
+  subagentOffered: boolean
 ): void {
   const current = useSyncExternalStore(subscribe, () => version)
   useEffect(() => {
@@ -43,10 +45,19 @@ export function useNativeChatWorktreeForkRequest(
     if (pending.expiresAt < Date.now()) {
       return
     }
+    if (pending.mode === 'subagent' && !subagentOffered) {
+      toast.message(
+        translate(
+          'components.native-chat.fork.subagent.unavailable',
+          'This chat can’t fork as a background subagent.'
+        )
+      )
+      return
+    }
     if (!openLatest(pending.mode)) {
       toast.message(
         translate('components.native-chat.fork.commandNothing', 'There’s no response to fork yet.')
       )
     }
-  }, [current, openLatest, tabId])
+  }, [current, openLatest, subagentOffered, tabId])
 }
