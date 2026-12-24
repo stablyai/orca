@@ -242,6 +242,8 @@ it('holds the icon stack steady during the calm window even if the displayed row
   const { container, update } = renderFold([mail('s1'), mail('start-row')])
   const stack = () => container.querySelector('[data-native-chat-bot-fold-toggle] + span > span')
   expect(stack()?.children.length).toBe(1)
+  // Each mark sits on a translucent disc so its cutout rim follows the row's hover tint.
+  expect(stack()?.firstElementChild?.className).toContain('bg-chat-foreground/8')
 
   // Worker mail replaces the worker-start row and a new tool update arrives before the calm deadline.
   update([mail('s1'), mail('merged-mail'), toolAdded])
