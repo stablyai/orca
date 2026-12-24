@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { linkNativeChatFilePaths } from './native-chat-file-link-tree'
-import { createNativeChatFileHref } from './native-chat-href-routing'
+import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-href-routing'
 
 it('links literal inline-code paths with an unmatched closing parenthesis when host-confirmed', () => {
   const tree = {
@@ -26,6 +26,31 @@ it('lets a #L<n>C<n> fragment replace the line in a Markdown link path', () => {
   const link = { type: 'link', url: 'src/a.ts:10#L20C5', children: [{ type: 'text', value: 'a' }] }
   linkNativeChatFilePaths({ type: 'paragraph', children: [link] }, () => true)
   expect(link.url).toBe(createNativeChatFileHref('src/a.ts:20:5'))
+})
+
+it('keeps a Markdown heading, and only that, through the chat rewrite', () => {
+  const routes = [
+    './한글%20%23draft.md#%EC%98%88%EC%82%B0',
+    'file:///repo/plan.md#budget',
+    'plan.md#l2-cache',
+    'plan.md#L10-L20',
+    'plan%23budget.md',
+    'src/a.ts#budget'
+  ].map((url) => {
+    const link = { type: 'link', url, children: [{ type: 'text', value: 'a' }] }
+    linkNativeChatFilePaths({ type: 'paragraph', children: [link] }, () => true)
+    return routeNativeChatHref(link.url)
+  })
+  const file = { kind: 'file', line: null, column: null }
+  expect(routes).toEqual([
+    // An encoded `#` stays in the filename; the heading stays percent-encoded for the editor.
+    { ...file, pathText: './한글 #draft.md', anchor: '%EC%98%88%EC%82%B0' },
+    { ...file, pathText: '/repo/plan.md', anchor: 'budget' },
+    { ...file, pathText: 'plan.md', anchor: 'l2-cache' },
+    { ...file, pathText: 'plan.md:10' },
+    { ...file, pathText: 'plan#budget.md' },
+    { ...file, pathText: 'src/a.ts' }
+  ])
 })
 
 function linkedHrefs(text: string, existing: string[]): { hrefs: string[]; asked: string[] } {

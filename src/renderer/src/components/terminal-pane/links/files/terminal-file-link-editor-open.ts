@@ -42,7 +42,7 @@ function isOpenedEditorViewCurrent(worktreeId: string, opened: EditorOpenResult)
 export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
-  position: { line: number | null; column: number | null },
+  position: { line: number | null; column: number | null; markdownAnchor?: string },
   isCurrentRequest: () => boolean
 ) {
   const language = detectLanguage(file.filePath)
@@ -59,7 +59,16 @@ export function openLinkedFileInEditor(
     ) {
       flashRevealedEditorView(shown.viewStateId)
     }
-    if (position.line === null || !isCurrentRequest()) {
+    if (!isCurrentRequest()) {
+      return
+    }
+    if (position.line === null) {
+      // openFileForLink cleared any earlier anchor; the markdown surface drops this one in source mode.
+      if (position.markdownAnchor && language === 'markdown') {
+        useAppStore
+          .getState()
+          .setPendingMarkdownAnchor({ fileId: shown.fileId, anchor: position.markdownAnchor })
+      }
       return
     }
     if (lineRevealNeedsSourceView(file.filePath, language)) {

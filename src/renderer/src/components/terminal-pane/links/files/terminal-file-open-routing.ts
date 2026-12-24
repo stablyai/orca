@@ -317,7 +317,7 @@ export function openDetectedFilePath(
           : {})
       },
       linkIntent,
-      { line, column },
+      { line, column, markdownAnchor: deps.markdownAnchor },
       isCurrentRequest
     )
     if (opened === null) {

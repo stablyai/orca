@@ -36,7 +36,8 @@ export function EditorMarkdownFileSurface({
   getMarkdownSourceLineOffset,
   handleContentChange,
   handleDirtyStateHint,
-  monacoEditor
+  monacoEditor,
+  awaitingReload = false
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
@@ -53,14 +54,18 @@ export function EditorMarkdownFileSurface({
   handleContentChange: (content: string) => void
   handleDirtyStateHint: (dirty: boolean) => void
   monacoEditor: React.JSX.Element
+  /** `currentContent` is superseded and its replacement is on the way. */
+  awaitingReload?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const setSizeOverride = appStoreActions.setMarkdownRichModeSizeOverride
-  const pendingAnchor = usePendingMarkdownAnchor(
+  const armedAnchor = usePendingMarkdownAnchor(
     activeFile.id,
     viewStateScopeId,
     activeFile.worktreeId
   )
+  // Why: a heading an agent just wrote is missing from the superseded text, which would consume the anchor.
+  const pendingAnchor = awaitingReload ? null : armedAnchor
   const consumePendingMarkdownAnchor = appStoreActions.consumePendingMarkdownAnchor
   const settlePendingAnchor = useCallback(() => {
     if (pendingAnchor) {

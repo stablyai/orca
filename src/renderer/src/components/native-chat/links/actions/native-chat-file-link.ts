@@ -13,6 +13,8 @@ export type NativeChatResolvedFileLink = {
   absolutePath: string
   line: number | null
   column: number | null
+  /** The Markdown heading the link names, as `routeNativeChatHref` read it. */
+  anchor?: string
   /** The link names a directory by its trailing separator; the popover can say "Open folder". */
   isDirectoryHint?: true
 }
@@ -82,5 +84,6 @@ export function resolveNativeChatFileLink(
         }
       : null
   }
-  return resolvePathText(route.pathText, route.line, route.column, base)
+  const resolved = resolvePathText(route.pathText, route.line, route.column, base)
+  return resolved && route.anchor ? { ...resolved, anchor: route.anchor } : resolved
 }
