@@ -164,7 +164,8 @@ const emptyReadings = {
   copilot: null,
   zcode: null,
   muse: null,
-  deepseek: null
+  deepseek: null,
+  mistralVibe: null
 }
 
 it('keeps saved windows when a failed poll lands before the file loads', async () => {

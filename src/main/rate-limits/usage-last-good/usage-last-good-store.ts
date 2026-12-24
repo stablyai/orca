@@ -89,7 +89,7 @@ export function seedLastGoodReading(
   if (saved === undefined || current === null) {
     return saved ?? current
   }
-  if (hasUsageWindows(current) || current.status !== 'error') {
+  if (hasWindowsOrPrepaidBalance(current) || current.status !== 'error') {
     return current
   }
   return {
