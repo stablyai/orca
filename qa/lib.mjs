@@ -50,6 +50,10 @@ export async function startApp(tag = 'a', extra = {}) {
   log('NO PAGE: ' + sh('cmd', ['/c', `tasklist /FI "PID eq ${p.pid}" & netstat -ano | findstr ":${CDP} :${INSP}"`])); try { log('main process answers: ' + JSON.stringify(await mainJs(`return [process.uptime(),require('electron').BrowserWindow.getAllWindows().length]`))) } catch (e) { log('main process does not answer: ' + e) }
   return 'NO PAGE'
 }
+// focus emulation lives as long as the CDP session that asked for it, so that session stays open
+let kept = null
+export async function pageFocus(on) { kept ??= await page(); const r = await kept.send('Emulation.setFocusEmulationEnabled', { enabled: on }); return `page focus ${on ? 'on' : 'off'}${r.error ? ' ' + JSON.stringify(r.error) : ''}, hasFocus ${await js('return document.hasFocus()')}` }
+export const dropFocus = () => { kept?.close(); kept = null }
 export async function quitApp() {
   const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); const alive = () => sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(pid)
   await Promise.race([mainJs("setTimeout(()=>require('electron').app.quit(),200);return 'quit'").catch(() => {}), sleep(5000)])
