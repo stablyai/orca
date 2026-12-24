@@ -224,6 +224,55 @@ afterEach(() => {
   useAppStore.setState(initialState)
 })
 
+describe('Linear item link titles', () => {
+  const issue = (id: string, title: string, url: string) => ({
+    fetchedAt: 1,
+    data: {
+      id,
+      identifier: 'ENG-12',
+      title,
+      url,
+      state: { name: 'Todo', type: 'unstarted', color: '#999999' },
+      team: { id: 't1', name: 'Eng', key: 'ENG' },
+      labels: [],
+      labelIds: [],
+      priority: 0,
+      updatedAt: '2026-11-14T00:00:00Z'
+    }
+  })
+  const local = issue('local', 'Export invoices', 'https://linear.app/globex/issue/ENG-12')
+  const other = issue('other', 'Share dialog', 'https://linear.app/acme/issue/ENG-12')
+
+  it.each([
+    ['matching issue', 'globex/issue/ENG-12', [local], 'Export invoices ENG-12'],
+    ['different key', 'globex/issue/ENG-13', [local], 'ENG-13'],
+    ['different organization', 'globex/issue/ENG-12', [other], 'ENG-12'],
+    ['matching issue first', 'globex/issue/ENG-12', [local, other], 'Export invoices ENG-12'],
+    ['matching issue last', 'globex/issue/ENG-12', [other, local], 'Export invoices ENG-12'],
+    [
+      'invalid cached URL',
+      'globex/issue/ENG-12',
+      [issue('unknown', 'Unknown', 'invalid')],
+      'ENG-12'
+    ],
+    ['missing link organization', 'issue/ENG-12', [local], 'ENG-12'],
+    ['mixed case', 'GlobEX/issue/eng-12/details', [local], 'Export invoices ENG-12']
+  ] as const)('labels the row and chip for %s', (_, path, entries, expected) => {
+    const links: BotItemLinkView[] = [{ kind: 'url', ref: `https://linear.app/${path}` }]
+    useAppStore.setState({
+      linearIssueCache: Object.fromEntries(entries.map((entry) => [entry.data.id, entry]))
+    })
+    render(
+      <TooltipProvider>
+        <BotItemLinkRowList bot={fixtureCos} links={links} chat="Home Chat" />
+        <BotItemLinkChips bot={fixtureCos} links={links} chat="Home Chat" />
+      </TooltipProvider>
+    )
+
+    expect(screen.getAllByRole('button', { name: expected })).toHaveLength(2)
+  })
+})
+
 describe('ActivityInboxBotItemPopover link dismissal', () => {
   it('closes on direct PR, web, worker, file, and chat link clicks while keeping Stop and refused files open', () => {
     const onOpenChange = vi.fn()

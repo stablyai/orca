@@ -20,7 +20,7 @@ const SHARE_DIALOG_ISSUE: LinearIssue = {
   id: 'lin-1',
   identifier: 'ENG-4120',
   title: 'Share dialog',
-  url: 'https://linear.app/acme/issue/eng-4120',
+  url: 'https://linear.app/globex/issue/eng-4120',
   state: { name: 'Todo', type: 'unstarted', color: '#999999' },
   team: { id: 't1', name: 'Eng', key: 'ENG' },
   labels: [],

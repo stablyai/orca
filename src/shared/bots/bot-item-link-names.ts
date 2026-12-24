@@ -4,7 +4,7 @@
 import { botItemPrRefOfUrl, parseBotItemPrRef, type BotItemLinkView } from './bot-items'
 
 const GITHUB_PATH = /^\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/(\d+)/
-const LINEAR_PATH = /^\/[^/]+\/issue\/([A-Za-z0-9]+-\d+)/
+const LINEAR_PATH = /^\/(?:([^/]*)\/)?issue\/([A-Za-z0-9]+-\d+)(?:\/|$)/
 
 function parsedUrl(url: string): URL | null {
   try {
@@ -37,13 +37,24 @@ export function botItemUrlHost(url: string): string {
   )
 }
 
-/** A Linear issue URL's key, upper-cased; null for anything else. */
-export function botItemLinearKeyOfUrl(url: string): string | null {
+export function botItemLinearIssueOfUrl(
+  url: string
+): { key: string; cacheKey: string | null } | null {
   const parsed = parsedUrl(url)
-  if (!parsed || !/(^|\.)linear\.app$/.test(botItemUrlHost(url))) {
+  if (
+    !parsed ||
+    !/^https?:$/.test(parsed.protocol) ||
+    !/(^|\.)linear\.app$/.test(parsed.hostname)
+  ) {
     return null
   }
-  return LINEAR_PATH.exec(parsed.pathname)?.[1]?.toUpperCase() ?? null
+  const match = LINEAR_PATH.exec(parsed.pathname)
+  if (!match) {
+    return null
+  }
+  const org = match[1]?.toLowerCase()
+  const key = match[2]!.toUpperCase()
+  return { key, cacheKey: org && /^[a-z0-9][a-z0-9_-]*$/.test(org) ? `${org}/${key}` : null }
 }
 
 export function botItemFileName(path: string): string {
@@ -129,7 +140,7 @@ export function botItemLinkName(word: string, context: NameContext): string | nu
       if (github) {
         return githubName(github.repo, github.number, context.homeRepo)
       }
-      return botItemLinearKeyOfUrl(ref) ?? (botItemUrlHost(ref) || ref)
+      return botItemLinearIssueOfUrl(ref)?.key ?? (botItemUrlHost(ref) || ref)
     }
     case 'file':
       return botItemFileName(ref)

@@ -28,6 +28,7 @@ import {
   getTaskPageGitHubWorkItemStateLabel
 } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botItemLinearIssueOfUrl } from '../../../../../shared/bots/bot-item-link-names'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
@@ -112,30 +113,35 @@ function MiddleTruncated({ text }: { text: string }): React.JSX.Element {
   )
 }
 
-// Each cache the store holds, its titles by upper-cased identifier: built once per cache, shared by
+// Each cache the store holds, its titles by organization and issue key: built once per cache, shared by
 // every Linear row, so a store write elsewhere costs a row one lookup, not a scan of the cache.
 const linearTitlesByCache = new WeakMap<AppState['linearIssueCache'], ReadonlyMap<string, string>>()
 
 function linearTitles(cache: AppState['linearIssueCache']): ReadonlyMap<string, string> {
   let titles = linearTitlesByCache.get(cache)
   if (!titles) {
-    const byIdentifier = new Map<string, string>()
+    const byIssue = new Map<string, string>()
     for (const entry of Object.values(cache)) {
-      const identifier = entry?.data?.identifier.toUpperCase()
-      if (identifier && entry?.data && !byIdentifier.has(identifier)) {
-        byIdentifier.set(identifier, entry.data.title)
+      const issue = entry?.data
+      if (!issue) {
+        continue
+      }
+      const ref = botItemLinearIssueOfUrl(issue.url)
+      const cacheKey = ref?.key === issue.identifier.toUpperCase() ? ref.cacheKey : null
+      if (cacheKey && !byIssue.has(cacheKey)) {
+        byIssue.set(cacheKey, issue.title)
       }
     }
-    titles = byIdentifier
+    titles = byIssue
     linearTitlesByCache.set(cache, titles)
   }
   return titles
 }
 
 /** A Linear issue's title, when Orca's Linear cache has read it; never a fetch of its own. */
-export function useLinearTitle(identifier: string | null): string | null {
+export function useLinearTitle(issue: ReturnType<typeof botItemLinearIssueOfUrl>): string | null {
   return useAppStoreKey('linearIssueCache', (linearIssueCache) =>
-    identifier ? (linearTitles(linearIssueCache).get(identifier) ?? null) : null
+    issue?.cacheKey ? (linearTitles(linearIssueCache).get(issue.cacheKey) ?? null) : null
   )
 }
 
