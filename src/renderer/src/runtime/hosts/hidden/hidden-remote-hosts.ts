@@ -1,4 +1,5 @@
 import {
+  getHiddenExecutionHostIdSet,
   isExecutionHostHidden,
   toggleHiddenExecutionHostIds
 } from '../../../../../shared/execution-host/hidden-remote-hosts'
@@ -9,6 +10,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { readRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -130,7 +132,14 @@ export function setRemoteHostHidden(hostId: ExecutionHostId, hidden: boolean): P
     await state.updateSettingsOrThrow({ hiddenExecutionHostIds: nextIds })
     if (hidden) {
       const nextState = useAppStore.getState()
-      reconcileActiveWorkspaceForHiddenHosts(nextState)
+      const hiddenHostIds = getHiddenExecutionHostIdSet(
+        { hiddenExecutionHostIds: nextIds },
+        {
+          runtimeEnvironments: nextState.runtimeEnvironments,
+          relayedWslHosts: readRelayedWslHosts()
+        }
+      )
+      reconcileActiveWorkspaceForHiddenHosts(nextState, hiddenHostIds)
     }
     return true
   }

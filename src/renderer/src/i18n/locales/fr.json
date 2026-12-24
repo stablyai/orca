@@ -3116,7 +3116,8 @@
       "hiddenToast": "{{name}} est masqué. Vous pouvez le réactiver à tout moment dans les Paramètres.",
       "shownToast": "{{name}} est de nouveau visible.",
       "toggleFailed": "Impossible de mettre à jour la visibilité de l’hôte",
-      "hiddenRelayedTitle": "Hôtes WSL masqués sur les serveurs associés"
+      "hiddenRelayedTitle": "Hôtes WSL masqués sur les serveurs associés",
+      "hiddenWithParent": "Affichez d’abord {{parent}} pour restaurer cet hôte."
     }
   },
   "menu": {

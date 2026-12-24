@@ -12,6 +12,9 @@ import {
   filterReposForVisibleHosts
 } from '../sidebar-list/hosts/host-filtering'
 import { filterBotSidebarEntriesByHost } from '../bots/bot-sidebar-host-filter'
+import { feedPendingCreations } from '../sidebar-list/feed/feed-pending-creations'
+import { mergeDraggedHostSectionOrder } from '../sidebar-list/hosts/host-section-order'
+import { selectVisibleSidebarWorktrees } from '../sidebar-list/selection/visible-worktrees'
 import {
   filterWorkspaceRows,
   NO_WORKSPACE_ROW_FILTERS
@@ -232,5 +235,83 @@ describe('hidden-remote-hosts', () => {
     expect(
       visibleBots.map((entry) => (entry.kind === 'bot' ? entry.bot.id : entry.group.id))
     ).toEqual(['b-local', 'bg-other'])
+  })
+
+  it('filters pending creations and forced-visible targets on hidden hosts while preserving hidden host reorder slots', () => {
+    const hidden = getHiddenExecutionHostIdSet({ hiddenExecutionHostIds: ['runtime:env-prod'] })
+    const repoMap = new Map<string, Repo>([
+      ['r-local', makeRepo('r-local', { executionHostId: 'local' })],
+      ['r-hidden', makeRepo('r-hidden', { executionHostId: 'runtime:env-prod' })]
+    ])
+    const pending = feedPendingCreations(
+      {
+        creations: new Map([
+          ['c-local', { creationId: 'c-local', repoId: 'r-local' }],
+          ['c-hidden', { creationId: 'c-hidden', repoId: 'r-hidden' }]
+        ])
+      },
+      { workspaces: [], repoMap },
+      undefined,
+      hidden,
+      'local'
+    )
+    expect(pending).toEqual([{ creationId: 'c-local', repoId: 'r-local' }])
+
+    // Hidden hosts stay in saved host section order when dragging the remaining visible sections.
+    expect(
+      mergeDraggedHostSectionOrder(
+        ['runtime:env-standalone', 'local'],
+        ['local', 'runtime:env-prod', 'runtime:env-standalone'],
+        ['local', 'runtime:env-prod', 'runtime:env-standalone']
+      )
+    ).toEqual(['runtime:env-standalone', 'local', 'runtime:env-prod'])
+
+    // Forced visibility must not resurrect a worktree on a hidden host.
+    const hiddenWt = {
+      id: 'wt-hidden',
+      repoId: 'r-hidden',
+      path: '/srv/wt-hidden',
+      head: 'abc',
+      branch: 'main',
+      isBare: false,
+      isMainWorktree: true,
+      displayName: 'wt-hidden',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      hostId: 'runtime:env-prod' as const
+    }
+    const visible = selectVisibleSidebarWorktrees({
+      rows: [hiddenWt],
+      ancestorByIdentity: new Map([['runtime:env-prod|wt-hidden', hiddenWt]]),
+      rankOf: () => 0,
+      filters: NO_WORKSPACE_ROW_FILTERS,
+      facts: {
+        isArchived: () => false,
+        isInHiddenProject: () => false,
+        isProjectHidden: () => false,
+        hiddenHostIds: hidden,
+        isFolderWorkspace: () => false,
+        repoId: (row) => row.repoId,
+        hostId: (row) => row.hostId ?? 'local',
+        isOtherClient: () => false,
+        isDefaultBranch: () => false,
+        isAutomationCreated: () => false,
+        isCliCreated: () => false,
+        isDetachedHead: () => false,
+        isMainWorktree: () => true,
+        isSleeping: () => false
+      },
+      worktreeLineageById: {},
+      filterRepoIds: [],
+      forcedVisibleWorktreeIds: ['wt-hidden']
+    })
+    expect(visible).toEqual([])
   })
 })

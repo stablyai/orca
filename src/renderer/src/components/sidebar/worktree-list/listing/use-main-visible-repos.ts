@@ -61,7 +61,7 @@ export function useMainVisibleRepos(args: {
             worktrees: withoutBotListedWorktrees(index.worktrees, botListedWorktreeIdentities),
             worktreeHostIdOf: (worktree) =>
               feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId,
-            creations: feedPendingCreations(domains, index)
+            creations: feedPendingCreations(domains, index, undefined, hiddenHostIds, defaultHostId)
           }),
           hidePoppedOutWorkspaces,
           ownershipIndex,
@@ -77,6 +77,7 @@ export function useMainVisibleRepos(args: {
         botListedWorktreeIdentities,
         ownershipIndex,
         defaultHostId,
+        hiddenHostIds,
         thisWindowKey
       ]
     )

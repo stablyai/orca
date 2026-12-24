@@ -1,3 +1,4 @@
+import type { Notification } from 'electron'
 import { expect, it, vi } from 'vitest'
 import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
 import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
@@ -187,4 +188,30 @@ it('suppresses macOS native delivery if the host becomes hidden while awaiting a
   await expect(pendingDelivery).resolves.toEqual({ delivered: false, reason: 'host-muted' })
   expect(deliverNative).not.toHaveBeenCalled()
   expect(recordDeliveryOutcome).not.toHaveBeenCalled()
+})
+
+it('suppresses queued native delivery if shouldShow returns false before show()', async () => {
+  const { showDesktopNotification } = await import('./desktop-notification')
+  let hidden = false
+  const show = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements every Notification method invoked by showDesktopNotification.
+  const notification = {
+    show,
+    once: vi.fn(),
+    removeListener: vi.fn(),
+    emit: vi.fn()
+  } as unknown as Notification
+
+  const prevPlatform = process.platform
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  try {
+    hidden = true
+    expect(showDesktopNotification(notification, undefined, () => !hidden)).toBe(false)
+    expect(show).not.toHaveBeenCalled()
+    hidden = false
+    expect(showDesktopNotification(notification, undefined, () => !hidden)).toBe(true)
+    expect(show).toHaveBeenCalledOnce()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: prevPlatform, configurable: true })
+  }
 })

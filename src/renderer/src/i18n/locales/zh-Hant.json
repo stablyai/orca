@@ -3515,7 +3515,8 @@
       "hiddenToast": "已隱藏 {{name}}。隨時可在「設定」中重新顯示。",
       "shownToast": "{{name}} 已重新顯示。",
       "toggleFailed": "更新主機可見性失敗",
-      "hiddenRelayedTitle": "已配對伺服器上的隱藏 WSL 主機"
+      "hiddenRelayedTitle": "已配對伺服器上的隱藏 WSL 主機",
+      "hiddenWithParent": "請先顯示 {{parent}} 以恢復此主機。"
     }
   },
   "menu": {

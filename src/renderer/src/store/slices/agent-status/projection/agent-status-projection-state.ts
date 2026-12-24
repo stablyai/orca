@@ -14,6 +14,7 @@ import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-ag
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { markCensusBorrowedValues } from '@/diagnostics/memory/census-borrowed-values'
+import type { RelayedWslHostView } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
@@ -35,6 +36,7 @@ export class AgentStatusProjectionState {
   readonly transitionListeners = new Set<AgentStatusChangeListener>()
   readonly transitionBatches: (readonly AgentStatusChange[])[] = []
   activeDashboardOwners: Set<string> | null = new Set<string>()
+  relayedWslHosts: ReadonlyMap<string, RelayedWslHostView> | undefined
   readonly countedRows = new Map<string, CountedRow>()
   readonly countsByWorktree = new Map<string, DashboardCounts>()
   dashboardTotals: DashboardCounts = EMPTY_COUNTS

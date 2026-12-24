@@ -4,6 +4,7 @@ import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-t
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { createFolderParentListing } from '../../project/catalog/hidden-projects'
+import { isExecutionHostHidden } from '../../execution-host/hidden-remote-hosts'
 import { isWorktreeRetiredByRemoval } from '../../worktree/removal/removal-visibility'
 import {
   filterWorkspaceRows,
@@ -78,20 +79,24 @@ export function selectVisibleSidebarWorktrees({
       ? filterRepoIds.filter((id) => !facts.isProjectHidden(id))
       : filterRepoIds
   const selectedRepoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
-  // Hidden projects are no filter: neither a reveal nor a child's lineage brings their rows back;
-  // only a folder workspace or a shown folder project's row above them lists them.
-  const ancestorByIdentity = withoutExcludedAncestors(everyAncestorByIdentity, (_, row) =>
-    facts.isInHiddenProject(row)
+  const isHiddenHost = (row: Worktree): boolean =>
+    Boolean(
+      facts.hiddenHostIds?.size && isExecutionHostHidden(facts.hostId(row), facts.hiddenHostIds)
+    )
+  const ancestorByIdentity = withoutExcludedAncestors(
+    everyAncestorByIdentity,
+    (_, row) => facts.isInHiddenProject(row) || isHiddenHost(row)
   )
 
   let all = filterWorkspaceRows(rows, filters, facts)
 
-  if (forcedVisibleWorktreeIds && forcedVisibleWorktreeIds.length > 0) {
+  if (forcedVisibleWorktreeIds?.length) {
     const includedIds = new Set(all.map((worktree) => worktree.id))
     for (const worktreeId of forcedVisibleWorktreeIds) {
-      const worktree = includedIds.has(worktreeId)
-        ? undefined
-        : [...ancestorByIdentity.values()].find((candidate) => candidate.id === worktreeId)
+      if (includedIds.has(worktreeId)) {
+        continue
+      }
+      const worktree = [...ancestorByIdentity.values()].find((c) => c.id === worktreeId)
       if (worktree && !isWorktreeRetiredByRemoval(worktree)) {
         includedIds.add(worktreeId)
         all.push(worktree)
@@ -184,16 +189,8 @@ function sortWorktreesByRank(
   if (alreadySorted) {
     return worktrees
   }
-  const order: number[] = []
-  for (let i = 0; i < count; i += 1) {
-    order.push(i)
-  }
-  order.sort((a, b) => ranks[a] - ranks[b])
-  const sorted: Worktree[] = []
-  for (let i = 0; i < count; i += 1) {
-    sorted.push(worktrees[order[i]])
-  }
-  return sorted
+  const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => ranks[a] - ranks[b])
+  return order.map((index) => worktrees[index])
 }
 
 /** Lineage ancestors are injected despite ordinary filters, so only these boundaries apply to them. */

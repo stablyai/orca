@@ -2408,7 +2408,8 @@
       "hiddenToast": "已隐藏 {{name}}。随时可在「设置」中重新显示。",
       "shownToast": "{{name}} 已重新显示。",
       "toggleFailed": "更新主机可见性失败",
-      "hiddenRelayedTitle": "已配对服务器上的隐藏 WSL 主机"
+      "hiddenRelayedTitle": "已配对服务器上的隐藏 WSL 主机",
+      "hiddenWithParent": "请先显示 {{parent}} 以恢复此主机。"
     }
   },
   "menu": {

@@ -28,8 +28,7 @@ type HiddenRelayedHostEntry = {
   hostId: ExecutionHostId
   name: string
   detail: string
-  isDirectlyHidden: boolean
-  parentHostId: ExecutionHostId | null
+  parentHidden: boolean
   parentName: string | null
 }
 
@@ -53,23 +52,20 @@ export function HiddenRelayedWslHostsSection(): React.JSX.Element | null {
   const entries: HiddenRelayedHostEntry[] = []
   const seen = new Set<ExecutionHostId>()
 
-  // 1. Live relayed WSL hosts that are directly hidden while their paired machine stays visible.
+  // 1. Live relayed WSL hosts that are directly hidden; preserve parent dependency when parent is also hidden.
   for (const view of relayedSnapshot.values()) {
     const hostId = toRuntimeExecutionHostId(view.environmentId)
     if (!explicitHiddenIds.has(hostId)) {
       continue
     }
-    const parentHostId = toRuntimeExecutionHostId(view.pairedEnvironmentId)
-    if (isExecutionHostHidden(parentHostId, hiddenHostIds)) {
-      continue
-    }
     seen.add(hostId)
+    const parentHostId = toRuntimeExecutionHostId(view.pairedEnvironmentId)
+    const parentHidden = isExecutionHostHidden(parentHostId, hiddenHostIds)
     entries.push({
       hostId,
       name: formatRelayedWslHostLabel(view.distro, view.pairedName, t),
       detail: formatRelayedWslHostDetail(t),
-      isDirectlyHidden: true,
-      parentHostId,
+      parentHidden,
       parentName: view.pairedName
     })
   }
@@ -89,8 +85,7 @@ export function HiddenRelayedWslHostsSection(): React.JSX.Element | null {
       hostId,
       name: displayOverride || parsed.environmentId,
       detail: formatRelayedWslHostDetail(t),
-      isDirectlyHidden: true,
-      parentHostId: null,
+      parentHidden: false,
       parentName: null
     })
   }
@@ -138,16 +133,29 @@ export function HiddenRelayedWslHostsSection(): React.JSX.Element | null {
             name={entry.name}
             descriptor={entry.detail}
             chips={<ServerRowChip>{t('settings.remoteHosts.hiddenChip', 'Hidden')}</ServerRowChip>}
+            meta={
+              entry.parentHidden && entry.parentName ? (
+                <span className="truncate">
+                  {t(
+                    'settings.remoteHosts.hiddenWithParent',
+                    'Show {{parent}} first to restore this host.',
+                    { parent: entry.parentName }
+                  )}
+                </span>
+              ) : undefined
+            }
             status={null}
             primaryAction={
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => handleShowHost(entry)}
-              >
-                {t('settings.remoteHosts.showHost', 'Show host')}
-              </Button>
+              entry.parentHidden ? null : (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => handleShowHost(entry)}
+                >
+                  {t('settings.remoteHosts.showHost', 'Show host')}
+                </Button>
+              )
             }
           />
         ))}

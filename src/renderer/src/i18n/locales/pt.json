@@ -4567,7 +4567,8 @@
       "hiddenToast": "{{name}} está oculto. Você pode reativá-lo a qualquer momento nas Configurações.",
       "shownToast": "{{name}} está visível novamente.",
       "toggleFailed": "Falha ao atualizar a visibilidade do host",
-      "hiddenRelayedTitle": "Hosts WSL ocultos em servidores emparelhados"
+      "hiddenRelayedTitle": "Hosts WSL ocultos em servidores emparelhados",
+      "hiddenWithParent": "Mostre {{parent}} primeiro para restaurar este host."
     }
   },
   "auto": {

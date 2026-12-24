@@ -3561,7 +3561,8 @@
       "hideHost": "Hide host",
       "hiddenChip": "Hidden",
       "toggleFailed": "Failed to update host visibility",
-      "hiddenRelayedTitle": "Hidden WSL hosts on paired servers"
+      "hiddenRelayedTitle": "Hidden WSL hosts on paired servers",
+      "hiddenWithParent": "Show {{parent}} first to restore this host."
     }
   },
   "menu": {

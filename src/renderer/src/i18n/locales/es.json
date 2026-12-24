@@ -2460,7 +2460,8 @@
       "hiddenToast": "{{name}} está oculto. Puedes volver a habilitarlo en cualquier momento en Configuración.",
       "shownToast": "{{name}} vuelve a ser visible.",
       "toggleFailed": "No se pudo actualizar la visibilidad del host",
-      "hiddenRelayedTitle": "Hosts WSL ocultos en servidores vinculados"
+      "hiddenRelayedTitle": "Hosts WSL ocultos en servidores vinculados",
+      "hiddenWithParent": "Muestra {{parent}} primero para restaurar este host."
     }
   },
   "menu": {

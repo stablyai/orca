@@ -265,17 +265,13 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
-  const { orderedHostOptions } = planned
+  const { allHostOptionIds } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
       setWorkspaceHostOrder(
-        mergeDraggedHostSectionOrder(
-          orderedVisibleHostIds,
-          workspaceHostOrder,
-          orderedHostOptions.map((host) => host.id)
-        )
+        mergeDraggedHostSectionOrder(orderedVisibleHostIds, workspaceHostOrder, allHostOptionIds)
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [allHostOptionIds, setWorkspaceHostOrder, workspaceHostOrder]
   )
 
   return {

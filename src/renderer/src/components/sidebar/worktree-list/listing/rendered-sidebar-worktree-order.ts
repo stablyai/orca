@@ -9,6 +9,7 @@ import {
 } from './imported-worktrees-card-candidates'
 import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
 import {
+  filterPendingCreationRefsForHiddenHosts,
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
@@ -133,8 +134,11 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     hiddenHostIds
   )
-  const pendingCreations = toPendingCreationRefs(
-    selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
+  const pendingCreations = filterPendingCreationRefsForHiddenHosts(
+    toPendingCreationRefs(selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)),
+    repoMap,
+    defaultHostId,
+    hiddenHostIds
   )
   const visibleRepos =
     !projectWindowScope && visibility

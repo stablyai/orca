@@ -161,7 +161,7 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
+        return withOpenedEntry(all, opened, allThreads, botOfThread, sources.hiddenHostIds)
       }),
     [
       agentEntries,
@@ -170,6 +170,7 @@ export default function ActivityInbox({
       itemMarks,
       seenVersion,
       sources.requests,
+      sources.hiddenHostIds,
       bots,
       opened,
       openedKey,

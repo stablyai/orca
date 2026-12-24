@@ -206,9 +206,11 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         { physicalWorkspaceOf }
       ]) => {
         const botLookup = createBotLookupIndex(() => store.getBots())
+        const isHostHidden = (request: NotificationDispatchRequest): boolean =>
+          isNotificationOnHiddenRemoteHost(() => store.getSettings(), request)
         return createService({
           readNotificationSettings: () => store.getSettings().notifications,
-          isHostHidden: (request) => isNotificationOnHiddenRemoteHost(store.getSettings, request),
+          isHostHidden,
           findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
           isWindowVisible: isMainWindowVisible,
           isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
@@ -219,8 +221,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             : null,
           readAuthorizationStatus: readNotificationAuthorizationStatus,
           recordDeliveryOutcome: recordNotificationDeliveryOutcome,
-          deliverNative: (args, notificationOptions, settings) =>
-            deliverNativeNotification(args, notificationOptions, settings, runtime),
+          deliverNative: (args, opts, settings) =>
+            deliverNativeNotification(args, opts, settings, runtime, () => !isHostHidden(args)),
           platform: process.platform,
           now: () => Date.now(),
           wasRead: announced.wasRead,

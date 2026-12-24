@@ -6,6 +6,7 @@ import { createGlobalSettingsFixture } from '../../../../../shared/settings/glob
 import { getDefaultNotificationSettings } from '../../../../../shared/notifications/notification-settings-defaults'
 import { getHiddenExecutionHostIdSet } from '../../../../../shared/execution-host/hidden-remote-hosts'
 import { filterThreadsByActivityScope } from '@/components/activity/thread-list/activity-scope-filter'
+import { withOpenedEntry } from '@/components/activity/inbox/activity-inbox-opened'
 import {
   countUnreadFolderRows,
   countUnreadWorktreesInBucket
@@ -347,5 +348,45 @@ describe('hidden remote host integration across notifications, unread badge, act
     await expect(setRemoteHostHidden('runtime:env-prod', true)).rejects.toThrow('disk full')
     expect(setActiveWorktree).not.toHaveBeenCalled()
     expect(useAppStore.getState().activeWorktreeId).toBe(remoteWorktree.id)
+  })
+
+  it('reconciles active workspace using saved nextIds even when store publication fence leaves stale settings', async () => {
+    const setActiveWorktree = vi.fn((worktreeId: string | null) => {
+      useAppStore.setState({
+        activeWorktreeId: worktreeId,
+        activeWorkspaceExecutionHostId: worktreeId ? 'local' : null
+      })
+      return true
+    })
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ hiddenExecutionHostIds: [] }),
+      repos: [remoteRepo],
+      worktreesByRepo: { 'repo-remote': [remoteWorktree] },
+      activeWorktreeId: remoteWorktree.id,
+      activeWorkspaceExecutionHostId: 'runtime:env-prod',
+      // Simulate a superseded publication fence: save succeeds, but state.settings still holds old IDs.
+      updateSettingsOrThrow: vi.fn(async () => {}),
+      setActiveWorktree
+    })
+
+    await setRemoteHostHidden('runtime:env-prod', true)
+    expect(setActiveWorktree).toHaveBeenCalledWith(null)
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+  })
+
+  it('drops a retained opened Activity Inbox entry once its host becomes hidden', () => {
+    const hidden = getHiddenExecutionHostIdSet({ hiddenExecutionHostIds: ['runtime:env-prod'] })
+    const remoteThread = makeThread('tab-2:leaf-1', remoteWorktree, remoteRepo)
+    const opened = {
+      kind: 'agent' as const,
+      key: `agent:${remoteThread.paneKey}`,
+      at: 1,
+      thread: remoteThread,
+      ask: false,
+      read: true,
+      bot: null
+    }
+    expect(withOpenedEntry([], opened, [remoteThread], undefined, hidden)).toEqual([])
+    expect(withOpenedEntry([], opened, [remoteThread], undefined, new Set())).toHaveLength(1)
   })
 })

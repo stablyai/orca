@@ -3499,7 +3499,8 @@
       "hiddenToast": "{{name}} ist ausgeblendet. Sie können ihn jederzeit in den Einstellungen wieder einblenden.",
       "shownToast": "{{name}} ist wieder sichtbar.",
       "toggleFailed": "Host-Sichtbarkeit konnte nicht aktualisiert werden",
-      "hiddenRelayedTitle": "Ausgeblendete WSL-Hosts auf gekoppelten Servern"
+      "hiddenRelayedTitle": "Ausgeblendete WSL-Hosts auf gekoppelten Servern",
+      "hiddenWithParent": "Blenden Sie zuerst {{parent}} ein, um diesen Host wiederherzustellen."
     }
   },
   "menu": {

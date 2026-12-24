@@ -3499,7 +3499,8 @@
       "hiddenToast": "{{name}} gizlendi. İstediğiniz zaman Ayarlar’dan yeniden etkinleştirebilirsiniz.",
       "shownToast": "{{name}} yeniden görünür oldu.",
       "toggleFailed": "Ana bilgisayar görünürlüğü güncellenemedi",
-      "hiddenRelayedTitle": "Eşleştirilmiş sunuculardaki gizli WSL ana bilgisayarları"
+      "hiddenRelayedTitle": "Eşleştirilmiş sunuculardaki gizli WSL ana bilgisayarları",
+      "hiddenWithParent": "Bu ana bilgisayarı geri yüklemek için önce {{parent}} ana bilgisayarını gösterin."
     }
   },
   "menu": {

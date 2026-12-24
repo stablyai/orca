@@ -1,17 +1,10 @@
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
-  type ExecutionHostId,
-  type ExecutionHostScope
+  type ExecutionHostId
 } from '../../execution-host/execution-host'
-import type { ProjectGroup } from '../../project/groups/project-group-types'
 import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
-import type { ProjectSectionModel } from '../sections/project-section-grouping'
-import type { Repo } from '../../repository/repo-types'
-import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
-import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
-import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { withoutRelayedWslCopies } from '../../remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
@@ -21,19 +14,16 @@ import {
   NO_HIDDEN_PROJECTS
 } from '../../project/catalog/hidden-projects'
 import {
-  buildFeedHostOptions,
+  buildFeedHostOptionSets,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
   type SidebarFeedIndex
 } from './sidebar-feed-index'
-import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
+import type { Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
-import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
 import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
-import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
-import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
@@ -49,63 +39,24 @@ import { resolveFeedFolderScope, shouldSkipBotHiddenFilter } from '../project-wi
 import {
   filterRepoCandidateMapForProjectWindow,
   filterReposForProjectWindow,
-  scopeWorktreesForProjectWindow,
-  type ProjectWindowScope
+  scopeWorktreesForProjectWindow
 } from '../project-window-scope'
 import {
   createPoppedOutOwnershipFilter,
   withoutPoppedOutProjectGroups
 } from '../windows/popped-out-workspace-filter'
+import type {
+  SidebarFeedCatalog,
+  SidebarFeedPlan,
+  SidebarFeedView
+} from './sidebar-feed-plan-types'
 
-/** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
-export type SidebarFeedView = {
-  groupBy: WorktreeGroupBy
-  sortBy: SortBy
-  projectOrderBy: ProjectOrderBy
-  collapsedGroups: ReadonlySet<string>
-  filters: WorkspaceRowFilters
-  workspaceHostScope: ExecutionHostScope
-  visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
-  workspaceStatuses: readonly WorkspaceStatusDefinition[]
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-  /** The host the desktop has focused (its settings' active runtime), where unowned rows land. */
-  defaultHostId: ExecutionHostId
-  hostLabelOverrides: ReadonlyMap<ExecutionHostId, string>
-  /** The listed host's name for itself when the user has not renamed it. */
-  localHostLabel: string
-  /** The desktop window's own saved host order, which it writes; a phone reads the host's. */
-  workspaceHostOrder?: readonly ExecutionHostId[]
-  /** Remote hosts hidden on this client; not a sidebar filter, so Clear filters never lifts it. */
-  hiddenHostIds?: ReadonlySet<ExecutionHostId>
-}
-
-/** The catalog the feed does not carry: every host's repos (repo.list), groups and projects. */
-export type SidebarFeedCatalog = {
-  repos: readonly Repo[]
-  projectGroups: readonly ProjectGroup[]
-  projectGrouping: ProjectSectionModel
-}
-
-export type SidebarFeedRows = {
-  visibleWorktrees: Worktree[]
-  rows: Row[]
-  sectionRows: HostSectionRow[]
-  /** Row keys of every occurrence of the desktop's open workspace; a pinned duplicate shows twice. */
-  activeRowKeys: ReadonlySet<string>
-}
-
-export type SidebarFeedPlan = {
-  visibleWorktrees: Worktree[]
-  plan: ReturnType<typeof planSidebarRows>
-  worktreeMap: Map<string, Worktree>
-  lineageById: Record<string, WorktreeLineage>
-  placeholderRepoIds: Set<string>
-  visibleProjectGroups: readonly ProjectGroup[]
-  visibleFolderWorkspaces: readonly FolderWorkspace[]
-  orderedHostOptions: HostSectionOption[]
-  hostScoped: boolean
-  projectWindowScope?: ProjectWindowScope
-}
+export type {
+  SidebarFeedCatalog,
+  SidebarFeedPlan,
+  SidebarFeedRows,
+  SidebarFeedView
+} from './sidebar-feed-plan-types'
 
 const NO_LINEAGE_MAP: Record<string, WorktreeLineage> = {}
 
@@ -212,7 +163,13 @@ export function planSidebarFeedRows(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   )
-  const pendingCreations = feedPendingCreations(domains, index, projectWindowScope)
+  const pendingCreations = feedPendingCreations(
+    domains,
+    index,
+    projectWindowScope,
+    view.hiddenHostIds,
+    defaultHostId
+  )
   const scopedRepos = filterReposForVisibleHosts(
     projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos,
     projectWindowScope ? null : visibleHostIdSet,
@@ -252,7 +209,11 @@ export function planSidebarFeedRows(
     // Relayed copies still count here: no window took them.
     { repos: visibleRepos, folderWorkspaces: foldersHere }
   )
-  const hostOptions = buildFeedHostOptions(domains, repos, view)
+  const { visible: hostOptions, allIds: allHostOptionIds } = buildFeedHostOptionSets(
+    domains,
+    repos,
+    view
+  )
   const placeholderRepoIds = projectWindowScope
     ? new Set<string>()
     : getEmptyProjectPlaceholderRepoIds({
@@ -311,6 +272,7 @@ export function planSidebarFeedRows(
     visibleProjectGroups,
     visibleFolderWorkspaces,
     orderedHostOptions: orderHostSectionOptions(hostOptions, hostOrder),
+    allHostOptionIds,
     hostScoped:
       !projectWindowScope &&
       (view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||

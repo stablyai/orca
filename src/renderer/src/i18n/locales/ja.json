@@ -2407,7 +2407,8 @@
       "hiddenToast": "{{name}} を非表示にしました。設定からいつでも再表示できます。",
       "shownToast": "{{name}} を再び表示しました。",
       "toggleFailed": "ホストの表示設定を更新できませんでした",
-      "hiddenRelayedTitle": "ペアリング済みサーバー上の非表示 WSL ホスト"
+      "hiddenRelayedTitle": "ペアリング済みサーバー上の非表示 WSL ホスト",
+      "hiddenWithParent": "このホストを復元するには、先に {{parent}} を表示してください。"
     }
   },
   "menu": {
