@@ -53,6 +53,7 @@
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/check-run.ts
 1 src/main/runtime/rpc/mobile/mobile-socket-wiring.ts
+1 src/main/runtime/rpc/server/pairing/account-phone-sessions.ts # why: closes a signed-in phone once its pass runs out, by the wall clock, which a single timer misses across sleep; runs only while such a phone is connected
 1 src/main/runtime/rpc/server/runtime-metadata-ownership-watch.ts
 1 src/main/runtime/rpc/transports/unix-socket-transport.ts
 1 src/main/runtime/rpc/transports/websocket/remote-runtime-server-heartbeat.ts
@@ -69,6 +70,7 @@
 1 src/main/startup/main-window/synthetic-title-runtime.ts
 1 src/main/telemetry/wsl-usage-reporter.ts
 1 src/main/webhooks/webhook-recovery-sweep.ts
+1 src/main/window/ownership/floating-drag-row-window.ts
 1 src/main/wsl/orcad/wsl-orcad-connect-stop-fence.ts
 1 src/renderer/src/app-shell/storage/use-app-session-persistence.ts
 1 src/renderer/src/components/bots/google/google-account-readiness.ts

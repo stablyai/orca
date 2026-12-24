@@ -1,7 +1,7 @@
 // One row of the Items tab: its status glyph (a check circle while selecting), number and title, the
 // bot's question under a Needs you row, the unseen dot and its age (a snoozed row's wake time); and the
 // floating bar while rows are checked.
-import { useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { memo, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
 import {
@@ -14,6 +14,7 @@ import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-n
 import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { ListRow } from '../../components/list/ListGroup'
+import { useTimeAgo } from '../../hooks/use-time-ago'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -157,7 +158,7 @@ export function MobileBotItemRow({
 }
 
 /** What a Needs you item asks: its first question (with count when several), else its prose. */
-function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
+export function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
   const imageCount = item.question?.images?.length ?? 0
   const plain = (raw: string) => botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount))
   const decisions = item.question?.decisions ?? []
@@ -190,6 +191,13 @@ export function MobileBotRowAge({ at, now }: { at: number; now: number }) {
   const styles = useThemedStyles(stylesSheet)
   return <Text style={styles.age}>{formatTimeAgo(at, now, t)}</Text>
 }
+
+export const MobileBotChatAge = memo(function MobileBotChatAge({ at }: { at: number }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const age = useTimeAgo(at, t, 60_000)
+  return <Text style={styles.age}>{age}</Text>
+})
 
 /** In a group's list: the member a row is from, its face and name, optional outside source, then the row's own line. */
 export function MobileBotItemOwnerLine({

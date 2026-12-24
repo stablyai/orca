@@ -49,6 +49,7 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
+import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
 
@@ -100,6 +101,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   line,
   detached,
   journalItems,
+  openerKeepsTurn,
+  workingElsewhere,
   submissions,
   queued,
   roster,
@@ -112,13 +115,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   roomRows,
   tabId,
   isVisible
-}: BotGroupTurnProps & {
-  journalItems: ReturnType<typeof readBotGroupDisplayTurn>['journalItems']
-  submissions: BotGroupSession['submissions']
-  queued?: boolean
-  roster?: BotGroupSession['subagentRoster']
-  actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
-}): React.JSX.Element | null {
+}: BotGroupTurnProps &
+  ReturnType<typeof readBotGroupDisplayTurn> & {
+    submissions: BotGroupSession['submissions']
+    queued?: boolean
+    roster?: BotGroupSession['subagentRoster']
+    actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
+  }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
   const bot = useMemo(
@@ -327,6 +330,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   if (quiet) {
     return null
   }
+  if (openerKeepsTurn && (!working || workingElsewhere)) {
+    return line ? <BotGroupPeerRequestLine message={line} /> : null
+  }
   return (
     <BotGroupTranscriptOwner
       context={files}
@@ -335,7 +341,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       isVisible={isVisible}
     >
       {line ? <BotGroupPeerRequestLine message={line} /> : null}
-      {/* File links open on the member's host; room links go to the room. */}
       <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
@@ -396,6 +401,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               <NativeChatTranscriptRowStack slots={rows} context={context} />
             </NativeChatReplyBotContext>
           </NativeChatBotAnswerContext>
+          <BotGroupLimitLine hostId={hostId} sessionId={turn.sessionId} items={items} />
         </section>
       </NativeChatLinkProviders>
     </BotGroupTranscriptOwner>

@@ -2,9 +2,13 @@ import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type { EditorSet, EditorGet } from '../types/editor-set-get'
-import { createRecentlyClosedTabPositionIndex } from '../../tabs/recently-closed-tab-position'
+import {
+  createRecentlyClosedTabPositionIndex,
+  type RecentlyClosedTabPosition
+} from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
+import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
+import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
 import { isEditorTabContentType } from './editor-tab-content-type'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import {
@@ -12,6 +16,12 @@ import {
   editorPlacementIndex,
   openFileIndex
 } from './workspace-editor-files'
+
+export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editorDrafts']): boolean {
+  return (
+    file.mode !== 'markdown-preview' && !shouldDeleteUntouchedUntitledFile(file, file.id in drafts)
+  )
+}
 
 /** Capture placements before their groups disappear; a bulk close publishes history once. */
 export function editorTabsRetirement(
@@ -46,11 +56,13 @@ export function editorTabsRetirement(
       let history = state.recentlyClosedEditorTabsByWorktree
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
-      for (const { tab, file, position } of closed) {
-        if (
-          file.mode === 'markdown-preview' ||
-          (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
-        ) {
+      // Push right to left so the leftmost tab is newest: pre-close positions only rebuild the order
+      // when reopen restores left to right, as close-all does.
+      const rightToLeft = closed.toSorted(
+        (a, b) => positionKey(b.position) - positionKey(a.position)
+      )
+      for (const { tab, file, position } of rightToLeft) {
+        if (!shouldRememberEditorTab(file, before.editorDrafts)) {
           continue
         }
         const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
@@ -100,6 +112,10 @@ export function editorTabsRetirement(
       releaseUnreferencedEditorContent(get, id, workspaceId)
     }
   }
+}
+
+function positionKey(position: RecentlyClosedTabPosition | undefined): number {
+  return position?.groupIndex ?? position?.tabBarIndex ?? -1
 }
 
 export function editorTabRetirement(

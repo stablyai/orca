@@ -47,7 +47,7 @@ export function setMainWindowOpener(
       !isWindowRevealBlocked() &&
       !isQuittingForUpdate() &&
       !isBlockingInstallDirAclRepairInFlight(),
-    open: () => openWindow()
+    open: (options) => openWindow({ revealInBackground: options?.inBackground })
   })
 }
 
@@ -180,11 +180,7 @@ export function showMessageBoxOnMainWindow(
     : dialog.showMessageBox(options)
 }
 
-/**
- * Quit Completely (app menu, tray): after confirmation the renderer runs Settings'
- * Kill all sessions, then asks main to quit. The renderer does the work because Kill all also
- * retires the tabs, so nothing reopens or resumes them on next launch.
- */
+// The renderer retires tabs along with their sessions so they won't reopen on the next launch.
 export function quitAndStopAllSessionsFromUserCommand(): void {
   // Why: under orca serve a user Quit only closes the windows (#15537), so this would never quit.
   if (state.isServeMode || quitAndStopAllSessionsConfirming || isWindowRevealBlocked()) {
@@ -198,21 +194,23 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
   // Why before asking: without a daemon provider (starting or failed) or with a newer version's daemon held,
   // Kill all can't list every session, so it would close every tab and then refuse.
   void (async () => {
-    const [daemon, hold, prompt] = await Promise.all([
-      import('../../daemon/providers/lifecycle/daemon-provider-state'),
-      import('../../daemon/providers/routing/daemon-newer-protocol-hold'),
+    const [{ canStopAllSessions }, prompt] = await Promise.all([
+      import('../../ipc/pty/ipc/pty-management'),
       import('../quit/quit-and-stop-all-sessions-prompt')
     ])
-    const ask =
-      daemon.getDaemonProvider() && !hold.isHoldingForNewerProtocolDaemon()
-        ? prompt.confirmQuitAndStopAllSessions
-        : prompt.explainStopAllSessionsUnavailable
+    const ask = (await canStopAllSessions())
+      ? prompt.confirmQuitAndStopAllSessions
+      : prompt.explainStopAllSessionsUnavailable
     if (!(await ask(showMessageBoxOnMainWindow))) {
       return
     }
     const ready = await ensureMainWindowForUserAction()
     if (!ready) {
       console.warn('[quit] Quit Completely confirmed, but no main window could take the request')
+      return
+    }
+    if (!(await canStopAllSessions())) {
+      await prompt.explainStopAllSessionsUnavailable(showMessageBoxOnMainWindow)
       return
     }
     state.pendingQuitAndStopAllSessions.mark(

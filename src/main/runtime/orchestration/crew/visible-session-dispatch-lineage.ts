@@ -1,67 +1,76 @@
+import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'
-import { DISPATCH_CONTEXT_COLUMNS, selectColumns } from '../db/row-column-lists'
 import type { AgentSessionRecordReader } from '../addressing/session-lineage/structured-session-lineage'
+import { latestSettledAssignments } from '../db/dispatch-context/visible-session-lineage'
 
-export type SessionPresentationDispatch = {
-  dispatch: DispatchContextRow
-  order: number
-  lineageOnly?: true
+type Contexts = Record<string, AgentStatusOrchestrationContext>
+type Snapshot = {
+  generation: number
+  visibility: number
+  lineage: object
+  contexts: Contexts | undefined
 }
 
-export function sessionLineageIds(
+// The projection view belongs to one connection and its memoized presentation index.
+const snapshots = new WeakMap<OrchestrationDb, Snapshot>()
+
+export function restoredSessionContexts(
+  db: OrchestrationDb,
+  generation: number,
   records: AgentSessionRecordReader | null,
-  sessions: readonly string[]
-): string[] {
-  const ids = new Set(sessions)
+  resolve: (id: string) => string,
+  project: (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext
+): Contexts | undefined {
+  if (!records?.listVisibleSessionIds || !records.listClearedFrom) {
+    return undefined
+  }
+  const visibility = records.senderIdentityRevision?.()
+  const lineage = records.lineageRevision?.()
+  const previous = snapshots.get(db)
+  if (
+    previous &&
+    previous.generation === generation &&
+    previous.visibility === visibility &&
+    previous.lineage === lineage
+  ) {
+    return previous.contexts
+  }
+
+  const ids = new Set(records.listVisibleSessionIds().filter((id) => records.getRecord(id)))
   for (const id of ids) {
-    for (const predecessor of records?.listClearedFrom?.(id) ?? []) {
+    for (const predecessor of records.listClearedFrom(id)) {
       ids.add(predecessor)
     }
   }
-  // Old record readers have no predecessor index; retain their existing point-read compatibility.
-  if (records && !records.listClearedFrom) {
-    for (const record of records.listRecords()) {
-      ids.add(record.sessionId)
+  const latest = new Map<string, DispatchContextRow & { presentation_order: number }>()
+  for (const row of latestSettledAssignments(db, [...ids])) {
+    if (!row.assignee_orca_session_id) {
+      continue
+    }
+    const pane = resolve(row.assignee_orca_session_id)
+    if ((latest.get(pane)?.presentation_order ?? -Infinity) < row.presentation_order) {
+      latest.set(pane, row)
     }
   }
-  return [...ids]
-}
-
-/** The latest assignment of an open native chat stays its lineage after activity expires. */
-export function visibleSessionDispatchLineage(
-  db: OrchestrationDb | null,
-  records: AgentSessionRecordReader | null,
-  resolve: (id: string) => string,
-  current: ReadonlyMap<string, SessionPresentationDispatch>,
-  sessions?: readonly string[]
-): SessionPresentationDispatch[] {
-  if (!db?.db || !records?.listVisibleSessionIds || !records.listClearedFrom) {
-    return []
+  let contexts: Contexts | undefined
+  for (const [pane, row] of latest) {
+    const display = project(row, pane)
+    if (!display.parentPaneKey || display.parentPaneKey === pane) {
+      continue
+    }
+    contexts ??= {}
+    contexts[pane] = {
+      taskId: display.taskId,
+      dispatchId: display.dispatchId,
+      dispatchStatus: row.status,
+      restoredParentPaneKey: display.parentPaneKey,
+      ...(display.taskTitle ? { taskTitle: display.taskTitle } : {}),
+      ...(display.displayName ? { displayName: display.displayName } : {})
+    }
   }
-  const requested = sessions ? new Set(sessions.map(resolve)) : null
-  const visible = records.listVisibleSessionIds().filter((id) => {
-    const pane = resolve(id)
-    return !current.has(pane) && (!requested || requested.has(pane)) && records.getRecord(id)
-  })
-  const ids = sessionLineageIds(records, visible)
-  if (ids.length === 0) {
-    return []
+  if (visibility !== undefined && lineage) {
+    snapshots.set(db, { generation, visibility, lineage, contexts })
   }
-  // One equality-index seek per visible session/predecessor, not a scan of completed history.
-  const rows = db.db
-    .prepare(`SELECT d.rowid AS presentation_order, ${selectColumns(DISPATCH_CONTEXT_COLUMNS, 'd')}
-      FROM json_each(?) requested JOIN dispatch_contexts d ON d.rowid = (
-        SELECT rowid FROM dispatch_contexts WHERE assignee_orca_session_id = requested.value
-        ORDER BY rowid DESC LIMIT 1
-      ) WHERE d.status NOT IN ('pending', 'dispatched')`)
-    .all(JSON.stringify(ids))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every Dispatch column plus its SQLite rowid is selected above.
-  return (rows as (DispatchContextRow & { presentation_order: number })[]).map(
-    ({ presentation_order, ...dispatch }) => ({
-      dispatch,
-      order: presentation_order,
-      lineageOnly: true
-    })
-  )
+  return contexts
 }

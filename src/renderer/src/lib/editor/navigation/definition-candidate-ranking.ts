@@ -1,13 +1,13 @@
 import type { SearchFileResult } from '../../../../../shared/file-search/code-search-types'
-import {
-  isWindowsAbsolutePathLike,
-  normalizeRelativePath
-} from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { areSameFilePaths } from './same-file-paths'
 import {
   resolveGrammarForFile,
   type GrammarSpec,
   type LanguageFamilyId
 } from './language-grammar-registry'
+
+export { areSameFilePaths }
 
 const IMPLEMENTATION_PENALTY_PATTERN =
   /(?:^|\/)(?:__tests__|__mocks__|tests?|specs?|fixtures?|mocks?|stories)\/|\.(?:test|spec|stories|mock)\.[^/]+$/i
@@ -26,22 +26,9 @@ export function buildRipgrepExcludePattern(
   return `/${normalized}`
 }
 
-/** Compares two file paths across POSIX/Windows slash styles and Windows drive-letter casing. */
-export function areSameFilePaths(a: string, b: string, worktreePath?: string): boolean {
-  if (a === b) {
-    return true
-  }
-  // Why: on POSIX a backslash is a file-name character; without a root, an absolute POSIX path still proves the style.
-  const separatorRoot = worktreePath ?? [a, b].find((path) => path.startsWith('/'))
-  const foldBackslashes = !separatorRoot || isWindowsAbsolutePathLike(separatorRoot)
-  const normA = foldBackslashes ? a.replace(/\\/g, '/') : a
-  const normB = foldBackslashes ? b.replace(/\\/g, '/') : b
-  if (normA === normB) {
-    return true
-  }
-  const caseInsensitive =
-    /^[a-zA-Z]:/.test(worktreePath ?? '') || /^[a-zA-Z]:/.test(normA) || /^[a-zA-Z]:/.test(normB)
-  return caseInsensitive && normA.toLowerCase() === normB.toLowerCase()
+/** Folds case and word separators so `UserService` equals `user_service`. */
+export function foldNameSeparators(name: string): string {
+  return name.toLowerCase().replace(/[-_]/g, '')
 }
 
 /** Scores cross-file candidate files so nearby implementation files rank ahead of tests and mocks. */
@@ -55,7 +42,7 @@ export function scoreCandidateFile(
   const symLower = symbolName.toLowerCase()
   const baseName = candLower.slice(candLower.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
 
-  if (baseName === symLower || baseName.replace(/[-_]/g, '') === symLower.replace(/[-_]/g, '')) {
+  if (baseName === symLower || foldNameSeparators(baseName) === foldNameSeparators(symLower)) {
     score += 40
   } else if (baseName.includes(symLower)) {
     score += 18

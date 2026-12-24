@@ -49,8 +49,12 @@ it('restores completed visible chat lineage without stale attention or changing 
     expect(context).toMatchObject({
       dispatchId: fixture.dispatch.id,
       dispatchStatus: 'completed',
-      parentPaneKey: canonicalChatRow(LINEAGE_PARENT)
+      restoredParentPaneKey: canonicalChatRow(LINEAGE_PARENT)
     })
+    expect(context?.parentPaneKey).toBeUndefined()
+    expect(context?.parentTerminalHandle).toBeUndefined()
+    expect(context?.coordinatorHandle).toBeUndefined()
+    expect(fixture.projection.buildByPaneKey()?.[pane]).toBe(context)
     expect(context?.attention).toBeUndefined()
     expect(fixture.projection.getForPaneKey(pane)).toEqual(context)
     expect(fixture.build().agents.find((row) => row.paneKey === pane)).toMatchObject({
@@ -113,7 +117,9 @@ it('resolves an old completed worker through the durable clear successor after r
       .run('2000-01-01T00:00:00.000Z', fixture.dispatch.id)
     fixture.reopen()
     const contexts = fixture.projection.buildByPaneKey()
-    expect(contexts?.[canonicalChatRow(next)]?.parentPaneKey).toBe(canonicalChatRow(LINEAGE_PARENT))
+    expect(contexts?.[canonicalChatRow(next)]?.restoredParentPaneKey).toBe(
+      canonicalChatRow(LINEAGE_PARENT)
+    )
     expect(contexts?.[canonicalChatRow(LINEAGE_CHILD)]).toBeUndefined()
     expect(fixture.projection.getForPaneKey(canonicalChatRow(next))).toEqual(
       contexts?.[canonicalChatRow(next)]

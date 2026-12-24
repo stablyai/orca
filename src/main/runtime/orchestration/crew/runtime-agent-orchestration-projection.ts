@@ -1,3 +1,4 @@
+import { restoredSessionContexts } from './visible-session-dispatch-lineage'
 import type { OrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
 import { orchestrationProjectionFacts } from './orchestration-projection-facts'
@@ -17,7 +18,6 @@ import { isRecentPresentationDispatch } from '../db/dispatch-context/dispatch-pr
 import type { DispatchContextRow } from '../db/orchestration-records'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { sessionLineageIds } from './visible-session-dispatch-lineage'
 import {
   createDispatchSessionLivenessReader,
   type DispatchSessionObserver
@@ -69,11 +69,14 @@ export class RuntimeAgentOrchestrationProjection {
       return undefined
     }
     const db = source?.view ?? raw
-    if (!db || raw?.hasAnyDispatchContexts?.() === false) {
+    if (!db || (!source && db.hasAnyDispatchContexts?.() === false)) {
       return undefined
     }
     const scope = createOrchestrationProjectionScope(db, deps)
-    const sessionDispatches = scope.sessionDispatches()
+    const restored = source && this.restored(source.view, source.changes, scope, deps)
+    if (source?.rows().next().done) {
+      return restored
+    }
     const contexts: Record<string, AgentStatusOrchestrationContext> = {}
     const terminals = new Map<string, Iterable<string>>()
     const terminalCandidates = deps.captureTerminalCandidates?.()
@@ -141,7 +144,7 @@ export class RuntimeAgentOrchestrationProjection {
         }
       }
     }
-    for (const [paneKey, { dispatch, lineageOnly }] of sessionDispatches) {
+    for (const [paneKey, { dispatch }] of scope.sessionDispatches()) {
       if (!contexts[paneKey]) {
         contexts[paneKey] = this.projectDispatch(
           dispatch,
@@ -151,7 +154,7 @@ export class RuntimeAgentOrchestrationProjection {
             paneKey,
             evidence: evidenceByPaneKey.get(paneKey),
             observeSession,
-            deferAttention: batchAttention || lineageOnly
+            deferAttention: batchAttention
           },
           scope,
           deps
@@ -160,14 +163,12 @@ export class RuntimeAgentOrchestrationProjection {
     }
     const entries = Object.entries(contexts)
     if (entries.length === 0) {
-      return undefined
+      return restored
     }
     if (batchAttention) {
       const now = scope.now
       const factsByDispatch = db.getWorkerAttentionFactsForDispatches(
-        entries
-          .filter(([pane]) => !sessionDispatches.get(pane)?.lineageOnly)
-          .map(([, context]) => context.dispatchId),
+        entries.map(([, context]) => context.dispatchId),
         now
       )
       for (const [paneKey, context] of entries) {
@@ -186,7 +187,7 @@ export class RuntimeAgentOrchestrationProjection {
         }
       }
     }
-    return contexts
+    return restored ? { ...restored, ...contexts } : contexts
   }
 
   getForPaneKey(paneKey: string): AgentStatusOrchestrationContext | undefined {
@@ -227,18 +228,51 @@ export class RuntimeAgentOrchestrationProjection {
     if (chatPaneKey(session) !== paneKey) {
       return undefined
     }
-    const candidate = scope
-      .sessionDispatches(sessionLineageIds(scope.records, [session]))
-      .get(paneKey)
-    return candidate
-      ? this.projectDispatch(
-          candidate.dispatch,
-          candidate.dispatch.assignee_handle ?? '',
-          db,
-          { ...options, deferAttention: candidate.lineageOnly },
-          scope
-        )
-      : undefined
+    const ids = new Set([session])
+    const visit = (id: string) => {
+      for (const predecessor of scope.records?.listClearedFrom?.(id) ?? []) {
+        if (!ids.has(predecessor)) {
+          ids.add(predecessor)
+          visit(predecessor)
+        }
+      }
+    }
+    visit(session)
+    // Old record readers have no predecessor index; only their compatibility path enumerates.
+    if (scope.records && !scope.records.listClearedFrom) {
+      for (const record of scope.records.listRecords()) {
+        ids.add(record.sessionId)
+      }
+    }
+    const candidate = scope.sessionDispatches([...ids]).get(paneKey)
+    if (candidate) {
+      return this.projectDispatch(
+        candidate.dispatch,
+        candidate.dispatch.assignee_handle ?? '',
+        db,
+        options,
+        scope
+      )
+    }
+    return source && this.restored(source.view, source.changes, scope, this.deps)?.[paneKey]
+  }
+
+  private restored(
+    db: OrchestrationDb,
+    generation: number,
+    scope: ReturnType<typeof createOrchestrationProjectionScope>,
+    deps: RuntimeAgentOrchestrationDependencies
+  ) {
+    return restoredSessionContexts(db, generation, scope.records, scope.resolve, (row, paneKey) =>
+      composeOrchestrationDispatch(
+        deps,
+        row,
+        row.assignee_handle ?? '',
+        db,
+        { paneKey, deferAttention: true },
+        scope
+      )
+    )
   }
 
   getForHandle(
