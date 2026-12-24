@@ -14,7 +14,6 @@ import { openProfileStateDatabase } from '../database/profile-state-database'
 import { readProfileStateRevision } from '../database/profile-state-revision'
 import {
   hashProfileStatePayload,
-  isRecord,
   ProfileStateDocumentCorruptionError
 } from '../documents/profile-state-document-validation'
 import {
@@ -35,6 +34,7 @@ import {
 import { forgetCommittedAutomationRunsCheckpoints } from './profile-state-automation-runs-patch'
 import { serializeAutomationRunsPatch } from './profile-state-automation-runs-patch-codec'
 import { readProfileStateAutomationRunsDocument } from './profile-state-automation-runs-reader'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 let bundleRoot = ''
 let workerPath = ''
@@ -119,7 +119,7 @@ function makeRun(
 }
 
 function isRunRecord(value: unknown): value is Record<string, unknown> & { id: string } {
-  return isRecord(value) && typeof value.id === 'string' && 'automationId' in value
+  return isPlainRecord(value) && typeof value.id === 'string' && 'automationId' in value
 }
 
 function readRunRecords(value: unknown): (Record<string, unknown> & { id: string })[] {
@@ -331,7 +331,9 @@ describe('automation runs keyed row patches', () => {
         )
         .all()
       const planDetails = planRows
-        .map((entry) => (isRecord(entry) && typeof entry.detail === 'string' ? entry.detail : ''))
+        .map((entry) =>
+          isPlainRecord(entry) && typeof entry.detail === 'string' ? entry.detail : ''
+        )
         .join('\n')
       expect(planDetails).toContain(
         `SEARCH ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} USING COVERING INDEX idx_profile_state_automation_runs_ordinal`
@@ -382,7 +384,7 @@ describe('automation runs keyed row patches', () => {
       )
 
       // Restore row 0, re-warm, then fault-inject deletion of tail row ordinal 139.
-      if (!isRecord(row0Before)) {
+      if (!isPlainRecord(row0Before)) {
         throw new Error('Expected row 0 snapshot')
       }
       db.prepare(
@@ -448,7 +450,9 @@ describe('automation runs keyed row patches', () => {
     const parsedInitial = initialState.takeParsedState?.()
     const initHandoff = bootstrap.retireForWorker()
     const rawRunA = readRunRecords(parsedInitial?.automationRuns).find((r) => r.id === 'run-a')
-    const rawOutputSnapshot = isRecord(rawRunA?.outputSnapshot) ? rawRunA.outputSnapshot : undefined
+    const rawOutputSnapshot = isPlainRecord(rawRunA?.outputSnapshot)
+      ? rawRunA.outputSnapshot
+      : undefined
     expect(rawOutputSnapshot).toBeDefined()
 
     const workerAuthority = new ProfileStateWorkerAuthority(initHandoff, { workerPath })
@@ -510,7 +514,7 @@ describe('automation runs keyed row patches', () => {
           r.id,
           r.status,
           r.error,
-          isRecord(r.outputSnapshot) ? r.outputSnapshot.content : null
+          isPlainRecord(r.outputSnapshot) ? r.outputSnapshot.content : null
         ])
       ).toEqual([
         ['run-a', 'completed', null, 'in-place-edited-before-checkpoint'],
@@ -773,6 +777,9 @@ describe('automation runs keyed row patches', () => {
       (patches) => expect(patches.flatMap((p) => p.appends.map((u) => u.id))).toEqual([createdId])
     )
 
+    const beforeUpdate = store.getAutomationRunsSnapshot()
+    expect(store.getAutomationRunsSnapshot()).toBe(beforeUpdate)
+
     // 2. updateAutomationRun -> update
     await expectTrackedPatch(
       'updateAutomationRun',
@@ -786,6 +793,11 @@ describe('automation runs keyed row patches', () => {
       },
       (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
     )
+
+    const afterUpdate = store.getAutomationRunsSnapshot()
+    expect(afterUpdate).toHaveLength(beforeUpdate.length)
+    expect(afterUpdate).not.toBe(beforeUpdate)
+    expect(afterUpdate.find((run) => run.id === createdId)?.status).toBe('skipped_unavailable')
 
     // 3. recordRepeatedAutomationSkip (occurrence folding) -> update
     await expectTrackedPatch(

@@ -30,6 +30,7 @@ vi.mock('../cloud-session/profile-cloud-session-owner', () => ({
   }
 }))
 
+import { setMainHttpClient } from '../../network/http-client'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   previewCurrentOrcaAccountDeletion,
@@ -77,6 +78,24 @@ describe('account-deletion-service', () => {
   afterEach(() => {
     vi.useRealTimers()
     installFakeAppEnvironment()
+    setMainHttpClient(null)
+  })
+
+  it("sends preview and start through the app's session fetch by default", async () => {
+    const sessionFetch = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? jsonReply(202, { status: 'deleting' }) : jsonReply(429, {})
+    )
+    setMainHttpClient({ fetch: sessionFetch, proxySession: () => null })
+    await expect(previewCurrentOrcaAccountDeletion('/tmp/orca')).resolves.toEqual({
+      status: 'rate-limited'
+    })
+    await expect(
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1')
+    ).resolves.toEqual({ status: 'deleting' })
+    expect(sessionFetch.mock.calls.map(([url, init]) => [url, init?.credentials])).toEqual([
+      [expect.stringContaining('/v1/desktop/account/deletion'), 'omit'],
+      [expect.stringContaining('/v1/desktop/account/deletion'), 'omit']
+    ])
   })
 
   it('maps preview 200 (server team blocker shape), 429 rate-limited, and missing session reconnect-required', async () => {

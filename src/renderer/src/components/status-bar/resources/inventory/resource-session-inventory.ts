@@ -21,30 +21,6 @@ export function inventoryFromSessions(sessions: readonly DaemonSession[]): Daemo
   }
 }
 
-export function removeSessionsFromInventory(
-  inventory: DaemonSessionInventory,
-  sessionIds: ReadonlySet<string>
-): DaemonSessionInventory {
-  if (sessionIds.size === 0 || inventory.sessions.length === 0) {
-    return inventory
-  }
-  const sessions = inventory.sessions.filter((session) => !sessionIds.has(session.id))
-  if (sessions.length === inventory.sessions.length) {
-    return inventory
-  }
-  return {
-    sessions,
-    count: sessions.length
-  }
-}
-
-export function removeSessionFromInventory(
-  inventory: DaemonSessionInventory,
-  sessionId: string
-): DaemonSessionInventory {
-  return removeSessionsFromInventory(inventory, new Set([sessionId]))
-}
-
 function sameListedSession(before: DaemonSession, after: DaemonSession): boolean {
   return (
     before === after ||
@@ -61,7 +37,8 @@ function sameListedSession(before: DaemonSession, after: DaemonSession): boolean
       before.worktreeId === after.worktreeId &&
       before.paneKey === after.paneKey &&
       before.agentOwnership === after.agentOwnership &&
-      before.exiting === after.exiting)
+      before.exiting === after.exiting &&
+      before.heldByOtherWindow === after.heldByOtherWindow)
   )
 }
 

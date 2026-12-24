@@ -5,8 +5,8 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 /** A reader that sees another value must reject rather than guess at the shape. */
 export const MOBILE_WEB_BUNDLE_SCHEMA_VERSION = 1 as const
 
-/** Page build number: shells require their minimum and wall older desktops, and check it before using a newer page feature. 2: opens a shell's `open` target in-document. 3: also hands an `open` for the session on top its pane, and reports which session it shows. 4: draws a desktop's This-device browser tabs as rows. 6: consumes and clears `openIntent`. */
-export const MOBILE_WEB_PAGE_VERSION = 6
+/** Page build number: shells require their minimum and wall older desktops, and check it before using a newer page feature. 2: opens a shell's `open` target in-document. 3: also hands an `open` for the session on top its pane, and reports which session it shows. 4: draws a desktop's This-device browser tabs as rows. 6: consumes and clears `openIntent`. 7: uses task-relative file paths. */
+export const MOBILE_WEB_PAGE_VERSION = 7
 
 /** The only stable-named asset, and the only one that references the content-addressed names. */
 export const MOBILE_WEB_BUNDLE_ENTRYPOINT = 'index.html'
@@ -159,8 +159,6 @@ export const MobileWebBundleRouteSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export type MobileWebBundleRoute = z.infer<typeof MobileWebBundleRouteSchema>
-
 function validateManifestInvariants(
   manifest: {
     buildId: string
@@ -247,8 +245,8 @@ function validateManifestInvariants(
   }
 }
 
-/** Strict desktop writer with literal schemaVersion; loose, version-unpinned phone readers allow additive optional fields
- * (docs/reference/remote-wire-compatibility.md). Unknown keys may survive loose reads; removals or meaning changes require a schemaVersion bump. */
+/** Strict desktop writer with literal schemaVersion; loose, version-unpinned phone readers allow additive optional fields.
+ * Unknown keys may survive loose reads; removals or meaning changes require a schemaVersion bump. */
 export const MobileWebBundleManifestSchema = lazyZodSchema(() =>
   z
     .object({

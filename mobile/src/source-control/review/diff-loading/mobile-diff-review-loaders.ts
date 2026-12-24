@@ -1,3 +1,4 @@
+import { mobileTaskFilePath } from '../../../files/session-documents/mobile-task-file-path'
 import { buildMobileDiffLines } from '../diff-state/mobile-diff-lines'
 import { playableMobileFileMedia } from '../../../files/media/mobile-file-media'
 import { mobileDiffImageDataUri } from '../../../files/session-documents/mobile-diff-image-preview'
@@ -168,14 +169,17 @@ export function mobileReviewDiffInput(
 export async function loadMobileDiffReviewDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  /** The user opened or retried this file, so the read may start a stopped WSL distro (E9). */
+  wakeWslDistro = false
 ): Promise<ReviewDiffState> {
+  const wake = wakeWslDistro ? { wakeWslDistro: true } : {}
   const pending =
     input.scope === 'commit'
-      ? await requestCommitFileDiff(client, worktreeId, input)
+      ? await requestCommitFileDiff(client, worktreeId, input, wake)
       : input.scope === 'branch'
-        ? await requestBranchFileDiff(client, worktreeId, input)
-        : await requestWorktreeFileDiff(client, worktreeId, input)
+        ? await requestBranchFileDiff(client, worktreeId, input, wake)
+        : await requestWorktreeFileDiff(client, worktreeId, input, wake)
   if (!pending.reply.ok) {
     // Read the raw code because diff_too_large selects a render mode rather than a failure.
     if (pending.reply.error?.code === 'diff_too_large') {
@@ -213,6 +217,7 @@ export async function loadMobileDiffReviewDiff(
     ) {
       const media = playableMobileFileMedia(worktreeId, input.filePath)
       if (media) {
+        media.relativePath = await mobileTaskFilePath(client, worktreeId, input.filePath)
         return { kind: 'media', itemKey: input.itemKey, media }
       }
     }
@@ -229,21 +234,26 @@ export async function loadMobileDiffReviewDiff(
     kind: 'ready',
     itemKey: input.itemKey,
     lines: highlightMobileDiffLines(diff.lines, language),
-    truncated: diff.truncated
+    truncated: diff.truncated,
+    // Raw fetched text, so whitespace settings and the preview cap never change a note's content id.
+    unstagedDiffContent:
+      input.scope === 'unstaged' ? [result.originalContent, result.modifiedContent] : undefined
   }
 }
 
 async function requestWorktreeFileDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  wake: { wakeWslDistro?: boolean }
 ): Promise<PendingFileDiff> {
   const staged = input.scope === 'staged'
   const reply = await reviewFileDiffRead.request(client, {
     worktree: `id:${worktreeId}`,
     filePath: input.filePath,
     staged,
-    ...(staged && input.oldPath ? { oldPath: input.oldPath } : {})
+    ...(staged && input.oldPath ? { oldPath: input.oldPath } : {}),
+    ...wake
   })
   return { reply, interpret: (settled) => reviewFileDiffRead.interpret(settled) }
 }
@@ -251,7 +261,8 @@ async function requestWorktreeFileDiff(
 async function requestBranchFileDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  wake: { wakeWslDistro?: boolean }
 ): Promise<PendingFileDiff> {
   const { baseRef, baseOid, headOid, mergeBase } = input
   if (!baseRef || !headOid || !mergeBase) {
@@ -266,7 +277,8 @@ async function requestBranchFileDiff(
     worktree: `id:${worktreeId}`,
     filePath: input.filePath,
     ...(input.oldPath ? { oldPath: input.oldPath } : {}),
-    compare: { baseRef, ...(baseOid ? { baseOid } : {}), headOid, mergeBase }
+    compare: { baseRef, ...(baseOid ? { baseOid } : {}), headOid, mergeBase },
+    ...wake
   })
   return { reply, interpret: (settled) => reviewBranchFileDiffRead.interpret(settled) }
 }
@@ -274,7 +286,8 @@ async function requestBranchFileDiff(
 async function requestCommitFileDiff(
   client: RpcClient,
   worktreeId: string,
-  input: MobileReviewDiffInput
+  input: MobileReviewDiffInput,
+  wake: { wakeWslDistro?: boolean }
 ): Promise<PendingFileDiff> {
   if (!input.commitOid) {
     throw new Error(
@@ -286,7 +299,8 @@ async function requestCommitFileDiff(
     filePath: input.filePath,
     commitOid: input.commitOid,
     ...(input.parentOid ? { parentOid: input.parentOid } : {}),
-    ...(input.oldPath ? { oldPath: input.oldPath } : {})
+    ...(input.oldPath ? { oldPath: input.oldPath } : {}),
+    ...wake
   })
   return { reply, interpret: (settled) => reviewCommitFileDiffRead.interpret(settled) }
 }

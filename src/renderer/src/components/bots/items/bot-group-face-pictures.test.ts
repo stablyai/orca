@@ -21,11 +21,11 @@ const windowPark = vi.hoisted(() => ({ visible: true }))
 // Each avatar read waits until the test answers it, so reads from before and after a come-back can be
 // answered in any order.
 vi.mock('@/lib/bot-catalog', () => ({
-  readBotAvatarPng: (bot: { id: string }) =>
-    new Promise<string | null>((resolve, reject) => {
+  readBotAvatarUpload: (bot: { id: string }) =>
+    new Promise<{ png: string | null; verified: boolean }>((resolve, reject) => {
       avatars.reads.push({
         botId: bot.id,
-        settle: (png) => (png instanceof Error ? reject(png) : resolve(png))
+        settle: (png) => (png instanceof Error ? reject(png) : resolve({ png, verified: true }))
       })
     })
 }))
@@ -37,7 +37,7 @@ vi.mock('@/lib/window-activity/window-park-visibility', () => ({
   subscribeWindowParkVisibility: () => () => {}
 }))
 
-import { useBotAvatarLook } from '../bot-avatar-image'
+import { useBotAvatarLook } from '../avatars/bot-avatar-image'
 import { useBotGroupFacePictures } from './bot-group-face-pictures'
 
 const HOST = 'runtime:m4'

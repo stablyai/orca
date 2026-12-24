@@ -1,8 +1,8 @@
 // Codex adds a thread's server keys to the server it already loads under that name, and no thread
 // key removes one. So a URL over a command, or a command over a URL, fails the whole thread
 // ("url is not supported for stdio in `mcp_servers.<name>`"). These keep such a server out.
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isCodexAppServerRequestError } from '../codex/app-server/codex-app-server-request-error'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 type CodexServerKind = 'command' | 'url'
 
@@ -25,7 +25,7 @@ function codexServerKinds(threadConfig: Record<string, unknown>): Map<string, Co
 }
 
 function loadedKind(server: unknown): CodexServerKind | null {
-  if (!isPlainObject(server)) {
+  if (!isPlainRecord(server)) {
     return null
   }
   if (typeof server.command === 'string') {
@@ -37,9 +37,9 @@ function loadedKind(server: unknown): CodexServerKind | null {
 /** Each server in a `config/read` answer, by name, with how it runs (null: neither). Null when the
  *  answer has no readable servers. */
 function codexLoadedServers(configRead: unknown): Map<string, CodexServerKind | null> | null {
-  const config = isPlainObject(configRead) ? configRead.config : undefined
-  const loaded = isPlainObject(config) ? (config.mcp_servers ?? {}) : undefined
-  if (!isPlainObject(loaded)) {
+  const config = isPlainRecord(configRead) ? configRead.config : undefined
+  const loaded = isPlainRecord(config) ? (config.mcp_servers ?? {}) : undefined
+  if (!isPlainRecord(loaded)) {
     return null
   }
   return new Map(
@@ -109,14 +109,16 @@ export function codexRefusedThreadServer(
 /**
  * Opens with `threadConfig`, and again without a server each time Codex refuses one this config
  * adds: a clash no earlier `config/read` showed (none made, or a config Codex loads only at open,
- * such as a project trusted as the thread starts). Bounded by the servers the config adds: each
- * retry removes one, so N added servers make at most N + 1 opens. Only Codex's definitive refusal of the config retries; a
- * timeout or any other failure ends it.
+ * such as a project trusted as the thread starts). After the first refusal, `readConfig` (when
+ * given) runs once and every clash its answer shows is left out with the refused server, so clashes
+ * that read shows cost one more open, not one each. Bounded by the servers the config adds: each
+ * retry removes at least one, so N added servers make at most N + 1 opens. Only Codex's definitive
+ * refusal of the config retries; a timeout or any other failure ends it.
  */
 export async function openWithoutRefusedCodexServers<T>(
   threadConfig: Record<string, unknown> | undefined,
   open: (threadConfig: Record<string, unknown> | undefined) => Promise<T>,
-  onRefused?: (name: string) => void
+  options: { onRefused?: (name: string) => void; readConfig?: () => Promise<unknown> } = {}
 ): Promise<{ opened: T; leftOut: string[] }> {
   const leftOut: string[] = []
   let config = threadConfig
@@ -128,9 +130,16 @@ export async function openWithoutRefusedCodexServers<T>(
       if (!config || !name) {
         throw error
       }
-      leftOut.push(name)
-      onRefused?.(name)
-      config = withoutCodexServers(config, [name])
+      const names = [name]
+      if (options.readConfig && leftOut.length === 0) {
+        const read = await options.readConfig().catch(() => undefined)
+        names.push(...withoutCodexMcpConflicts(read, config).leftOut.filter((n) => n !== name))
+      }
+      for (const left of names) {
+        leftOut.push(left)
+        options.onRefused?.(left)
+      }
+      config = withoutCodexServers(config, names)
     }
   }
 }

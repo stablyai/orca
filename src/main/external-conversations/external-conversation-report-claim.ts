@@ -1,6 +1,7 @@
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalConnectorClaim } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { JournalConnectorReplyCut } from '../../shared/agent-session/journal/journal-connector-reply'
+import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
 import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
 import {
   findLinkForSession,
@@ -11,7 +12,8 @@ import {
   claimsConversationReport,
   endedChatTurnOpener,
   endedChatTurnRow,
-  isConversationReport
+  isConversationReport,
+  openerAnswerDeliveryId
 } from './external-conversation-turn-opener'
 
 /** The chat's current non-home connector thread link, for continuing a cut report turn. */
@@ -69,5 +71,17 @@ export async function claimReportCut(
   ) {
     return undefined
   }
-  return { cutTurnId: cut.turnId, cutKind: cut.kind, origin: [], reportConversation: conversation }
+  const steered =
+    turnRow !== undefined &&
+    journalTurnAnsweredMessages(window.snapshot, opener, turnRow.itemId).length > 1
+  const reportAnswerDeliveryId = steered
+    ? undefined
+    : openerAnswerDeliveryId(opener.body, conversation)
+  return {
+    cutTurnId: cut.turnId,
+    cutKind: cut.kind,
+    origin: [],
+    reportConversation: conversation,
+    ...(reportAnswerDeliveryId ? { reportAnswerDeliveryId } : {})
+  }
 }

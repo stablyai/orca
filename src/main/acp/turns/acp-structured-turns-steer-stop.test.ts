@@ -73,6 +73,15 @@ describe('Stop with messages waiting to be read', () => {
     }
   )
 
+  it('keeps the Stop marker only on confirmed unread steers when the connection drops', async () => {
+    const h = await stopWithWaiting(['m2', 'm3'])
+    h.agent.reply(h.prompts[2]!, { stopReason: 'cancelled' })
+    await tick()
+    h.turns.end('connection lost')
+
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'unknown', m3: STOPPED })
+  })
+
   it('a reply whose end_turn was held ends with the Stop once the newest answers', async () => {
     const h = await createAgyHarness()
     h.send('m1', 'first question')
@@ -206,6 +215,36 @@ describe('Stop with messages waiting to be read', () => {
 
     expect(h.settled()).toEqual({ m1: 'sent', m2: STOPPED })
     expect(h.endedTurns()).toEqual(['m1'])
+  })
+
+  it('output after Stop ends a held reply and sends the cancel again, once', async () => {
+    const h = await createAgyHarness()
+    h.send('m1', 'first question')
+    await tick()
+    h.reply('The answer')
+    await tick()
+    h.send('m2', 'message m2')
+    await tick()
+    // agy answered m1 at once; its end_turn is held while the reply streams.
+    expect(h.endedTurns()).toEqual([])
+    h.turns.stop(5_000)
+    h.usage()
+    h.reply('Reading m2.')
+    await tick()
+    // Stop's cancel may have landed before agy took m2 in; it goes again.
+    expect(h.cancels()).toBe(1)
+    expect(h.endedTurns()).toEqual(['m1'])
+    h.reply(' More.')
+    h.usage()
+    h.reply('Still going.')
+    await tick()
+    h.agent.reply(h.prompts[1]!, { stopReason: 'cancelled' })
+    await tick()
+
+    expect(h.cancels()).toBe(1)
+    expect(h.settled()).toEqual({ m1: 'sent', m2: STOPPED })
+    expect(h.turns.running).toBe(false)
+    expect(h.turns.stopped).toBe(false)
   })
 
   it('a message read before Stop keeps its turn and gets no marker', async () => {

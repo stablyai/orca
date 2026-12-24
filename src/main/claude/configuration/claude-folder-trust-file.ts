@@ -8,6 +8,7 @@ import { createClaudeGlobalConfig } from './claude-global-config-creation'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export {
   claudeGlobalConfigCandidates,
@@ -35,10 +36,6 @@ export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle
   return style === 'win32' ? normalized.replaceAll('\\', '/') : normalized
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export type ClaudeGlobalConfigChange =
   | { kind: 'unchanged' }
   | { kind: 'refuse' }
@@ -48,20 +45,20 @@ export function applyClaudeFolderTrust(
   config: Record<string, unknown>,
   folderKeys: readonly string[]
 ): ClaudeGlobalConfigChange {
-  if (config.projects !== undefined && !isPlainObject(config.projects)) {
+  if (config.projects !== undefined && !isPlainRecord(config.projects)) {
     return { kind: 'refuse' }
   }
   const projects: Record<string, unknown> = { ...config.projects }
-  const alreadyTrusted = folderKeys.some((key) => {
+  const alreadyTrusted = folderKeys.every((key) => {
     const entry = projects[key]
-    return isPlainObject(entry) && entry.hasTrustDialogAccepted === true
+    return isPlainRecord(entry) && entry.hasTrustDialogAccepted === true
   })
   if (alreadyTrusted) {
     return { kind: 'unchanged' }
   }
   for (const key of folderKeys) {
     const entry = projects[key]
-    projects[key] = isPlainObject(entry)
+    projects[key] = isPlainRecord(entry)
       ? { ...entry, hasTrustDialogAccepted: true }
       : { hasTrustDialogAccepted: true }
   }
@@ -102,7 +99,7 @@ async function readConfigAt(
 async function readConfigObject(target: string): Promise<Record<string, unknown> | null> {
   try {
     const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(target, 'utf-8'))
-    return isPlainObject(parsed) ? parsed : null
+    return isPlainRecord(parsed) ? parsed : null
   } catch {
     return null
   }
@@ -238,20 +235,23 @@ export type ClaudeTrustConfigTarget = {
 
 export async function grantClaudeWorkspaceTrust(
   target: ClaudeTrustConfigTarget,
-  workspacePath: string
+  workspacePath: string,
+  extraPaths: readonly string[] = []
 ): Promise<ClaudeFolderTrustOutcome> {
-  const forms = [resolve(workspacePath)]
-  try {
-    forms.push(await realpath(workspacePath))
-  } catch {
-    // The resolved form alone still matches an unsymlinked path.
-  }
   const toClaudePath = target.toClaudePath ?? ((hostPath: string) => hostPath)
   const keys = new Set<string>()
-  for (const form of forms) {
-    const claudePath = toClaudePath(form)
-    if (claudePath) {
-      keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+  for (const candidate of [workspacePath, ...extraPaths]) {
+    const forms = [resolve(candidate)]
+    try {
+      forms.push(await realpath(candidate))
+    } catch {
+      // The resolved form alone still matches an unsymlinked path.
+    }
+    for (const form of forms) {
+      const claudePath = toClaudePath(form)
+      if (claudePath) {
+        keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+      }
     }
   }
   const folderKeys = [...keys]

@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Laptop, Mail, ShieldAlert, ShieldOff, type LucideIcon } from 'lucide-react-native'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
+import { MobileStateView } from '../components/feedback/MobileStateView'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
@@ -84,9 +85,10 @@ export function MobileBotAccessDecisionContent({
           <SectionHeader title={copy.whatTheyCanDo} first />
           <ListGroup separatorInset={LIST_LEADING_INSET}>
             {copy.rows.map((row) => (
-              <ListRow key={row.kind} title={row.text} leading={<RowIcon row={row} />} />
+              <ListRow key={row.kind} title={row.text} wrapTitle leading={<RowIcon row={row} />} />
             ))}
           </ListGroup>
+          {copy.scope ? <SettingsNote>{copy.scope}</SettingsNote> : null}
           <SettingsNote>{mobileBotAccessCopy(t, 'removeAnyTime')}</SettingsNote>
         </>
       }
@@ -148,16 +150,17 @@ export function useBotAccessDecisionPage(
     }
   }
   useEffect(() => {
-    if (missing) {
+    if (missing && !('only' in missing && missing.only)) {
       showToast(accessRequestExpiredLine(t))
     }
   }, [missing, showToast, t])
+  const direct = 'access' in open && open.only
   const { page: pagerPage, open: openPage, close: closePage } = pager
   useEffect(() => {
-    if (review) {
+    if (review && !direct) {
       openPage('access')
     }
-  }, [review, openPage])
+  }, [review, openPage, direct])
   // Answered elsewhere, or no longer read: nothing is left to decide. The last request stays drawn
   // while its page slides away.
   const gone =
@@ -169,7 +172,21 @@ export function useBotAccessDecisionPage(
     }
   }, [gone, pagerPage, closePage])
   const page =
-    access && reviewing ? (
+    direct && !reviewing ? (
+      <View style={styles.page}>
+        <SheetHeader title="" onBack={{ label: t('common.back', 'Back'), onPress: closePage }} />
+        <MobileStateView
+          loading={!missing && !access?.readFailed}
+          title={
+            missing
+              ? accessRequestExpiredLine(t)
+              : access?.readFailed
+                ? t('bots.settings.readFailed', 'Couldn’t load')
+                : t('session.routeScreen.openingItem', 'Opening item')
+          }
+        />
+      </View>
+    ) : access && reviewing ? (
       <View style={styles.page}>
         <SheetHeader title="" onBack={{ label: t('common.back', 'Back'), onPress: closePage }} />
         <ScrollView showsVerticalScrollIndicator={false}>

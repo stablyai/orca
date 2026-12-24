@@ -6,23 +6,19 @@
  * The host's own rows carry the same project ids, so a workspace counts as moved only when it is
  * not one the catalog lists: a listed worktree or folder of that id is the host's.
  */
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   wslMovedProjectKey,
-  type WslMovedProject
+  type WslMovedProject,
+  sameWslMovedProjects
 } from '../../../../shared/wsl-move/wsl-moved-project'
 
 import {
   type ExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { getFolderWorkspaceWorktreeHostId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Worktree } from '../../../../shared/worktree/types'
 import { isWebClientLocation } from '../../app-shell/platform/web-client-location'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -35,16 +31,13 @@ import {
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
 import { ownWorkspaceEntries } from '../../lib/workspace/ownership/own-workspace-entries'
-import { wslMovedProjectHasIndexedHostRow } from './wsl-moved-project-host-row'
+import { wslMovedProjectHostRegistered } from './wsl-moved-project-host-row'
 
-export { wslMovedProjectOnHost } from './wsl-moved-project-host-row'
+export { wslMovedProjectHasHostRow, wslMovedProjectOnHost } from './wsl-moved-project-host-row'
 
 type MovedCatalog = Pick<AppState, 'wslMovedProjects' | 'worktreesByRepo' | 'folderWorkspaces'>
 
-export async function fetchWslMovedProjects(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
-): Promise<void> {
+export async function fetchWslMovedProjects(set: AppStoreSet, get: AppStoreGet): Promise<void> {
   const list = window.api?.repos?.listWslMoved
   if (typeof list !== 'function') {
     return
@@ -52,7 +45,9 @@ export async function fetchWslMovedProjects(
   try {
     const projects = await list()
     set((state) =>
-      sameMovedProjects(state.wslMovedProjects, projects) ? state : { wslMovedProjects: projects }
+      sameWslMovedProjects(state.wslMovedProjects, projects)
+        ? state
+        : { wslMovedProjects: projects }
     )
     // Desktop only: a web client's list is always empty, and its prune would drop the desktop's keys.
     if (!isWebClientLocation()) {
@@ -62,25 +57,6 @@ export async function fetchWslMovedProjects(
     // Without the list the moved chats stay hidden, as before this entry existed; nothing breaks.
     console.warn('[wsl-move] Could not list moved projects:', error)
   }
-}
-
-function sameMovedProjects(
-  left: readonly WslMovedProject[],
-  right: readonly WslMovedProject[]
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((project, index) => {
-      const other = right[index]
-      return (
-        project.kind === other.kind &&
-        project.id === other.id &&
-        project.displayName === other.displayName &&
-        project.path === other.path &&
-        project.distro === other.distro
-      )
-    })
-  )
 }
 
 /** The moved project a session key names by id alone, before the catalog says whose it is. */
@@ -158,7 +134,7 @@ export function collectWslMovedWorkspaceKeysFromSession(
 
 /**
  * Every moved project, in list order, with its workspaces holding chats. A project without chats
- * still lists until hidden, once its host lists it too.
+ * still lists until hidden, while its distro's host is registered.
  */
 export function selectWslMovedChatWorkspaces(
   state: MovedCatalog & Partial<Pick<AppState, 'unifiedTabsByWorktree'>>,
@@ -183,50 +159,26 @@ export function selectWslMovedChatWorkspaces(
 }
 
 type WslMovedEntry = ReturnType<typeof selectWslMovedChatWorkspaces>[number]
-type HostRowCatalog = Pick<AppState, 'repos' | 'runtimeEnvironments' | 'projectGroups'> & {
-  folderWorkspaces: readonly FolderWorkspace[]
-}
 
-/** Whether the project's host lists it, so hiding this entry never loses it. */
-export function wslMovedProjectHasHostRow(
-  catalog: HostRowCatalog,
-  project: WslMovedProject
+/**
+ * Hideable: no chats (the entry is the only way to them) and its distro's host still registered,
+ * even once the project is deleted there; after removing the host, the entry is the only place
+ * it shows.
+ */
+export function canHideWslMovedEntry(
+  catalog: Pick<AppState, 'runtimeEnvironments'>,
+  entry: WslMovedEntry
 ): boolean {
-  return wslMovedProjectHasIndexedHostRow(catalog, project)
-}
-
-/**
- * The host owning the clicked row, resolved as `wslMovedProjectHasHostRow` does: a folder's comes
- * from its record (its project group's host when unstamped), picked by the row's own identity.
- */
-export function wslMovedRowOwnerHostId(
-  catalog: Pick<HostRowCatalog, 'folderWorkspaces' | 'projectGroups'>,
-  row: Pick<Worktree, 'id' | 'hostId'>
-): string | null {
-  const scope = parseWorkspaceKey(row.id)
-  if (scope?.type !== 'folder') {
-    return row.hostId ?? null
-  }
-  const folder = selectFolderWorkspaces(catalog).find(
-    (candidate) =>
-      candidate.id === scope.folderWorkspaceId &&
-      (!row.hostId || getFolderWorkspaceWorktreeHostId(candidate) === row.hostId)
+  return (
+    entry.workspaces.length === 0 &&
+    wslMovedProjectHostRegistered(catalog.runtimeEnvironments, entry.project)
   )
-  return folder ? getFolderWorkspaceHostId(folder, catalog.projectGroups) : null
-}
-
-/**
- * Hideable: no chats (the entry is the only way to them) and a host row that still lists it;
- * without that row, as after removing the host, the entry is the only place it shows.
- */
-export function canHideWslMovedEntry(catalog: HostRowCatalog, entry: WslMovedEntry): boolean {
-  return entry.workspaces.length === 0 && wslMovedProjectHasHostRow(catalog, entry.project)
 }
 
 export function selectListedWslMovedChatWorkspaces(
   groups: readonly WslMovedEntry[],
   hiddenKeys: readonly string[],
-  catalog: HostRowCatalog
+  catalog: Pick<AppState, 'runtimeEnvironments'>
 ): readonly WslMovedEntry[] {
   if (hiddenKeys.length === 0) {
     return groups

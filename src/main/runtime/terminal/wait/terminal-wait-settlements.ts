@@ -6,20 +6,22 @@ import {
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { isCursorInAgentComposer } from '../input/agent-composer-draft-reader'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
+import { AntigravityMailAnnouncementDismissals } from './antigravity-mail-announcement-dismiss'
 import {
-  AntigravityDiscoveryRetries,
-  hasQuietAntigravityComposer,
+  StatuslessAgentDiscoveryRetries,
+  hasQuietStatuslessComposer,
   isStatuslessPty,
-  prepareUnverifiedAntigravityMail
-} from './antigravity-mail-readiness'
+  prepareStatuslessMailForDelivery
+} from './statusless-agent-mail-readiness'
 import {
   mergeDeferredReservedTypesByMailbox,
   type DeferredReservedTypesByMailbox
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
-import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
+import { rankTerminalDeliveryRefusal, settlesForMidTurnInput } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
@@ -39,10 +41,12 @@ export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
-  private readonly antigravityDiscoveryRetries = new AntigravityDiscoveryRetries()
+  private readonly statuslessDiscoveryRetries = new StatuslessAgentDiscoveryRetries()
+  private readonly antigravityMailDismissals = new AntigravityMailAnnouncementDismissals(this)
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
     this.clearDeliveryRecheck(ptyId)
+    this.antigravityMailDismissals.forget(ptyId)
     for (const waiter of this.terminalWaiters.forPty(ptyId)) {
       if (waiter.condition === 'exit') {
         this.terminalWaiters.resolve(waiter, buildPtyTerminalWaitResult(waiter.handle, 'exit', pty))
@@ -101,7 +105,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
           this.orchestrationMailboxOwner.resolve(terminal, handle, { routeDirectMail: false }) ??
           handle
         const reservedByMailbox = new Map([[mailboxHandle, reservedTypes]])
-        prepareUnverifiedAntigravityMail(terminal.ptyId, this.antigravityMailAdmissionDeps(), {
+        prepareStatuslessMailForDelivery(terminal.ptyId, this.statuslessMailAdmissionDeps(), {
           freshTrigger: true,
           reservedByMailbox,
           onIdentified: (merged) => this.deliverPendingMessagesForPty(terminal.ptyId, merged)
@@ -116,7 +120,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   protected deliverPendingMessagesForPty(ptyId: string, reservedByMailbox?: Reserved): void {
     // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
     const effectiveReserved = reservedByMailbox ?? this.deliveryRecheckReservedByPtyId.get(ptyId)
-    prepareUnverifiedAntigravityMail(ptyId, this.antigravityMailAdmissionDeps(), {
+    prepareStatuslessMailForDelivery(ptyId, this.statuslessMailAdmissionDeps(), {
       freshTrigger: false,
       reservedByMailbox: effectiveReserved,
       onIdentified: (merged) => this.deliverPendingMessagesForPty(ptyId, merged)
@@ -148,14 +152,20 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     )
   }
 
-  private antigravityMailAdmissionDeps() {
+  private statuslessMailAdmissionDeps() {
     return {
       getPty: (ptyId: string) => this.ptysById.get(ptyId),
+      getController: () => this.ptyController,
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
       readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
       tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
       hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
         this.hasDeliverableMailForPty(ptyId, reserved),
+      hasActiveFlight: (ptyId: string) => this.orchestrationMailboxPointerDelivery.hasFlight(ptyId),
+      isPtyStopRequested: (ptyId: string) => this.isPtyStopRequested(ptyId),
+      intentionalPtyStops: this.intentionalPtyStops,
+      ptyDeliveryHold: (ptyId: string) => this.ptyDeliveryHold(ptyId),
+      readLaunchedAgentForeground: this.readLaunchedAgentForeground.bind(this),
       refreshForegroundAgent: (ptyId: string) => this.ptyForegroundAgent.refresh(ptyId),
       isAgentSettledForDelivery: (ptyId: string) => this.isAgentSettledForDelivery(ptyId),
       markLiveIdleWithoutDelivering: (ptyId: string, title: string) =>
@@ -166,7 +176,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         }),
       armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
         this.armDeliveryRecheck(ptyId, reserved),
-      discoveryRetries: this.antigravityDiscoveryRetries
+      discoveryRetries: this.statuslessDiscoveryRetries,
+      dismissals: this.antigravityMailDismissals
     }
   }
 
@@ -177,7 +188,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
     }
     this.deliveryRecheckReservedByPtyId.delete(ptyId)
-    this.antigravityDiscoveryRetries.reset(ptyId)
+    this.statuslessDiscoveryRetries.reset(ptyId)
   }
 
   protected override armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
@@ -248,9 +259,12 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       (isMailboxTerminalTakingInput(t) ||
         (pty &&
           isStatuslessPty(pty) &&
-          hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps())))
+          hasQuietStatuslessComposer(pty, this.statuslessMailAdmissionDeps())))
     )
-    const refusal = t ? this.deliveryRefusal(t.ptyId) : null
+    let refusal = t ? this.deliveryRefusal(t.ptyId) : null
+    if (!refusal && pty && this.unprovenMailHookOwners.has(pty)) {
+      refusal = this.readMailHookOwner(pty.ptyId) && { kind: 'busy-program' }
+    }
     return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
 
@@ -268,40 +282,33 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         waking: true
       }
     }
-    const hold = this.ptyDeliveryHold(ptyId)
+    const agent = this.getMailRecipientAgent(ptyId)
+    const hold = this.ptyDeliveryHold(ptyId, agent)
     if (hold) {
       return { kind: hold }
     }
-    const { verdict, readScreenInputVeto } = this.deliveryTuiVerdict(pty)
-    return terminalDeliveryRefusal({
-      verdict,
-      recognizedAgent: !!this.getPaneTerminalAgent(ptyId),
-      readScreenInputVeto
-    })
+    // Why the cursor: a wrapper and a program that merely runs the agent look alike to the process
+    // table, so a hook-named agent takes mid-turn mail only while its own composer is in front.
+    const recognized =
+      this.getPaneTerminalAgent(ptyId) !== null ||
+      (agent !== null &&
+        !this.isMailHookOwnerStillUnproven(ptyId) &&
+        isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
+    return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized)
   }
 
-  private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
-    const readWait = () => readTerminalWaitText(pty)
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readWait)
-    // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
-    // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
-    const verdict = evaluateTuiIdle({
-      ...evidence,
-      readTailBlockedReason: () => null,
-      readComposerHoldsDraft: undefined
-    })
-    return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
-  }
-
-  private ptyDeliveryHold(ptyId: string): PtyDeliveryHold {
+  private ptyDeliveryHold(
+    ptyId: string,
+    agent = this.getMailRecipientAgent(ptyId)
+  ): PtyDeliveryHold {
     return evaluatePtyDeliveryHold({
       ptyId,
-      screenHold: this.readPtyDeliveryInputHold(ptyId),
+      screenHold: this.readPtyDeliveryInputHold(ptyId, agent),
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
-      agent: this.getPaneTerminalAgent(ptyId),
-      providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
+      agent,
+      providerHasDraft: this.providerScreenHasComposerDraft(ptyId, agent)
     })
   }
 

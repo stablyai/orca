@@ -41,7 +41,8 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
       // project chat keeps it as the rows its agent was woken by, so a late answer lands at the bottom.
       mailIds: botRequest.from_bot_id ? replies.map((reply) => reply.id) : [],
       // A request is mailed to the chat it runs in: the bot's Chat, a named one, or one made for it.
-      chatId: parseOrcaSessionAddress(request.to_handle)
+      chatId: parseOrcaSessionAddress(request.to_handle),
+      delivered: true
     }
   }
 })

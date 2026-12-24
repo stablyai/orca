@@ -7,8 +7,9 @@
  * - `prepared`: nothing outside the journal changed yet; a failed profile rewrite drops the record.
  * - `profile-rewritten`: the profile names the drive paths; the other stores only go forward.
  */
-import { isRecord } from '../../../shared/orcad-migration/orcad-migration-manifest-fields'
+import type { WslDriveUncWorktreeLink } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { createMigrationJournalDirectory } from '../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export const WSL_DRIVE_UNC_CONVERSION_PHASES = ['prepared', 'profile-rewritten'] as const
 export type WslDriveUncConversionPhase = (typeof WSL_DRIVE_UNC_CONVERSION_PHASES)[number]
@@ -26,6 +27,10 @@ export type WslDriveUncConversion = {
   phase: WslDriveUncConversionPhase
   /** Old → new worktree ids, from the profile rewrite; empty before it. */
   worktreeIds: [string, string][]
+  /** WSL Git worktree links to rewrite to drive paths after the profile commit; absent in older journals. */
+  worktreeLinks?: WslDriveUncWorktreeLink[]
+  /** When a startup first left a link pair pending; the step is dropped a week later. */
+  worktreeLinksPendingSince?: string
   /** The stores outside the profile already converted, so a resumed run skips them. */
   rewrittenStores: string[]
   createdAt: string
@@ -75,6 +80,17 @@ export function listWslDriveUncConversionsForProfile(
   )
 }
 
+export function mayHaveWslDriveUncConversions(userDataPath: string, profileId: string): boolean {
+  try {
+    return journals
+      .list(userDataPath)
+      .some((record) => record.profileId === null || record.profileId === profileId)
+  } catch {
+    // Let startup handle unreadable journals through its normal recovery path.
+    return true
+  }
+}
+
 export function writeWslDriveUncConversion(
   userDataPath: string,
   record: WslDriveUncConversion
@@ -88,7 +104,7 @@ export function removeWslDriveUncConversion(userDataPath: string, migrationId: s
 
 function parseWslDriveUncConversion(value: unknown): WslDriveUncConversion {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.version !== 1 ||
     !isText(value.migrationId) ||
     !isText(value.distro) ||
@@ -100,6 +116,7 @@ function parseWslDriveUncConversion(value: unknown): WslDriveUncConversion {
     !value.worktreeIds.every(
       (pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isText)
     ) ||
+    (value.worktreeLinks !== undefined && !isWorktreeLinkList(value.worktreeLinks)) ||
     !isTextList(value.rewrittenStores) ||
     !isText(value.createdAt) ||
     !isText(value.updatedAt)
@@ -116,6 +133,12 @@ function parseWslDriveUncConversion(value: unknown): WslDriveUncConversion {
     rootPaths: [...value.rootPaths],
     phase: WSL_DRIVE_UNC_CONVERSION_PHASES.find((phase) => phase === value.phase) ?? 'prepared',
     worktreeIds: value.worktreeIds.map((pair: [string, string]) => [pair[0], pair[1]]),
+    ...(isWorktreeLinkList(value.worktreeLinks)
+      ? { worktreeLinks: structuredClone(value.worktreeLinks) }
+      : {}),
+    ...(isText(value.worktreeLinksPendingSince)
+      ? { worktreeLinksPendingSince: value.worktreeLinksPendingSince }
+      : {}),
     rewrittenStores: [...value.rewrittenStores],
     createdAt: value.createdAt,
     updatedAt: value.updatedAt
@@ -124,6 +147,22 @@ function parseWslDriveUncConversion(value: unknown): WslDriveUncConversion {
 
 function isText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
+}
+
+function isLinkSide(value: unknown): boolean {
+  return isPlainRecord(value) && isText(value.file) && isText(value.from) && isText(value.to)
+}
+
+function isWorktreeLinkList(value: unknown): value is WslDriveUncWorktreeLink[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (link) =>
+        isPlainRecord(link) &&
+        isLinkSide(link.record) &&
+        (link.worktree === null || isLinkSide(link.worktree))
+    )
+  )
 }
 
 function isTextList(value: unknown): value is string[] {

@@ -18,10 +18,12 @@ import { useTranslate } from '@/i18n/use-translate'
 
 /** Submit stays in the footer; Enter in this field still submits its form. */
 export function SkillShareLinkInputForm({
+  error,
   link,
   onLinkChange,
   onSubmit
 }: {
+  error: string | null
   link: string
   onLinkChange: (link: string) => void
   onSubmit: () => void
@@ -40,6 +42,8 @@ export function SkillShareLinkInputForm({
       </Label>
       <Input
         id="skill-share-link"
+        aria-invalid={!!error}
+        aria-describedby={error ? 'skill-link-error' : undefined}
         value={link}
         onChange={(event) => onLinkChange(event.target.value)}
         placeholder={t(
@@ -49,6 +53,11 @@ export function SkillShareLinkInputForm({
         className="font-mono text-xs"
         autoFocus
       />
+      {error ? (
+        <p id="skill-link-error" role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.skills.install.linkHint',

@@ -2,13 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-  DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
+  DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
+  DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
+  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BrowserError } from '../../browser/browser-error'
 import { orcadClientPageCommand } from '../../orcad/browser-providers/orcad-client-page-commands'
+import { explainMissingEngineTab } from '../../orcad/browser-providers/orcad-hidden-engine-refusal'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../browser-host/leases/browser-host-capability-selection'
 import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
 import { getBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
@@ -389,6 +393,182 @@ describe('WSL managed host browser routing (#52523)', () => {
     )
 
     handle.detach()
+  })
+
+  it('distinguishes This-device browser routing from denied permission without giving unrouted desktops command access', async () => {
+    setDesktopBrowserBridgeHostEnabled(
+      isManagedDesktopBrowserBridgeHostEnv({
+        [ORCAD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.orca/orcad'
+      })
+    )
+    installEngineFreeOrcadCommands()
+    const { runtime, dispatcher } = createRuntime()
+
+    const controlCaller = {
+      clientKind: 'runtime' as const,
+      connectionId: 'conn-unrouted',
+      pairedDeviceId: 'device-unrouted'
+    }
+    const setUnrouted = (id: string, reason: 'global' | 'host' | 'both' | null) =>
+      dispatcher.dispatch(
+        rpc(id, DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD, { reason }),
+        controlCaller
+      )
+    const tabList = (id: string) =>
+      dispatcher.dispatch(rpc(id, 'browser.tabList', { worktree: WORKSPACE.path }), {
+        caller: LOCAL_CLI_RPC_CALLER
+      })
+
+    // Unauthenticated/local-CLI callers cannot spoof desktop unrouted status.
+    await expect(
+      dispatcher.dispatch(
+        rpc('unrouted-cli-spoof', DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD, {
+          reason: 'global'
+        }),
+        { caller: LOCAL_CLI_RPC_CALLER }
+      )
+    ).resolves.toMatchObject({ ok: false })
+
+    await expect(setUnrouted('unrouted-global', 'global')).resolves.toMatchObject({
+      ok: true,
+      result: { recorded: true }
+    })
+
+    // Unrouted desktop must never count as an active attachment or hide browser_unavailable degradation.
+    expect(getDesktopBrowserBridgeRegistry(runtime).hasAttachment()).toBe(false)
+    expect(runtime.getStatus().degradations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: BROWSER_UNAVAILABLE_ERROR_CODE, reason: 'unconfigured' })
+      ])
+    )
+
+    // Local CLI gets desktop_browser_bridge_unrouted pointing straight to Settings › Browser › SSH workspaces.
+    await expect(tabList('ssh-unrouted')).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+        message: expect.stringContaining('Settings › Browser › SSH workspaces')
+      }
+    })
+
+    // Updating the reason on the same connection replaces cleanly without wiping the new reason.
+    await expect(setUnrouted('unrouted-both', 'both')).resolves.toMatchObject({
+      ok: true,
+      result: { recorded: true }
+    })
+    await expect(tabList('ssh-unrouted-both')).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+        message: expect.stringContaining('Use SSH host')
+      }
+    })
+
+    // A routed desktop takes precedence over an unrouted desktop without being shadowed.
+    const bridge = getDesktopBrowserBridgeRegistry(runtime)
+    const routedHandle = bridge.attach({
+      connectionId: 'conn-routed',
+      pairedDeviceId: 'device-routed',
+      emit: (event) => {
+        if (event.type === 'request') {
+          bridge.settle(
+            { connectionId: 'conn-routed', pairedDeviceId: 'device-routed' },
+            {
+              attachmentId: routedHandle.attachmentId,
+              requestId: event.requestId,
+              ok: true,
+              result: { tabs: [{ browserPageId: 'routed-page-1' }] }
+            }
+          )
+        }
+      }
+    })
+    await expect(tabList('ssh-routed')).resolves.toMatchObject({
+      ok: true,
+      result: { tabs: [{ browserPageId: 'routed-page-1' }] }
+    })
+
+    // Detaching the routed desktop falls back to unrouted; disconnecting or explicit null clears it.
+    routedHandle.detach()
+    await expect(tabList('ssh-unrouted-again')).resolves.toMatchObject({
+      ok: false,
+      error: { code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE }
+    })
+    runtime.cleanupSubscriptionsForConnection(controlCaller.connectionId)
+    await expect(tabList('ssh-disconnected')).resolves.toMatchObject({
+      ok: false,
+      error: { code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE }
+    })
+    await setUnrouted('unrouted-reopen', 'global')
+    await expect(setUnrouted('unrouted-clear', null)).resolves.toMatchObject({
+      ok: true,
+      result: { recorded: false }
+    })
+    await expect(tabList('ssh-cleared')).resolves.toMatchObject({
+      ok: false,
+      error: { code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE }
+    })
+
+    // With a local headless engine installed, hiddenEngineTabRefusal and explainMissingEngineTab
+    // still surface desktop_browser_bridge_unrouted through the runtime's browserHost adapter.
+    setRuntimeBrowserCommandsFactory(
+      (host) =>
+        new Proxy(Object.create(null), {
+          get: (_t, property) => {
+            const forward = (): unknown =>
+              explainMissingEngineTab(host, () => {
+                throw new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+              })
+            return property === 'then' || typeof property !== 'string'
+              ? undefined
+              : (orcadClientPageCommand(
+                  host,
+                  property,
+                  forward,
+                  () => true,
+                  () => false
+                ) ?? forward)
+          }
+        }),
+      {
+        headless: true,
+        clientHostingWithoutEngine: true,
+        limitsClientPagesToDefaultProfile: true,
+        isAvailable: () => true
+      }
+    )
+    const engineRuntime = createRuntime()
+    const engineBridge = getDesktopBrowserBridgeRegistry(engineRuntime.runtime)
+    engineBridge.setUnroutedReason('conn-engine', 'host')
+    const cli = { caller: LOCAL_CLI_RPC_CALLER }
+    await expect(
+      engineRuntime.dispatcher.dispatch(
+        rpc('ssh-engine-create', 'browser.tabCreate', {
+          worktree: WORKSPACE.path,
+          url: 'https://example.com'
+        }),
+        cli
+      )
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+        message: expect.stringContaining('Use SSH host')
+      }
+    })
+    await expect(
+      engineRuntime.dispatcher.dispatch(
+        rpc('ssh-engine-snap', 'browser.snapshot', { worktree: WORKSPACE.path }),
+        cli
+      )
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'browser_no_tab',
+        message: expect.stringContaining('Use SSH host')
+      }
+    })
+    engineBridge.setUnroutedReason('conn-engine', null)
   })
 
   it('settles aborted paired CLI tab creates immediately with zero late preparation while surviving callers complete', async () => {

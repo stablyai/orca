@@ -11,7 +11,8 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type {
   AutomaticWorkResumeOutcome,
-  AutomaticWorkStatus,
+  AutomaticWorkResumePreview,
+  AutomaticWorkStatusOutcome,
   SpawnIntent
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
@@ -161,8 +162,8 @@ export type RuntimePtyController = {
   >
   /** The local terminal owner's automatic-restore state; null when it has no fork gate. */
   terminalLimit?(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null>
-  getAutomaticWorkStatus?(): Promise<AutomaticWorkStatus | null>
-  resumeAutomaticWork?(): Promise<AutomaticWorkResumeOutcome>
+  getAutomaticWorkStatus?(): Promise<AutomaticWorkStatusOutcome>
+  resumeAutomaticWork?(preview: AutomaticWorkResumePreview): Promise<AutomaticWorkResumeOutcome>
   write(ptyId: string, data: string, inputKind: TerminalInputKind): boolean
   /** Three-valued settlement; local providers settle synchronously. */
   writeWithSettlement?(
@@ -186,6 +187,7 @@ export type RuntimePtyController = {
     options?: {
       expectedIncarnationId?: PtyIncarnationId
       scanChildProcesses?: boolean
+      includeForegroundCommandLines?: boolean
       foregroundOnly?: boolean
     }
   ): Promise<PtyProcessInspection>
@@ -197,12 +199,15 @@ export type RuntimePtyController = {
   clearBuffer?(ptyId: string): Promise<void>
   resetInputModes?(ptyId: string): Promise<void>
   reportFocusLost?(ptyId: string): Promise<void>
+  prepareInput?(ptyId: string): Promise<void> | void
   resize?(ptyId: string, cols: number, rows: number): boolean
   /** Asks the foreground program to redraw itself, sending it no input; resolves false when a later ask could still reach its host. */
   requestRepaint?(ptyId: string): Promise<boolean>
   // Exact-id mobile polls must not enumerate every local/SSH PTY.
   hasPty?(ptyId: string): boolean | null
   getPtyAvailability?(ptyId: string): boolean | null
+  /** Wait for local persistent PTY provider initialization to settle before treating local persistence as absent. */
+  awaitLocalPtyProviderStartup?(): Promise<void>
   /** Omitting the host lists every registered host. */
   listProcesses?(
     hostId?: ExecutionHostId,
@@ -244,7 +249,7 @@ export type RuntimePtyController = {
   ): Promise<PtyProviderBufferSnapshot | null>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
-  // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).
+  // Probe renderer authority before hydration.
   hasRendererSerializer?(ptyId: string): boolean
   getRendererSerializerGeneration?(ptyId: string): number
   waitForRendererSerializer?(

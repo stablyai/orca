@@ -77,7 +77,7 @@ describe('cancel cause on settled prompts', () => {
     ])
   })
 
-  it("records a provider's withdrawn request as aborted: it can mean a Stop or exit too", () => {
+  it("records a provider's withdrawn request as aborted unless it names the Stop or exit", () => {
     const request = { agent: 'opencode', sessionId: 's', generation: 'g', key: 'k' } as const
     const { next } = providerTimelineRequestRows(request, () => null)
     const view = timelineView({
@@ -91,5 +91,10 @@ describe('cancel cause on settled prompts', () => {
     expect(
       resolveProviderTimelineSettlement(view, { kind: 'request-withdrawn', request })
     ).toMatchObject([{ body: { resolution: { state: 'cancelled', cancelCause: 'aborted' } } }])
+    for (const cause of ['turnEnded', 'agentEnded'] as const) {
+      expect(
+        resolveProviderTimelineSettlement(view, { kind: 'request-withdrawn', request, cause })
+      ).toMatchObject([{ body: { resolution: { state: 'cancelled', cancelCause: cause } } }])
+    }
   })
 })
