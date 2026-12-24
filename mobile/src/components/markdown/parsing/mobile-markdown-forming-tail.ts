@@ -1,7 +1,7 @@
 import remend from 'remend'
-import { replaceInlineCodeSpans } from '../../../../../src/shared/markdown/markdown-inline-code-spans'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import { mathClosed } from '../math/mobile-markdown-math-nodes'
+import { closeAroundMath } from './mobile-markdown-forming-math'
 import { formingTableRows } from './mobile-markdown-forming-table'
 
 /** A block's words when it has none yet: nothing, a task box, or emphasis markers still opening. */
@@ -109,46 +109,12 @@ function withoutFormingTail(
   return { text: all.slice(offset, offset + Math.max(0, kept)).join('\n'), inTable: false }
 }
 
-/** Whether `text` still has a chat-math opener outside inline code. `\(` cannot cross a line. */
-function hasUnclosedChatMath(text: string): boolean {
-  const prose = replaceInlineCodeSpans(text, () => ' ')
-  for (let index = 0; index < prose.length; index += 1) {
-    if (prose[index] !== '\\') {
-      continue
-    }
-    const open = prose[index + 1]
-    if (open !== '(' && open !== '[') {
-      continue
-    }
-    const close = open === '(' ? ')' : ']'
-    let at = index + 2
-    let found = false
-    while (at < prose.length) {
-      if (open === '(' && prose[at] === '\n') {
-        break
-      }
-      if (prose[at] === '\\' && prose[at + 1] === close) {
-        found = true
-        at += 2
-        break
-      }
-      at += 1
-    }
-    if (!found) {
-      return true
-    }
-    index = at - 1
-  }
-  return false
-}
-
 /** The text with the markup its last top-level block leaves open closed, as desktop closes it,
  *  and without a table or list item still forming there. Only that block: a lone `*` earlier in
  *  the reply is no opener, and remend would close it. */
 export function withLastBlockClosed(
   source: string,
   tokens: readonly Token[],
-  chatMath: boolean,
   hasBlockTableAt: (source: string, line: number) => boolean
 ): string {
   const lastIndex = tokens.findLastIndex((token) => token.level === 0 && token.map)
@@ -164,18 +130,22 @@ export function withLastBlockClosed(
   const lastBlock = last?.map?.[0] ?? 0
   const lines = source.split('\n')
   const tail = lastBlock === 0 ? source : lines.slice(lastBlock).join('\n')
-  // Skip closing only while chat math is unfinished; remend would rewrite that TeX.
+  // Like desktop, an unfinished formula stays as typed: remend would rewrite TeX as Markdown.
   const tailTokens = !last ? [] : lastIndex === 0 ? tokens : tokens.slice(lastIndex)
-  if (tailTokens.some((token) => !mathClosed(token)) || (chatMath && hasUnclosedChatMath(tail))) {
+  if (tailTokens.some((token) => !mathClosed(token))) {
     return source
   }
   const trimmed = withoutFormingTail(lines, tailTokens, lastBlock, tail, hasBlockTableAt)
-  const closed = remend(trimmed.text, {
-    linkMode: 'text-only',
-    katex: false,
-    // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
-    setextHeadings: !trimmed.inTable
-  })
+  const closed = closeAroundMath(trimmed.text, tailTokens, (text, atEnd) =>
+    remend(text, {
+      linkMode: 'text-only',
+      katex: false,
+      // markdown-it reads no single `~` as strikethrough, so there is none to escape.
+      singleTilde: false,
+      // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
+      setextHeadings: atEnd && !trimmed.inTable
+    })
+  )
   if (closed === tail) {
     return source
   }

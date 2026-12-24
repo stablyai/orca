@@ -134,50 +134,27 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('A\rB\n\n- first\n\n  | A |\n\n  words', true).text).toContain('words')
   })
 
-  it('closes forming emphasis after finished math and after math-like code', () => {
-    const plain = drawn('Plain prefix **partial', true, true)
-    expect(plain.types).toContain('strong')
-    expect(plain.text).not.toContain('**partial')
-
-    const closed = drawn('Earlier \\(x\\) **partial', true, true)
-    expect(closed.types).toContain('inlineMath')
-    expect(closed.types).toContain('strong')
-    expect(closed.text).not.toContain('**partial')
-
-    const subscript = drawn('See \\(x_i\\) **partial', true, true)
-    expect(subscript.types).toContain('inlineMath')
-    expect(subscript.types).toContain('strong')
-    expect(subscript.text).toContain('x_i')
-
-    const display = drawn('Earlier \\[x\\] **partial', true, true)
-    expect(display.types).toContain('strong')
-    expect(display.text).not.toContain('**partial')
-
-    const coded = drawn('Earlier `\\(foo` **partial', true, true)
-    expect(coded.types).toContain('strong')
-    expect(coded.text).toContain('foo')
-    expect(coded.text).not.toContain('**partial')
-  })
-
-  it('leaves an unfinished chat formula as typed while emphasis is still open', () => {
-    const inline = drawn('Earlier \\(x_i **partial', true, true)
-    expect(inline.types).not.toContain('strong')
-    expect(inline.text).toContain('x_i')
-    expect(inline.text).toContain('**partial')
-
-    const tilde = drawn('Earlier \\(20~25 **partial', true, true)
-    expect(tilde.text).toContain('20~25')
-    expect(tilde.text).not.toContain('20\\~25')
-
-    const display = drawn('Earlier \\[x_i **partial', true, true)
-    expect(display.types).not.toContain('strong')
-    expect(display.text).toContain('[x_i')
-    expect(display.text).toContain('**partial')
-
-    const escaped = drawn('text \\\\[not **bold', true, true)
-    expect(escaped.types).not.toContain('strong')
-    expect(escaped.text).toContain('[not')
-    expect(escaped.text).toContain('**bold')
+  it('closes forming emphasis around chat math without changing the math', () => {
+    const cases: [source: string, bold: boolean, text: string][] = [
+      [String.raw`Earlier \(x\) **partial`, true, 'Earlier \nx\n \npartial\n'],
+      ['Earlier `\\(foo` **partial', true, 'Earlier \n\\(foo\n \npartial\n'],
+      // remend alone drops the `[`, escapes the `~` and closes the `*` of these.
+      [String.raw`\([0, 1)\) **partial`, true, '[0, 1)\n \npartial\n'],
+      ['> $a$ and $$x\n> [0$$ **partial', true, 'a\n and \nx\n[0\n \npartial\n'],
+      ['- $$\n  [0\n  $$\n- **partial', true, '[0\npartial\n'],
+      ['$20~25$ $x^*$ **partial', true, '20~25\n \nx^*\n \npartial\n'],
+      ['Costs $5 and **partial', true, 'Costs $5 and \npartial\n'],
+      // A formula still arriving stays as typed; bold opened before it does not turn raw again.
+      [String.raw`**Cost \(x_i`, true, 'Cost\n (x_i\n'],
+      [String.raw`Earlier \(x_i **partial`, false, 'Earlier (x_i **partial\n'],
+      [String.raw`Earlier \[x_i **partial`, false, 'Earlier [x_i **partial\n'],
+      [String.raw`\(x \\) **partial`, false, '(x \\) **partial\n'],
+      ['Use `\\(foo', false, 'Use \n\\(foo\n']
+    ]
+    for (const [source, bold, text] of cases) {
+      const tail = drawn(source, true, true)
+      expect([source, tail.types.includes('strong'), tail.text]).toEqual([source, bold, text])
+    }
   })
 
   it('never drops text from a settled reply', () => {

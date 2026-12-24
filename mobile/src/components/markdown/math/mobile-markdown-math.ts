@@ -9,6 +9,7 @@ import {
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
 } from '../../../../../src/shared/markdown/markdown-math-rules'
+import { UNCLOSED_MATH_TOKEN } from './mobile-markdown-math-nodes'
 
 // Desktop chat's math grammar (src/shared/markdown/chat-markdown-math.ts) for markdown-it.
 
@@ -160,6 +161,11 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
     opener === '\\(' ? nextAtOrAfter(index.newlines, bodyStart) : Infinity
   )
   if (close >= stop || close + closer.length > state.posMax) {
+    // After an unmatched backtick this is code still arriving; a finished link's label ends before `src`.
+    const inOpenCode = 'backticksScanned' in state && state.backticksScanned === true
+    if (!silent && opener[0] === '\\' && !inOpenCode && state.posMax === src.length) {
+      state.push(UNCLOSED_MATH_TOKEN, '', 0).meta = { start: pos }
+    }
     return false
   }
   const body = src.slice(bodyStart, close)

@@ -317,7 +317,7 @@ export function parseMobileMarkdownTree(
   let tokens = parsed?.tokens ?? markdown.parse(source, env)
   let text = source
   if (growing) {
-    text = withLastBlockClosed(source, tokens, chatMath, hasBlockTableAt)
+    text = withLastBlockClosed(source, tokens, hasBlockTableAt)
     tokens = text === source ? tokens : markdown.parse(text, env)
   }
   const root = toTree(tokens, text, env)

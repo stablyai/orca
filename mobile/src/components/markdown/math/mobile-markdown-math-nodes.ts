@@ -5,12 +5,21 @@ import {
 } from '../../../../../src/shared/markdown/markdown-math-rules'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 
+/** Draws nothing; marks where a formula opens that may still be arriving. */
+export const UNCLOSED_MATH_TOKEN = 'math_unclosed'
+
 // The mdast nodes mobile-markdown-math's tokens become, shaped like desktop chat's math nodes.
 
 /** Whether the formula's closing delimiter arrived; only a streaming block can lack one. */
 export function mathClosed(token: Token): boolean {
   const meta: unknown = token.meta
   return !(typeof meta === 'object' && meta !== null && 'closed' in meta && meta.closed === false)
+}
+
+/** Where an inline text's chat formula opens that has no closer yet, or -1. */
+export function unclosedMathStart(inline: Token): number {
+  const open = inline.children?.find((child) => child.type === UNCLOSED_MATH_TOKEN)
+  return open ? Number(open.meta.start) : -1
 }
 
 /** A formula as authored, delimiters included. */
