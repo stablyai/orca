@@ -12,6 +12,7 @@ import {
   selectDesktopBrowserBridgeAttachment,
   type DesktopBrowserBridgePageOwner
 } from './desktop-browser-bridge-pin-selection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type DesktopBrowserBridgeRoutingTarget = {
   attachmentId?: string
@@ -32,12 +33,8 @@ export function desktopBrowserBridgePageTarget(
     : undefined
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 function tabIdsOf(record: unknown): string[] {
-  if (!isRecord(record)) {
+  if (!isPlainRecord(record)) {
     return []
   }
   return [record.browserPageId, record.unifiedTabId].filter(
@@ -217,7 +214,7 @@ export class DesktopBrowserBridgeRoutingState {
     }
     const requestedPage = typeof params.page === 'string' && params.page ? params.page : undefined
     if (method === 'browser.tabClose') {
-      if (!isRecord(result) || result.closed !== false) {
+      if (!isPlainRecord(result) || result.closed !== false) {
         for (const id of [requestedPage, ...tabIdsOf(result)]) {
           if (id) {
             this.pageOwners.delete(id)
@@ -248,7 +245,7 @@ export class DesktopBrowserBridgeRoutingState {
     if (targetPage) {
       recordOwner(targetPage)
     }
-    if (!isRecord(result)) {
+    if (!isPlainRecord(result)) {
       return
     }
     const records: unknown[] = [
