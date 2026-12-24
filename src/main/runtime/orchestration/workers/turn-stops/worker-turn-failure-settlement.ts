@@ -45,14 +45,11 @@ export function turnFailureReportId(dispatchId: string, turnKey: string): string
   return stopReportId(dispatchId, `turn-failed:${turnKey}`)
 }
 
-export function chatWorkerRemoteAttachment(
-  sessionId: string,
-  db: OrchestrationDb
-): { target: WorkerTurnStopDispatch; worker: string } | null {
+export function chatWorkerRemoteAttachment(sessionId: string, db: OrchestrationDb) {
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
   const attachment = worker?.paneKey && db.findActiveRemoteAttachmentForPane(worker.paneKey)
   return worker && attachment
-    ? { target: { kind: 'remote', attachment }, worker: worker.handle }
+    ? { target: { kind: 'remote' as const, attachment }, worker: worker.handle }
     : null
 }
 

@@ -73,10 +73,8 @@ export type WorkerObservation =
     }
 
 type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
-type StoredRest = RestReport & {
-  legacyStopKey: string
-  legacyReportId?: string
-}
+type StopIdentity = { legacyStopKey: string; legacyReportId?: string }
+type StoredRest = RestReport & StopIdentity
 
 /** Edges only observe; whether and how the coordinator hears of it is decided below.
  *  Callers have checked the observation is current. True when a report of this rest is in mail. */
@@ -223,10 +221,7 @@ function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): bo
   return target.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
-function storedReport(
-  report: RestReport,
-  legacy: { legacyStopKey: string; legacyReportId?: string }
-): string {
+function storedReport(report: RestReport, legacy: StopIdentity): string {
   // Trailing blank lines must not take the place of the words before them.
   const lastOutput = report.lastOutput?.trimEnd()
   return JSON.stringify({
@@ -299,7 +294,7 @@ function reconcileWorkerReport(
       ? approvalReportId(dispatchId, rest.approval.approvalId)
       : 'backgroundWait' in rest && rest.backgroundWait
         ? stopReportId(dispatchId, `background:${rest.backgroundWait.since}`)
-        : isFailedLeadTurnFence(row.fence)
+        : row.fence?.startsWith('interrupted:') || isFailedLeadTurnFence(row.fence)
           ? stopReportId(dispatchId, row.fence)
           : (startOutcomeReportIdFor(db, target, rest) ??
             presenceReportId(dispatchId, row.generation))

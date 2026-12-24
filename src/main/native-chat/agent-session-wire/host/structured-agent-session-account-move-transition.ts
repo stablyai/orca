@@ -20,6 +20,20 @@ import type {
 } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
 
+export function moveAuthority(record?: AgentSessionRecord | null) {
+  return (
+    record && {
+      provider: record.provider,
+      location: record.location,
+      providerHandleChain: record.providerHandleChain,
+      launchedAccount: record.launchedAccount,
+      pendingAccountMove: record.pendingAccountMove,
+      lastRunPlacement: record.lastRunPlacement,
+      lease: { ...record.lease, lastRenewedAt: undefined, leaseDeadlineAt: undefined }
+    }
+  )
+}
+
 export type RestartSelection = { messageId: string; cardId?: string } & (
   | { current: RestartAccountCheck }
   | { targetAccount: TargetAccount }
@@ -90,7 +104,15 @@ export type Result =
   | { outcome: 'refused'; reason: string }
   | { outcome: 'interrupted-unconfirmed'; exitProven: true; reason: 'resume-unconfirmed' }
   | { outcome: 'interrupted-without-resume'; exitProven: boolean; reason: string }
+export type WorkerMove = {
+  assigned: boolean
+  lateRefusal?: () => void
+  current: () => boolean
+  finish: (result: Result, status: 'lost' | 'refused' | 'interrupted' | 'silent') => void
+}
+
 export type AccountMove = {
+  beginChatWorkerMove?: (input: AccountMove) => WorkerMove | null
   record: AgentSessionRecord
   child?: Child
   queue?: Awaited<ReturnType<typeof captureMoveQueue>>
@@ -108,10 +130,26 @@ export const moving = new WeakMap<
   object,
   { send: (queued: boolean) => void; cancel: AbortController; turn?: MoveTurn }
 >()
-export function admitMove(input: AccountMove, deps: Deps, session?: Session): Result | undefined {
+export function workerMoveCurrent(input: AccountMove, deps: Deps, worker?: WorkerMove | null) {
+  if (worker?.assigned) {
+    return worker.current()
+  }
+  return (
+    !input.hasActiveWorkerDispatch(input.record.sessionId) &&
+    !deps.hasOpenDispatch?.(input.record) &&
+    (worker?.current() ?? true)
+  )
+}
+
+export function admitMove(
+  input: AccountMove,
+  deps: Deps,
+  session?: Session,
+  worker?: WorkerMove | null
+): Result | undefined {
   const { record, child, turn, facts, accountId, operationId } = input
-  if (input.hasActiveWorkerDispatch(record.sessionId) || deps.hasOpenDispatch?.(record)) {
-    return { outcome: 'refused', reason: 'active-worker' }
+  if (!workerMoveCurrent(input, deps, worker)) {
+    return { outcome: 'refused', reason: 'worker-changed' }
   }
   if (
     !hostCanStartRecord(deps, record) ||

@@ -1,3 +1,5 @@
+import { ChatWorkerMoves } from './chat-worker-move'
+import type { AccountMove } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import type { OrcaRuntimeWithGetPtyRecordForPaneKey } from '../../mailbox/routing/terminal-pane-mail-routing'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import type {
@@ -81,17 +83,28 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
   /** A message a chat took; the connector seam keeps its turn's source for the chat's thread. */
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
 
+  private readonly chatWorkerMoves = new ChatWorkerMoves()
+
+  beginChatWorkerMove = (input: AccountMove) => {
+    this.getExistingOrchestrationDb()
+    return this.chatWorkerMoves.begin(input, this.workerTurnStopReportDeps)
+  }
+
   /** A chat worker whose request settled failed tells the Run that dispatched it; a bot, its senders. */
   onStructuredRequestFailureForErrorMail(failure: StructuredAgentSessionRequestFailure): void {
-    void escalateChatWorkerError(failure, this.workerTurnStopReportDeps, {
-      runtimeId: this.getRuntimeId(),
-      settledRun: chatWorkerSettledRun,
-      runLiveness: chatWorkerRunLiveness,
-      idleNow: (sessionId) =>
-        chatWorkerSettledRun(sessionId) !== null &&
-        getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
-    })
-    this.botSessions.requestFailed(failure)
+    this.chatWorkerMoves.forward(
+      failure,
+      (request) =>
+        void escalateChatWorkerError(request, this.workerTurnStopReportDeps, {
+          runtimeId: this.getRuntimeId(),
+          settledRun: chatWorkerSettledRun,
+          runLiveness: chatWorkerRunLiveness,
+          idleNow: (sessionId) =>
+            chatWorkerSettledRun(sessionId) !== null &&
+            getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
+        }),
+      (request) => this.botSessions.requestFailed(request)
+    )
   }
 
   /** A chat worker whose provider died between turns tells the Run that dispatched it. */
