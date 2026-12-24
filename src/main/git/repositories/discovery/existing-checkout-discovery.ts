@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseGitRemoteVerboseOutput } from '../../../../shared/git/remotes/git-remote-identity'
 import {
+  EXISTING_CHECKOUT_SUGGESTION_LIMIT,
   existingCheckoutFolderNames,
   rankExistingCheckouts,
   type ExistingCheckoutCandidate,
@@ -17,6 +18,7 @@ import {
   readLocalDirectory,
   scanNestedReposWithFilesystem
 } from '../../../project-groups/nested-repo-discovery'
+import { findWslHostWindowsDrivePath } from '../../../runtime/terminal/launch/wsl-host-windows-drive-guard'
 import { runGitProbeOnHost } from '../../../workspaces/catalog/repo-git-remote-identity'
 
 const HOME_CHECKOUT_ROOTS = ['git', 'orca', 'src', 'code', 'projects', 'repos', 'dev', 'work']
@@ -28,6 +30,7 @@ const ROOT_SCAN_DEADLINE_MS = ROOT_SCAN_TIMEOUT_MS + 1_000
 const MAX_REMOTE_PROBES = 60
 const REMOTE_PROBE_CONCURRENCY = 6
 const REMOTE_PROBE_TIMEOUT_MS = 3_000
+const REMOTE_PROBES_DEADLINE_MS = 30_000
 const PRIMARY_CHECK_DEADLINE_MS = 3_000
 
 /** Orca's default clone parent sits beside its `workspaces` folder. */
@@ -102,29 +105,22 @@ async function isPrimaryCheckout(path: string): Promise<boolean> {
   }
 }
 
-/** The primary checkouts among `repos`; a check still pending at the deadline (a hung mount) counts as none. */
+/** The primary checkouts among `repos`; a check unfinished at the deadline (a hung mount) counts as none. */
 async function primaryCheckouts(
   repos: readonly NestedRepoCandidate[]
 ): Promise<NestedRepoCandidate[]> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const expired = new Promise<false>((resolveExpired) => {
-    timer = setTimeout(() => resolveExpired(false), PRIMARY_CHECK_DEADLINE_MS)
-  })
-  try {
-    const checked = await mapWithConcurrency(repos, REMOTE_PROBE_CONCURRENCY, async (repo) =>
-      (await Promise.race([isPrimaryCheckout(repo.path), expired])) ? repo : null
-    )
-    return checked.filter((repo): repo is NestedRepoCandidate => repo !== null)
-  } finally {
-    clearTimeout(timer)
-  }
+  const checked = await mapWithinDeadline(repos, PRIMARY_CHECK_DEADLINE_MS, false, (repo) =>
+    isPrimaryCheckout(repo.path)
+  )
+  return repos.filter((_, index) => checked[index])
 }
 
-async function readRemoteUrls(path: string): Promise<string[]> {
+async function readRemoteUrls(path: string, signal: AbortSignal): Promise<string[]> {
   try {
     const result = await runGitProbeOnHost(['remote', '-v'], path, LOCAL_EXECUTION_HOST_ID, {
       timeoutMs: REMOTE_PROBE_TIMEOUT_MS,
-      hostGit: true
+      hostGit: true,
+      signal
     })
     return result ? parseGitRemoteVerboseOutput(result.stdout).map((entry) => entry.url) : []
   } catch {
@@ -132,59 +128,98 @@ async function readRemoteUrls(path: string): Promise<string[]> {
   }
 }
 
-async function mapWithConcurrency<T, R>(
+/** Runs `work` a few at a time; at the deadline it aborts, starts nothing more, and leaves unfinished items `fallback`. */
+async function mapWithinDeadline<T, R>(
   items: readonly T[],
-  limit: number,
-  work: (item: T) => Promise<R>
+  deadlineMs: number,
+  fallback: R,
+  work: (item: T, signal: AbortSignal) => Promise<R>
 ): Promise<R[]> {
-  const results: R[] = []
-  let next = 0
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const index = next++
-      results[index] = await work(items[index]!)
-    }
+  const controller = new AbortController()
+  const expired = new Promise<R>((resolveExpired) => {
+    controller.signal.addEventListener('abort', () => resolveExpired(fallback), { once: true })
   })
-  await Promise.all(workers)
-  return results
+  const timer = setTimeout(() => controller.abort(), deadlineMs)
+  const results: R[] = items.map(() => fallback)
+  let next = 0
+  const workers = Array.from(
+    { length: Math.min(REMOTE_PROBE_CONCURRENCY, items.length) },
+    async () => {
+      while (next < items.length && !controller.signal.aborted) {
+        const index = next++
+        results[index] = await Promise.race([work(items[index]!, controller.signal), expired])
+      }
+    }
+  )
+  try {
+    await Promise.all(workers)
+    return results
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** WSL-host orcad refuses projects on Windows drive mounts, so they are neither scanned nor offered. */
+async function isOfferablePath(path: string): Promise<boolean> {
+  return (await findWslHostWindowsDrivePath(path).catch(() => null)) === null
 }
 
 /** Finds checkouts of a project on this machine by scanning a few shallow, bounded roots. */
 export async function findExistingCheckouts(
   args: FindExistingCheckoutsArgs & { workspaceDir?: string }
 ): Promise<ExistingCheckoutSuggestion[]> {
-  const names = existingCheckoutFolderNames(args.projectName, args.remoteUrl)
+  // Folder projects match by their own name only, even when a former Git identity supplies a remote.
+  const remoteUrl = args.kind === 'git' ? args.remoteUrl : undefined
+  const names = existingCheckoutFolderNames(args.projectName, remoteUrl)
   const isNamed = (path: string): boolean => names.has(basename(path).toLowerCase())
   // Any git marker stops descent so checkouts and worktrees are never walked.
   const isCandidate =
     args.kind === 'git'
       ? hasGitMarker
       : async (path: string) => isNamed(path) || (await hasGitMarker(path))
-  const roots = checkoutRootsFor(args.workspaceDir, args.extraRoots ?? [])
+  const allRoots = checkoutRootsFor(args.workspaceDir, args.extraRoots ?? [])
+  const offerableRoots = await Promise.all(allRoots.map(isOfferablePath))
+  const roots = allRoots.filter((_, index) => offerableRoots[index])
   const found = (await Promise.all(roots.map((root) => scanRoot(root, isCandidate)))).flat()
   const deduped = [...new Map(found.map((repo) => [repo.path, repo])).values()]
   const unique =
     args.kind === 'git'
       ? await primaryCheckouts(deduped)
       : deduped.filter((repo) => isNamed(repo.path))
-  const probeRemotes = args.kind === 'git' && Boolean(args.remoteUrl)
+  const probeRemotes = Boolean(remoteUrl)
   // Same-named checkouts are the likeliest remote matches, so they are probed first.
   const ordered = unique.sort(
     (left, right) =>
       Number(isNamed(right.path)) - Number(isNamed(left.path)) || left.depth - right.depth
   )
-  const candidates: ExistingCheckoutCandidate[] = await mapWithConcurrency(
-    probeRemotes ? ordered.slice(0, MAX_REMOTE_PROBES) : ordered,
-    REMOTE_PROBE_CONCURRENCY,
-    async (repo) => ({
-      path: repo.path,
-      folderName: basename(repo.path),
-      remoteUrls: probeRemotes ? await readRemoteUrls(repo.path) : []
-    })
-  )
-  return rankExistingCheckouts({
+  const probed = probeRemotes ? ordered.slice(0, MAX_REMOTE_PROBES) : ordered
+  // A probe unfinished at the deadline leaves no remotes, so the checkout can still match by name.
+  const noRemotes: string[] = []
+  const remoteUrls = probeRemotes
+    ? await mapWithinDeadline(probed, REMOTE_PROBES_DEADLINE_MS, noRemotes, (repo, signal) =>
+        readRemoteUrls(repo.path, signal)
+      )
+    : []
+  const candidates: ExistingCheckoutCandidate[] = probed.map((repo, index) => ({
+    path: repo.path,
+    folderName: basename(repo.path),
+    remoteUrls: remoteUrls[index] ?? []
+  }))
+  const ranked = rankExistingCheckouts({
     candidates,
     projectName: args.projectName,
-    remoteUrl: args.remoteUrl
+    remoteUrl,
+    limit: Number.POSITIVE_INFINITY
   })
+  // A drive mounted inside a root is still refused by setup, so it is never offered either.
+  const offered: ExistingCheckoutSuggestion[] = []
+  for (const suggestion of ranked) {
+    if (offered.length === EXISTING_CHECKOUT_SUGGESTION_LIMIT) {
+      break
+    }
+    if (await isOfferablePath(suggestion.path)) {
+      offered.push(suggestion)
+    }
+  }
+  return offered
 }
