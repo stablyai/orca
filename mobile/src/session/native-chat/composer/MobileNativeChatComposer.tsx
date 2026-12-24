@@ -15,10 +15,8 @@ import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatCom
 import { MobileNativeChatComposerPromptSuggestionSurface } from './field/MobileNativeChatComposerPromptSuggestionSurface'
 import { MobileNativeChatComposerModeRow } from './field/MobileNativeChatComposerModeRow'
 import { MobileNativeChatComposerAttachments } from './attachments/MobileNativeChatComposerAttachments'
-import type { PendingNativeChatFile } from './attachments/mobile-native-chat-file-attachment'
 import { MobileNativeChatComposerAttachButton } from './attachments/MobileNativeChatComposerAttachButton'
 import { useMobileNativeChatPickerPresentation } from '../input/session-options/use-mobile-native-chat-picker-presentation'
-import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
 import { mobileNativeChatComposerPasteHandler } from './attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerMenu } from './menus/use-mobile-native-chat-composer-menu'
 import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-mention-bots'
@@ -46,16 +44,12 @@ import { useMobileNativeChatSteerChordPreview } from './field/use-mobile-native-
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
 // prettier-ignore
-import { composerPlaceholder, type MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
+import { composerPlaceholder, NO_ATTACHMENTS, NO_FILES, NO_FILE_PATHS, type MobileNativeChatComposerProps } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
 import { composerCornerStyles } from './MobileNativeChatWidthToggle'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
-
-const NO_FILE_PATHS: string[] = []
-const NO_ATTACHMENTS: PendingNativeChatImage[] = []
-const NO_FILES: PendingNativeChatFile[] = []
 
 /** What a chat's composer sends through, which the chat view hands down from its route. */
 type Props = MobileNativeChatComposerProps

@@ -1,6 +1,7 @@
-import type {
-  BridgeRpcClient,
-  BridgeRpcClientOptions
+import {
+  shellSessionListeners,
+  type BridgeRpcClient,
+  type BridgeRpcClientOptions
 } from './client-state/bridge-rpc-client-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -12,21 +13,14 @@ import { createBridgeAppPresence } from './page-lifecycle/page-swap-safety'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import {
-  BRIDGE_MAX_SUBSCRIPTIONS,
-  bridgePendingRequestCap,
-  isBridgeFrameWithinCap,
-  utf8ByteLength
-} from './protocol/bridge-caps'
+import { BRIDGE_MAX_SUBSCRIPTIONS, bridgePendingRequestCap } from './protocol/bridge-caps'
 import {
   BridgeConnectionCache,
   type BridgeSnapshotOutcome
 } from './client-state/bridge-client-connection-cache'
 import type { BridgeRpcClientDiagnostic } from './client-state/bridge-client-diagnostics'
-import {
-  createBridgeClientShellSession,
-  shellSessionListeners
-} from './client-state/bridge-client-shell-session'
+import { createBridgeClientShellSession } from './client-state/bridge-client-shell-session'
+import { createBridgeFrameSender } from './client-state/bridge-client-frame-sender'
 import {
   createBridgeInitHandshake,
   createPageReadyFrame
@@ -69,23 +63,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
 
   const report = (diagnostic: BridgeRpcClientDiagnostic) => options.onDiagnostic?.(diagnostic)
 
-  // Never throw: serialization/transport failure must return control to request-id cleanup. Keep JSON.stringify inside try for cycles, BigInt and throwing toJSON.
-  // Refuse oversize using the shell’s exact predicate before posting, or the receiver drops it and leaves the caller waiting forever.
-  function sendFrame(frame: BridgeClientMessage): 'sent' | 'oversized' | 'port-failed' {
-    try {
-      const json = JSON.stringify(frame)
-      if (!isBridgeFrameWithinCap(json)) {
-        // Count UTF-8 bytes like Swift utf8.count and Kotlin UTF_8 size; JS code units undercount non-ASCII requests.
-        report({ kind: 'send-oversized', bytes: utf8ByteLength(json) })
-        return 'oversized'
-      }
-      options.send(json)
-      return 'sent'
-    } catch (error) {
-      report({ kind: 'send-failed', error })
-      return 'port-failed'
-    }
-  }
+  const sendFrame = createBridgeFrameSender((json) => options.send(json), report)
 
   const hasGrant = (name: string) => shellSession.current()?.grants.native.includes(name) === true
 

@@ -69,41 +69,6 @@ export type BridgeClientShellSession = {
   close: () => void
 }
 
-/** The session's listeners, which the page client hands on as its own members. */
-export type BridgeShellSessionListeners = Pick<
-  BridgeClientShellSession,
-  | 'onReady'
-  | 'onRouteUpdate'
-  | 'onStorageUpdate'
-  | 'onSafeAreaInsetsUpdate'
-  | 'onKeyboardInsetUpdate'
-  | 'onColorSchemeUpdate'
-  | 'onUiLocaleUpdate'
-  | 'onPageGeometryUpdate'
-  | 'onFoldDivisionUpdate'
-  | 'onTerminalKeyRailUpdate'
-  | 'onHostAreaUpdate'
->
-
-/** Picked rather than spread: the session's `accept` and `close` are the client's alone. */
-export function shellSessionListeners(
-  session: BridgeClientShellSession
-): BridgeShellSessionListeners {
-  return {
-    onReady: session.onReady,
-    onRouteUpdate: session.onRouteUpdate,
-    onStorageUpdate: session.onStorageUpdate,
-    onSafeAreaInsetsUpdate: session.onSafeAreaInsetsUpdate,
-    onKeyboardInsetUpdate: session.onKeyboardInsetUpdate,
-    onColorSchemeUpdate: session.onColorSchemeUpdate,
-    onUiLocaleUpdate: session.onUiLocaleUpdate,
-    onPageGeometryUpdate: session.onPageGeometryUpdate,
-    onFoldDivisionUpdate: session.onFoldDivisionUpdate,
-    onTerminalKeyRailUpdate: session.onTerminalKeyRailUpdate,
-    onHostAreaUpdate: session.onHostAreaUpdate
-  }
-}
-
 export function createBridgeClientShellSession(args: {
   onReplaced: () => void
   prime: (connection: BridgeConnectionSnapshot) => void

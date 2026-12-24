@@ -341,11 +341,9 @@ export function MobileNativeChatView({
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
           {...composerFit}
-          {...{ draftScopeKey: composerScopeKey, draftKey, sendSurfaceId }}
           structured={structuredActivityUi ? structured : null}
-          readOnly={member}
-          onChangeText={onComposerTextChange}
-          onSend={questionAnswer.send}
+          {...{ draftScopeKey: composerScopeKey, draftKey, sendSurfaceId, readOnly: member }}
+          {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
@@ -379,8 +377,7 @@ export function MobileNativeChatView({
       <View style={[styles.listWrap, transcriptInset]}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardContexts
-            typed={handleSend}
-            {...{ sessionId, fontScale }}
+            {...{ typed: handleSend, sessionId, fontScale }}
             answering={questionAnswer.control}
           >
             <MobileNativeChatScrollRootsBoundary
