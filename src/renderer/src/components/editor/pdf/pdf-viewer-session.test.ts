@@ -1,165 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest'
-import * as pdfjs from 'pdfjs-dist'
+import { expect, it } from 'vitest'
 import { pdfViewPositionCache } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { createPdfViewerSession } from './pdf-viewer-session'
-import { isPdfPageRequestReady } from './pdf-page-request'
-
-vi.mock('pdfjs-dist/web/pdf_viewer.mjs', () => ({
-  EventBus: class {
-    listeners = new Map<string, Set<(value: object) => void>>()
-    on(name: string, fn: (value: object) => void) {
-      if (!this.listeners.has(name)) {
-        this.listeners.set(name, new Set())
-      }
-      this.listeners.get(name)?.add(fn)
-    }
-    off(name: string, fn: (value: object) => void) {
-      this.listeners.get(name)?.delete(fn)
-    }
-    dispatch(name: string, value: object) {
-      for (const fn of this.listeners.get(name) ?? []) {
-        fn(value)
-      }
-    }
-  },
-  PDFLinkService: class {
-    setViewer() {}
-    setDocument() {}
-  },
-  PDFFindController: class {
-    setDocument() {}
-  }
-}))
-
-const boundaries = vi.hoisted(() => {
-  type PageView = {
-    pdfPage: pdfjs.PDFPageProxy | null
-    setPdfPage: (page: pdfjs.PDFPageProxy) => void
-  }
-  const viewers: SyntheticViewer[] = []
-  class SyntheticViewer {
-    pagesCount = 20
-    currentScale = 1
-    currentScaleValue = ''
-    currentPageNumber = 1
-    destinations: number[] = []
-    views = new Map<number, PageView>()
-    constructor() {
-      viewers.push(this)
-    }
-    setDocument(doc: pdfjs.PDFDocumentProxy | null) {
-      if (doc) {
-        this.pagesCount = doc.numPages
-      }
-    }
-    scrollPageIntoView(destination: { pageNumber: number }) {
-      this.destinations.push(destination.pageNumber)
-    }
-    getPageView(index: number): PageView {
-      let view = this.views.get(index)
-      if (!view) {
-        view = {
-          pdfPage: null,
-          setPdfPage(page) {
-            this.pdfPage = page
-          }
-        }
-        this.views.set(index, view)
-      }
-      return view
-    }
-    update() {}
-  }
-  return { viewers, SyntheticViewer }
-})
-
-vi.mock('./pdf-viewer-hidden-canvases', () => ({
-  CanvasTrackingPdfViewer: boundaries.SyntheticViewer,
-  attachPdfViewerViewportLifecycle: () => ({ rememberVisibleScroll() {}, dispose() {} })
-}))
-
-function syntheticPdf(pageCount: number): Uint8Array {
-  const pages = Array.from({ length: pageCount }, (_, index) => `${index + 3} 0 R`).join(' ')
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Count ${pageCount} /Kids [${pages}] >>`,
-    ...Array.from(
-      { length: pageCount },
-      () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>'
-    )
-  ]
-  let source = '%PDF-1.4\n'
-  const offsets = [0]
-  for (const [index, object] of objects.entries()) {
-    offsets.push(source.length)
-    source += `${index + 1} 0 obj\n${object}\nendobj\n`
-  }
-  const xrefOffset = source.length
-  source += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
-  for (const offset of offsets.slice(1)) {
-    source += `${String(offset).padStart(10, '0')} 00000 n \n`
-  }
-  source += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
-  return new TextEncoder().encode(source)
-}
-
-const tasks: pdfjs.PDFDocumentLoadingTask[] = []
-afterEach(async () => {
-  await Promise.all(tasks.splice(0).map((task) => task.destroy()))
-  boundaries.viewers.length = 0
-  vi.restoreAllMocks()
-})
-
-async function setup(numPages = 20, seedPosition = true) {
-  const task = pdfjs.getDocument({ data: syntheticPdf(numPages) })
-  tasks.push(task)
-  const doc = await task.promise
-  const realPage = await doc.getPage(1)
-  const requests: { page: number; resolve: () => void; reject: () => void }[] = []
-  vi.spyOn(doc, 'getPage').mockImplementation(
-    (page) =>
-      new Promise<pdfjs.PDFPageProxy>((resolve, reject) => {
-        requests.push({
-          page,
-          resolve: () => resolve(realPage),
-          reject: () => reject(new Error('synthetic failure'))
-        })
-      })
-  )
-  const container = document.createElement('div')
-  Object.defineProperties(container, { clientHeight: { value: 600 }, clientWidth: { value: 800 } })
-  if (seedPosition) {
-    pdfViewPositionCache.set('synthetic-pdf', { pageNumber: 3, top: 40, left: 0 })
-  }
-  const session = createPdfViewerSession({
-    container,
-    viewerDiv: document.createElement('div'),
-    doc,
-    scrollCacheKey: 'synthetic-pdf',
-    formsEditable: false,
-    getScalePreference: () => 'page-width',
-    scaleBounds: { min: 0.25, max: 5 },
-    onScaleChanging: () => {},
-    onWheelZoom: () => {}
-  })
-  const viewer = boundaries.viewers.at(-1)
-  if (!viewer) {
-    throw new Error('Expected synthetic viewer')
-  }
-  const request = (page: number) => {
-    const canApply = beginLinkOpenRequest()
-    session.requestPage({ fileId: 'file', viewStateId: 'view', page, canApply }, () => {})
-  }
-  return { session, viewer, requests, request, container }
-}
-
-async function settle() {
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
-}
+import { isPdfPageRequestReady, pdfPageSessionNonceAfterLoad } from './pdf-page-request'
+import { setup, settle } from './pdf-viewer-session-test-fixture'
 
 it('restores and records after a cancelled or failed pending jump', async () => {
   for (const kind of ['missing', 'failure-before-loaded', 'failure-after-loaded']) {
@@ -258,4 +102,72 @@ it('does not let a late restore overwrite user input or a disposed session', asy
       expect(pdfViewPositionCache.get('synthetic-pdf')).toEqual({ pageNumber: 6, top: 10, left: 0 })
     }
   }
+})
+
+it('retains a request for a replacement session when the disposed page load rejects', async () => {
+  const outgoing = await setup()
+  const canApply = beginLinkOpenRequest()
+  const target = { fileId: 'file', viewStateId: 'view', page: 14, canApply }
+  let completions = 0
+  outgoing.session.requestPage(target, () => {
+    completions += 1
+  })
+  outgoing.session.eventBus.dispatch('pagesinit', {})
+  outgoing.session.dispose()
+  outgoing.requests[0].reject()
+  await settle()
+  expect(completions).toBe(0)
+  const incoming = await setup()
+  incoming.session.requestPage(target, () => {
+    completions += 1
+  })
+  incoming.session.eventBus.dispatch('pagesinit', {})
+  incoming.requests[0].resolve()
+  await settle()
+  expect(incoming.viewer.destinations).toEqual([14])
+  expect(completions).toBe(1)
+  incoming.session.dispose()
+})
+
+it('keeps the live position when a jump is cancelled or rejected after restoration', async () => {
+  for (const cancelled of [true, false]) {
+    const { session, viewer, requests, request } = await setup()
+    session.eventBus.dispatch('pagesinit', {})
+    session.eventBus.dispatch('pagesloaded', {})
+    requests[0].resolve()
+    await settle()
+    session.eventBus.dispatch('updateviewarea', { location: { pageNumber: 8, top: 10, left: 0 } })
+    request(14)
+    if (cancelled) {
+      beginLinkOpenRequest()
+    } else {
+      requests[1].reject()
+      await settle()
+    }
+    expect(viewer.destinations).toEqual([3, 3])
+    session.eventBus.dispatch('updateviewarea', { location: { pageNumber: 9, top: 20, left: 0 } })
+    session.dispose()
+    expect(pdfViewPositionCache.get('synthetic-pdf')).toEqual({ pageNumber: 9, top: 20, left: 0 })
+  }
+})
+
+it('waits for a reload unless the dirty draft explicitly skipped it', async () => {
+  const { session, viewer, requests } = await setup(20)
+  const target = {
+    fileId: 'file',
+    viewStateId: 'view',
+    page: 14,
+    reloadNonce: 2,
+    canApply: () => true
+  }
+  expect(isPdfPageRequestReady(target, 1)).toBe(false)
+  expect(pdfPageSessionNonceAfterLoad(1, 2, false)).toBe(1)
+  expect(pdfPageSessionNonceAfterLoad(null, 2, true)).toBeNull()
+  expect(isPdfPageRequestReady(target, pdfPageSessionNonceAfterLoad(1, 2, true))).toBe(true)
+  session.requestPage(target, () => {})
+  session.eventBus.dispatch('pagesinit', {})
+  requests[0].resolve()
+  await settle()
+  expect(viewer.destinations).toEqual([14])
+  session.dispose()
 })

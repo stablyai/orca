@@ -91,6 +91,7 @@ export function createPdfPageNavigation(
     },
     dispose: () => {
       disposed = true
+      pending = null
       observer?.disconnect()
       unsubscribe()
     }

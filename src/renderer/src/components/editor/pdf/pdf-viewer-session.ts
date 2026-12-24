@@ -24,10 +24,7 @@ import type { PdfPageRequest } from './pdf-page-request'
 import { createPdfPageNavigation } from './pdf-page-navigation'
 import { watchUserScrollInput } from './pdf-viewer-session-input'
 import { attachPdfWheelZoom } from './pdf-viewer-wheel-zoom'
-
-// Push buttons stay live: they are links, and a reset only changes this view's copy.
-const FORM_FIELD_SELECTOR =
-  '.textWidgetAnnotation, .choiceWidgetAnnotation, .checkBox, .radioButton'
+import { handleAnnotationLayerRendered } from './pdf-viewer-session-annotations'
 
 export function createPdfViewerSession({
   container,
@@ -122,14 +119,26 @@ export function createPdfViewerSession({
   let userMoved = false
   let pagesInitialized = false
   let pagesLoaded = false
+  let restoreSettled = false
   let restoreGeneration = 0
   let detachInputWatcher: (() => void) | null = null
   const markUserMoved = (): void => {
     userMoved = true
+    restoreSettled = true
     restoreGeneration += 1
     pageNavigation.cancel()
     detachInputWatcher?.()
     recorder?.arm()
+  }
+
+  const ensureInputWatcher = (): void => {
+    if (!detachInputWatcher) {
+      const detach = watchUserScrollInput(container, markUserMoved)
+      detachInputWatcher = (): void => {
+        detachInputWatcher = null
+        detach()
+      }
+    }
   }
 
   const beginRestore = (): void => {
@@ -139,19 +148,14 @@ export function createPdfViewerSession({
     const cached = scrollCacheKey ? pdfViewPositionCache.get(scrollCacheKey) : undefined
     const clamped = cached ? clampPdfViewPosition(cached, viewer.pagesCount) : null
     if (!clamped) {
+      restoreSettled = true
       recorder?.arm()
       return
     }
     restored = buildPdfScrollDestination(clamped)
     viewer.scrollPageIntoView(restored)
     // Why: provisional restore events must not overwrite the cached position.
-    if (!detachInputWatcher) {
-      const detach = watchUserScrollInput(container, markUserMoved)
-      detachInputWatcher = (): void => {
-        detachInputWatcher = null
-        detach()
-      }
-    }
+    ensureInputWatcher()
   }
 
   const handlePagesInit = (): void => {
@@ -187,6 +191,7 @@ export function createPdfViewerSession({
     if (cancelled) {
       return
     }
+    restoreSettled = true
     if (destination && !userMoved) {
       viewer.scrollPageIntoView(destination)
       // Why: recompute pdf.js's location so the next zoom preserves the intra-page offset.
@@ -249,12 +254,17 @@ export function createPdfViewerSession({
     doc,
     () => {
       restoreGeneration += 1
+      restoreSettled = true
       detachInputWatcher?.()
       recorder?.arm()
     },
     () => {
       restoreGeneration += 1
-      beginRestore()
+      if (restoreSettled) {
+        finishRestore(null)
+      } else {
+        beginRestore()
+      }
       if (pagesLoaded) {
         handlePagesLoaded()
       }
@@ -265,25 +275,10 @@ export function createPdfViewerSession({
     restoreGeneration += 1
     restored = null
     userMoved = false
-    if (!detachInputWatcher) {
-      const detach = watchUserScrollInput(container, markUserMoved)
-      detachInputWatcher = (): void => {
-        detachInputWatcher = null
-        detach()
-      }
-    }
+    ensureInputWatcher()
     pageNavigation.request(request, onApplied)
   }
 
-  // Why inert, not AnnotationMode.ENABLE: that mode prints a password field's value as plain text.
-  const handleAnnotationLayerRendered = (evt: {
-    source: { annotationLayer?: { div?: HTMLElement | null } | null }
-  }): void => {
-    for (const field of evt.source.annotationLayer?.div?.querySelectorAll(FORM_FIELD_SELECTOR) ??
-      []) {
-      field.setAttribute('inert', '')
-    }
-  }
   if (!formsEditable) {
     eventBus.on('annotationlayerrendered', handleAnnotationLayerRendered)
   }

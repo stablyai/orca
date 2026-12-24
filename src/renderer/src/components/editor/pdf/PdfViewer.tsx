@@ -20,6 +20,7 @@ import { createPdfViewerSession } from './pdf-viewer-session'
 import {
   consumePdfPageRequest,
   isPdfPageRequestReady,
+  pdfPageSessionNonceAfterLoad,
   subscribePdfPageRequests,
   type PdfPageRequest
 } from './pdf-page-request'
@@ -221,7 +222,29 @@ function PdfDocumentViewer({
 
   useEffect(() => {
     loadingReloadNonceRef.current = fileContentReloadNonce
-    loadFormDocument(src ? { url: src, length: byteSize } : { base64: cleanedContent })
+    const skipped = loadFormDocument(
+      src ? { url: src, length: byteSize } : { base64: cleanedContent }
+    )
+    const session = sessionRef.current
+    const request = pageRequestRef.current
+    sessionReloadNonceRef.current = pdfPageSessionNonceAfterLoad(
+      sessionReloadNonceRef.current,
+      fileContentReloadNonce,
+      skipped
+    )
+    if (
+      skipped &&
+      session &&
+      request &&
+      isPdfPageRequestReady(request, sessionReloadNonceRef.current)
+    ) {
+      session.requestPage(request, () => {
+        if (pageRequestRef.current === request) {
+          pageRequestRef.current = null
+        }
+        consumePdfPageRequest(request)
+      })
+    }
     // Identical bytes still require reload when ownership changes.
   }, [
     byteSize,

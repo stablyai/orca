@@ -33,7 +33,7 @@ export function usePdfFormEditing(
   loaderRef: RefObject<PdfDocumentLoader | null>
 ): {
   attach: (doc: pdfjsLib.PDFDocumentProxy) => { detach: () => Promise<void> } | null
-  load: (diskSource: PdfDocumentSource) => void
+  load: (diskSource: PdfDocumentSource) => boolean
   reset: () => void
 } {
   const [view] = useState(() => Symbol('pdf-form-view'))
@@ -125,14 +125,15 @@ export function usePdfFormEditing(
       diskSourceRef.current = diskSource
       if (!editFileId) {
         show(null)
-        return
+        return false
       }
       // Why: a dirty tab's live form edits outrank a disk reload; Reload cleans the tab first.
       const dirty = useAppStore.getState().openFiles.find((file) => file.id === editFileId)?.isDirty
       if (shownRef.current && dirty) {
-        return
+        return true
       }
       show(hasEditorBytesDraft(editFileId) ? editorBytesDocument(editFileId) : null)
+      return false
     },
     [editFileId, show]
   )

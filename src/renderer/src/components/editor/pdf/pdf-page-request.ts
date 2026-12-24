@@ -18,6 +18,14 @@ export function isPdfPageRequestReady(
   return reloadNonce !== null && (request.reloadNonce ?? 0) <= reloadNonce && request.canApply()
 }
 
+export function pdfPageSessionNonceAfterLoad(
+  sessionNonce: number | null,
+  completedNonce: number,
+  skipped: boolean
+): number | null {
+  return skipped && sessionNonce !== null ? Math.max(sessionNonce, completedNonce) : sessionNonce
+}
+
 subscribeLinkOpenRequests(() => {
   pending = null
 })
