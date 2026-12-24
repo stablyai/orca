@@ -19087,6 +19087,7 @@
           "description": "Orca oturumu kapatılacak ve artık bilgisayarlarınızı açamayacak.",
           "remove": "Kaldır",
           "removedHere": "Bu bilgisayardan kaldırıldı",
+          "signOutUnsaved": "Orca telefonun oturumunu henüz kapatamadı, bu nedenle telefon diğer bilgisayarlarınızı hâlâ açabilir. Orca denemeye devam edecek, ancak yalnızca siz Orca’dan çıkana kadar.",
           "stillSignedIn": "Orca telefonun oturumunu henüz kapatamadı, bu nedenle telefon diğer bilgisayarlarınızı hâlâ açabilir. Orca denemeye devam edecek.",
           "pairedDescription": "Yeniden eşleştirene kadar bağlanamaz.",
           "removed": "Telefon kaldırıldı",
@@ -23810,10 +23811,8 @@
         "retryReasonNetworkError": "Ağ hatası"
       },
       "backgroundTasks": {
-        "monitoring": "Arka plan görevleri izleniyor",
         "stop": "Durdur",
         "stopTask": "{{value0}} durdur",
-        "stopAll": "Arka plan görevlerini durdur",
         "agent": "Arka plan ajanı",
         "workflow": "Arka plan iş akışı",
         "command": "Arka plan komutu",
@@ -23821,7 +23820,6 @@
         "task": "Arka plan görevi",
         "outputFile": "Çıktı: {{value0}}",
         "detailsUnavailable": "Bu oturum için görev ayrıntıları kullanılamıyor.",
-        "countShellCommandOne": "1 kabuk komutu",
         "stateWorking": "çalışıyor",
         "stateMonitoring": "izleniyor",
         "stateWaiting": "bekliyor",
@@ -23836,40 +23834,6 @@
         "groupMonitors": "İzleyiciler",
         "groupWorkflows": "İş akışları",
         "groupTasks": "Görevler",
-        "countAgents_one": "{{count}} ajan",
-        "countAgents_other": "{{count}} ajan",
-        "countShell_one": "{{count}} kabuk",
-        "countShell_other": "{{count}} kabuk",
-        "countMonitors_one": "{{count}} izleyici",
-        "countMonitors_other": "{{count}} izleyici",
-        "countWorkflows_one": "{{count}} iş akışı",
-        "countWorkflows_other": "{{count}} iş akışı",
-        "countTasks_one": "{{count}} görev",
-        "countTasks_other": "{{count}} görev",
-        "headerTotal_one": "{{count}} arka plan görevi",
-        "headerTotal_other": "{{count}} arka plan görevi",
-        "stateWorkingCount_one": "{{value0}} çalışıyor",
-        "stateWorkingCount_other": "{{value0}} çalışıyor",
-        "stateMonitoringCount_one": "{{value0}} izliyor",
-        "stateMonitoringCount_other": "{{value0}} izliyor",
-        "stateWaitingCount_one": "{{value0}} bekliyor",
-        "stateWaitingCount_other": "{{value0}} bekliyor",
-        "stateBlockedCount_one": "{{value0}} engellendi",
-        "stateBlockedCount_other": "{{value0}} engellendi",
-        "stateDoneCount_one": "{{value0}} tamamlandı",
-        "stateDoneCount_other": "{{value0}} tamamlandı",
-        "stateIdleCount_one": "{{value0}} durduruldu",
-        "stateIdleCount_other": "{{value0}} durduruldu",
-        "stateUnverifiableCount_one": "Durum bilgisi alınamıyor: {{value0}}",
-        "stateUnverifiableCount_other": "Durum bilgisi alınamıyor: {{value0}}",
-        "headerTotal": "{{value0}} arka plan görevi",
-        "stateBlockedCount": "{{value0}} engellendi",
-        "stateDoneCount": "{{value0}} tamamlandı",
-        "stateIdleCount": "{{value0}} durduruldu",
-        "stateMonitoringCount": "{{value0}} izliyor",
-        "stateUnverifiableCount": "Durum bilgisi alınamıyor: {{value0}}",
-        "stateWaitingCount": "{{value0}} bekliyor",
-        "stateWorkingCount": "{{value0}} çalışıyor",
         "openAgent": "Aç: {{value0}}"
       },
       "jumpToLatest": "En son öğeye git",
@@ -27075,6 +27039,23 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Bu sunucuyla bir telefon eşleştirmek için bir terminal açın ve `orca pair --mobile` komutunu çalıştırın."
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} yüklendi",
+        "addedToPhotos": "{{name}} Fotoğraflar'a eklendi",
+        "savedToDownloads": "{{name}} İndirilenler'e kaydedildi",
+        "adding": "{{device}} cihazına ekleniyor…",
+        "addingFile": "{{name}} ekleniyor…",
+        "addingFileOfMany": "{{name}} ekleniyor… ({{position}}/{{total}})",
+        "unknownSource": "Bu dosyaları eklemek için dosya gezgininden sürükleyin.",
+        "serverCannotReceive": "Dosyalar bu cihazı çalıştıran bilgisayara kopyalanamadı. SSH ana makinesindeki çalışma alanları desteklenmiyor.",
+        "otherComputer": "Bu dosyalar bu cihazdan farklı bir bilgisayarda olduğu için eklenemez.",
+        "addedCount": "{{count}} dosya eklendi",
+        "addedCount_one": "{{count}} dosya eklendi",
+        "addedCount_other": "{{count}} dosya eklendi",
+        "moreFailures": "…ve {{count}} tane daha"
       }
     }
   },
@@ -30752,7 +30733,15 @@
       "scrcpyDownloadFailed": "scrcpy sunucusu indirilemedi: {{detail}}",
       "scrcpyServerInvalid": "İndirilen scrcpy sunucusu geçersizdi veya eksikti.",
       "simulatorNotResponding": "Simülatör yanıt vermeyi durdurdu (simctl {{command}} zaman aşımına uğradı). Simülatörü yeniden başlatıp tekrar deneyin.",
-      "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor."
+      "simulatorChanged": "Bu çalışma alanı artık o simülatörü kullanmıyor, bu nedenle hiçbir şey değiştirilmedi. Geçerli simülatörde yeniden deneyin.",
+      "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor.",
+      "foldersUnsupported": "Klasörler bir cihaza eklenemez.",
+      "uninstallableFile": "{{extension}} dosyaları buraya yüklenemez.",
+      "androidAppOnIos": "Android uygulamaları iOS Simulator'da çalışmaz.",
+      "iosAppOnAndroid": "iOS uygulamaları Android emülatöründe çalışmaz.",
+      "droppedFileMissing": "Dosya bulunamadı.",
+      "noFilesStorage": "Bu simülatörde Dosyalar depolama alanı yok.",
+      "mediaScanFailed": "{{name}} kaydedildi ancak medya taraması başarısız olduğundan Fotoğraflar'da görünmeyebilir."
     },
     "pane": {
       "listDevicesFailed": "Emülatör cihazları listelenemedi.",
@@ -30831,6 +30820,21 @@
       "recent": "Son bağlantılar",
       "clearRecent": "Temizle",
       "invalid": "https://example.com veya myapp://path gibi boşluksuz tam bir bağlantı girin."
+    },
+    "keyboard": {
+      "menu": "Klavye",
+      "failed": "Simülatörün klavyesi değiştirilemedi.",
+      "sendEscape": "Escape gönder",
+      "toggleSoftware": "Ekran klavyesini aç/kapat",
+      "simulateHardware": "Donanım klavyesini simüle et",
+      "capture": "Klavye yakalama"
+    },
+    "frame": {
+      "label": "Cihaz çerçevesi",
+      "match": "Cihaza uygun",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Çerçeve yok"
     }
   },
   "ephemeralVm": {
