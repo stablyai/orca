@@ -1,4 +1,3 @@
-import '../pairing/pairing'
 import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
@@ -164,6 +163,13 @@ export function isDirectUserPairedRuntimeEnvironment(
     environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
     environment.endpoints[0]
   return endpoint !== undefined && !isRuntimeRelayEndpoint(endpoint.endpoint)
+}
+
+export function canRecheckPairedRuntimeOnSend(environment: PublicKnownRuntimeEnvironment): boolean {
+  return (
+    environment.connectionDependency !== 'ssh-tunnel' &&
+    isDirectUserPairedRuntimeEnvironment(environment)
+  )
 }
 
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */

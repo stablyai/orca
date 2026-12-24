@@ -9,11 +9,12 @@ import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   isProjectWindow,
   isSecondaryAppWindow,
-  isWorkspaceWindow
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import {
   isSidebarCycleOriginCurrent,
   type SidebarCycleOrigin
@@ -49,7 +50,7 @@ export function selectSidebarProjectsShown(
   }
   return (
     !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
-    !(isProjectWindow() || isWorkspaceWindow())
+    !(isProjectWindow() || isSecondarySidebarWindow())
   )
 }
 
@@ -79,19 +80,14 @@ export type SidebarKeyboardPreview = {
 }
 
 let keyboardPreview: SidebarKeyboardPreview | null = null
-const previewListeners = new Set<() => void>()
+const previewListeners = createListenerSet()
 
 export function setSidebarKeyboardPreview(next: SidebarKeyboardPreview | null): void {
   if (keyboardPreview === next) {
     return
   }
   keyboardPreview = next
-  previewListeners.forEach((listener) => listener())
-}
-
-function subscribePreview(listener: () => void): () => void {
-  previewListeners.add(listener)
-  return () => previewListeners.delete(listener)
+  previewListeners.notify()
 }
 
 // A valid preview elsewhere suppresses the open row without changing on every repeat.
@@ -121,5 +117,5 @@ function usePreviewSelection<T>(
         ? keyboardPreview
         : null
     )
-  return useSyncExternalStore(subscribePreview, read, read)
+  return useSyncExternalStore(previewListeners.subscribe, read, read)
 }

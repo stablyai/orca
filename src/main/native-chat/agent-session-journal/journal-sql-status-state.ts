@@ -1,3 +1,4 @@
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionWorkScope } from '../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import {
@@ -31,6 +32,7 @@ import { agentSessionCurrentContextBody } from '../../../shared/agent-session/co
 
 export type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusState } from './journal-status-state'
+import { journalPlanWrite } from './journal-writer-changes'
 
 /** Compose named facts in one snapshot; scope remains the caller's live execution authority. */
 export function readJournalSqlStatusState(
@@ -133,6 +135,9 @@ export function readJournalSqlStatusState(
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
     ...(toolCommand ? { toolCommand } : {}),
+    ...(tool && toolName && nativeChatTaskListTool(toolName)
+      ? { planWrite: journalPlanWrite(tool, state.epoch) }
+      : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
     owesWork: status !== 'idle' && owesWork,
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],
