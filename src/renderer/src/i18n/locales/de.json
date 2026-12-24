@@ -11344,11 +11344,6 @@
           "prAutoRefreshUnsupportedHost": "Aktualisiere Orca auf {{host}}, um dies zu ändern",
           "prAutoRefreshUnknownHost": "dem ausgewählten Server"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Aktiviert die Erfassungsaktionen für den Fettschriftfehler auf diesem Rechner: {{samplingShortcut}} startet eine Messserie; {{captureShortcut}} speichert Diagnosedaten des Bereichs auf dem Datenträger.",
-          "b09f24a51d": "Diagnose der Terminal-Darstellung",
-          "f2c81d904a": "Versteckte experimentelle Einstellungen"
-        },
         "InputPane": {
           "db15068196": "Verwendet unter Linux die Auswahlzwischenablage, sonst einen privaten Puffer. Unter Linux und macOS standardmäßig aktiviert.",
           "dc26974909": "Auswahl mit Mittelklick einfügen"

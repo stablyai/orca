@@ -10223,11 +10223,6 @@
           "prAutoRefreshUnsupportedHost": "これを変更するには {{host}} の Orca を更新してください",
           "prAutoRefreshUnknownHost": "選択したサーバー"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "このマシンで太字グリッチのキャプチャジェスチャーを有効にします。{{samplingShortcut}} でサンプリングバーストを開始し、{{captureShortcut}} でペインの証拠をディスクに保存します。",
-          "b09f24a51d": "ターミナル描画診断",
-          "f2c81d904a": "隠された実験的機能の設定"
-        },
         "InputPane": {
           "db15068196": "Linux では選択クリップボード、それ以外では専用バッファーを使います。Linux と macOS ではデフォルトでオンです。",
           "dc26974909": "中クリックして「選択範囲から貼り付け」"

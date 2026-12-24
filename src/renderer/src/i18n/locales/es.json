@@ -10421,11 +10421,6 @@
           "prAutoRefreshUnsupportedHost": "Actualiza Orca en {{host}} para cambiar esto",
           "prAutoRefreshUnknownHost": "el servidor seleccionado"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Activa los gestos de captura del fallo de negrita en esta máquina: {{samplingShortcut}} inicia una ráfaga de muestreo; {{captureShortcut}} captura evidencia del panel en disco.",
-          "b09f24a51d": "Diagnósticos de renderizado del terminal",
-          "f2c81d904a": "Configuración experimental oculta"
-        },
         "InputPane": {
           "db15068196": "Usa el portapapeles de selección de Linux o un búfer privado en otras plataformas. Activado de forma predeterminada en Linux y macOS.",
           "dc26974909": "Pegar desde la selección con clic central"

@@ -11981,11 +11981,6 @@
           "64d70b156a": "As branches serão nomeadas {{example}}",
           "808f9a726e": "Nenhum prefixo será aplicado"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Ativa os gestos de captura bold-glitch nesta máquina: {{samplingShortcut}} inicia uma rajada de amostragem; {{captureShortcut}} captura evidências do painel no disco.",
-          "b09f24a51d": "Diagnósticos de renderização do terminal",
-          "f2c81d904a": "Configurações experimentais ocultas"
-        },
         "McpConfigFileRow": {
           "b145eb6009": "env:",
           "e720c139cd": "Abrir"

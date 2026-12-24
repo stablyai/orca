@@ -9,8 +9,6 @@ import {
   recordTerminalWebglDiagnostic,
   setTerminalWebglDiagnosticRecorder
 } from '../../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
-import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { readRenderDesyncSentinelFlag } from '../terminal-render-desync-flag'
 
 const rendererDeliveryBreadcrumbs = createPtyDeliveryBreadcrumbRing()
 const ATLAS_FONT_PROBE_MISMATCH = 'atlas-font-probe-mismatch'
@@ -55,18 +53,6 @@ setTerminalWebglDiagnosticRecorder((kind, detail) => {
     suppressedAtlasCrashMirrors = 0
   }
 })
-
-// Start diagnostics early when opted in, before any terminal has mounted.
-if (readRenderDesyncSentinelFlag()) {
-  void loadChunkWithRetry(() => import('../terminal-render-desync-trigger'), {
-    reloadKey: 'terminal-render-desync-trigger',
-    canRecover: () => false
-  })
-    .then(({ maybeStartTerminalRenderDesyncSentinel }) => maybeStartTerminalRenderDesyncSentinel())
-    .catch((error: unknown) =>
-      console.warn('[terminal] render-desync sentinel failed to load', error)
-    )
-}
 
 // The patched WebGL atlas reports failed ctx.font assignments through this global; upstream coalescing bounds rasterization storms.
 type AtlasFontProbeMismatch = { desired?: string; actual?: string }

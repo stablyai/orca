@@ -10194,11 +10194,6 @@
           "prAutoRefreshUnsupportedHost": "请更新 {{host}} 上的 Orca 以更改此设置",
           "prAutoRefreshUnknownHost": "所选服务器"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "在本机启用粗体故障捕获手势：{{samplingShortcut}} 开始采样突发，{{captureShortcut}} 将窗格证据捕获到磁盘",
-          "b09f24a51d": "终端渲染诊断",
-          "f2c81d904a": "隐藏实验设置"
-        },
         "InputPane": {
           "db15068196": "使用 Linux 选择剪贴板，其他平台使用私有缓冲区。Linux 和 macOS 上默认开启。",
           "dc26974909": "单击鼠标中键从所选内容粘贴"
