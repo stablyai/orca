@@ -116,7 +116,7 @@ function SessionArrival() {
       void sessionWorktreeRecordRead
         .request(
           source,
-          { worktree: 'id:' + worktreeId },
+          { worktree: `id:${worktreeId}` },
           {
             failWhenDisconnected: true,
             ...(sourceId
