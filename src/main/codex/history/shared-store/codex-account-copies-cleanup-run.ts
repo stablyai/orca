@@ -126,14 +126,17 @@ export class CodexAccountCopiesCleanupRun {
     } catch (error) {
       warnFailed(error)
     } finally {
-      // Also when stopped midway: whatever was deleted no longer counts toward disk usage.
+      const ended = worker.stop().catch(() => {})
+      // Also when stopped midway, once the worker's last delete is done; a launch never waits for it.
       if (deletedAny) {
-        forgetCodexHistoryDiskUsage()
-        notifyCodexHistorySizeChanged()
+        void ended.then(() => {
+          forgetCodexHistoryDiskUsage()
+          notifyCodexHistorySizeChanged()
+        })
       }
       if (this.worker === worker) {
         this.worker = null
-        await worker.stop()
+        await ended
       }
     }
   }
