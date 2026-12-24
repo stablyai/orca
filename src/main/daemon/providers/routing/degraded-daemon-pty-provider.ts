@@ -176,6 +176,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
   }
 
+  noteViewerDepth = (id: string, rows: number) => this.providerFor(id).noteViewerDepth?.(id, rows)
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
   resetInputModes = (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
 

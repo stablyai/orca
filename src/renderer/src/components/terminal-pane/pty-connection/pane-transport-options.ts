@@ -124,6 +124,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       : {}),
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
+    getScrollbackRows: () => session.pane.terminal.options.scrollback,
     cwd: session.deps.cwd,
     ...(holdsInput
       ? {

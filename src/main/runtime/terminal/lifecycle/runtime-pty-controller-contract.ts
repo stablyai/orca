@@ -247,6 +247,8 @@ export type RuntimePtyController = {
     ptyId: string,
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null>
+  /** Rows a remote viewer keeps, told before it first reveals. */
+  noteViewerDepth?(ptyId: string, rows: number): Promise<void>
   supportsVisibleProjectionSnapshot?(ptyId: string): boolean
   canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
   // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).

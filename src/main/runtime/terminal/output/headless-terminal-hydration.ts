@@ -19,10 +19,7 @@ import {
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
 import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
-import {
-  DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
-  normalizeDesktopTerminalScrollbackRows
-} from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { raisedTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
@@ -55,13 +52,11 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
   })
 
   /** Depth of main's own copy, which repaints panes whose provider keeps no history. */
-  protected mainCopyScrollbackRows(): number {
-    const configured = normalizeDesktopTerminalScrollbackRows(
-      this.store?.getSettings?.().terminalScrollbackRows
+  mainCopyScrollbackRows(): number {
+    return (
+      raisedTerminalScrollbackRows(this.store?.getSettings?.().terminalScrollbackRows) ??
+      this.headlessTerminalScrollbackRows
     )
-    return configured > DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
-      ? configured
-      : this.headlessTerminalScrollbackRows
   }
 
   /** Claims a startup-dialog card choice while the screen still reads as that card; a moved highlight, a new dialog or an earlier claim on this screen fails. */
@@ -248,6 +243,10 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     preScanned?: PreScannedHeadlessTerminalChunk
   ): void {
     const state = this.getOrCreateHeadlessTerminal(ptyId)
+    if (!state.providerOwnsScrollback) {
+      // Before the write, so a setting raised mid-session keeps every row the pane shows.
+      state.emulator.setScrollbackRows(this.mainCopyScrollbackRows())
+    }
     const outputObservedAt = Date.now()
     const completion = state.writeChain.then(async () => {
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.

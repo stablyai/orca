@@ -24,6 +24,12 @@ export function normalizeDesktopTerminalScrollbackRows(value: unknown): number {
   return clampRows(value, DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN)
 }
 
+/** The setting when it is above the default, else undefined: only users who raised it change anything. */
+export function raisedTerminalScrollbackRows(value: unknown): number | undefined {
+  const rows = normalizeDesktopTerminalScrollbackRows(value)
+  return rows > DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT ? rows : undefined
+}
+
 // Scale beyond the floor so large scrollbacks retain more backlog. 120 chars/row estimates text plus escapes; this is a memory bound, not exact retention.
 export const TERMINAL_OUTPUT_BACKLOG_MIN_CAP_CHARS = 2 * 1024 * 1024
 const OUTPUT_BACKLOG_CHARS_PER_SCROLLBACK_ROW = 120

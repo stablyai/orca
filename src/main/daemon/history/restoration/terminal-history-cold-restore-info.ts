@@ -110,7 +110,6 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   checkpoint: TerminalCheckpointFile | null
   log: TerminalHistoryLogContents
   wslDistro?: string
-  viewerScrollbackRows?: number
   continueLogReplay?: IncrementalLogReplayContinuation
 }): Promise<IncrementalLogRestore> {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
@@ -121,7 +120,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   const emulator = new emulation.DurableHistoryReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
     rows: checkpoint?.rows ?? meta.rows,
-    scrollback: historyRestoreScrollbackRows(opts.viewerScrollbackRows),
+    scrollback: historyRestoreScrollbackRows(meta.viewerScrollbackRows),
     wslDistro,
     windowsPty: historyReplayWindowsPty(meta.resizeModel)
   })

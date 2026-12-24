@@ -323,6 +323,8 @@ export type IpcPtyTransportOptions = {
   getCellSize?: (mode?: 'peek') => PtyCellSize | undefined
   /** Renderer-local observation before admission; never controls dispatch. */
   onDrivingInputAttempt?: (ptyId: string | null) => void
+  /** Rows this pane keeps, told to a paired host so its saved history is as deep. */
+  getScrollbackRows?: () => number | undefined
   cwd?: string
   /** Retain bounded user input until the pane's first PTY connection binds. */
   bufferInputUntilConnect?: boolean

@@ -6,6 +6,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import type { OrcaRuntimeWithSerializeTerminalBufferFromAvailableState } from './terminal-buffer-selection'
 import { OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged } from '../layout/terminal-view-presence'
+import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import {
   applyRestoredTerminalTailSeedToTargets,
@@ -162,6 +163,10 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     await this.ptyController?.resetInputModes?.(leaf.ptyId)
     await this.resetHeadlessTerminalInputModes(leaf.ptyId)
     return { handle, reset: true }
+  }
+
+  noteViewerDepth(ptyId: string, rows: number): void {
+    void this.ptyController?.noteViewerDepth?.(ptyId, normalizeDesktopTerminalScrollbackRows(rows))
   }
 
   getTerminalSize(ptyId: string): { cols: number; rows: number } | null {

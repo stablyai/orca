@@ -9,6 +9,7 @@ import {
 } from '../../../terminal/output/mobile-scrollback-limits'
 import { terminalStreamByteLengthExceeds } from '../../terminal/terminal-stream-byte-length'
 import {
+  addDepthThatFits,
   iterateTerminalStreamTextPayloads,
   requestedSnapshotScrollbackCandidates
 } from './terminal-stream-replay'
@@ -34,7 +35,8 @@ export async function serializeBudgetedRequestedSnapshot(
     return null
   }
   const requestedRows = scrollbackRows ?? 0
-  for (const rows of requestedSnapshotScrollbackCandidates(scrollbackRows)) {
+  const candidates = requestedSnapshotScrollbackCandidates(scrollbackRows)
+  for (const rows of candidates) {
     const serialized = await runtime.serializeAuthoritativeTerminalBuffer(ptyId, {
       scrollbackRows: rows
     })
@@ -55,6 +57,7 @@ export async function serializeBudgetedRequestedSnapshot(
         truncatedByByteBudget: rows < requestedRows || overByteBudget
       }
     }
+    addDepthThatFits(candidates, rows, data, REQUESTED_SNAPSHOT_BYTE_BUDGET)
   }
   return null
 }

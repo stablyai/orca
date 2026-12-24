@@ -33,6 +33,8 @@ export const TerminalMultiplexSubscribeFrame = lazyZodSchema(() =>
       .optional(),
     // Initial cadence, so a resubscribe resumes coalescing without a follow-up frame.
     outputCadence: z.enum(['focused', 'background']).optional(),
+    // A desktop viewer's raised scrollback setting, which this host cannot read.
+    scrollbackRows: z.number().finite().optional(),
     // Name the client input sequence domain across stream replacement so replay deduplicates.
     inputSessionId: z.string().min(1).max(128).optional()
   })

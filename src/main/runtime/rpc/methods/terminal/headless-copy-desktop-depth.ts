@@ -1,9 +1,9 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 
 type HeadlessCopySource = Pick<
   OrcaRuntimeService,
   | 'getPtyOutputSequence'
+  | 'mainCopyScrollbackRows'
   | 'serializeRendererTerminalBuffer'
   | 'replaceHeadlessTerminalFromRendererSnapshotForRecovery'
 >
@@ -25,7 +25,7 @@ export async function deepenHeadlessCopyToDesktopDepth(
   }
   try {
     const desktop = await runtime.serializeRendererTerminalBuffer(ptyId, {
-      scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
+      scrollbackRows: runtime.mainCopyScrollbackRows()
     })
     if (
       !isCurrent() ||

@@ -64,6 +64,13 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
     }
   }
 
+  /** A local viewer's depth is this host's own setting, so only a remote viewer who raised theirs is recorded. */
+  async noteViewerDepth(id: string, rows: number): Promise<void> {
+    if (rows > historyRestoreScrollbackRows()) {
+      await this.historyManager?.recordViewerScrollbackRows(id, rows)
+    }
+  }
+
   protected toProviderBufferSnapshot(
     snapshot: TerminalSnapshot | TerminalVisibleProjectionSnapshot
   ): PtyProviderBufferSnapshot | null {
@@ -103,14 +110,6 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>> {
     if (!this.historyManager?.hasWriter(sessionId) || !this.historyReader) {
       return liveSnapshot
-    }
-    // A local viewer asks for the setting itself, so only a remote viewer who raised theirs is recorded.
-    if (
-      scrollbackRows !== undefined &&
-      scrollbackRows >
-        historyRestoreScrollbackRows(this.viewerScrollbackRowsBySessionId.get(sessionId))
-    ) {
-      this.viewerScrollbackRowsBySessionId.set(sessionId, scrollbackRows)
     }
     // Reject redundant compaction work rather than growing a queue behind stalled history I/O.
     if (this.checkpointQueue.isSaturated(sessionId)) {
@@ -188,6 +187,9 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       return liveSnapshot
     }
     try {
+      if (scrollbackRows !== undefined) {
+        await this.noteViewerDepth(sessionId, scrollbackRows)
+      }
       // Compact before reading to avoid racing the periodic checkpoint and creating a sequence gap.
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: false,

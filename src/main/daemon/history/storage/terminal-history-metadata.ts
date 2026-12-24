@@ -25,6 +25,8 @@ export type SessionMeta = {
   resizeModel?: string
   /** Latest probed process cwd since the last checkpoint, for shells without OSC 7. */
   lastProbedCwd?: string
+  /** Deepest scrollback a remote viewer asked for; that viewer's setting is not saved on this host. */
+  viewerScrollbackRows?: number
 }
 
 export type SessionMetaRead =
@@ -151,6 +153,15 @@ export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null):
       }
       return { ...meta, lastProbedCwd: cwd }
     })
+  )
+}
+
+/** Only ever raised: another viewer may still want the deeper history. */
+export function raiseTerminalHistoryViewerScrollback(dir: string, rows: number): Promise<void> {
+  return runSerializedMetaOp(dir, () =>
+    applySerializedMetaMutation(dir, (meta) =>
+      (meta.viewerScrollbackRows ?? 0) >= rows ? null : { ...meta, viewerScrollbackRows: rows }
+    )
   )
 }
 

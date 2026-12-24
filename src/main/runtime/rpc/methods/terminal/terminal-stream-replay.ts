@@ -13,7 +13,7 @@ import {
   measureTerminalStreamByteLength,
   terminalStreamByteLength
 } from '../../terminal/terminal-stream-byte-length'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_MULTIPLEX_PENDING_MAX_BYTES } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 
@@ -288,12 +288,35 @@ export function normalizeMultiplexSnapshotScrollbackRows(
   return Math.max(0, Math.min(50_000, Math.floor(value)))
 }
 
+/**
+ * After a raised request goes over budget, try what fits next instead of replaying the history per step.
+ * Aims a little under: wrapped rows count once and re-serializing varies.
+ */
+export function addDepthThatFits(
+  candidates: number[],
+  triedRows: number,
+  data: string,
+  budget: number
+): void {
+  if (triedRows !== candidates[0] || triedRows <= DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT) {
+    return
+  }
+  const newest = Buffer.from(data, 'utf8').subarray(-budget)
+  let rows = 0
+  for (let at = newest.indexOf(10); at !== -1; at = newest.indexOf(10, at + 1)) {
+    rows += 1
+  }
+  const fitting = Math.floor(rows * 0.9)
+  if (fitting > DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT && fitting < triedRows) {
+    candidates.splice(1, 0, fitting)
+  }
+}
+
 export function requestedSnapshotScrollbackCandidates(requestedRows: number | undefined): number[] {
-  // Deep requests over the byte budget step down through the presets, not straight to 1000 rows.
-  const presets = DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS.filter(
-    (rows) => rows < (requestedRows ?? 0)
-  ).toReversed()
-  const candidates = [requestedRows ?? 0, ...presets, 1000, 500, 250, 100, 25, 0]
+  const requested = requestedRows ?? 0
+  // Over the byte budget, a raised depth still tries the default one before 1000 rows.
+  const fallback = Math.min(requested, DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT)
+  const candidates = [requested, fallback, 1000, 500, 250, 100, 25, 0]
     .filter((rows): rows is number => typeof rows === 'number')
     .map((rows) => Math.max(0, Math.min(50_000, Math.floor(rows))))
   return [...new Set(candidates)]

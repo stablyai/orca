@@ -33,7 +33,6 @@ export async function foldDurableHistorySnapshot(opts: {
   isFirstTake: boolean
   requiredPreviousPendingOutputSeq?: number
   wslDistro?: string
-  viewerScrollbackRows?: number
   resizeModel?: string | null
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
@@ -72,7 +71,6 @@ export async function foldDurableHistorySnapshot(opts: {
   const restoreInfo = await opts.historyReader.detectColdRestore(opts.sessionId, {
     ignoreCleanEnd: true,
     wslDistro: opts.wslDistro,
-    viewerScrollbackRows: opts.viewerScrollbackRows,
     ...(continueLogReplay ? { continueLogReplay } : {})
   })
   if (folded.snapshot) {
@@ -91,7 +89,7 @@ export async function foldDurableHistorySnapshot(opts: {
     restoreInfo,
     pendingRecords,
     isFirstTake: opts.isFirstTake,
-    viewerScrollbackRows: opts.viewerScrollbackRows,
+    viewerScrollbackRows: await opts.historyReader.readViewerScrollbackRows(opts.sessionId),
     resizeModel: opts.resizeModel
   })
 }

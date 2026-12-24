@@ -29,6 +29,8 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     viewport?: { cols: number; rows: number }
     /** Stable across this pane's reattaches so the host can dedupe replayed input. */
     inputSessionId?: string
+    /** This client's scrollback setting; the host keeps that much history for the pane. */
+    scrollbackRows?: number
     /** A terminal pane pauses output while hidden, so the host may count it as showing the terminal. */
     reportsPaneVisibility?: boolean
     /** Set by callers that retune cadence via setOutputCadence; absent leaves the capability unadvertised. */
@@ -179,6 +181,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
             ...(args.inputSessionId ? { inputAck: 1 } : {}),
             ...(args.outputCadence ? { outputCadence: 1 } : {})
           },
+          ...(args.scrollbackRows !== undefined ? { scrollbackRows: args.scrollbackRows } : {}),
           ...(args.inputSessionId ? { inputSessionId: args.inputSessionId } : {}),
           ...(outputCadence !== 'focused' ? { outputCadence } : {})
         })

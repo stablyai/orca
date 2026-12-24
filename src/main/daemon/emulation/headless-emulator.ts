@@ -35,6 +35,7 @@ import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
+import type { HeadlessEmulatorWriteOptions } from './headless-emulator-write-options'
 import * as emulatorRows from './headless-terminal-rows'
 
 /** windowsPty: ConPTY repaints its own grid after a resize, so growing rows must not pull scrollback. */
@@ -48,15 +49,6 @@ export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
   remotePosixFileUriAuthority?: boolean
   wslDistro?: string
   uncHost?: string | null
-}
-
-export type HeadlessEmulatorWriteOptions = {
-  /** Opt in only for live chunks; seed, hydration and snapshot writes must never reply. */
-  forwardQueryReplies?: boolean
-  /** Pre-computed partial escape tail for this chunk; reused only when `before` matches current state. */
-  preScannedEscapeTail?: { before: string; after: string }
-  /** Pre-extracted OSC title from live ingestion; reused only when the chunk has no OSC 7 and ends cleanly. */
-  preScannedOscTitle?: { title: string | null; cleanTail: boolean }
 }
 
 type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: string) => void } }
@@ -259,6 +251,10 @@ export class HeadlessEmulator {
     this.restoredOscLinks = []
     const writeSync = this.partialEscapeTail ? null : (data: string) => void this.writeSync(data)
     resizeLikeOwnPty(this.terminal, cols, rows, writeSync)
+  }
+
+  setScrollbackRows(rows: number): void {
+    this.terminal.options.scrollback = rows
   }
 
   // Report applied dimensions so the renderer can detect a dropped resize.

@@ -13,6 +13,17 @@ export async function serializeProviderBufferFromRuntimeController(
   }
 }
 
+export async function noteViewerDepthFromRuntimeController(
+  ptyId: string,
+  rows: number
+): Promise<void> {
+  try {
+    await getProviderForPty(ptyId).noteViewerDepth?.(ptyId, rows)
+  } catch {
+    // Best effort: the viewer's next deep reveal records it again.
+  }
+}
+
 export function supportsVisibleProjectionSnapshotFromRuntimeController(ptyId: string): boolean {
   try {
     return getProviderForPty(ptyId).supportsVisibleProjectionSnapshot?.(ptyId) === true

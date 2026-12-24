@@ -200,6 +200,7 @@ export class DaemonPtyRouter implements IPtyProvider {
     (await this.adapterFor(id).getAppliedSize?.(id)) ?? null
   getBufferSnapshot = (id: string, opts?: PtyProviderBufferSnapshotOptions) =>
     this.adapterFor(id).getBufferSnapshot(id, opts)
+  noteViewerDepth = (id: string, rows: number) => this.adapterFor(id).noteViewerDepth(id, rows)
   supportsVisibleProjectionSnapshot = (id: string): boolean =>
     this.adapterFor(id).supportsVisibleProjectionSnapshot()
   canProvideAuthoritativeBufferSnapshot = (id: string): boolean =>

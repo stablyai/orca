@@ -46,8 +46,6 @@ const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
 type ColdRestoreDetectionOptions = {
   ignoreCleanEnd?: boolean
   wslDistro?: string
-  /** The deepest scrollback a viewer of this session asked for. */
-  viewerScrollbackRows?: number
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
 }
@@ -169,6 +167,11 @@ export class HistoryReader {
     }
   }
 
+  async readViewerScrollbackRows(sessionId: string): Promise<number | undefined> {
+    const read = await readTerminalHistoryMetaAsync(this.basePath, sessionId)
+    return read.status === 'readable' ? read.meta.viewerScrollbackRows : undefined
+  }
+
   listRestorable(): string[] {
     if (!existsSync(this.basePath)) {
       return []
@@ -278,7 +281,6 @@ export class HistoryReader {
         checkpoint,
         log,
         wslDistro: opts?.wslDistro,
-        viewerScrollbackRows: opts?.viewerScrollbackRows,
         continueLogReplay: opts?.continueLogReplay
       })
     } finally {

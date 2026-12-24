@@ -183,6 +183,8 @@ export type IPtyProvider = {
     id: string,
     opts?: PtyProviderBufferSnapshotOptions
   ) => Promise<PtyProviderBufferSnapshot | null>
+  /** A remote viewer keeps this many rows, so history must not be cut shallower for this PTY. */
+  noteViewerDepth?(id: string, rows: number): Promise<void> | undefined
   supportsVisibleProjectionSnapshot?(id: string): boolean
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean

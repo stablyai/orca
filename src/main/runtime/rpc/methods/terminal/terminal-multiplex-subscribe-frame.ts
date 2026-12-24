@@ -26,6 +26,9 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
     if (!ptyId) {
       return
     }
+    if (request.scrollbackRows !== undefined && request.client?.type === 'desktop') {
+      state.runtime.noteViewerDepth(ptyId, request.scrollbackRows)
+    }
     const incarnationId = state.runtime.getPtyExecutionHostMetadata(ptyId).incarnationId
     let stream: TerminalMultiplexStream | null = null
     let installedStream: TerminalMultiplexStream | null = null

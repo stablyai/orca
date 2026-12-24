@@ -263,7 +263,6 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     this.stopCheckpointTimerIfIdle()
     this.initialCwds.delete(id)
     this.wslDistrosBySessionId.delete(id)
-    this.viewerScrollbackRowsBySessionId.delete(id)
     this.wslPaneKeysBySessionId.delete(id)
     // Explicit close removes history; sleep preserves it for wake-time recovery.
     if (this.historyManager && !opts.keepHistory) {

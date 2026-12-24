@@ -19,6 +19,7 @@ import {
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
+  raiseTerminalHistoryViewerScrollback,
   stampTerminalHistoryResizeModelAsync,
   readTerminalHistoryMetaFromDir,
   updateTerminalHistoryMeta,
@@ -63,7 +64,7 @@ export class HistoryManager {
       this.disabledSessions.delete(sessionId)
       const dir = this.sessionDir(sessionId)
       recoveryFreeze ??= await this.freezeForRecovery(sessionId)
-      const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
+      const activeFreeze = this.recoveryFreezes.require(sessionId, recoveryFreeze)
 
       if (opts.quarantineUnreadableRecovery) {
         quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
@@ -137,7 +138,7 @@ export class HistoryManager {
     }
     if (recoveryFreeze) {
       try {
-        const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
+        const activeFreeze = this.recoveryFreezes.require(sessionId, recoveryFreeze)
         if (
           fingerprintTerminalHistorySession(this.basePath, sessionId) !== activeFreeze.fingerprint
         ) {
@@ -212,6 +213,19 @@ export class HistoryManager {
       ? this.mutations.track(
           sessionId,
           writer.recordProbedCwd(cwd).catch((err) => this.handleWriteError(sessionId, err))
+        )
+      : Promise.resolve()
+  }
+
+  recordViewerScrollbackRows(sessionId: string, rows: number): Promise<void> {
+    const writer = this.disabledSessions.has(sessionId) ? null : this.writers.get(sessionId)
+    return writer
+      ? this.mutations.track(
+          sessionId,
+          // Best effort: losing the depth must not disable the session's history.
+          raiseTerminalHistoryViewerScrollback(writer.dir, rows).catch((err) =>
+            console.warn('[history] viewer scrollback not recorded:', sessionId, err)
+          )
         )
       : Promise.resolve()
   }
@@ -326,20 +340,5 @@ export class HistoryManager {
 
   private sessionDir(sessionId: string): string {
     return join(this.basePath, getHistorySessionDirName(sessionId))
-  }
-
-  private requireRecoveryFreeze(
-    sessionId: string,
-    recoveryFreeze: HistoryRecoveryFreeze
-  ): ActiveHistoryRecoveryFreeze {
-    const activeFreeze = this.recoveryFreezes.get(sessionId)
-    if (
-      recoveryFreeze.sessionId !== sessionId ||
-      activeFreeze?.handle !== recoveryFreeze ||
-      activeFreeze.fingerprint === undefined
-    ) {
-      throw new Error('terminal_history_recovery_freeze_invalid')
-    }
-    return activeFreeze
   }
 }

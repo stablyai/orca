@@ -12,7 +12,7 @@ it.each([
   { name: 'keeps the default depth', configured: 5_000, viewer: 5_000, expected: 5_000 },
   { name: 'keeps a raised setting', configured: 12_000, viewer: 12_000, expected: 12_000 },
   {
-    name: 'keeps what a remote viewer with a raised setting asked for',
+    name: 'keeps the depth a remote viewer told this host',
     configured: 5_000,
     viewer: 12_000,
     expected: 12_000
@@ -35,6 +35,10 @@ it.each([
       expect(live?.data).toContain(lines.at(-1))
     })
   }
+  const appendToLog: (
+    sessionId: string,
+    opts: { final: boolean; teardown: boolean }
+  ) => Promise<'done' | 'deferred'> = Reflect.get(adapter, 'writeSessionCheckpoint').bind(adapter)
   const reveal = async (scrollbackRows: number): Promise<string[]> =>
     (await adapter.getBufferSnapshot(id, { scrollbackRows }))?.data.match(/row-\d{5}/g) ?? []
   // The blank prompt row leaves 23 output rows on screen above the scrollback.
@@ -44,16 +48,22 @@ it.each([
       (_, i) => `row-${String(written - depth - 23 + i).padStart(5, '0')}`
     )
 
+  await adapter.noteViewerDepth(id, scenario.viewer)
   await emit(4_000)
-  await reveal(scenario.viewer)
+  // A reveal with no depth folds the history, as the periodic compaction does.
+  await adapter.getBufferSnapshot(id)
   await emit(11_000)
+  await adapter.getBufferSnapshot(id)
   expect(await reveal(scenario.viewer)).toEqual(newest(scenario.expected))
 
-  // What a relaunch reads after a crash: the checkpoint without this app's memory.
+  // What a relaunch reads after a crash: checkpoint and log, without this app's memory.
+  await emit(10)
+  await appendToLog(id, { final: false, teardown: false })
   const restored = await new HistoryReader(harness.options.historyPath).detectColdRestore(id)
   expect(restored?.snapshotAnsi.match(/row-\d{5}/g)).toEqual(newest(scenario.expected))
 
   if (configured > 5_000) {
+    await reveal(configured)
     configured = 5_000
     await emit(100)
     expect(await reveal(5_000)).toEqual(newest(5_000))

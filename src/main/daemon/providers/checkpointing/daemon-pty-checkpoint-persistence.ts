@@ -243,7 +243,6 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
         isFirstTake: opts.isFirstTake,
         requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
         wslDistro: this.wslDistrosBySessionId.get(sessionId),
-        viewerScrollbackRows: this.viewerScrollbackRowsBySessionId.get(sessionId),
         resizeModel: this.historyManager?.hostingResizeModel()
       })
     } catch (error) {
