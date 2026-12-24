@@ -1,108 +1,105 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import type * as os from 'node:os'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../../network/http-client'
 
-const { readWorkspaceLoginMock, refreshLinearLoginMock, refreshLinearLoginIfDueMock } = vi.hoisted(
-  () => ({
-    readWorkspaceLoginMock: vi.fn(),
-    refreshLinearLoginMock: vi.fn(),
-    refreshLinearLoginIfDueMock: vi.fn()
+const home = vi.hoisted(() => ({ dir: '' }))
+vi.mock('node:os', async (actual) => ({
+  ...(await actual<typeof os>()),
+  homedir: () => home.dir
+}))
+
+const { keepConnectedLinearLogin, readWorkspaceLogin, saveWorkspaceLogin } =
+  await import('./linear-login-store')
+const { testConnection } = await import('./linear-account-client')
+const { clearToken } = await import('./linear-token-store')
+
+const WORKSPACE = 'org-1'
+const EXPIRED = { accessToken: 'old', refreshToken: 'r1', expiresAt: 1, clientId: 'client-1' }
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+
+function serve(tokenEndpoint: () => Response | Promise<Response>): void {
+  setMainHttpClient({
+    fetch: async (url, init) => {
+      if (url === 'https://api.linear.app/oauth/token') {
+        return tokenEndpoint()
+      }
+      if (new Headers(init?.headers).get('authorization') !== 'Bearer new') {
+        return json(401, { errors: [{ message: 'Authentication required' }] })
+      }
+      const organization = { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+      return json(200, {
+        data: { viewer: { id: 'u1', displayName: 'Ada', organization }, organization }
+      })
+    },
+    proxySession: () => null
   })
-)
+}
 
-vi.mock('./linear-login-store', () => ({
-  clearWorkspaceLogin: vi.fn(),
-  readWorkspaceLogin: readWorkspaceLoginMock
-}))
-
-vi.mock('./linear-login-refresh', () => ({
-  refreshLinearLogin: refreshLinearLoginMock,
-  refreshLinearLoginIfDue: refreshLinearLoginIfDueMock
-}))
-
-vi.mock('./linear-credential-paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./linear-credential-paths')>()),
-  getWorkspaceTokenPath: (workspaceId: string) => `/nonexistent/linear/${workspaceId}.token`
-}))
-
-import { loadCredential } from './linear-token-store'
-
-describe('loadCredential OAuth reauthorize', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+beforeEach(async () => {
+  home.dir = mkdtempSync(join(tmpdir(), 'linear-token-store-'))
+  await keepConnectedLinearLogin(EXPIRED, {
+    identity: { userId: 'u1', name: 'Ada', handle: 'Ada' },
+    workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
   })
+})
 
-  it('throws a non-auth transient error when forced refresh reports offline', async () => {
-    readWorkspaceLoginMock.mockResolvedValue({
-      accessToken: 'expired-token',
-      refreshToken: 'valid-refresh',
-      expiresAt: Date.now() - 60_000,
-      clientId: 'client-1'
+afterEach(async () => {
+  await clearToken()
+  setMainHttpClient(null)
+  rmSync(home.dir, { recursive: true, force: true })
+})
+
+describe('a saved Linear login whose expired token cannot be refreshed', () => {
+  it.each<[string, () => Response]>([
+    [
+      'the network is down',
+      () => {
+        throw new TypeError('fetch failed')
+      }
+    ],
+    [
+      'the answer is cut off',
+      () =>
+        new Response(
+          new ReadableStream({ start: (controller) => controller.error(new TypeError('reset')) })
+        )
+    ],
+    ['Linear answers 503', () => new Response('down', { status: 503 })],
+    ['Linear answers 429', () => json(429, { error: 'rate_limited' })]
+  ])('is kept when %s', async (_name, answer) => {
+    serve(answer)
+    expect(await testConnection(WORKSPACE)).toEqual({
+      ok: false,
+      error: 'Linear token refresh temporarily unavailable. Please try again.'
     })
-    refreshLinearLoginMock.mockResolvedValue('offline')
-
-    const credential = await loadCredential('ws-1')
-    expect(credential).not.toBeNull()
-    if (!credential || 'apiKey' in credential) {
-      throw new Error('expected OAuth credential')
-    }
-
-    await expect(credential.reauthorize()).rejects.toThrow(/temporarily unavailable/i)
-    expect(refreshLinearLoginMock).toHaveBeenCalledWith('ws-1', undefined, true)
+    expect(await readWorkspaceLogin(WORKSPACE)).toEqual(EXPIRED)
   })
 
-  it('uses a fresh token saved during an offline refresh instead of throwing', async () => {
-    readWorkspaceLoginMock
-      .mockResolvedValueOnce({
-        accessToken: 'expired-token',
-        refreshToken: 'valid-refresh',
-        expiresAt: Date.now() - 60_000,
-        clientId: 'client-1'
-      })
-      .mockResolvedValueOnce({
-        accessToken: 'expired-token',
-        refreshToken: 'valid-refresh',
-        expiresAt: Date.now() - 60_000,
-        clientId: 'client-1'
-      })
-      .mockResolvedValueOnce({
-        accessToken: 'relogged-in-token',
-        refreshToken: 'new-refresh',
-        expiresAt: Date.now() + 3_600_000,
-        clientId: 'client-1'
-      })
-    refreshLinearLoginMock.mockResolvedValue('offline')
-
-    const credential = await loadCredential('ws-1')
-    expect(credential).not.toBeNull()
-    if (!credential || 'apiKey' in credential) {
-      throw new Error('expected OAuth credential')
-    }
-
-    await expect(credential.reauthorize()).resolves.toBe('Bearer relogged-in-token')
+  it.each<[string, () => Response]>([
+    ['the grant is revoked', () => json(400, { error: 'invalid_grant' })],
+    ['the client is refused', () => json(401, { error: 'invalid_client' })],
+    ['the answer has no token', () => json(200, {})]
+  ])('is cleared when %s', async (_name, answer) => {
+    serve(answer)
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
+    expect(await readWorkspaceLogin(WORKSPACE)).toBeNull()
   })
 
-  it('returns null when forced refresh reports ended so callers treat the grant as revoked', async () => {
-    readWorkspaceLoginMock
-      .mockResolvedValueOnce({
-        accessToken: 'expired-token',
-        refreshToken: 'revoked-refresh',
-        expiresAt: Date.now() - 60_000,
-        clientId: 'client-1'
-      })
-      .mockResolvedValueOnce({
-        accessToken: 'expired-token',
-        refreshToken: 'revoked-refresh',
-        expiresAt: Date.now() - 60_000,
-        clientId: 'client-1'
-      })
-      .mockResolvedValueOnce(null)
-    refreshLinearLoginMock.mockResolvedValue('ended')
-
-    const credential = await loadCredential('ws-1')
-    expect(credential).not.toBeNull()
-    if (!credential || 'apiKey' in credential) {
-      throw new Error('expected OAuth credential')
+  it('gives way to a sign-in made during the failed refresh', async () => {
+    const signedInAgain = {
+      accessToken: 'new',
+      refreshToken: 'r2',
+      expiresAt: 4_000_000_000_000,
+      clientId: 'client-1'
     }
-
-    await expect(credential.reauthorize()).resolves.toBeNull()
+    serve(async () => {
+      await saveWorkspaceLogin(WORKSPACE, signedInAgain)
+      throw new TypeError('fetch failed')
+    })
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
+    expect(await readWorkspaceLogin(WORKSPACE)).toEqual(signedInAgain)
   })
 })

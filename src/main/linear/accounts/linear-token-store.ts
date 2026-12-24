@@ -82,7 +82,7 @@ export async function loadCredential(workspaceId: string): Promise<LinearCredent
       return `Bearer ${next}`
     }
     if (outcome === 'offline') {
-      // Keep the saved login intact: returning null would rethrow AuthenticationLinearError and clear it.
+      // Null would surface Linear's 401, and callers clear the saved login on that.
       throw new Error('Linear token refresh temporarily unavailable. Please try again.')
     }
     return null
