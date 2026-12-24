@@ -64,3 +64,75 @@ it("leaves a local bot's user-pinned side chat pinned beside its pinned Home", (
     true
   ])
 })
+
+it.each([
+  ['shows the new Home where the old one was', 'side', 'new'],
+  ['leaves a tab picked while there was no Home', 'other', 'other']
+])('%s, without moving focus', async (_name, picked, expected) => {
+  const tab = (id: string, entityId: string, groupId: string) => ({
+    ...chat(id, entityId, false),
+    groupId
+  })
+  const group = (id: string, activeTabId: string, tabOrder: string[]) => ({
+    id,
+    worktreeId: WS,
+    activeTabId,
+    tabOrder
+  })
+  const side = tab('side', 'side-session', 'left')
+  const other = tab('other', 'other-session', 'left')
+  const right = tab('right', 'right-session', 'right')
+  useAppStore.setState({
+    workspaceSessionReady: true,
+    unifiedTabsByWorktree: {
+      [WS]: [tab('home', 'home-session', 'left'), side, other, right]
+    },
+    groupsByWorktree: {
+      [WS]: [group('left', 'home', ['home', 'side', 'other']), group('right', 'right', ['right'])]
+    },
+    activeGroupIdByWorktree: { [WS]: 'right' },
+    layoutByWorktree: {
+      [WS]: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', groupId: 'left' },
+        second: { type: 'leaf', groupId: 'right' }
+      }
+    }
+  })
+  stop = installBotHomeTabPlacement()
+
+  useAppStore.setState({
+    unifiedTabsByWorktree: { [WS]: [side, other, right] },
+    groupsByWorktree: {
+      [WS]: [group('left', 'side', ['side', 'other']), group('right', 'right', ['right'])]
+    }
+  })
+  BOT.chatSessionId = 'new-session'
+  try {
+    useAppStore.setState({
+      unifiedTabsByWorktree: { [WS]: [side, other, right, tab('new', 'new-session', 'right')] },
+      groupsByWorktree: {
+        [WS]: [group('left', picked, ['side', 'other']), group('right', 'right', ['right', 'new'])]
+      }
+    })
+
+    await Promise.resolve()
+    // Main's next layout can list the new tab in the focused group again.
+    useAppStore.setState({
+      groupsByWorktree: {
+        [WS]: [
+          group('left', picked === 'side' ? 'side' : picked, ['side', 'other']),
+          group('right', 'right', ['right', 'new'])
+        ]
+      },
+      unifiedTabsByWorktree: { [WS]: [side, other, right, tab('new', 'new-session', 'right')] }
+    })
+    await Promise.resolve()
+    const state = useAppStore.getState()
+    expect(state.groupsByWorktree[WS]?.map((item) => item.activeTabId)).toEqual([expected, 'right'])
+    expect(state.activeGroupIdByWorktree[WS]).toBe('right')
+  } finally {
+    BOT.chatSessionId = 'home-session'
+  }
+})

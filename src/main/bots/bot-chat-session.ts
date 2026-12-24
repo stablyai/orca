@@ -70,6 +70,9 @@ export type BotChatDependencies = BotHomeHandover & {
   isTabActive?: (bot: Bot, sessionId: string) => boolean
   /** Makes the chat's tab its workspace's active one without showing that workspace. */
   activateTab?: (bot: Bot, sessionId: string) => Promise<void>
+  /** Call before a chat is closed for its replacement; the returned call shows the replacement on
+   *  the devices and split groups that showed it. */
+  holdTabPlace?: (sessionId: string) => (nextSessionId: string) => void
   /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
   syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
   /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
@@ -346,6 +349,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
         inPlace: true
       })
     },
+    holdTabPlace: (sessionId) => runtime.holdChatTabPlace(sessionId),
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),

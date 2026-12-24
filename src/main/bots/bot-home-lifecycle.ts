@@ -58,6 +58,7 @@ export function botHomeLifecycle(
     | 'createChat'
     | 'showTab'
     | 'isTabActive'
+    | 'holdTabPlace'
     | 'activateTab'
     | 'closeChat'
     | 'dropUnreadMail'
@@ -83,6 +84,8 @@ export function botHomeLifecycle(
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
+    // Also read before the close: where the old Home is shown, for the new one to take.
+    const showInPlace = hadOld && replaced !== null ? deps.holdTabPlace?.(replaced) : undefined
     // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
     const ownTurn = hadOld && replaced !== null && replaced === requestedBy
     if (hadOld && replaced) {
@@ -110,6 +113,7 @@ export function botHomeLifecycle(
       if (hadOld && replaced && of === 'owner') {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
         await restore(bot, replaced).catch(() => undefined)
+        showInPlace?.(replaced)
       }
       throw error
     }
@@ -128,6 +132,7 @@ export function botHomeLifecycle(
           console.warn('[bots] the new Home tab was not brought to the front:', error)
         )
     }
+    showInPlace?.(sessionId)
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
     await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
     await deps.dropUnreadMail(bot, replaced)
@@ -225,6 +230,7 @@ export function botHomeLifecycle(
           : currentHome
     const hadOld = Boolean(host.deps.store.getConversation(oldSessionId))
     const wasActive = hadOld && of === 'owner' && deps.isTabActive?.(bot, oldSessionId) === true
+    const showInPlace = hadOld ? deps.holdTabPlace?.(oldSessionId) : undefined
     if (hadOld) {
       const closed = await deps.closeChat(oldSessionId)
       if (!closed.stopped) {
@@ -255,6 +261,7 @@ export function botHomeLifecycle(
       if (hadOld && of === 'owner') {
         const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
         await restore(bot, oldSessionId).catch(() => undefined)
+        showInPlace?.(oldSessionId)
       }
       throw error
     }
@@ -265,6 +272,7 @@ export function botHomeLifecycle(
           console.warn('[bots] the adopted Home tab was not brought to the front:', error)
         )
     }
+    showInPlace?.(nextSessionId)
     await finalizeAdoptedHome(host, saved, of, replacedRoot, oldSessionId, nextSessionId)
     return saved
   }
