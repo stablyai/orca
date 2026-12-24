@@ -7,6 +7,7 @@ import {
   type SkillPathSemantics
 } from '../../../shared/skills/paths/skill-path-containment'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { discoverAntigravityPluginSkillSources } from '../discovery/antigravity-plugin-skill-sources'
 import {
   discoverClaudePluginSkillSources,
   resolveClaudeConfigDir
@@ -64,6 +65,13 @@ export async function buildSkillDeleteRootSet(input: {
   const cwd = input.target.cwd
   const providerRootOverrides =
     input.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  const [claudePluginRoots, antigravityPluginRoots] = await Promise.all([
+    discoverClaudePluginSkillSources({
+      claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),
+      cwd
+    }).catch(() => []),
+    discoverAntigravityPluginSkillSources({ homeDir: home }).catch(() => [])
+  ])
   return {
     roots: [
       // Match discovery's cwd exclusivity and process.cwd fallback; clearing repos alone does not exclude other workspace roots.
@@ -73,10 +81,8 @@ export async function buildSkillDeleteRootSet(input: {
         repos: cwd ? [] : [...input.repos],
         providerRootOverrides
       }),
-      ...(await discoverClaudePluginSkillSources({
-        claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),
-        cwd
-      }).catch(() => []))
+      ...claudePluginRoots,
+      ...antigravityPluginRoots
     ],
     semantics: nativeSkillPathSemantics(),
     toFilesystemPath: (path) => path

@@ -322,6 +322,21 @@ describe('deleteSkills', () => {
     expect(await exists(link)).toBe(true)
   })
 
+  it('blocks a home alias of an enabled Antigravity plugin skill', async () => {
+    const { home, stateDirectory } = await fixture()
+    const pluginRoot = join(home, '.gemini', 'config', 'plugins', 'acme')
+    const pluginSkill = join(pluginRoot, 'skills', 'helper')
+    await mkdir(pluginSkill, { recursive: true })
+    await writeFile(join(pluginRoot, 'plugin.json'), JSON.stringify({ name: 'acme' }))
+    await writeFile(join(pluginSkill, 'SKILL.md'), '---\nname: helper\ndescription: H\n---\n')
+    const link = join(home, '.agents', 'skills', 'helper')
+    await symlink(pluginSkill, link, 'junction')
+
+    const result = await run(home, stateDirectory, await request(join(link, 'SKILL.md')))
+    expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
+    expect(await exists(link)).toBe(true)
+  })
+
   it('skips a blocked skill without touching disk', async () => {
     const { home, stateDirectory, file } = await fixture()
     const deleteRequest = await request(file)
