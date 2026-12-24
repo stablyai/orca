@@ -35,7 +35,7 @@ export async function checkDirectMailbox(args: {
   if (params.ack) {
     throw staleDelivery(db, params.ack)
   }
-  // Honor legacy unread:false callers for compatibility (design doc §5).
+  // Honor legacy unread:false callers for compatibility.
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
   const consumeUnread = !showAll && params.peek !== true
   const readerSessionId = args.reader?.sessionId
@@ -100,7 +100,7 @@ export async function checkDirectMailbox(args: {
   }
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   for (;;) {
-    // Abort on socket close to release the long-poll slot immediately (design doc §3.1).
+    // Abort on socket close to release the long-poll slot immediately.
     const waitResult = await runtime.waitForMessage(handle, {
       typeFilter,
       timeoutMs: deadline === undefined ? undefined : Math.max(0, deadline - Date.now()),

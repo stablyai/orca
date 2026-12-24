@@ -640,7 +640,7 @@ new file mode 100644
 index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,579 @@
+@@ -0,0 +1,591 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -659,6 +659,7 @@ index 0000000..77778b2
 +#include "process_job.h"
 +
 +#include <windows.h>
++#include <sddl.h>
 +#include <string>
 +#include <vector>
 +
@@ -826,12 +827,17 @@ index 0000000..77778b2
 +  return std::wstring(text.begin(), text.end());
 +}
 +
++// Windows' default pipe DACL without its Everyone and Anonymous read access, which let any local
++// account take a pipe's only instance before Orca. OW is the pipe's owner, as in that default.
++constexpr wchar_t kChildPipeSddl[] = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)";
++
 +// The child's end of one stdio pipe; Orca connects to it before the child runs. One instance,
 +// so whoever connects first is the only reader or writer, and Orca resumes the child only after
 +// its own three connections succeed.
-+HANDLE CreateChildPipe(const std::wstring& name, DWORD direction) {
++HANDLE CreateChildPipe(const std::wstring& name, DWORD direction, PSECURITY_DESCRIPTOR security) {
 +  SECURITY_ATTRIBUTES attributes{};
 +  attributes.nLength = sizeof(attributes);
++  attributes.lpSecurityDescriptor = security;
 +  attributes.bInheritHandle = TRUE;
 +  return CreateNamedPipeW(name.c_str(), direction | FILE_FLAG_FIRST_PIPE_INSTANCE,
 +                          PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
@@ -1037,11 +1043,18 @@ index 0000000..77778b2
 +  environment_buffer.push_back(L'\0');
 +  environment_buffer.push_back(L'\0');
 +
++  PSECURITY_DESCRIPTOR pipe_security = nullptr;
++  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(kChildPipeSddl, SDDL_REVISION_1,
++                                                            &pipe_security, nullptr)) {
++    return SpawnFailure(env, "pipe-security", GetLastError());
++  }
 +  HANDLE pipes[3] = {
-+      CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX),
-+      CreateChildPipe(pipe_prefix + L"-1", PIPE_ACCESS_DUPLEX),
-+      CreateChildPipe(pipe_prefix + L"-2", PIPE_ACCESS_DUPLEX),
++      CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX, pipe_security),
++      CreateChildPipe(pipe_prefix + L"-1", PIPE_ACCESS_DUPLEX, pipe_security),
++      CreateChildPipe(pipe_prefix + L"-2", PIPE_ACCESS_DUPLEX, pipe_security),
 +  };
++  const DWORD pipe_error = GetLastError();
++  LocalFree(pipe_security);
 +  const auto close_pipes = [&pipes]() {
 +    for (HANDLE& pipe : pipes) {
 +      if (pipe != INVALID_HANDLE_VALUE) {
@@ -1052,9 +1065,8 @@ index 0000000..77778b2
 +  };
 +  for (HANDLE pipe : pipes) {
 +    if (pipe == INVALID_HANDLE_VALUE) {
-+      const DWORD code = GetLastError();
 +      close_pipes();
-+      return SpawnFailure(env, "pipe", code);
++      return SpawnFailure(env, "pipe", pipe_error);
 +    }
 +  }
 +

@@ -7,8 +7,8 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ListedMarkdownTab, MarkdownTabDiskHost } from './markdown-tab-disk-documents'
 import type { createMarkdownTabDiskHost } from './markdown-tab-disk-host'
-import { RuntimeMobileSessionTabOrder } from '../../session-tabs/layout/mobile-session-tab-order'
-export abstract class RuntimeMarkdownTabOperations extends RuntimeMobileSessionTabOrder {
+import { RuntimeHeadlessTerminalTabTitles } from '../../session-tabs/publication/headless-terminal-tab-titles'
+export abstract class RuntimeMarkdownTabOperations extends RuntimeHeadlessTerminalTabTitles {
   abstract resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId

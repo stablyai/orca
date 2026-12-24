@@ -296,6 +296,39 @@ describe('settleFailedWorkerTurn', () => {
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
 
+  it('reports the scheduled continue with switching off while an older sweep finishes', async () => {
+    const w = await startChat(false, undefined, { enabled: true })
+    const { host } = rig!
+    const { clientDelivery } = host.collaboratorsForTests()
+    const reading = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const read = clientDelivery.readUsageLimitCut.bind(clientDelivery)
+    vi.spyOn(clientDelivery, 'readUsageLimitCut').mockImplementationOnce(async (...args) => {
+      const before = await read(...args)
+      reading.resolve()
+      await release.promise
+      return before
+    })
+    const { disposition } = host.usageLimitContinue
+    vi.spyOn(host.usageLimitContinue, 'disposition').mockImplementationOnce((...args) => {
+      const pending = disposition(...args)
+      release.resolve()
+      return pending
+    })
+    const sweep = host.usageLimitContinue.tick()
+    try {
+      await reading.promise
+      const resetsAt = NOW + 60_000
+      await w.failTurn('usageLimitReached', 'work', resetsAt)
+      expect(await w.mail()).toMatchObject([
+        { orcaContinues: true, continuesAt: new Date(resetsAt).toISOString() }
+      ])
+    } finally {
+      release.resolve()
+      await sweep
+    }
+  })
+
   it('keeps paired auto-retries quiet until the limit or worker activity changes', async () => {
     const autoContinue = { enabled: true }
     const w = await startChat(true, undefined, autoContinue)
