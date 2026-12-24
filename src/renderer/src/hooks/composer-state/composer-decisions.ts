@@ -18,47 +18,6 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 
-export type ComposerDecisions = {
-  canResolveFolderSmartGitHubSubmit: (input: { hasFolderSourceRepos: boolean }) => boolean
-  getInitialAutoManagedWorkspaceName: (input: {
-    draftName?: string | null
-    draftLinkedWorkItem?: LinkedWorkItemSummary | null
-    initialName: string
-    initialLinkedWorkItem?: LinkedWorkItemSummary | null
-    jiraIssueKeyCasing?: JiraIssueKeyCasing
-  }) => string
-  getInitialGitHubPrStartPointSelection: (input: {
-    item: GitHubWorkItem | null | undefined
-    linkedWorkItem: LinkedWorkItemSummary | null | undefined
-    repoId: string | null | undefined
-  }) => SmartGitHubPrStartPointSelection | null
-  getMatchingLinkedTaskSourceContext: (
-    item: LinkedWorkItemSummary | null | undefined,
-    context: TaskSourceContext | null | undefined
-  ) => TaskSourceContext | null
-  isExplicitWorkspaceNameInput: (input: {
-    name: string
-    lastAutoName: string
-    lookupTextIsQuery?: boolean
-  }) => boolean
-  resolveInitialWorkspaceRunSeed: (input: InitialWorkspaceRunSeedInput) => {
-    projectId: string | null
-    hostId: ExecutionHostId | null
-    projectHostSetupId: string | null
-  }
-  resolveSmartGitHubCreateNames: (input: {
-    resolutionKind: 'metadata-only' | 'pr-start-point'
-    smartWorkspaceName: string
-    smartDisplayName: string | undefined
-    fallbackWorkspaceName: string
-    nameIsAutoManaged: boolean
-  }) => { workspaceName: string; displayName: string | undefined }
-  retargetGitHubPrStartPointSelection: (
-    selection: SmartGitHubPrStartPointSelection | null,
-    repoId: string
-  ) => SmartGitHubPrStartPointSelection | null
-}
-
 export function canResolveFolderSmartGitHubSubmit({
   hasFolderSourceRepos
 }: {
@@ -131,7 +90,7 @@ export function getInitialAutoManagedWorkspaceName({
   return candidateName && seedName && candidateName === seedName ? candidateName : ''
 }
 
-export type InitialWorkspaceRunSeedInput = {
+type InitialWorkspaceRunSeedInput = {
   draftProjectId?: string | null
   draftHostId?: string | null
   draftProjectHostSetupId?: string | null

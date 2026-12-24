@@ -16,12 +16,12 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createMarkdownLinkAction(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'activateMarkdownLink'> {
   return {
     activateMarkdownLink: async (rawHref, ctx) => {
