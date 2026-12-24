@@ -79,6 +79,13 @@ describe('Antigravity CLI settings and ACP user launch args', () => {
     expect(await readAntigravityConfiguredModel({ HOME: home }, 'linux')).toBe(
       'Gemini 4 Carbon (High)'
     )
+
+    writeFileSync(file, '{"agentViewOnStart":true}')
+    expect(await readAntigravityCliSettings(home)).toEqual({ agentViewOnStart: true })
+    for (const raw of ['{"agentViewOnStart":false}', '{"agentViewOnStart":"true"}', '{}']) {
+      writeFileSync(file, raw)
+      expect((await readAntigravityCliSettings(home))?.agentViewOnStart).not.toBe(true)
+    }
   })
 
   it.skipIf(process.platform === 'win32')('follows symlinked dotfiles settings.json', async () => {

@@ -133,7 +133,7 @@ describe('worker dock source of a cleared chat', () => {
         publishChildWork: (_subject, evidence, provider) =>
           reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider })
       },
-      { getOrchestrationDb: () => db }
+      { withOrchestrationDb: (write) => write(db) }
     )!
     const handle = { idKind: 'task_id', id: 'shell-7', runId: 'first' } as const
     sink.publishChildWork!(

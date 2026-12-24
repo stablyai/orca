@@ -25,12 +25,13 @@ import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/w
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
-import { checkedWorkerOrigin } from '../../bots-items-worker-origin'
+import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots-items-worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
+import { prepareCodeWorkTip } from './start/worker-code-work-tip'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 import { snapshotWorkerDefaults } from './start/worker-session-launch-defaults'
 
@@ -57,7 +58,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     requires: ['accounts'],
     ...notShared('workspace'),
     params: WorkerStartParams,
-    handler: async (params, ctx) => startWorker(params, ctx)
+    handler: async (params, ctx) => (await prepareCodeWorkTip(ctx))(await startWorker(params, ctx))
   })
 ]
 
@@ -81,7 +82,7 @@ export async function startWorker(
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
   const prepared = await prepareWorkerStart(
-    checked ? { ...startParams, origin: checked.origin } : startParams,
+    withCheckedWorkerOrigin(startParams, checked),
     ctx,
     startFollowUp
   )
@@ -252,8 +253,7 @@ export async function prepareWorkerStart(
   if (helperCreator && !followUp) {
     assertHelperStartScope(db, helperCreator, {
       task: existingTask,
-      params,
-      ...(followUp ? { followUp } : {})
+      params
     })
   }
   if (existingTask) {

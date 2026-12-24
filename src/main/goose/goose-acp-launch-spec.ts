@@ -5,6 +5,8 @@ import { deliverGooseInstructions } from '../acp/launch/acp-instructions'
 import type { AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { resolveStructuredEnvAccountHomePath } from '../runtime/agent-session/environment/structured-agent-account-home'
 import { sessionIdFromFileName } from '../ai-vault/parsing/session-scanner-accumulator'
 import {
@@ -33,6 +35,25 @@ const GOOSE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   // Goose resolves IDs exactly, and `--path` resumes the file stem as the ID.
   resumeTargetMatches: (target, id) =>
     sessionIdFromFileName(target).toLowerCase() === id.toLowerCase()
+}
+
+function gooseConfigDir(env: NodeJS.ProcessEnv, homePath: string): string {
+  const pathRoot = resolveAbsoluteDirOverride(readEnvironmentVariable(env, 'GOOSE_PATH_ROOT'), '')
+  if (pathRoot) {
+    return join(pathRoot, 'config')
+  }
+  if (process.platform === 'win32') {
+    const appData = resolveAbsoluteDirOverride(
+      readEnvironmentVariable(env, 'APPDATA'),
+      join(homePath, 'AppData', 'Roaming')
+    )
+    return join(appData, 'Block', 'goose', 'config')
+  }
+  const xdgConfig = resolveAbsoluteDirOverride(
+    readEnvironmentVariable(env, 'XDG_CONFIG_HOME'),
+    join(homePath, '.config')
+  )
+  return join(xdgConfig, 'goose')
 }
 
 // GOOSE_PATH_ROOT moves config, sessions and state together; without it they sit in per-platform
@@ -73,6 +94,11 @@ export const GOOSE_LAUNCH_SPEC: AcpLaunchSpec = {
   },
   // Session discovery deletes its listing session.
   modelDiscovery: { kind: 'session', listingNamesConfiguredModel: false },
+  // Goose reads providers from config.yaml and file-backed keys from secrets.yaml.
+  modelConfigFiles: ({ env, homePath }) => {
+    const configDir = gooseConfigDir(env, homePath)
+    return [join(configDir, 'config.yaml'), join(configDir, 'secrets.yaml')]
+  },
   instructions: deliverGooseInstructions,
   instructionsInWorkspace: true,
   compaction: true,

@@ -66,7 +66,7 @@ export type OrchestrationWorkerReadTranscriptResult = {
   contentComplete?: boolean
   clipping?: string[]
   warnings: string[]
-  // The worker was released; output is read from its original transcript or chat history.
+  // Output was read from saved history, not the live terminal.
   archived?: boolean
 }
 
@@ -88,7 +88,7 @@ export type OrchestrationWorkerReadTerminalResult = {
   contentComplete?: boolean
   clipping?: string[]
   warnings: string[]
-  // The worker was released; output is read from its original transcript or chat history.
+  // Output was read from saved history, not the live terminal.
   archived?: boolean
 }
 

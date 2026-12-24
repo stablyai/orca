@@ -5,11 +5,11 @@ import {
   getClaudeSubagentNavigationSearchKeywords
 } from './behavior/claude-subagent-navigation-copy'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { AGENT_AWAKE_SEARCH_ENTRY_ID, getAgentAwakeSearchEntry } from './behavior/agent-awake-copy'
 import {
-  getAgentAwakeDescription,
-  getAgentAwakeSearchKeywords,
-  getAgentAwakeTitle
-} from './behavior/agent-awake-copy'
+  getKeepScreenOnSearchEntry,
+  KEEP_SCREEN_ON_SEARCH_ENTRY_ID
+} from './behavior/keep-screen-on-copy'
 import {
   getAgentGeneratedTabTitlesDescription,
   getAgentGeneratedTabTitlesSearchKeywords,
@@ -111,7 +111,6 @@ type AgentsPaneSearchOptions = {
   includeAgentCacheTimerDuration?: boolean
 }
 
-const AGENT_AWAKE_SEARCH_ENTRY_ID = 'agent-awake'
 const DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID = 'delete-agent-history'
 const DELETE_ORCA_CHATS_SEARCH_ENTRY_ID = 'delete-orca-chats'
 const AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID = 'agent-chat-choice'
@@ -131,7 +130,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.agents.search.bb9ad95777', 'Agents'),
     description: translate(
       'auto.components.settings.agents.search.01926b9d8c',
-      'Configure AI coding agents, default agent, and command overrides.'
+      'Choose a default agent and customize launch commands.'
     ),
     keywords: buildAgentSettingsKeywords()
   },
@@ -146,7 +145,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
     description: translate(
       'auto.components.settings.agents.search.agentRuntimeDescription',
-      'Choose whether agents are detected and launched on Windows or in WSL by default.'
+      'Choose Windows or WSL for agent detection and launch.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.agents.search.96ba2373b6', 'agent'),
@@ -187,7 +186,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('settings.agents.chatChoiceTitle', 'Open as chat or CLI'),
     description: translate(
       'settings.agents.chatChoiceDescription',
-      'Choose whether each agent opens as a chat or in its CLI.'
+      'Open each agent in chat or its CLI.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
@@ -239,12 +238,8 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
   },
-  {
-    title: getAgentAwakeTitle(),
-    id: AGENT_AWAKE_SEARCH_ENTRY_ID,
-    description: getAgentAwakeDescription(),
-    keywords: getAgentAwakeSearchKeywords()
-  },
+  getAgentAwakeSearchEntry(),
+  getKeepScreenOnSearchEntry(),
   getDefaultAgentSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
@@ -289,6 +284,7 @@ export function getAgentsPaneSearchEntries({
 }: AgentsPaneSearchOptions = {}) {
   const hiddenRules: readonly (readonly [boolean, string])[] = [
     [!includeAgentAwake, AGENT_AWAKE_SEARCH_ENTRY_ID],
+    [!includeAgentAwake, KEEP_SCREEN_ON_SEARCH_ENTRY_ID],
     [!includeDeleteAgentHistory, DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID],
     [!includeDeleteAgentHistory, DELETE_ORCA_CHATS_SEARCH_ENTRY_ID],
     [!includeAgentChatChoice, AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID],

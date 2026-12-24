@@ -35,6 +35,7 @@ type Scenario = {
       | 'nativeChatSessionOptions'
       | 'nativeChatPermissionMode'
       | 'agentLaunchChoices'
+      | 'agentCmdOverrides'
       | 'agentPermissionDefault'
       | 'agentPermissionOverrides'
     >
@@ -98,6 +99,14 @@ it.each<Scenario>([
     coordinatorCurrent: { model: 'gpt-6.2-sol', effort: 'high', confirmed: ['model', 'effort'] },
     settings: {},
     expected: { model: 'gpt-6.2-sol', effort: 'high' }
+  },
+  {
+    name: 'same-agent terminal fallback yields to explicit model flag in agentCmdOverrides',
+    agent: 'codex',
+    terminalFallback: true,
+    coordinatorCurrent: { model: 'gpt-6.2-sol', effort: 'high', confirmed: ['model', 'effort'] },
+    settings: { agentCmdOverrides: { codex: 'codex --model gpt-6.2-terra' } },
+    expected: {}
   },
   {
     name: 'same-agent omitted selection inherits current effective picks rather than stale launch or settings',

@@ -4,6 +4,7 @@ import {
   isLiveEnvironment,
   type RuntimeEnvironmentCatalogState
 } from '../../web-session-tabs-sync/identity/mirror-row-ownership'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 export type BrowserWorkspaceTabCloseState = Pick<
   AppState,
@@ -17,7 +18,7 @@ function isKnownEnvironment(state: BrowserWorkspaceTabCloseState, environmentId:
   return (
     isLiveEnvironment(state, environmentId) ||
     (state.runtimeEnvironmentCatalogHydrated === false &&
-      !state.removedRuntimeEnvironmentIds?.has(environmentId))
+      !isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds))
   )
 }
 
@@ -51,7 +52,7 @@ export function planBrowserWorkspaceTabClose({
 }: {
   state: BrowserWorkspaceTabCloseState
   workspaceId: string
-  /** The worktree's runtime environment, which a pageless mirror belongs to. */
+  /** Workspace owner for pageless mirrors and pages drawn by server frames. */
   focusedEnvironmentId: string | null | undefined
   isEnvironmentActive: (environmentId: string | null | undefined) => boolean
 }): BrowserWorkspaceTabClosePlan {
@@ -66,7 +67,11 @@ export function planBrowserWorkspaceTabClose({
     return { ...closeLocally, localCloseReason: 'cleanup' }
   }
   const hasPages = pages.length > 0
-  const ownerEnvironmentIds = getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
+  const ownerEnvironmentIds = getBrowserWorkspaceRemoteOwnerEnvironmentIds(
+    state,
+    workspaceId,
+    focusedEnvironmentId
+  )
   if (ownerEnvironmentIds.length > 0) {
     // A server Orca no longer knows can never answer the close, so it must not hold the tab open.
     const activeEnvironmentIds = ownerEnvironmentIds.filter(
@@ -83,7 +88,7 @@ export function planBrowserWorkspaceTabClose({
           removesVisibleTab: false
         }
   }
-  // Own pages without remote owners mean local fallback. Only pageless workspaces mirror the focused runtime’s tab.
+  // Only a pageless mirror needs a host close without a page owner.
   if (hasPages || !isEnvironmentActive(focusedEnvironmentId)) {
     return closeLocally
   }

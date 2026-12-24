@@ -1,6 +1,11 @@
 import type { AgentLaunchPreferences } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { checkAgentLaunchModelPreferences } from '../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { yieldAgentChoicesToArgs } from '../../../../../../../shared/agent-launch/choices/agent-choice-layers'
+import {
+  resolveStartupShell,
+  tokenizeStartupCommand
+} from '../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   sessionCallerOf,
@@ -75,7 +80,11 @@ export function workerSessionLaunchPreferences(
   defaults: WorkerSessionLaunchDefaults | undefined,
   agent: TuiAgent,
   mode: 'structured' | 'terminal',
-  openCodeModelLaunchSupported?: boolean
+  opts?: {
+    openCodeModelLaunchSupported?: boolean
+    commandOverride?: string
+    platform?: NodeJS.Platform
+  }
 ): AgentLaunchPreferences | undefined {
   if (!defaults || defaults.agent !== agent) {
     return undefined
@@ -83,10 +92,24 @@ export function workerSessionLaunchPreferences(
   if (mode === 'structured') {
     return defaults.preferences
   }
+  let candidate: AgentLaunchPreferences = defaults.preferences
+  const rawOverride = opts?.commandOverride?.trim()
+  if (rawOverride) {
+    const shell = resolveStartupShell(opts?.platform ?? process.platform, undefined)
+    const overrideTokens = tokenizeStartupCommand(rawOverride, shell)
+    if (!overrideTokens.ok) {
+      return undefined
+    }
+    const yielded = yieldAgentChoicesToArgs(agent, candidate, overrideTokens.tokens)
+    if (!yielded.model) {
+      return undefined
+    }
+    candidate = { model: yielded.model, ...(yielded.effort ? { effort: yielded.effort } : {}) }
+  }
   const checked = checkAgentLaunchModelPreferences({
     agent,
-    ...defaults.preferences,
-    openCodeModelLaunchSupported,
+    ...candidate,
+    openCodeModelLaunchSupported: opts?.openCodeModelLaunchSupported,
     surface: 'terminal'
   })
   if ('preferences' in checked) {
@@ -94,8 +117,8 @@ export function workerSessionLaunchPreferences(
   }
   const modelOnly = checkAgentLaunchModelPreferences({
     agent,
-    model: defaults.preferences.model,
-    openCodeModelLaunchSupported,
+    model: candidate.model,
+    openCodeModelLaunchSupported: opts?.openCodeModelLaunchSupported,
     surface: 'terminal'
   })
   return 'refusal' in modelOnly ? undefined : modelOnly.preferences

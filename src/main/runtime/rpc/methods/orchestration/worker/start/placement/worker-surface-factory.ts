@@ -28,7 +28,7 @@ type WorkerSurfaceFactoryArgs = {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
-  taskId: string
+  terminalTitle: string
   parentPermission?: CoordinatorChatPermission
   launch: {
     preferences?: AgentLaunchPreferences
@@ -94,7 +94,11 @@ export function workerSurfaceFactory(
           : undefined
       const launchPreferences =
         args.launch.preferences ??
-        workerSessionLaunchPreferences(defaults, agent, 'terminal', openCodeModelLaunchSupported)
+        workerSessionLaunchPreferences(defaults, agent, 'terminal', {
+          openCodeModelLaunchSupported,
+          commandOverride: args.runtime.requireStore().getSettings().agentCmdOverrides?.[agent],
+          platform: args.runtime.platform
+        })
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
@@ -102,7 +106,7 @@ export function workerSurfaceFactory(
         ...(launchPreferences ? { launchPreferences } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
-        taskId: args.taskId,
+        title: args.terminalTitle,
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })

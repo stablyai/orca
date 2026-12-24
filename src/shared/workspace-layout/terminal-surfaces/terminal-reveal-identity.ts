@@ -7,6 +7,7 @@ export type TerminalRevealIdentity = {
 
 export type TerminalTabCreateReply = {
   requestId: string
+  worktreeId?: string
   tabId?: string
   title?: string
   identity?: TerminalRevealIdentity

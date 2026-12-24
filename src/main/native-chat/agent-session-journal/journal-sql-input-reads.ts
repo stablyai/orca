@@ -201,7 +201,7 @@ function* inputKeys(scope: JournalSqlScope) {
   }
 }
 
-function latestReceiptSequence(scope: JournalSqlScope): number {
+export function latestReceiptSequence(scope: JournalSqlScope): number {
   const row = scope.db
     .prepare(`SELECT receipt.cursor_sequence FROM journal_send_receipts receipt
     WHERE receipt.session_id=? AND receipt.epoch=? AND EXISTS(

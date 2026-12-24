@@ -53,6 +53,7 @@ export type AgentToolCall = {
 type ToolFields = { tool?: string; input?: unknown; output?: unknown }
 
 const PI_FAMILY_SOURCES = new Set<AgentHookSource>(['pi', 'omp', 'prime-agent'])
+const FAILURE_OUTPUT_KEYS = ['error_message', 'errorMessage', 'error', 'message'] as const
 
 let terminalForPaneKey: ((paneKey: string) => string | null) | null = null
 
@@ -83,6 +84,17 @@ function firstValue(source: Record<string, unknown>, keys: readonly string[]): u
   return keys.map((key) => source[key]).find((value) => value !== undefined)
 }
 
+// Failure hooks may carry the error instead of a response; a null response falls back to it too.
+function withFailureOutput(
+  eventName: string,
+  hook: Record<string, unknown>,
+  output: unknown
+): unknown {
+  return eventName === 'post_tool_use_failure'
+    ? (output ?? firstValue(hook, FAILURE_OUTPUT_KEYS))
+    : output
+}
+
 // Field names follow each provider's status parser (agent-hook-listener/providers/*-tool-fields).
 function readToolFields(
   source: AgentHookSource,
@@ -105,7 +117,11 @@ function readToolFields(
         parseJsonArgs(hook.toolArgs) ??
         firstValue(hook, ['input', 'arguments']) ??
         call.toolInputSource,
-      output: firstValue(hook, ['tool_result', 'toolResult', 'tool_response', 'toolResponse'])
+      output: withFailureOutput(
+        eventName,
+        hook,
+        firstValue(hook, ['tool_result', 'toolResult', 'tool_response', 'toolResponse'])
+      )
     }
   }
   if (source === 'cursor' && eventName === 'before_shell_execution') {
@@ -155,7 +171,11 @@ function readToolFields(
   return {
     tool: firstString(hook, ['tool_name', 'toolName', 'tool']),
     input: firstValue(hook, ['tool_input', 'toolInput', 'input', 'args']),
-    output: firstValue(hook, ['tool_response', 'toolResponse', 'tool_output', 'output'])
+    output: withFailureOutput(
+      eventName,
+      hook,
+      firstValue(hook, ['tool_response', 'toolResponse', 'tool_output', 'output'])
+    )
   }
 }
 

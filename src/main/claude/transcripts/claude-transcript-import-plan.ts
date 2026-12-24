@@ -57,7 +57,7 @@ export function createClaudeTranscriptImportPlan(input: {
   rewound: boolean | null
   check: () => void
   /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
-  runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
+  runningTurn?: { itemId: string; userItemId?: string; prompted?: boolean }
   externalAuth?: () => boolean
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
@@ -206,7 +206,7 @@ export function createClaudeTranscriptImportPlan(input: {
               tracker.setInTurn(false)
             } else {
               // Anything Claude does after an end (such as a tool result) reopens it.
-              tracker.onRow(row, sourceObservedAt, true)
+              tracker.onRow(row, sourceObservedAt, true, frame)
             }
           }
           if (hasWork && sourceObservedAt !== undefined) {
@@ -229,7 +229,7 @@ export function createClaudeTranscriptImportPlan(input: {
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
         if (queued) {
           if (mainChain) {
-            tracker.onRow(row, sourceObservedAt, false)
+            tracker.onRow(row, sourceObservedAt, false, frame)
           }
         } else {
           idle()
@@ -286,7 +286,8 @@ export function createClaudeTranscriptImportPlan(input: {
         rows: [...mutations.values()],
         saved,
         dependencies,
-        rewound: input.rewound,
+        // Rows right after the running turn's prompt continue this chat; no divider precedes them.
+        rewound: running?.prompted ? null : input.rewound,
         sessionId: input.sessionId,
         epoch: input.epoch,
         providerSessionId: input.providerSessionId,

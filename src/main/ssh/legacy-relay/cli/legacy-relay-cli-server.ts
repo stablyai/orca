@@ -37,6 +37,7 @@ import {
 } from './legacy-relay-cli-call-limits'
 import { formatLegacyRelayCliResult, isRecord } from './legacy-relay-cli-output'
 import type { LegacyRelayLivePane } from '../bridge/legacy-relay-bridge-leases'
+import { orchestrationDbClassLoading } from '../../../runtime/orchestration/db/orchestration-db-class'
 
 const METHODS: ReadonlySet<string> = new Set([
   'orchestration.check',
@@ -104,6 +105,7 @@ function buildCall(
           inject: has('inject') ? true : undefined,
           compatibilityCliCommand: 'orca',
           run: flag('run'),
+          dispatch: flag('dispatch'),
           ack: flag('ack'),
           wait: has('wait') ? true : undefined,
           timeoutMs: cappedWait(numberFlag(flags, 'timeout-ms'))
@@ -269,6 +271,7 @@ async function serveCli(
     )
   }
   const retryRequestId = retryRequestFlag(flags)
+  await orchestrationDbClassLoading()
   const invocation = admit(deps, env, signal, retryRequestId)
   const call = buildCall(command, flags, invocation.caller)
   const requestId = retryRequestId ?? randomUUID()
@@ -282,6 +285,7 @@ async function servePostOutput(
   signal: AbortSignal
 ): Promise<unknown> {
   const env = stringRecord(params.env)
+  await orchestrationDbClassLoading()
   const invocation = admit(deps, env, signal)
   const { caller } = invocation
   const post = isRecord(params.postOutput) ? params.postOutput : {}
