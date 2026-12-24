@@ -169,7 +169,6 @@ export class TelegramHostService {
     this.replies.clear()
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
-      this.router.clearTeammateContext(id)
     }
   }
 
@@ -285,7 +284,6 @@ export class TelegramHostService {
     this.bridge.clearBot(telegramBotId)
     ;[this.clients, this.retries, this.botsCache].forEach((m) => m.delete(telegramBotId))
     this.recentContext.clearBot(telegramBotId)
-    this.router.clearTeammateContext(telegramBotId)
     await this.replies.runWithDiscard(telegramBotId, async () => {
       await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
       await this.credentialStore.deleteBot(telegramBotId)

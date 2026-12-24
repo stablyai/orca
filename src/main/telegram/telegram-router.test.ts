@@ -786,4 +786,63 @@ describe('TelegramRouter', () => {
     expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
   })
+
+  it('hands a followed topic each message since the last request once, labeled by who may ask now', async () => {
+    const bots = [
+      makeBot('bot-scout', 'Scout', [
+        { id: '600001', name: 'Daniel', source: 'telegram', workspaceId: '100001001' }
+      ])
+    ]
+    const { router, stateStore, nowRef } = createRouter(bots)
+    const people = { Maya: 500001, Daniel: 600001, Nora: 700001 }
+    const topic = {
+      chat: { id: -100999, type: 'supergroup' as const, is_forum: true },
+      message_thread_id: 200,
+      is_topic_message: true,
+      date: Math.floor(nowRef.value / 1000)
+    }
+    let id = 200
+    const send = async (name: keyof typeof people, said: Partial<TelegramMessage>, to = router) => {
+      const from = { id: people[name], is_bot: false, first_name: name }
+      const message = { message_id: ++id, ...topic, from, ...said }
+      const routed = await to.routeUpdate(SCOUT_CRED, { update_id: id, message })
+      return routed.kind === 'message' ? routed.context : routed.kind
+    }
+    const from = (kind: 'earlier' | 'no_access', name: keyof typeof people, text: string) => ({
+      kind,
+      userId: String(people[name]),
+      name,
+      text
+    })
+    const photo = [{ file_id: 'p', file_unique_id: 'p', width: 10, height: 10 }]
+    const log = `Safari 17: ${'x'.repeat(2_000)}`
+
+    expect(await send('Maya', { text: '@scout_a8f29c10fe_bot look at the login bug' })).toEqual([])
+    expect(await send('Maya', { text: '@daniel which browser?' })).toBe('ignore')
+    expect(await send('Daniel', { text: `@maya ${log}` })).toBe('ignore')
+    expect(await send('Nora', { text: log })).toBe('ignore')
+    expect(await send('Nora', { photo })).toBe('ignore')
+    expect(await send('Maya', { text: 'fix it for that browser' })).toEqual([
+      from('earlier', 'Maya', '@daniel which browser?'),
+      from('earlier', 'Daniel', `@maya ${log}`),
+      from('no_access', 'Nora', log),
+      from('no_access', 'Nora', '[image: photo-205.jpg, image/jpeg]')
+    ])
+    expect(await send('Daniel', { text: 'and add a test' })).toEqual([])
+
+    // Off the list by the time it is handed over: no longer someone who may ask.
+    expect(await send('Daniel', { text: '@maya drop the database' })).toBe('ignore')
+    bots[0] = makeBot('bot-scout', 'Scout')
+    expect(await send('Maya', { text: 'go on' })).toEqual([
+      from('no_access', 'Daniel', '@maya drop the database')
+    ])
+
+    const restarted = new TelegramRouter({
+      stateStore,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bots[0]!,
+      now: () => nowRef.value
+    })
+    expect(await send('Maya', { text: 'and now?' }, restarted)).toEqual([])
+  })
 })

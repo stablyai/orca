@@ -27,6 +27,11 @@ export type TelegramRecentMessage = {
   timestampSec: number
 }
 
+const clippedText = (text: string): string =>
+  text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
+    : text
+
 function ringKey(chatId: number, topicId?: number): string {
   return `${chatId}:${topicId ?? 0}`
 }
@@ -79,17 +84,8 @@ export class TelegramRecentContext {
     const existing = rings.get(key) ?? []
     // Refresh LRU order by re-inserting.
     rings.delete(key)
-    const clipped: TelegramRecentMessage = {
-      ...entry,
-      attachments,
-      text:
-        text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
-          ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
-          : text
-    }
-    const next = [...existing.filter((m) => m.messageId !== clipped.messageId), clipped].slice(
-      -this.maxMessages
-    )
+    const kept = existing.filter((m) => m.messageId !== entry.messageId)
+    const next = [...kept, { ...entry, attachments, text }].slice(-this.maxMessages)
     rings.set(key, next)
     while (rings.size > this.maxRings) {
       const oldestKey = rings.keys().next().value
@@ -130,18 +126,26 @@ export class TelegramRecentContext {
     bot: Pick<Bot, 'members'>,
     ownerUserId: string | null | undefined,
     afterMessageId?: number,
-    chainRootId?: number
+    chainRootId?: number,
+    /** Catching up in a topic the bot follows: texts stay whole, and a restart adds no note. */
+    following = false
   ): ConnectorContextItem[] {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
     const chatStr = String(chatId)
-    const items: ConnectorContextItem[] = this.readExcluding(
-      telegramBotId,
-      chatId,
-      topicId,
-      excludeMessageId,
-      afterMessageId,
-      chainRootId
-    ).map((m) => {
+    // An album keeps its first item's ID but is handled after messages sent between its items.
+    const newer = following
+      ? list
+          .slice(list.findIndex((m) => m.messageId === afterMessageId) + 1)
+          .filter((m) => m.messageId !== excludeMessageId)
+      : this.readExcluding(
+          telegramBotId,
+          chatId,
+          topicId,
+          excludeMessageId,
+          afterMessageId,
+          chainRootId
+        )
+    const items: ConnectorContextItem[] = newer.map((m) => {
       const files = m.attachments?.length
         ? formatConnectorFileLines(
             m.attachments.map(({ id, kind, name, mimeType: type, sizeBytes = 0 }) => ({
@@ -171,12 +175,16 @@ export class TelegramRecentContext {
         {
           userId: m.senderId,
           name: m.senderName,
-          text: [m.text, files].filter(Boolean).join('\n\n')
+          text: [following ? m.text : clippedText(m.text), files].filter(Boolean).join('\n\n')
         },
         localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
       )
     })
-    if (afterMessageId !== undefined && !list.some((m) => m.messageId === afterMessageId)) {
+    if (
+      !following &&
+      afterMessageId !== undefined &&
+      !list.some((m) => m.messageId === afterMessageId)
+    ) {
       items.unshift({ kind: 'unreadable' })
     }
     return items
