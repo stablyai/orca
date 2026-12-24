@@ -73,8 +73,9 @@ describe('Enterprise web links', () => {
     )
   })
 
-  it('uses one auth snapshot across private remotes and refreshes it for new hosts next time', async () => {
+  it('uses one auth snapshot across private remotes and retries unconfirmed hosts next time', async () => {
     git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
+    git('remote', 'add', 'b', 'https://new.example.com/Org/Other.git')
     git('remote', 'add', 'origin', 'https://github.example.com/Org/Repo.git')
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')

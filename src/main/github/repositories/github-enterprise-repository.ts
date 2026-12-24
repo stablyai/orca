@@ -88,8 +88,9 @@ function createGitHubHostAuthLookup(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  batch: GitHubHostAuthBatch = new Map()
+  batch?: GitHubHostAuthBatch
 ) {
+  const inventories: GitHubHostAuthBatch = batch ?? new Map()
   const execOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   const scope = `${runtimeCacheKey(repoPath, connectionId, localGitOptions.wslDistro)}\0${githubReadExecutionScope(execOptions)}`
   return async (host: string): Promise<HostAuthCacheEntry | undefined> => {
@@ -106,16 +107,20 @@ function createGitHubHostAuthLookup(
       return inFlight
     }
     const probe = (async () => {
-      let inventory = batch.get(scope)
+      let inventory = inventories.get(scope)
       if (!inventory) {
         inventory = readGitHubHostAuthInventory(execOptions)
-        batch.set(scope, inventory)
+        inventories.set(scope, inventory)
       }
       const result = await inventory
       if (!result) {
         return undefined
       }
       const authenticatedHost = authenticatedHostFromInventory(host, result.hosts)
+      // A partial snapshot cannot establish absence for other remotes in the batch.
+      if (batch && !result.complete && !authenticatedHost) {
+        return undefined
+      }
       const entry: HostAuthCacheEntry = {
         authenticatedHost,
         inventoryComplete: result.complete,
