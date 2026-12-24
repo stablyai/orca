@@ -4,6 +4,7 @@ import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { renderSidebarFeedRows } from '../feed/sidebar-feed-rows'
 import { planSidebarRows } from '../sidebar-row-plan'
+import { resolveSidebarHostSectionLayout } from './host-section-layout'
 
 const repo = (id: string, extra: Partial<Repo> = {}): Repo => ({
   id,
@@ -71,21 +72,23 @@ function hostSectionRows(repos: Repo[], worktrees: Worktree[], projectGroups: Pr
     pinnedDisplayPolicy: 'single-location',
     filterRepoIds: []
   })
+  const orderedHostOptions = [
+    { id: 'local', kind: 'local', label: 'local', detail: '', health: 'local' },
+    { id: 'ssh:box', kind: 'ssh', label: 'box', detail: '', health: 'available' }
+  ] as const
+  const view = {
+    workspaceHostScope: 'all',
+    visibleWorkspaceHostIds: ['local', 'ssh:box'],
+    defaultHostId: 'local',
+    localHostLabel: 'local'
+  } as const
   const { sectionRows } = renderSidebarFeedRows(
     {
       plan,
-      hostScoped: true,
-      orderedHostOptions: [
-        { id: 'local', kind: 'local', label: 'local', detail: '', health: 'local' },
-        { id: 'ssh:box', kind: 'ssh', label: 'box', detail: '', health: 'available' }
-      ]
+      orderedHostOptions: [...orderedHostOptions],
+      hostLayout: resolveSidebarHostSectionLayout({ ...view, hostOptions: orderedHostOptions })
     },
-    {
-      workspaceHostScope: 'all',
-      visibleWorkspaceHostIds: ['local', 'ssh:box'],
-      defaultHostId: 'local',
-      localHostLabel: 'local'
-    },
+    view,
     new Set()
   )
   return sectionRows

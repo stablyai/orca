@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
   type ExecutionHostId,
   type ExecutionHostScope
@@ -32,6 +31,10 @@ import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-t
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
 import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
+import {
+  resolveSidebarHostSectionLayout,
+  type SidebarHostSectionLayout
+} from '../hosts/host-section-layout'
 import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
@@ -101,7 +104,7 @@ export type SidebarFeedPlan = {
   visibleProjectGroups: readonly ProjectGroup[]
   visibleFolderWorkspaces: readonly FolderWorkspace[]
   orderedHostOptions: HostSectionOption[]
-  hostScoped: boolean
+  hostLayout: SidebarHostSectionLayout
   projectWindowScope?: ProjectWindowScope
 }
 
@@ -292,6 +295,10 @@ export function planSidebarFeedRows(
     filterRepoIds: effectiveFilters.filterRepoIds,
     hiddenProjects
   })
+  const orderedHostOptions = orderHostSectionOptions(
+    hostOptions,
+    normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
+  )
   return {
     visibleWorktrees,
     plan,
@@ -300,14 +307,13 @@ export function planSidebarFeedRows(
     placeholderRepoIds,
     visibleProjectGroups,
     visibleFolderWorkspaces,
-    orderedHostOptions: orderHostSectionOptions(
-      hostOptions,
-      normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
-    ),
-    hostScoped: projectWindowScope
-      ? false
-      : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-        view.visibleWorkspaceHostIds !== null,
+    orderedHostOptions,
+    hostLayout: resolveSidebarHostSectionLayout({
+      workspaceHostScope: view.workspaceHostScope,
+      visibleWorkspaceHostIds: view.visibleWorkspaceHostIds,
+      hostOptions: orderedHostOptions,
+      projectWindowScoped: projectWindowScope !== undefined
+    }),
     ...(projectWindowScope ? { projectWindowScope } : {})
   }
 }

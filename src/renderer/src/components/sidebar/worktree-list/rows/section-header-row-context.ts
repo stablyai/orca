@@ -8,12 +8,16 @@ import type {
 } from '../../../../../../shared/worktree/types'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
-import type { ProjectHeaderHostContext } from './project-header-host-context'
+import type {
+  ProjectHeaderHostContext,
+  ProjectHeaderHostSummary
+} from './project-header-host-context'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 
 export type SectionHeaderRowContext = {
   groupBy: WorktreeGroupBy
   projectHeaderHostContexts?: ReadonlyMap<string, ProjectHeaderHostContext>
+  projectHeaderHostSummaries?: ReadonlyMap<string, ProjectHeaderHostSummary>
   collapsedGroups: Set<string>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectGroups: readonly ProjectGroup[]
