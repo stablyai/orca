@@ -53,6 +53,10 @@ When you pick a database, Quibo guesses the mapping and saves it straight away. 
 - **Priority property** (a select property)
 - **Task status for each option**: **To do**, **In progress**, **Done** or **Not mapped**
 
+If your database assigns tasks through a relation to a people directory, the people property can be
+empty. Add `"assigneeRelation": { "property": "Assignee", "pageIds": ["<your person page id>"] }`
+next to `assigneeUserIds` in `notion-task-mappings.json` to list those tasks too.
+
 A project can use a different database: set **Notion database** in the project settings, or choose
 **Use workspace default**.
 

@@ -13,6 +13,11 @@ export type NotionTaskSource = {
   priorityPropertyId: string | null
   /** Only tasks whose assignee (people) property contains one of these Notion user ids; empty means all. */
   assigneeUserIds?: string[]
+  /**
+   * For databases that also assign through a relation to a people directory: tasks whose relation
+   * contains one of these pages match too, even with an empty people property.
+   */
+  assigneeRelation?: { property: string; pageIds: string[] }
   /** Blocks status changes and comments from Quibo; absent means writable. */
   readOnly?: boolean
   /** Keyed by status option id, so renaming an option in Notion keeps its bucket. */
@@ -90,6 +95,17 @@ function assigneeUserIdsOf(value: unknown): { assigneeUserIds?: string[] } {
   return ids.length > 0 ? { assigneeUserIds: ids } : {}
 }
 
+function assigneeRelationOf(value: unknown): Pick<NotionTaskSource, 'assigneeRelation'> {
+  if (!isRecord(value)) {
+    return {}
+  }
+  const property = optionalId(value.property)
+  const pageIds = Array.isArray(value.pageIds)
+    ? value.pageIds.filter((id): id is string => typeof id === 'string' && isNotionObjectId(id))
+    : []
+  return property && pageIds.length > 0 ? { assigneeRelation: { property, pageIds } } : {}
+}
+
 export function normalizeNotionTaskSource(value: unknown): NotionTaskSource | null | undefined {
   if (value === null) {
     return null
@@ -114,6 +130,7 @@ export function normalizeNotionTaskSource(value: unknown): NotionTaskSource | nu
     assigneePropertyId: optionalId(value.assigneePropertyId),
     priorityPropertyId: optionalId(value.priorityPropertyId),
     ...assigneeUserIdsOf(value.assigneeUserIds),
+    ...assigneeRelationOf(value.assigneeRelation),
     ...(value.readOnly === true ? { readOnly: true } : {}),
     statusBuckets: Object.fromEntries(
       buckets.filter((entry): entry is [string, NotionStatusBucket] => isStatusBucket(entry[1]))

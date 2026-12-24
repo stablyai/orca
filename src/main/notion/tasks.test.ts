@@ -105,4 +105,38 @@ describe('notionTaskFilter', () => {
       }
     })
   })
+  it('also matches tasks assigned through a relation', async () => {
+    const { notionTaskFilter } = await import('./tasks')
+    const source = {
+      ...base,
+      assigneeUserIds: [omar],
+      assigneeRelation: { property: 'Assignee', pageIds: ['person-page'] }
+    }
+    expect(notionTaskFilter(source, 'pay')).toEqual({
+      filter: {
+        and: [
+          { property: 'title', title: { contains: 'pay' } },
+          {
+            or: [
+              { property: 'ONTd', people: { contains: omar } },
+              { property: 'Assignee', relation: { contains: 'person-page' } }
+            ]
+          }
+        ]
+      }
+    })
+  })
+  it('keeps a valid relation assignee when a mapping is read back', async () => {
+    const { normalizeNotionTaskSource } = await import('../../shared/notion/notion-task-source')
+    const assigneeRelation = { property: 'Assignee', pageIds: ['person-page'] }
+    expect(normalizeNotionTaskSource({ ...base, assigneeRelation })).toMatchObject({
+      assigneeRelation
+    })
+    expect(
+      normalizeNotionTaskSource({
+        ...base,
+        assigneeRelation: { property: 'Assignee', pageIds: [] }
+      })
+    ).not.toHaveProperty('assigneeRelation')
+  })
 })

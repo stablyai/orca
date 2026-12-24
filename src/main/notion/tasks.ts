@@ -108,7 +108,7 @@ async function resolveAccess({
 
 const UNMAPPED = 'No Notion database is mapped. Choose one in Settings.'
 
-/** Title search and the mapping's assignee filter, combined when both apply. */
+/** Title search and the mapping's assignee filters, combined when both apply. */
 export function notionTaskFilter(
   source: NotionTaskSource,
   query: string | undefined
@@ -119,12 +119,16 @@ export function notionTaskFilter(
     parts.push({ property: 'title', title: { contains: query } })
   }
   const userIds = source.assigneePropertyId ? (source.assigneeUserIds ?? []) : []
-  if (userIds.length > 0) {
-    const byUser = userIds.map((id) => ({
-      property: source.assigneePropertyId,
-      people: { contains: id }
+  const relation = source.assigneeRelation
+  const byAssignee: Record<string, unknown>[] = [
+    ...userIds.map((id) => ({ property: source.assigneePropertyId, people: { contains: id } })),
+    ...(relation?.pageIds ?? []).map((id) => ({
+      property: relation?.property,
+      relation: { contains: id }
     }))
-    parts.push(byUser.length === 1 ? byUser[0] : { or: byUser })
+  ]
+  if (byAssignee.length > 0) {
+    parts.push(byAssignee.length === 1 ? byAssignee[0] : { or: byAssignee })
   }
   if (parts.length === 0) {
     return {}
