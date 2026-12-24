@@ -140,7 +140,13 @@ export function createBotUsageLimitHoldChecker(args: {
             persistedChatsKnown = 'unreadable'
           }
         }
-        return persistedChatsKnown === false ? 'none' : 'unverified'
+        // The probe can take seconds: a chat host that started or was refused meanwhile overrides it.
+        return persistedChatsKnown === false &&
+          !args.signal?.aborted &&
+          getHost() === null &&
+          getHostRefusal() === null
+          ? 'none'
+          : 'unverified'
       }
       const recordStore = host.deps.store
       const openSessionIds = new Set<string>()
