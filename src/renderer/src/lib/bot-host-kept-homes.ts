@@ -76,6 +76,15 @@ function sharedBotsByHost(
   return byHost
 }
 
+function hasHome(folders: readonly FolderWorkspace[], candidate: BotHomeOwner): boolean {
+  for (const workspace of folders) {
+    if (isBotHome(workspace, candidate)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** `folderWorkspaces` with each listed server's kept homes the store doesn't hold, as after a restart
  *  while it is away; and a shared agent's, until its host's own is loaded, so its row from Accept on
  *  never waits for the host's workspace list. */
@@ -127,7 +136,7 @@ export function withKeptBotHomes(
   for (const candidate of candidates) {
     const existing = loaded
       ? loaded.get(candidate.folderWorkspaceId)?.get(candidate.hostId)
-      : folderWorkspaces.find((workspace) => isBotHome(workspace, candidate))
+      : hasHome(folderWorkspaces, candidate)
     if (!existing) {
       missing.push(restoredHome(candidate.home))
     }
