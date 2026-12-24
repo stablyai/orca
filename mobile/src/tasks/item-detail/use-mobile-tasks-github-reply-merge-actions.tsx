@@ -21,6 +21,7 @@ import {
   isCommentSendUnconfirmed,
   useMobileTaskCommentSendOutcome
 } from './use-mobile-task-comment-send-outcome'
+import { deleteDraftIfUnchanged } from './task-draft-rows'
 
 export type useMobileTasksGithubReplyMergeActionsInput = Pick<
   GithubCheckFileActionsModel,
@@ -86,14 +87,7 @@ export function useMobileTasksGithubReplyMergeActions<
       const isCurrent = claimPublication(item)
       const slot: CommentDraftSlot = `reply:${key}`
       const clearDraft = () =>
-        setItemReplyDrafts((current) => {
-          if ((current[key] ?? '').trim() !== body) {
-            return current
-          }
-          const next = { ...current }
-          delete next[key]
-          return next
-        })
+        setItemReplyDrafts((current) => deleteDraftIfUnchanged(current, key, body))
       const reviewAnchor =
         item.source.type === 'pr' &&
         comment.path &&
@@ -248,7 +242,12 @@ export function useMobileTasksGithubReplyMergeActions<
           )
         }
         triggerSuccess()
-        refreshList()
+        // A merge queue keeps it open until its turn.
+        const queued =
+          item.provider === 'github' &&
+          (item.source.mergeQueueRequired === true ||
+            ('queued' in merged && merged.queued === true))
+        refreshList(queued ? undefined : item, item.provider, item)
         if (!isCurrent()) {
           return
         }
@@ -316,7 +315,7 @@ export function useMobileTasksGithubReplyMergeActions<
             state: nextState
           }) as Extract<TaskItem, { provider: 'linear' }>
         })
-        refreshList()
+        refreshList(undefined, 'linear')
       } catch (err) {
         triggerError()
         setError(

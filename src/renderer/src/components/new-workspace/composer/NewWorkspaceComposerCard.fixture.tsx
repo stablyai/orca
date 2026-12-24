@@ -7,6 +7,10 @@ import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/or
 import type { SetupAgentStartupPolicy } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import NewWorkspaceComposerCard from './NewWorkspaceComposerCard'
 import type { ComposerSetupFailure } from './new-workspace-composer-card-props'
+import {
+  formatWorkspaceCreateError,
+  type WorkspaceCreateErrorDisplay
+} from '../../../lib/workspace/creation/workspace-create-error-format'
 
 const REPO: Repo = {
   id: 'orca-fixture-repo',
@@ -91,6 +95,8 @@ function ComposerDialogHarness({
   initialNote = '',
   initialParentId = null,
   setupFailure = null,
+  createError = null,
+  projectError = null,
   presets = PRESETS_32
 }: {
   repo?: Repo
@@ -100,6 +106,8 @@ function ComposerDialogHarness({
   initialNote?: string
   initialParentId?: string | null
   setupFailure?: ComposerSetupFailure | null
+  createError?: WorkspaceCreateErrorDisplay | null
+  projectError?: string | null
   presets?: SparsePreset[]
 }): React.JSX.Element {
   const [name, setName] = useState('')
@@ -124,6 +132,8 @@ function ComposerDialogHarness({
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         quickAgent={null}
         onQuickAgentChange={() => {}}
+        defaultTuiAgent={null}
+        onSetDefaultAgent={() => {}}
         eligibleRepos={[repo]}
         selectedRepo={repo}
         repoId={repo.id}
@@ -162,7 +172,7 @@ function ComposerDialogHarness({
         onSetupChoiceRevealed={() => {}}
         onToggleAdvanced={() => setAdvancedOpen((open) => !open)}
         createDisabled={false}
-        projectError={null}
+        projectError={projectError}
         creating={false}
         onCreate={() => {}}
         note={note}
@@ -176,7 +186,7 @@ function ComposerDialogHarness({
         onSetupAgentStartupPolicyChange={setStartupPolicy}
         shouldWaitForSetupCheck={false}
         resolvedSetupDecision={setupDecision}
-        createError={null}
+        createError={createError}
         selectedRepoConnectionId={null}
         selectedRepoSshStatus={null}
         selectedRepoRequiresConnection={false}
@@ -237,6 +247,28 @@ export const advancedWorstCaseNarrow = defineFixture({
     detailsBtn?.click()
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
+})
+
+export const longErrorPathsNarrow = defineFixture({
+  width: 360,
+  store: {
+    repos: [LONG_REPO],
+    worktreesByRepo: { [LONG_REPO.id]: makeWorktrees(LONG_REPO.id, 4) },
+    sparsePresetsByRepo: { [LONG_REPO.id]: LONG_PRESETS_32 },
+    sparsePresetsLoadStatusByRepo: { [LONG_REPO.id]: 'loaded' }
+  },
+  render: () => (
+    <ComposerDialogHarness
+      repo={LONG_REPO}
+      presets={LONG_PRESETS_32}
+      projectError="Folder not found. Orca cannot find /src/platform_monorepo_workspace_orchestration_service/packages/service_with_a_very_long_directory_name_without_break_points. Remove and re-import this folder workspace."
+      createError={formatWorkspaceCreateError(
+        new Error(
+          "ENOENT: no such file or directory, mkdir '/src/platform_monorepo_workspace_orchestration_service/worktrees/feature_very_long_directory_name_without_break_points'"
+        )
+      )}
+    />
+  )
 })
 
 export const nestUnderPicker32Items = defineFixture({

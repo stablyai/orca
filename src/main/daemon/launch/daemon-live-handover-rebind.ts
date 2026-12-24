@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { readdir, rm } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
@@ -8,12 +8,16 @@ import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
 import type {
   CanImportHandoverResult,
+  CompleteHandoverRetirementResult,
   ImportHandoverStateResult
 } from '../protocol/daemon-handover-protocol'
-import type { DaemonClient } from '../transport/client/daemon-client'
+import { DaemonClient } from '../transport/client/daemon-client'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
-import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  ensureDaemonSocketDirAsync,
+  resolveDaemonUnixSocketPath
+} from '../endpoint/publication/daemon-socket-endpoint-path'
 
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
@@ -32,12 +36,24 @@ export function trackHandover(
   })
 }
 
-export function canHandOverWindowsSource(
-  client: Pick<DaemonClient, 'getDaemonIdentity'>,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  return platform !== 'win32' || client.getDaemonIdentity()?.windowsReleasableHostJob === true
+export function reportHandoverSucceeded(
+  outcome: { importedCount: number; failedCount: number },
+  crossProtocol?: { fromVersion: number; toVersion: number }
+): void {
+  trackHandover('handover_succeeded')
+  const plural = outcome.importedCount === 1 ? '' : 's'
+  const failed = outcome.failedCount > 0 ? `, ${outcome.failedCount} failed` : ''
+  console.warn(
+    crossProtocol
+      ? `[daemon] Cross-protocol live handover v${crossProtocol.fromVersion} -> v${crossProtocol.toVersion} completed (${outcome.importedCount} session${plural} migrated${failed})`
+      : `[daemon] Live handover completed (${outcome.importedCount} session${plural} transferred cleanly to updated daemon${failed})`
+  )
 }
+
+export {
+  canHandOverWindowsSource,
+  sameProtocolIncumbentDeclineReason
+} from './daemon-live-handover-gate'
 
 export async function checkCanImportHandover(
   client: Pick<DaemonClient, 'request'>
@@ -56,11 +72,49 @@ export function removePathsBestEffort(paths: readonly string[]): Promise<void[]>
   return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 }
 
+export async function retireLegacyHandoverSource(
+  legacyClient: DaemonClient,
+  legacy: { protocolVersion: number; pidPath: string; tokenPath: string; socketPath: string },
+  launchNonce: string | undefined
+): Promise<'retired' | 'retained' | 'unknown'> {
+  const complete = (client: DaemonClient) =>
+    client.request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+  let reply
+  try {
+    reply = await complete(legacyClient)
+  } catch (error) {
+    if (!launchNonce || (legacyClient.isConnected() && !isAmbiguousTransportError(error))) {
+      return 'unknown'
+    }
+    legacyClient.disconnect()
+    const retry = new DaemonClient(legacy)
+    try {
+      await retry.ensureConnectedWithin(3_000)
+      const identity = retry.getDaemonIdentity()
+      if (identity?.launchNonce !== launchNonce) {
+        return 'unknown'
+      }
+      if (identity.retainedForChats) {
+        return 'retained'
+      }
+      reply = await complete(retry)
+    } catch {
+      return 'unknown'
+    } finally {
+      retry.disconnect()
+    }
+  }
+  if (reply?.retiring !== true) {
+    return reply?.retainedForChats ? 'retained' : 'unknown'
+  }
+  return 'retired'
+}
+
 export type HandoverImportOutcome =
   | { status: 'imported'; importedCount: number; failedCount: number }
   | { status: 'rejected' | 'ambiguous'; error: unknown }
 
-function isAmbiguousImportTransportError(error: unknown): boolean {
+function isAmbiguousTransportError(error: unknown): boolean {
   return error instanceof DaemonRequestTimeoutError || error instanceof DaemonConnectionLostError
 }
 
@@ -84,7 +138,7 @@ export async function requestHandoverImport(
   try {
     return await send()
   } catch (firstError) {
-    if (!isAmbiguousImportTransportError(firstError)) {
+    if (!isAmbiguousTransportError(firstError)) {
       return { status: 'rejected', error: firstError }
     }
   }
@@ -92,35 +146,34 @@ export async function requestHandoverImport(
     await targetClient.ensureConnectedWithin(timeouts.connectTimeoutMs)
     return await send()
   } catch (retryError) {
-    const rejected = !isAmbiguousImportTransportError(retryError) && targetClient.isConnected()
+    const rejected = !isAmbiguousTransportError(retryError) && targetClient.isConnected()
     return { status: rejected ? 'rejected' : 'ambiguous', error: retryError }
   }
 }
 
-export async function pruneStaleHandoverBundles(
-  bundleDir: string,
-  keepPath?: string
-): Promise<void> {
-  const resolvedKeep = keepPath ? resolve(keepPath) : null
-  const entries = await readdir(bundleDir).catch(() => [])
-  await removePathsBestEffort(
-    entries
-      .filter((name) => name.startsWith('.ho-bundle-') && name.endsWith('.json'))
-      .map((name) => join(bundleDir, name))
-      .filter((path) => resolvedKeep === null || resolve(path) !== resolvedKeep)
-  )
+async function removeHandoverBundle(path: string): Promise<void> {
+  if (/^\.ho-bundle-.+\.json$/.test(basename(path))) {
+    await rm(path, { force: true }).catch(() => {})
+  }
 }
 
 export async function abortExportedHandover(
   sourceClient: Pick<DaemonClient, 'request'>,
   bundlePath: string | null,
-  keepBundle: boolean
-): Promise<void> {
-  if (!bundlePath) {
-    return
+  keepBundle: boolean,
+  exportRequested = false
+): Promise<boolean> {
+  if (!bundlePath && !exportRequested) {
+    return true
   }
-  await sourceClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
-  await pruneStaleHandoverBundles(dirname(bundlePath), keepBundle ? bundlePath : undefined)
+  const aborted = await sourceClient.request('abortHandoverState', undefined, 3_000).then(
+    () => true,
+    () => false
+  )
+  if (!keepBundle && bundlePath) {
+    await removeHandoverBundle(bundlePath)
+  }
+  return aborted
 }
 
 export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
@@ -137,6 +190,19 @@ export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
     stagingSocket,
     stagingTokenPath,
     stagingPidPath,
+    ensureStagingSocketDir: async () => {
+      if (process.platform === 'win32') {
+        return
+      }
+      try {
+        await ensureDaemonSocketDirAsync(stagingSocket)
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error)
+        throw new Error(`Staging daemon socket directory preparation failed: ${detail}`, {
+          cause: error
+        })
+      }
+    },
     cleanupStaging: () =>
       removePathsBestEffort([
         ...(process.platform !== 'win32' ? [stagingSocket] : []),
@@ -176,6 +242,7 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   target: { socketPath: string; tokenPath: string; pidPath: string }
   cleanupStaging: () => Promise<unknown>
   onIncumbentRetiring: () => void
+  onIncumbentRetirementAccepted?: () => void
 }): Promise<boolean> {
   // Reconnect if importHandoverState failed with DaemonConnectionLostError before probing staged.
   if (params.stagedClient.ensureConnectedWithin) {
@@ -211,11 +278,34 @@ export async function recoverAmbiguousSameProtocolHandover(params: {
   }
   // Mark incumbent retired BEFORE retiring/rebinding so a rebind throw never shuts down the staged owner.
   params.onIncumbentRetiring()
-  await params.incumbent.request('completeHandoverRetirement', undefined, 3_000).catch(() => {})
+  const retireReply = await params.incumbent
+    .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 3_000)
+    .catch(() => null)
+  if (retireReply?.retiring === true) {
+    params.onIncumbentRetirementAccepted?.()
+  }
   params.incumbent.disconnect()
   await rebindCanonicalEndpoint(params.stagedClient, params.target)
   await params.cleanupStaging()
   params.stagedClient.disconnect()
   trackHandover('handover_succeeded')
   return true
+}
+
+export async function tryRecoverAmbiguousSameProtocolHandover(
+  params: Parameters<typeof recoverAmbiguousSameProtocolHandover>[0] & {
+    exportedBundlePath: string | null
+  }
+): Promise<boolean> {
+  try {
+    if (await recoverAmbiguousSameProtocolHandover(params)) {
+      if (params.exportedBundlePath) {
+        await removeHandoverBundle(params.exportedBundlePath)
+      }
+      return true
+    }
+  } catch (recoveryError) {
+    console.error('[daemon] Same-protocol handover recovery rebind failed:', recoveryError)
+  }
+  return false
 }

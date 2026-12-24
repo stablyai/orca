@@ -3,6 +3,7 @@ import { MonitorCog } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   wslDriveRuntimeAskDriveLetters,
   wslDriveRuntimeAskProjects,
@@ -29,6 +30,7 @@ import {
   WSL_DRIVE_ASK_CARD_CLASS
 } from './wsl-drive-runtime-ask-actions'
 import { switchGlobalDefaultToWindows } from './wsl-drive-runtime-ask-writes'
+import { selectWslHostsTakeNewWork } from '../settings/general/project-runtime/use-wsl-runtime-retired'
 
 function GlobalDefaultAsk({
   askable,
@@ -122,9 +124,12 @@ function GlobalDefaultAsk({
 
 /** One card at a time: an open review first, then the global WSL default, then each Windows-drive WSL project. */
 export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
-  const projects = useAppStore((s) => s.projects)
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
+  const projects = useAppStoreKey('projects')
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
+  // With WSL hosts taking new work, main already runs new Windows-drive projects on Windows, so the
+  // global card would ask for what is done; it stays for hosts off, where the WSL default still applies.
+  const newDriveProjectsRunOnWindows = useAppStore(selectWslHostsTakeNewWork)
   const worktreePathsByRepo = useWorktreePathsByRepo()
   useReleaseAccountHold(worktreePathsByRepo)
   const now = useFocusClock()
@@ -155,13 +160,14 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
     // Wait for the drive answers, so a project card that must come first isn't overtaken.
     if (
       !asks ||
+      newDriveProjectsRunOnWindows ||
       !wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now, askable: asks })
     ) {
       return null
     }
     const plan = planGlobalSwitchAfterAsks({ projects, repos, settings, worktreePathsByRepo }, asks)
     return plan && plan.conflicts.length === 0 ? plan : null
-  }, [asks, projects, repos, settings, now, worktreePathsByRepo])
+  }, [asks, newDriveProjectsRunOnWindows, projects, repos, settings, now, worktreePathsByRepo])
   const askGlobal = globalPlan !== null
   const pinned =
     reviewing && projects.some((project) => project.id === reviewing.projectId) ? reviewing : null

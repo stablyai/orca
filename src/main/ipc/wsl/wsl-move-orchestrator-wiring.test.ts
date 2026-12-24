@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as GateModule from '../../wsl/host-lifecycle/wsl-host-gate'
+import { WSL_HOSTS_INTERNAL_GATE_ENV } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type * as OrchestratorModule from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 
@@ -7,9 +9,12 @@ const state = vi.hoisted(() => {
   const sent: [string, unknown][] = []
   const wired: { ports: WslMoveOrchestratorPorts | null } = { ports: null }
   const real: { load: (() => Promise<typeof OrchestratorModule>) | null } = { load: null }
+  // Set by the test that drives the real orchestrator: the real helper, not a stand-in.
+  const autoStarts: { real: ((settings: never) => boolean) | null } = { real: null }
   return {
     wired,
     real,
+    autoStarts,
     handlers: new Map<string, (...args: unknown[]) => unknown>(),
     constructed: 0,
     triggers,
@@ -31,21 +36,48 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('../ui', () => ({
-  getTrustedUIRendererWebContents: () => MAIN_WINDOW,
-  getTrustedUIRendererWindow: () => ({
-    isDestroyed: () => false,
-    webContents: {
-      isDestroyed: () => false,
-      send: (channel: string, payload: unknown) => state.sent.push([channel, payload])
-    }
-  })
+vi.mock('../../window/app-window-registry', () => ({
+  mainWindowWebContents: () => MAIN_WINDOW
+}))
+
+vi.mock('../../window/app-window-routing', () => ({
+  sendToMainWindow: (channel: string, payload: unknown) => {
+    state.sent.push([channel, payload])
+    return true
+  }
 }))
 
 vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsGateOpen: () => state.gateOpen,
   wslHostsOptedIn: () => state.gateOpen,
+  wslMoveAutoStartsEnabled: (settings: never) =>
+    state.autoStarts.real ? state.autoStarts.real(settings) : state.gateOpen,
   wslHostsAcceptNewWork: () => state.gateOpen
+}))
+
+// The move's own machinery (driver, preview, journal, new-host release, telemetry) is never run
+// here; stubbed so the wiring module loads without its import graph (most of a cold run's time).
+vi.mock('./wsl-move-new-host-wiring', () => ({
+  movedWslDistros: () => [],
+  releaseWslMovesForNewHostNow: vi.fn(),
+  turnOnWslMoveRetakeAutomations: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/wsl-move-driver', () => ({
+  moveProjectsToWslHost: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview', () => ({
+  previewWslMove: vi.fn()
+}))
+vi.mock('../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal', () => ({
+  listWslMoveCutoverChain: () => []
+}))
+vi.mock('../../telemetry/wsl-move-telemetry', () => ({ runTrackedWslMove: vi.fn() }))
+vi.mock('../../telemetry/wsl-move-host-health-telemetry', () => ({
+  followWslMovedHostHealth: vi.fn()
+}))
+vi.mock('../../telemetry/wsl-move-orchestrator-telemetry', () => ({
+  trackWslMoveOrchestrator: vi.fn(),
+  wslMoveOrchestratorEventProps: vi.fn()
 }))
 
 // Stands in for the real class: its constructor adopts the sidecar, which these records represent.
@@ -70,11 +102,21 @@ vi.mock('../../persistence/moving-wsl-projects/wsl-move-orchestrator', (importOr
   return { WslMoveOrchestrator: MockOrchestrator }
 })
 
+// Each test re-imports the wiring after resetModules, for fresh module state. Loading it once here,
+// at collection, compiles its import graph before any test runs; the per-test re-imports then
+// only re-evaluate it (tens of ms) instead of the first test compiling it under its timeout.
+await import('./wsl-move-orchestrator-wiring')
+// The real helper behind autoMoveEnabled, loaded at collection; it reads the env on each call.
+const realGate = await vi.importActual<typeof GateModule>('../../wsl/host-lifecycle/wsl-host-gate')
+
 async function load() {
   const instance = await import('../../wsl/host-lifecycle/wsl-host-service-instance')
   const wiring = await import('./wsl-move-orchestrator-wiring')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: construction reads only getSettings.
-  const store = { getSettings: () => ({ experimentalWslHosts: true }) } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: construction reads only these two members.
+  const store = {
+    getSettings: () => ({ experimentalWslHosts: true }),
+    onSettingsChanged: () => () => {}
+  } as never
   const register = () =>
     wiring.registerWslMoveOrchestrator(store, () => {
       throw new Error('driver not used')
@@ -98,6 +140,10 @@ describe('registerWslMoveOrchestrator', () => {
     state.sent.length = 0
     state.gateOpen = true
     state.choicesLoaded = true
+    state.autoStarts.real = null
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   // Startup registers this before the host service is installed.
@@ -160,32 +206,42 @@ describe('registerWslMoveOrchestrator', () => {
   })
 
   // The real orchestrator, driven by the policy ports the wiring built; only I/O ports are faked.
+  // autoMoveEnabled goes through the real helper here, so ORCA_WSL_MOVE_AUTO=0 must stop it.
   it.each([
-    [true, 1],
-    [false, 0]
-  ])('auto-starts a move on a connect wake only with the policy on (%s)', async (on, starts) => {
-    const policy = await import('../../wsl/host-lifecycle/wsl-move-auto-move-policy')
-    policy.noteWslMoveAutoMoveAtLaunch(on)
-    policy.noteWslMoveAutoMoveLive(on)
-    const { register, installService } = await load()
-    register()
-    installService()
-    await import('../../persistence/moving-wsl-projects/wsl-move-orchestrator')
-    const wired = state.wired.ports
-    if (!wired || !state.real.load) {
-      throw new Error('the wiring built no orchestrator')
+    [true, undefined, 1],
+    [false, undefined, 0],
+    [true, '0', 0]
+  ])(
+    'auto-starts a move on a connect wake only with the policy on (%s, auto env %s)',
+    async (on, autoEnv, starts) => {
+      vi.stubEnv(WSL_HOSTS_INTERNAL_GATE_ENV, '1')
+      if (autoEnv !== undefined) {
+        vi.stubEnv('ORCA_WSL_MOVE_AUTO', autoEnv)
+      }
+      state.autoStarts.real = realGate.wslMoveAutoStartsEnabled
+      const policy = await import('../../wsl/host-lifecycle/wsl-move-auto-move-policy')
+      policy.noteWslMoveAutoMoveAtLaunch(on)
+      policy.noteWslMoveAutoMoveLive(on)
+      const { register, installService } = await load()
+      register()
+      installService()
+      await import('../../persistence/moving-wsl-projects/wsl-move-orchestrator')
+      const wired = state.wired.ports
+      if (!wired || !state.real.load) {
+        throw new Error('the wiring built no orchestrator')
+      }
+      const { WslMoveOrchestrator } = await state.real.load()
+      const { fakePorts } =
+        await import('../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support')
+      const ports = fakePorts({
+        autoMoveEnabled: wired.autoMoveEnabled,
+        autoMovesBridgeProjects: wired.autoMovesBridgeProjects
+      })
+      const orchestrator = new WslMoveOrchestrator(ports)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      await orchestrator.whenIdle()
+      orchestrator.dispose()
+      expect(ports.start).toHaveBeenCalledTimes(starts)
     }
-    const { WslMoveOrchestrator } = await state.real.load()
-    const { fakePorts } =
-      await import('../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support')
-    const ports = fakePorts({
-      autoMoveEnabled: wired.autoMoveEnabled,
-      autoMovesBridgeProjects: wired.autoMovesBridgeProjects
-    })
-    const orchestrator = new WslMoveOrchestrator(ports)
-    await orchestrator.trigger('Ubuntu', 'connect')
-    await orchestrator.whenIdle()
-    orchestrator.dispose()
-    expect(ports.start).toHaveBeenCalledTimes(starts)
-  })
+  )
 })

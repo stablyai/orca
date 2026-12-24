@@ -7,8 +7,11 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import type { NativeChatBotMentionTarget } from '../native-chat/native-chat-room-context'
-import { BotAvatar } from './BotAvatar'
-import { botMentionServerHost } from './bot-mention-server'
+import { BotAvatar } from './avatars/BotAvatar'
+import {
+  botMentionServerHost,
+  resolveBotMentionTargetHost
+} from '../../../../shared/bots/bot-mention-targets'
 import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 
 const listedHosts = (): string => readBotHostIds().filter(readBotHostListed).join('\n')
@@ -21,17 +24,18 @@ export function useBotMentionTargets(
   hostId: ExecutionHostId | null
 ): (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined {
   const enabled = useBotsEnabled() && hostId !== null
-  const bots = useBots(enabled)
+  const bots = useBots(enabled, 'roster')
   // The hosts that have answered their bot list, so a bot missing from one is gone.
   const listed = useSyncExternalStore(subscribeToBotChanges, listedHosts, listedHosts)
   const clientHosts = usePairedServerClientHosts(hostId)
   return useCallback(
     (id: string, server?: string, client?: string) => {
-      const host = client
-        ? ([...clientHosts].find(([, installation]) => installation === client)?.[0] ?? null)
-        : server
-          ? botMentionServerHost(server)
-          : hostId
+      const host = resolveBotMentionTargetHost(
+        hostId,
+        clientHosts,
+        { server, client },
+        botMentionServerHost
+      )
       if (!enabled || host === null) {
         return undefined
       }

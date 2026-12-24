@@ -1,7 +1,9 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RuntimeTerminalProjection } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   createBoundRun,
   createDatabase,
@@ -9,6 +11,7 @@ import {
   insertDirectRunMessage,
   isMailboxPointer,
   PANE_KEY,
+  pointerCount,
   PTY_ID,
   temporaryDirectories,
   TERMINAL_HANDLE
@@ -102,4 +105,130 @@ describe('Claude question box mail hold', () => {
       }
     }
   )
+
+  it('types no wake into a question box opened with no hook', async () => {
+    const pane = await createUnhookedClaudePane()
+    try {
+      await pane.paintAndWait(paint(QUESTION_BOX))
+      await vi.advanceTimersByTimeAsync(4_000)
+      const message = pane.deliverMail()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pane.runtime.readTerminalMailHold(message.holdKey)).toEqual({ kind: 'prompt' })
+      expect(pointerCount(pane.write)).toBe(0)
+      expect(pane.isDelivered(message.id)).toBe(false)
+
+      await pane.paintAndWait(pane.composer())
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(pointerCount(pane.write)).toBe(1)
+      expect(pane.enters()).toBe(1)
+      expect(pane.isDelivered(message.id)).toBe(true)
+    } finally {
+      pane.db.close()
+    }
+  })
+
+  it('holds Enter when a question box opens on a reattached pane after the wake is staged with no hook', async () => {
+    const pane = await createUnhookedClaudePane()
+    const stagedFrame = () => ({ lines: [RULE, `❯ ${pane.staged()}`, RULE], draft: pane.staged() })
+    let frame: RuntimeTerminalProjection = { lines: COMPOSER }
+    const write = (ptyId: string, data: string): boolean => {
+      // The harness types its write spy as a bare vi.fn(), so call it through Reflect to stay typed.
+      Reflect.apply(pane.write, undefined, [ptyId, data])
+      frame = data === '\r' ? { lines: COMPOSER } : stagedFrame()
+      return true
+    }
+    pane.runtime.setPtyController({
+      write,
+      writeWithSettlement: settledWriteStub(write),
+      kill: vi.fn(),
+      getForegroundProcess: async () => 'claude',
+      getSize: () => ({ cols: 120, rows: 40 }),
+      serializeProviderBuffer: async () => ({
+        data: '',
+        cols: 120,
+        rows: 40,
+        seq: pane.outputSequence(),
+        source: 'headless',
+        alternateScreen: false,
+        visibleProjection: frame
+      })
+    })
+    try {
+      await pane.paintAndWait(pane.composer())
+      await vi.advanceTimersByTimeAsync(4_000)
+      pane.runtime['providerSnapshotPreferredPtys'].add(PTY_ID)
+      const message = pane.deliverMail()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(pointerCount(pane.write)).toBe(1)
+      expect(pane.enters()).toBe(0)
+
+      // Output outdates the provider's cached frame; Enter must capture a current one first.
+      frame = { lines: QUESTION_BOX }
+      pane.paint(paint(QUESTION_BOX))
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pane.runtime.readTerminalMailHold(message.holdKey)).toEqual({ kind: 'prompt' })
+      expect(pane.enters()).toBe(0)
+      expect(pane.isDelivered(message.id)).toBe(false)
+
+      frame = stagedFrame()
+      pane.paint(pane.composer(pane.staged()))
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(pointerCount(pane.write)).toBe(1)
+      expect(pane.enters()).toBe(1)
+      expect(pane.isDelivered(message.id)).toBe(true)
+    } finally {
+      pane.db.close()
+    }
+  })
 })
+
+/** A headless Claude pane with no hook rows whose composer echoes the staged wake and clears on Enter. */
+async function createUnhookedClaudePane() {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-claude-question-unhooked-')
+  const { runtime, write } = await createRuntime(db, {
+    headless: true,
+    launchAgent: 'claude',
+    foregroundProcess: 'claude',
+    size: { cols: 120, rows: 40 }
+  })
+  await runtime.listTerminals()
+  let sequence = 0
+  let outputSequence = 0
+  let staged = ''
+  const paintPane = (screen: string): void => {
+    outputSequence = runtime.onPtyData(PTY_ID, screen, ++sequence)
+  }
+  const composer = (text = ''): string =>
+    `${paint([RULE, `❯ ${text}`, RULE])}\x1b[21;${text.length + 3}H`
+  write.mockImplementation((_ptyId: string, data: string) => {
+    if (isMailboxPointer(data)) {
+      staged = data.trim()
+      paintPane(composer(staged))
+    } else if (data === '\r') {
+      paintPane(composer())
+    }
+    return true
+  })
+  return {
+    db,
+    runtime,
+    write,
+    composer,
+    paint: paintPane,
+    staged: () => staged,
+    outputSequence: () => outputSequence,
+    enters: () => write.mock.calls.filter(([, data]) => data === '\r').length,
+    isDelivered: (id: string) => Boolean(db.getMessageById(id)?.delivered_at),
+    paintAndWait: async (screen: string): Promise<void> => {
+      paintPane(screen)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+    },
+    deliverMail: () => {
+      const run = createBoundRun(db, 'Deliver after the Claude dialog')
+      const message = insertDirectRunMessage(db, run.id, 'The sample is ready')
+      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      return { id: message.id, holdKey: `run:${run.id}` }
+    }
+  }
+}

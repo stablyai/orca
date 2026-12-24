@@ -145,6 +145,17 @@ export async function connectIpcPty(
     }
     context.bind(spawnResult.id)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {
+      // Older hosts and late or changed measurements still need a resize.
+      if (!isWindows && !transportOptions.connectionId && options.cols && options.rows) {
+        const cell = transportOptions.getCellSize?.()
+        if (
+          cell &&
+          (spawnResult.appliedCell?.width !== cell.width ||
+            spawnResult.appliedCell.height !== cell.height)
+        ) {
+          window.api.pty.resize(spawnResult.id, options.cols, options.rows, cell)
+        }
+      }
       onPtySpawn?.(spawnResult.id)
       if (context.isDestroyed()) {
         return
@@ -238,7 +249,7 @@ function handleConnectError(
     return undefined
   }
   if (connectionId && options.sessionId && message.includes(SSH_PTY_CONNECTION_MISMATCH_MARKER)) {
-    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/reference/ssh-execution-boundary.md).
+    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/agents-md-refs/ssh-execution-boundary.md).
     return undefined
   }
   if (connectionId && message.includes('No PTY provider for connection')) {

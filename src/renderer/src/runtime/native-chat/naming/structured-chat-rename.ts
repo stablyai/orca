@@ -19,7 +19,6 @@ import {
   legacyStructuredChatRenameOwner,
   executionHostIdForStructuredTarget
 } from '../session-ownership/structured-agent-session-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendTabChangeToLayoutOwner } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
 import {
   captureStructuredChatRename,
@@ -291,10 +290,6 @@ async function dropLegacyAlias(
     if (matches()) {
       get().setTabCustomLabel(tab.id, null, { recordInteraction: false })
     }
-  }
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    clear()
-    return true
   }
   return new Promise((resolve) => {
     if (

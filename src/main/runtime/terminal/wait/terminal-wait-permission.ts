@@ -14,7 +14,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import { renewRuntimeMobileAgentStatusFromPtyTitle } from '../../session-lifecycle/projection/runtime-mobile-agent-status-projection'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { createTerminalInputReservation } from '../input/terminal-input-admission'
+import { createTerminalWriteGuards } from '../input/terminal-input-admission'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { resolvePtyWriteHostPlatform } from '../input/pty-write-host-platform'
@@ -27,9 +27,7 @@ import {
   retainedTailIncludes,
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
-import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
-import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
+import { isPtyActivelyTyping, type PtyInputHold } from './terminal-delivery-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 import { isShellInFront } from '../input/terminal-command-paint-record'
 
@@ -186,41 +184,32 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     if (!this.hasOpenApproval()) {
       return false
     }
-    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
-      if (this.hasOpenApproval(paneKey)) {
-        return true
-      }
-    }
-    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
-    return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
-  }
-
-  private isClaudeDialogHoldingPty(ptyId: string): boolean {
-    const join = this.readHookRowJoinForPty(ptyId)
-    return isClaudeDialogHoldingPane({
-      row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
-      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
-    })
+    return [...this.collectPaneKeysForPtyWithRaw(ptyId)].some((key) => this.hasOpenApproval(key))
   }
 
   protected isPtyAwaitingUserInput(ptyId: string): boolean {
+    const agent = this.getMailRecipientAgent(ptyId)
     return (
       this.hasOpenApprovalForPty(ptyId) ||
-      this.isClaudeDialogHoldingPty(ptyId) ||
-      this.isAntigravityAwaitingUserInput(ptyId)
+      this.isClaudeDialogHoldingPty(ptyId, agent) ||
+      this.isAntigravityAwaitingUserInput(ptyId, agent)
     )
   }
 
-  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy signal/screen. */
-  protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
-    return this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)
-      ? 'prompt'
-      : this.readAntigravityDeliveryScreenHold(ptyId)
+  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, Claude subagent view,
+   *  or fail-closed agy signal/screen. */
+  protected readPtyDeliveryInputHold(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
+    if (this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId, agent)) {
+      return 'prompt'
+    }
+    if (this.isClaudeOpenSubagentHoldingPty(ptyId, agent)) {
+      return 'open-subagent'
+    }
+    return this.readAntigravityDeliveryScreenHold(ptyId, agent)
   }
 
   protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
-    return this.readPtyDeliveryInputHold(ptyId) !== null
+    return this.readPtyDeliveryInputHold(ptyId, this.getMailRecipientAgent(ptyId)) !== null
   }
 
   protected canResumeDeferredMailEnter(ptyId: string): boolean {
@@ -235,7 +224,9 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   ): Promise<void> {
     if (
       !this.isPtyAwaitingUserInput(ptyId) &&
-      (options?.deferred === true || this.isAntigravityMailGuardTarget(ptyId))
+      (options?.deferred === true ||
+        this.isAntigravityMailGuardTarget(ptyId) ||
+        this.getMailRecipientAgent(ptyId) === 'claude')
     ) {
       await this.catchUpTrustedScreen(ptyId)
     }
@@ -277,10 +268,12 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeAction(ptyId, action, payload, {
-      ...options,
-      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
-    })
+    return this.terminalWriter.writeAction(
+      ptyId,
+      action,
+      payload,
+      this.withInputGuards(options, payload)
+    )
   }
 
   protected writeTerminalInputChunks(
@@ -288,10 +281,17 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     text: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeChunks(ptyId, text, {
-      ...options,
-      reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
-    })
+    return this.terminalWriter.writeChunks(ptyId, text, this.withInputGuards(options, text))
+  }
+
+  private withInputGuards(options: RuntimeTerminalWriteOptions, payload: string) {
+    return createTerminalWriteGuards(
+      this,
+      options,
+      (id) => this.ptyController?.prepareInput?.(id),
+      (id) => this.getPtyLifecycleGeneration(id),
+      payload
+    )
   }
 
   protected getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform {

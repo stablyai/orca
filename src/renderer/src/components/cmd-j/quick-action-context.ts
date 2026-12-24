@@ -11,6 +11,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
+import type { LocalFileUrl } from '../../../../shared/file-links/html-file-url'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
@@ -43,7 +44,7 @@ export type CmdJQuickActionContext = {
   managedBrowserCreationEnabled?: boolean
   activeGroupId: string | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
-  openBrowserUrl: (groupId: string, url: string) => Promise<void>
+  openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>
   openCreateWorkspace: () => void
@@ -126,13 +127,20 @@ export function getBrowserWorkspaceActionAvailability(
 }
 
 export function getCurrentWorkspaceActionAvailability(
-  ctx: Pick<CmdJQuickActionContext, 'activeView' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'>
+  ctx: Pick<
+    CmdJQuickActionContext,
+    'activeView' | 'activeWorktreeId' | 'activeWorktree' | 'isLoading' | 'sshStatus'
+  >
 ): CmdJQuickActionAvailability {
   if (ctx.activeView !== 'terminal' || !ctx.activeWorktreeId) {
     return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.isLoading) {
     return { available: false, reason: 'loading' }
+  }
+  // Why: folder workspaces have no Git worktree record, so runWorktreeDelete would silently no-op.
+  if (!ctx.activeWorktree) {
+    return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.sshStatus != null && ctx.sshStatus !== 'connected') {
     return { available: false, reason: 'ssh-disconnected' }
@@ -144,7 +152,7 @@ export function buildCmdJQuickActionContext(args: {
   state: AppState
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
-  openBrowserUrl: (groupId: string, url: string) => Promise<void>
+  openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>
   openCreateWorkspace: () => void

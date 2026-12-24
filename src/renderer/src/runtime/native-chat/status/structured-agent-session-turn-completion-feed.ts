@@ -4,6 +4,7 @@ import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agen
 import type { AgentSessionAttentionEdge } from '../../../../../shared/agent-session/view/agent-session-attention'
 import { AGENT_SESSION_TURN_COMPLETION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionTurnCompletions } from '../requests/structured-agent-session-subscriptions'
 
@@ -15,6 +16,9 @@ export type StructuredAgentSessionTurnCompletionFeedOwner = {
 }
 
 const RECONNECT_MAX_DELAY_MS = 5_000
+
+const isPermanentRefusal = (error: unknown): boolean =>
+  hasRuntimeRpcErrorCode(error, 'forbidden') || hasRuntimeRpcErrorCode(error, 'method_not_found')
 
 /** `stop` is the map's own teardown, not part of the owner contract callers hold. */
 type OwnedTurnCompletionFeed = StructuredAgentSessionTurnCompletionFeedOwner & { stop: () => void }
@@ -80,6 +84,15 @@ function createOwner(target: RuntimeClientTarget, key: string): OwnedTurnComplet
     dropHandle()
     scheduleReconnect(generation)
   }
+  // Older hosts refuse teammates on this stream; stop quietly with no retry storm.
+  const giveUpQuietly = (candidate: number): void => {
+    if (!active(candidate)) {
+      return
+    }
+    generation += 1
+    clearReconnect()
+    dropHandle()
+  }
   const subscribeToHost = (candidate: number): void => {
     void subscribeStructuredAgentSessionTurnCompletions(
       target,
@@ -97,10 +110,15 @@ function createOwner(target: RuntimeClientTarget, key: string): OwnedTurnComplet
           deliver(event)
         }
       },
-      () => {
-        if (active(candidate)) {
-          loseConnection(candidate)
+      (error) => {
+        if (!active(candidate)) {
+          return
         }
+        if (target.kind === 'environment' && isPermanentRefusal(error)) {
+          giveUpQuietly(candidate)
+          return
+        }
+        loseConnection(candidate)
       },
       () => {
         if (active(candidate)) {
@@ -115,7 +133,13 @@ function createOwner(target: RuntimeClientTarget, key: string): OwnedTurnComplet
           opened.unsubscribe()
         }
       })
-      .catch(() => loseConnection(candidate))
+      .catch((error: unknown) => {
+        if (target.kind === 'environment' && isPermanentRefusal(error)) {
+          giveUpQuietly(candidate)
+          return
+        }
+        loseConnection(candidate)
+      })
   }
   open = (): void => {
     const candidate = ++generation

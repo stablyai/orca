@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { reverifyLocalBrowserWebRtcPolicies } from '../../../browser/network/egress/local-browser-webrtc-policy'
+import { reverifyStartedBrowserWebRtcPolicies } from '../../../browser/hub/browser-hub-loader'
 import { retryRemoteRuntimeSharedControlConnectionsNow } from '../connections/runtime-environment-request-connections'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { retrySshConnectionsAfterNetworkReturn } from '../../ssh/ssh-host-sleep-reconnect'
@@ -17,6 +17,6 @@ export function registerRuntimeEnvironmentRecoveryHandler(ipc: IpcHandleRegistra
     retryRemoteRuntimeSharedControlConnectionsNow()
     // Window online is main's only network-return signal, including for SSH and OS proxy shifts.
     retrySshConnectionsAfterNetworkReturn()
-    reverifyLocalBrowserWebRtcPolicies()
+    reverifyStartedBrowserWebRtcPolicies()
   })
 }

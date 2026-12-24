@@ -3,11 +3,8 @@
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
-export const PROVIDER_RELAY_FLOW_CONTROL_PROTOCOL_VERSION = 68
-
 /** Default per-attachment credit window, refill threshold, ceiling, and fixed record overhead. */
 export const RELAY_FLOW_INITIAL_CREDIT_BYTES = 256 * 1024
-export const RELAY_FLOW_REFILL_THRESHOLD_BYTES = 64 * 1024
 export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
 export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
 export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
@@ -230,7 +227,10 @@ export type ProviderRelaySpawnResult =
     }
   | { spawnError: { code: string; message: string } }
   /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
-  | { refused: 'stale-bundle' | 'unavailable' | 'chat-running' }
+  | {
+      refused: 'stale-bundle' | 'unavailable' | 'chat-running'
+      noSpawn?: 'daemon-pre-spawn-refusal' | 'no-control-socket'
+    }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,
@@ -333,6 +333,10 @@ export type ProviderRelayExit = {
   capStopped?: true
   /** The agent's last stderr, so the chat can say why it ended (absent from older daemons). */
   stderrTail?: string
+  /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
+  ownerLost?: true
+  /** Stopped by a close request on this relay (chat close, idle/cap stop, lost output, shutdown). */
+  closed?: true
 }
 
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */
