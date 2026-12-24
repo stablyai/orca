@@ -252,7 +252,6 @@ export function prepareWebSessionTabsSnapshotBase(
     nextMirroredTerminalIds,
     provisionalHandoffHostTabIds,
     exactProvisionalHandoffs,
-    hostRetiredTerminals,
     retainedTerminalTabs,
     mirroredTerminalTabs,
     mirroredTerminalTabEntries,

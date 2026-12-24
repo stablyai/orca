@@ -53,7 +53,6 @@ export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSess
   // Why: replaying browser-local terminal handles first creates stale remote PTYs; mirror host session-tabs instead.
   return sanitizeWebRuntimeWorkspaceSession({
     ...getDefaultWorkspaceSession(),
-    tabsByWorktree: localSession.tabsByWorktree,
     activeRepoId: localSession.activeRepoId,
     activeWorktreeId: localSession.activeWorktreeId,
     lastVisitedAtByWorktreeId: localSession.lastVisitedAtByWorktreeId

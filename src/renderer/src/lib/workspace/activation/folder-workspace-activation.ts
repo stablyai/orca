@@ -137,19 +137,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })
   }
-  const primaryTabId =
-    shouldGateAgentActivation || (providesInitialSurface && !hasActivationWork)
-      ? null
-      : ensureFolderWorkspaceInitialTerminal(
-          folderWorkspace,
-          opts?.startup,
-          providesInitialSurface,
-          {
-            seedUserDefaultSurface,
-            setup: opts?.setup,
-            backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
-          }
-        )
+  const primaryTabId = shouldGateAgentActivation
+    ? null
+    : ensureFolderWorkspaceInitialTerminal(folderWorkspace, opts?.startup, providesInitialSurface, {
+        seedUserDefaultSurface,
+        setup: opts?.setup,
+        backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
+      })
   if (structuredChatTab) {
     activateStructuredAgentSessionTab({ worktreeId: workspaceKey, tabId: structuredChatTab.id })
   }

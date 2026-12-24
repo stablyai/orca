@@ -171,7 +171,6 @@ export function shouldBootstrapInitialWebRuntimeTerminal(args: {
     hostSnapshotAffirmsWorktreeContents(args.event) &&
     !args.event.initialSurfaceLaunch &&
     args.event.tabs.length === 0 &&
-    !args.event.retiredTerminalSurfaces?.length &&
     // Use local seeder semantics remotely too: missing means never initialized, explicit empty means user-closed-last-terminal (STA-6173).
     shouldAutoCreateInitialTerminal(args.localTerminalCount, args.hasPersistedTerminalState) &&
     !args.requestedInitialTerminal &&
