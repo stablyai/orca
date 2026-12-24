@@ -6,7 +6,6 @@ import {
   asLarkRecord,
   asLarkString,
   isLarkAuthError,
-  isLarkPermissionPendingError,
   isLarkTokenExpiredError,
   isLarkTransientError,
   LarkApiError,
@@ -23,9 +22,29 @@ const HEAR_APPS_SCOPES = new Set([
 ])
 const SEND_SCOPE_IN_MSG = /(?:^|[\s,[\]('"])im:message(?::send(?:_as_bot)?)?(?:$|[\s,[\])'".])/
 
-// Recoverable Feishu 4xx send codes: 230006 bot ability not yet activated; 230020 send frequency
-// limit; 230049 message is being sent (retry later).
-const RETRYABLE_SEND_CODES = new Set([230006, 230020, 230049])
+// Refusals that Lark's send and reply docs tie to the message or its place, so a retry gets the same:
+// https://open.feishu.cn/document/server-docs/im-v1/message/reply
+const PERMANENT_SEND_CODES = new Set([
+  230001, // invalid request parameter
+  230002, // bot not in the group
+  230011, // message recalled
+  230013, // bot not available to the user
+  230019, // topic does not exist
+  230022, // sensitive content
+  230025, // content too long
+  230028, // content failed the data-loss audit
+  230029, // user has resigned
+  230034, // invalid receive_id
+  230038, // direct chat across organizations
+  230050, // message not visible to the bot
+  230054, // message type not allowed in this chat
+  230075, // encrypted chat
+  230099, // card content refused; an answer was already tried as text
+  230111, // message about to self-destruct
+  232009 // chat dissolved
+])
+// Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
+const PASSING_SEND_CODES = new Set([230020, 230049])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
@@ -38,26 +57,20 @@ export function isLarkSendPermissionError(error: unknown): boolean {
   )
 }
 
-export function isLarkPermanentSendFailure(error: unknown): boolean {
-  if (
-    !(error instanceof LarkApiError) ||
-    isLarkTransientError(error) ||
-    isLarkAuthError(error) ||
-    isLarkTokenExpiredError(error)
-  ) {
-    return false
-  }
-  if (isLarkSendPermissionError(error)) {
-    return true
-  }
-  return (
-    error.httpStatus >= 400 &&
-    error.httpStatus < 500 &&
-    error.code !== null &&
-    !RETRYABLE_SEND_CODES.has(error.code) &&
-    !isLarkPermissionPendingError(error)
-  )
-}
+const hasLarkRefusalCode = (error: unknown): error is LarkApiError & { code: number } =>
+  error instanceof LarkApiError &&
+  error.code !== null &&
+  !isLarkTransientError(error) &&
+  !isLarkAuthError(error) &&
+  !isLarkTokenExpiredError(error)
+
+export const isLarkPermanentSendFailure = (error: unknown): boolean =>
+  hasLarkRefusalCode(error) &&
+  (isLarkSendPermissionError(error) || PERMANENT_SEND_CODES.has(error.code))
+
+/** A refusal likely to last until someone changes a setting, or one Orca doesn't know. */
+export const isLarkLastingRefusal = (error: unknown): boolean =>
+  hasLarkRefusalCode(error) && !PASSING_SEND_CODES.has(error.code)
 
 type ScopeClient = { authedGet: (path: string) => Promise<LarkRawRecord> }
 
