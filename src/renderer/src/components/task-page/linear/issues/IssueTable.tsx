@@ -9,6 +9,7 @@ import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { LinearIssueDueDate } from './linear-issue-due-date'
+import { LinearProjectCell } from './task-page-linear-project-cell'
 import { LinearStateCell } from './task-page-linear-state-cell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
@@ -200,6 +201,13 @@ const LinearIssueRow = memo(function LinearIssueRow({
                 t('auto.components.TaskPage.42a9160321', 'Unassigned')}
             </span>
           ) : null}
+          {effectiveLinearDisplayProperties.has('project') ? (
+            <LinearProjectCell
+              issue={issue}
+              sourceContext={linearTaskSourceContext}
+              className="text-2xs"
+            />
+          ) : null}
           {effectiveLinearDisplayProperties.has('team') ? (
             <span className="min-w-0 truncate text-[11px] text-muted-foreground">{teamLabel}</span>
           ) : null}
@@ -230,6 +238,11 @@ const LinearIssueRow = memo(function LinearIssueRow({
         </div>
       ) : null}
 
+      {effectiveLinearDisplayProperties.has('project') ? (
+        <div className="flex min-w-0 max-lg:!hidden">
+          <LinearProjectCell issue={issue} sourceContext={linearTaskSourceContext} />
+        </div>
+      ) : null}
       {effectiveLinearDisplayProperties.has('team') ? (
         <div className="block min-w-0 text-[12px] text-muted-foreground max-lg:!hidden">
           <div className="truncate">{teamLabel}</div>
