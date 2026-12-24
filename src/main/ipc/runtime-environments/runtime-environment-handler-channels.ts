@@ -47,5 +47,3 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:retryConnectionsNow',
   'runtimeEnvironments:reconcileChatNamingPush'
 ] as const
-
-export type RuntimeEnvironmentHandlerChannel = (typeof RUNTIME_ENVIRONMENT_HANDLER_CHANNELS)[number]

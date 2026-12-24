@@ -1,6 +1,5 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
 import { rekeyFileIdRecord } from './open-file-path-rekey'
 import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
@@ -147,8 +146,8 @@ export function rekeyOpenFilesPatch(
 }
 
 export function createRekeyOpenFilesAction(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'rekeyOpenFilesForPathChange'> {
   return {
     rekeyOpenFilesForPathChange: ({ rekeys, moveOperationId }) => {

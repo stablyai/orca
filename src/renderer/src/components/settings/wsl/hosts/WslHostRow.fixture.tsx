@@ -35,3 +35,30 @@ export const legacyProjects = defineFixture({
   store: { repos: [legacyRepo('api'), legacyRepo('web')] },
   render: () => <WslHostRow {...props} />
 })
+
+/** A frozen server: its process runs, so liveness keeps the host ready while nothing answers. */
+export const serverNotAnswering = defineFixture({
+  width: 640,
+  store: {
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        'wsl:ubuntu',
+        {
+          status: null,
+          checkedAt: 1,
+          snapshot: {
+            environmentId: 'wsl:ubuntu',
+            pairingRevision: 1,
+            sequence: 1,
+            checkedAt: 1,
+            status: null,
+            verification: 'unavailable',
+            transport: 'disconnected',
+            unanswered: true
+          }
+        }
+      ]
+    ])
+  },
+  render: () => <WslHostRow {...props} />
+})

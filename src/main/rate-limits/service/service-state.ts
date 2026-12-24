@@ -34,7 +34,7 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
-import * as icf from './service-inactive-claude-fetch'
+import * as icf from './service-inactive-claude-coordination'
 import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
@@ -201,7 +201,7 @@ export abstract class RateLimitServiceState {
     this.inactiveClaudeCoord.queuedForce = q
   }
   protected inactiveCodexFetching = new Set<string>()
-  protected inactiveCodexFetchInFlight = false
+  protected inactiveCodexFetchInFlight: { generation: number; done: Promise<void> } | null = null
   protected lastInactiveClaudeFetchAt = 0
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
