@@ -66,8 +66,16 @@ export function resolveMessageRun(
     }
   }
   const payloadNamesDispatch = dispatchId !== undefined
-  if (!dispatchId && params.to?.startsWith('dispatch:')) {
-    dispatchId = params.to.slice('dispatch:'.length)
+  if (params.to?.startsWith('dispatch:')) {
+    const addressedId = params.to.slice('dispatch:'.length)
+    // Why: a blank address id must fail even when payload.dispatchId names a valid Dispatch.
+    if (!addressedId.trim()) {
+      throw new OrchestrationError(
+        'dispatch_not_found',
+        'Dispatch address dispatch: needs a Dispatch ID. Nothing was sent.'
+      )
+    }
+    dispatchId ||= addressedId
   }
 
   const dispatch = dispatchId
